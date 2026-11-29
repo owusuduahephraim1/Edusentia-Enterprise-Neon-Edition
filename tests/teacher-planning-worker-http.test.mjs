@@ -31,7 +31,7 @@ function setup(handlerImpl={}){
   };
   const module={exports:{}};
   const code=ts.transpileModule(read("worker/src/teaching-library.ts"),{
-    compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}
+    compilerOptions:{module:1,target:9} // CommonJS and ES2022; TS7 no longer exposes the old runtime enums
   }).outputText;
   vm.runInNewContext(code,{
     module,exports:module.exports,
