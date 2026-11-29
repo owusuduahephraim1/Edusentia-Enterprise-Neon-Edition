@@ -130,6 +130,20 @@ test("Timetable date scheduler skips dates outside term and uses actual session 
   assert.equal(last.length,0);
   assert.equal(first.some(item=>item.lesson_date==="2026-08-31"),false);
 });
+test("Timetable periods are ordered chronologically before assigning session numbers",()=>{
+  const {scheduleWeek}=loadUI();
+  const term={start_date:"2026-09-01",end_date:"2026-09-18"};
+  const unordered=[
+    {day_of_week:"Wednesday",subject_id:"science",period_start:"11:00",period_end:"11:40"},
+    {day_of_week:"Wednesday",subject_id:"science",period_start:"08:30",period_end:"09:10"},
+    {day_of_week:"Wednesday",subject_id:"science",period_start:"10:00",period_end:"10:40"}
+  ];
+  const periods=scheduleWeek(1,["Wednesday"],term,unordered,"science");
+  assert.equal(periods.length,3);
+  assert.deepEqual(Array.from(periods,x=>x.period_start),["08:30","10:00","11:00"]);
+  assert.deepEqual(Array.from(periods,x=>x.session_index),[1,2,3]);
+});
+
 test("Worker routes require tenant session and prevent arbitrary file access",()=>{
   const routes=read("worker/src/routes.ts");
   const worker=read("worker/src/teaching-library.ts");
