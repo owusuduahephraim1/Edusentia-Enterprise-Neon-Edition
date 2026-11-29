@@ -29,7 +29,7 @@ These are meaningful integration and recovery tests, but do not substitute for a
 - [ ] Configure protected GitHub Actions environment teacher-library-staging with required reviewers and staging-only secrets: TEACHER_STAGING_CF_API_TOKEN, TEACHER_STAGING_CF_ACCOUNT_ID, TEACHER_STAGING_ADMIN_NEON_URL, TEACHER_STAGING_WORKER_NEON_URL, TEACHER_STAGING_SESSION_PEPPER (32+ characters).
 - [ ] Audit the clean Neon host and update scripts/verify-teacher-staging-config.mjs approval pin. The pinned historical private validation host is not suitable for public staging.
 - [ ] Enable repository variable TEACHER_STAGING_PR_ENABLED=true only for reviewed staging runs, then turn it off after successful QA.
-- [ ] Run the guarded staging workflow. Require green migration, RLS, synthetic-data guard, Worker health, unauthenticated 401, denied origin 403 and private remote R2 round-trip.
+- [ ] Run the guarded staging workflow. Require green migration, RLS, synthetic-data guard, Worker health, unauthenticated 401, denied origin 403, private remote R2 round-trip, Pages config validation **and authenticated synthetic teacher login, workspace and Principal-only setting denial**. The synthetic teacher email/password are protected environment secrets and the QA tenant code is a repository variable.
 - [ ] Confirm the published staging UI origin https://edusentia-library-staging.pages.dev matches the committed config.js and exclusively calls the staging Worker. The official Cloudflare dummy Turnstile test sitekey is enabled ONLY on staging with a separately scoped synthetic-only secret, never on production.
 
 If staging protection, credentials or cost checks cannot be proven, STOP, keep production intact.
