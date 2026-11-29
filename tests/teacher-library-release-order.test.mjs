@@ -16,7 +16,7 @@ test("production migration and verification must precede Worker secrets and depl
   assert.ok(secrets>guard&&deploy>secrets);
   assert.equal((prod.match(/npx wrangler deploy 2>&1/g)||[]).length,1);
   assert.doesNotMatch(prod,/Create initial Worker deployment|wrangler r2 bucket create/);
-  assert.match(prod,/Verify existing production Cloudflare Worker and R2/);
+  assert.match(prod,/Ensure private R2 bucket and verify existing production Cloudflare Worker/);
 });
 test("production verification refuses unpublished worker route and tenant schema",()=>{
   assert.match(pages,/verify-teacher-production-readiness\.mjs/);
