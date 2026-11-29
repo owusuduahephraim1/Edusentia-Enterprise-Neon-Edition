@@ -9,6 +9,7 @@ Status: release must FAIL CLOSED. Do not merge or deploy if privacy, staging, re
 - [x] Worker TypeScript check, route authorization and R2 scope mocks; full existing regression suite.
 - [x] Chromium teacher UI, mobile navigation and A4 PDF smoke with synthetic curriculum.
 - [x] Local Wrangler R2 put/get/byte-compare/delete; both Worker bundles pass Wrangler dry runs.
+- [x] Teacher scheme-PDF extraction uses a PWA-cached same-origin PDF.js worker instead of a runtime CDN. Both staging and production Pages workflows stage the SHA-256-pinned worker from the preserved Supabase reference during their build. GitHub CI checks its integrity, with release blocked if the worker is unavailable or altered.
 - [x] Actual PostgreSQL 17 application of three Teacher Library migrations (0089, 0090, 0091).
 - [x] Tenant mismatch, assigned/unassigned teacher, enabled-by-Principal, week confirmation, dated lessons, submit/approval, restricted resource read/archive and default-off AI logic.
 - [x] Independent teaching schemes and lesson plans for two basic-level class/subject combinations.
