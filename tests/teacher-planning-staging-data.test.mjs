@@ -4,7 +4,7 @@ import {guardChecks,assertSyntheticStaging,verifyStagingData}
   from "../scripts/verify-teacher-staging-data.mjs";
 
 const adminUrl="postgresql://edusentia_runtime:synthetic-test-only@ep-tiny-firefly-b5oqym1l.c-7.us-east-2.aws.neon.tech/edusentia";
-const tenant="edusentia_nis_000001";
+const tenant="edusentia_qa_000001";
 
 test("Staging data gate reads eight aggregate-only checks on master and selected tenant",()=>{
   const queries=[];
@@ -28,10 +28,16 @@ test("Staging data gate refuses all cloned-data indicators, not only pupils",()=
     assert.throws(()=>assertSyntheticStaging({...zero,[key]:1}),/Refusing public Cloudflare staging deployment/);
   }
 });
+test("Only synthetic QA tenant database naming is acceptable for public staging",()=>{
+  const fake=()=>0;
+  assert.throws(()=>verifyStagingData({
+    adminUrl,tenantDatabase:"edusentia_nis_000001",run:fake
+  }),/Approved staging admin URL and tenant name required/);
+});
 test("Incomplete aggregate checks and invalid tenant database names fail closed",()=>{
   assert.throws(()=>assertSyntheticStaging({}),/cannot verify/);
   assert.throws(()=>verifyStagingData({
-    adminUrl,tenantDatabase:"edusentia_nis_000001';drop table public.students;--",
+    adminUrl,tenantDatabase:"edusentia_qa_000001';drop table public.students;--",
     run:()=>0
   }),/Approved staging admin URL and tenant name required/);
 });
