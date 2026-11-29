@@ -18,7 +18,7 @@ Use `wrangler deploy --env staging` only. Plain `wrangler deploy` targets produc
 
 ## Prepare GitHub and Cloudflare
 
-1. Use a separate Neon branch with the Teacher Library migrations 0089, 0090 and 0091 installed. Existing test branch: `validation/teacher-library-20261129` (`br-lingering-snow-b5xign77`). Ensure both credentials below point to this branch, not to the default branch.
+1. Use the verified **Neon validation branch** `validation/teacher-library-20261129` (`br-lingering-snow-b5xign77`), with migrations 0089, 0090 and 0091 installed. The exact allowed **direct staging host** is `ep-tiny-firefly-b5oqym1l.c-7.us-east-2.aws.neon.tech`. Both staging URLs and `TEACHER_STAGING_NEON_HOST` must use this direct host, never the `-pooler` endpoint or a production branch. The current main production host `ep-green-night-b5ctawee.c-7.us-east-2.aws.neon.tech` and the legacy parity host are explicitly denied. If the validation branch's compute endpoint changes, update the allowlist and rerun tests after verifying branch ownership in Neon.
 2. Provision a **private** Cloudflare R2 bucket named `edusentia-teacher-library-staging`. The workflow verifies its existence but does not create or delete buckets.
 3. In repository Settings → Environments, configure `teacher-library-staging` and **required reviewers**. Store these environment secrets:
    - `TEACHER_STAGING_CF_API_TOKEN`, a Cloudflare API token limited to the required staging resources where available
