@@ -66,7 +66,7 @@ The Teacher Library validation and Worker Quality Gate workflows passed on the p
 1. Validate actual Cloudflare R2 object upload, content signatures, download authorization and tenant isolation through a **non-production Worker preview**.
 2. Exercise the school UI on desktop and mobile; verify PDF scheme text extraction, weekly confirmation, timetable-derived periods, PDF layout export, principal review, CSV and archive.
 3. Exercise Cloudflare Workers AI only if billing and model usage are authorized, with opt-in behavior verified; AI suggestions are never saved automatically.
-4. Run migrations against the tenant template with a supported maintenance connection. It was not accepting a connection during this check.
+4. Apply migrations to the golden tenant template through an authorized provisioning maintenance procedure. PostgreSQL catalog verification found `pg_database.datallowconn=false` and owner `edusentia_provisioner` for `edusentia_tenant_template`; normal connections cannot run the installer on it. Alternatively, guarantee all three migrations execute during post-provisioning initialization of each new tenant database, with read-back verification.
 5. Verify a restore-tested backup and precise school-by-school rollout sequence.
 6. Merge draft PR and deploy Worker/Pages only after staging QA and explicit production target approval.
 
