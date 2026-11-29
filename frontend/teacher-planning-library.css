@@ -77,3 +77,13 @@
 }
 @media(max-width:390px){.teacher-library-metrics{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){.teacher-workspace-tab{transition:none}}
+
+.teacher-library-plan-filter{min-width:175px;max-width:220px;margin-left:auto}
+.teacher-library-plan-filter select{width:100%}
+.teacher-library-template-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin:13px 0}
+.teacher-library-template{display:flex;flex-direction:column;gap:8px;background:#f9fbff;border:1px solid #dce6f1;
+  border-radius:14px;padding:15px;min-width:0}
+.teacher-library-template strong{font-size:.95rem;overflow-wrap:anywhere}
+.teacher-library-template small{color:#697d91}
+.teacher-library-template .button{align-self:start}
+@media(max-width:620px){.teacher-library-plan-filter{max-width:none;width:100%;margin:9px 0}}
