@@ -79,6 +79,9 @@ BEGIN
      ('system_admin','principal','class_teacher','subject_teacher') THEN
     RAISE EXCEPTION 'Teacher Library authentication is required' USING errcode='42501';
   END IF;
+  IF NOT EXISTS (SELECT 1 FROM app.tenants t WHERE t.id=v_tenant) THEN
+    RAISE EXCEPTION 'Session tenant does not match this school database' USING errcode='42501';
+  END IF;
   v_reviewer := v_role IN ('system_admin','principal');
   IF p_payload IS NULL OR jsonb_typeof(p_payload)<>'object' THEN
     RAISE EXCEPTION 'Expected a JSON object' USING errcode='22023';
@@ -133,7 +136,7 @@ BEGIN
     RAISE EXCEPTION 'The school licence is read-only' USING errcode='42501';
   END IF;
   IF NOT v_reviewer AND NOT coalesce(
-    (SELECT s.enabled FROM public.teaching_library_settings s WHERE s.tenant_id=v_tenant),true) THEN
+    (SELECT s.enabled FROM public.teaching_library_settings s WHERE s.tenant_id=v_tenant),false) THEN
     RAISE EXCEPTION 'Teacher Library is disabled' USING errcode='42501';
   END IF;
 
