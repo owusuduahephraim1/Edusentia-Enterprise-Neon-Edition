@@ -1,5 +1,14 @@
 # Edusentia Enterprise Neon Edition: Project Agent Guidelines
 
+## Teacher Planning Library: feature-first scope
+
+- This is an **additional educational workspace in the existing Edusentia Enterprise Neon Edition**, **not** a new subscription, billing, plan-upgrade, payment, or separate school product.
+- Reuse the **existing** Neon tenant databases, existing Cloudflare R2 account/bucket infrastructure, existing Cloudflare Worker, and existing GitHub Pages/PWA. A second Cloudflare account or new paid project is **not required to implement the feature**.
+- Prioritize and validate the actual teacher journey: assigned class/subject/term selection, scheme PDF upload and weekly verification, timetable-aware daily/period plans, JPG/PNG template mapping, editable A4 PDF generation, optional AI suggestions, Principal review, teacher resources, audit and archive.
+- Keep **AI-assisted generation clearly distinct** from the deterministic lesson generator. AI is optional and disabled by default, and must not create new subscription or licensing infrastructure. Real inference usage is subject to the existing provider's allowances; do not claim unlimited free AI.
+- Do not treat optional Cloudflare inventory diagnostics or extra public staging resources as a substitute for finishing the module. Separate cloud staging is a deployment assurance option, **not a product feature**. Retain secure backups and cross-tenant/role tests before any live release.
+- Only mark the feature production-ready when the branch is integrated, migrations are installed in approved Neon school databases, Worker/PWA are deployed, and a controlled pilot teacher/Principal flow is verified. Green synthetic CI alone does not mean production is enabled.
+
 ## Teacher Library: standing deployment and budget rules
 
 - **Use GitHub Actions** to build, validate, and orchestrate releases.
