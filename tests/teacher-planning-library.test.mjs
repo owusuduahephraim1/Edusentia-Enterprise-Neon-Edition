@@ -73,7 +73,7 @@ test("Scheme parser rejects invalid week numbers rather than clamping them into 
     "Continuation of out-of-range material",
     "Week 3 Topic: Subtraction"
   ]);
-  assert.deepEqual(weeks.map(x=>x.week_number),[2,3]);
+  assert.deepEqual(Array.from(weeks,x=>x.week_number),[2,3]);
   assert.match(weeks[0].curriculum.raw,/Addition/);
   assert.doesNotMatch(weeks[0].curriculum.raw,/Out-of-range|Continuation/);
   assert.match(weeks[1].curriculum.raw,/Subtraction/);
