@@ -5,6 +5,7 @@ on:
       - 'frontend/**'
       - 'worker/**'
       - 'database/reference-compat/**'
+      - 'docs/teacher-library-*.md'
       - 'tests/**'
       - '.github/workflows/teacher-planning-library-ci.yml'
   workflow_dispatch:
