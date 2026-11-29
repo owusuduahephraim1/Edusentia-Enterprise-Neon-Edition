@@ -655,18 +655,21 @@
         academic_year_id:state.year,term_id:state.term,class_id:state.classId,subject_id:state.subject
       });
       state.scheme=uploaded.id;
-      let parsed=[];
+      let parsed=[],extractionWarning="";
       try{parsed=await extractWeeks(file);}
-      catch(e){info("PDF saved. Automatic extraction was unavailable: "+String(e.message||e)+". Enter and confirm each week manually.","warning");}
+      catch(e){extractionWarning="PDF saved, but automatic extraction was unavailable: "+
+        String(e.message||e)+". Enter and confirm each week manually.";}
       if(parsed.length){
         const max=Number(state.context.settings?.max_generation_weeks||14);
         parsed=parsed.filter(w=>w.week_number>=1&&w.week_number<=max);
         if(parsed.length)await action("weeks_save",{scheme_id:state.scheme,weeks:parsed});
-        info("Scheme uploaded and "+parsed.length+" weeks extracted. Verify each week before generating.","success");
-      }else if(byId("teacherLibraryAlert")?.dataset.kind!=="warning")
-        info("Scheme uploaded. No machine-readable weekly text was found; enter curriculum weeks manually.","warning");
+      }
       await render();
-      info(parsed.length?"PDF uploaded; review and confirm the extracted weeks.":"PDF uploaded; create and confirm weekly content manually.","success");
+      // A successfully uploaded scan is not evidence of successfully extracted curriculum.
+      // Keep manual-entry guidance visible, including after the workspace rerenders.
+      if(extractionWarning)info(extractionWarning,"warning");
+      else if(!parsed.length)info("Scheme PDF saved, but no valid machine-readable weeks were found. Enter and confirm each week's curriculum manually.","warning");
+      else info("PDF uploaded; "+parsed.length+" weeks extracted. Review and confirm each week before generating.","success");
     }catch(e){fail(e);}
     finally{button.disabled=false;}
   }
