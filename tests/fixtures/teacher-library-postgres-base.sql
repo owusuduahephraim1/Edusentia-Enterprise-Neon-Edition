@@ -3,7 +3,12 @@
 CREATE SCHEMA IF NOT EXISTS app;
 CREATE SCHEMA IF NOT EXISTS auth;
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
-CREATE ROLE edusentia_worker_runtime NOLOGIN;
+DO $role$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='edusentia_worker_runtime') THEN
+    CREATE ROLE edusentia_worker_runtime NOLOGIN;
+  END IF;
+END $role$;
 
 CREATE TABLE app.schema_migrations(version text PRIMARY KEY);
 CREATE TABLE app.tenants(id uuid PRIMARY KEY,code text NOT NULL,name text NOT NULL);
