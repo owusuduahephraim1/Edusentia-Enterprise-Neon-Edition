@@ -80,6 +80,14 @@ The Teacher Library validation and Worker Quality Gate workflows passed on the p
 - Before PR merge, GitHub requires explicit repository variable `TEACHER_STAGING_PR_ENABLED=true` to enable the same-repository staging PR job. The default state is **skipped**. Manual `workflow_dispatch` is available once the workflow exists on the default branch. Full setup: `docs/teacher-library-staging-runbook.md`.
 - **No remote Cloudflare staging deployment has been claimed.** No staging credentials have been installed or verified through this conversation, and no remote staging success run is recorded.
 
+## Staging data-safety blocker discovered 29 November 2026
+
+A read-only audit of the existing **private Neon validation branch** confirmed that it was copied from production. Aggregate checks found 61 students in one school tenant, six master login-directory entries, and multiple additional tenant databases on the cloned branch. These are **not synthetic test records**. The branch remains suitable for internal database compatibility tests but **must not** be connected to a publicly accessible Cloudflare staging Worker in its current state.
+
+The staging workflow now executes `scripts/verify-teacher-staging-data.mjs` before deployment. Its eight read-only checks reject unexpected tenant databases, non-QA tenant registrations, prior school registrations, non-synthetic login-directory accounts, student records in both public and legacy tables, non-synthetic auth users, and non-synthetic profile names. Missing or invalid results fail closed. This test is expected to fail against the copied branch, preventing public exposure.
+
+A clean, synthetic-only staging database and fresh account credentials are prerequisites for real Cloudflare staging. The staging runbook now documents this restriction. Even a passing aggregate check requires manual review of all staging data for inadvertent personal information.
+
 ## Remaining release gates
 
 1. Validate actual Cloudflare R2 object upload, content signatures, download authorization and tenant isolation through a **non-production Worker preview**.
