@@ -153,6 +153,7 @@
       state.timetable=arr(data?.entries).filter(e=>e.subject_id===state.subject);
       const timetableDays=[...new Set(state.timetable.map(t=>t.day_of_week))].filter(d=>DAYS.includes(d));
       if(timetableDays.length){state.days=new Set(timetableDays);state.count=timetableDays.length;}
+      else {state.days=new Set(["Monday","Wednesday","Friday"]);state.count=3;}
     }catch(_){/* Assignment validation is enforced in Neon regardless of timetable visibility. */ }
   }
   async function rawUpload(kind,file,params){
