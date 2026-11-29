@@ -99,8 +99,8 @@ try{
   assert.equal(await teacher.locator("#teacherLibraryUpload").isVisible(),true);
   await teacher.locator('[data-library-tab="weekly"]').click();
   assert.equal(await teacher.locator("#teacherLibraryPlanStatus").isVisible(),true);
-  assert.equal(await teacher.locator('[data-lesson-pdf="plan-1"]').count(),1);
-  await teacher.locator('[data-lesson-pdf="plan-1"]').click();
+  assert.equal(await teacher.locator('[data-lesson-pdf="plan-1"]:visible').count(),1);
+  await teacher.locator('[data-lesson-pdf="plan-1"]:visible').click();
   await teacher.waitForFunction(()=>Boolean(window.TEST_DOWNLOAD),{timeout:20000});
   const pdf=await teacher.evaluate(()=>window.TEST_DOWNLOAD);
   assert.equal(pdf.type,"application/pdf");
