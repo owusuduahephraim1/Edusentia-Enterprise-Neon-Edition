@@ -59,6 +59,10 @@ Only after account inventory confirms separate staging Cloudflare resources and 
 - TEACHER_STAGING_ADMIN_NEON_URL, a direct, maintenance-role connection to the clean QA master.
 - TEACHER_STAGING_WORKER_NEON_URL, the separate restricted staging Worker connection.
 - TEACHER_STAGING_SESSION_PEPPER, a new random secret at least 32 characters, distinct from production.
+- TEACHER_STAGING_QA_TEACHER_EMAIL, an assigned synthetic teacher account ending in @example.test or @example.invalid.
+- TEACHER_STAGING_QA_TEACHER_PASSWORD, the synthetic QA teacher password (12+ characters, never a real staff password).
+
+Set repository variable TEACHER_STAGING_QA_TENANT_CODE to the synthetic QA school's code (for example QA_SCHOOL), and do not reuse a real school's code. The protected staging workflow now runs scripts/teacher-library-staging-authenticated-smoke.mjs after deploying the QA Worker and Pages. It uses Cloudflare's official dummy Turnstile token, checks the QA teacher session cookie, assigned class/subject context, and verifies that a teacher cannot change Principal-only settings; it logs out afterward. Real Principal sign-off and PDF appearance still require acceptance testing.
 
 Set repository variables TEACHER_STAGING_NEON_HOST and TEACHER_STAGING_TENANT_DB=edusentia_qa_000001, and opt in with TEACHER_STAGING_PR_ENABLED=true only for reviewed runs. The protected .github/workflows/teacher-library-staging.yml validates the database and private storage, deploys via official Wrangler with **automatic provisioning disabled**, and verifies that the published staging Pages configuration points only to the staging Worker.
 
