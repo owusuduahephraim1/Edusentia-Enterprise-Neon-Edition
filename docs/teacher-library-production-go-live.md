@@ -19,14 +19,17 @@ Status: release must FAIL CLOSED. Do not merge or deploy if privacy, staging, re
 - [x] Production Worker deployment retains existing Neon wrapper passwords and Cloudflare secret bindings rather than issuing interim Worker deploys through repeated wrangler secret put commands. Missing secrets fail closed.
 - [x] Pages workflow now defers backend-affecting pushes and verifies schema and the deployed Worker Teacher Library 401 route.
 
-These are meaningful integration and recovery tests, but do not substitute for a live authenticated staging session or real production backup restoration.
+These are meaningful integration and recovery tests, but do not substitute for a live authenticated staging session, school data row-level reconciliation, or a verified private R2 backup restoration. A fresh Neon production snapshot was separately restored to an isolated recovery branch on 29 November 2026; see Section D.
 
 ## B. Remote staging: required, not yet completed
 
 - [ ] Establish independent *synthetic-data-only* Neon staging, never the copied private validation branch containing live school records.
-- [ ] Establish no-additional-cost eligibility. The connected Neon organization reported plan "scale" on 29 November 2026. Do not assume extra Neon projects are free. Verify Cloudflare R2 billing before creating a bucket.
-- [ ] Provide private staging R2 bucket edusentia-teacher-library-staging and staging Worker edusentia-enterprise-neon-api-staging. Pre-provision a dedicated staging Pages project edusentia-library-staging with production branch teacher-library-staging. The protected GitHub Actions job verifies that all three resources exist and creates none of them.
-- [ ] Configure protected GitHub Actions environment teacher-library-staging with required reviewers and staging-only secrets: TEACHER_STAGING_CF_API_TOKEN, TEACHER_STAGING_CF_ACCOUNT_ID, TEACHER_STAGING_ADMIN_NEON_URL, TEACHER_STAGING_WORKER_NEON_URL, TEACHER_STAGING_SESSION_PEPPER (32+ characters).
+- [x] Verify the existing Cloudflare account already has the private staging R2 bucket; no additional Cloudflare account or R2 bucket is needed. A protected GitHub Actions real R2 synthetic file put/get/byte-check/delete passed on 29 November 2026 (run 46301303410). This is not an actual school-backup restore.
+- [ ] Establish cost eligibility before provisioning additional staging Worker/Pages or a clean Neon environment. The connected Neon organization is on a usage-based Scale plan; do not assume another Neon project is free.
+- [x] Existing staging R2 bucket `edusentia-teacher-library-staging` confirmed from the account and by a successful live Wrangler round-trip.
+- [ ] Verify or provision staging Worker `edusentia-enterprise-neon-api-staging` and staging Pages project `edusentia-library-staging`, with production branch `teacher-library-staging`, **under the same existing Cloudflare account**. Read-only inventory found neither resource as of 29 November 2026. No workflow automatically creates them.
+- [x] Configure protected GitHub Actions `teacher-library-staging` environment with `TEACHER_STAGING_CF_API_TOKEN` and `TEACHER_STAGING_CF_ACCOUNT_ID`; credential presence and read-only inventory passed in CI (run 46300789485).
+- [ ] Configure required environment reviewers where supported and **only after a clean synthetic QA backend exists** add separate `TEACHER_STAGING_ADMIN_NEON_URL`, `TEACHER_STAGING_WORKER_NEON_URL`, `TEACHER_STAGING_SESSION_PEPPER` (32+ characters), and synthetic QA teacher credentials. Never reuse production or cloned-student credentials.
 - [ ] Audit the clean Neon host and update scripts/verify-teacher-staging-config.mjs approval pin. The pinned historical private validation host is not suitable for public staging.
 - [ ] Enable repository variable TEACHER_STAGING_PR_ENABLED=true only for reviewed staging runs, then turn it off after successful QA.
 - [ ] Run the guarded staging workflow. Require green migration, RLS, synthetic-data guard, Worker health, unauthenticated 401, denied origin 403, private remote R2 round-trip, Pages config validation **and authenticated synthetic teacher login, workspace and Principal-only setting denial**. The synthetic teacher email/password are protected environment secrets and the QA tenant code is a repository variable.
@@ -51,8 +54,8 @@ Use synthetic teacher and Principal accounts, synthetic Basic 3/Mathematics and 
 
 ## D. Real production backup and readiness
 
-- [ ] Obtain and verify a recent production Neon backup and private R2 backup/retention inventory; the synthetic CI backup is not sufficient.
-- [ ] Rehearse an authorized restore to an isolated private recovery environment, including correct access and data integrity checks.
+- [x] Create fresh pre-release production Neon snapshot `edusentia-pre-teacher-library-release-2026-11-29` and restore it **without finalizing** into isolated branch `recovery/teacher-library-prerelease-20261129`. Both NIS and WWM tenant database schemas were queryable and matched production column schema fingerprints (1,569 columns each).
+- [ ] Verify protected school-record row-counts/integrity with authorized recovery credentials, and check private R2 encrypted full-backup/retention inventory and an actual backup-package restore. The Neon snapshot alone does **not** establish offsite object recovery.
 - [ ] Record the last known good Worker version, Pages deployment and repository commit; establish a rollback owner and maintenance/change window.
 - [ ] Verify production owner bootstrap, existing R2 and existing Worker. The revised workflow no longer auto-creates possibly billable Cloudflare resources.
 - [ ] Apply all additive Tenant Library migrations to template and every isolated-ready school, then run the read-only scripts/verify-teacher-production-readiness.mjs check before Worker secrets or code are changed.
@@ -83,9 +86,11 @@ Use synthetic teacher and Principal accounts, synthetic Basic 3/Mathematics and 
 | --- | --- |
 | Credential-free CI and local R2 | PASSED on the last green PR run |
 | Real PostgreSQL SQL tests and synthetic backup/restore | PASSED on the last green PR run |
-| Real remote Cloudflare/Neon synthetic staging | NOT VERIFIED |
+| Remote staging R2-only synthetic put/get/check/delete | PASSED (run 46301303410) |
+| Remote Cloudflare Worker/Pages and clean Neon synthetic staging | NOT VERIFIED |
 | Authenticated live staging Teacher/Principal acceptance | NOT VERIFIED |
-| Actual production backup recovery | NOT VERIFIED |
+| Fresh production Neon snapshot isolated restore and schema parity | PASSED (29 November 2026) |
+| School row-level integrity and private R2 full-backup recovery | NOT VERIFIED |
 | Cloud provider no-extra-cost eligibility | NOT VERIFIED |
 | Production release authorization | NOT GRANTED |
 
