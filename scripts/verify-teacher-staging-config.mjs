@@ -25,6 +25,8 @@ export function verifyStaging({config,databaseUrl,adminDatabaseUrl,expectedHost,
       stagingBucket!==STAGING_BUCKET)throw Error("Staging R2 must never reuse production storage");
   if(env.triggers?.crons?.length)throw Error("No scheduled production maintenance in staging");
   if(env.ai)throw Error("Staging must not have paid AI inference enabled by default");
+  if(config.vars?.TURNSTILE_TEST_MODE==="true"||env.vars?.TURNSTILE_TEST_MODE!=="true")
+    throw Error("Official Cloudflare test Turnstile must be isolated to synthetic-only staging");
   if(env.vars?.SESSION_COOKIE_NAME===config.vars?.SESSION_COOKIE_NAME)
     throw Error("Staging must use a different session cookie from production");
   if(!env.workers_dev)throw Error("Staging must deploy to a distinct workers.dev address");
