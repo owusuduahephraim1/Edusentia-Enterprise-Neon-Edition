@@ -54,6 +54,9 @@
     }
     const schemes=selectedSchemes();
     if(!schemes.some(s=>s.id===state.scheme))state.scheme=schemes[0]?.id||"";
+    const availableWeeks=selectedWeeks();
+    if(availableWeeks.length&&!availableWeeks.some(w=>Number(w.week_number)===state.selectedWeek))
+      state.selectedWeek=Number(availableWeeks[0].week_number);
     const templates=arr(state.context.templates);
     if(!templates.some(t=>t.id===state.template))state.template=(templates.find(t=>t.is_default)||templates[0]||{}).id||"";
     // A refreshed API result is a new object on every render. Re-load timetable
@@ -169,7 +172,9 @@
     for(const day of selected){
       const date=dateISO(addDays(monday,(Number(week)-1)*7+DAYS.indexOf(day)));
       if(date<norm(term.start_date)||date>lastDate)continue;
-      const hits=arr(timetable).filter(t=>t.day_of_week===day&&t.subject_id===subject);
+      const hits=arr(timetable).filter(t=>t.day_of_week===day&&t.subject_id===subject)
+        .sort((a,b)=>String(a.period_start||"").localeCompare(String(b.period_start||""))||
+          String(a.period_end||"").localeCompare(String(b.period_end||"")));
       const slots=hits.length?hits:[{}];
       slots.forEach((slot,index)=>sessions.push({
         week_number:Number(week),lesson_date:date,day_of_week:day,
@@ -228,6 +233,8 @@
   }
   function renderTeacherSections(){
     const schemes=selectedSchemes(),weeks=selectedWeeks(),term=currentTerm();
+    const firstWeek=Number(weeks[0]?.week_number||1);
+    const finalWeek=Number(weeks.at(-1)?.week_number||firstWeek);
     const saved=selectedPlans().filter(p=>state.planStatus==="all"||p.status===state.planStatus);
     return '<section class="panel pad"><div class="panel-header"><div><h4>1. Upload scheme of learning</h4><p>One PDF per class, subject and term; 10 MB maximum.</p></div></div>'+
       '<label class="field"><span>Scheme PDF</span><input type="file" id="teacherLibraryPdf" accept="application/pdf,.pdf"></label>'+
@@ -242,8 +249,8 @@
       '<label class="field"><span>Add / select week number</span><input type="number" id="teacherLibraryNewWeek" min="1" max="'+Number(state.context.settings?.max_generation_weeks||14)+'" value="'+state.selectedWeek+'"></label></div>'+
       '<div id="teacherLibraryWeekEditor"></div><div class="button-row"><button class="button primary" id="teacherLibrarySaveWeek"'+(!state.scheme?' disabled':'')+'>Save and confirm this week</button></div></section>'+
       '<section class="panel pad"><div class="panel-header"><div><h4>3. Generate term lesson plans</h4><p>Individual sessions per scheduled teaching day and per class/subject.</p></div></div>'+
-      '<div class="grid four"><label class="field"><span>First week</span><input id="teacherLibraryFrom" type="number" min="1" max="20" value="1"></label>'+
-      '<label class="field"><span>Final week</span><input id="teacherLibraryTo" type="number" min="1" max="20" value="'+Math.max(1,Math.min(weeks.length||1,14))+'"></label>'+
+      '<div class="grid four"><label class="field"><span>First week</span><input id="teacherLibraryFrom" type="number" min="1" max="20" value="'+firstWeek+'"></label>'+
+      '<label class="field"><span>Final week</span><input id="teacherLibraryTo" type="number" min="1" max="20" value="'+finalWeek+'"></label>'+
       '<label class="field"><span>Teaching days per week</span><select id="teacherLibraryDayCount">'+
       [1,2,3,4,5].map(n=>'<option value="'+n+'"'+(state.count===n?' selected':'')+'>'+n+' day'+(n===1?'':'s')+'</option>').join("")+'</select></label>'+
       '<label class="field"><span>PDF lesson layout</span><select id="teacherLibraryTemplate">'+
