@@ -623,8 +623,9 @@
   async function extractWeeks(file){
     const pdfjs=window.pdfjsLib;
     if(!pdfjs)throw new Error("The PDF text extractor is unavailable. Refresh the app or enter weeks manually.");
-    // Version-pinned browser worker; curriculum PDF bytes remain in the browser.
-    pdfjs.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+    // Load only the hash-verified same-origin worker bundled with Edusentia.
+    // No runtime third-party CDN request and no curriculum document leaves the browser.
+    pdfjs.GlobalWorkerOptions.workerSrc=new URL("assets/vendor/pdfjs-3.11.174.worker.min.js",document.baseURI).href;
     const loadingTask=pdfjs.getDocument({data:new Uint8Array(await file.arrayBuffer()),useSystemFonts:true});
     const doc=await loadingTask.promise,pages=[];
     if(doc.numPages>500)throw new Error("Scheme PDF exceeds the maximum of 500 pages");
