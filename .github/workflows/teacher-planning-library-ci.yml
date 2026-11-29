@@ -7,6 +7,9 @@ on:
       - 'database/reference-compat/**'
       - 'docs/teacher-library-*.md'
       - 'tests/**'
+      - 'scripts/teacher-library-*.mjs'
+      - 'scripts/verify-teacher-staging-config.mjs'
+      - '.github/workflows/teacher-library-staging.yml'
       - '.github/workflows/teacher-planning-library-ci.yml'
   workflow_dispatch:
 permissions:
@@ -14,7 +17,7 @@ permissions:
 jobs:
   teacher-library-checks:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -32,6 +35,12 @@ jobs:
         run: npm run verify:no-supabase && npm run verify:pages
       - name: Run full regression and Teacher Library tests
         run: npm test
+      - name: Install pinned Chromium browser test runtime
+        run: |
+          npm install --no-save --ignore-scripts playwright@1.65.1
+          npx playwright install --with-deps chromium
+      - name: Run real Chromium Teacher Library and A4 PDF smoke
+        run: node scripts/teacher-library-browser-smoke.mjs
       - name: Verify private PDF.js dependency was preserved
         run: |
           test -s reference/certified-ui/assets/vendor/pdfjs-3.11.174.min.js
