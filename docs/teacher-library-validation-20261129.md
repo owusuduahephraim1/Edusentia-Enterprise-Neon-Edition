@@ -57,6 +57,16 @@ Tests used authenticated request context simulated through `app.set_request_cont
 
 Leadership AI and Library settings were restored after the tests. AI authorization tests did **not** perform Cloudflare inference or incur test AI usage via the Worker binding.
 
+## Additional release hardening and test coverage
+
+- Both privileged RPC functions now **require** `app.current_tenant_id()` to identify an existing `app.tenants` row in the connected isolated school database. Cross-school tenant claims are rejected with SQLSTATE `42501`.
+- The teacher Library is **disabled by default** until a Principal or System Administrator opts in, consistent with migration 0089. The teacher interface shows an approval notice rather than upload or generation controls.
+- Reapplied the updated 0090 and 0091 functions successfully in both isolated test databases.
+- On the populated NIS copy, verified disabled-library writes are denied, matched tenant context succeeds, mismatched tenant claims are denied by both RPCs and leadership can re-enable the Library.
+- Node-level Worker HTTP integration tests now mock Cloudflare R2 and AI to exercise private upload/download boundaries, malformed file signatures, UTF-8 validation, AI inference response handling and invalid AI responses.
+- Added role-sensitive frontend rendering checks for disabled teachers, enabled teachers and principals. These are simulated DOM tests, **not full browser tests**.
+- Added a Cloudflare Wrangler `deploy --dry-run` bundle step in the pull-request CI to validate the Worker build without releasing it.
+
 ## Automated GitHub checks
 
 The Teacher Library validation and Worker Quality Gate workflows passed on the preceding feature changes. Re-run both on the final documentation commit.
@@ -66,7 +76,7 @@ The Teacher Library validation and Worker Quality Gate workflows passed on the p
 1. Validate actual Cloudflare R2 object upload, content signatures, download authorization and tenant isolation through a **non-production Worker preview**.
 2. Exercise the school UI on desktop and mobile; verify PDF scheme text extraction, weekly confirmation, timetable-derived periods, PDF layout export, principal review, CSV and archive.
 3. Exercise Cloudflare Workers AI only if billing and model usage are authorized, with opt-in behavior verified; AI suggestions are never saved automatically.
-4. Apply migrations to the golden tenant template through an authorized provisioning maintenance procedure. PostgreSQL catalog verification found `pg_database.datallowconn=false` and owner `edusentia_provisioner` for `edusentia_tenant_template`; normal connections cannot run the installer on it. Alternatively, guarantee all three migrations execute during post-provisioning initialization of each new tenant database, with read-back verification.
+4. Validate the **existing** provisioning maintenance scripts (`database/tenant-template/install.sh` and `scripts/update-parity-tenant-template.sh`) on the intended staging environment. They already unlock the protected `edusentia_tenant_template`, apply `install-operational-parity.sh`, then relock it. The catalog confirms `pg_database.datallowconn=false`, so direct manual access is not an acceptable substitute.
 5. Verify a restore-tested backup and precise school-by-school rollout sequence.
 6. Merge draft PR and deploy Worker/Pages only after staging QA and explicit production target approval.
 
