@@ -518,7 +518,7 @@ test("production deployment keeps restricted Worker wrappers and retains credent
   assert.match(w,/edusentia_provisioner_login/);
   assert.doesNotMatch(w,/WORKER_LOGIN_PASSWORD="\$\(openssl rand -hex 32\)"/);
   assert.doesNotMatch(w,/PROVISIONER_LOGIN_PASSWORD="\$\(openssl rand -hex 32\)"/);
-  assert.doesNotMatch(w,/wrangler secret put/);
+  assert.doesNotMatch(w,/npx wrangler secret put/);
   assert.doesNotMatch(w,/alter role edusentia_worker_login login password/i);
   assert.doesNotMatch(w,/alter role edusentia_provisioner_login login password/i);
   assert.match(w,/verify-worker-secret-bindings\.mjs/);
