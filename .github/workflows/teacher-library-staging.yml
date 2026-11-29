@@ -7,6 +7,7 @@ on:
       - 'scripts/smoke-teacher-staging.mjs'
       - 'scripts/verify-teacher-staging-config.mjs'
       - 'scripts/verify-teacher-staging-data.mjs'
+      - 'scripts/teacher-library-staging-authenticated-smoke.mjs'
       - 'scripts/verify-teacher-staging-pages.mjs'
       - 'frontend/**'
       - 'database/reference-compat/**'
@@ -50,6 +51,9 @@ jobs:
       TEACHER_STAGING_WORKER_NEON_URL: ${{ secrets.TEACHER_STAGING_WORKER_NEON_URL }}
       TEACHER_STAGING_ADMIN_NEON_URL: ${{ secrets.TEACHER_STAGING_ADMIN_NEON_URL }}
       TEACHER_STAGING_SESSION_PEPPER: ${{ secrets.TEACHER_STAGING_SESSION_PEPPER }}
+      TEACHER_STAGING_QA_TEACHER_EMAIL: ${{ secrets.TEACHER_STAGING_QA_TEACHER_EMAIL }}
+      TEACHER_STAGING_QA_TEACHER_PASSWORD: ${{ secrets.TEACHER_STAGING_QA_TEACHER_PASSWORD }}
+      TEACHER_STAGING_QA_TENANT_CODE: ${{ vars.TEACHER_STAGING_QA_TENANT_CODE }}
       # The approved QA host comes ONLY from GitHub configuration, never a
       # workflow input. A manual input may narrow it, but cannot override it.
       TEACHER_STAGING_EXPECTED_HOST: ${{ vars.TEACHER_STAGING_NEON_HOST }}
@@ -70,6 +74,11 @@ jobs:
           test "${#TEACHER_STAGING_SESSION_PEPPER}" -ge 32 || { echo "::error::Staging session pepper must be at least 32 characters"; exit 1; }
           test -n "$TEACHER_STAGING_EXPECTED_HOST" || { echo "::error::An independently verified clean QA host must be set in TEACHER_STAGING_NEON_HOST."; exit 1; }
           node scripts/verify-teacher-staging-config.mjs
+          # Authenticated staging acceptance requires its own synthetic teacher;
+          # fail before deploy if the QA credentials are not provisioned.
+          for item in "$TEACHER_STAGING_QA_TEACHER_EMAIL" "$TEACHER_STAGING_QA_TEACHER_PASSWORD" "$TEACHER_STAGING_QA_TENANT_CODE"; do
+            test -n "$item" || { echo "::error::Synthetic QA teacher account configuration is required before staging deployment"; exit 1; }
+          done
       - run: npm install --ignore-scripts
       - name: Verify Worker and staging-only Cloudflare bundle
         run: |
@@ -199,11 +208,13 @@ jobs:
             throw Error("Published staging Pages is not isolated from production");
           console.log("Published staging Pages config is isolated to staging Worker and test-only Turnstile");
           NODE
+      - name: Authenticated synthetic Teacher Library login, class/subject access and privilege smoke
+        run: node scripts/teacher-library-staging-authenticated-smoke.mjs
       - name: Record staging verification
         run: |
           echo "### Teacher Library staging validation" >> "$GITHUB_STEP_SUMMARY"
           echo "- Worker: $TEACHER_STAGING_WORKER_URL" >> "$GITHUB_STEP_SUMMARY"
           echo "- Isolated tenant: $TEACHER_STAGING_TENANT" >> "$GITHUB_STEP_SUMMARY"
           echo "- Pages: https://edusentia-library-staging.pages.dev (pre-existing dedicated project)" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Checks: migration/RLS, Worker health/auth/CORS, isolated R2 put/get/delete, Pages config and isolated Turnstile" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Checks: migration/RLS, Worker health/auth/CORS, isolated R2 put/get/delete, Pages config, test Turnstile and authenticated synthetic teacher workspace" >> "$GITHUB_STEP_SUMMARY"
           echo "- AI inference remains disabled; production Worker, R2, databases and crons untouched" >> "$GITHUB_STEP_SUMMARY"
