@@ -1,5 +1,12 @@
-name: Teacher Library staging (manual, nonproduction)
+name: Teacher Library staging (gated, nonproduction)
 on:
+  pull_request:
+    paths:
+      - '.github/workflows/teacher-library-staging.yml'
+      - 'worker/**'
+      - 'scripts/smoke-teacher-staging.mjs'
+      - 'scripts/verify-teacher-staging-config.mjs'
+      - 'database/reference-compat/**'
   workflow_dispatch:
     inputs:
       confirm_nonproduction:
@@ -23,7 +30,14 @@ concurrency:
   cancel-in-progress: false
 jobs:
   deploy-staging:
-    if: ${{ inputs.confirm_nonproduction == true }}
+    # A pre-merge PR staging run requires explicit repository opt-in and same-repository provenance.
+    # The manual dispatch becomes available once this workflow exists on the default branch.
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.confirm_nonproduction == true)
+      || (github.event_name == 'pull_request' &&
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          github.head_ref == 'feature/teacher-planning-library-20261128' &&
+          vars.TEACHER_STAGING_PR_ENABLED == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: teacher-library-staging
@@ -32,8 +46,8 @@ jobs:
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.TEACHER_STAGING_CF_ACCOUNT_ID }}
       TEACHER_STAGING_NEON_URL: ${{ secrets.TEACHER_STAGING_NEON_URL }}
       TEACHER_STAGING_SESSION_PEPPER: ${{ secrets.TEACHER_STAGING_SESSION_PEPPER }}
-      TEACHER_STAGING_EXPECTED_HOST: ${{ inputs.expected_neon_host }}
-      TEACHER_STAGING_TENANT: ${{ inputs.tenant_database }}
+      TEACHER_STAGING_EXPECTED_HOST: ${{ inputs.expected_neon_host || vars.TEACHER_STAGING_NEON_HOST }}
+      TEACHER_STAGING_TENANT: ${{ inputs.tenant_database || vars.TEACHER_STAGING_TENANT_DB || 'edusentia_nis_000001' }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
