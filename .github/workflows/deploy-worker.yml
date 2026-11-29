@@ -105,7 +105,7 @@ jobs:
           test "$(psql "$ADMIN_DATABASE_URL" -Atc "select count(*)=2 from pg_roles where rolname in('edusentia_worker_login','edusentia_provisioner_login') and rolcanlogin and not rolsuper and not rolcreaterole and not rolbypassrls")" = "t"
           echo "Production owner bootstrap readiness verified before code deployment."
 
-      - name: Verify existing production Cloudflare Worker and R2 without creating resources
+      - name: Ensure private R2 bucket and verify existing production Cloudflare Worker without creating resources
         if: steps.deployment_config.outputs.ready == 'true'
         working-directory: worker
         shell: bash
