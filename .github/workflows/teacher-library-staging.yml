@@ -88,7 +88,7 @@ jobs:
           psql "$TENANT_URL" -X -v ON_ERROR_STOP=1 -f database/reference-compat/verify-teacher-library-readonly.sql
       - name: Refuse staging deployment containing cloned production school records
         run: node scripts/verify-teacher-staging-data.mjs
-      - name: Confirm isolated staging R2 bucket exists
+      - name: Confirm isolated staging R2 bucket already exists (never auto-create a billable resource)
         shell: bash
         run: |
           set -euo pipefail
@@ -107,7 +107,7 @@ jobs:
               SESSION_PEPPER:process.env.TEACHER_STAGING_SESSION_PEPPER
             }),{mode:0o600});
           '
-          (cd worker && npx wrangler deploy --env staging --secrets-file "$SECRETS_FILE") | tee "$RUNNER_TEMP/teacher-staging-deploy.log"
+          (cd worker && npx wrangler deploy --env staging --secrets-file "$SECRETS_FILE") 2>&1 | tee "$RUNNER_TEMP/teacher-staging-deploy.log"
           WORKER_URL="$(grep -Eo 'https://[^[:space:]]+\.workers\.dev' "$RUNNER_TEMP/teacher-staging-deploy.log" | tail -1)"
           if [[ ! "$WORKER_URL" =~ ^https://edusentia-enterprise-neon-api-staging\.[a-z0-9-]+\.workers\.dev/?$ ]]; then
             echo "::error::Expected a distinct staging workers.dev URL"
