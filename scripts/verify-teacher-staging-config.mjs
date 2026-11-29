@@ -4,7 +4,13 @@ import {fileURLToPath} from "node:url";
 
 export const STAGING_BUCKET="edusentia-teacher-library-staging";
 export const STAGING_WORKER="edusentia-enterprise-neon-api-staging";
-const PRODUCTION_HOST="ep-shy-meadow-b5e4d9e4.c-7.us-east-2.aws.neon.tech";
+// Main Neon branch endpoint confirmed in the production project on 2026-11-29.
+// Keep the legacy production/parity endpoint blocked as well; do not rely on
+// the user-supplied expectedHost to identify a production database.
+const FORBIDDEN_HOSTS=new Set([
+  "ep-green-night-b5ctawee.c-7.us-east-2.aws.neon.tech",
+  "ep-shy-meadow-b5e4d9e4.c-7.us-east-2.aws.neon.tech"
+]);
 const allowedTenant=/^edusentia_(?:[a-z0-9]+_)?\d{6}$/;
 
 export function verifyStaging({config,databaseUrl,adminDatabaseUrl,expectedHost,tenantDatabase}){
@@ -31,7 +37,7 @@ export function verifyStaging({config,databaseUrl,adminDatabaseUrl,expectedHost,
     admin=new URL(adminDatabaseUrl);
   }catch{throw Error("Valid separate Worker and maintenance Neon URLs are required");}
   const host=String(expectedHost).trim().toLowerCase();
-  if(host!==url.hostname||host!==admin.hostname||host===PRODUCTION_HOST||
+  if(host!==url.hostname||host!==admin.hostname||FORBIDDEN_HOSTS.has(host)||
      host.includes("-pooler.")||!host.endsWith(".neon.tech"))
     throw Error("Staging Neon host mismatch or unsafe endpoint");
   for(const connection of [url,admin]){
