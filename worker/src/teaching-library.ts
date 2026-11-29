@@ -135,7 +135,7 @@ export async function handleTeachingLibrary(
         data[field]=id;
       }
       await call(sql,ctx,"can_upload",data);
-    }else{
+    }else if(kind==="template"){
       data.title=String(url.searchParams.get("title")||filename).trim().slice(0,120);
       data.is_default=url.searchParams.get("is_default")==="true";
       await call(sql,ctx,"can_upload_template",{});
