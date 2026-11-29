@@ -53,6 +53,17 @@ test("Disabled teacher sees only school-leadership approval notice, not active u
   assert.doesNotMatch(html,/id="teacherResourceUpload"/);
 });
 
+test("Teacher Library fails closed if school leadership has not set an explicit opt-in",async()=>{
+  for(const enabled of [undefined,null,false]){
+    const app=makeView("subject_teacher",enabled);
+    await app.view.render();
+    const html=app.byId("content").innerHTML;
+    assert.match(html,/awaiting school approval/i);
+    assert.doesNotMatch(html,/id="teacherLibraryGenerate"/);
+    assert.doesNotMatch(html,/id="teacherResourceUpload"/);
+  }
+});
+
 test("Enabled teacher sees the actual scheme, weekly, resource and report workspace",async()=>{
   const app=makeView("class_teacher",true);
   await app.view.render();
