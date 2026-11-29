@@ -582,7 +582,8 @@
     byId("content").innerHTML='<div class="page-head"><h3>Teacher Library</h3></div>'+loading("Loading curriculum and planning records");
     try{
       await reload();
-      if(!roleReviewer()&&state.context?.settings?.enabled===false){
+      // Absence of a leadership opt-in is not permission to expose planning controls.
+      if(!roleReviewer()&&state.context?.settings?.enabled!==true){
         byId("content").innerHTML='<div class="page-head"><div><h3>Teacher Library</h3>'+
           '<p>Curriculum planning workspace</p></div></div>'+
           '<section class="panel pad teacher-library-locked" role="status">'+
