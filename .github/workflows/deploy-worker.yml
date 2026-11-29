@@ -170,7 +170,7 @@ jobs:
         working-directory: worker
         run: |
           set -euo pipefail
-          npx wrangler deploy 2>&1 | tee /tmp/final-worker-deploy.log
+          npx wrangler deploy --experimental-provision=false --experimental-auto-create=false 2>&1 | tee /tmp/final-worker-deploy.log
           WORKER_URL="$(grep -Eo 'https://[^[:space:]]+\.workers\.dev' /tmp/final-worker-deploy.log | tail -1)"
           test -n "$WORKER_URL" || { echo "Could not determine workers.dev URL"; exit 1; }
           echo "worker_url=$WORKER_URL" >> "$GITHUB_OUTPUT"
