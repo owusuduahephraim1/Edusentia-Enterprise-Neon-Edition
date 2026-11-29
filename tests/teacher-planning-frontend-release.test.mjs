@@ -55,7 +55,7 @@ test("Enabled teacher sees the actual scheme, weekly, resource and report worksp
   await app.view.render();
   const html=app.byId("content").innerHTML;
   for(const section of ["Overview","Schemes of Learning","Lesson Plan Generator","Weekly Plans",
-    "Teaching Resources","Reports & Activity"])assert.ok(html.includes(section),section);
+    "Teaching Resources","Reports &amp; Activity"])assert.ok(html.includes(section),section);
   for(const element of ["teacherLibraryUpload","teacherLibrarySaveWeek","teacherLibraryGenerate",
     "teacherLibraryTemplateUpload","teacherResourceUpload","teacherLibraryExportCSV"])
     assert.ok(html.includes('id="'+element+'"'),element);
