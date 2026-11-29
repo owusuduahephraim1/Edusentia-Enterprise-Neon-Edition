@@ -21,7 +21,7 @@
     activities:/\b(activities|teaching\s+and\s+learning\s+activities|learner\s+activities)\s*[:\-]/i,
     assessment:/\b(assessment|evaluation)\s*[:\-]/i
   };
-  const state={context:null,year:"",term:"",classId:"",subject:"",scheme:"",template:"",timetable:[],days:new Set(["Monday","Wednesday","Friday"]),count:3,selectedWeek:1,busy:false,section:"overview",planStatus:"all",resourceCategory:"all"};
+  const state={context:null,year:"",term:"",classId:"",subject:"",scheme:"",template:"",timetable:[],timetableKey:"",days:new Set(["Monday","Wednesday","Friday"]),count:3,selectedWeek:1,busy:false,section:"overview",planStatus:"all",resourceCategory:"all"};
   const norm=v=>String(v??"").trim();
   const arr=v=>Array.isArray(v)?v:[];
   const roleReviewer=()=>["principal","system_admin"].includes(role());
@@ -36,7 +36,7 @@
     return result?.result||{};
   }
   async function reload(){
-    const response=await api().request("/api/teaching-library/context"),previous=state.context;
+    const response=await api().request("/api/teaching-library/context");
     state.context=response?.result||{};
     const years=arr(state.context.academic_years);
     if(!years.some(y=>y.id===state.year))state.year=(years.find(y=>y.is_active)||years[0]||{}).id||"";
@@ -51,7 +51,14 @@
     if(!schemes.some(s=>s.id===state.scheme))state.scheme=schemes[0]?.id||"";
     const templates=arr(state.context.templates);
     if(!templates.some(t=>t.id===state.template))state.template=(templates.find(t=>t.is_default)||templates[0]||{}).id||"";
-    if(!previous||previous!==state.context)await refreshTimetable();
+    // A refreshed API result is a new object on every render. Re-load timetable
+    // only when the teaching assignment changes; otherwise preserve the teacher\'s
+    // explicitly selected weekdays while switching sections or saving records.
+    const timetableKey=[state.year,state.classId,state.subject].join("|");
+    if(state.timetableKey!==timetableKey){
+      state.timetableKey=timetableKey;
+      await refreshTimetable();
+    }
   }
   function selectedSchemes(){return arr(state.context?.schemes).filter(s=>
     s.academic_year_id===state.year&&s.term_id===state.term&&
@@ -74,6 +81,14 @@
     return d;
   }
   function addDays(date,count){const next=new Date(date);next.setDate(next.getDate()+count);return next;}
+  function selectedTeachingDays(count,previous,timetable){
+    // Keep a teacher\'s current choices first, then prefer assigned timetable days.
+    // Do not silently replace Wednesday/Friday with Monday/Tuesday when the
+    // "teaching days per week" selector changes.
+    const selected=DAYS.filter(day=>previous.has(day));
+    const scheduled=DAYS.filter(day=>arr(timetable).some(t=>t.day_of_week===day));
+    return new Set([...new Set([...selected,...scheduled,...DAYS])].slice(0,count));
+  }
   function textWeekParser(pages){
     const weeks=new Map();
     // Do not invent Week 1 from cover pages before the first explicit week label.
@@ -595,7 +610,8 @@
       weekEditor();
       byId("teacherLibraryDayCount").onchange=()=>{
         state.count=Number(byId("teacherLibraryDayCount").value);
-        state.days=new Set(DAYS.slice(0,state.count));byId("teacherLibraryDayGrid").innerHTML=daysHtml();wireDayChecks();
+        state.days=selectedTeachingDays(state.count,state.days,state.timetable);
+        byId("teacherLibraryDayGrid").innerHTML=daysHtml();wireDayChecks();
       };
       wireDayChecks();
       byId("teacherLibraryTemplate").onchange=e=>state.template=e.currentTarget.value;
@@ -884,7 +900,7 @@
       info("Lesson-plan PDF prepared for download.","success");
     }catch(e){fail(e);}
   }
-  window.EdusentiaTeachingLibrary=Object.freeze({textWeekParser,planFromWeek,scheduleWeek});
+  window.EdusentiaTeachingLibrary=Object.freeze({textWeekParser,planFromWeek,scheduleWeek,selectedTeachingDays});
   registerView({
     id:"teacher_library",label:"Teacher Library",icon:"▤",
     subtitle:"Schemes of learning, weekly lesson-plan generator and approvals",
