@@ -50,6 +50,7 @@ The migrations intentionally **do not** target Supabase. Do not point `TARGET_DA
 - [ ] Confirm Cloudflare Workers AI binding, billing authorization, model availability and opt-in controls.
 - [ ] Run `npm run check` and `npm test`; verify Pages build stages the pinned PDF.js library.
 - [ ] Exercise teacher upload, confirmed weeks, timetable slots, draft generation, AI suggestion, submission, principal review, PDF layout export, archive, CSV and mobile layouts.
+- [ ] Tenant template caveat: `edusentia_tenant_template` is configured with PostgreSQL `datallowconn=false`. Do not blindly connect to or alter the golden template. Arrange an authorized maintenance/provisioning procedure to update it, or apply all three migrations and verify security immediately after each new tenant is provisioned.
 - [ ] Take verified Neon backup/snapshot; migrate explicitly approved tenant databases; deploy the Worker and GitHub Pages after QA.
 - [ ] Monitor errors and role access after cutover; preserve original data with a reversible forward-fix plan.
 
