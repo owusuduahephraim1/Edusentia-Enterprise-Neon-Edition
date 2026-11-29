@@ -76,22 +76,30 @@
   function addDays(date,count){const next=new Date(date);next.setDate(next.getDate()+count);return next;}
   function textWeekParser(pages){
     const weeks=new Map();
-    let current=1;
+    // Do not invent Week 1 from cover pages before the first explicit week label.
+    let current=null;
     pages.forEach((page,pageIndex)=>{
       const text=norm(page);
       if(!text)return;
       const matches=[...text.matchAll(/\b(?:week|wk)\s*[:.\-]?\s*(\d{1,2})\b/gi)];
       if(!matches.length){
-        const prev=weeks.get(current)||{week_number:current,source_page:pageIndex+1,curriculum:{}};
+        // An unnumbered continuation belongs only to an explicitly recognized week.
+        if(current===null)return;
+        const prev=weeks.get(current);
+        if(!prev)return;
         prev.curriculum.raw=norm((prev.curriculum.raw||"")+" "+text).slice(0,8000);
-        weeks.set(current,prev);return;
+        return;
       }
       const before=text.slice(0,matches[0].index).trim();
       if(before&&weeks.has(current)){
         const prior=weeks.get(current);prior.curriculum.raw=norm((prior.curriculum.raw||"")+" "+before).slice(0,8000);
       }
       matches.forEach((match,i)=>{
-        current=Math.max(1,Math.min(20,Number(match[1])));
+        const number=Number(match[1]);
+        // Out-of-range labels must not be silently relabeled as Weeks 1 or 20.
+        // Also stop treating their following pages as continuations of a valid week.
+        if(!Number.isInteger(number)||number<1||number>20){current=null;return;}
+        current=number;
         const section=text.slice((match.index||0)+match[0].length,
           i+1<matches.length?matches[i+1].index:undefined).trim();
         const prior=weeks.get(current)||{week_number:current,source_page:pageIndex+1,curriculum:{}};
@@ -104,6 +112,12 @@
       for(const [key,re] of Object.entries(LABELS)){
         const m=re.exec(raw);
         if(!m)continue;
+        // "Strand" is a substring of "Sub-Strand" or "Sub Strand".
+        // Never invent a Strand value from a Sub-Strand label.
+        if(key==="strand"){
+          const sub=LABELS.sub_strand.exec(raw);
+          if(sub&&m.index>=sub.index&&m.index<sub.index+sub[0].length)continue;
+        }
         const next=Object.values(LABELS).map(x=>{const z=x.exec(raw.slice(m.index+m[0].length));return z?m.index+m[0].length+z.index:raw.length;})
           .filter(pos=>pos>m.index).sort((a,b)=>a-b)[0]||raw.length;
         week.curriculum[key]=raw.slice(m.index+m[0].length,next).trim().slice(0,1200);
