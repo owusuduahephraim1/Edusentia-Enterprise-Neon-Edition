@@ -50,7 +50,7 @@
     return bytes;
   }
   function pdfFromJpegs(images){
-    const chunks=[],positions=[0],max=3+images.length*3;
+    const chunks=[],positions=[0],max=2+images.length*3;
     let bytesWritten=0;
     const append=part=>{const b=typeof part==="string"?encoder.encode(part):part;chunks.push(b);bytesWritten+=b.length;};
     const obj=(id,body)=>{
