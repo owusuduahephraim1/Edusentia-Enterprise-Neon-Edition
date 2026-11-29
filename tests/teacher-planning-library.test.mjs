@@ -49,6 +49,46 @@ test("Scheme parser combines continuation pages for a single week",()=>{
   assert.equal(weeks.length,1);
   assert.match(weeks[0].curriculum.raw,/Continued exercises/);
 });
+test("Scheme parser never invents a numbered week from an unnumbered cover page",()=>{
+  const {textWeekParser}=loadUI();
+  assert.equal(textWeekParser(["School Scheme of Learning: Basic 4 Mathematics"]).length,0);
+  const weeks=textWeekParser([
+    "School Scheme of Learning: Basic 4 Mathematics. Term 1.",
+    "Week 1 Topic: Multiplication Objectives: Calculate products.",
+    "Continued: guided classroom practice."
+  ]);
+  assert.equal(weeks.length,1);
+  assert.equal(weeks[0].week_number,1);
+  assert.equal(weeks[0].source_page,2);
+  assert.doesNotMatch(weeks[0].curriculum.raw,/School Scheme of Learning/);
+  assert.match(weeks[0].curriculum.raw,/guided classroom practice/);
+});
+
+test("Scheme parser rejects invalid week numbers rather than clamping them into official weeks",()=>{
+  const {textWeekParser}=loadUI();
+  assert.equal(textWeekParser(["Week 0 Topic: Preliminary","Week 21 Topic: Extension"]).length,0);
+  const weeks=textWeekParser([
+    "Week 2 Topic: Addition",
+    "Week 21 Topic: Out-of-range material",
+    "Continuation of out-of-range material",
+    "Week 3 Topic: Subtraction"
+  ]);
+  assert.deepEqual(weeks.map(x=>x.week_number),[2,3]);
+  assert.match(weeks[0].curriculum.raw,/Addition/);
+  assert.doesNotMatch(weeks[0].curriculum.raw,/Out-of-range|Continuation/);
+  assert.match(weeks[1].curriculum.raw,/Subtraction/);
+});
+
+test("Scheme parser distinguishes Strand from Sub-Strand labels",()=>{
+  const {textWeekParser}=loadUI();
+  const [onlySub]=textWeekParser(["Week 1 Sub-Strand: Numbers Topic: Counting"]);
+  assert.equal(onlySub.curriculum.sub_strand,"Numbers");
+  assert.equal(onlySub.curriculum.strand,undefined);
+  const [both]=textWeekParser(["Week 2 Strand: Number Sub-Strand: Whole numbers Topic: Addition"]);
+  assert.equal(both.curriculum.strand,"Number");
+  assert.equal(both.curriculum.sub_strand,"Whole numbers");
+});
+
 test("Drafts retain supplied content with editable teaching activities",()=>{
   const {planFromWeek}=loadUI();
   const plan=planFromWeek({
