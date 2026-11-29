@@ -43,9 +43,14 @@
     const terms=arr(state.context.terms).filter(t=>t.academic_year_id===state.year);
     if(!terms.some(t=>t.id===state.term))state.term=(terms.find(t=>t.is_active)||terms[0]||{}).id||"";
     const assignments=arr(state.context.assignments);
-    if(!assignments.some(a=>a.class_id===state.classId&&a.subject_id===state.subject)){
+    const currentClassAssignments=assignments.filter(a=>a.class_id===state.classId);
+    if(!currentClassAssignments.length){
       state.classId=assignments[0]?.class_id||"";
       state.subject=assignments[0]?.subject_id||"";
+    }else if(!currentClassAssignments.some(a=>a.subject_id===state.subject)){
+      // A class change deliberately clears the old subject. Keep the selected
+      // class and choose its first assigned subject, not the first class overall.
+      state.subject=currentClassAssignments[0]?.subject_id||"";
     }
     const schemes=selectedSchemes();
     if(!schemes.some(s=>s.id===state.scheme))state.scheme=schemes[0]?.id||"";
