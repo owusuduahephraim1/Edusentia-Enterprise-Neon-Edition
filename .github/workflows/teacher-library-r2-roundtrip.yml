@@ -1,0 +1,96 @@
+name: Teacher Library remote staging R2 round-trip (synthetic only)
+# Isolated staging storage check. No Worker, Pages, database, or bucket provisioning.
+# Uses existing staging-only GitHub environment token, never production credentials.
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/teacher-library-r2-roundtrip.yml'
+      - 'tests/teacher-library-r2-roundtrip.test.mjs'
+  workflow_dispatch:
+    inputs:
+      confirm_synthetic_staging_write_delete:
+        type: boolean
+        required: true
+        default: false
+        description: "Write, read and delete one synthetic file in the existing teacher-library-staging R2 bucket"
+permissions:
+  contents: read
+concurrency:
+  group: teacher-library-r2-roundtrip
+  cancel-in-progress: false
+jobs:
+  staging-r2-roundtrip:
+    if: >-
+      (github.event_name == 'pull_request' &&
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        github.head_ref == 'feature/teacher-planning-library-20261128' &&
+        github.repository_owner == 'owusuduahephraim1')
+      || (github.event_name == 'workflow_dispatch' &&
+        inputs.confirm_synthetic_staging_write_delete == true &&
+        github.repository_owner == 'owusuduahephraim1')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: teacher-library-staging
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.TEACHER_STAGING_CF_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.TEACHER_STAGING_CF_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: npm install --ignore-scripts
+      - name: Refuse production bucket, missing staging credentials, or unexpected Wrangler config
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN" && test -n "$CLOUDFLARE_ACCOUNT_ID"
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const config=JSON.parse(fs.readFileSync('worker/wrangler.jsonc','utf8'));
+          const prod=config.r2_buckets?.find(x=>x.binding==='OBJECTS')?.bucket_name;
+          const staging=config.env?.staging?.r2_buckets?.find(x=>x.binding==='OBJECTS')?.bucket_name;
+          if(prod!=='edusentia-enterprise-neon'||staging!=='edusentia-teacher-library-staging'||prod===staging)
+            throw Error('Refusing unexpected/production R2 bucket identity');
+          NODE
+      - name: Verify existing staging R2 bucket (no bucket creation)
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx wrangler r2 bucket info edusentia-teacher-library-staging --json > "$RUNNER_TEMP/teacher-r2-bucket.json"
+      - name: Test private staging R2 put/get/byte-match/delete with one synthetic object
+        shell: bash
+        run: |
+          set -euo pipefail
+          OBJECT="edusentia-teacher-library-staging/qa/teacher-library/ci-roundtrip-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.txt"
+          INPUT_FILE="$(mktemp "$RUNNER_TEMP/teacher-r2-input.XXXXXX")"
+          OUTPUT_FILE="$(mktemp "$RUNNER_TEMP/teacher-r2-output.XXXXXX")"
+          uploaded=false
+          cleanup() {
+            if [ "$uploaded" = true ]; then
+              npx wrangler r2 object delete "$OBJECT" --remote --force >/dev/null 2>&1 || true
+            fi
+            rm -f "$INPUT_FILE" "$OUTPUT_FILE"
+          }
+          trap cleanup EXIT
+          printf 'Synthetic Teacher Library staging storage verification: %s\nNo pupil or school records.\n' "$GITHUB_RUN_ID" > "$INPUT_FILE"
+          # Arm cleanup before PUT in case the Cloudflare response is interrupted after a successful write.
+          uploaded=true
+          npx wrangler r2 object put "$OBJECT" --file "$INPUT_FILE" --content-type text/plain --remote --force
+          npx wrangler r2 object get "$OBJECT" --file "$OUTPUT_FILE" --remote
+          cmp "$INPUT_FILE" "$OUTPUT_FILE"
+          npx wrangler r2 object delete "$OBJECT" --remote --force
+          uploaded=false
+          # Fail if a deleted object can still be fetched.
+          if npx wrangler r2 object get "$OBJECT" --file "$OUTPUT_FILE" --remote >/dev/null 2>&1; then
+            echo "::error::Deleted staging object remains retrievable"
+            exit 1
+          fi
+          echo "Teacher Library private R2 remote round-trip and deletion passed"
+          {
+            echo "### Teacher Library: real staging Cloudflare R2 verification"
+            echo "- Existing staging-only bucket: **verified**"
+            echo "- Synthetic object: **put, get, byte comparison, delete and post-delete denial passed**"
+            echo "- No real school data, production bucket, Neon project, Worker, Pages or new resources used"
+            echo "- This is storage QA, not authenticated school acceptance or permission to deploy production"
+          } >> "$GITHUB_STEP_SUMMARY"
