@@ -6,13 +6,14 @@ const pages=fs.readFileSync(".github/workflows/deploy-pages.yml","utf8");
 const ci=fs.readFileSync(".github/workflows/teacher-planning-library-ci.yml","utf8");
 const find=s=>prod.indexOf(s);
 test("production migration and verification must precede Worker secrets and deployment",()=>{
+  const backupPreflight=find("node scripts/verify-teacher-production-backup-readiness.mjs");
   const master=find("bash database/install-master.sh");
   const template=find("bash database/tenant-template/install.sh");
   const tenants=find("bash scripts/update-isolated-operational-tenants.sh");
   const guard=find("node scripts/verify-teacher-production-readiness.mjs");
   const verifiedSecrets=find("node ../scripts/verify-worker-secret-bindings.mjs");
   const deploy=find("npx wrangler deploy --experimental-provision=false --experimental-auto-create=false 2>&1");
-  assert.ok(verifiedSecrets>0&&verifiedSecrets<master);
+  assert.ok(verifiedSecrets>0&&verifiedSecrets<backupPreflight&&backupPreflight<master);
   assert.ok(master>0&&template>master&&tenants>template&&guard>tenants);
   assert.ok(deploy>guard);
   assert.doesNotMatch(prod,/npx wrangler secret put/);
