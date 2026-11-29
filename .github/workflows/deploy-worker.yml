@@ -259,3 +259,16 @@ jobs:
           echo "worker_url=$WORKER_URL" >> "$GITHUB_OUTPUT"
           curl --fail --silent --show-error --retry 5 --retry-delay 2 "$WORKER_URL/api/health" | tee /tmp/health.json
           node -e 'const fs=require("node:fs"); const h=JSON.parse(fs.readFileSync("/tmp/health.json","utf8")); if(!h.ok || !h.database || !h.storage) process.exit(1); console.log("Live Worker health check passed.")'
+          # Release proof: anonymous users must reach the new Teacher Library
+          # route but must never be permitted to read school workspace data.
+          if test -f ../database/reference-compat/0089_teacher_planning_library.sql; then
+            WORKER_URL="${WORKER_URL%/}"
+            http_code="$(curl --silent --show-error --max-time 12 \
+              -o /tmp/teacher-production-anonymous.json -w '%{http_code}' \
+              "$WORKER_URL/api/teaching-library/context")"
+            test "$http_code" = 401 || {
+              echo "::error::Live Teacher Library route failed anonymous 401 authorization check (HTTP $http_code)."
+              exit 1
+            }
+            echo "Live Teacher Library route is deployed and rejects anonymous requests."
+          fi
