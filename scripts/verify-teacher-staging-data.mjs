@@ -65,7 +65,7 @@ function listInheritedDatabases(adminUrl,qaDatabase){
     "select datname from pg_catalog.pg_database where datname ~ '^edusentia_' "+
       "and datname <> '"+qaDatabase+"' order by datname"
   ],{encoding:"utf8",timeout:15000,stdio:["ignore","pipe","pipe"]}).trim();
-  return names?names.split("\\n"):[];
+  return names?names.split("\n"):[];
 }
 export function verifyStagingData({adminUrl,tenantDatabase,run=query,
   listDatabases=listInheritedDatabases}){
