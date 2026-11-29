@@ -91,6 +91,8 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -f database/reference-compat/0089_teacher_planning_library.sql
           psql -X -v ON_ERROR_STOP=1 -f database/reference-compat/0090_teacher_planning_library_api.sql
           psql -X -v ON_ERROR_STOP=1 -f database/reference-compat/0091_teacher_library_resources_ai_archive.sql
+      - name: Verify read-only production-style SQL schema, RLS and restricted Worker RPC grants
+        run: psql -X -v ON_ERROR_STOP=1 -f database/reference-compat/verify-teacher-library-readonly.sql
       - name: Test leadership opt-in, assignment ACL, scheme, weekly plans and principal approval
         run: |
           psql -X -v ON_ERROR_STOP=1 -f tests/fixtures/teacher-library-postgres-rpc-test.sql
@@ -98,3 +100,24 @@ jobs:
           echo "- 3 production-identical Teacher Library SQL migrations installed against disposable PostgreSQL 17" >> "$GITHUB_STEP_SUMMARY"
           echo "- Teacher and principal RPC authorization, verified scheme, lesson draft, approval, resource archive tested" >> "$GITHUB_STEP_SUMMARY"
           echo "- No live Neon, Cloudflare, TinyFish, student data, or stored credentials accessed" >> "$GITHUB_STEP_SUMMARY"
+      - name: Rehearse synthetic PostgreSQL backup and restore into another disposable database
+        shell: bash
+        run: |
+          set -euo pipefail
+          PG_CONTAINER="$(docker ps --filter ancestor=postgres:17-alpine --format '{{.ID}}' | head -1)"
+          test -n "$PG_CONTAINER"
+          ARCHIVE="$RUNNER_TEMP/teacher-library-qa-restore.sql"
+          # A PG17 dump client inside the disposable container prevents client/server major-version mismatch.
+          docker exec -e PGPASSWORD=synthetic_local_only "$PG_CONTAINER" \
+            pg_dump -U qa_owner -d edusentia_qa --no-owner --format=plain > "$ARCHIVE"
+          test -s "$ARCHIVE"
+          createdb --template=template0 edusentia_qa_restore
+          psql -X -v ON_ERROR_STOP=1 -d edusentia_qa_restore -f "$ARCHIVE" >/dev/null
+          psql -X -v ON_ERROR_STOP=1 -d edusentia_qa_restore \
+            -f database/reference-compat/verify-teacher-library-readonly.sql
+          test "$(psql -XAt -d edusentia_qa_restore -c 'select count(*) from public.teaching_schemes')" = 1
+          test "$(psql -XAt -d edusentia_qa_restore -c 'select count(*) from public.teaching_lesson_plans')" = 1
+          test "$(psql -XAt -d edusentia_qa_restore -c 'select count(*) from public.teaching_lesson_events')" -ge 3
+          test "$(psql -XAt -d edusentia_qa_restore -c "select count(*) from app.schema_migrations where version like '00%_teacher_%'")" = 3
+          echo "- Disposable PG17 backup/restore verified: migrations, RLS, restricted RPC grants, scheme, lesson and audit trail preserved" >> "$GITHUB_STEP_SUMMARY"
+          rm -f "$ARCHIVE"
