@@ -34,7 +34,7 @@ test("retired modules remain retired",()=>{const m=read("docs/MODULE_CATALOG.md"
 test("platform license catalog is outside tenant runtime write-default schema",()=>{const m=read("database/migrations/0013_operations_compliance.sql");assert.match(m,/platform\.license_plans/);assert.match(m,/grant select on platform\.license_plans,platform\.license_feature_catalog/);assert.doesNotMatch(m,/grant select,insert,update,delete on all tables in schema platform/)});
 test("tenant license status executes inside tenant RLS context",()=>{const r=read("worker/src/routes.ts");const section=r.split('if(method==="GET"&&p==="/api/license/status")')[1]?.split('if(method==="GET"&&p==="/api/bootstrap")')[0]||"";assert.match(section,/tenantTx/);assert.match(section,/app\.tenant_licenses/);});
 
-test("Turnstile is enforced on login in both browser and Worker",()=>{const c=read("frontend/config.js"),a=read("frontend/api-client.js"),r=read("worker/src/routes.ts"),v=read("worker/src/turnstile.ts");assert.match(c,/turnstileSiteKey:\s*"0x/);assert.match(a,/turnstileToken/);assert.match(r,/verifyTurnstile/);assert.match(v,/siteverify/);assert.match(v,/result\.action\s*!==\s*expectedAction/);assert.match(v,/hostname/)});
+test("Turnstile is enforced on login in both browser and Worker",()=>{const c=read("frontend/config.js"),a=read("frontend/api-client.js"),r=read("worker/src/routes.ts"),v=read("worker/src/turnstile.ts");assert.match(c,/turnstileSiteKey: staging\\?"1x00000000000000000000AA":"0x/);assert.match(a,/turnstileToken/);assert.match(r,/verifyTurnstile/);assert.match(v,/siteverify/);assert.match(v,/result\.action\s*!==\s*expectedAction/);assert.match(v,/hostname/)});
 
 test("MFA-required users must complete a second factor before session issuance",()=>{const a=read("worker/src/auth.ts"),m=read("worker/src/mfa.ts"),s=read("database/migrations/0016_mfa_login_challenges.sql");assert.match(a,/if\(!row\.mfa_required\)/);assert.match(a,/mfaRequired:true/);assert.match(a,/assuranceLevel:2/);assert.match(a,/context\.mfa_required&&Number\(session\.assurance_level\)<2/);assert.match(a,/edusentia:mfa-challenge:v2:/);assert.doesNotMatch(a,/mfa-challenge:v2:.*SESSION_PEPPER/);assert.match(a,/set_request_context/);assert.match(a,/mfa_pending/);assert.match(m,/AES-GCM/);assert.match(m,/SHA-1/);assert.match(s,/authn\.login_challenges/);assert.match(s,/mfa_recovery_codes/)});
 
@@ -315,7 +315,9 @@ test("parity browser harness is isolated from production configuration",()=>{
   const parity=read("worker/wrangler.parity.jsonc");
   const turnstile=read("worker/src/turnstile.ts");
   const workflow=read(".github/workflows/deploy-parity-test.yml");
-  assert.doesNotMatch(prod,/TURNSTILE_TEST_MODE/);
+  const productionConfig=JSON.parse(prod);
+  assert.notEqual(productionConfig.vars.TURNSTILE_TEST_MODE,"true");
+  assert.equal(productionConfig.env.staging.vars.TURNSTILE_TEST_MODE,"true");
   assert.match(parity,/"TURNSTILE_TEST_MODE": "true"/);
   assert.match(parity,/edusentia-enterprise-neon-parity-test/);
   assert.match(parity,/"run_worker_first": \["\/api\/\*"\]/);
