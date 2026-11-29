@@ -1,0 +1,131 @@
+name: Teacher Library staging (manual, nonproduction)
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_nonproduction:
+        description: "I confirm this deploys only the staging Worker and dedicated staging R2 bucket"
+        type: boolean
+        required: true
+        default: false
+      expected_neon_host:
+        description: "Direct Neon host of the separate staging branch (no username or password)"
+        type: string
+        required: true
+      tenant_database:
+        description: "Isolated staging tenant DB with Teacher Library migrations"
+        type: string
+        required: true
+        default: edusentia_nis_000001
+permissions:
+  contents: read
+concurrency:
+  group: teacher-library-staging-only
+  cancel-in-progress: false
+jobs:
+  deploy-staging:
+    if: ${{ inputs.confirm_nonproduction == true }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: teacher-library-staging
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.TEACHER_STAGING_CF_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.TEACHER_STAGING_CF_ACCOUNT_ID }}
+      TEACHER_STAGING_NEON_URL: ${{ secrets.TEACHER_STAGING_NEON_URL }}
+      TEACHER_STAGING_SESSION_PEPPER: ${{ secrets.TEACHER_STAGING_SESSION_PEPPER }}
+      TEACHER_STAGING_EXPECTED_HOST: ${{ inputs.expected_neon_host }}
+      TEACHER_STAGING_TENANT: ${{ inputs.tenant_database }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Verify isolated credentials and explicit nonproduction target
+        shell: bash
+        run: |
+          set -euo pipefail
+          for value in "$CLOUDFLARE_API_TOKEN" "$CLOUDFLARE_ACCOUNT_ID" "$TEACHER_STAGING_NEON_URL" "$TEACHER_STAGING_SESSION_PEPPER"; do
+            test -n "$value" || { echo "::error::Required teacher-library-staging secrets are not configured"; exit 1; }
+          done
+          test "${#TEACHER_STAGING_SESSION_PEPPER}" -ge 32 || { echo "::error::Staging session pepper must be at least 32 characters"; exit 1; }
+          node scripts/verify-teacher-staging-config.mjs
+      - run: npm install --ignore-scripts
+      - name: Verify Worker and staging-only Cloudflare bundle
+        run: |
+          npm run check:worker
+          (cd worker && npx wrangler deploy --env staging --dry-run --outdir dist-staging)
+      - name: Validate isolated tenant database without modifying it
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq postgresql-client
+          fi
+          test "$(psql "$TEACHER_STAGING_NEON_URL" -XAtc 'select current_database()')" = "edusentia"
+          TENANT_URL="$(node --input-type=module -e '
+            const u=new URL(process.env.TEACHER_STAGING_NEON_URL);
+            u.pathname="/"+process.env.TEACHER_STAGING_TENANT;
+            process.stdout.write(u.toString());
+          ')"
+          echo "::add-mask::$TENANT_URL"
+          test "$(psql "$TENANT_URL" -XAtc 'select current_database()')" = "$TEACHER_STAGING_TENANT"
+          psql "$TENANT_URL" -X -v ON_ERROR_STOP=1 -f database/reference-compat/verify-teacher-library-readonly.sql
+      - name: Confirm isolated staging R2 bucket exists
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx wrangler r2 bucket info edusentia-teacher-library-staging --json >/dev/null
+      - name: Deploy only the staging environment with separate credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          SECRETS_FILE="$(mktemp "$RUNNER_TEMP/teacher-staging-secrets.XXXXXX")"
+          chmod 600 "$SECRETS_FILE"
+          trap 'rm -f "$SECRETS_FILE"' EXIT
+          SECRETS_FILE="$SECRETS_FILE" node --input-type=module -e '
+            import fs from "node:fs";
+            fs.writeFileSync(process.env.SECRETS_FILE,JSON.stringify({
+              DATABASE_URL:process.env.TEACHER_STAGING_NEON_URL,
+              SESSION_PEPPER:process.env.TEACHER_STAGING_SESSION_PEPPER
+            }),{mode:0o600});
+          '
+          (cd worker && npx wrangler deploy --env staging --secrets-file "$SECRETS_FILE") | tee "$RUNNER_TEMP/teacher-staging-deploy.log"
+          WORKER_URL="$(grep -Eo 'https://[^[:space:]]+\.workers\.dev' "$RUNNER_TEMP/teacher-staging-deploy.log" | tail -1)"
+          if [[ ! "$WORKER_URL" =~ ^https://edusentia-enterprise-neon-api-staging\.[a-z0-9-]+\.workers\.dev/?$ ]]; then
+            echo "::error::Expected a distinct staging workers.dev URL"
+            exit 1
+          fi
+          echo "TEACHER_STAGING_WORKER_URL=$WORKER_URL" >> "$GITHUB_ENV"
+      - name: Black-box HTTP, CORS and authentication tests against deployed staging Worker
+        run: node scripts/smoke-teacher-staging.mjs
+      - name: Real Cloudflare R2 round-trip in dedicated staging bucket
+        shell: bash
+        run: |
+          set -euo pipefail
+          KEY="qa/teacher-library/${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.txt"
+          OBJECT="edusentia-teacher-library-staging/$KEY"
+          INPUT_FILE="$(mktemp "$RUNNER_TEMP/stage-r2-in.XXXXXX")"
+          OUTPUT_FILE="$(mktemp "$RUNNER_TEMP/stage-r2-out.XXXXXX")"
+          uploaded=false
+          cleanup() {
+            if [ "$uploaded" = true ]; then
+              npx wrangler r2 object delete "$OBJECT" --remote --force >/dev/null 2>&1 || true
+            fi
+            rm -f "$INPUT_FILE" "$OUTPUT_FILE"
+          }
+          trap cleanup EXIT
+          printf 'Teacher Library staging test, synthetic only. %s\n' "$GITHUB_RUN_ID" > "$INPUT_FILE"
+          npx wrangler r2 object put "$OBJECT" --file "$INPUT_FILE" --content-type text/plain --remote --force
+          uploaded=true
+          npx wrangler r2 object get "$OBJECT" --file "$OUTPUT_FILE" --remote
+          cmp "$INPUT_FILE" "$OUTPUT_FILE"
+          npx wrangler r2 object delete "$OBJECT" --remote --force
+          uploaded=false
+          echo "Staging R2 put/get/delete passed"
+      - name: Record staging verification
+        run: |
+          echo "### Teacher Library staging validation" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Worker: $TEACHER_STAGING_WORKER_URL" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Isolated tenant: $TEACHER_STAGING_TENANT" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Checks: migration/RLS, Worker health/auth/CORS, isolated R2 put/get/delete" >> "$GITHUB_STEP_SUMMARY"
+          echo "- AI inference remains disabled; production Worker, R2, databases and crons untouched" >> "$GITHUB_STEP_SUMMARY"
