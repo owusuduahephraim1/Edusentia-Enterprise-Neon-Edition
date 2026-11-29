@@ -170,9 +170,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test -s reference/certified-ui/assets/vendor/pdfjs-3.11.174.min.js
-          mkdir -p frontend/assets/vendor
-          cp reference/certified-ui/assets/vendor/pdfjs-3.11.174.min.js frontend/assets/vendor/pdfjs-3.11.174.min.js
+          node scripts/stage-teacher-pdfjs.mjs --with-worker
+          test -s frontend/assets/vendor/pdfjs-3.11.174.min.js
+          test -s frontend/assets/vendor/pdfjs-3.11.174.worker.min.js
       - name: Deploy only the pre-existing staging Pages project with official Wrangler
         shell: bash
         run: |
