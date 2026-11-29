@@ -2,9 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 const source=fs.readFileSync(".github/workflows/teacher-library-cloudflare-inventory.yml","utf8");
-test("Cloudflare staging inventory requires same repository and explicit opt-in",()=>{
-  assert.match(source,/head\.repo\.full_name == github\.repository/);
-  assert.match(source,/vars\.TEACHER_STAGING_INVENTORY_PR_ENABLED == 'true'/);
+test("Optional Cloudflare inventory runs only by explicit manual dispatch, not on feature PR",()=>{
+  assert.match(source,/workflow_dispatch:/);
+  assert.doesNotMatch(source,/pull_request:/);
+  assert.doesNotMatch(source,/TEACHER_STAGING_INVENTORY_PR_ENABLED/);
   assert.match(source,/environment: teacher-library-staging/);
   assert.match(source,/confirm_read_only == true/);
   assert.match(source,/secrets\.TEACHER_STAGING_CF_API_TOKEN/);
