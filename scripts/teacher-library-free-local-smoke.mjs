@@ -53,27 +53,23 @@ async function checkWorker(){
   child.stdout?.on("data",record);
   child.stderr?.on("data",record);
   const request=async(p,options={})=>{
-    const response=await fetch(base+p,{redirect:"error",signal:AbortSignal.timeout(4000),...options});
+    const response=await fetch(base+p,{redirect:"error",signal:AbortSignal.timeout(1200),...options});
     let data=null;try{data=await response.json();}catch{}
     return {response,data};
   };
   try{
     let ready=false;
-    for(let i=0;i<100;i++){
+    for(let i=0;i<50;i++){
       if(child.exitCode!==null)break;
-      try{const h=await request("/api/health");
-        if([200,503].includes(h.response.status)&&h.data?.service==="edusentia-neon-api"){
-          // The dummy loopback URL must NOT be connected to any database.
-          assert.equal(h.response.status,503);
-          assert.equal(h.data.database,false);
-          assert.equal(h.data.storage,true);
-          assert.match(h.data.version,/teacher-staging/);
-          ready=true;break;
-        }
+      // Anonymous Teacher Library access is rejected before Neon is contacted.
+      // Do not poll /api/health: it intentionally requires unavailable Neon.
+      try{
+        const result=await request("/api/teaching-library/context");
+        if(result.response.status===401){ready=true;break;}
       }catch{}
       await new Promise(resolve=>setTimeout(resolve,200));
     }
-    assert.ok(ready,"Local Worker did not become healthy enough for negative-path smoke:\n"+logs.slice(-3500));
+    assert.ok(ready,"Local Worker did not start the offline security routes:\n"+logs.slice(-3500));
     for(const p of [
       "/api/teaching-library/context",
       "/api/teaching-library/file?kind=resource&id=00000000-0000-4000-8000-000000000001"
@@ -101,7 +97,7 @@ async function checkWorker(){
     });
     assert.equal(untrusted.response.status,204);
     assert.equal(untrusted.response.headers.get("access-control-allow-origin"),null);
-    console.log("Local Cloudflare Worker authentication, CORS and isolated binding smoke PASS");
+    console.log("Local Cloudflare Worker authentication and CORS negative-path smoke PASS");
   }finally{
     if(child.exitCode===null){
       child.kill("SIGTERM");
