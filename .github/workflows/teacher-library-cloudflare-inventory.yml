@@ -1,7 +1,10 @@
 name: Teacher Library Cloudflare inventory (read-only, no deployment)
-# Optional operator diagnostic. Never block the Teacher Library feature PR.
-# This workflow can be invoked manually after the workflow exists on main.
+# Read-only staging inventory. Never block feature tests or mutate Cloudflare resources.
+# Safe same-repository PR probe after protected staging token configuration.
 on:
+  pull_request:
+    paths:
+      - '.github/workflows/teacher-library-cloudflare-inventory.yml'
   workflow_dispatch:
     inputs:
       confirm_read_only:
@@ -16,7 +19,11 @@ concurrency:
   cancel-in-progress: false
 jobs:
   inspect:
-    if: github.event_name == 'workflow_dispatch' && inputs.confirm_read_only == true
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.confirm_read_only == true)
+      || (github.event_name == 'pull_request' &&
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          github.head_ref == 'feature/teacher-planning-library-20261128')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: teacher-library-staging
