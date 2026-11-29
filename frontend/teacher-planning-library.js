@@ -490,7 +490,7 @@
       const template=plan.template_id||state.template;
       const templateBlob=template?await fetchAttachment("template",template):null;
       const blob=await window.EdusentiaTeachingPDF.build({
-        plan,schoolName:P.state?.()?.boot?.tenant?.name||P.state?.()?.boot?.tenant?.school_name||"Edusentia School",
+        plan,schoolName:window.EdusentiaShell?.state?.boot?.tenant?.name||window.EdusentiaShell?.state?.boot?.tenant?.school_name||"Edusentia School",
         teacherName:assignment.teacher_name||"",
         className:assignment.class_name||"",subjectName:assignment.subject_name||"",
         yearName:year?.name||"",termName:term?.name||"",templateBlob
