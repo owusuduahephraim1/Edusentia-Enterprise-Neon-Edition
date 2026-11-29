@@ -4,17 +4,18 @@ import {fileURLToPath} from "node:url";
 
 export const STAGING_BUCKET="edusentia-teacher-library-staging";
 export const STAGING_WORKER="edusentia-enterprise-neon-api-staging";
-// Main Neon branch endpoint confirmed in the production project on 2026-11-29.
-// Keep the legacy production/parity endpoint blocked as well; do not rely on
-// the user-supplied expectedHost to identify a production database.
+// Forbid all known live and copied-data Neon hosts, including the historical
+// PRIVATE SQL-validation branch. A clean QA host is approved separately in the
+// GitHub Actions staging environment, then fully scanned before any deployment.
 const FORBIDDEN_HOSTS=new Set([
-  "ep-green-night-b5ctawee.c-7.us-east-2.aws.neon.tech",
-  "ep-shy-meadow-b5e4d9e4.c-7.us-east-2.aws.neon.tech"
+  "ep-green-night-b5ctawee.c-7.us-east-2.aws.neon.tech", // production
+  "ep-shy-meadow-b5e4d9e4.c-7.us-east-2.aws.neon.tech", // legacy parity
+  "ep-tiny-firefly-b5oqym1l.c-7.us-east-2.aws.neon.tech" // copied-data SQL validation
 ]);
-const APPROVED_STAGING_HOST="ep-tiny-firefly-b5oqym1l.c-7.us-east-2.aws.neon.tech"; // Neon branch br-lingering-snow-b5xign77
-const allowedTenant=/^edusentia_(?:[a-z0-9]+_)?\d{6}$/;
+const allowedHost=/^ep-[a-z0-9-]+\.c-\d+\.us-east-2\.aws\.neon\.tech$/;
+const allowedTenant=/^edusentia_qa_[0-9]{6}$/;
 
-export function verifyStaging({config,databaseUrl,adminDatabaseUrl,expectedHost,tenantDatabase}){
+export function verifyStaging({config,databaseUrl,adminDatabaseUrl,expectedHost,requestedHost,tenantDatabase}){
   if(!config?.env?.staging)throw Error("Explicit staging Wrangler environment is required");
   if(config.name!=="edusentia-enterprise-neon-api")
     throw Error("Unexpected Worker application identity");
@@ -40,9 +41,11 @@ export function verifyStaging({config,databaseUrl,adminDatabaseUrl,expectedHost,
     admin=new URL(adminDatabaseUrl);
   }catch{throw Error("Valid separate Worker and maintenance Neon URLs are required");}
   const host=String(expectedHost).trim().toLowerCase();
+  if(requestedHost && String(requestedHost).trim().toLowerCase()!==host)
+    throw Error("Requested staging hostname must match independently approved GitHub Actions host");
   if(host!==url.hostname||host!==admin.hostname||FORBIDDEN_HOSTS.has(host)||
-     host!==APPROVED_STAGING_HOST||host.includes("-pooler.")||!host.endsWith(".neon.tech"))
-    throw Error("Staging Neon host mismatch or unsafe endpoint");
+     !allowedHost.test(host)||host.includes("-pooler."))
+    throw Error("Staging Neon host mismatch, copied-data branch or unsafe endpoint");
   for(const connection of [url,admin]){
     if(!["postgres:","postgresql:"].includes(connection.protocol)||connection.pathname!=="/edusentia"||
       !connection.username||!connection.password)
@@ -66,6 +69,7 @@ if(process.argv[1]&&fileURLToPath(import.meta.url)===process.argv[1]){
     config,databaseUrl:process.env.TEACHER_STAGING_WORKER_NEON_URL,
     adminDatabaseUrl:process.env.TEACHER_STAGING_ADMIN_NEON_URL,
     expectedHost:process.env.TEACHER_STAGING_EXPECTED_HOST,
+    requestedHost:process.env.TEACHER_STAGING_REQUESTED_HOST,
     tenantDatabase:process.env.TEACHER_STAGING_TENANT
   });
   process.stdout.write("Staging preflight passed: "+r.stagingWorker+
