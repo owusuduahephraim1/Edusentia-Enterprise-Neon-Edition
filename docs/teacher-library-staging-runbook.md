@@ -18,7 +18,8 @@ Use `wrangler deploy --env staging` only. Plain `wrangler deploy` targets produc
 
 ## Prepare GitHub and Cloudflare
 
-1. Use the verified **Neon validation branch** `validation/teacher-library-20261129` (`br-lingering-snow-b5xign77`), with migrations 0089, 0090 and 0091 installed. The exact allowed **direct staging host** is `ep-tiny-firefly-b5oqym1l.c-7.us-east-2.aws.neon.tech`. Both staging URLs and `TEACHER_STAGING_NEON_HOST` must use this direct host, never the `-pooler` endpoint or a production branch. The current main production host `ep-green-night-b5ctawee.c-7.us-east-2.aws.neon.tech` and the legacy parity host are explicitly denied. If the validation branch's compute endpoint changes, update the allowlist and rerun tests after verifying branch ownership in Neon.
+1. **Provision a synthetic-data-only staging database before deploying publicly.** The current private migration-validation branch `validation/teacher-library-20261129` (`br-lingering-snow-b5xign77`) is **not public-staging safe**. It contains copies of live tenant databases, student records, and login accounts. Keep it limited to isolated internal SQL tests. Prefer a separate, clean Neon staging project provisioned from schema/migrations with only `QA_` schools, `@example.test` or `@example.invalid` synthetic accounts, and no student records; never attach a public Worker to an unsanitized production clone.
+   **Connection allowlist:** The existing private validation branch's direct hostname `ep-tiny-firefly-b5oqym1l.c-7.us-east-2.aws.neon.tech` is pinned for database-level rehearsal. Its host approval alone **does not** pass the synthetic-data release gate. Current production host `ep-green-night-b5ctawee.c-7.us-east-2.aws.neon.tech` and legacy parity host are explicitly denied. When a clean staging database is created, verify its branch/project ownership and update the approved-host constant and tests before deployment.
 2. Provision a **private** Cloudflare R2 bucket named `edusentia-teacher-library-staging`. The workflow verifies its existence but does not create or delete buckets.
 3. In repository Settings → Environments, configure `teacher-library-staging` and **required reviewers**. Store these environment secrets:
    - `TEACHER_STAGING_CF_API_TOKEN`, a Cloudflare API token limited to the required staging resources where available
@@ -26,7 +27,7 @@ Use `wrangler deploy --env staging` only. Plain `wrangler deploy` targets produc
    - `TEACHER_STAGING_ADMIN_NEON_URL`, direct branch master URL for role `edusentia_runtime`, used **only** by read-only schema verification
    - `TEACHER_STAGING_WORKER_NEON_URL`, direct branch master URL for restricted role `edusentia_worker_login`, used **only** by the staging Worker
    - `TEACHER_STAGING_SESSION_PEPPER`, a newly generated 32-character-or-longer secret distinct from production
-4. For a **premerge PR staging run**, set repository Actions variables `TEACHER_STAGING_PR_ENABLED=true`, `TEACHER_STAGING_NEON_HOST` to the direct branch host (no credentials), and `TEACHER_STAGING_TENANT_DB=edusentia_nis_000001` or another isolated test tenant. Disable the opt-in flag again after QA.
+4. For a **premerge PR staging run**, set repository Actions variables `TEACHER_STAGING_PR_ENABLED=true`, `TEACHER_STAGING_NEON_HOST` to the direct branch host (no credentials), and `TEACHER_STAGING_TENANT_DB=edusentia_qa_000001` after creating that **synthetic-only** tenant. Disable the opt-in flag again after QA.
 5. The Worker assumes a dedicated staging web UI origin of `https://edusentia-library-staging.pages.dev`. This Pages project is **not** created by the workflow. Verify or adjust the origin before authenticated browser testing.
 
 ## How to run
@@ -39,7 +40,7 @@ Use `wrangler deploy --env staging` only. Plain `wrangler deploy` targets produc
 
 The job checks credential roles and the expected direct staging host; it refuses production/pooled endpoints, an unrecognized school database, production R2 bucket reuse, inherited production cookie, AI binding or active cron schedules.
 
-Before deployment, it validates all three Teacher Library migrations, RLS and restricted Worker RPC grants in an isolated tenant database using read-only SQL.
+Before deployment, it validates all three Teacher Library migrations, RLS and restricted Worker RPC grants in an isolated tenant database using read-only SQL. It also runs `scripts/verify-teacher-staging-data.mjs`, which fails on extra tenant databases, non-QA school registries, prior registrations, non-synthetic email addresses, either legacy or public student records, and non-synthetic profile names. This check will deliberately **fail on the current private validation branch**. Passing is necessary but does not replace manual review of all staging data for personal information.
 
 After deploying with `--env staging` and a file of staging-only secrets, it checks:
 
@@ -56,6 +57,7 @@ Pull-request CI installs pinned Chromium via Playwright 1.65.1 and runs `scripts
 
 ## Remaining production exit gates
 
+- [ ] A clean synthetic-data staging project/branch created, validated against the new data-safety gate, and confirmed not to contain copied school records
 - [ ] Protected environment secrets configured, reviewer approval enabled and staging-only Neon Worker role verified
 - [ ] The actual remote staging workflow executes successfully
 - [ ] Real staging teacher-to-principal journey tested with an authenticated session
