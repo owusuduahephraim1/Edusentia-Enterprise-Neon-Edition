@@ -103,3 +103,12 @@ test("Production tenant-template updater installs the certified operational migr
     assert.ok(installer.includes(migration),migration);
   assert.match(installer,/verify-teacher-library-readonly\.sql/);
 });
+
+test("Class and subject teachers see Teacher Planning Library immediately after My Subjects",()=>{
+  const shell=read("frontend/app.js");
+  assert.match(shell,/\["class_teacher","subject_teacher"\]\.includes\(role\(\)\)/);
+  assert.match(shell,/const index=order\.indexOf\("my_subjects"\)/);
+  assert.match(shell,/\.\.\.order\.slice\(0,index\+1\),"teacher_library",\.\.\.order\.slice\(index\+1\)/);
+  assert.match(shell,/\["system_admin","principal"\]\.includes\(role\(\)\)/);
+  assert.match(read("frontend/teacher-planning-library.js"),/id:"teacher_library".*label:"Teacher Library"/);
+});
