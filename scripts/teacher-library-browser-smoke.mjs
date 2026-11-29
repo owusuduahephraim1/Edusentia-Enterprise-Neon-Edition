@@ -89,7 +89,7 @@ async function initPage(browser,role,enabled,viewport={width:1280,height:900}){
 const browser=await chromium.launch({headless:true});
 try{
   const locked=await initPage(browser,"class_teacher",false);
-  assert.equal(await locked.getByText("Teacher Library is awaiting school approval").count(),1);
+  assert.equal(await locked.getByRole("heading",{name:"Teacher Library is awaiting school approval"}).count(),1);
   assert.equal(await locked.locator("#teacherLibraryUpload").count(),0);
   await locked.close();
 
