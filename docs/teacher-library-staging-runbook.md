@@ -1,0 +1,67 @@
+# Teacher Library: Cloudflare staging release runbook
+
+**Scope:** nonproduction staging deployment only. This is not production-release approval and does not merge draft PR #55.
+
+## Isolation
+
+| Component | Staging | Production |
+| --- | --- | --- |
+| Worker | `edusentia-enterprise-neon-api-staging` | `edusentia-enterprise-neon-api` |
+| R2 bucket | `edusentia-teacher-library-staging` | `edusentia-enterprise-neon` |
+| Neon | Nondefault validation branch | Default/main branch |
+| Database login | `edusentia_worker_login` | Production Worker login |
+| Database verification role | `edusentia_runtime` on staging | Not used |
+| Cookie | `__Host-edusentia_staging_session` | `__Host-edusentia_session` |
+| AI and background jobs | Disabled, no cron | Unchanged |
+
+Use `wrangler deploy --env staging` only. Plain `wrangler deploy` targets production and must not be used for this test.
+
+## Prepare GitHub and Cloudflare
+
+1. Use a separate Neon branch with the Teacher Library migrations 0089, 0090 and 0091 installed. Existing test branch: `validation/teacher-library-20261129` (`br-lingering-snow-b5xign77`). Ensure both credentials below point to this branch, not to the default branch.
+2. Provision a **private** Cloudflare R2 bucket named `edusentia-teacher-library-staging`. The workflow verifies its existence but does not create or delete buckets.
+3. In repository Settings → Environments, configure `teacher-library-staging` and **required reviewers**. Store these environment secrets:
+   - `TEACHER_STAGING_CF_API_TOKEN`, a Cloudflare API token limited to the required staging resources where available
+   - `TEACHER_STAGING_CF_ACCOUNT_ID`, the Cloudflare account identifier
+   - `TEACHER_STAGING_ADMIN_NEON_URL`, direct branch master URL for role `edusentia_runtime`, used **only** by read-only schema verification
+   - `TEACHER_STAGING_WORKER_NEON_URL`, direct branch master URL for restricted role `edusentia_worker_login`, used **only** by the staging Worker
+   - `TEACHER_STAGING_SESSION_PEPPER`, a newly generated 32-character-or-longer secret distinct from production
+4. For a **premerge PR staging run**, set repository Actions variables `TEACHER_STAGING_PR_ENABLED=true`, `TEACHER_STAGING_NEON_HOST` to the direct branch host (no credentials), and `TEACHER_STAGING_TENANT_DB=edusentia_nis_000001` or another isolated test tenant. Disable the opt-in flag again after QA.
+5. The Worker assumes a dedicated staging web UI origin of `https://edusentia-library-staging.pages.dev`. This Pages project is **not** created by the workflow. Verify or adjust the origin before authenticated browser testing.
+
+## How to run
+
+**Before merging:** GitHub's manual `workflow_dispatch` is unavailable for new workflow files not yet on the default branch. The staging job can instead run from the exact same-repository PR branch only when the `TEACHER_STAGING_PR_ENABLED` variable is `true`. Configure the protected environment, then push a new PR commit. Never use `pull_request_target` to expose environment secrets.
+
+**After the workflow is on the default branch:** In GitHub Actions, run **Teacher Library staging (gated, nonproduction)**. Confirm nonproduction, specify the staging direct Neon hostname and isolated tenant database. Do **not** use the production `deploy-worker.yml` workflow for this purpose.
+
+## Automated release gates
+
+The job checks credential roles and the expected direct staging host; it refuses production/pooled endpoints, an unrecognized school database, production R2 bucket reuse, inherited production cookie, AI binding or active cron schedules.
+
+Before deployment, it validates all three Teacher Library migrations, RLS and restricted Worker RPC grants in an isolated tenant database using read-only SQL.
+
+After deploying with `--env staging` and a file of staging-only secrets, it checks:
+
+- Staging HTTP `/api/health` shows accessible database and R2 binding.
+- Unauthenticated Teacher Library context and file endpoints reject requests with HTTP 401.
+- A cross-origin action fails with HTTP 403, and an allowed origin without a session fails with HTTP 401.
+- A synthetic file is put, retrieved and byte-compared in the **remote staging R2 bucket**, then deleted with cleanup on failure.
+
+These checks do not prove a full logged-in upload or principal approval workflow. Human-reviewed staging sign-in, PDF verification and any paid AI inference still require a separate QA pass.
+
+## Browser testing
+
+Pull-request CI installs pinned Chromium via Playwright 1.65.1 and runs `scripts/teacher-library-browser-smoke.mjs`. It renders the real UI and PDF writer with **synthetic data**, checking the disabled teacher notice, mobile tabs, weekly plans, resource section, principal controls and A4 PDF output. It never handles real pupil records.
+
+## Remaining production exit gates
+
+- [ ] Protected environment secrets configured, reviewer approval enabled and staging-only Neon Worker role verified
+- [ ] The actual remote staging workflow executes successfully
+- [ ] Real staging teacher-to-principal journey tested with an authenticated session
+- [ ] Extracted scheme weeks, timetable scheduling, export quality and resource upload checked on a real staging browser
+- [ ] Any paid Cloudflare AI inference explicitly authorized and tested
+- [ ] New tenant-template provisioning and backup/restore rehearsal accepted
+- [ ] Staging PR opt-in variable disabled again
+
+**Status:** The workflow and tests are prepared in PR #55. No claim of a successful remote Cloudflare staging deployment is made until the protected GitHub Actions job runs and passes.
