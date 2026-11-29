@@ -24,6 +24,7 @@ on:
       - "database/reference-compat/**"
       - "database/tenant-template/**"
       - "scripts/update-isolated-operational-tenants.sh"
+      - "scripts/verify-teacher-production-readiness.mjs"
       - ".github/workflows/deploy-worker.yml"
   workflow_dispatch:
 
@@ -104,23 +105,22 @@ jobs:
           test "$(psql "$ADMIN_DATABASE_URL" -Atc "select count(*)=2 from pg_roles where rolname in('edusentia_worker_login','edusentia_provisioner_login') and rolcanlogin and not rolsuper and not rolcreaterole and not rolbypassrls")" = "t"
           echo "Production owner bootstrap readiness verified before code deployment."
 
-      - name: Ensure private R2 bucket
+      - name: Verify existing production Cloudflare Worker and R2 without creating resources
         if: steps.deployment_config.outputs.ready == 'true'
         working-directory: worker
+        shell: bash
         run: |
-          if npx wrangler r2 bucket info edusentia-enterprise-neon --json >/tmp/r2-info.json 2>/tmp/r2-info.err; then
-            echo "R2 bucket already exists."
-          else
-            npx wrangler r2 bucket create edusentia-enterprise-neon
-          fi
+          set -euo pipefail
+          npx wrangler r2 bucket info edusentia-enterprise-neon --json >/dev/null
+          curl --fail --silent --show-error \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/edusentia-enterprise-neon-api/settings" \
+            -o "$RUNNER_TEMP/worker-existing-settings.json"
+          node -e 'const x=require(process.argv[1]); if(x.success!==true || !Array.isArray(x.result?.bindings))process.exit(1);' \
+            "$RUNNER_TEMP/worker-existing-settings.json"
+          echo "Existing production Worker and R2 confirmed. No paid resources created."
 
-      - name: Create initial Worker deployment
-        if: steps.deployment_config.outputs.ready == 'true'
-        working-directory: worker
-        run: |
-          npx wrangler deploy 2>&1 | tee /tmp/initial-worker-deploy.log
-
-      - name: Provision schema and install deployment-managed Neon service credentials
+      - name: Install production Neon schema before any Worker deployment or secret rotation
         if: steps.deployment_config.outputs.ready == 'true'
         env:
           BOOTSTRAP_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL || secrets.DATABASE_URL }}
@@ -155,6 +155,10 @@ jobs:
           # Existing isolated-ready schools must receive additive compatibility upgrades too.
           # This is idempotent and fails closed unless every tenant reaches the full 258-operation surface.
           BOOTSTRAP_DATABASE_URL="$ADMIN_DATABASE_URL" bash scripts/update-isolated-operational-tenants.sh
+
+          # Fail closed on any unmigrated tenant before changing live Worker secrets or code.
+          # This is read-only. It checks all isolated_ready schools, RLS and restricted RPC ACLs.
+          NEON_PRODUCTION_MASTER_URL="$ADMIN_DATABASE_URL" node scripts/verify-teacher-production-readiness.mjs
 
           # Wrapper roles are created or revalidated by the controlled production bootstrap.
           # Runtime has ADMIN only on these password-bearing wrappers, never on the fixed service roles.
