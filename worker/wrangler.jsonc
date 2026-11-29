@@ -38,7 +38,8 @@
         "SESSION_COOKIE_NAME": "__Host-edusentia_staging_session",
         "SESSION_TTL_SECONDS": "3600",
         "PRODUCT_VERSION": "neon-v1.0.0-r42-teacher-staging",
-        "TENANT_TEMPLATE_DATABASE": "edusentia_tenant_template"
+        "TENANT_TEMPLATE_DATABASE": "edusentia_tenant_template",
+        "TURNSTILE_TEST_MODE": "true"
       },
       "r2_buckets": [
         {
