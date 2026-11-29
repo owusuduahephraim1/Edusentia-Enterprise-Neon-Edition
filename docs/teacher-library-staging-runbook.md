@@ -37,11 +37,13 @@ To rerun this on the existing public repository, push a PR commit touching `test
 | --- | --- | --- |
 | Worker | `edusentia-enterprise-neon-api-staging` | `edusentia-enterprise-neon-api` |
 | R2 bucket | `edusentia-teacher-library-staging` | `edusentia-enterprise-neon` |
+| Web frontend | `edusentia-library-staging.pages.dev` (existing project) | Live GitHub Pages / production app domain |
 | Neon | Clean synthetic-only independent project/branch, **never** the copied-data validation branch | Default/main branch |
 | Database login | `edusentia_worker_login` | Production Worker login |
 | Database verification role | `edusentia_runtime` on staging | Not used |
 | Cookie | `__Host-edusentia_staging_session` | `__Host-edusentia_session` |
 | AI and background jobs | Disabled, no cron | Unchanged |
+| Turnstile | Official synthetic test sitekey/secret | Existing real production keys |
 
 Use `wrangler deploy --env staging` only. Plain `wrangler deploy` targets production and must not be used for this test.
 
@@ -57,7 +59,8 @@ Use `wrangler deploy --env staging` only. Plain `wrangler deploy` targets produc
    - `TEACHER_STAGING_WORKER_NEON_URL`, direct branch master URL for restricted role `edusentia_worker_login`, used **only** by the staging Worker
    - `TEACHER_STAGING_SESSION_PEPPER`, a newly generated 32-character-or-longer secret distinct from production
 4. For a **premerge PR staging run**, set repository Actions variables `TEACHER_STAGING_PR_ENABLED=true`, `TEACHER_STAGING_NEON_HOST` to the direct branch host (no credentials), and `TEACHER_STAGING_TENANT_DB=edusentia_qa_000001` after creating that **synthetic-only** tenant. Disable the opt-in flag again after QA.
-5. The Worker assumes a dedicated staging web UI origin of `https://edusentia-library-staging.pages.dev`. This Pages project is **not** created by the workflow. Verify or adjust the origin before authenticated browser testing.
+5. The Worker assumes an existing dedicated staging Pages project named `edusentia-library-staging`, served at `https://edusentia-library-staging.pages.dev`, with **production branch `teacher-library-staging`**. The workflow will **never auto-create** this project. It uses a read-only Cloudflare Pages API check and fails closed if the project name, branch, or subdomain does not match. Once Worker, synthetic-data privacy and remote R2 checks pass, it deploys the staged frontend using official `wrangler pages deploy frontend --project-name edusentia-library-staging --branch teacher-library-staging`, and verifies that the published `config.js` exactly matches the committed file. The separate frontend hostname is hard-bound to the staging Worker and cannot fall back to the production API.
+6. The staged frontend uses Cloudflare's official `1x00000000000000000000AA` test sitekey, while only `worker/wrangler.jsonc` `env.staging.vars` has `TURNSTILE_TEST_MODE=true`; production retains its original real Turnstile key and secret. Staging accounts **must be synthetic only**. The staging Cloudflare API token must have only the required permissions for staging Worker, staging R2 and staging Pages project operations.
 
 ## How to run
 
@@ -96,7 +99,8 @@ The **real PostgreSQL 17** GitHub Actions job now additionally covers independen
 
 - [ ] A clean synthetic-data staging project/branch created, validated against the new data-safety gate, and confirmed not to contain copied school records
 - [ ] Protected environment secrets configured, reviewer approval enabled and staging-only Neon Worker role verified
-- [ ] The actual remote staging workflow executes successfully
+- [ ] The actual remote staging workflow executes successfully (Worker, private R2 and pre-existing Cloudflare Pages)
+- [ ] Published staging Pages `config.js` matches the committed version and points exclusively to the staging API
 - [ ] Real staging teacher-to-principal journey tested with an authenticated session
 - [ ] Extracted scheme weeks, timetable scheduling, export quality and resource upload checked on a real staging browser
 - [x] Paid Cloudflare AI inference is excluded from the release; AI defaults OFF and no AI billing is required
@@ -105,3 +109,7 @@ The **real PostgreSQL 17** GitHub Actions job now additionally covers independen
 - [ ] Staging PR opt-in variable disabled again
 
 **Status:** The workflow and tests are prepared in PR #55. No claim of a successful remote Cloudflare staging deployment is made until the protected GitHub Actions job runs and passes.
+
+### Production secret preservation improvement
+
+The production Worker workflow now checks the **names and types** of existing Cloudflare secret bindings, including database, session, Turnstile and backup encryption/signing secrets. It deliberately does not rotate Neon wrapper-role passwords or issue repeated `wrangler secret put` commands as part of a routine feature deploy. Cloudflare documents that each `secret put` immediately deploys a new version, which could cause interim service interruption. Missing required secrets abort the release; first-time credential provisioning and planned credential rotation require their own reviewed maintenance process.
