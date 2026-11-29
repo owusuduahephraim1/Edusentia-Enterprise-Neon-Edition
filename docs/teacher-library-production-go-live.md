@@ -28,7 +28,8 @@ These are meaningful integration and recovery tests, but do not substitute for a
 
 - [x] Existing PR automated checks passed: synthetic PostgreSQL 17 migrations/RPCs, app/Worker controls, PDF/browser tests and staging-only R2 remote round-trip. These do not involve production student data.
 - [x] Production Tenant Library setting is explicitly **disabled by default**, including AI; only designated school leadership can enable it.
-- [ ] Re-verify CURRENT production Neon snapshot and actual encrypted private R2 school-backup recoverability, restore owner and rollback plan before any production schema change.
+- [x] Recheck the existing production Neon snapshot and isolated recovery branch (29 Nov 2026): NIS and WWM core aggregate table counts match the live main branch for students, teachers, classes, subjects, class-subject assignments, profiles, migration records and backup metadata. This does NOT prove encrypted R2 backups or a complete functional restore.
+- [ ] Before any production migration, both active schools must create a current encrypted full backup, complete built-in **Verify** and **Recovery test**, and confirm the protected objects can be decrypted. GitHub now blocks migration if either school lacks a verified, unexpired backup from the previous 72 hours and a passed non-destructive recovery test. NIS's only recorded full backup was 27 September 2026 (expired 27 October); WWM has no recorded full backup. Neither school has a recorded recovery test as of the 29 November 2026 preflight. The one NIS backup has 32 recorded completed encrypted storage objects, but these records do not independently prove the objects still exist in R2.
 - [ ] Verify additive/idempotent migrations 0089-0091 and all existing tenant databases in a reviewed maintenance window, with read-only preflight/verification as established in the production GitHub Actions workflow.
 - [ ] Merge PR #55 only with explicit release approval. Existing Worker, Pages and role credentials must be preserved and the standard production deployment checks must pass.
 - [ ] Initially leave the new Teacher Library OFF for every school. Confirm existing core school workflows, Worker health, anonymous API denial, and frontend version before enabling a school.
@@ -55,10 +56,11 @@ Pilot administrators and teachers use their real assigned school roles and class
 ## D. Real production backup and readiness
 
 - [x] Create fresh pre-release production Neon snapshot `edusentia-pre-teacher-library-release-2026-11-29` and restore it **without finalizing** into isolated branch `recovery/teacher-library-prerelease-20261129`. Both NIS and WWM tenant database schemas were queryable and matched production column schema fingerprints (1,569 columns each).
-- [ ] Verify protected school-record row-counts/integrity with authorized recovery credentials, and check private R2 encrypted full-backup/retention inventory and an actual backup-package restore. The Neon snapshot alone does **not** establish offsite object recovery.
+- [x] Isolated recovery branch aggregate counts matched live production for both active schools across key school tables; no personal rows were read or modified. The recovered snapshot remains a separate branch, not a production rollback.
+- [ ] Require a fresh encrypted full-school backup and built-in non-destructive Recovery test for EACH school. Current backup inventory: NIS last completed and verified 27 September 2026, now expired; WWM no full backup; no recorded recovery test for either. Neon snapshots do **not** substitute for verifying encrypted Cloudflare R2 backup packages.
 - [ ] Record the last known good Worker version, Pages deployment and repository commit; establish a rollback owner and maintenance/change window.
 - [ ] Verify production owner bootstrap, existing R2 and existing Worker. The revised workflow no longer auto-creates possibly billable Cloudflare resources.
-- [ ] Apply all additive Tenant Library migrations to template and every isolated-ready school, then run the read-only scripts/verify-teacher-production-readiness.mjs check before Worker secrets or code are changed.
+- [ ] First pass `scripts/verify-teacher-production-backup-readiness.mjs` against every isolated-ready school (current, encrypted, verified, unexpired and recovery-tested). Only then apply the additive Teacher Library migrations to the template and isolated-ready school databases. The existing read-only `scripts/verify-teacher-production-readiness.mjs` verifies migrations, RLS and API grants before Worker code is changed.
 - [ ] Confirm backups remain decryptable and scheduled backup/restore flows are unaffected. Preserve independent production cookies and do not enable paid AI or new maintenance cron tasks.
 
 ## E. Ordered production rollout
@@ -90,7 +92,8 @@ Pilot administrators and teachers use their real assigned school roles and class
 | Separate Neon branch / remote Cloudflare staging | OPTIONAL; NOT REQUIRED BY OWNER |
 | Authenticated pilot Teacher/Principal acceptance in existing system | PENDING, AFTER PROTECTED RELEASE |
 | Fresh production Neon snapshot isolated restore and schema parity | PASSED (29 November 2026) |
-| School row-level integrity and private R2 full-backup recovery | NOT VERIFIED |
+| Isolated Neon recovery branch core row-count parity | PASSED (29 Nov 2026) |
+| Fresh encrypted full-school R2 backups and successful recovery tests for both schools | FAILED PREFLIGHT; OWNER ACTION REQUIRED |
 | Production infrastructure reuse; no new staging resources | PLANNED; CHECK FOR ANY NEW BILLING BEFORE CHANGE |
 | Production release authorization | NOT GRANTED |
 
