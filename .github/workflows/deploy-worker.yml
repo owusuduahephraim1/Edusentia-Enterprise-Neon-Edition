@@ -25,6 +25,7 @@ on:
       - "database/tenant-template/**"
       - "scripts/update-isolated-operational-tenants.sh"
       - "scripts/verify-teacher-production-readiness.mjs"
+      - "scripts/verify-teacher-production-backup-readiness.mjs"
       - ".github/workflows/deploy-worker.yml"
   workflow_dispatch:
 
@@ -112,6 +113,15 @@ jobs:
             -o "$RUNNER_TEMP/worker-existing-settings.json"
           node ../scripts/verify-worker-secret-bindings.mjs "$RUNNER_TEMP/worker-existing-settings.json"
           echo "Existing production Worker and R2 confirmed. No paid resources created."
+
+      - name: Require current verified encrypted school backups and non-destructive recovery tests
+        if: steps.deployment_config.outputs.ready == 'true'
+        env:
+          NEON_PRODUCTION_MASTER_URL: ${{ secrets.NEON_DATABASE_URL || secrets.DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          node scripts/verify-teacher-production-backup-readiness.mjs
+          echo "Current school backup and in-memory recovery readiness verified. Production migrations may proceed."
 
       - name: Install production Neon schema and verify all tenants without rotating live credentials
         if: steps.deployment_config.outputs.ready == 'true'
