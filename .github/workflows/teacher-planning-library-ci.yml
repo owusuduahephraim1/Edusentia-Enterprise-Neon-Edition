@@ -48,6 +48,17 @@ jobs:
       - name: Verify private PDF.js dependency was preserved
         run: |
           test -s reference/certified-ui/assets/vendor/pdfjs-3.11.174.min.js
+  teacher-library-public-staging-probe:
+    name: Read-only Cloudflare staging endpoint discovery (no credentials)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Probe staging Worker and Pages publicly; report pending without failing CI
+        run: node scripts/teacher-library-staging-public-probe.mjs
   teacher-library-postgres-integration:
     name: Real PostgreSQL Teacher Library RPCs (synthetic data only)
     runs-on: ubuntu-latest
