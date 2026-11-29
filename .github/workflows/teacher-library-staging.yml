@@ -50,7 +50,10 @@ jobs:
       TEACHER_STAGING_WORKER_NEON_URL: ${{ secrets.TEACHER_STAGING_WORKER_NEON_URL }}
       TEACHER_STAGING_ADMIN_NEON_URL: ${{ secrets.TEACHER_STAGING_ADMIN_NEON_URL }}
       TEACHER_STAGING_SESSION_PEPPER: ${{ secrets.TEACHER_STAGING_SESSION_PEPPER }}
-      TEACHER_STAGING_EXPECTED_HOST: ${{ inputs.expected_neon_host || vars.TEACHER_STAGING_NEON_HOST }}
+      # The approved QA host comes ONLY from GitHub configuration, never a
+      # workflow input. A manual input may narrow it, but cannot override it.
+      TEACHER_STAGING_EXPECTED_HOST: ${{ vars.TEACHER_STAGING_NEON_HOST }}
+      TEACHER_STAGING_REQUESTED_HOST: ${{ inputs.expected_neon_host || '' }}
       TEACHER_STAGING_TENANT: ${{ inputs.tenant_database || vars.TEACHER_STAGING_TENANT_DB || 'edusentia_qa_000001' }}
     steps:
       - uses: actions/checkout@v5
@@ -65,6 +68,7 @@ jobs:
             test -n "$value" || { echo "::error::Required teacher-library-staging secrets are not configured"; exit 1; }
           done
           test "${#TEACHER_STAGING_SESSION_PEPPER}" -ge 32 || { echo "::error::Staging session pepper must be at least 32 characters"; exit 1; }
+          test -n "$TEACHER_STAGING_EXPECTED_HOST" || { echo "::error::An independently verified clean QA host must be set in TEACHER_STAGING_NEON_HOST."; exit 1; }
           node scripts/verify-teacher-staging-config.mjs
       - run: npm install --ignore-scripts
       - name: Verify Worker and staging-only Cloudflare bundle
