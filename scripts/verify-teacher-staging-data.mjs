@@ -6,7 +6,7 @@ import {fileURLToPath} from "node:url";
 const validTenant=/^edusentia_(?:[a-z0-9]+_)?\d{6}$/;
 export const guardChecks=[
   "unexpected_databases","nonqa_tenants","prior_registrations",
-  "nonsynthetic_login_directory","pupil_records",
+  "nonsynthetic_login_directory","pupil_records","legacy_pupil_records",
   "nonsynthetic_auth_users","nonsynthetic_profiles"
 ];
 export function assertSyntheticStaging(metrics){
@@ -32,14 +32,15 @@ export function verifyStagingData({adminUrl,tenantDatabase,run=query}){
   const tenantUrl=new URL(adminUrl);tenantUrl.pathname="/"+name;
   const master=[
     ["unexpected_databases",`select count(*) from pg_database where datname ~ '^edusentia_' and datname not in ('edusentia_tenant_template','${name}')`],
-    ["nonqa_tenants",`select count(*) from platform.tenant_control where tenant_code !~ '^QA_[A-Z0-9_-]+$'`],
+    ["nonqa_tenants",`select count(*) from platform.tenant_control where coalesce(tenant_code,'') !~ '^QA_[A-Z0-9_-]+$'`],
     ["prior_registrations","select count(*) from platform.school_registrations"],
-    ["nonsynthetic_login_directory",`select count(*) from platform.login_directory where lower(email_normalized) !~ '@example\\.(test|invalid)$'`]
+    ["nonsynthetic_login_directory",`select count(*) from platform.login_directory where lower(coalesce(email_normalized,'')) !~ '@example\\.(test|invalid)$'`]
   ];
   const tenant=[
     ["pupil_records","select count(*) from public.students"],
-    ["nonsynthetic_auth_users",`select count(*) from authn.users where lower(email) !~ '@example\\.(test|invalid)$'`],
-    ["nonsynthetic_profiles",`select count(*) from public.profiles where full_name !~ '^QA '`]
+    ["legacy_pupil_records","select count(*) from app.students"],
+    ["nonsynthetic_auth_users",`select count(*) from authn.users where lower(coalesce(email,'')) !~ '@example\\.(test|invalid)$'`],
+    ["nonsynthetic_profiles",`select count(*) from public.profiles where coalesce(full_name,'') !~ '^QA '`]
   ];
   const results={};
   for(const [key,sql] of master)results[key]=run(adminUrl,sql);
