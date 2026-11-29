@@ -23,7 +23,7 @@ on:
         description: "Isolated staging tenant DB with Teacher Library migrations"
         type: string
         required: true
-        default: edusentia_nis_000001
+        default: edusentia_qa_000001
 permissions:
   contents: read
 concurrency:
@@ -49,7 +49,7 @@ jobs:
       TEACHER_STAGING_ADMIN_NEON_URL: ${{ secrets.TEACHER_STAGING_ADMIN_NEON_URL }}
       TEACHER_STAGING_SESSION_PEPPER: ${{ secrets.TEACHER_STAGING_SESSION_PEPPER }}
       TEACHER_STAGING_EXPECTED_HOST: ${{ inputs.expected_neon_host || vars.TEACHER_STAGING_NEON_HOST }}
-      TEACHER_STAGING_TENANT: ${{ inputs.tenant_database || vars.TEACHER_STAGING_TENANT_DB || 'edusentia_nis_000001' }}
+      TEACHER_STAGING_TENANT: ${{ inputs.tenant_database || vars.TEACHER_STAGING_TENANT_DB || 'edusentia_qa_000001' }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
