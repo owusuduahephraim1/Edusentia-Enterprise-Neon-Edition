@@ -18,8 +18,8 @@
 1. Select academic year, term, assigned class and subject.
 2. Upload a scheme PDF, then verify the extracted weekly topics against the source. Scanned PDFs are **not** OCR'd; manual entry is provided.
 3. Review teaching weekdays. Timetable entries preselect weekdays when available. Generate session drafts for the verified weeks.
-4. Edit each lesson. If the school explicitly enabled AI, use **Suggest with AI** in the lesson editor to obtain optional activity/assessment suggestions. Suggestions are never saved automatically and do not override the confirmed scheme topic or objectives.
-5. Upload an approved image template (PNG/JPG) for PDF background if needed. Export each plan in A4 format.
+4. For weekly AI preparation, set the first and final week to the same confirmed week and choose **Prepare week with AI**. Generate suggestions, edit the period-specific drafts, then save the reviewed sessions. Existing sessions are preserved. A partial set can be saved after a quota or service interruption. Edit each lesson. If the school explicitly enabled AI, use **Suggest with AI** in the lesson editor to obtain optional activity/assessment suggestions. Suggestions are never saved automatically and do not override the confirmed scheme topic or objectives.
+5. Upload a PNG/JPG in Teaching Resources (leadership uses Settings). Select fields and draw boxes on the form, then save that template version. Mapped exports include the completed form and a full lesson-details sheet for overflow. Export each plan in A4 format.
 6. Submit for principal approval, address any returned feedback, and archive approved plans to retain history.
 
 ## Security and AI cost controls
@@ -55,4 +55,4 @@ The migrations intentionally **do not** target Supabase. Do not point `TARGET_DA
 - [ ] Take verified Neon backup/snapshot; migrate explicitly approved tenant databases; deploy the Worker and GitHub Pages after QA.
 - [ ] Monitor errors and role access after cutover; preserve original data with a reversible forward-fix plan.
 
-**Known limitation:** Cloudflare AI suggestions operate on a single lesson editor when explicitly requested. This is not an unattended, server-side bulk-generation queue. Such a queue should be built separately with explicit job processing and operational quotas if required. OCR for scanned schemes is also not included.
+**Known limitation:** Cloudflare AI suggestions operate on request in a lesson editor or a teacher-reviewed weekly batch. This is not an unattended, server-side bulk-generation queue. Such a queue should be built separately with explicit job processing and operational quotas if required. OCR for scanned schemes is also not included.

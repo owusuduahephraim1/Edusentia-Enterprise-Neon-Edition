@@ -75,20 +75,108 @@
     append("trailer\n<< /Size "+(max+1)+" /Root 1 0 R >>\nstartxref\n"+xref+"\n%%EOF\n");
     return new Blob(chunks,{type:"application/pdf"});
   }
-  async function build({plan,schoolName,teacherName,className,subjectName,termName,yearName,templateBlob}){
+  const formFields=[
+    ["school","School"],["teacher","Teacher"],["class","Class"],["subject","Subject"],
+    ["year","Academic year"],["term","Term"],["week","Week"],["date","Date"],["day","Day"],
+    ["session","Session"],["period","Period"],["status","Review status"],["source_page","Scheme page"],
+    ...sectionNames
+  ];
+  function drawForm(ctx,image,width,height){
+    const scale=Math.min(width/image.width,height/image.height);
+    const w=image.width*scale,h=image.height*scale;
+    ctx.fillStyle="white";ctx.fillRect(0,0,width,height);
+    ctx.drawImage(image,(width-w)/2,(height-h)/2,w,h);
+  }
+  async function mapTemplate(file,openDialog,closeDialog){
+    const image=await toCanvasImage(file),boxes={};
+    openDialog("Map lesson fields",'<label>Field <select id="mapField">'+
+      formFields.map(([key,label])=>'<option value="'+key+'">'+label+'</option>').join("")+
+      '</select></label><p>Drag a box on the form for each field. Select a field again to reposition it. Unmapped content is included on a separate details page.</p>'+
+      '<canvas aria-label="Form preview" id="mapCanvas" width="620" height="877" style="width:100%;height:auto;touch-action:none"></canvas><p role="status" id="mapStatus"></p>',
+      '<button id="mapRemove" class="button secondary">Remove selected box</button><button id="mapCancel" class="button ghost">Cancel</button><button id="mapSave" class="button primary">Save template</button>');
+    const get=id=>document.getElementById(id),canvas=get("mapCanvas"),ctx=canvas.getContext("2d"),select=get("mapField");
+    const point=e=>{
+      const r=canvas.getBoundingClientRect();
+      return [e.clientX-r.left,e.clientY-r.top].map((n,i)=>Math.max(0,Math.min(1000,Math.round(n*1000/(i?r.height:r.width)))));
+    };
+    const redraw=()=>{
+      drawForm(ctx,image,canvas.width,canvas.height);
+      for(const [key,box] of Object.entries(boxes)){
+        const [x,y,w,h]=box.map((n,i)=>n*(i%2?canvas.height:canvas.width)/1000);
+        ctx.strokeStyle=key===select.value?"#af4600":"#125ca0";ctx.lineWidth=2;ctx.strokeRect(x,y,w,h);
+        ctx.fillStyle=ctx.strokeStyle;ctx.font="12px sans-serif";ctx.fillText(key,x+2,y+12,w-4);
+      }
+    };
+    let start=null;
+    select.onchange=redraw;
+    canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);start=point(e);};
+    canvas.onpointercancel=()=>{start=null;};
+    canvas.onpointerup=e=>{
+      if(!start)return;
+      const end=point(e),[x,y]=start;start=null;
+      const w=Math.abs(x-end[0]),h=Math.abs(y-end[1]);
+      if(w<25||h<16){get("mapStatus").textContent="Draw a larger box.";return;}
+      boxes[select.value]=[Math.min(x,end[0]),Math.min(y,end[1]),w,h];
+      get("mapStatus").textContent="Position saved for "+select.selectedOptions[0].text+".";
+      redraw();
+    };
+    get("mapRemove").onclick=()=>{delete boxes[select.value];redraw();};
+    redraw();
+    return new Promise(resolve=>{
+      const dialog=get("modal");
+      let accepted=false;
+      dialog.addEventListener("close",()=>{image.close?.();resolve(accepted?boxes:null);},{once:true});
+      get("mapCancel").onclick=closeDialog;
+      get("mapSave").onclick=()=>{accepted=true;closeDialog();};
+    });
+  }
+  function renderMappedPage(image,boxes,values){
+    const canvas=document.createElement("canvas");canvas.width=PAGE_W;canvas.height=PAGE_H;
+    const ctx=canvas.getContext("2d",{alpha:false});
+    drawForm(ctx,image,PAGE_W,PAGE_H);
+    ctx.fillStyle="#101820";ctx.textBaseline="top";
+    for(const [key,label] of formFields){
+      const box=boxes[key],value=plain(values[key]);
+      if(!box||!value)continue;
+      const [x,y,w,h]=box.map((n,i)=>n*(i%2?PAGE_H:PAGE_W)/1000);
+      let size=24,lines;
+      for(;size>=14;size--){
+        ctx.font=size+"px Arial, sans-serif";lines=lineWrap(ctx,value,w-8);
+        if(lines.length*(size+3)<=h-6)break;
+      }
+      ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();
+      if(size<14){
+        ctx.font="14px Arial, sans-serif";
+        ctx.fillText("See details",x+3,y+3,w-6);
+      }else{
+        lines.forEach((line,i)=>ctx.fillText(line,x+4,y+3+i*(size+3)));
+      }
+      ctx.restore();
+    }
+    return imageBytes(canvas);
+  }
+  async function build({plan,schoolName,teacherName,className,subjectName,termName,yearName,templateBlob,fieldBoxes={}}){
     if(!plan||!plan.lesson_content)throw new Error("Select a lesson plan first");
     const template=await toCanvasImage(templateBlob),images=[];
     let canvas,ctx,y,page=0;
     const content=plan.lesson_content;
     const lessonTitle=plain(content.topic||"Weekly Lesson Plan");
+    const mapped=template&&Object.keys(fieldBoxes||{}).length>0;
+    if(mapped){
+      images.push(renderMappedPage(template,fieldBoxes,{...content,school:schoolName,teacher:teacherName,
+        class:className,subject:subjectName,year:yearName,term:termName,week:plan.week_number,date:plan.lesson_date,
+        day:plan.day_of_week,session:plan.session_index,period:[plan.period_start,plan.period_end].filter(Boolean).join(" – "),
+        source_page:plan.source_page||content.source_page,status:plan.status}));
+      page=1;
+    }
     const newPage=()=>{
       if(canvas){images.push(imageBytes(canvas));}
       page++;
       canvas=document.createElement("canvas");canvas.width=PAGE_W;canvas.height=PAGE_H;
       ctx=canvas.getContext("2d",{alpha:false});
       ctx.fillStyle="#ffffff";ctx.fillRect(0,0,PAGE_W,PAGE_H);
-      if(template){
-        ctx.save();ctx.globalAlpha=1;ctx.drawImage(template,0,0,PAGE_W,PAGE_H);ctx.restore();
+      if(template&&!mapped){
+        ctx.save();ctx.globalAlpha=1;drawForm(ctx,template,PAGE_W,PAGE_H);ctx.restore();
       }
       ctx.fillStyle="rgba(255,255,255,0.94)";
       ctx.fillRect(LEFT-38,TOP-55,RIGHT-LEFT+76,BOTTOM-TOP+90);
@@ -135,7 +223,8 @@
     ctx.fillText("Scheme source page: "+(plan.source_page||content.source_page||"Not specified"),LEFT+14,y+29);
     ctx.fillText("Status: "+plain(plan.status||"draft")+"  •  For educator review and adjustment",LEFT+14,y+54);
     images.push(imageBytes(canvas));
+    template?.close?.();
     return pdfFromJpegs(images);
   }
-  window.EdusentiaTeachingPDF=Object.freeze({build});
+  window.EdusentiaTeachingPDF=Object.freeze({build,mapTemplate});
 })();

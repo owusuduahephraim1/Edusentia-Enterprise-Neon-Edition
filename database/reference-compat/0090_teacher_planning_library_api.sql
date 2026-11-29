@@ -1,6 +1,7 @@
 -- Teacher Planning Library operational API, private to isolated Neon tenant databases.
 -- Supabase remains an unchanged, read-only certified reference.
 BEGIN;
+ALTER TABLE public.teaching_templates ADD COLUMN IF NOT EXISTS field_boxes jsonb NOT NULL DEFAULT '{}'::jsonb;
 CREATE OR REPLACE FUNCTION public.teaching_library_action(p_action text, p_payload jsonb DEFAULT '{}'::jsonb)
 RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER
@@ -97,7 +98,7 @@ BEGIN
           ORDER BY w.scheme_id,w.week_number LIMIT 2500) x
       ),'[]'::jsonb),
       'templates',coalesce((
-        SELECT jsonb_agg(jsonb_build_object('id',x.id,'title',x.title,'mime_type',x.mime_type,'owner_profile_id',x.owner_profile_id,'is_default',x.is_default,'created_at',x.created_at)
+        SELECT jsonb_agg(jsonb_build_object('id',x.id,'title',x.title,'mime_type',x.mime_type,'owner_profile_id',x.owner_profile_id,'is_default',x.is_default,'field_boxes',x.field_boxes,'created_at',x.created_at)
           ORDER BY x.is_default DESC,x.created_at DESC)
         FROM public.teaching_templates x WHERE x.tenant_id=v_tenant AND x.is_active
         AND (v_reviewer OR x.owner_profile_id IS NULL OR x.owner_profile_id=v_actor)
@@ -193,9 +194,9 @@ BEGIN
       RAISE EXCEPTION 'Invalid lesson-plan template' USING errcode='22023';
     END IF;
     INSERT INTO public.teaching_templates
-      (tenant_id,owner_profile_id,title,image_key,mime_type,is_default)
+      (tenant_id,owner_profile_id,title,image_key,mime_type,field_boxes,is_default)
     VALUES(v_tenant,CASE WHEN v_reviewer THEN NULL ELSE v_actor END,
-      v_title,v_key,v_mime,coalesce((p_payload->>'is_default')::boolean,false) AND v_reviewer)
+      v_title,v_key,v_mime,coalesce(p_payload->'field_boxes','{}'::jsonb),coalesce((p_payload->>'is_default')::boolean,false) AND v_reviewer)
     RETURNING id INTO v_record_id;
     RETURN jsonb_build_object('id',v_record_id,'ok',true);
   END IF;
@@ -291,6 +292,9 @@ BEGIN
       WHERE p.tenant_id=v_tenant AND p.scheme_id=v_scheme_id
         AND p.lesson_date=v_date AND p.session_index=v_index FOR UPDATE;
     IF FOUND THEN
+      IF coalesce((p_payload->>'create_only')::boolean,false) THEN
+        RETURN jsonb_build_object('ok',true,'existing',true,'id',v_plan.id);
+      END IF;
       IF v_plan.teacher_profile_id<>v_actor OR v_plan.status NOT IN ('draft','changes_requested') THEN
         RAISE EXCEPTION 'Only editable drafts may be changed' USING errcode='42501';
       END IF;

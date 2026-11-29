@@ -57,6 +57,7 @@ async function initPage(browser,role,enabled,viewport={width:1280,height:900}){
       api:()=>({request:async(path,options)=>{
         if(path==="/api/teaching-library/context")return {ok:true,result:data};
         window.TEST_ACTIONS.push({path,options});
+        if(path.endsWith("/ai/draft"))return {result:{draft:{activities:"Compare numeral cards: "+options.body.focus,assessment:"Explain the value of each digit."}}};
         return {ok:true,result:{}};
       }}),
       role:()=>window.TEST_ROLE,
@@ -115,6 +116,21 @@ try{
   assert.equal(await teacher.locator("#teacherLibraryExportCSV").isVisible(),true);
   const horizontalOverflow=await teacher.evaluate(()=>document.documentElement.scrollWidth-window.innerWidth);
   assert.ok(horizontalOverflow<80,"Mobile workspace must not produce significant horizontal overflow");
+  // Exercise the complete weekly review with synthetic AI responses.
+  await teacher.evaluate(async()=>{window.TEST_DATA.ai_enabled=true;await window.TEST_VIEW.render();});
+  await teacher.locator('[data-library-tab="generator"]').click();
+  await teacher.locator("#teacherLibraryWeekAI").click();
+  await teacher.locator("#weekPrepare").click();
+  await teacher.waitForFunction(()=>!document.getElementById("weekSave").disabled);
+  assert.equal(await teacher.locator("#weekDrafts details").count(),2);
+  assert.equal(await teacher.evaluate(()=>window.TEST_ACTIONS.some(a=>a.path.endsWith("/plans_batch"))),false);
+  await teacher.locator('#weekDrafts textarea[data-plan-field="assessment"]').first().fill("Explain 42 with four tens and two units.");
+  await teacher.locator("#weekSave").click();
+  const batch=await teacher.evaluate(()=>window.TEST_ACTIONS.find(a=>a.path.endsWith("/plans_batch")).options.body.plans);
+  assert.equal(batch.length,2);
+  assert.ok(batch.every(p=>p.create_only&&p.scheme_id==="scheme-1"));
+  assert.equal(batch[0].lesson_content.assessment,"Explain 42 with four tens and two units.");
+  assert.notEqual(batch[0].lesson_content.activities,batch[1].lesson_content.activities);
   await teacher.close();
 
   const principal=await initPage(browser,"principal",false);
@@ -122,6 +138,31 @@ try{
   await principal.locator('[data-library-tab="settings"]').click();
   assert.equal(await principal.locator("#teacherLibraryAiEnabled").isVisible(),true);
   assert.equal(await principal.locator("#teacherLibraryUpload").count(),0);
+  const fieldMapResult=await principal.evaluate(async()=>{
+    const source=document.createElement("canvas");source.width=300;source.height=500;
+    const ctx=source.getContext("2d");ctx.fillStyle="white";ctx.fillRect(0,0,300,500);
+    ctx.strokeRect(25,80,250,45);
+    const image=await new Promise(resolve=>source.toBlob(resolve,"image/png"));
+    const modal=document.getElementById("modal");
+    const result=window.EdusentiaTeachingPDF.mapTemplate(image,(_,body,footer)=>{
+      document.getElementById("modalBody").innerHTML=body;document.getElementById("modalFooter").innerHTML=footer;
+      modal.showModal();
+    },()=>modal.close());
+    while(!document.getElementById("mapCanvas"))await new Promise(resolve=>requestAnimationFrame(resolve));
+    const canvas=document.getElementById("mapCanvas"),rect=canvas.getBoundingClientRect();
+    document.getElementById("mapField").value="topic";
+    // Supply the coordinates directly so this smoke also works on touch-only CI devices.
+    canvas.setPointerCapture=()=>{};
+    canvas.onpointerdown({pointerId:1,clientX:rect.left+rect.width*.1,clientY:rect.top+rect.height*.2});
+    canvas.onpointerup({clientX:rect.left+rect.width*.9,clientY:rect.top+rect.height*.3});
+    document.getElementById("mapSave").click();
+    const boxes=await result;
+    const pdf=await window.EdusentiaTeachingPDF.build({plan:window.TEST_DATA.plans[0],templateBlob:image,fieldBoxes:boxes});
+    const bytes=await pdf.text();
+    return {box:boxes.topic,pages:(bytes.match(/\/Type \/Page \/Parent/g)||[]).length};
+  });
+  assert.deepEqual(fieldMapResult.box,[100,200,800,100]);
+  assert.ok(fieldMapResult.pages>=2,"Mapped form and complete lesson details are both exported");
   await principal.close();
 
   process.stdout.write("Chromium Teacher Library smoke PASS: leadership gate, mobile tabs, A4 PDF, resources and principal settings\n");

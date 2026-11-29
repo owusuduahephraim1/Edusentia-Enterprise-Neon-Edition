@@ -74,7 +74,7 @@ export async function handleTeachingLibrary(
       "Use only the verified topic and official indicator/objective if supplied.",
       "Return exactly one JSON object with plain string properties:",
       "prior_knowledge,introduction,activities,differentiation,assessment,resources,reflection.",
-      "Include practical differentiated learning steps, formative assessment and realistic classroom activity.",
+      "Design this scheduled session for the stated class and period. Include a timed starter, a worked example, guided and independent learner tasks, adjustments for mixed readiness, specific exit questions and a follow-up. Relate each task to the confirmed indicator. Treat reflection as a prompt for after teaching.",
       "Do not include student names or any identifying personal data. Avoid markdown."
     ].join(" ");
     const prompt=JSON.stringify({
@@ -141,6 +141,16 @@ export async function handleTeachingLibrary(
       data.title=String(url.searchParams.get("title")||filename).trim().slice(0,120);
       data.is_default=url.searchParams.get("is_default")==="true";
       await call(sql,ctx,"can_upload_template",{});
+      const boxesText=url.searchParams.get("field_boxes")||"{}";
+      let boxes;
+      try { boxes=JSON.parse(boxesText); } catch { boxes=null; }
+      const fields=new Set("school teacher class subject year term week date day session period status source_page strand sub_strand topic objectives indicators prior_knowledge resources introduction activities differentiation assessment reflection".split(" "));
+      if(!boxes || typeof boxes!=="object" || Array.isArray(boxes) || boxesText.length>3600 ||
+        !Object.entries(boxes).every(([key,rect])=>fields.has(key) && Array.isArray(rect) &&
+          rect.length===4 && rect.every(n=>Number.isInteger(n)&&n>=0&&n<=1000) &&
+          rect[2]>=25 && rect[3]>=16 && rect[0]+rect[2]<=1000 && rect[1]+rect[3]<=1000))
+        return error("validation_error","Invalid template field positions",422,requestId);
+      data.field_boxes=boxes;
     }
     if(kind==="resource"){
       for(const field of ["academic_year_id","term_id","class_id","subject_id"]){

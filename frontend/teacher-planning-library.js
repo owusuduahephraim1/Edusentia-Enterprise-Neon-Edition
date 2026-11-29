@@ -217,24 +217,28 @@
       '<div class="teacher-library-day-grid" id="teacherLibraryDayGrid">'+daysHtml()+'</div>'+
       '<p class="help-text">'+(state.timetable.length?'Teaching days were preselected from your class timetable; use the checkboxes to adjust them.':'No matching timetable periods were found. Select the teaching weekdays manually.')+
       ' Dates outside '+esc(term.name||"the term")+' are skipped. Week 1 begins with the Monday of the term’s first calendar week.</p>'+
-      '<div class="button-row"><button class="button primary" id="teacherLibraryGenerate"'+(!state.scheme?' disabled':'')+'>Generate lesson drafts</button></div></section>'+
-      '<section class="panel pad"><h4>4. Lesson-plan template library</h4><p class="help-text">Upload an A4 JPG/PNG design (5 MB maximum). It is used as the page background beneath legible lesson sections. The original layout file remains available in R2.</p>'+
-      '<div class="grid two"><label class="field"><span>Template title</span><input id="teacherLibraryTemplateTitle" maxlength="120" placeholder="School official lesson-plan layout"></label>'+
-      '<label class="field"><span>PNG or JPG image</span><input id="teacherLibraryTemplateImage" type="file" accept="image/png,image/jpeg,.png,.jpg,.jpeg"></label></div>'+
-      '<div class="button-row"><button class="button secondary" id="teacherLibraryTemplateUpload">Upload image template</button></div>'+
-      '<h5>Available template layouts</h5>'+
-      (arr(state.context.templates).length?'<div class="teacher-library-template-grid">'+
-      arr(state.context.templates).map(t=>'<div class="teacher-library-template"><strong>'+esc(t.title)+
-        '</strong><small>'+esc(t.owner_profile_id?"Personal layout":"School layout")+
-        '</small><button class="button secondary small" data-template-download="'+esc(t.id)+'">Download image</button></div>').join("")+
-      '</div>':empty("No custom template images yet. The built-in A4 layout is available."))+
-      '</section>'+
+      '<div class="button-row"><button class="button primary" id="teacherLibraryGenerate"'+(!state.scheme?' disabled':'')+'>Generate lesson drafts</button>'+
+      (state.context.ai_enabled?'<button class="button secondary" id="teacherLibraryWeekAI">Prepare week with AI</button>':'')+'</div></section>'+
+      templateLibrary()+
       '<section class="panel pad"><div class="panel-header"><h4>5. My saved lesson plans</h4>'+
       '<label class="field teacher-library-plan-filter"><span>Show status</span><select id="teacherLibraryPlanStatus">'+
       '<option value="all">All lesson plans</option>'+
       ["draft","submitted","changes_requested","approved","archived"].map(v=>'<option value="'+v+'"'+
       (state.planStatus===v?' selected':'')+'>'+esc(v.replace(/_/g," "))+'</option>').join("")+
       '</select></label></div>'+plansHtml(saved)+'</section>';
+  }
+  function templateLibrary(){
+    return '<section class="panel pad"><h4>Lesson-plan template library</h4><p class="help-text">Upload an A4 JPG/PNG design (5 MB maximum). Position fields on the form before saving. Upload a new version to change its layout. The original layout file remains available in R2.</p>'+
+      '<div class="grid two"><label class="field"><span>Template title</span><input id="teacherLibraryTemplateTitle" maxlength="120" placeholder="School official lesson-plan layout"></label>'+
+      '<label class="field"><span>PNG or JPG image</span><input id="teacherLibraryTemplateImage" type="file" accept="image/png,image/jpeg,.png,.jpg,.jpeg"></label></div>'+
+      '<div class="button-row"><button class="button secondary" id="teacherLibraryTemplateUpload">Prepare template</button></div>'+
+      '<h5>Available template layouts</h5>'+
+      (arr(state.context.templates).length?'<div class="teacher-library-template-grid">'+
+      arr(state.context.templates).map(t=>'<div class="teacher-library-template"><strong>'+esc(t.title)+
+        '</strong><small>'+esc(t.owner_profile_id?"Personal layout":"School layout")+
+        '</small><button class="button secondary small" data-template-download="'+esc(t.id)+'">Download image</button></div>').join("")+
+      '</div>':empty("No custom template images yet. The built-in A4 layout is available."))+
+      '</section>';
   }
   function plansHtml(rows){
     if(!rows.length)return empty("No lesson plans in this academic context.");
@@ -403,7 +407,7 @@
       extraSection("schemes",roleReviewer()?schemeRegistryHtml():"")+
       extraSection("resources",resourceHtml())+
       extraSection("reports",reportHtml())+
-      extraSection("settings",settingsHtml());
+      extraSection("settings",settingsHtml()+(roleReviewer()?templateLibrary():""));
   }
   function showWorkspaceSection(){
     const teacher=!roleReviewer();
@@ -557,6 +561,7 @@
         };
       }
       if(roleReviewer()){
+        byId("teacherLibraryTemplateUpload").onclick=uploadTemplate;
         byId("teacherLibrarySettingsSave").onclick=async()=>{
           try{await action("configure",{enabled:byId("teacherLibraryEnabled").checked});await render();info("Teacher Library setting saved.","success");}
           catch(e){fail(e);}
@@ -583,7 +588,9 @@
       byId("teacherLibraryUpload").onclick=uploadScheme;
       byId("teacherLibraryTemplateUpload").onclick=uploadTemplate;
       byId("teacherLibrarySaveWeek").onclick=saveWeek;
-      byId("teacherLibraryGenerate").onclick=generatePlans;
+      byId("teacherLibraryGenerate").onclick=()=>generatePlans(false);
+      const weekAI=byId("teacherLibraryWeekAI");
+      if(weekAI)weekAI.onclick=()=>generatePlans(true);
       byId("teacherLibraryDownloadScheme").onclick=async()=>{
         if(!state.scheme)return;
         try{const data=await fetchAttachment("scheme",state.scheme),scheme=selectedSchemes().find(s=>s.id===state.scheme);await downloadBlob((safeName(scheme?.filename||"scheme").replace(/\.pdf$/i,""))+".pdf",data);}
@@ -656,7 +663,9 @@
     if(file.size>5*1024*1024||file.size<1)return info("Template must not exceed 5 MB.","error");
     const button=byId("teacherLibraryTemplateUpload");button.disabled=true;
     try{
-      await rawUpload("template",file,{title});
+      const boxes=await window.EdusentiaTeachingPDF.mapTemplate(file,openDialog,closeDialog);
+      if(!boxes)return;
+      await rawUpload("template",file,{title,field_boxes:JSON.stringify(boxes)});
       await render();info("Lesson-plan image template saved. Select it in the generator.","success");
     }catch(e){fail(e);}
     finally{button.disabled=false;}
@@ -680,13 +689,14 @@
       info(verified?"Week "+number+" verified and saved.":"Week "+number+" saved as unconfirmed.","success");
     }catch(e){fail(e);}
   }
-  async function generatePlans(){
+  async function generatePlans(useAI){
     if(!state.scheme)return info("Upload and choose a scheme first.","error");
     const from=Number(byId("teacherLibraryFrom")?.value),to=Number(byId("teacherLibraryTo")?.value);
     if(!Number.isInteger(from)||!Number.isInteger(to)||from<1||to<from||to>20)
       return info("Provide a valid week range.","error");
     if(!state.days.size||state.days.size!==Number(byId("teacherLibraryDayCount")?.value))
       return info("The checked teaching weekdays must equal the selected number of teaching days.","error");
+    if(useAI && from!==to)return info("Select the same first and final week for AI preparation.","error");
     const weeks=selectedWeeks(),missing=[];
     const all=[];
     const term=currentTerm();
@@ -695,19 +705,70 @@
       if(!week?.teacher_confirmed){missing.push(i);continue;}
       for(const slot of scheduleWeek(i,[...state.days],term,state.timetable,state.subject)){
         all.push({
-          scheme_id:state.scheme,...slot,
+          scheme_id:state.scheme,...slot,create_only:true,
           lesson_content:planFromWeek(week),template_id:state.template||null
         });
       }
     }
     if(missing.length)return info("Confirm the uploaded curriculum for week(s): "+missing.join(", ")+".","error");
     if(!all.length)return info("There are no scheduled teaching days within the selected term.","error");
-    const button=byId("teacherLibraryGenerate");button.disabled=true;
+    const pending=all.filter(slot=>!arr(state.context.plans).some(p=>
+      p.scheme_id===slot.scheme_id&&p.lesson_date===slot.lesson_date&&p.session_index===slot.session_index));
+    if(!pending.length)return info("Every scheduled session already has a draft.");
+    const button=byId(useAI?"teacherLibraryWeekAI":"teacherLibraryGenerate");
+    button.disabled=true;
     try{
-      for(let start=0;start<all.length;start+=70)await action("plans_batch",{plans:all.slice(start,start+70)});
-      await render();info(all.length+" curriculum-linked lesson session draft(s) saved. Edit each draft before submission.","success");
+      if(useAI){await reviewWeek(pending,all);return;}
+      for(let start=0;start<pending.length;start+=70)await action("plans_batch",{plans:pending.slice(start,start+70)});
+      await render();info("Scheduled drafts are ready in Weekly Plans.","success");
     }catch(e){fail(e);}
     finally{button.disabled=false;}
+  }
+  async function reviewWeek(pending,schedule){
+    openDialog("Review weekly AI drafts",
+      '<p>Generate one suggestion per missing session. Review the content before saving. Existing plans are preserved.</p><div id="weekDrafts"></div><p role="status" id="weekProgress"></p>',
+      '<button class="button ghost" id="weekCancel">Cancel</button><button class="button secondary" id="weekPrepare">Generate suggestions</button><button class="button primary" id="weekSave" disabled>Save reviewed drafts</button>');
+    const dialog=byId("modal"),list=byId("weekDrafts"),progress=byId("weekProgress");
+    const prepare=byId("weekPrepare"),save=byId("weekSave");
+    const active=()=>dialog.open && byId("weekDrafts")===list;
+    const draftKeys=["prior_knowledge","introduction","activities","differentiation","assessment","resources","reflection"];
+    const prepared=[];
+    byId("weekCancel").onclick=closeDialog;
+    prepare.onclick=async()=>{
+      prepare.disabled=true;save.disabled=true;
+      try{
+        for(let i=prepared.length;i<pending.length;i++){
+          const slot=pending[i],position=schedule.indexOf(slot)+1;
+          progress.textContent="Preparing session "+(i+1)+" of "+pending.length+"…";
+          const focus="Session "+position+" of "+schedule.length+" this week, "+slot.day_of_week+
+            " "+slot.lesson_date+", period "+slot.session_index+" "+(slot.period_start||"")+" "+(slot.period_end||"")+
+            ". Progress from introduction through practice to application across the week.";
+          const response=await api().request("/api/teaching-library/ai/draft",{method:"POST",
+            body:{scheme_id:slot.scheme_id,week_number:slot.week_number,focus}});
+          if(!active())return;
+          const content={...slot.lesson_content};
+          for(const key of draftKeys)if(response.result.draft[key])content[key]=response.result.draft[key];
+          const section=document.createElement("details");
+          section.open=i===0;
+          section.innerHTML='<summary>'+esc(slot.lesson_date)+' · Period '+slot.session_index+' · '+esc(content.topic)+'</summary>'+
+            '<p>'+esc(content.indicators||content.objectives)+'</p>'+draftKeys.map(key=>field(key,content[key])).join("");
+          list.appendChild(section);prepared.push({...slot,lesson_content:content});
+        }
+        progress.textContent="Review each session and save the drafts when ready.";
+        prepare.hidden=true;
+      }catch(e){progress.textContent=friendly(e)+". Retry remaining sessions or save the reviewed sessions below.";}
+      finally{prepare.disabled=false;save.disabled=!prepared.length;}
+    };
+    save.onclick=async()=>{
+      save.disabled=true;prepare.disabled=true;
+      try{
+        list.querySelectorAll("details").forEach((section,i)=>section.querySelectorAll("[data-plan-field]").forEach(node=>{
+          prepared[i].lesson_content[node.dataset.planField]=node.value.trim();
+        }));
+        await action("plans_batch",{plans:prepared});
+        closeDialog();await render();info("Reviewed sessions saved as drafts.","success");
+      }catch(e){progress.textContent=friendly(e);save.disabled=false;prepare.disabled=false;}
+    };
   }
   function selectedPlan(id){return arr(state.context?.plans).find(p=>p.id===id);}
   function openDialog(title,body,footer){
@@ -792,13 +853,13 @@
       const assignment=arr(state.context.assignments).find(a=>a.class_id===plan.class_id&&a.subject_id===plan.subject_id)||{};
       const year=arr(state.context.academic_years).find(y=>y.id===plan.academic_year_id);
       const term=arr(state.context.terms).find(t=>t.id===plan.term_id);
-      const template=plan.template_id||state.template;
+      const template=plan.template_id;
       const templateBlob=template?await fetchAttachment("template",template):null;
       const blob=await window.EdusentiaTeachingPDF.build({
         plan,schoolName:window.EdusentiaShell?.state?.boot?.tenant?.name||window.EdusentiaShell?.state?.boot?.tenant?.school_name||"Edusentia School",
         teacherName:assignment.teacher_name||"",
         className:assignment.class_name||"",subjectName:assignment.subject_name||"",
-        yearName:year?.name||"",termName:term?.name||"",templateBlob
+        yearName:year?.name||"",termName:term?.name||"",templateBlob,fieldBoxes:arr(state.context.templates).find(t=>t.id===template)?.field_boxes
       });
       await downloadBlob("Lesson-"+safeName(assignment.class_name||"Class")+"-"+safeName(assignment.subject_name||"Subject")+"-W"+plan.week_number+"-"+plan.lesson_date+".pdf",blob);
       await action("export_log",{id}).catch(()=>{});
