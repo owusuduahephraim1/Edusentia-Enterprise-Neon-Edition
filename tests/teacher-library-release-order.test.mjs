@@ -11,14 +11,15 @@ test("production migration and verification must precede Worker secrets and depl
   const tenants=find("bash scripts/update-isolated-operational-tenants.sh");
   const guard=find("node scripts/verify-teacher-production-readiness.mjs");
   const verifiedSecrets=find("node ../scripts/verify-worker-secret-bindings.mjs");
-  const deploy=find("npx wrangler deploy 2>&1");
+  const deploy=find("npx wrangler deploy --experimental-provision=false --experimental-auto-create=false 2>&1");
   assert.ok(verifiedSecrets>0&&verifiedSecrets<master);
   assert.ok(master>0&&template>master&&tenants>template&&guard>tenants);
   assert.ok(deploy>guard);
   assert.doesNotMatch(prod,/npx wrangler secret put/);
   assert.doesNotMatch(prod,/alter role edusentia_worker_login login password/i);
   assert.doesNotMatch(prod,/alter role edusentia_provisioner_login login password/i);
-  assert.equal((prod.match(/npx wrangler deploy 2>&1/g)||[]).length,1);
+  assert.equal((prod.match(/npx wrangler deploy --experimental-provision=false --experimental-auto-create=false 2>&1/g)||[]).length,1);
+  assert.match(prod,/--experimental-provision=false --experimental-auto-create=false/);
   assert.doesNotMatch(prod,/Create initial Worker deployment|wrangler r2 bucket create/);
   assert.match(prod,/Ensure private R2 bucket and verify existing production Cloudflare Worker/);
 });
