@@ -1,0 +1,21 @@
+# Edusentia Enterprise Neon Edition: Project Agent Guidelines
+
+## Teacher Library: standing deployment and budget rules
+
+- **Use GitHub Actions** to build, validate, and orchestrate releases.
+- **Use official Cloudflare Wrangler CLI** commands to build and deploy Cloudflare Workers and operate Cloudflare R2.
+- **Never use TinyFish for this project's automation.** No paid browser automation, credits, wallet top-ups, or browser-provider dependence.
+- Preserve the production Worker and production R2 bucket. Teacher Library remains **draft PR #55** until independent QA and explicit production-release approval.
+- Prefer the repo's free public GitHub Actions validation:
+  - `tests/fixtures/teacher-library-postgres-base.sql` and `teacher-library-postgres-rpc-test.sql` against disposable PostgreSQL 17
+  - `scripts/teacher-library-free-local-smoke.mjs` for Cloudflare's local R2 emulator
+  - existing Worker HTTP regression tests and Chromium A4 PDF smoke tests
+  - `wrangler deploy --dry-run` for Worker and staging environment bundles
+- Never expose the existing copied Neon validation branch to a public Worker. It contains cloned school data. An internet-accessible staging environment must have a separately verified **synthetic-data-only** Neon backend.
+- Keep feature enablement disabled by default for teachers. Optional AI suggestions remain independently leadership-opt-in and off in free staging.
+- All remotely deployed Cloudflare environments must use **protected GitHub Actions environment secrets**, separate staging targets and restricted credentials. Do not put passwords, tokens, session peppers or connection URLs with passwords into commits, logs or artifacts.
+- A Cloudflare/Neon **free allowance is not proof an account has no billing obligation**. Do not activate metered services or create potentially billable resources without verifying free eligibility first. Do not ask the user to buy TinyFish credits.
+- Use the Supabase reference implementation **read-only** for cross-edition root-cause comparisons. Never modify Supabase artifacts when fixing the Neon edition.
+- If an external deployment cannot proceed without protected secrets, account setup, free-plan confirmation or separate authentication, report the precise unmet gate and continue all safe, local and GitHub-hosted validation.
+
+Implementation and deployment details: `docs/teacher-library-staging-runbook.md` and `docs/teacher-library-validation-20261129.md`.
