@@ -1,6 +1,6 @@
 # Teacher Library: Cloudflare staging release runbook
 
-**Scope:** nonproduction staging deployment only. This is not production-release approval and does not merge draft PR #55.
+**Scope:** nonproduction staging deployment only. This is not production-release approval and does not merge draft PR #55. For the ordered go-live, actual backup, school UAT and rollback controls, see [Teacher Library production go-live checklist](teacher-library-production-go-live.md).
 
 ## No-cost validation without TinyFish or Cloudflare account tokens
 
@@ -37,7 +37,7 @@ To rerun this on the existing public repository, push a PR commit touching `test
 | --- | --- | --- |
 | Worker | `edusentia-enterprise-neon-api-staging` | `edusentia-enterprise-neon-api` |
 | R2 bucket | `edusentia-teacher-library-staging` | `edusentia-enterprise-neon` |
-| Neon | Nondefault validation branch | Default/main branch |
+| Neon | Clean synthetic-only independent project/branch, **never** the copied-data validation branch | Default/main branch |
 | Database login | `edusentia_worker_login` | Production Worker login |
 | Database verification role | `edusentia_runtime` on staging | Not used |
 | Cookie | `__Host-edusentia_staging_session` | `__Host-edusentia_session` |
@@ -84,6 +84,14 @@ These checks do not prove a full logged-in upload or principal approval workflow
 
 Pull-request CI installs pinned Chromium via Playwright 1.65.1 and runs `scripts/teacher-library-browser-smoke.mjs`. It renders the real UI and PDF writer with **synthetic data**, checking the disabled teacher notice, mobile tabs, weekly plans, resource section, principal controls and A4 PDF output. It never handles real pupil records.
 
+## Production Worker and Pages release-order protections
+
+The production Worker GitHub Actions workflow now requires that all isolated-ready school databases pass Teacher Library migration, RLS and restricted RPC verification **before** the Worker is deployed. It verifies that the existing Worker and private R2 bucket exist without creating potentially billable resources. It also verifies that the deployed Teacher Library API responds with HTTP 401 to anonymous context requests.
+
+The production GitHub Pages workflow defers backend-changing pushes until the Worker workflow completes successfully. For a release containing the Teacher Library feature, it independently checks all active tenant schemas and the deployed Worker route before publishing the public interface. A passing local PDF test or synthetic R2 test must never bypass these safeguards.
+
+The **real PostgreSQL 17** GitHub Actions job now additionally covers independent plans for two class/subject combinations, creation of a second school database with the feature OFF, and backup/restore of synthetic lesson and audit records. These tests require no paid browser automation or Cloudflare account secrets.
+
 ## Remaining production exit gates
 
 - [ ] A clean synthetic-data staging project/branch created, validated against the new data-safety gate, and confirmed not to contain copied school records
@@ -91,8 +99,9 @@ Pull-request CI installs pinned Chromium via Playwright 1.65.1 and runs `scripts
 - [ ] The actual remote staging workflow executes successfully
 - [ ] Real staging teacher-to-principal journey tested with an authenticated session
 - [ ] Extracted scheme weeks, timetable scheduling, export quality and resource upload checked on a real staging browser
-- [ ] Any paid Cloudflare AI inference explicitly authorized and tested
-- [ ] New tenant-template provisioning and backup/restore rehearsal accepted
+- [x] Paid Cloudflare AI inference is excluded from the release; AI defaults OFF and no AI billing is required
+- [x] Minimal independent synthetic school provisioning and synthetic PostgreSQL backup/restore rehearsal passed in GitHub Actions
+- [ ] Full live tenant-template provisioning and an authorized real backup recovery rehearsal accepted
 - [ ] Staging PR opt-in variable disabled again
 
 **Status:** The workflow and tests are prepared in PR #55. No claim of a successful remote Cloudflare staging deployment is made until the protected GitHub Actions job runs and passes.
