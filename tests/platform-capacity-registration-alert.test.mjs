@@ -62,7 +62,7 @@ test("successful school registration offers WhatsApp and SMS app alerts",()=>{
   assert.match(shellCss,/registration-alert-actions/);
   assert.match(shellCss,/registration-alert-whatsapp/);
   assert.match(shellCss,/registration-alert-sms/);
-  assert.match(serviceWorker,/edusentia-neon-v46-teacher-planning/);
+  assert.match(serviceWorker,/edusentia-neon-v47-teacher-planning-local-pdf/);
 });
 
 test("platform capacity telemetry counts the certified public student directory",()=>{
