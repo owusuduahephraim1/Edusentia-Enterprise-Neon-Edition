@@ -8,9 +8,9 @@ import {smoke} from "../scripts/smoke-teacher-staging.mjs";
 const config=JSON.parse(fs.readFileSync(new URL("../worker/wrangler.jsonc",import.meta.url),"utf8"));
 const input={
   config,
-  databaseUrl:"postgresql://edusentia_worker_login:fake-worker-secret@ep-library-test.us-east-2.aws.neon.tech/edusentia",
-  adminDatabaseUrl:"postgresql://edusentia_runtime:fake-admin-secret@ep-library-test.us-east-2.aws.neon.tech/edusentia",
-  expectedHost:"ep-library-test.us-east-2.aws.neon.tech",
+  databaseUrl:"postgresql://edusentia_worker_login:fake-worker-secret@ep-tiny-firefly-b5oqym1l.c-7.us-east-2.aws.neon.tech/edusentia",
+  adminDatabaseUrl:"postgresql://edusentia_runtime:fake-admin-secret@ep-tiny-firefly-b5oqym1l.c-7.us-east-2.aws.neon.tech/edusentia",
+  expectedHost:"ep-tiny-firefly-b5oqym1l.c-7.us-east-2.aws.neon.tech",
   tenantDatabase:"edusentia_nis_000001"
 };
 const clone=x=>structuredClone(x);
@@ -42,11 +42,11 @@ test("staging preflight rejects wrong host, production endpoint, pooled endpoint
     {databaseUrl:"postgresql://edusentia_worker_login:secret@ep-green-night-b5ctawee.c-7.us-east-2.aws.neon.tech/edusentia",
       adminDatabaseUrl:"postgresql://edusentia_runtime:secret@ep-green-night-b5ctawee.c-7.us-east-2.aws.neon.tech/edusentia",
       expectedHost:"ep-green-night-b5ctawee.c-7.us-east-2.aws.neon.tech"},
-    {databaseUrl:"postgresql://user:pass@ep-library-test-pooler.us-east-2.aws.neon.tech/edusentia",
-      expectedHost:"ep-library-test-pooler.us-east-2.aws.neon.tech"},
+    {databaseUrl:"postgresql://user:pass@ep-tiny-firefly-b5oqym1l-pooler.c-7.us-east-2.aws.neon.tech/edusentia",
+      expectedHost:"ep-tiny-firefly-b5oqym1l-pooler.c-7.us-east-2.aws.neon.tech"},
     {tenantDatabase:"edusentia_tenant_template"},
     {tenantDatabase:"edusentia"},
-    {databaseUrl:"postgresql://user:pass@ep-library-test.us-east-2.aws.neon.tech/edusentia_nis_000001"},
+    {databaseUrl:"postgresql://user:pass@ep-tiny-firefly-b5oqym1l.c-7.us-east-2.aws.neon.tech/edusentia_nis_000001"},
     {adminDatabaseUrl:"postgresql://edusentia_runtime:secret@ep-unrelated.us-east-2.aws.neon.tech/edusentia"},
     {databaseUrl:input.adminDatabaseUrl},
     {adminDatabaseUrl:input.databaseUrl}
