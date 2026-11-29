@@ -40,7 +40,7 @@ To rerun this on the existing public repository, push a PR commit touching `test
 | Worker | `edusentia-enterprise-neon-api-staging` | `edusentia-enterprise-neon-api` |
 | R2 bucket | `edusentia-teacher-library-staging` | `edusentia-enterprise-neon` |
 | Web frontend | `edusentia-library-staging.pages.dev` (existing project) | Live GitHub Pages / production app domain |
-| Neon | Clean synthetic-only independent project/branch, **never** the copied-data validation branch | Default/main branch |
+| Neon | A new **schema-only** QA branch in the existing Neon project, with freshly provisioned QA-only records, never a copied-data branch | Default/main branch |
 | Database login | `edusentia_worker_login` | Production Worker login |
 | Database verification role | `edusentia_runtime` on staging | Not used |
 | Cookie | `__Host-edusentia_staging_session` | `__Host-edusentia_session` |
@@ -51,7 +51,7 @@ Use `wrangler deploy --env staging` only. Plain `wrangler deploy` targets produc
 
 ## Prepare GitHub and Cloudflare
 
-1. **Provision a synthetic-data-only staging database before deploying publicly.** The current private migration-validation branch `validation/teacher-library-20261129` (`br-lingering-snow-b5xign77`) is **not public-staging safe**. It contains copies of live tenant databases, student records, and login accounts. Keep it limited to isolated internal SQL tests. Prefer a separate, clean Neon staging project provisioned from schema/migrations with only `QA_` schools, `@example.test` or `@example.invalid` synthetic accounts, and no student records; never attach a public Worker to an unsanitized production clone.
+1. **Use a schema-only branch of the existing Edusentia Neon project for synthetic staging, not another Neon project.** In the Neon Console open the current `Edusentia-Enterprise-Neon-Edition` project, choose **Branches → New branch**, select parent `main`, and choose **Schema only**, not Current data or Past data. Use a distinctive `qa/teacher-library-schema-only-*` name and a short expiry appropriate to QA. Do not use the ordinary Neon connector `create_branch` operation for this: its current interface creates a `parent-data` clone by default and does not expose schema-only creation. Schema-only copies definitions, including old database *names* and roles, but no rows; rotate/restrict staging passwords and create **only synthetic** QA school and teacher records (`QA_` tenant, `@example.test` or `@example.invalid` emails) before exposing a Worker. The existing private `validation/teacher-library-20261129` branch (`br-lingering-snow-b5xign77`) remains **forbidden** because it contains copied real school data. The current organization is on the usage-based Scale plan with 21 project branches at the last check, beneath the published 25 included branch slots; additional compute, storage or transfer usage can still incur charges. Never claim zero cost without verifying the account's actual usage.
    **Connection denylist:** The existing private validation branch's direct hostname `ep-tiny-firefly-b5oqym1l.c-7.us-east-2.aws.neon.tech` is now **explicitly forbidden for public staging**, as are current production host `ep-green-night-b5ctawee.c-7.us-east-2.aws.neon.tech` and the legacy parity host. Once an independently synthetic-only QA environment is verified, set its exact direct Neon host in the GitHub Actions variable `TEACHER_STAGING_NEON_HOST`. A manual workflow input cannot override that approved host. Only `edusentia_qa_######` tenant databases pass staging preflight. Aggregate-only scanning of all allowed databases remains mandatory.
 2. Cloudflare R2 is **already activated**. Verify whether a **separate private staging bucket** named `edusentia-teacher-library-staging` exists in that activated account. Use the protected read-only GitHub Actions workflow `teacher-library-cloudflare-inventory.yml`, or the Wrangler `r2 bucket list` command after authenticated login. Creating this bucket is **not** automatic and requires verifying available free usage allowance and avoiding extra charges. The staging Worker must never bind to the production bucket.
 3. In repository Settings → Environments, configure `teacher-library-staging` and **required reviewers**. Store these environment secrets:
@@ -83,7 +83,7 @@ Wrangler now runs with automatic resource creation/provisioning disabled for pro
 
 The job checks credential roles and the expected direct staging host; it refuses production/pooled endpoints, an unrecognized school database, production R2 bucket reuse, inherited production cookie, AI binding or active cron schedules.
 
-Before deployment, it validates all three Teacher Library migrations, RLS and restricted Worker RPC grants in an isolated tenant database using read-only SQL. It also runs `scripts/verify-teacher-staging-data.mjs`, which fails on extra tenant databases, non-QA school registries, prior registrations, non-synthetic email addresses, either legacy or public student records, and non-synthetic profile names. This check will deliberately **fail on the current private validation branch**. Passing is necessary but does not replace manual review of all staging data for personal information.
+Before deployment, it validates all three Teacher Library migrations, RLS and restricted Worker RPC grants in an isolated tenant database using read-only SQL. `scripts/verify-teacher-staging-data.mjs` also examines **every inherited `edusentia_*` database**, including the tenant-template database: it refuses deployment unless each has zero rows in every user table/materialized view, no foreign tables and no large objects. A schema-only branch may retain the old school database names **only** when each of those inherited databases is proven empty. It additionally refuses non-QA master school tenants, prior registrations, non-synthetic login identities, real pupil records, and non-QA profiles in the selected `edusentia_qa_######` tenant database. The existing private, copied-data validation branch fails these guards. This is read-only checking; passing is necessary but does not replace manual privacy and access review.
 
 After deploying with `--env staging` and a file of staging-only secrets, it checks:
 
@@ -108,7 +108,7 @@ The **real PostgreSQL 17** GitHub Actions job now additionally covers independen
 
 ## Remaining production exit gates
 
-- [ ] A clean synthetic-data staging project/branch created, validated against the new data-safety gate, and confirmed not to contain copied school records
+- [ ] A **schema-only** branch created in the existing Neon project through the Console, verified to have no copied school records, with a separate synthetic QA tenant and restricted login roles
 - [ ] Protected environment secrets configured, reviewer approval enabled and staging-only Neon Worker role verified
 - [ ] The actual remote staging workflow executes successfully (Worker, private R2 and pre-existing Cloudflare Pages)
 - [ ] Published staging Pages `config.js` matches the committed version and points exclusively to the staging API
