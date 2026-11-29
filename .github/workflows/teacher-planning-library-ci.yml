@@ -37,7 +37,7 @@ jobs:
         run: npm run verify:no-supabase && npm run verify:pages
       - name: Run full regression and Teacher Library tests
         run: npm test
-      - name: Run free local Cloudflare Worker and R2 integration smoke (no credentials)
+      - name: Run free local Cloudflare R2 integration smoke (no credentials)
         run: node scripts/teacher-library-free-local-smoke.mjs
       - name: Install pinned Chromium browser test runtime
         run: |
