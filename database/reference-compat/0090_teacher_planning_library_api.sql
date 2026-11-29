@@ -54,7 +54,6 @@ BEGIN
   IF p_action='context' THEN
     RETURN jsonb_build_object(
       'actor_id',v_actor,'role',v_role,
-      'school_name',(SELECT t.name FROM app.tenants t WHERE t.id=v_tenant),
       'settings',jsonb_build_object(
         'enabled',coalesce((SELECT s.enabled FROM public.teaching_library_settings s WHERE s.tenant_id=v_tenant),true),
         'max_generation_weeks',coalesce((SELECT s.max_generation_weeks FROM public.teaching_library_settings s WHERE s.tenant_id=v_tenant),14)
