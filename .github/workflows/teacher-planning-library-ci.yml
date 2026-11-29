@@ -31,6 +31,8 @@ jobs:
           cd worker
           npx wrangler deploy --dry-run --outdir dist-validation
           test -n "$(find dist-validation -type f -name '*.js' -print -quit)"
+          npx wrangler deploy --env staging --dry-run --outdir dist-staging-validation
+          test -n "$(find dist-staging-validation -type f -name '*.js' -print -quit)"
       - name: Verify architecture and Pages contracts
         run: npm run verify:no-supabase && npm run verify:pages
       - name: Run full regression and Teacher Library tests
