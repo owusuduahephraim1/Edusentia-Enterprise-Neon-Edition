@@ -2,6 +2,21 @@
 
 **Scope:** nonproduction staging deployment only. This is not production-release approval and does not merge draft PR #55.
 
+## No-cost validation without TinyFish or Cloudflare account tokens
+
+**The recommended first route is the existing pull-request validation workflow**, not a remote staging deployment. The workflow has a credential-free, local Cloudflare integration test:
+
+```bash
+npm install --ignore-scripts
+node scripts/teacher-library-free-local-smoke.mjs
+```
+
+This command starts the actual Worker code with `wrangler dev --env staging --local`, using an **unreachable loopback-only fake Neon URL**. It verifies that the Worker exposes its expected staging version, reports the deliberately disconnected database as unavailable, and denies unauthenticated and cross-origin Teacher Library requests. It then checks a private local R2 simulation with a synthetic text object: put, get, byte comparison, delete and negative retrieval. The local R2 state is removed when the test finishes.
+
+GitHub Actions executes this command automatically on the Teacher Library PR. It needs **no TinyFish credits, Cloudflare API token, credit card, existing R2 bucket, or live Neon credentials**. It uses standard GitHub-hosted runners, which GitHub offers without Actions-minute charges for public repositories. Private repositories use the account's included Actions quota. These checks are **not a live public Worker deployment** and do not prove database-backed authenticated uploads or Principal sign-off.
+
+The GitHub repository already has a production-oriented Worker deployment workflow, but **do not run it** for Teacher Library staging. A future remote preview can be deployed directly using Wrangler with a separately scoped Cloudflare API token stored in protected GitHub Actions secrets, after a synthetic-only Neon staging environment has passed the data-safety gates. No TinyFish browser automation is required for that route.
+
 ## Isolation
 
 | Component | Staging | Production |
