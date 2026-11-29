@@ -127,7 +127,7 @@ jobs:
           import {execFileSync} from 'node:child_process';
           import {EMPTY_INHERITED_DB_SQL} from './scripts/verify-teacher-staging-data.mjs';
           const db='teacher_inherited_schema_qa';
-          const sql=(statement)=>execFileSync('psql',['-XAt','-v','ON_ERROR_STOP=1','-d',db,'-c',statement],{
+          const sql=(statement)=>execFileSync('psql',['-XqAt','-v','ON_ERROR_STOP=1','-d',db,'-c',statement],{
             encoding:'utf8',stdio:['ignore','pipe','pipe'],timeout:15000
           }).trim();
           assert.equal(sql(EMPTY_INHERITED_DB_SQL),'0',
