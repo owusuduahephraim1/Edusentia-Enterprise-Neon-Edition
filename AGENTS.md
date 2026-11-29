@@ -18,4 +18,4 @@
 - Use the Supabase reference implementation **read-only** for cross-edition root-cause comparisons. Never modify Supabase artifacts when fixing the Neon edition.
 - If an external deployment cannot proceed without protected secrets, account setup, free-plan confirmation or separate authentication, report the precise unmet gate and continue all safe, local and GitHub-hosted validation.
 
-Implementation, deployment and release approval details: `docs/teacher-library-staging-runbook.md`, `docs/teacher-library-validation-20261129.md`, and `docs/teacher-library-production-go-live.md`.
+Implementation, deployment and release approval details: `docs/teacher-library-cloudflare-no-cost-activation.md`, `docs/teacher-library-staging-runbook.md`, `docs/teacher-library-validation-20261129.md`, and `docs/teacher-library-production-go-live.md`.
