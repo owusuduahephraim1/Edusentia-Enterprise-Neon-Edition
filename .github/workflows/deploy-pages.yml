@@ -28,6 +28,13 @@ jobs:
             echo "configured=true" >> "$GITHUB_OUTPUT"
           fi
       - if: steps.api.outputs.configured == 'true'
+        name: Stage local PDF.js text extraction assets
+        run: |
+          test -s reference/certified-ui/assets/vendor/pdfjs-3.11.174.min.js
+          test -s reference/certified-ui/assets/vendor/pdfjs-3.11.174.worker.min.js
+          cp reference/certified-ui/assets/vendor/pdfjs-3.11.174.min.js frontend/assets/vendor/pdfjs-3.11.174.min.js
+          cp reference/certified-ui/assets/vendor/pdfjs-3.11.174.worker.min.js frontend/assets/vendor/pdfjs-3.11.174.worker.min.js
+      - if: steps.api.outputs.configured == 'true'
         name: Stage certified reference hero asset
         shell: bash
         run: |
