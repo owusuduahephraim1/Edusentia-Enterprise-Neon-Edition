@@ -303,7 +303,7 @@
       byId("teacherLibraryGenerate").onclick=generatePlans;
       byId("teacherLibraryDownloadScheme").onclick=async()=>{
         if(!state.scheme)return;
-        try{const data=await fetchAttachment("scheme",state.scheme),scheme=selectedSchemes().find(s=>s.id===state.scheme);await downloadBlob(safeName(scheme?.filename||"scheme")+".pdf",data);}
+        try{const data=await fetchAttachment("scheme",state.scheme),scheme=selectedSchemes().find(s=>s.id===state.scheme);await downloadBlob((safeName(scheme?.filename||"scheme").replace(/\.pdf$/i,""))+".pdf",data);}
         catch(e){fail(e);}
       };
     }catch(e){byId("content").innerHTML='<div class="page-head"><h3>Teacher Library</h3></div>'+pageError(e);}
@@ -386,6 +386,7 @@
     byId("teacherLibraryWeekEditor").querySelectorAll("[data-week-field]").forEach(node=>{curriculum[node.dataset.weekField]=norm(node.value);});
     const verified=byId("teacherLibraryWeekConfirmed")?.checked||false;
     if(!curriculum.topic&&!curriculum.raw)return info("Provide the topic or source text from the scheme.","error");
+    if(verified&&!curriculum.topic)return info("A verified scheme week must identify the teaching topic.","error");
     try{
       const prior=selectedWeeks().find(w=>Number(w.week_number)===number);
       await action("weeks_save",{scheme_id:state.scheme,weeks:[{
@@ -489,7 +490,7 @@
       const template=plan.template_id||state.template;
       const templateBlob=template?await fetchAttachment("template",template):null;
       const blob=await window.EdusentiaTeachingPDF.build({
-        plan,schoolName:state.context.school_name||"Edusentia School",
+        plan,schoolName:P.state?.()?.boot?.tenant?.name||P.state?.()?.boot?.tenant?.school_name||"Edusentia School",
         teacherName:assignment.teacher_name||"",
         className:assignment.class_name||"",subjectName:assignment.subject_name||"",
         yearName:year?.name||"",termName:term?.name||"",templateBlob
