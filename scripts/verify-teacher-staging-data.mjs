@@ -3,7 +3,8 @@
 import {execFileSync} from "node:child_process";
 import {fileURLToPath} from "node:url";
 
-const validTenant=/^edusentia_(?:[a-z0-9]+_)?\d{6}$/;
+// Only synthetic QA school databases can ever be attached to public staging.
+const validTenant=/^edusentia_qa_[0-9]{6}$/;
 export const guardChecks=[
   "unexpected_databases","nonqa_tenants","prior_registrations",
   "nonsynthetic_login_directory","pupil_records","legacy_pupil_records",
