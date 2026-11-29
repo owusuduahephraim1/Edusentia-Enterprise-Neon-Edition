@@ -9,10 +9,10 @@ import {smoke} from "../scripts/smoke-teacher-staging.mjs";
 const config=JSON.parse(fs.readFileSync(new URL("../worker/wrangler.jsonc",import.meta.url),"utf8"));
 const input={
   config,
-  databaseUrl:"postgresql://edusentia_worker_login:fake-worker-secret@ep-tiny-firefly-b5oqym1l.c-7.us-east-2.aws.neon.tech/edusentia",
-  adminDatabaseUrl:"postgresql://edusentia_runtime:fake-admin-secret@ep-tiny-firefly-b5oqym1l.c-7.us-east-2.aws.neon.tech/edusentia",
-  expectedHost:"ep-tiny-firefly-b5oqym1l.c-7.us-east-2.aws.neon.tech",
-  tenantDatabase:"edusentia_nis_000001"
+  databaseUrl:"postgresql://edusentia_worker_login:fake-worker-secret@ep-clean-teacher-qa-123.c-7.us-east-2.aws.neon.tech/edusentia",
+  adminDatabaseUrl:"postgresql://edusentia_runtime:fake-admin-secret@ep-clean-teacher-qa-123.c-7.us-east-2.aws.neon.tech/edusentia",
+  expectedHost:"ep-clean-teacher-qa-123.c-7.us-east-2.aws.neon.tech",
+  tenantDatabase:"edusentia_qa_000001"
 };
 const clone=x=>structuredClone(x);
 test("staging config uses distinct Worker, R2 storage, no AI or scheduled tasks",()=>{
@@ -42,6 +42,11 @@ test("staging preflight fails closed on production R2, maintenance cron or AI bi
 test("staging preflight rejects wrong host, production endpoint, pooled endpoint, and invalid tenant",()=>{
   for(const options of [
     {expectedHost:"ep-unrelated.us-east-2.aws.neon.tech"},
+    {requestedHost:"ep-attacker-qa-456.c-7.us-east-2.aws.neon.tech"},
+    {tenantDatabase:"edusentia_nis_000001"},
+    {databaseUrl:"postgresql://edusentia_worker_login:secret@ep-tiny-firefly-b5oqym1l.c-7.us-east-2.aws.neon.tech/edusentia",
+      adminDatabaseUrl:"postgresql://edusentia_runtime:secret@ep-tiny-firefly-b5oqym1l.c-7.us-east-2.aws.neon.tech/edusentia",
+      expectedHost:"ep-tiny-firefly-b5oqym1l.c-7.us-east-2.aws.neon.tech"},
     {databaseUrl:"postgresql://user:pass@ep-shy-meadow-b5e4d9e4.c-7.us-east-2.aws.neon.tech/edusentia",
       expectedHost:"ep-shy-meadow-b5e4d9e4.c-7.us-east-2.aws.neon.tech"},
     {databaseUrl:"postgresql://edusentia_worker_login:secret@ep-green-night-b5ctawee.c-7.us-east-2.aws.neon.tech/edusentia",
@@ -51,12 +56,12 @@ test("staging preflight rejects wrong host, production endpoint, pooled endpoint
       expectedHost:"ep-tiny-firefly-b5oqym1l-pooler.c-7.us-east-2.aws.neon.tech"},
     {tenantDatabase:"edusentia_tenant_template"},
     {tenantDatabase:"edusentia"},
-    {databaseUrl:"postgresql://user:pass@ep-tiny-firefly-b5oqym1l.c-7.us-east-2.aws.neon.tech/edusentia_nis_000001"},
+    {databaseUrl:"postgresql://user:pass@ep-clean-teacher-qa-123.c-7.us-east-2.aws.neon.tech/edusentia_qa_000001"},
     {adminDatabaseUrl:"postgresql://edusentia_runtime:secret@ep-unrelated.us-east-2.aws.neon.tech/edusentia"},
     {databaseUrl:input.adminDatabaseUrl},
     {adminDatabaseUrl:input.databaseUrl}
   ]) assert.throws(()=>verifyStaging({...input,...options}));
-  assert.match(withDatabase(input.databaseUrl,input.tenantDatabase),/\/edusentia_nis_000001$/);
+  assert.match(withDatabase(input.databaseUrl,input.tenantDatabase),/\/edusentia_qa_000001$/);
 });
 
 const worker="https://edusentia-enterprise-neon-api-staging.example.workers.dev";
