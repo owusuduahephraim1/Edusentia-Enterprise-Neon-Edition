@@ -37,6 +37,33 @@ function validBytes(bytes:Uint8Array,kind:string,mime:string){
   if(mime==="image/jpeg")return bytes.length>3&&bytes[0]===255&&bytes[1]===216&&bytes[2]===255;
   return false;
 }
+/** Read uploaded files within the configured bound, even for chunked or dishonest clients.
+ * Never buffer an oversized payload before checking its real streamed byte count. */
+async function readBoundedUpload(request:Request,maximum:number):Promise<ArrayBuffer|null>{
+  if(!request.body)return new ArrayBuffer(0);
+  const reader=request.body.getReader();
+  const chunks:Uint8Array[]=[];
+  let length=0;
+  try{
+    while(true){
+      const {done,value}=await reader.read();
+      if(done)break;
+      if(!value?.byteLength)continue;
+      length+=value.byteLength;
+      if(length>maximum){
+        await reader.cancel("Teacher Library upload exceeds maximum size").catch(()=>{});
+        return null;
+      }
+      chunks.push(value);
+    }
+  }finally{
+    reader.releaseLock();
+  }
+  const result=new Uint8Array(length);
+  let offset=0;
+  for(const chunk of chunks){result.set(chunk,offset);offset+=chunk.byteLength;}
+  return result.buffer;
+}
 async function sha256Hex(bytes:ArrayBuffer){
   const raw=new Uint8Array(await crypto.subtle.digest("SHA-256",bytes));
   return [...raw].map(v=>v.toString(16).padStart(2,"0")).join("");
@@ -165,9 +192,9 @@ export async function handleTeachingLibrary(
       data.is_shared=url.searchParams.get("is_shared")==="true";
       await call(sql,ctx,"resource_can_upload",data,true);
     }
-    const buffer=await request.arrayBuffer();
+    const buffer=await readBoundedUpload(request,maximum);
+    if(!buffer||!buffer.byteLength)return error("file_too_large","Invalid file size",413,requestId);
     const bytes=new Uint8Array(buffer);
-    if(!bytes.length||bytes.length>maximum)return error("file_too_large","Invalid file size",413,requestId);
     if(!validBytes(bytes,kind,mime))return error("invalid_file","Attachment signature does not match the file type",422,requestId);
 
     const key="tenants/"+ctx.tenantId+"/teaching-library/"+
