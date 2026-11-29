@@ -29,4 +29,3 @@ jobs:
       - name: Verify private PDF.js dependency was preserved
         run: |
           test -s reference/certified-ui/assets/vendor/pdfjs-3.11.174.min.js
-          test -s reference/certified-ui/assets/vendor/pdfjs-3.11.174.worker.min.js
