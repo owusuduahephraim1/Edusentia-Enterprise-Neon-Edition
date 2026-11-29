@@ -44,7 +44,8 @@ jobs:
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.TEACHER_STAGING_CF_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.TEACHER_STAGING_CF_ACCOUNT_ID }}
-      TEACHER_STAGING_NEON_URL: ${{ secrets.TEACHER_STAGING_NEON_URL }}
+      TEACHER_STAGING_WORKER_NEON_URL: ${{ secrets.TEACHER_STAGING_WORKER_NEON_URL }}
+      TEACHER_STAGING_ADMIN_NEON_URL: ${{ secrets.TEACHER_STAGING_ADMIN_NEON_URL }}
       TEACHER_STAGING_SESSION_PEPPER: ${{ secrets.TEACHER_STAGING_SESSION_PEPPER }}
       TEACHER_STAGING_EXPECTED_HOST: ${{ inputs.expected_neon_host || vars.TEACHER_STAGING_NEON_HOST }}
       TEACHER_STAGING_TENANT: ${{ inputs.tenant_database || vars.TEACHER_STAGING_TENANT_DB || 'edusentia_nis_000001' }}
@@ -57,7 +58,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for value in "$CLOUDFLARE_API_TOKEN" "$CLOUDFLARE_ACCOUNT_ID" "$TEACHER_STAGING_NEON_URL" "$TEACHER_STAGING_SESSION_PEPPER"; do
+          for value in "$CLOUDFLARE_API_TOKEN" "$CLOUDFLARE_ACCOUNT_ID" "$TEACHER_STAGING_WORKER_NEON_URL" "$TEACHER_STAGING_ADMIN_NEON_URL" "$TEACHER_STAGING_SESSION_PEPPER"; do
             test -n "$value" || { echo "::error::Required teacher-library-staging secrets are not configured"; exit 1; }
           done
           test "${#TEACHER_STAGING_SESSION_PEPPER}" -ge 32 || { echo "::error::Staging session pepper must be at least 32 characters"; exit 1; }
@@ -75,9 +76,9 @@ jobs:
             sudo apt-get update -qq
             sudo apt-get install -y -qq postgresql-client
           fi
-          test "$(psql "$TEACHER_STAGING_NEON_URL" -XAtc 'select current_database()')" = "edusentia"
+          test "$(psql "$TEACHER_STAGING_ADMIN_NEON_URL" -XAtc 'select current_database()')" = "edusentia"
           TENANT_URL="$(node --input-type=module -e '
-            const u=new URL(process.env.TEACHER_STAGING_NEON_URL);
+            const u=new URL(process.env.TEACHER_STAGING_ADMIN_NEON_URL);
             u.pathname="/"+process.env.TEACHER_STAGING_TENANT;
             process.stdout.write(u.toString());
           ')"
@@ -99,7 +100,7 @@ jobs:
           SECRETS_FILE="$SECRETS_FILE" node --input-type=module -e '
             import fs from "node:fs";
             fs.writeFileSync(process.env.SECRETS_FILE,JSON.stringify({
-              DATABASE_URL:process.env.TEACHER_STAGING_NEON_URL,
+              DATABASE_URL:process.env.TEACHER_STAGING_WORKER_NEON_URL,
               SESSION_PEPPER:process.env.TEACHER_STAGING_SESSION_PEPPER
             }),{mode:0o600});
           '
