@@ -2,6 +2,8 @@
 
 **Scope:** nonproduction staging deployment only. This is not production-release approval and does not merge draft PR #55. For the ordered go-live, actual backup, school UAT and rollback controls, see [Teacher Library production go-live checklist](teacher-library-production-go-live.md).
 
+**Cloudflare R2 is already activated** according to the account owner. Use the [activated-R2, no-additional-cost staging checklist](teacher-library-cloudflare-no-cost-activation.md). Do not seek another R2 subscription, create billable resources automatically or use TinyFish.
+
 ## No-cost validation without TinyFish or Cloudflare account tokens
 
 **The recommended first route is the existing pull-request validation workflow**, not a remote staging deployment. The workflow has a credential-free, local Cloudflare integration test:
@@ -50,8 +52,8 @@ Use `wrangler deploy --env staging` only. Plain `wrangler deploy` targets produc
 ## Prepare GitHub and Cloudflare
 
 1. **Provision a synthetic-data-only staging database before deploying publicly.** The current private migration-validation branch `validation/teacher-library-20261129` (`br-lingering-snow-b5xign77`) is **not public-staging safe**. It contains copies of live tenant databases, student records, and login accounts. Keep it limited to isolated internal SQL tests. Prefer a separate, clean Neon staging project provisioned from schema/migrations with only `QA_` schools, `@example.test` or `@example.invalid` synthetic accounts, and no student records; never attach a public Worker to an unsanitized production clone.
-   **Connection allowlist:** The existing private validation branch's direct hostname `ep-tiny-firefly-b5oqym1l.c-7.us-east-2.aws.neon.tech` is pinned for database-level rehearsal. Its host approval alone **does not** pass the synthetic-data release gate. Current production host `ep-green-night-b5ctawee.c-7.us-east-2.aws.neon.tech` and legacy parity host are explicitly denied. When a clean staging database is created, verify its branch/project ownership and update the approved-host constant and tests before deployment.
-2. Provision a **private** Cloudflare R2 bucket named `edusentia-teacher-library-staging`. The workflow verifies its existence but does not create or delete buckets.
+   **Connection denylist:** The existing private validation branch's direct hostname `ep-tiny-firefly-b5oqym1l.c-7.us-east-2.aws.neon.tech` is now **explicitly forbidden for public staging**, as are current production host `ep-green-night-b5ctawee.c-7.us-east-2.aws.neon.tech` and the legacy parity host. Once an independently synthetic-only QA environment is verified, set its exact direct Neon host in the GitHub Actions variable `TEACHER_STAGING_NEON_HOST`. A manual workflow input cannot override that approved host. Only `edusentia_qa_######` tenant databases pass staging preflight. Aggregate-only scanning of all allowed databases remains mandatory.
+2. Cloudflare R2 is **already activated**. Verify whether a **separate private staging bucket** named `edusentia-teacher-library-staging` exists in that activated account. Use the protected read-only GitHub Actions workflow `teacher-library-cloudflare-inventory.yml`, or the Wrangler `r2 bucket list` command after authenticated login. Creating this bucket is **not** automatic and requires verifying available free usage allowance and avoiding extra charges. The staging Worker must never bind to the production bucket.
 3. In repository Settings → Environments, configure `teacher-library-staging` and **required reviewers**. Store these environment secrets:
    - `TEACHER_STAGING_CF_API_TOKEN`, a Cloudflare API token limited to the required staging resources where available
    - `TEACHER_STAGING_CF_ACCOUNT_ID`, the Cloudflare account identifier
@@ -67,6 +69,14 @@ Use `wrangler deploy --env staging` only. Plain `wrangler deploy` targets produc
 **Before merging:** GitHub's manual `workflow_dispatch` is unavailable for new workflow files not yet on the default branch. The staging job can instead run from the exact same-repository PR branch only when the `TEACHER_STAGING_PR_ENABLED` variable is `true`. Configure the protected environment, then push a new PR commit. Never use `pull_request_target` to expose environment secrets.
 
 **After the workflow is on the default branch:** In GitHub Actions, run **Teacher Library staging (gated, nonproduction)**. Confirm nonproduction, specify the staging direct Neon hostname and isolated tenant database. Do **not** use the production `deploy-worker.yml` workflow for this purpose.
+
+## Credential-free and protected account inventory
+
+The repository now executes `scripts/teacher-library-staging-public-probe.mjs` in public PR CI, without credentials. It checks the intended staging Worker health and anonymous 401 response, and compares the published Pages `config.js` byte-for-byte to the commit. As of the first check, the staging Worker returned HTTP 404 and the Pages site could not be reached. That means **no online staging release has been verified**; it does not establish whether the private R2 bucket exists.
+
+The separate `.github/workflows/teacher-library-cloudflare-inventory.yml` is a **protected, opt-in, read-only** job for checking existing staging R2, Worker and Pages resources with the Cloudflare token held in GitHub's `teacher-library-staging` environment. It can be run before a clean Neon database is ready, and **performs no deployment or creation**. See the activated-R2 checklist for environment names and opt-in instructions.
+
+Wrangler now runs with automatic resource creation/provisioning disabled for production, staging and dry-run checks. The standard GitHub Actions database and browser validation remains free of networked Neon or Cloudflare credentials.
 
 ## Automated release gates
 
