@@ -1,0 +1,91 @@
+# Teacher Library: Production Go-Live and Rollback Checklist
+
+Project: Edusentia Enterprise Neon Edition. Draft PR #55.
+Release approach: GitHub Actions + official Cloudflare Wrangler ONLY. No TinyFish.
+Status: release must FAIL CLOSED. Do not merge or deploy if privacy, staging, recovery, cost, or authorization gates are incomplete.
+
+## A. Verified automatically, no paid browser automation
+
+- [x] Worker TypeScript check, route authorization and R2 scope mocks; full existing regression suite.
+- [x] Chromium teacher UI, mobile navigation and A4 PDF smoke with synthetic curriculum.
+- [x] Local Wrangler R2 put/get/byte-compare/delete; both Worker bundles pass Wrangler dry runs.
+- [x] Actual PostgreSQL 17 application of three Teacher Library migrations (0089, 0090, 0091).
+- [x] Tenant mismatch, assigned/unassigned teacher, enabled-by-Principal, week confirmation, dated lessons, submit/approval, restricted resource read/archive and default-off AI logic.
+- [x] Independent teaching schemes and lesson plans for two basic-level class/subject combinations.
+- [x] Read-only SQL verifier checks eight RLS tables, direct table privilege denial and authorized Worker RPCs.
+- [x] Synthetic PostgreSQL backup/restore rehearsal, verifying migrations, RLS, schemes, lesson plans and audit events.
+- [x] Clean isolated synthetic new-school SQL installation with Teacher Library OFF by default.
+- [x] Production Worker workflow reordered to install and verify all school schemas before live Worker deployment.
+- [x] Pages workflow now defers backend-affecting pushes and verifies schema and the deployed Worker Teacher Library 401 route.
+
+These are meaningful integration and recovery tests, but do not substitute for a live authenticated staging session or real production backup restoration.
+
+## B. Remote staging: required, not yet completed
+
+- [ ] Establish independent *synthetic-data-only* Neon staging, never the copied private validation branch containing live school records.
+- [ ] Establish no-additional-cost eligibility. The connected Neon organization reported plan "scale" on 29 November 2026. Do not assume extra Neon projects are free. Verify Cloudflare R2 billing before creating a bucket.
+- [ ] Provide private staging R2 bucket edusentia-teacher-library-staging and staging Worker edusentia-enterprise-neon-api-staging.
+- [ ] Configure protected GitHub Actions environment teacher-library-staging with required reviewers and staging-only secrets: TEACHER_STAGING_CF_API_TOKEN, TEACHER_STAGING_CF_ACCOUNT_ID, TEACHER_STAGING_ADMIN_NEON_URL, TEACHER_STAGING_WORKER_NEON_URL, TEACHER_STAGING_SESSION_PEPPER (32+ characters).
+- [ ] Audit the clean Neon host and update scripts/verify-teacher-staging-config.mjs approval pin. The pinned historical private validation host is not suitable for public staging.
+- [ ] Enable repository variable TEACHER_STAGING_PR_ENABLED=true only for reviewed staging runs, then turn it off after successful QA.
+- [ ] Run the guarded staging workflow. Require green migration, RLS, synthetic-data guard, Worker health, unauthenticated 401, denied origin 403 and private remote R2 round-trip.
+- [ ] Confirm the staging UI origin https://edusentia-library-staging.pages.dev is actually provisioned and served. The Worker config alone does not create that Pages site.
+
+If staging protection, credentials or cost checks cannot be proven, STOP, keep production intact.
+
+## C. Supervised school acceptance tests on staging
+
+Use synthetic teacher and Principal accounts, synthetic Basic 3/Mathematics and Basic 4/Science lessons, and no actual pupil data.
+
+- [ ] Principal finds the module OFF initially and explicitly enables it, leaving AI OFF.
+- [ ] Teacher sees only assigned class and subject options.
+- [ ] Upload separate scheme-of-learning PDFs for each level/subject; confirm correct academic year and term.
+- [ ] Confirm extracted curriculum by week and source page. An image-only PDF must produce clear manual verification guidance and must not invent content.
+- [ ] Select days, session count and timetabled start/end times; ensure weekends and out-of-term lessons are refused.
+- [ ] Generate distinct weekly, class-specific, subject-specific A4 PDFs using the uploaded JPG/PNG template; inspect layout, margins, page breaks and image clarity.
+- [ ] Teacher submits, Principal approves or requests changes, teacher revises, and audit trail records all actions.
+- [ ] Upload a teaching resource; verify assigned teacher download, unassigned and other-school refusal, and no download after archive.
+- [ ] Test expired session, mismatched tenant ID, attacker CORS origin, oversized upload, invalid MIME, mobile and desktop behavior.
+- [ ] Confirm no personal information is present in staging database, R2 keys, logs, screenshots or examples.
+
+## D. Real production backup and readiness
+
+- [ ] Obtain and verify a recent production Neon backup and private R2 backup/retention inventory; the synthetic CI backup is not sufficient.
+- [ ] Rehearse an authorized restore to an isolated private recovery environment, including correct access and data integrity checks.
+- [ ] Record the last known good Worker version, Pages deployment and repository commit; establish a rollback owner and maintenance/change window.
+- [ ] Verify production owner bootstrap, existing R2 and existing Worker. The revised workflow no longer auto-creates possibly billable Cloudflare resources.
+- [ ] Apply all additive Tenant Library migrations to template and every isolated-ready school, then run the read-only scripts/verify-teacher-production-readiness.mjs check before Worker secrets or code are changed.
+- [ ] Confirm backups remain decryptable and scheduled backup/restore flows are unaffected. Preserve independent production cookies and do not enable paid AI or new maintenance cron tasks.
+
+## E. Ordered production rollout
+
+1. Keep PR #55 draft until all remote acceptance, recovery and cost gates are satisfied and there is designated release authorization.
+2. Confirm backup, assign recovery approver and review the PR.
+3. Merge only when authorized. The production Deploy Cloudflare Worker GitHub Actions job must verify the owner bootstrap and existing R2/Worker, install master and tenant schemas, verify every isolated school, install required restricted Worker credentials, and only then deploy the Worker.
+4. Require live Worker health and anonymous 401 on the Teacher Library context route.
+5. On successful Worker workflow completion, the Deploy GitHub Pages workflow validates all Tenant Library schemas and the Worker route again before PWA publication. Refuse manual bypasses if it fails.
+6. Confirm the live Pages commit ID, service worker cache, unchanged existing school modules and disabled-by-default Teacher Library.
+7. Enable the module for ONE expressly approved pilot school using Principal settings; AI remains OFF. Observe traffic, SQL errors, audit events, private R2 and PDF quality.
+8. Expand school by school only after written pilot acceptance.
+
+## F. Rollback
+
+- Before Worker deployment, stop on any migration, backup, cost or permission failure. Review additive SQL already applied. Never drop school records to revert.
+- After Worker deployment but before Pages, use official Cloudflare version/rollback tooling to restore the recorded safe Worker and recheck health.
+- After Pages release, redeploy the previous approved Pages artifact/commit through protected GitHub Actions and confirm service worker cache refresh.
+- If tenant data integrity is affected, disable the feature, preserve logs and engage authorized Neon backup/recovery owners. Do not delete projects, drop live school databases or purge production R2 buckets.
+- If bills appear, keep AI disabled and stop nonessential staging consumption while confirming service pricing and existing quotas.
+
+## G. Evidence and sign-off
+
+| Gate | Status |
+| --- | --- |
+| Credential-free CI and local R2 | PASSED on the last green PR run |
+| Real PostgreSQL SQL tests and synthetic backup/restore | PASSED on the last green PR run |
+| Real remote Cloudflare/Neon synthetic staging | NOT VERIFIED |
+| Authenticated live staging Teacher/Principal acceptance | NOT VERIFIED |
+| Actual production backup recovery | NOT VERIFIED |
+| Cloud provider no-extra-cost eligibility | NOT VERIFIED |
+| Production release authorization | NOT GRANTED |
+
+Release rule: If any remote gate is unverified, do not merge the draft PR or deploy to production.
