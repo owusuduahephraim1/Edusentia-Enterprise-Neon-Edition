@@ -221,8 +221,20 @@
       '<section class="panel pad"><h4>4. Lesson-plan template library</h4><p class="help-text">Upload an A4 JPG/PNG design (5 MB maximum). It is used as the page background beneath legible lesson sections. The original layout file remains available in R2.</p>'+
       '<div class="grid two"><label class="field"><span>Template title</span><input id="teacherLibraryTemplateTitle" maxlength="120" placeholder="School official lesson-plan layout"></label>'+
       '<label class="field"><span>PNG or JPG image</span><input id="teacherLibraryTemplateImage" type="file" accept="image/png,image/jpeg,.png,.jpg,.jpeg"></label></div>'+
-      '<div class="button-row"><button class="button secondary" id="teacherLibraryTemplateUpload">Upload image template</button></div></section>'+
-      '<section class="panel pad"><h4>5. My saved lesson plans</h4>'+plansHtml(saved)+'</section>';
+      '<div class="button-row"><button class="button secondary" id="teacherLibraryTemplateUpload">Upload image template</button></div>'+
+      '<h5>Available template layouts</h5>'+
+      (arr(state.context.templates).length?'<div class="teacher-library-template-grid">'+
+      arr(state.context.templates).map(t=>'<div class="teacher-library-template"><strong>'+esc(t.title)+
+        '</strong><small>'+esc(t.owner_profile_id?"Personal layout":"School layout")+
+        '</small><button class="button secondary small" data-template-download="'+esc(t.id)+'">Download image</button></div>').join("")+
+      '</div>':empty("No custom template images yet. The built-in A4 layout is available."))+
+      '</section>'+
+      '<section class="panel pad"><div class="panel-header"><h4>5. My saved lesson plans</h4>'+
+      '<label class="field teacher-library-plan-filter"><span>Show status</span><select id="teacherLibraryPlanStatus">'+
+      '<option value="all">All lesson plans</option>'+
+      ["draft","submitted","changes_requested","approved","archived"].map(v=>'<option value="'+v+'"'+
+      (state.planStatus===v?' selected':'')+'>'+esc(v.replace(/_/g," "))+'</option>').join("")+
+      '</select></label></div>'+plansHtml(saved)+'</section>';
   }
   function plansHtml(rows){
     if(!rows.length)return empty("No lesson plans in this academic context.");
@@ -458,6 +470,16 @@
       state.resourceCategory=node.target.value;render();
     });
     byId("teacherResourceUpload")?.addEventListener("click",uploadResource);
+    byId("teacherLibraryPlanStatus")?.addEventListener("change",e=>{
+      state.planStatus=e.target.value;render();
+    });
+    byId("content").querySelectorAll("[data-template-download]").forEach(node=>
+      node.onclick=async()=>{try{
+        const template=arr(state.context.templates).find(t=>t.id===node.dataset.templateDownload);
+        const blob=await fetchAttachment("template",node.dataset.templateDownload);
+        await downloadBlob(safeName(template?.title||"lesson-layout")+
+          (template?.mime_type==="image/png"?".png":".jpg"),blob);
+      }catch(e){fail(e);}});
     byId("teacherLibrarySaveAI")?.addEventListener("click",async()=>{
       try{
         const enabled=!!byId("teacherLibraryAiEnabled")?.checked;
