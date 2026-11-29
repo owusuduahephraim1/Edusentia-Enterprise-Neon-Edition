@@ -9,6 +9,7 @@ on:
       - 'tests/**'
       - 'scripts/teacher-library-*.mjs'
       - 'scripts/verify-teacher-staging-config.mjs'
+      - 'scripts/verify-teacher-staging-data.mjs'
       - '.github/workflows/teacher-library-staging.yml'
       - '.github/workflows/teacher-planning-library-ci.yml'
   workflow_dispatch:
@@ -114,6 +115,29 @@ jobs:
           echo "- 3 production-identical Teacher Library SQL migrations installed against disposable PostgreSQL 17" >> "$GITHUB_STEP_SUMMARY"
           echo "- Teacher and principal RPC authorization, verified scheme, lesson draft, approval, resource archive tested" >> "$GITHUB_STEP_SUMMARY"
           echo "- No live Neon, Cloudflare, TinyFish, student data, or stored credentials accessed" >> "$GITHUB_STEP_SUMMARY"
+      - name: Rehearse schema-only inherited database emptiness guard on disposable PostgreSQL 17
+        shell: bash
+        run: |
+          set -euo pipefail
+          createdb --template=template0 teacher_inherited_schema_qa
+          psql -X -v ON_ERROR_STOP=1 -d teacher_inherited_schema_qa \
+            -c 'create schema qa_synthetic; create table qa_synthetic.example_teacher (id integer primary key)' >/dev/null
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import {execFileSync} from 'node:child_process';
+          import {EMPTY_INHERITED_DB_SQL} from './scripts/verify-teacher-staging-data.mjs';
+          const db='teacher_inherited_schema_qa';
+          const sql=(statement)=>execFileSync('psql',['-XAt','-v','ON_ERROR_STOP=1','-d',db,'-c',statement],{
+            encoding:'utf8',stdio:['ignore','pipe','pipe'],timeout:15000
+          }).trim();
+          assert.equal(sql(EMPTY_INHERITED_DB_SQL),'0',
+            'Schema-only inherited DB should pass when all user tables are empty');
+          sql('insert into qa_synthetic.example_teacher (id) values (1)');
+          assert.throws(()=>sql(EMPTY_INHERITED_DB_SQL),
+            'A copied school table containing even one row must fail the staging guard');
+          console.log('Schema-only database accepted; database with a synthetic user row refused.');
+          NODE
+          echo "- Schema-only inherited database SQL guard: empty pass, nonempty refusal verified on disposable PostgreSQL 17" >> "$GITHUB_STEP_SUMMARY"
       - name: Rehearse synthetic PostgreSQL backup and restore into another disposable database
         shell: bash
         run: |
