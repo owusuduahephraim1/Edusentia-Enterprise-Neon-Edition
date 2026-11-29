@@ -537,6 +537,15 @@
     byId("content").innerHTML='<div class="page-head"><h3>Teacher Library</h3></div>'+loading("Loading curriculum and planning records");
     try{
       await reload();
+      if(!roleReviewer()&&state.context?.settings?.enabled===false){
+        byId("content").innerHTML='<div class="page-head"><div><h3>Teacher Library</h3>'+
+          '<p>Curriculum planning workspace</p></div></div>'+
+          '<section class="panel pad teacher-library-locked" role="status">'+
+          '<h4>Teacher Library is awaiting school approval</h4>'+
+          '<p>Your Principal or System Administrator must enable Teacher Library before teachers can upload schemes, share resources or generate lesson plans.</p>'+
+          '<p class="help-text">Your existing school records remain unchanged. Please contact school leadership for access.</p></section>';
+        return;
+      }
       byId("content").innerHTML=renderSelectors()+workspaceTabs()+(roleReviewer()?renderReviewerSections():renderTeacherSections())+workspaceExtras();
       attachTableEvents();
       for(const [id,key] of [["teacherLibraryYear","year"],["teacherLibraryTerm","term"],["teacherLibraryClass","classId"],["teacherLibrarySubject","subject"]]){
