@@ -11,7 +11,7 @@ npm install --ignore-scripts
 node scripts/teacher-library-free-local-smoke.mjs
 ```
 
-This command starts the actual Worker code with `wrangler dev --env staging --local`, using an **unreachable loopback-only fake Neon URL**. It verifies that the Worker exposes its expected staging version, reports the deliberately disconnected database as unavailable, and denies unauthenticated and cross-origin Teacher Library requests. It then checks a private local R2 simulation with a synthetic text object: put, get, byte comparison, delete and negative retrieval. The local R2 state is removed when the test finishes.
+This command checks the **actual Cloudflare Wrangler R2 emulator** with a synthetic text object: put, get, byte comparison, delete and negative retrieval. The local R2 state is removed when the test finishes. The existing Worker mock HTTP tests cover authentication, uploads and cross-school restrictions, while separate `wrangler deploy --dry-run` checks build both Worker configurations. Real browser smoke tests also generate actual A4 PDFs against synthetic records. No networked Neon or Cloudflare account is used by the R2 emulator test.
 
 GitHub Actions executes this command automatically on the Teacher Library PR. It needs **no TinyFish credits, Cloudflare API token, credit card, existing R2 bucket, or live Neon credentials**. It uses standard GitHub-hosted runners, which GitHub offers without Actions-minute charges for public repositories. Private repositories use the account's included Actions quota. These checks are **not a live public Worker deployment** and do not prove database-backed authenticated uploads or Principal sign-off.
 
