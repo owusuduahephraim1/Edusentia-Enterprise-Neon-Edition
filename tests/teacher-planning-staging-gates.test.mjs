@@ -8,7 +8,8 @@ import {smoke} from "../scripts/smoke-teacher-staging.mjs";
 const config=JSON.parse(fs.readFileSync(new URL("../worker/wrangler.jsonc",import.meta.url),"utf8"));
 const input={
   config,
-  databaseUrl:"postgresql://staging_user:fake-secret@ep-library-test.us-east-2.aws.neon.tech/edusentia",
+  databaseUrl:"postgresql://edusentia_worker_login:fake-worker-secret@ep-library-test.us-east-2.aws.neon.tech/edusentia",
+  adminDatabaseUrl:"postgresql://edusentia_runtime:fake-admin-secret@ep-library-test.us-east-2.aws.neon.tech/edusentia",
   expectedHost:"ep-library-test.us-east-2.aws.neon.tech",
   tenantDatabase:"edusentia_nis_000001"
 };
@@ -42,7 +43,10 @@ test("staging preflight rejects wrong host, production endpoint, pooled endpoint
       expectedHost:"ep-library-test-pooler.us-east-2.aws.neon.tech"},
     {tenantDatabase:"edusentia_tenant_template"},
     {tenantDatabase:"edusentia"},
-    {databaseUrl:"postgresql://user:pass@ep-library-test.us-east-2.aws.neon.tech/edusentia_nis_000001"}
+    {databaseUrl:"postgresql://user:pass@ep-library-test.us-east-2.aws.neon.tech/edusentia_nis_000001"},
+    {adminDatabaseUrl:"postgresql://edusentia_runtime:secret@ep-unrelated.us-east-2.aws.neon.tech/edusentia"},
+    {databaseUrl:input.adminDatabaseUrl},
+    {adminDatabaseUrl:input.databaseUrl}
   ]) assert.throws(()=>verifyStaging({...input,...options}));
   assert.match(withDatabase(input.databaseUrl,input.tenantDatabase),/\/edusentia_nis_000001$/);
 });
