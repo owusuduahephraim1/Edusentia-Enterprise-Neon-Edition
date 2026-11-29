@@ -116,6 +116,24 @@ test("Changing teaching-day count preserves teacher choices and respects timetab
   assert.equal(view.certifiedCalls(),0);
 });
 
+test("Lesson generator defaults to the uploaded scheme's actual first and last numbered weeks",async()=>{
+  const app=makeView("class_teacher",true,{context:{
+    academic_years:[{id:"2026",name:"2026/2027",is_active:true}],
+    terms:[{id:"term1",name:"Term 1",academic_year_id:"2026",is_active:true}],
+    assignments:[{class_id:"basic4",class_name:"Basic 4",subject_id:"science",subject_name:"Science"}],
+    schemes:[{id:"scheme4",academic_year_id:"2026",term_id:"term1",class_id:"basic4",subject_id:"science",filename:"class4-science.pdf"}],
+    weeks:[
+      {scheme_id:"scheme4",week_number:4,teacher_confirmed:true,curriculum:{topic:"Plants"}},
+      {scheme_id:"scheme4",week_number:6,teacher_confirmed:true,curriculum:{topic:"Animals"}}
+    ]
+  }});
+  await app.view.render();
+  const html=app.byId("content").innerHTML;
+  assert.match(html,/id="teacherLibraryFrom"[^>]*value="4"/);
+  assert.match(html,/id="teacherLibraryTo"[^>]*value="6"/);
+  assert.match(html,/id="teacherLibraryNewWeek"[^>]*value="4"/);
+});
+
 test("School leadership sees review and secure opt-in controls without teacher-only scheme-upload actions",async()=>{
   const app=makeView("principal",false);
   await app.view.render();
