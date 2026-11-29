@@ -26,8 +26,8 @@ To permit this nonproduction workflow, in the GitHub repository's **Settings > E
 - Enable required reviewers for the protected environment where supported.
 - Add **environment secret** TEACHER_STAGING_CF_API_TOKEN (Cloudflare API token scoped to the staging account/resources, with read and later deploy permissions as needed).
 - Add **environment secret** TEACHER_STAGING_CF_ACCOUNT_ID (Cloudflare account identifier).
-- In **Settings > Secrets and variables > Actions > Variables**, set TEACHER_STAGING_INVENTORY_PR_ENABLED=true only during the authorized staging resource inspection window.
-- Push a change to the inventory workflow, staging Pages verifier, or Worker Wrangler config on the same-repository feature PR to trigger it, then review its GitHub Actions summary. Turn the variable back to false when finished. Once this workflow exists on the default branch, workflow_dispatch also supports explicit read-only execution.
+- **This Cloudflare inventory is optional** and is not required to finish the existing Teacher Planning Library feature. To avoid unrelated PR failures, it is manual-only, and does not run automatically on pull requests.
+- If a separate cloud staging audit is later needed, once the workflow exists on the default branch select GitHub Actions > Teacher Library Cloudflare inventory > Run workflow with the read-only confirmation. Do not set any inventory PR opt-in variables.
 
 **Never paste tokens, connection URLs, passwords or session secrets into chat, PR comments or repository source files.** With no direct Cloudflare account tool connected, this GitHub-hosted protected workflow is the supported verification route.
 
