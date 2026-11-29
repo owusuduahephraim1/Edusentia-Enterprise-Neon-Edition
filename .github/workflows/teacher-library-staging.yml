@@ -74,7 +74,7 @@ jobs:
       - name: Verify Worker and staging-only Cloudflare bundle
         run: |
           npm run check:worker
-          (cd worker && npx wrangler deploy --env staging --dry-run --outdir dist-staging)
+          (cd worker && npx wrangler deploy --env staging --dry-run --outdir dist-staging --experimental-provision=false --experimental-auto-create=false)
       - name: Validate isolated tenant database without modifying it
         shell: bash
         run: |
@@ -122,7 +122,7 @@ jobs:
               SESSION_PEPPER:process.env.TEACHER_STAGING_SESSION_PEPPER
             }),{mode:0o600});
           '
-          (cd worker && npx wrangler deploy --env staging --secrets-file "$SECRETS_FILE") 2>&1 | tee "$RUNNER_TEMP/teacher-staging-deploy.log"
+          (cd worker && npx wrangler deploy --env staging --secrets-file "$SECRETS_FILE" --experimental-provision=false --experimental-auto-create=false) 2>&1 | tee "$RUNNER_TEMP/teacher-staging-deploy.log"
           WORKER_URL="$(grep -Eo 'https://[^[:space:]]+\.workers\.dev' "$RUNNER_TEMP/teacher-staging-deploy.log" | tail -1)"
           # The staging frontend is hard-bound to this isolated API, never to production.
           WORKER_URL="${WORKER_URL%/}"
