@@ -108,14 +108,16 @@ CREATE TABLE IF NOT EXISTS public.teaching_lesson_events(
 );
 CREATE INDEX IF NOT EXISTS teaching_lesson_events_idx ON public.teaching_lesson_events(tenant_id,lesson_plan_id,created_at DESC);
 
--- No public or browser table access. PostgreSQL policies enforce the authenticated tenant context.
+-- No public or browser table access. Worker has no direct table grants after 0090.
+-- ENABLE RLS is retained; NO FORCE lets the migration-owner SECURITY DEFINER
+-- RPC validate operations without a separate BYPASSRLS database role.
 DO $$
 DECLARE tab text;
 BEGIN
   FOREACH tab IN ARRAY ARRAY['teaching_library_settings','teaching_schemes','teaching_scheme_weeks','teaching_templates','teaching_lesson_plans','teaching_lesson_events']
   LOOP
     EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY',tab);
-    EXECUTE format('ALTER TABLE public.%I FORCE ROW LEVEL SECURITY',tab);
+    EXECUTE format('ALTER TABLE public.%I NO FORCE ROW LEVEL SECURITY',tab);
     EXECUTE format('REVOKE ALL ON public.%I FROM PUBLIC',tab);
     EXECUTE format('GRANT SELECT,INSERT,UPDATE ON public.%I TO edusentia_worker_runtime',tab);
   END LOOP;
