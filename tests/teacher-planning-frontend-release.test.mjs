@@ -10,8 +10,8 @@ const records={
   academic_years:[],terms:[],assignments:[],
   schemes:[],weeks:[],plans:[],templates:[],resources:[],events:[]
 };
-function makeView(role,enabled){
-  const nodes=new Map();let view;
+function makeView(role,enabled,options={}){
+  const nodes=new Map();let view,certifiedCalls=0;
   function byId(id){
     if(!nodes.has(id))nodes.set(id,{
       value:"",innerHTML:"",textContent:"",dataset:{},hidden:false,checked:false,
@@ -19,7 +19,7 @@ function makeView(role,enabled){
     });
     return nodes.get(id);
   }
-  const context={...records,settings:{...records.settings,enabled}};
+  const context={...records,...options.context,settings:{...records.settings,...options.context?.settings,enabled}};
   const P={
     registerView:entry=>{view=entry;},
     byId,role:()=>role,
@@ -31,12 +31,15 @@ function makeView(role,enabled){
     friendly:err=>String(err),
     downloadBlob:async()=>{},
     safeName:v=>String(v||"unnamed"),
-    certified:async()=>({entries:[]})
+    certified:async(_op,params)=>{
+      certifiedCalls++;
+      return {entries:options.timetables?.[params.target_class_id]||[]};
+    }
   };
   const window={EdusentiaParity:P};
   vm.runInNewContext(read("frontend/teacher-planning-library.js"),{window,console,Date,Map,Set,
     URLSearchParams,Error,Number,String,Object,Array,Promise});
-  return {view,nodes,byId,context};
+  return {view,nodes,byId,context,certifiedCalls:()=>certifiedCalls};
 }
 
 test("Disabled teacher sees only school-leadership approval notice, not active upload controls",async()=>{
@@ -61,6 +64,56 @@ test("Enabled teacher sees the actual scheme, weekly, resource and report worksp
     assert.ok(html.includes('id="'+element+'"'),element);
   assert.doesNotMatch(html,/id="teacherLibrarySettingsSave"/);
   assert.doesNotMatch(html,/id="teacherLibrarySaveAI"/);
+});
+
+test("Class filter keeps the chosen assigned class and updates its subject filter",async()=>{
+  const app=makeView("class_teacher",true,{context:{
+    academic_years:[{id:"yr-1",name:"2026/2027",is_active:true}],
+    terms:[{id:"term-1",name:"Term 1",academic_year_id:"yr-1",is_active:true}],
+    assignments:[
+      {class_id:"basic3",class_name:"Basic 3",subject_id:"mathematics",subject_name:"Mathematics"},
+      {class_id:"basic4",class_name:"Basic 4",subject_id:"science",subject_name:"Science"},
+      {class_id:"basic4",class_name:"Basic 4",subject_id:"computing",subject_name:"Computing"}
+    ]
+  },timetables:{
+    basic3:[{day_of_week:"Monday",subject_id:"mathematics"}],
+    basic4:[{day_of_week:"Wednesday",subject_id:"science"},{day_of_week:"Friday",subject_id:"computing"}]
+  }});
+  await app.view.render();
+  assert.equal(app.certifiedCalls(),1);
+  const select=app.byId("teacherLibraryClass");
+  select.value="basic4";
+  await select.onchange();
+  const updated=app.byId("content").innerHTML;
+  assert.match(updated,/<option value="basic4" selected>Basic 4<\/option>/);
+  assert.match(updated,/<option value="science" selected>Science<\/option>/);
+  assert.doesNotMatch(updated,/value="mathematics"[^>]*>Mathematics<\/option>/);
+  assert.equal(app.certifiedCalls(),2);
+
+  await app.view.render();
+  assert.equal(app.certifiedCalls(),2,"unrelated rerender must not replace chosen teaching days");
+  const subject=app.byId("teacherLibrarySubject");
+  subject.value="computing";
+  await subject.onchange();
+  assert.match(app.byId("content").innerHTML,/<option value="basic4" selected>Basic 4<\/option>/);
+  assert.match(app.byId("content").innerHTML,/<option value="computing" selected>Computing<\/option>/);
+  assert.equal(app.certifiedCalls(),3,"subject change must load its own assigned timetable");
+});
+
+test("Changing teaching-day count preserves teacher choices and respects timetable days",()=>{
+  const ui=read("frontend/teacher-planning-library.js");
+  const view=makeView("class_teacher",true);
+  const vmWindow={EdusentiaParity:{registerView:()=>{}}};
+  vm.runInNewContext(ui,{window:vmWindow,console,Date,Map,Set,URLSearchParams,Error,Number,String,Object,Array,Promise});
+  const pick=vmWindow.EdusentiaTeachingLibrary.selectedTeachingDays;
+  const schedule=[
+    {day_of_week:"Wednesday",subject_id:"science"},
+    {day_of_week:"Friday",subject_id:"science"}
+  ];
+  assert.deepEqual(Array.from(pick(2,new Set(["Wednesday","Friday"]),schedule)),["Wednesday","Friday"]);
+  assert.deepEqual(Array.from(pick(3,new Set(["Wednesday","Friday"]),schedule)),["Wednesday","Friday","Monday"]);
+  assert.deepEqual(Array.from(pick(1,new Set(["Monday","Friday"]),schedule)),["Monday"]);
+  assert.equal(view.certifiedCalls(),0);
 });
 
 test("School leadership sees review and secure opt-in controls without teacher-only scheme-upload actions",async()=>{
