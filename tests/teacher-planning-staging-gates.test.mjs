@@ -1,0 +1,72 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import {verifyStaging,withDatabase,STAGING_BUCKET,STAGING_WORKER}
+  from "../scripts/verify-teacher-staging-config.mjs";
+import {smoke} from "../scripts/smoke-teacher-staging.mjs";
+
+const config=JSON.parse(fs.readFileSync(new URL("../worker/wrangler.jsonc",import.meta.url),"utf8"));
+const input={
+  config,
+  databaseUrl:"postgresql://staging_user:fake-secret@ep-library-test.us-east-2.aws.neon.tech/edusentia",
+  expectedHost:"ep-library-test.us-east-2.aws.neon.tech",
+  tenantDatabase:"edusentia_nis_000001"
+};
+const clone=x=>structuredClone(x);
+test("staging config uses distinct Worker, R2 storage, no AI or scheduled tasks",()=>{
+  const r=verifyStaging(input);
+  assert.equal(r.stagingBucket,STAGING_BUCKET);
+  assert.equal(r.stagingWorker,STAGING_WORKER);
+  assert.ok(!config.env.staging.ai);
+  assert.deepEqual(config.env.staging.triggers.crons,[]);
+  assert.notEqual(config.env.staging.vars.SESSION_COOKIE_NAME,config.vars.SESSION_COOKIE_NAME);
+});
+test("staging preflight fails closed on production R2, maintenance cron or AI binding",()=>{
+  for(const mutate of [
+    c=>c.env.staging.r2_buckets[0].bucket_name=c.r2_buckets[0].bucket_name,
+    c=>c.env.staging.triggers.crons=["*/5 * * * *"],
+    c=>c.env.staging.ai={binding:"AI"},
+    c=>c.env.staging.workers_dev=false,
+    c=>c.env.staging.vars.SESSION_COOKIE_NAME=c.vars.SESSION_COOKIE_NAME
+  ]){
+    const copy=clone(config);mutate(copy);
+    assert.throws(()=>verifyStaging({...input,config:copy}));
+  }
+});
+test("staging preflight rejects wrong host, production endpoint, pooled endpoint, and invalid tenant",()=>{
+  for(const options of [
+    {expectedHost:"ep-unrelated.us-east-2.aws.neon.tech"},
+    {databaseUrl:"postgresql://user:pass@ep-shy-meadow-b5e4d9e4.c-7.us-east-2.aws.neon.tech/edusentia",
+      expectedHost:"ep-shy-meadow-b5e4d9e4.c-7.us-east-2.aws.neon.tech"},
+    {databaseUrl:"postgresql://user:pass@ep-library-test-pooler.us-east-2.aws.neon.tech/edusentia",
+      expectedHost:"ep-library-test-pooler.us-east-2.aws.neon.tech"},
+    {tenantDatabase:"edusentia_tenant_template"},
+    {tenantDatabase:"edusentia"},
+    {databaseUrl:"postgresql://user:pass@ep-library-test.us-east-2.aws.neon.tech/edusentia_nis_000001"}
+  ]) assert.throws(()=>verifyStaging({...input,...options}));
+  assert.match(withDatabase(input.databaseUrl,input.tenantDatabase),/\/edusentia_nis_000001$/);
+});
+
+const worker="https://edusentia-enterprise-neon-api-staging.example.workers.dev";
+const fakeFetch=async (url,options)=>{
+  const u=new URL(url),method=options.method||"GET";
+  const body=(()=>{
+    if(u.pathname==="/api/health")
+      return {status:200,json:{ok:true,database:true,storage:true,
+        service:"edusentia-neon-api",version:"neon-v1.0.0-r42-teacher-staging"}};
+    if(method==="POST"&&options.headers?.origin==="https://attacker.invalid")
+      return {status:403,json:{error:{code:"origin_denied"}}};
+    return {status:401,json:{error:{code:"unauthenticated"}}};
+  })();
+  return new Response(JSON.stringify(body.json),{
+    status:body.status,headers:{"content-type":"application/json"}
+  });
+};
+test("staging black-box security checks pass for healthy, isolated mock endpoint",async()=>{
+  const r=await smoke(worker,fakeFetch);
+  assert.equal(r.ok,true);assert.equal(r.checked,5);
+});
+test("staging smoke refuses production URL or unhealthy database",async()=>{
+  await assert.rejects(()=>smoke("https://edusentia-enterprise-neon-api.example.workers.dev",fakeFetch));
+  await assert.rejects(()=>smoke(worker,async()=>new Response(JSON.stringify({ok:false,database:false,storage:true}),{status:503})));
+});
