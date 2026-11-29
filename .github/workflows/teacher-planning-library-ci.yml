@@ -1,0 +1,32 @@
+name: Teacher Library validation
+on:
+  pull_request:
+    paths:
+      - 'frontend/**'
+      - 'worker/**'
+      - 'database/reference-compat/**'
+      - 'tests/**'
+      - '.github/workflows/teacher-planning-library-ci.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  teacher-library-checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: npm install --ignore-scripts
+      - name: Compile and review Worker API
+        run: npm run check:worker
+      - name: Verify architecture and Pages contracts
+        run: npm run verify:no-supabase && npm run verify:pages
+      - name: Run full regression and Teacher Library tests
+        run: npm test
+      - name: Verify private PDF.js dependency was preserved
+        run: |
+          test -s reference/certified-ui/assets/vendor/pdfjs-3.11.174.min.js
+          test -s reference/certified-ui/assets/vendor/pdfjs-3.11.174.worker.min.js
