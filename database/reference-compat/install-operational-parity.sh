@@ -117,6 +117,8 @@ reconcile_once_recorded "0087_attendance_register_pdf_export" "$DIR/0087_attenda
 reconcile_once_recorded "0089_teacher_planning_library" "$DIR/0089_teacher_planning_library.sql"
 reconcile_once_recorded "0090_teacher_planning_library_api" "$DIR/0090_teacher_planning_library_api.sql"
 reconcile_once_recorded "0091_teacher_library_resources_ai_archive" "$DIR/0091_teacher_library_resources_ai_archive.sql"
+# Fail closed if Teacher Library tenant migrations, RLS or restricted RPC grants are incomplete.
+psql "$TARGET_DATABASE_URL" -v ON_ERROR_STOP=1 -f "$DIR/verify-teacher-library-readonly.sql" >/dev/null
 
 test "$(psql "$TARGET_DATABASE_URL" -Atc "select count(distinct p.proname) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and has_function_privilege('edusentia_worker_runtime',p.oid,'EXECUTE') and (p.proname like 'finance_%' or p.proname like 'hr_%' or p.proname like 'student_services_%' or p.proname like 'admissions_%' or p.proname like 'discipline_%' or p.proname like 'welfare_%' or p.proname like 'health_%' or p.proname like 'communications_%' or p.proname like 'hostel_%' or p.proname like 'alumni_%' or p.proname in ('get_my_student_portal','get_my_student_portal_v2'))")" -ge 85
 
