@@ -7,11 +7,13 @@ on:
       - 'scripts/smoke-teacher-staging.mjs'
       - 'scripts/verify-teacher-staging-config.mjs'
       - 'scripts/verify-teacher-staging-data.mjs'
+      - 'scripts/verify-teacher-staging-pages.mjs'
+      - 'frontend/**'
       - 'database/reference-compat/**'
   workflow_dispatch:
     inputs:
       confirm_nonproduction:
-        description: "I confirm this deploys only the staging Worker and dedicated staging R2 bucket"
+        description: "I confirm this deploys only the staging Worker, Pages and dedicated staging R2 bucket"
         type: boolean
         required: true
         default: false
@@ -93,6 +95,15 @@ jobs:
         run: |
           set -euo pipefail
           npx wrangler r2 bucket info edusentia-teacher-library-staging --json >/dev/null
+      - name: Verify dedicated staging Pages project already exists (no resource creation)
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/edusentia-library-staging" \
+            -o "$RUNNER_TEMP/teacher-staging-pages-project.json"
+          node scripts/verify-teacher-staging-pages.mjs "$RUNNER_TEMP/teacher-staging-pages-project.json"
       - name: Deploy only the staging environment with separate credentials
         shell: bash
         run: |
@@ -109,8 +120,10 @@ jobs:
           '
           (cd worker && npx wrangler deploy --env staging --secrets-file "$SECRETS_FILE") 2>&1 | tee "$RUNNER_TEMP/teacher-staging-deploy.log"
           WORKER_URL="$(grep -Eo 'https://[^[:space:]]+\.workers\.dev' "$RUNNER_TEMP/teacher-staging-deploy.log" | tail -1)"
-          if [[ ! "$WORKER_URL" =~ ^https://edusentia-enterprise-neon-api-staging\.[a-z0-9-]+\.workers\.dev/?$ ]]; then
-            echo "::error::Expected a distinct staging workers.dev URL"
+          # The staging frontend is hard-bound to this isolated API, never to production.
+          WORKER_URL="${WORKER_URL%/}"
+          if [ "$WORKER_URL" != "https://edusentia-enterprise-neon-api-staging.edusentia-enterprise-neon.workers.dev" ]; then
+            echo "::error::Staging Worker origin does not match the approved staging Pages API target"
             exit 1
           fi
           echo "TEACHER_STAGING_WORKER_URL=$WORKER_URL" >> "$GITHUB_ENV"
@@ -140,10 +153,53 @@ jobs:
           npx wrangler r2 object delete "$OBJECT" --remote --force
           uploaded=false
           echo "Staging R2 put/get/delete passed"
+      - name: Stage private PDF.js text extraction assets for dedicated staging UI
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s reference/certified-ui/assets/vendor/pdfjs-3.11.174.min.js
+          mkdir -p frontend/assets/vendor
+          cp reference/certified-ui/assets/vendor/pdfjs-3.11.174.min.js frontend/assets/vendor/pdfjs-3.11.174.min.js
+      - name: Deploy only the pre-existing staging Pages project with official Wrangler
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx wrangler pages deploy frontend \
+            --project-name edusentia-library-staging --branch teacher-library-staging
+      - name: Verify published staging Pages uses exact QA app configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          STAGING_SITE="https://edusentia-library-staging.pages.dev"
+          for attempt in $(seq 1 15); do
+            if curl -fsS --max-time 15 -H 'Cache-Control: no-cache' \
+              "$STAGING_SITE/config.js?build=$GITHUB_SHA-$attempt" \
+              -o "$RUNNER_TEMP/teacher-staging-live-config.js" \
+              && cmp -s frontend/config.js "$RUNNER_TEMP/teacher-staging-live-config.js"; then
+              break
+            fi
+            sleep 3
+          done
+          cmp frontend/config.js "$RUNNER_TEMP/teacher-staging-live-config.js"
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          import vm from "node:vm";
+          const code=fs.readFileSync(process.env.RUNNER_TEMP+"/teacher-staging-live-config.js","utf8");
+          const window={location:{hostname:"edusentia-library-staging.pages.dev"}};
+          vm.runInNewContext(code,{window});
+          const cfg=window.EDS_MASTER_CONFIG;
+          if(cfg?.environment!=="staging"||
+             cfg?.apiBaseUrl!=="https://edusentia-enterprise-neon-api-staging.edusentia-enterprise-neon.workers.dev"||
+             cfg?.turnstileSiteKey!=="1x00000000000000000000AA"||
+             cfg?.repositoryBasePath!=="/")
+            throw Error("Published staging Pages is not isolated from production");
+          console.log("Published staging Pages config is isolated to staging Worker and test-only Turnstile");
+          NODE
       - name: Record staging verification
         run: |
           echo "### Teacher Library staging validation" >> "$GITHUB_STEP_SUMMARY"
           echo "- Worker: $TEACHER_STAGING_WORKER_URL" >> "$GITHUB_STEP_SUMMARY"
           echo "- Isolated tenant: $TEACHER_STAGING_TENANT" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Checks: migration/RLS, Worker health/auth/CORS, isolated R2 put/get/delete" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Pages: https://edusentia-library-staging.pages.dev (pre-existing dedicated project)" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Checks: migration/RLS, Worker health/auth/CORS, isolated R2 put/get/delete, Pages config and isolated Turnstile" >> "$GITHUB_STEP_SUMMARY"
           echo "- AI inference remains disabled; production Worker, R2, databases and crons untouched" >> "$GITHUB_STEP_SUMMARY"
