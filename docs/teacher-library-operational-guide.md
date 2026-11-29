@@ -30,7 +30,7 @@
 - Teaching resources are never served from public bucket URLs.
 - The AI binding uses a Cloudflare Workers AI model, not a claimed local model. Leadership explicitly enables AI drafting. This may incur inference charges. Requests are limited to **20 drafts per teacher per UTC database day** and take only a confirmed scheme week, class/subject names and a short optional teacher focus. Do not upload pupil personal information to scheme text or AI prompts.
 - Generated text may be inaccurate. Teachers must check all content against the scheme before saving.
-- PDF rendering is client-side. Browser PDF.js relies on a pinned local library plus a version-pinned CDN worker; document bytes remain in the browser. For fully offline usage, vendor the verified PDF.js worker before release.
+- PDF rendering and scheme text extraction are client-side. The PDF.js library and worker are served **from the Edusentia site itself** and cached in the PWA. The worker is staged during CI/release builds only after its SHA-256 matches the preserved Supabase baseline copy (`feabdf309770ed24bba31a5467836cdc8cf639c705af27d52b585b041bb8527b`); it is never fetched from a third-party CDN when a teacher uploads a scheme. The committed certified worker placeholder was empty and must not be used as a runtime file. When building a release, run `node scripts/stage-teacher-pdfjs.mjs --with-worker` before publishing the frontend.
 
 ## Required order for tenant migration installation
 
