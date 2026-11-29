@@ -2,9 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 const source=fs.readFileSync(".github/workflows/teacher-library-cloudflare-inventory.yml","utf8");
-test("Optional Cloudflare inventory runs only by explicit manual dispatch, not on feature PR",()=>{
+test("Cloudflare inventory is manual or narrowly same-repository PR scoped and read-only",()=>{
   assert.match(source,/workflow_dispatch:/);
-  assert.doesNotMatch(source,/pull_request:/);
+  assert.match(source,/pull_request:/);
+  assert.match(source,/github\.event_name == 'pull_request'/);
+  assert.match(source,/github\.event\.pull_request\.head\.repo\.full_name == github\.repository/);
+  assert.match(source,/github\.head_ref == 'feature\/teacher-planning-library-20261128'/);
+  assert.match(source,/'\.github\/workflows\/teacher-library-cloudflare-inventory\.yml'/);
   assert.doesNotMatch(source,/TEACHER_STAGING_INVENTORY_PR_ENABLED/);
   assert.match(source,/environment: teacher-library-staging/);
   assert.match(source,/confirm_read_only == true/);
