@@ -11,7 +11,7 @@
 - **Teaching Resources:** R2-backed worksheet, reading, assessment and teaching-aid files. PDF/JPG/PNG/TXT, maximum 10 MB; resource category, class/subject scope, owner, visibility and archive.
 - **Submission & Review:** principal and administrator review of submitted plans; teachers can revise returned drafts.
 - **Reports & Activity:** status/subject counts, CSV report (formula-safe cell escaping), school-scoped audit actions.
-- **Settings:** school leadership can enable/disable the Library and separately opt in to AI drafting.
+- **Settings:** school leadership must enable the Library before teachers can write. Library and AI drafting are **disabled by default**. AI requires a separate explicit opt-in.
 
 ## Teacher workflow
 
@@ -24,7 +24,7 @@
 
 ## Security and AI cost controls
 
-- Tenant and user context derive from authenticated Worker sessions, not client-supplied identity.
+- Tenant and user context derive from authenticated Worker sessions, not client-supplied identity. Each privileged RPC verifies the session tenant matches the tenant identity stored in the isolated school database.
 - Scoped SQL RPCs validate teacher class/subject assignments and school leadership permissions. Direct Worker table grants are revoked.
 - File storage uses tenant/actor-prefixed random R2 object keys, file size checks, signature checks, SHA-256, private attachment downloads and SQL authorization checks.
 - Teaching resources are never served from public bucket URLs.
@@ -48,9 +48,10 @@ The migrations intentionally **do not** target Supabase. Do not point `TARGET_DA
 - [ ] Verify current user roles, academic periods, subject assignments and school tenant isolation.
 - [ ] Verify R2 bucket permissions, upload MIME checks, file ownership and cross-tenant access rejection.
 - [ ] Confirm Cloudflare Workers AI binding, billing authorization, model availability and opt-in controls.
-- [ ] Run `npm run check` and `npm test`; verify Pages build stages the pinned PDF.js library.
+- [x] GitHub Actions runs `npm run check:worker`, `npm test` and `wrangler deploy --dry-run --outdir dist-validation`. The Worker bundle compiles without deploying or needing Cloudflare credentials.
+- [ ] Verify Pages build stages the pinned PDF.js library, then perform actual browser tests against a **staging** Worker.
 - [ ] Exercise teacher upload, confirmed weeks, timetable slots, draft generation, AI suggestion, submission, principal review, PDF layout export, archive, CSV and mobile layouts.
-- [ ] Tenant template caveat: `edusentia_tenant_template` is configured with PostgreSQL `datallowconn=false`. Do not blindly connect to or alter the golden template. Arrange an authorized maintenance/provisioning procedure to update it, or apply all three migrations and verify security immediately after each new tenant is provisioned.
+- [ ] Tenant-template release path: the existing `database/tenant-template/install.sh` and `scripts/update-parity-tenant-template.sh` temporarily enable connections, apply `install-operational-parity.sh` and relock the protected `edusentia_tenant_template`. Confirm this procedure succeeds with authorized maintenance credentials. Do **not** connect to or unlock the template ad hoc. The existing `scripts/update-isolated-operational-tenants.sh` handles active school databases.
 - [ ] Take verified Neon backup/snapshot; migrate explicitly approved tenant databases; deploy the Worker and GitHub Pages after QA.
 - [ ] Monitor errors and role access after cutover; preserve original data with a reversible forward-fix plan.
 
