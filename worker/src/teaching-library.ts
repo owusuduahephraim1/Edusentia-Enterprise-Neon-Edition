@@ -26,9 +26,11 @@ function fileType(request:Request){
   return String(request.headers.get("content-type")||"").split(";")[0].trim().toLowerCase();
 }
 function validBytes(bytes:Uint8Array,kind:string,mime:string){
-  if(kind==="resource"&&mime==="text/plain")
-    return bytes.length>0 && !bytes.includes(0) &&
-      new TextDecoder("utf-8",{fatal:true}).decode(bytes).length>0;
+  if(kind==="resource"&&mime==="text/plain"){
+    if(!bytes.length||bytes.includes(0))return false;
+    try{return new TextDecoder("utf-8",{fatal:true}).decode(bytes).length>0;}
+    catch{return false;}
+  }
   if((kind==="scheme"||kind==="resource")&&mime==="application/pdf")return bytes.length>8 &&
     bytes[0]===37&&bytes[1]===80&&bytes[2]===68&&bytes[3]===70&&bytes[4]===45;
   if(mime==="image/png")return bytes.length>8&&[137,80,78,71,13,10,26,10].every((v,i)=>bytes[i]===v);
