@@ -17,9 +17,8 @@ function loadUI(){
 }
 test("Teacher Library appears only in intended navigation roles",()=>{
   const app=read("frontend/app.js");
-  for(const role of ["system_admin","principal","class_teacher","subject_teacher"]){
-    assert.match(app,new RegExp(role+":\\[[^\\n]+teacher_library"));
-  }
+  assert.match(app,/if\(\["system_admin","principal","class_teacher","subject_teacher"\]\.includes\(role\(\)\)\)/);
+  assert.match(app,/order=\[\.\.\.order,"teacher_library"\]/);
   for(const role of ["parent_guardian","student","accounts_office"]){
     assert.doesNotMatch(app,new RegExp(role+":\\[[^\\n]+teacher_library"));
   }
