@@ -10,6 +10,7 @@ test("remote R2 QA requires same-repository owner PR or confirmed manual dispatc
   assert.match(source,/github\.head_ref == 'feature\/teacher-planning-library-20261128'/);
   assert.match(source,/github\.repository_owner == 'owusuduahephraim1'/);
   assert.match(source,/confirm_synthetic_staging_write_delete == true/);
+  assert.match(source,/vars\.TEACHER_STAGING_R2_PR_ENABLED == 'true'/);
   assert.match(source,/secrets\.TEACHER_STAGING_CF_API_TOKEN/);
   assert.match(source,/secrets\.TEACHER_STAGING_CF_ACCOUNT_ID/);
   assert.doesNotMatch(source,/pull_request_target:/);
