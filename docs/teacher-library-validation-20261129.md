@@ -97,6 +97,27 @@ A clean, synthetic-only staging database and fresh account credentials are prere
 5. Verify a restore-tested backup and precise school-by-school rollout sequence.
 6. Merge draft PR and deploy Worker/Pages only after staging QA and explicit production target approval.
 
+## Free GitHub Actions PostgreSQL 17 integration (29 November 2026)
+
+GitHub Actions now includes an additional, fully credential-free job using an ephemeral `postgres:17-alpine` service container. The job applies the exact three feature SQL migrations to a minimal **synthetic-only** academic schema (no copied school or pupil records). SQL RPC tests then exercise:
+- disabled-by-default access and Principal enablement;
+- assigned vs unassigned teacher and mismatched tenant rejection;
+- scheme registration, weekly curriculum confirmation and dated lesson generation;
+- teacher submission, restricted Principal approval and auditing;
+- teaching resource metadata registration, authorized download lookup and archive;
+- approved lesson archive, direct-table privilege denial and AI disabled without approval.
+
+The database integration job **passed** in the initial run linked to commit `be77a0b489f6da4b0882d5a7e7443032453fe45a`, as did the normal Teacher Library validation and Worker Quality Gate. Full PR run: https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/46261488550
+
+The independent no-cost verification stack is:
+1. GitHub Actions PostgreSQL 17 integration with real feature migrations and synthetic data
+2. Node Worker HTTP mock regression suite, including authenticated-role logic and cross-school object keys
+3. Real Chromium browser smoke covering mobile teacher UI and A4 PDF creation with synthetic records
+4. Wrangler **local** R2 put/get/byte-compare/delete smoke
+5. Wrangler production/staging **dry-run** Worker bundles without Cloudflare credentials
+
+**No TinyFish or user payment is required for these jobs.** Remote Cloudflare Worker deployment, real remote R2, and external authenticated login remain separate release gates. They have **not** been performed and must not be claimed as passing.
+
 ## Caveats
 
 - PostgreSQL integration tests validate permission and state transitions but **do not** prove live Cloudflare R2, browser, AI-inference, or generated PDF behavior.
