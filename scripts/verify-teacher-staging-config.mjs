@@ -7,7 +7,7 @@ export const STAGING_WORKER="edusentia-enterprise-neon-api-staging";
 const PRODUCTION_HOST="ep-shy-meadow-b5e4d9e4.c-7.us-east-2.aws.neon.tech";
 const allowedTenant=/^edusentia_(?:[a-z0-9]+_)?\d{6}$/;
 
-export function verifyStaging({config,databaseUrl,expectedHost,tenantDatabase}){
+export function verifyStaging({config,databaseUrl,adminDatabaseUrl,expectedHost,tenantDatabase}){
   if(!config?.env?.staging)throw Error("Explicit staging Wrangler environment is required");
   if(config.name!=="edusentia-enterprise-neon-api")
     throw Error("Unexpected Worker application identity");
@@ -25,15 +25,23 @@ export function verifyStaging({config,databaseUrl,expectedHost,tenantDatabase}){
   if(!allowedTenant.test(tenantDatabase||"")||
     tenantDatabase==="edusentia_tenant_template")
     throw Error("Select a valid isolated school tenant database");
-  let url;
-  try{url=new URL(databaseUrl);}catch{throw Error("Invalid staging Neon connection URL");}
+  let url,admin;
+  try{
+    url=new URL(databaseUrl);
+    admin=new URL(adminDatabaseUrl);
+  }catch{throw Error("Valid separate Worker and maintenance Neon URLs are required");}
   const host=String(expectedHost).trim().toLowerCase();
-  if(host!==url.hostname||host===PRODUCTION_HOST||
+  if(host!==url.hostname||host!==admin.hostname||host===PRODUCTION_HOST||
      host.includes("-pooler.")||!host.endsWith(".neon.tech"))
     throw Error("Staging Neon host mismatch or unsafe endpoint");
-  if(!["postgres:","postgresql:"].includes(url.protocol)||url.pathname!=="/edusentia"||
-     !url.username||!url.password)
-    throw Error("Staging must use a password-authenticated direct Neon master URL");
+  for(const connection of [url,admin]){
+    if(!["postgres:","postgresql:"].includes(connection.protocol)||connection.pathname!=="/edusentia"||
+      !connection.username||!connection.password)
+      throw Error("Staging connections must be password-authenticated direct Neon master URLs");
+  }
+  if(url.username!=="edusentia_worker_login"||admin.username!=="edusentia_runtime"||
+    databaseUrl===adminDatabaseUrl)
+    throw Error("Staging Worker must use the restricted Worker login, never the maintenance role");
   return {host,tenantDatabase,stagingBucket,stagingWorker:STAGING_WORKER};
 }
 export function withDatabase(url,databaseName){
@@ -46,7 +54,8 @@ export function withDatabase(url,databaseName){
 if(process.argv[1]&&fileURLToPath(import.meta.url)===process.argv[1]){
   const config=JSON.parse(fs.readFileSync("worker/wrangler.jsonc","utf8"));
   const r=verifyStaging({
-    config,databaseUrl:process.env.TEACHER_STAGING_NEON_URL,
+    config,databaseUrl:process.env.TEACHER_STAGING_WORKER_NEON_URL,
+    adminDatabaseUrl:process.env.TEACHER_STAGING_ADMIN_NEON_URL,
     expectedHost:process.env.TEACHER_STAGING_EXPECTED_HOST,
     tenantDatabase:process.env.TEACHER_STAGING_TENANT
   });
