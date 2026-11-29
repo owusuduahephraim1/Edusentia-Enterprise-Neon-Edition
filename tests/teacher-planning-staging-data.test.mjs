@@ -34,11 +34,11 @@ test("Schema-only Neon branches may retain original school database names only w
   const inspected=seen.filter(x=>x.sql===EMPTY_INHERITED_DB_SQL);
   assert.equal(inspected.length,3);
   assert.deepEqual(inspected.map(x=>new URL(x.url).pathname),databases.map(x=>"/"+x));
-  assert.match(EMPTY_INHERITED_DB_SQL,/pg_catalog\\.pg_class/);
-  assert.match(EMPTY_INHERITED_DB_SQL,/relkind IN \\('r','p','m','f'\\)/);
+  assert.match(EMPTY_INHERITED_DB_SQL,/pg_catalog\.pg_class/);
+  assert.match(EMPTY_INHERITED_DB_SQL,/relkind IN \('r','p','m','f'\)/);
   assert.match(EMPTY_INHERITED_DB_SQL,/Foreign data access is forbidden/);
   assert.match(EMPTY_INHERITED_DB_SQL,/pg_largeobject_metadata/);
-  assert.match(EMPTY_INHERITED_DB_SQL,/SELECT EXISTS\\(SELECT 1 FROM %I\\.%I LIMIT 1\\)/);
+  assert.match(EMPTY_INHERITED_DB_SQL,/SELECT EXISTS\(SELECT 1 FROM %I\.%I LIMIT 1\)/);
 });
 
 test("Staging data gate refuses a copied branch when an inherited tenant has any user rows",()=>{
