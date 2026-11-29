@@ -17,6 +17,20 @@ GitHub Actions executes this command automatically on the Teacher Library PR. It
 
 The GitHub repository already has a production-oriented Worker deployment workflow, but **do not run it** for Teacher Library staging. A future remote preview can be deployed directly using Wrangler with a separately scoped Cloudflare API token stored in protected GitHub Actions secrets, after a synthetic-only Neon staging environment has passed the data-safety gates. No TinyFish browser automation is required for that route.
 
+## Free PostgreSQL integration, without a Neon project or real credentials
+
+The PR CI also runs the dedicated job **Real PostgreSQL Teacher Library RPCs (synthetic data only)**. It provisions an ephemeral `postgres:17-alpine` service **inside GitHub Actions**, installs the minimal QA fixture from `tests/fixtures/teacher-library-postgres-base.sql`, and applies the unmodified Teacher Library migrations `0089`, `0090`, and `0091`.
+
+It then runs `tests/fixtures/teacher-library-postgres-rpc-test.sql` against real PostgreSQL. The assertions cover default-off leadership approval, teacher assignment ACLs, tenant identity mismatch, scheme registration, confirmed weekly curriculum, dated lesson drafts, submit/review authorization, resource metadata/authorized access, resource archive, lesson archive, audit events, and AI disabled by default.
+
+Unlike the existing private Neon branch, this short-lived database contains **only synthetic school and staff records**, never copied pupil records or production credentials. The GitHub runner and its PostgreSQL container are discarded after CI completes. This is a real Postgres database/RPC integration test, **not** a published Worker, real Cloudflare R2 test, or an authenticated session through an external Neon HTTP endpoint.
+
+To rerun this on the existing public repository, push a PR commit touching `tests/**` or the Teacher Library CI workflow. CI runs this job automatically. No secrets, credit card, paid browser service, or user action are required.
+
+**Standing deployment policy:** Use **GitHub Actions** for validations, packaging and deployment orchestration; use **Cloudflare Wrangler** for Worker and R2 operations. **Do not use TinyFish** for this project. Keep automatic CI completely credential-free. Use a separately approved, protected GitHub Actions environment if remote Cloudflare deployment becomes necessary.
+
+**Budget safeguard:** Even though Cloudflare and Neon publish free allowances, do not assume an account has free-tier billing status. Cloudflare says R2 subscription activation may require a billing profile/payment method. Do not activate new paid subscriptions, create billable resources, enable paid AI inference or deploy an internet-accessible staging Worker without verifying that no additional charges will be incurred and the required permissions are in place.
+
 ## Isolation
 
 | Component | Staging | Production |
