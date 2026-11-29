@@ -501,7 +501,7 @@ test("parity administrative workflows keep bootstrap operations on direct Neon s
 });
 
 
-test("production deployment separates direct admin and pooled Worker routes with rotatable wrappers",()=>{
+test("production deployment keeps restricted Worker wrappers and retains credentials during ordinary releases",()=>{
   const w=read(".github/workflows/deploy-worker.yml");
   assert.match(w,/ADMIN_DATABASE_URL/);
   assert.match(w,/u\.hostname=u\.hostname\.replace\("-pooler\.","\."\)/);
@@ -516,11 +516,13 @@ test("production deployment separates direct admin and pooled Worker routes with
   assert.doesNotMatch(w,/secrets\.PRODUCTION_PROVISIONER_DATABASE_URL/);
   assert.match(w,/edusentia_worker_login/);
   assert.match(w,/edusentia_provisioner_login/);
-  assert.match(w,/WORKER_LOGIN_PASSWORD="\$\(openssl rand -hex 32\)"/);
-  assert.match(w,/PROVISIONER_LOGIN_PASSWORD="\$\(openssl rand -hex 32\)"/);
-  assert.match(w,/worker\.hostname\.includes\("-pooler\."\)/);
-  assert.match(w,/provisioner\.hostname!==admin\.hostname/);
-  assert.match(w,/Production Worker and provisioner wrapper identities verified/);
+  assert.doesNotMatch(w,/WORKER_LOGIN_PASSWORD="\$\(openssl rand -hex 32\)"/);
+  assert.doesNotMatch(w,/PROVISIONER_LOGIN_PASSWORD="\$\(openssl rand -hex 32\)"/);
+  assert.doesNotMatch(w,/wrangler secret put/);
+  assert.doesNotMatch(w,/alter role edusentia_worker_login login password/i);
+  assert.doesNotMatch(w,/alter role edusentia_provisioner_login login password/i);
+  assert.match(w,/verify-worker-secret-bindings\.mjs/);
+  assert.match(w,/Preserving production database passwords, sessions and existing Worker secrets/);
   assert.match(w,/controlled production bootstrap/);
   assert.match(w,/BOOTSTRAP_DATABASE_URL="\$ADMIN_DATABASE_URL" TENANT_TEMPLATE_DATABASE="edusentia_tenant_template"/);
   assert.doesNotMatch(w,/alter role edusentia_worker_runtime login password/i);
