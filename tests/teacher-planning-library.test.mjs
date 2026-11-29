@@ -89,6 +89,19 @@ test("Scheme parser distinguishes Strand from Sub-Strand labels",()=>{
   assert.equal(both.curriculum.sub_strand,"Whole numbers");
 });
 
+test("Unparseable or image-only scheme upload keeps manual-verification warning visible",()=>{
+  const source=read("frontend/teacher-planning-library.js");
+  const start=source.indexOf("async function uploadScheme(){");
+  const end=source.indexOf("async function uploadTemplate(){",start);
+  assert.ok(start>0&&end>start);
+  const upload=source.slice(start,end);
+  assert.match(upload,/let parsed=\[\],extractionWarning=""/);
+  assert.match(upload,/if\(extractionWarning\)info\(extractionWarning,"warning"\)/);
+  assert.match(upload,/else if\(!parsed\.length\)info\("Scheme PDF saved,[\s\S]*?,"warning"\)/);
+  assert.match(upload,/else info\("PDF uploaded; "\+parsed\.length\+" weeks extracted\./);
+  assert.ok(upload.indexOf("await render();")<upload.indexOf("if(extractionWarning)"));
+});
+
 test("Drafts retain supplied content with editable teaching activities",()=>{
   const {planFromWeek}=loadUI();
   const plan=planFromWeek({
