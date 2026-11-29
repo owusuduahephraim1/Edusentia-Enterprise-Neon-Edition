@@ -16,6 +16,7 @@ Status: release must FAIL CLOSED. Do not merge or deploy if privacy, staging, re
 - [x] Synthetic PostgreSQL backup/restore rehearsal, verifying migrations, RLS, schemes, lesson plans and audit events.
 - [x] Clean isolated synthetic new-school SQL installation with Teacher Library OFF by default.
 - [x] Production Worker workflow reordered to install and verify all school schemas before live Worker deployment.
+- [x] Production Worker deployment retains existing Neon wrapper passwords and Cloudflare secret bindings rather than issuing interim Worker deploys through repeated wrangler secret put commands. Missing secrets fail closed.
 - [x] Pages workflow now defers backend-affecting pushes and verifies schema and the deployed Worker Teacher Library 401 route.
 
 These are meaningful integration and recovery tests, but do not substitute for a live authenticated staging session or real production backup restoration.
@@ -24,12 +25,12 @@ These are meaningful integration and recovery tests, but do not substitute for a
 
 - [ ] Establish independent *synthetic-data-only* Neon staging, never the copied private validation branch containing live school records.
 - [ ] Establish no-additional-cost eligibility. The connected Neon organization reported plan "scale" on 29 November 2026. Do not assume extra Neon projects are free. Verify Cloudflare R2 billing before creating a bucket.
-- [ ] Provide private staging R2 bucket edusentia-teacher-library-staging and staging Worker edusentia-enterprise-neon-api-staging.
+- [ ] Provide private staging R2 bucket edusentia-teacher-library-staging and staging Worker edusentia-enterprise-neon-api-staging. Pre-provision a dedicated staging Pages project edusentia-library-staging with production branch teacher-library-staging. The protected GitHub Actions job verifies that all three resources exist and creates none of them.
 - [ ] Configure protected GitHub Actions environment teacher-library-staging with required reviewers and staging-only secrets: TEACHER_STAGING_CF_API_TOKEN, TEACHER_STAGING_CF_ACCOUNT_ID, TEACHER_STAGING_ADMIN_NEON_URL, TEACHER_STAGING_WORKER_NEON_URL, TEACHER_STAGING_SESSION_PEPPER (32+ characters).
 - [ ] Audit the clean Neon host and update scripts/verify-teacher-staging-config.mjs approval pin. The pinned historical private validation host is not suitable for public staging.
 - [ ] Enable repository variable TEACHER_STAGING_PR_ENABLED=true only for reviewed staging runs, then turn it off after successful QA.
 - [ ] Run the guarded staging workflow. Require green migration, RLS, synthetic-data guard, Worker health, unauthenticated 401, denied origin 403 and private remote R2 round-trip.
-- [ ] Confirm the staging UI origin https://edusentia-library-staging.pages.dev is actually provisioned and served. The Worker config alone does not create that Pages site.
+- [ ] Confirm the published staging UI origin https://edusentia-library-staging.pages.dev matches the committed config.js and exclusively calls the staging Worker. The official Cloudflare dummy Turnstile test sitekey is enabled ONLY on staging with a separately scoped synthetic-only secret, never on production.
 
 If staging protection, credentials or cost checks cannot be proven, STOP, keep production intact.
 
