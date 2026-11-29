@@ -60,21 +60,15 @@ jobs:
         name: Check deployment configuration
         env:
           BOOTSTRAP_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL || secrets.DATABASE_URL }}
-          SESSION_PEPPER_VALUE: ${{ secrets.SESSION_PEPPER || secrets.AUTH_SECRET }}
-          BOOTSTRAP_ADMIN_SECRET_VALUE: ${{ secrets.BOOTSTRAP_ADMIN_SECRET }}
-          TURNSTILE_SECRET_VALUE: ${{ secrets.TURNSTILE_SECRET }}
         run: |
           set -euo pipefail
           ready=true
           [ -n "$CLOUDFLARE_API_TOKEN" ] || { echo "CLOUDFLARE_API_TOKEN is not configured for this repository."; ready=false; }
           [ -n "$CLOUDFLARE_ACCOUNT_ID" ] || { echo "CLOUDFLARE_ACCOUNT_ID is not configured for this repository."; ready=false; }
           [ -n "$BOOTSTRAP_DATABASE_URL" ] || { echo "::error::DATABASE_URL or NEON_DATABASE_URL is not configured for this repository."; ready=false; }
-          [ -n "$SESSION_PEPPER_VALUE" ] || { echo "::error::SESSION_PEPPER or AUTH_SECRET is not configured for this repository."; ready=false; }
-          [ -n "$BOOTSTRAP_ADMIN_SECRET_VALUE" ] || { echo "BOOTSTRAP_ADMIN_SECRET is not configured for this repository."; ready=false; }
-          [ -n "$TURNSTILE_SECRET_VALUE" ] || { echo "TURNSTILE_SECRET is not configured for this repository."; ready=false; }
           echo "ready=$ready" >> "$GITHUB_OUTPUT"
           if [ "$ready" != true ]; then
-            echo "::error::Production deployment requires the bootstrap, Cloudflare, authentication, and Turnstile secrets."
+            echo "::error::Production deployment requires the Neon maintenance connection and Cloudflare credentials. Existing Worker secrets are verified separately."
             exit 1
           fi
 
@@ -116,17 +110,13 @@ jobs:
             -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
             "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/edusentia-enterprise-neon-api/settings" \
             -o "$RUNNER_TEMP/worker-existing-settings.json"
-          node -e 'const x=require(process.argv[1]); if(x.success!==true || !Array.isArray(x.result?.bindings))process.exit(1);' \
-            "$RUNNER_TEMP/worker-existing-settings.json"
+          node ../scripts/verify-worker-secret-bindings.mjs "$RUNNER_TEMP/worker-existing-settings.json"
           echo "Existing production Worker and R2 confirmed. No paid resources created."
 
-      - name: Install production Neon schema before any Worker deployment or secret rotation
+      - name: Install production Neon schema and verify all tenants without rotating live credentials
         if: steps.deployment_config.outputs.ready == 'true'
         env:
           BOOTSTRAP_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL || secrets.DATABASE_URL }}
-          SESSION_PEPPER_VALUE: ${{ secrets.SESSION_PEPPER || secrets.AUTH_SECRET }}
-          BOOTSTRAP_ADMIN_SECRET_VALUE: ${{ secrets.BOOTSTRAP_ADMIN_SECRET }}
-          TURNSTILE_SECRET_VALUE: ${{ secrets.TURNSTILE_SECRET }}
         run: |
           set -euo pipefail
           if ! command -v psql >/dev/null 2>&1; then
@@ -166,86 +156,13 @@ jobs:
           test "$(psql "$ADMIN_DATABASE_URL" -Atc "select count(*)=2 from pg_auth_members m join pg_roles granted on granted.oid=m.roleid join pg_roles member_role on member_role.oid=m.member where member_role.rolname='edusentia_runtime' and granted.rolname in('edusentia_worker_login','edusentia_provisioner_login') and m.admin_option and not m.inherit_option and not m.set_option")" = "t"
           test "$(psql "$ADMIN_DATABASE_URL" -Atc "select count(*)=2 from pg_auth_members m join pg_roles granted on granted.oid=m.roleid join pg_roles member_role on member_role.oid=m.member where member_role.rolname in('edusentia_worker_login','edusentia_provisioner_login') and granted.rolname in('edusentia_worker_runtime','edusentia_provisioner') and not m.admin_option and m.inherit_option and m.set_option")" = "t"
 
-          WORKER_LOGIN_PASSWORD="$(openssl rand -hex 32)"
-          PROVISIONER_LOGIN_PASSWORD="$(openssl rand -hex 32)"
-          echo "::add-mask::$WORKER_LOGIN_PASSWORD"
-          echo "::add-mask::$PROVISIONER_LOGIN_PASSWORD"
+          # Ordinary feature deployments NEVER rotate service login passwords:
+          # Cloudflare wrangler secret put triggers immediate live deployments.
+          # The existing restricted database wrappers and required Worker secrets
+          # were verified above, before any tenant migration or Worker change.
+          # Cloudflare retains secret_text bindings across normal code deploys.
+          echo "Restricted Worker and provisioner identities verified. Preserving production database passwords, sessions and existing Worker secrets."
 
-          psql "$ADMIN_DATABASE_URL" -v ON_ERROR_STOP=1 -c "alter role edusentia_worker_login login password '$WORKER_LOGIN_PASSWORD'; alter role edusentia_provisioner_login login password '$PROVISIONER_LOGIN_PASSWORD';"
-
-          PRODUCTION_WORKER_DATABASE_URL="$(ADMIN_DATABASE_URL="$ADMIN_DATABASE_URL" WORKER_LOGIN_PASSWORD="$WORKER_LOGIN_PASSWORD" node --input-type=module -e '
-            const u=new URL(process.env.ADMIN_DATABASE_URL);
-            u.hostname=u.hostname.replace(".","-pooler.");
-            u.username="edusentia_worker_login";
-            u.password=process.env.WORKER_LOGIN_PASSWORD;
-            process.stdout.write(u.toString());
-          ')"
-          PRODUCTION_PROVISIONER_DATABASE_URL="$(ADMIN_DATABASE_URL="$ADMIN_DATABASE_URL" PROVISIONER_LOGIN_PASSWORD="$PROVISIONER_LOGIN_PASSWORD" node --input-type=module -e '
-            const u=new URL(process.env.ADMIN_DATABASE_URL);
-            u.username="edusentia_provisioner_login";
-            u.password=process.env.PROVISIONER_LOGIN_PASSWORD;
-            process.stdout.write(u.toString());
-          ')"
-          echo "::add-mask::$PRODUCTION_WORKER_DATABASE_URL"
-          echo "::add-mask::$PRODUCTION_PROVISIONER_DATABASE_URL"
-
-          ADMIN_DATABASE_URL="$ADMIN_DATABASE_URL" PRODUCTION_WORKER_DATABASE_URL="$PRODUCTION_WORKER_DATABASE_URL" PRODUCTION_PROVISIONER_DATABASE_URL="$PRODUCTION_PROVISIONER_DATABASE_URL" node --input-type=module -e '
-            const admin=new URL(process.env.ADMIN_DATABASE_URL);
-            const worker=new URL(process.env.PRODUCTION_WORKER_DATABASE_URL);
-            const provisioner=new URL(process.env.PRODUCTION_PROVISIONER_DATABASE_URL);
-            if(worker.pathname!=="/edusentia"||worker.username!=="edusentia_worker_login")throw new Error("Production Worker database URL must target edusentia through the rotatable Worker login");
-            if(!worker.hostname.includes("-pooler."))throw new Error("Production Worker database URL must use the pooled Neon endpoint");
-            if(provisioner.pathname!=="/edusentia"||provisioner.username!=="edusentia_provisioner_login")throw new Error("Production provisioner URL must target edusentia through the rotatable provisioner login");
-            if(provisioner.hostname!==admin.hostname||provisioner.hostname.includes("-pooler."))throw new Error("Production provisioner database URL must use the direct Neon endpoint");
-            console.log("Production service database routes verified.");
-          '
-
-          (
-            cd worker
-            PRODUCTION_WORKER_DATABASE_URL="$PRODUCTION_WORKER_DATABASE_URL" PRODUCTION_PROVISIONER_DATABASE_URL="$PRODUCTION_PROVISIONER_DATABASE_URL" node --input-type=module -e '
-              import { neon } from "@neondatabase/serverless";
-              const worker=neon(process.env.PRODUCTION_WORKER_DATABASE_URL);
-              const provisioner=neon(process.env.PRODUCTION_PROVISIONER_DATABASE_URL);
-              const [wr,pr]=await Promise.all([
-                worker`select session_user session_role,current_user role,current_database() database, pg_has_role(current_user,${"edusentia_worker_runtime"}::text,${"member"}::text) inherited_runtime`,
-                provisioner`select session_user session_role,current_user role,current_database() database, r.rolcreatedb, r.rolsuper, r.rolcreaterole, r.rolbypassrls, pg_has_role(current_user,${"edusentia_provisioner"}::text,${"member"}::text) inherited_provisioner from pg_roles r where r.rolname=current_user`
-              ]);
-              if(wr[0]?.session_role!=="edusentia_worker_login"||wr[0]?.role!=="edusentia_worker_login"||wr[0]?.database!=="edusentia"||!wr[0]?.inherited_runtime)throw new Error("Production Worker identity verification failed");
-              if(pr[0]?.session_role!=="edusentia_provisioner_login"||pr[0]?.role!=="edusentia_provisioner_login"||pr[0]?.database!=="edusentia"||!pr[0]?.rolcreatedb||pr[0]?.rolsuper||pr[0]?.rolcreaterole||pr[0]?.rolbypassrls||!pr[0]?.inherited_provisioner)throw new Error("Production provisioner identity verification failed");
-              console.log("Production Worker and provisioner wrapper identities verified.");
-            '
-          )
-
-          printf '%s' "$PRODUCTION_WORKER_DATABASE_URL" | (cd worker && npx wrangler secret put DATABASE_URL)
-          printf '%s' "$PRODUCTION_PROVISIONER_DATABASE_URL" | (cd worker && npx wrangler secret put PROVISIONER_DATABASE_URL)
-          printf '%s' "$SESSION_PEPPER_VALUE" | (cd worker && npx wrangler secret put SESSION_PEPPER)
-          printf '%s' "$BOOTSTRAP_ADMIN_SECRET_VALUE" | (cd worker && npx wrangler secret put BOOTSTRAP_ADMIN_SECRET)
-          if [ -n "$TURNSTILE_SECRET_VALUE" ]; then
-            printf '%s' "$TURNSTILE_SECRET_VALUE" | (cd worker && npx wrangler secret put TURNSTILE_SECRET)
-          fi
-
-          # Backup encryption/signing secrets are generated once at the Worker
-          # boundary and then preserved across deployments. Never rotate them as
-          # part of routine deploys because historical ZIP backups must remain
-          # decryptable and transfer signatures need a stable key.
-          WORKER_SETTINGS="$(curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/edusentia-enterprise-neon-api/settings")"
-          SECRET_NAMES="$(WORKER_SETTINGS="$WORKER_SETTINGS" node --input-type=module -e '
-            const payload=JSON.parse(process.env.WORKER_SETTINGS||"{}");
-            for(const binding of payload.result?.bindings||[])if(binding.type==="secret_text")console.log(binding.name);
-          ')"
-          ensure_worker_secret(){
-            local name="$1" value
-            if printf '%s\n' "$SECRET_NAMES" | grep -qx "$name"; then
-              echo "$name is already configured; preserving the existing key."
-              return
-            fi
-            value="$(openssl rand -hex 32)"
-            echo "::add-mask::$value"
-            printf '%s' "$value" | (cd worker && npx wrangler secret put "$name")
-            echo "$name generated and installed."
-          }
-          ensure_worker_secret BACKUP_ENCRYPTION_KEY
-          ensure_worker_secret BACKUP_SIGNING_SECRET
 
       - name: Final deploy and live health check
         id: live
