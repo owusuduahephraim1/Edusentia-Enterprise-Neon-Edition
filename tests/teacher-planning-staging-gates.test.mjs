@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import vm from "node:vm";
 import {verifyStaging,withDatabase,STAGING_BUCKET,STAGING_WORKER}
   from "../scripts/verify-teacher-staging-config.mjs";
 import {smoke} from "../scripts/smoke-teacher-staging.mjs";
@@ -21,12 +22,16 @@ test("staging config uses distinct Worker, R2 storage, no AI or scheduled tasks"
   assert.ok(!config.env.staging.ai);
   assert.deepEqual(config.env.staging.triggers.crons,[]);
   assert.notEqual(config.env.staging.vars.SESSION_COOKIE_NAME,config.vars.SESSION_COOKIE_NAME);
+  assert.equal(config.env.staging.vars.TURNSTILE_TEST_MODE,"true");
+  assert.notEqual(config.vars.TURNSTILE_TEST_MODE,"true");
 });
 test("staging preflight fails closed on production R2, maintenance cron or AI binding",()=>{
   for(const mutate of [
     c=>c.env.staging.r2_buckets[0].bucket_name=c.r2_buckets[0].bucket_name,
     c=>c.env.staging.triggers.crons=["*/5 * * * *"],
     c=>c.env.staging.ai={binding:"AI"},
+    c=>c.env.staging.vars.TURNSTILE_TEST_MODE="false",
+    c=>c.vars.TURNSTILE_TEST_MODE="true",
     c=>c.env.staging.workers_dev=false,
     c=>c.env.staging.vars.SESSION_COOKIE_NAME=c.vars.SESSION_COOKIE_NAME
   ]){
@@ -76,4 +81,26 @@ test("staging black-box security checks pass for healthy, isolated mock endpoint
 test("staging smoke refuses production URL or unhealthy database",async()=>{
   await assert.rejects(()=>smoke("https://edusentia-enterprise-neon-api.example.workers.dev",fakeFetch));
   await assert.rejects(()=>smoke(worker,async()=>new Response(JSON.stringify({ok:false,database:false,storage:true}),{status:503})));
+});
+
+test("dedicated staging Pages uses only the staging Worker and never production credentials",()=>{
+  const source=fs.readFileSync(new URL("../frontend/config.js",import.meta.url),"utf8");
+  function resolve(hostname){
+    const window={location:{hostname}};
+    vm.runInNewContext(source,{window});
+    return window.EDS_MASTER_CONFIG;
+  }
+  const staging=resolve("edusentia-library-staging.pages.dev");
+  assert.equal(staging.environment,"staging");
+  assert.equal(staging.repositoryBasePath,"/");
+  assert.equal(staging.turnstileSiteKey,"1x00000000000000000000AA");
+  assert.equal(staging.apiBaseUrl,"https://edusentia-enterprise-neon-api-staging.edusentia-enterprise-neon.workers.dev");
+  assert.ok(!staging.apiBaseUrl.includes("https://api.edusentia.com"));
+  const production=resolve("app.edusentia.com");
+  assert.equal(production.environment,"production");
+  assert.equal(production.apiBaseUrl,"https://api.edusentia.com");
+  assert.notEqual(production.turnstileSiteKey,staging.turnstileSiteKey);
+  const legacy=resolve("owusuduahephraim1.github.io");
+  assert.equal(legacy.environment,"production");
+  assert.equal(legacy.apiBaseUrl,"https://edusentia-enterprise-neon-api.edusentia-enterprise-neon.workers.dev");
 });
