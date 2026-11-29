@@ -97,8 +97,14 @@
   }
   function orderedNavItems(){
     let order=ROLE_NAV_IDS[role()]||["dashboard"];
-    if(["system_admin","principal","class_teacher","subject_teacher"].includes(role()))
+    if(["class_teacher","subject_teacher"].includes(role())){
+      // Place this teaching feature directly after My Subjects, as proposed.
+      const index=order.indexOf("my_subjects");
+      order=index<0?[...order,"teacher_library"]:
+        [...order.slice(0,index+1),"teacher_library",...order.slice(index+1)];
+    }else if(["system_admin","principal"].includes(role())){
       order=[...order,"teacher_library"];
+    }
     const byIdMap=new Map(NAV.map(item=>[item.id,item]));
     return order.map(id=>byIdMap.get(id)).filter(item=>item&&item.nav!==false&&can(item));
   }
