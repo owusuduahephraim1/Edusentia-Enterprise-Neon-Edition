@@ -54,7 +54,8 @@
     if(!previous||previous!==state.context)await refreshTimetable();
   }
   function selectedSchemes(){return arr(state.context?.schemes).filter(s=>
-    s.academic_year_id===state.year&&s.term_id===state.term&&s.class_id===state.classId&&s.subject_id===state.subject);
+    s.academic_year_id===state.year&&s.term_id===state.term&&
+    (roleReviewer()||(s.class_id===state.classId&&s.subject_id===state.subject)));
   }
   function selectedWeeks(){return arr(state.context?.weeks).filter(w=>w.scheme_id===state.scheme).sort((a,b)=>a.week_number-b.week_number);}
   function selectedPlans(){return arr(state.context?.plans).filter(p=>
@@ -694,10 +695,31 @@
       '<div class="teacher-library-lesson-fields">'+KEYS.map(([key])=>field(key,plan.lesson_content?.[key]||"")).join("")+'</div>'+
       '<p class="form-message" id="teacherLibraryModalMessage" role="alert" hidden></p>';
     openDialog("Lesson plan",""+body,editable?
-      '<button id="teacherLibraryCancelEdit" class="button ghost">Cancel</button><button id="teacherLibrarySavePlan" class="button primary">Save changes</button>':
+      '<button id="teacherLibraryCancelEdit" class="button ghost">Cancel</button>'+
+      (state.context.ai_enabled?'<button id="teacherLibraryAIImprove" class="button secondary">Suggest with AI</button>':'')+
+      '<button id="teacherLibrarySavePlan" class="button primary">Save changes</button>':
       '<button id="teacherLibraryCancelEdit" class="button ghost">Close</button>');
     byId("teacherLibraryCancelEdit").onclick=closeDialog;
     if(!editable){byId("modalBody").querySelectorAll("textarea").forEach(n=>n.disabled=true);return;}
+    const aiButton=byId("teacherLibraryAIImprove");
+    if(aiButton)aiButton.onclick=async()=>{
+      const message=byId("teacherLibraryModalMessage");
+      aiButton.disabled=true;message.hidden=false;
+      message.textContent="Generating suggestions from the confirmed scheme week ...";
+      try{
+        const response=await api().request("/api/teaching-library/ai/draft",{
+          method:"POST",body:{scheme_id:plan.scheme_id,week_number:plan.week_number}
+        });
+        const draft=response?.result?.draft||{};
+        for(const key of ["prior_knowledge","introduction","activities","differentiation","assessment","resources","reflection"]){
+          const node=byId("modalBody").querySelector('[data-plan-field="'+key+'"]');
+          if(node&&typeof draft[key]==="string"&&draft[key].trim())node.value=draft[key].trim();
+        }
+        message.textContent="AI suggestions inserted in this editor only. Verify accuracy and adapt to your learners before saving. "+
+          (response?.result?.quota_used||"")+" of 20 daily requests used.";
+      }catch(e){message.textContent="AI drafting unavailable: "+friendly(e);}
+      finally{aiButton.disabled=false;}
+    };
     byId("teacherLibrarySavePlan").onclick=async()=>{
       const content={...plan.lesson_content};
       byId("modalBody").querySelectorAll("[data-plan-field]").forEach(node=>content[node.dataset.planField]=norm(node.value));
