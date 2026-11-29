@@ -318,7 +318,8 @@
   async function extractWeeks(file){
     const pdfjs=window.pdfjsLib;
     if(!pdfjs)throw new Error("The PDF text extractor is unavailable. Refresh the app or enter weeks manually.");
-    pdfjs.GlobalWorkerOptions.workerSrc="assets/vendor/pdfjs-3.11.174.worker.min.js";
+    // Version-pinned browser worker; curriculum PDF bytes remain in the browser.
+    pdfjs.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
     const loadingTask=pdfjs.getDocument({data:new Uint8Array(await file.arrayBuffer()),useSystemFonts:true});
     const doc=await loadingTask.promise,pages=[];
     if(doc.numPages>500)throw new Error("Scheme PDF exceeds the maximum of 500 pages");
