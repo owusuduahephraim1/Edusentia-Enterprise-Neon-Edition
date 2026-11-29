@@ -6,6 +6,7 @@ on:
       - 'worker/**'
       - 'scripts/smoke-teacher-staging.mjs'
       - 'scripts/verify-teacher-staging-config.mjs'
+      - 'scripts/verify-teacher-staging-data.mjs'
       - 'database/reference-compat/**'
   workflow_dispatch:
     inputs:
@@ -85,6 +86,8 @@ jobs:
           echo "::add-mask::$TENANT_URL"
           test "$(psql "$TENANT_URL" -XAtc 'select current_database()')" = "$TEACHER_STAGING_TENANT"
           psql "$TENANT_URL" -X -v ON_ERROR_STOP=1 -f database/reference-compat/verify-teacher-library-readonly.sql
+      - name: Refuse staging deployment containing cloned production school records
+        run: node scripts/verify-teacher-staging-data.mjs
       - name: Confirm isolated staging R2 bucket exists
         shell: bash
         run: |
