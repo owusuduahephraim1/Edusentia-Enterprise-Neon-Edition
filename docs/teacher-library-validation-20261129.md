@@ -71,6 +71,15 @@ Leadership AI and Library settings were restored after the tests. AI authorizati
 
 The Teacher Library validation and Worker Quality Gate workflows passed on the preceding feature changes. Re-run both on the final documentation commit.
 
+## Browser-rendered and Cloudflare staging gates
+
+- Headless **Chromium 1.65.1** now renders the actual Teacher Library JavaScript and canvas-based A4 PDF writer with synthetic academic records. Checks include leadership-disabled notice, mobile workspace section navigation, an editable weekly plan, generated PDF signature and A4 media size, resources tab and principal settings. This is a real browser test with **mocked API records**, not a real school login.
+- PR CI includes isolated Worker and Cloudflare staging environment **Wrangler dry-run bundles**. These commands do not publish Workers or touch R2.
+- The feature branch includes an explicit Cloudflare `staging` environment with a separate Worker name, private R2 bucket, isolated session cookie, disabled cron jobs and no paid AI binding.
+- A guarded GitHub Actions staging workflow can deploy only the staging environment and test real remote R2 put/get/delete plus public/unauthenticated Worker HTTP security. It requires distinct **restricted Worker** and **maintenance** Neon database credentials, staging-only Cloudflare credentials, an existing staging bucket and a protected GitHub environment.
+- Before PR merge, GitHub requires explicit repository variable `TEACHER_STAGING_PR_ENABLED=true` to enable the same-repository staging PR job. The default state is **skipped**. Manual `workflow_dispatch` is available once the workflow exists on the default branch. Full setup: `docs/teacher-library-staging-runbook.md`.
+- **No remote Cloudflare staging deployment has been claimed.** No staging credentials have been installed or verified through this conversation, and no remote staging success run is recorded.
+
 ## Remaining release gates
 
 1. Validate actual Cloudflare R2 object upload, content signatures, download authorization and tenant isolation through a **non-production Worker preview**.
