@@ -52,7 +52,7 @@ export function assertSyntheticStaging(metrics){
   return true;
 }
 function query(url,statement){
-  const result=execFileSync("psql",[url,"-XAt","-v","ON_ERROR_STOP=1","-c",statement],{
+  const result=execFileSync("psql",[url,"-XqAt","-v","ON_ERROR_STOP=1","-c",statement],{
     encoding:"utf8",timeout:15000,stdio:["ignore","pipe","pipe"]
   }).trim();
   if(!/^\d+$/.test(result))throw Error("Unexpected staging data verification response");
