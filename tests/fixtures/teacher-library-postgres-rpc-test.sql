@@ -15,6 +15,8 @@ DECLARE
   v_term constant uuid := '00000000-0000-4000-8000-000000000080';
   v_scheme uuid;
   v_plan uuid;
+  v_second_scheme uuid;
+  v_second_plan uuid;
   v_resource uuid;
   v_result jsonb;
   v_checksum text := repeat('a',64);
@@ -164,6 +166,36 @@ BEGIN
   IF (SELECT count(*) FROM public.teaching_lesson_events WHERE lesson_plan_id=v_plan)<3 THEN
     RAISE EXCEPTION 'Lesson workflow audit trail incomplete';
   END IF;
+
+  -- The same teacher teaches a different subject in a different basic level.
+  -- Two schemes and two weekly lesson plans must remain separate by class and subject.
+  v_result := public.teaching_library_action('register_scheme',jsonb_build_object(
+    'class_id','00000000-0000-4000-8000-000000000051',
+    'subject_id','00000000-0000-4000-8000-000000000061',
+    'academic_year_id',v_year,'term_id',v_term,
+    'filename','QA Science Scheme Basic 4.pdf',
+    'file_key','tenants/'||v_tenant||'/teaching-library/schemes/qa-basic4-science.pdf',
+    'checksum',v_checksum,'file_size',512));
+  v_second_scheme := (v_result->>'id')::uuid;
+  PERFORM public.teaching_library_action('weeks_save',jsonb_build_object(
+    'scheme_id',v_second_scheme,'weeks',jsonb_build_array(
+      jsonb_build_object('week_number',1,'source_page',2,
+       'teacher_confirmed',true,
+       'curriculum',jsonb_build_object('strand','Living Things',
+        'topic','QA Plants and Animals','activities','Sort object cards')))));
+  v_result := public.teaching_library_action('plan_save',jsonb_build_object(
+    'scheme_id',v_second_scheme,'week_number',1,
+    'lesson_date','2026-09-09','session_index',1,
+    'lesson_content',jsonb_build_object(
+      'topic','QA Living Things','activities','Group and label picture cards')));
+  v_second_plan := (v_result->>'id')::uuid;
+  IF v_second_scheme=v_scheme OR v_second_plan=v_plan OR
+     (SELECT count(DISTINCT class_id::text||':'||subject_id::text)
+        FROM public.teaching_lesson_plans WHERE tenant_id=v_tenant)<>2 OR
+     (SELECT count(*) FROM public.teaching_schemes WHERE tenant_id=v_tenant)<>2 THEN
+    RAISE EXCEPTION 'Cross-class or cross-subject lesson plans were mixed';
+  END IF;
+
   RAISE NOTICE 'TEACHER_LIBRARY_REAL_POSTGRES_SYNTHETIC_RPC=PASS';
 END $qa$;
 COMMIT;
