@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
-import ts from "typescript";
+import {stripTypeScriptTypes} from "node:module";
 import {webcrypto} from "node:crypto";
 
 const read=p=>fs.readFileSync(new URL("../"+p,import.meta.url),"utf8");
@@ -30,20 +30,16 @@ function setup(handlerImpl={}){
     return [[{result}]];
   };
   const module={exports:{}};
-  const code=ts.transpileModule(read("worker/src/teaching-library.ts"),{
-    compilerOptions:{module:1,target:9} // CommonJS and ES2022; TS7 no longer exposes the old runtime enums
-  }).outputText;
+  // Node 22 strips TypeScript syntax without relying on the changing TypeScript 7 compiler API.
+  const code=stripTypeScriptTypes(read("worker/src/teaching-library.ts"),{mode:"transform"})
+    .replace(/^import .*? from ".*?";$/gm,"")
+    .replace(/^export async function handleTeachingLibrary/m,"async function handleTeachingLibrary")
+    +"\nmodule.exports.handleTeachingLibrary=handleTeachingLibrary;";
   vm.runInNewContext(code,{
-    module,exports:module.exports,
-    require(name){
-      if(name==="./db")return {tenantTx};
-      if(name==="./http")return {
-        json:(value,status=200)=>new Response(JSON.stringify(value),{status,headers:{"content-type":"application/json"}}),
-        error:(code,message,status=400)=>new Response(JSON.stringify({error:{code,message}}),{status,headers:{"content-type":"application/json"}}),
-        readJson:async request=>request.json()
-      };
-      throw Error("Unexpected import "+name);
-    },
+    module,exports:module.exports,tenantTx,
+    json:(value,status=200)=>new Response(JSON.stringify(value),{status,headers:{"content-type":"application/json"}}),
+    error:(code,message,status=400)=>new Response(JSON.stringify({error:{code,message}}),{status,headers:{"content-type":"application/json"}}),
+    readJson:async request=>request.json(),
     Request,Response,Headers,URL,TextDecoder,Uint8Array,crypto:webcrypto,console,
     ArrayBuffer,Number,String,Set,Map,JSON,Error,RegExp,encodeURIComponent
   },{filename:"teacher-planning-worker-compiled.cjs"});
