@@ -54,6 +54,7 @@ BEGIN
   IF p_action='context' THEN
     RETURN jsonb_build_object(
       'actor_id',v_actor,'role',v_role,
+      'school_name',(SELECT t.name FROM app.tenants t WHERE t.id=v_tenant),
       'settings',jsonb_build_object(
         'enabled',coalesce((SELECT s.enabled FROM public.teaching_library_settings s WHERE s.tenant_id=v_tenant),true),
         'max_generation_weeks',coalesce((SELECT s.max_generation_weeks FROM public.teaching_library_settings s WHERE s.tenant_id=v_tenant),14)
@@ -227,7 +228,9 @@ BEGIN
       v_count:=v_count+1;
     END LOOP;
     UPDATE public.teaching_schemes SET
-      extraction_status='confirmed',confirmed_at=now(),updated_at=now(),version=version+1
+      extraction_status=CASE WHEN EXISTS (SELECT 1 FROM public.teaching_scheme_weeks x WHERE x.scheme_id=v_scheme_id AND x.teacher_confirmed) THEN 'confirmed' ELSE 'extracted' END,
+      confirmed_at=CASE WHEN EXISTS (SELECT 1 FROM public.teaching_scheme_weeks x WHERE x.scheme_id=v_scheme_id AND x.teacher_confirmed) THEN now() ELSE NULL END,
+      updated_at=now(),version=version+1
     WHERE id=v_scheme_id;
     RETURN jsonb_build_object('ok',true,'weeks',v_count);
   END IF;
