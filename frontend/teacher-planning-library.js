@@ -21,7 +21,7 @@
     activities:/\b(activities|teaching\s+and\s+learning\s+activities|learner\s+activities)\s*[:\-]/i,
     assessment:/\b(assessment|evaluation)\s*[:\-]/i
   };
-  const state={context:null,year:"",term:"",classId:"",subject:"",scheme:"",template:"",timetable:[],days:new Set(["Monday","Wednesday","Friday"]),count:3,selectedWeek:1,busy:false};
+  const state={context:null,year:"",term:"",classId:"",subject:"",scheme:"",template:"",timetable:[],days:new Set(["Monday","Wednesday","Friday"]),count:3,selectedWeek:1,busy:false,section:"overview",planStatus:"all",resourceCategory:"all"};
   const norm=v=>String(v??"").trim();
   const arr=v=>Array.isArray(v)?v:[];
   const roleReviewer=()=>["principal","system_admin"].includes(role());
@@ -158,7 +158,9 @@
   }
   async function rawUpload(kind,file,params){
     const query=new URLSearchParams({filename:file.name,...params});
-    const type=file.type||(kind==="scheme"?"application/pdf":file.name.toLowerCase().endsWith(".png")?"image/png":"image/jpeg");
+    const extension=file.name.toLowerCase();
+    const type=file.type||(extension.endsWith(".pdf")?"application/pdf":
+      extension.endsWith(".txt")?"text/plain":extension.endsWith(".png")?"image/png":"image/jpeg");
     const response=await fetch(apiBase()+"/api/teaching-library/upload/"+kind+"?"+query,{
       method:"POST",credentials:"include",headers:{"content-type":type},body:file
     });
@@ -191,7 +193,7 @@
   }
   function renderTeacherSections(){
     const schemes=selectedSchemes(),weeks=selectedWeeks(),term=currentTerm();
-    const saved=selectedPlans();
+    const saved=selectedPlans().filter(p=>state.planStatus==="all"||p.status===state.planStatus);
     return '<section class="panel pad"><div class="panel-header"><div><h4>1. Upload scheme of learning</h4><p>One PDF per class, subject and term; 10 MB maximum.</p></div></div>'+
       '<label class="field"><span>Scheme PDF</span><input type="file" id="teacherLibraryPdf" accept="application/pdf,.pdf"></label>'+
       '<div class="button-row"><button class="button primary" id="teacherLibraryUpload">Upload and extract weeks</button></div>'+
@@ -232,6 +234,8 @@
       '<button type="button" class="button secondary small" data-lesson-pdf="'+esc(p.id)+'">PDF</button>'+
       (!roleReviewer()&&["draft","changes_requested"].includes(p.status)?'<button type="button" class="button primary small" data-lesson-submit="'+esc(p.id)+'">Submit</button>':'')+
       (roleReviewer()&&p.status==="submitted"?'<button type="button" class="button primary small" data-lesson-review="'+esc(p.id)+'">Review</button>':'')+
+      (p.status==="approved"&&(roleReviewer()||p.teacher_profile_id===state.context.actor_id)?
+       '<button type="button" class="button secondary small" data-lesson-archive="'+esc(p.id)+'">Archive</button>':'')+
       '</div></td></tr>').join("")+'</tbody></table></div>';
   }
   function renderReviewerSections(){
@@ -241,6 +245,253 @@
       '> Allow teachers to use their planning libraries</label><button class="button secondary" id="teacherLibrarySettingsSave">Save setting</button></div></section>'+
       '<section class="panel pad"><h4>Submitted lessons awaiting review</h4>'+plansHtml(pending)+'</section>'+
       '<section class="panel pad"><h4>All lesson plans and records</h4>'+plansHtml(arr(state.context.plans))+'</section>';
+  }
+
+  const SECTIONS_TEACHER=[
+    ["overview","Overview"],["schemes","Schemes of Learning"],["generator","Lesson Plan Generator"],
+    ["weekly","Weekly Plans"],["resources","Teaching Resources"],["reports","Reports & Activity"]
+  ];
+  const SECTIONS_REVIEWER=[
+    ["overview","Overview"],["schemes","Schemes of Learning"],["resources","Teaching Resources"],
+    ["review","Submission & Review"],["reports","Reports & Activity"],["settings","Settings"]
+  ];
+  const RESOURCE_CATEGORIES=[
+    ["worksheet","Worksheets"],["teaching_aid","Teaching Aids"],["assessment","Assessments"],
+    ["reading","Reading Materials"],["other","Other"]
+  ];
+  function sectionList(){return roleReviewer()?SECTIONS_REVIEWER:SECTIONS_TEACHER;}
+  function workspaceTabs(){
+    if(!sectionList().some(([id])=>id===state.section))state.section="overview";
+    return '<nav class="teacher-workspace-tabs" aria-label="Teacher Library sections" role="tablist">'+
+      sectionList().map(([id,title])=>'<button type="button" class="teacher-workspace-tab" data-library-tab="'+id+
+        '" role="tab" aria-selected="'+(state.section===id?'true':'false')+'">'+esc(title)+'</button>').join("")+'</nav>';
+  }
+  function planSummary(rows){
+    const statuses=["draft","submitted","changes_requested","approved","archived"];
+    const counts=Object.fromEntries(statuses.map(s=>[s,rows.filter(x=>x.status===s).length]));
+    return {total:rows.length,counts};
+  }
+  function metricsCards(cards){
+    return '<div class="teacher-library-metrics">'+cards.map(([value,label,description])=>
+      '<div class="teacher-library-metric"><strong>'+esc(value)+'</strong><span>'+esc(label)+
+      '</span><small>'+esc(description||"")+'</small></div>').join("")+'</div>';
+  }
+  function overviewHtml(){
+    const plans=selectedPlans(),stats=planSummary(plans),schemes=selectedSchemes(),
+      resourceCount=arr(state.context.resources).filter(r=>!r.archived_at).length,
+      confirmed=arr(state.context.weeks).filter(w=>schemes.some(s=>s.id===w.scheme_id)&&w.teacher_confirmed).length;
+    const pending=stats.counts.submitted,ready=stats.counts.approved+stats.counts.archived;
+    const links=roleReviewer()?["review","schemes","reports"]:["schemes","generator","weekly"];
+    return '<section class="panel pad teacher-library-welcome"><h4>Your planning workspace</h4>'+
+      '<p>Manage the curriculum source, produce verified lesson drafts, access teaching materials and track approvals from one place.</p>'+
+      metricsCards([[schemes.length,"Uploaded schemes",confirmed+" confirmed curriculum weeks"],
+      [stats.total,"Lesson sessions",ready+" approved or archived"],
+      [pending,"Awaiting review",stats.counts.changes_requested+" returned for changes"],
+      [resourceCount,"Teaching resources","Securely stored school materials"]])+
+      '<div class="teacher-library-shortcuts">'+links.map(id=>
+        '<button class="button secondary" data-library-jump="'+id+'">'+
+        esc(sectionList().find(([key])=>key===id)?.[1]||id)+'</button>').join("")+
+      '</div></section>'+
+      '<section class="panel pad"><h4>Recent lesson plans</h4>'+plansHtml(plans.slice(0,8))+'</section>';
+  }
+  function resourceRows(){
+    const r=arr(state.context.resources).filter(x=>!x.archived_at);
+    return state.resourceCategory==="all"?r:r.filter(x=>x.category===state.resourceCategory);
+  }
+  function resourceHtml(){
+    const rows=resourceRows(),assignments=arr(state.context.assignments),
+      labels=new Map(assignments.map(a=>[a.class_id+"|"+a.subject_id,a.class_name+" • "+a.subject_name]));
+    const registry=rows.length?
+      '<div class="table-wrap"><table><thead><tr><th>Material</th><th>Category</th><th>Scope</th><th>Access</th><th>Actions</th></tr></thead><tbody>'+
+      rows.map(r=>'<tr><td><strong>'+esc(r.title)+'</strong><small>'+esc(r.description||r.filename)+'</small></td>'+
+      '<td>'+esc(RESOURCE_CATEGORIES.find(x=>x[0]===r.category)?.[1]||r.category)+'</td>'+
+      '<td>'+esc(labels.get(r.class_id+"|"+r.subject_id)||"School-wide")+'</td>'+
+      '<td>'+esc(r.is_shared?"Shared":"Private")+'</td>'+
+      '<td><div class="button-row"><button class="button secondary small" data-resource-download="'+esc(r.id)+'">Download</button>'+
+      ((roleReviewer()||r.owner_profile_id===state.context.actor_id)?
+      '<button class="button secondary small" data-resource-archive="'+esc(r.id)+'">Archive</button>':"")+
+      '</div></td></tr>').join("")+'</tbody></table></div>':
+      empty("No teaching resources match this category.");
+    return '<section class="panel pad"><div class="panel-header"><div><h4>Teaching Resource Library</h4>'+
+      '<p>Store lesson worksheets, assessments, reading materials and classroom teaching aids in private R2 storage.</p>'+
+      '</div></div>'+
+      '<div class="grid two"><label class="field"><span>Resource title</span><input id="teacherResourceTitle" maxlength="120" placeholder="e.g. Fraction worksheet"></label>'+
+      '<label class="field"><span>Category</span><select id="teacherResourceCategory">'+
+      RESOURCE_CATEGORIES.map(([value,label])=>'<option value="'+value+'">'+esc(label)+'</option>').join("")+'</select></label>'+
+      '<label class="field"><span>PDF, JPG, PNG or TXT (10 MB maximum)</span><input id="teacherResourceFile" type="file" accept=".pdf,.png,.jpg,.jpeg,.txt,application/pdf,image/png,image/jpeg,text/plain"></label>'+
+      '<label class="field"><span>Description</span><input id="teacherResourceDescription" maxlength="1200" placeholder="Learning objective or resource guidance"></label></div>'+
+      '<label class="teacher-library-check"><input type="checkbox" id="teacherResourceShared"> Share with relevant teachers in this school</label>'+
+      (roleReviewer()?'<label class="teacher-library-check"><input type="checkbox" id="teacherResourceSchoolwide"> School-wide resource without a class restriction</label>':
+      '<p class="help-text">Resources are scoped to your selected assigned class and subject.</p>')+
+      '<div class="button-row"><button class="button primary" id="teacherResourceUpload">Upload teaching resource</button></div>'+
+      '<p class="help-text">Files are downloaded as attachments. Do not upload student medical records, private pupil details or unlicensed content.</p></section>'+
+      '<section class="panel pad"><div class="panel-header"><div><h4>Stored teaching materials</h4>'+
+      '<p>'+rows.length+' matching item(s)</p></div></div>'+
+      '<label class="field teacher-library-category-filter"><span>Filter category</span><select id="teacherResourceFilter"><option value="all">All categories</option>'+
+      RESOURCE_CATEGORIES.map(([id,label])=>'<option value="'+id+'"'+(state.resourceCategory===id?' selected':'')+'>'+esc(label)+'</option>').join("")+
+      '</select></label>'+registry+'</section>';
+  }
+  function schemeRegistryHtml(){
+    const assignments=new Map(arr(state.context.assignments).map(a=>
+      [a.class_id+"|"+a.subject_id,a.class_name+" • "+a.subject_name]));
+    const rows=selectedSchemes();
+    return '<section class="panel pad"><h4>Uploaded scheme register</h4>'+
+      (rows.length?'<div class="table-wrap"><table><thead><tr><th>Scheme</th><th>Class / Subject</th><th>Extraction status</th><th>Weeks</th><th>Action</th></tr></thead><tbody>'+
+      rows.map(s=>'<tr><td>'+esc(s.filename)+'</td><td>'+esc(assignments.get(s.class_id+"|"+s.subject_id)||"Assigned class")+
+      '</td><td>'+esc(s.extraction_status)+'</td><td>'+
+      arr(state.context.weeks).filter(w=>w.scheme_id===s.id&&w.teacher_confirmed).length+' confirmed</td>'+
+      '<td><button class="button secondary small" data-scheme-download="'+esc(s.id)+'">PDF</button></td></tr>').join("")+
+      '</tbody></table></div>':empty("No schemes for the selected academic year and term."))+'</section>';
+  }
+  function reportHtml(){
+    const plans=selectedPlans(),stats=planSummary(plans);
+    const labels=new Map(arr(state.context.assignments).map(a=>
+      [a.class_id+"|"+a.subject_id,a.class_name+" • "+a.subject_name]));
+    const grouped=new Map();
+    for(const p of plans){
+      const key=p.class_id+"|"+p.subject_id,group=grouped.get(key)||{name:labels.get(key)||"Class / Subject",plans:[]};
+      group.plans.push(p);grouped.set(key,group);
+    }
+    const recent=arr(state.context.events).filter(e=>plans.some(p=>p.id===e.lesson_plan_id)).slice(0,25);
+    return '<section class="panel pad"><div class="panel-header"><div><h4>Lesson-plan performance</h4>'+
+      '<p>Summary of the selected academic year and term. Archived plans remain in historical reporting.</p>'+
+      '</div><button class="button secondary" id="teacherLibraryExportCSV">Export CSV report</button></div>'+
+      metricsCards([[stats.total,"Total lesson plans","All recorded sessions"],
+        [stats.counts.draft,"Drafts","Not submitted"],
+        [stats.counts.submitted,"Awaiting review","Principal action required"],
+        [stats.counts.approved,"Approved","Accepted teaching plans"],
+        [stats.counts.archived,"Archived","Completed records"]])+
+      '<div class="table-wrap"><table><thead><tr><th>Class and subject</th><th>Draft</th><th>Submitted</th><th>Approved</th><th>Archived</th></tr></thead><tbody>'+
+      [...grouped.values()].map(g=>'<tr><td>'+esc(g.name)+'</td>'+
+      ["draft","submitted","approved","archived"].map(s=>
+        '<td>'+g.plans.filter(p=>p.status===s).length+'</td>').join("")+'</tr>').join("")+
+      '</tbody></table></div></section>'+
+      '<section class="panel pad"><h4>Recent planning audit activity</h4>'+
+      (recent.length?'<div class="table-wrap"><table><thead><tr><th>Time</th><th>Action</th><th>Lesson</th><th>Notes</th></tr></thead><tbody>'+
+      recent.map(e=>{const p=plans.find(p=>p.id===e.lesson_plan_id);return '<tr><td>'+esc(String(e.created_at||"").slice(0,19).replace("T"," "))+
+      '</td><td>'+esc(e.event_type)+'</td><td>'+esc(p?.lesson_content?.topic||"Lesson plan")+
+      '</td><td>'+esc(e.note||"")+'</td></tr>';}).join("")+'</tbody></table></div>':
+      empty("No planning audit entries for the selected academic term."))+'</section>';
+  }
+  function settingsHtml(){
+    if(!roleReviewer())return "";
+    return '<section class="panel pad"><h4>AI-assisted planning controls</h4>'+
+      '<p>Cloudflare Workers AI can suggest classroom activities and assessments using verified curriculum weeks. Suggestions never save automatically and teachers must approve their content.</p>'+
+      '<label class="teacher-library-check"><input type="checkbox" id="teacherLibraryAiEnabled"'+
+      (state.context.ai_enabled?' checked':'')+'> Enable AI-assisted lesson drafting for assigned teachers</label>'+
+      '<p class="help-text">AI inference may incur Cloudflare usage charges. Scheme extracts are sent to Workers AI when teachers explicitly request a draft. Do not include identifiable student information.</p>'+
+      '<div class="button-row"><button class="button primary" id="teacherLibrarySaveAI">Save AI setting</button></div></section>';
+  }
+  function extraSection(id,content){
+    return '<div data-library-extra="'+id+'">'+content+'</div>';
+  }
+  function workspaceExtras(){
+    return extraSection("overview",overviewHtml())+
+      extraSection("schemes",roleReviewer()?schemeRegistryHtml():"")+
+      extraSection("resources",resourceHtml())+
+      extraSection("reports",reportHtml())+
+      extraSection("settings",settingsHtml());
+  }
+  function showWorkspaceSection(){
+    const teacher=!roleReviewer();
+    const mapping=teacher?["schemes","schemes","generator","resources","weekly"]:
+      ["settings","review","review"];
+    byId("content").querySelectorAll("section.panel.pad").forEach((node,index)=>{
+      // Context selector is the first panel and remains available across sections.
+      if(index===0)return;
+      const belonging=mapping[index-1];
+      if(belonging)node.classList.toggle("teacher-workspace-hidden",belonging!==state.section);
+    });
+    byId("content").querySelectorAll("[data-library-extra]").forEach(node=>
+      node.classList.toggle("teacher-workspace-hidden",node.dataset.libraryExtra!==state.section));
+    byId("content").querySelectorAll("[data-library-tab]").forEach(node=>{
+      const selected=node.dataset.libraryTab===state.section;
+      node.setAttribute("aria-selected",selected?"true":"false");
+      node.classList.toggle("is-active",selected);
+    });
+  }
+  function csvCell(value){
+    const raw=String(value??"");
+    const safe=/^[=+\-@\t\r]/.test(raw)?"'"+raw:raw;
+    return '"'+safe.replace(/"/g,'""')+'"';
+  }
+  function exportReports(){
+    const columns=["date","week","class","subject","topic","status","teacher_id","updated_at"];
+    const header=columns.map(csvCell).join(",");
+    const labels=new Map(arr(state.context.assignments).map(a=>
+      [a.class_id+"|"+a.subject_id,a]));
+    const rows=selectedPlans().map(p=>{
+      const a=labels.get(p.class_id+"|"+p.subject_id)||{};
+      return [p.lesson_date,p.week_number,a.class_name||"",a.subject_name||"",
+        p.lesson_content?.topic||"",p.status,p.teacher_profile_id||"",p.updated_at||""].map(csvCell).join(",");
+    });
+    return downloadBlob("Teacher-Library-"+safeName(state.year)+"-"+safeName(state.term)+".csv",
+      new Blob(["\uFEFF",header,"\r\n",rows.join("\r\n")],{type:"text/csv;charset=utf-8"}));
+  }
+  function wireWorkspace(){
+    showWorkspaceSection();
+    byId("content").querySelectorAll("[data-library-tab],[data-library-jump]").forEach(node=>
+      node.onclick=()=>{state.section=node.dataset.libraryTab||node.dataset.libraryJump;render();});
+    byId("content").querySelectorAll("[data-resource-download]").forEach(node=>
+      node.onclick=async()=>{try{
+        const r=arr(state.context.resources).find(x=>x.id===node.dataset.resourceDownload);
+        const blob=await fetchAttachment("resource",node.dataset.resourceDownload);
+        await downloadBlob(safeName(r?.filename||"teaching-resource"),blob);
+      }catch(e){fail(e);}});
+    byId("content").querySelectorAll("[data-resource-archive]").forEach(node=>
+      node.onclick=async()=>{
+        if(!await window.EdusentiaConfirm("Archive this teaching resource? It will no longer be available for download."))return;
+        try{await action("resource_archive",{id:node.dataset.resourceArchive});await render();info("Resource archived.","success");}
+        catch(e){fail(e);}
+      });
+    byId("content").querySelectorAll("[data-scheme-download]").forEach(node=>
+      node.onclick=async()=>{try{
+        const scheme=arr(state.context.schemes).find(x=>x.id===node.dataset.schemeDownload);
+        await downloadBlob(safeName(scheme?.filename||"scheme.pdf"),
+          await fetchAttachment("scheme",node.dataset.schemeDownload));
+      }catch(e){fail(e);}});
+    byId("teacherLibraryExportCSV")?.addEventListener("click",async()=>{
+      try{await exportReports();info("CSV report exported.","success");}catch(e){fail(e);}
+    });
+    byId("teacherResourceFilter")?.addEventListener("change",node=>{
+      state.resourceCategory=node.target.value;render();
+    });
+    byId("teacherResourceUpload")?.addEventListener("click",uploadResource);
+    byId("teacherLibrarySaveAI")?.addEventListener("click",async()=>{
+      try{
+        const enabled=!!byId("teacherLibraryAiEnabled")?.checked;
+        if(enabled&&!await window.EdusentiaConfirm("Enable paid Workers AI suggestions for this school? Teachers must review all AI-generated content."))return;
+        await action("ai_configure",{enabled});await render();
+        info(enabled?"AI drafting enabled. Each teacher must request and verify suggestions.":"AI drafting disabled.","success");
+      }catch(e){fail(e);}
+    });
+    byId("content").querySelectorAll("[data-lesson-archive]").forEach(node=>
+      node.onclick=archivePlan);
+  }
+  async function uploadResource(){
+    const file=byId("teacherResourceFile")?.files?.[0],
+      title=norm(byId("teacherResourceTitle")?.value),
+      description=norm(byId("teacherResourceDescription")?.value),
+      category=byId("teacherResourceCategory")?.value,
+      schoolwide=!!byId("teacherResourceSchoolwide")?.checked;
+    if(!file||!title)return info("Choose a resource file and enter a title.","error");
+    if(file.size<1||file.size>10*1024*1024)return info("The resource must be between 1 byte and 10 MB.","error");
+    const button=byId("teacherResourceUpload");button.disabled=true;
+    try{
+      await rawUpload("resource",file,{
+        title,description,category,is_shared:String(!!byId("teacherResourceShared")?.checked),
+        class_id:schoolwide?"":state.classId,subject_id:schoolwide?"":state.subject,
+        academic_year_id:state.year,term_id:state.term
+      });
+      await render();info("Teaching resource uploaded and registered securely.","success");
+    }catch(e){fail(e);}
+    finally{button.disabled=false;}
+  }
+  async function archivePlan(event){
+    const id=event.currentTarget.dataset.lessonArchive;
+    if(!await window.EdusentiaConfirm("Archive this approved lesson plan? Its review history will remain available."))return;
+    try{await action("plan_archive",{id});await render();info("Approved lesson archived.","success");}
+    catch(e){fail(e);}
   }
   function weekEditor(){
     const el=byId("teacherLibraryWeekEditor");if(!el)return;
@@ -263,7 +514,7 @@
     byId("content").innerHTML='<div class="page-head"><h3>Teacher Library</h3></div>'+loading("Loading curriculum and planning records");
     try{
       await reload();
-      byId("content").innerHTML=renderSelectors()+(roleReviewer()?renderReviewerSections():renderTeacherSections());
+      byId("content").innerHTML=renderSelectors()+workspaceTabs()+(roleReviewer()?renderReviewerSections():renderTeacherSections())+workspaceExtras();
       attachTableEvents();
       for(const [id,key] of [["teacherLibraryYear","year"],["teacherLibraryTerm","term"],["teacherLibraryClass","classId"],["teacherLibrarySubject","subject"]]){
         const node=byId(id);if(!node)continue;
@@ -277,7 +528,7 @@
         byId("teacherLibrarySettingsSave").onclick=async()=>{
           try{await action("configure",{enabled:byId("teacherLibraryEnabled").checked});await render();info("Teacher Library setting saved.","success");}
           catch(e){fail(e);}
-        };return;
+        };wireWorkspace();return;
       }
       byId("teacherLibraryScheme").onchange=()=>{
         state.scheme=byId("teacherLibraryScheme").value;state.selectedWeek=1;render();
@@ -306,6 +557,7 @@
         try{const data=await fetchAttachment("scheme",state.scheme),scheme=selectedSchemes().find(s=>s.id===state.scheme);await downloadBlob((safeName(scheme?.filename||"scheme").replace(/\.pdf$/i,""))+".pdf",data);}
         catch(e){fail(e);}
       };
+      wireWorkspace();
     }catch(e){byId("content").innerHTML='<div class="page-head"><h3>Teacher Library</h3></div>'+pageError(e);}
   }
   function wireDayChecks(){
