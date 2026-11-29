@@ -11,6 +11,7 @@ const FORBIDDEN_HOSTS=new Set([
   "ep-green-night-b5ctawee.c-7.us-east-2.aws.neon.tech",
   "ep-shy-meadow-b5e4d9e4.c-7.us-east-2.aws.neon.tech"
 ]);
+const APPROVED_STAGING_HOST="ep-tiny-firefly-b5oqym1l.c-7.us-east-2.aws.neon.tech"; // Neon branch br-lingering-snow-b5xign77
 const allowedTenant=/^edusentia_(?:[a-z0-9]+_)?\d{6}$/;
 
 export function verifyStaging({config,databaseUrl,adminDatabaseUrl,expectedHost,tenantDatabase}){
@@ -38,7 +39,7 @@ export function verifyStaging({config,databaseUrl,adminDatabaseUrl,expectedHost,
   }catch{throw Error("Valid separate Worker and maintenance Neon URLs are required");}
   const host=String(expectedHost).trim().toLowerCase();
   if(host!==url.hostname||host!==admin.hostname||FORBIDDEN_HOSTS.has(host)||
-     host.includes("-pooler.")||!host.endsWith(".neon.tech"))
+     host!==APPROVED_STAGING_HOST||host.includes("-pooler.")||!host.endsWith(".neon.tech"))
     throw Error("Staging Neon host mismatch or unsafe endpoint");
   for(const connection of [url,admin]){
     if(!["postgres:","postgresql:"].includes(connection.protocol)||connection.pathname!=="/edusentia"||
