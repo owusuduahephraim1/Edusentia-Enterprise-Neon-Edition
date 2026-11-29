@@ -85,6 +85,48 @@ test("HTTP uploads require authenticated assigned role and reject wrong PDF sign
   assert.equal(restricted.status,403);
 });
 
+test("Streaming upload rejects an oversized body even without Content-Length before any R2 write",async()=>{
+  const app=setup();
+  let cancelCalled=false,pulls=0;
+  const stream=new ReadableStream({
+    pull(controller){
+      pulls++;
+      controller.enqueue(new Uint8Array(1024*1024));
+      if(pulls>=8)controller.close();
+    },
+    cancel(){cancelCalled=true;}
+  });
+  const request=new Request(fileUrl("upload/template",{filename:"sample.png",title:"QA template"}),{
+    method:"POST",headers:{"content-type":"image/png"},body:stream,duplex:"half"
+  });
+  const response=await app.dispatch(request);
+  assert.equal(response.status,413);
+  assert.equal((await response.json()).error.code,"file_too_large");
+  assert.equal(app.objects.size,0);
+  assert.equal(app.queries.filter(x=>x.op==="register_template").length,0);
+  assert.equal(cancelCalled,true,"Oversized request stream must be cancelled early");
+});
+
+test("Streaming upload accepts a valid PDF split across chunks without Content-Length",async()=>{
+  const app=setup();
+  const half=Math.floor(validPdf.length/2);
+  const stream=new ReadableStream({
+    start(controller){
+      controller.enqueue(validPdf.slice(0,half));
+      controller.enqueue(validPdf.slice(half));
+      controller.close();
+    }
+  });
+  const request=new Request(fileUrl("upload/scheme",{filename:"science.pdf",...school}),{
+    method:"POST",headers:{"content-type":"application/pdf"},body:stream,duplex:"half"
+  });
+  const response=await app.dispatch(request);
+  assert.equal(response.status,201);
+  assert.equal(app.objects.size,1);
+  const first=[...app.objects.values()][0];
+  assert.deepEqual(new Uint8Array(first.body),validPdf);
+});
+
 test("R2 resource downloads fail closed on cross-school object keys",async()=>{
   const app=setup({
     resource_file:()=>({key:"tenants/"+TENANT+"/teaching-library/resources/"+TEACHER+"/qa.txt",
