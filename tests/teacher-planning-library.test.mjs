@@ -94,7 +94,7 @@ test("Migrations remain isolated to Neon and are wired to tenant template instal
   assert.match(installer,/0089_teacher_planning_library\.sql/);
   assert.match(installer,/0090_teacher_planning_library_api\.sql/);
   assert.match(schema,/ENABLE ROW LEVEL SECURITY/i);
-  assert.match(schema,/FORCE ROW LEVEL SECURITY/i);
+  assert.match(schema,/NO FORCE ROW LEVEL SECURITY/i);
   assert.match(actions,/SECURITY DEFINER/);
   assert.match(actions,/teaching_library_assigned/);
   assert.match(actions,/teacher_confirmed/);
