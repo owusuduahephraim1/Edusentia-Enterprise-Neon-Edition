@@ -77,7 +77,7 @@
   }
   async function build({plan,schoolName,teacherName,className,subjectName,termName,yearName,templateBlob}){
     if(!plan||!plan.lesson_content)throw new Error("Select a lesson plan first");
-    const template=await toCanvasImage(templateBlob).catch(()=>null),images=[];
+    const template=await toCanvasImage(templateBlob),images=[];
     let canvas,ctx,y,page=0;
     const content=plan.lesson_content;
     const lessonTitle=plain(content.topic||"Weekly Lesson Plan");
@@ -88,7 +88,7 @@
       ctx=canvas.getContext("2d",{alpha:false});
       ctx.fillStyle="#ffffff";ctx.fillRect(0,0,PAGE_W,PAGE_H);
       if(template){
-        ctx.save();ctx.globalAlpha=0.22;ctx.drawImage(template,0,0,PAGE_W,PAGE_H);ctx.restore();
+        ctx.save();ctx.globalAlpha=1;ctx.drawImage(template,0,0,PAGE_W,PAGE_H);ctx.restore();
       }
       ctx.fillStyle="rgba(255,255,255,0.94)";
       ctx.fillRect(LEFT-38,TOP-55,RIGHT-LEFT+76,BOTTOM-TOP+90);
