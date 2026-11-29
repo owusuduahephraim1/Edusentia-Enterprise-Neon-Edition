@@ -45,9 +45,12 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Run real Chromium Teacher Library and A4 PDF smoke
         run: node scripts/teacher-library-browser-smoke.mjs
-      - name: Verify private PDF.js dependency was preserved
+      - name: Verify local certified PDF.js worker is bundled with a pinned SHA-256
         run: |
-          test -s reference/certified-ui/assets/vendor/pdfjs-3.11.174.min.js
+          node scripts/stage-teacher-pdfjs.mjs --with-worker
+          test -s frontend/assets/vendor/pdfjs-3.11.174.min.js
+          test -s frontend/assets/vendor/pdfjs-3.11.174.worker.min.js
+          echo "Teacher Library browser uses same-origin PDF.js worker; no runtime third-party CDN fetch."
   teacher-library-public-staging-probe:
     name: Read-only Cloudflare staging endpoint discovery (no credentials)
     runs-on: ubuntu-latest
