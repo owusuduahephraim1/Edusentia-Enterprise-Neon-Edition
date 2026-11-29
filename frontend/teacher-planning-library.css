@@ -34,3 +34,46 @@
   #content .panel.pad{padding:15px}
   #content .panel.pad .button-row>.button{max-width:100%}
 }
+
+
+/* Teacher Library workspace navigation. Scoped to avoid changing certified app UI. */
+.teacher-workspace-hidden{display:none!important}
+.teacher-workspace-tabs{display:flex;align-items:center;gap:8px;overflow-x:auto;overscroll-behavior-x:contain;
+  padding:11px 2px 14px;margin:0 0 19px;border-bottom:1px solid #dbe6f2;scrollbar-width:thin}
+.teacher-workspace-tab{flex:0 0 auto;min-height:42px;padding:10px 17px;border:1px solid transparent;
+  border-radius:12px;background:transparent;color:#506681;font:inherit;font-size:.92rem;font-weight:650;
+  cursor:pointer;white-space:nowrap;transition:background .16s,border-color .16s}
+.teacher-workspace-tab:hover{background:#f0f5fc;border-color:#d5e2f3;color:#144278}
+.teacher-workspace-tab.is-active,.teacher-workspace-tab[aria-selected="true"]{
+  color:#13488a;background:linear-gradient(145deg,#edf5ff,#f8fbff);border-color:#b4cfef;
+  box-shadow:0 2px 8px rgba(22,77,146,.08)}
+.teacher-workspace-tab:focus-visible{outline:3px solid #88b8f3;outline-offset:2px}
+.teacher-library-welcome{background:linear-gradient(125deg,#f4f8ff 0%,#fff 70%)}
+.teacher-library-welcome>p{max-width:760px;color:#52647a;font-size:1rem;line-height:1.6}
+.teacher-library-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:17px 0 19px}
+.teacher-library-metric{display:flex;flex-direction:column;gap:4px;min-height:116px;padding:20px;
+  background:#fff;border:1px solid #dce7f4;border-radius:16px;box-shadow:0 3px 16px rgba(19,49,83,.04)}
+.teacher-library-metric strong{color:#154d90;font-size:2rem;line-height:1.12;font-variant-numeric:tabular-nums}
+.teacher-library-metric span{color:#1f3853;font-size:.91rem;font-weight:700}
+.teacher-library-metric small{color:#6a7a8e;font-size:.79rem}
+.teacher-library-shortcuts{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+.teacher-library-category-filter{max-width:250px;margin:12px 0 16px}
+.teacher-library-category-filter select{width:100%}
+#content [data-library-extra]>.panel.pad{margin-bottom:17px}
+#content [data-library-extra] .table-wrap{max-width:100%}
+#content [data-library-extra] .table-wrap td{vertical-align:middle}
+#content [data-library-extra] .panel-header{align-items:center}
+#content [data-library-extra] .panel-header .button{flex-shrink:0}
+@media(max-width:1100px){
+  .teacher-library-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:620px){
+  .teacher-workspace-tabs{margin-left:-3px;margin-right:-3px;gap:4px}
+  .teacher-workspace-tab{font-size:.85rem;padding:9px 12px}
+  .teacher-library-metric{padding:15px;min-height:105px}
+  .teacher-library-metric strong{font-size:1.6rem}
+  .teacher-library-shortcuts .button{width:100%}
+  #content [data-library-extra] .panel-header{flex-wrap:wrap}
+}
+@media(max-width:390px){.teacher-library-metrics{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){.teacher-workspace-tab{transition:none}}
