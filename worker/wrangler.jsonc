@@ -15,6 +15,7 @@
     "PRODUCT_VERSION": "neon-v1.0.0-r42",
     "TENANT_TEMPLATE_DATABASE": "edusentia_tenant_template"
   },
+  "ai": { "binding": "AI" },
   "r2_buckets": [
     {
       "binding": "OBJECTS",
