@@ -1,0 +1,36 @@
+/* Teacher Library: usable on desktop, tablet and mobile with the certified shell. */
+.teacher-library-filters .field{min-width:0}
+.teacher-library-filters select,.teacher-library-filters input{width:100%}
+.teacher-library-day-grid{display:flex;flex-wrap:wrap;gap:9px;margin:16px 0}
+.teacher-library-check{display:inline-flex;align-items:center;gap:9px;padding:10px 13px;border:1px solid #d5dfe9;border-radius:12px;background:#f7fafe;color:#183550;font-weight:550;cursor:pointer;line-height:1.35}
+.teacher-library-check input{accent-color:#1754a5;width:17px;height:17px;flex-shrink:0}
+.teacher-library-check:has(input:checked){background:#e9f2ff;border-color:#85aad4;color:#123b72}
+.teacher-library-check:has(input:focus-visible){outline:3px solid #9ac3f2;outline-offset:2px}
+.teacher-library-week-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:14px 0 18px}
+.teacher-library-week-fields .field:last-of-type,.teacher-library-week-fields>.teacher-library-check,.teacher-library-week-fields>.help-text{grid-column:1/-1}
+.teacher-library-week-fields textarea,.teacher-library-lesson-fields textarea{width:100%;min-height:86px;padding:12px;line-height:1.5;font:inherit;resize:vertical;border:1px solid #c4d2e2;border-radius:10px;background:#fff;color:#142438}
+.teacher-library-week-fields textarea:focus,.teacher-library-lesson-fields textarea:focus{outline:2px solid #7fb3ee;outline-offset:1px}
+.teacher-library-lesson-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;padding:8px 1px}
+.teacher-library-lesson-fields .field{min-width:0}
+.teacher-library-lesson-fields .field:nth-child(n+7){grid-column:1/-1}
+#teacherLibraryAlert{padding:11px 14px;margin:12px 0;border-radius:10px;border:1px solid #c6d8ed;background:#f2f7ff;color:#254467}
+#teacherLibraryAlert[data-kind="error"]{border-color:#edc6c5;background:#fff2f2;color:#9f2727}
+#teacherLibraryAlert[data-kind="success"]{border-color:#a9dfb8;background:#f3fff6;color:#226335}
+#teacherLibraryAlert[data-kind="warning"]{border-color:#e9d19d;background:#fffaec;color:#7a5300}
+#teacherLibraryAlert[hidden]{display:none}
+#content .panel.pad>h4:first-child{margin-top:0}
+#content .panel.pad{margin-bottom:17px}
+#content .panel.pad>.help-text{max-width:920px}
+#content .teacher-library-week-fields>.help-text{margin:3px 0}
+#content table small{display:block;color:#657384;font-weight:normal;margin-top:5px}
+#content .table-wrap .button-row{flex-wrap:wrap;gap:5px}
+@media(max-width:880px){
+  .teacher-library-week-fields,.teacher-library-lesson-fields{grid-template-columns:1fr}
+  .teacher-library-week-fields .field,.teacher-library-lesson-fields .field{grid-column:1/-1}
+}
+@media(max-width:620px){
+  .teacher-library-day-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .teacher-library-check{font-size:.88rem}
+  #content .panel.pad{padding:15px}
+  #content .panel.pad .button-row>.button{max-width:100%}
+}
