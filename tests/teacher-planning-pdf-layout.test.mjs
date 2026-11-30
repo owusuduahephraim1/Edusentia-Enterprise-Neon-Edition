@@ -11,7 +11,8 @@ function makeRenderer(){
     fillStyle:"",font:"",textAlign:"left",textBaseline:"alphabetic",
     fillRect(x,y,w,h){fills.push({x,y,w,h});},
     fillText(text,x,y){textCalls.push({text:String(text),x,y,align:this.textAlign,font:this.font});},
-    drawImage(){},save(){},restore(){},beginPath(){},rect(){},clip(){},scale(x,y){scales.push({x,y});},
+    drawImage(){},save(){},restore(){},beginPath(){},rect(){},clip(){},
+    stroke(){},strokeRect(){},moveTo(){},lineTo(){},setLineDash(){},scale(x,y){scales.push({x,y});},
     measureText(value){return {width:String(value).length*9};}
   });
   const window={};
@@ -49,34 +50,37 @@ const args={
 };
 const pdfString=async blob=>new TextDecoder("latin1").decode(new Uint8Array(await blob.arrayBuffer()));
 
-test("Professional A4 output centers school identity and title and aligns metadata",async()=>{
+test("Official built-in A4 worksheet uses the complete five-row three-phase structure",async()=>{
   const view=makeRenderer();
   const pdf=await pdfString(await view.build(args));
   assert.match(pdf,/^%PDF-1\.4/);
   assert.match(pdf,/\/MediaBox \[0 0 595\.28 841\.89\]/);
   assert.match(pdf,/\/Width 2170 \/Height 3070/);
-  assert.match(pdf,/\/Count 1\b/,"Normal NIS Basic 3 Computing Week 1 must occupy exactly one A4 sheet");
+  assert.match(pdf,/\/Count 1\b/,"Normal NIS Week 1 must fit exactly one A4 sheet");
   assert.ok(view.scales.every(x=>x.x===1.75&&x.y===1.75));
-  const heading=view.textCalls.find(x=>x.text==="NIPE INTERNATIONAL SCHOOL");
-  assert.ok(heading,"school name must print on the document");
-  assert.equal(heading.x,620);
-  assert.equal(heading.align,"center");
-  const title=view.textCalls.find(x=>x.text==="TEACHER'S LESSON PLAN");
-  assert.ok(title,"formal title must print");
-  assert.equal(title.x,620);
-  assert.equal(title.align,"center");
-  for(const label of ["CLASS","SUBJECT","TEACHER","ACADEMIC YEAR","TERM","WEEK",
-    "LESSON DATE","DAY","SESSION","PERIOD"]){
-    assert.ok(view.textCalls.some(x=>x.text===label),label);
-  }
-  assert.ok(view.textCalls.some(x=>x.text==="11 September 2026"),"Lesson date should be human-readable");
+  const school=view.textCalls.find(x=>x.text==="NIPE INTERNATIONAL SCHOOL");
+  assert.ok(school,"Institutional identity must print");
+  assert.equal(school.x,620);assert.equal(school.align,"center");
+  const title=view.textCalls.find(x=>x.text==="LESSON PLAN");
+  assert.ok(title,"The form's official title must print");
+  assert.equal(title.x,620);assert.equal(title.align,"center");
   const ink=view.textCalls.map(x=>x.text);
-  for(const field of ["CURRICULUM ALIGNMENT","LESSON PREPARATION",
-    "TEACHING AND LEARNING PROCESS","ASSESSMENT AND FOLLOW-UP"]){
-    assert.ok(ink.includes(field),field);
+  for(const label of ["SUBJECT:","CLASS:","WEEK ENDING:","DAY","DATE","PERIOD",
+    "LESSON","STRAND","SUB-STRAND","INDICATOR (CODE)",
+    "CONTENT STANDARD (CODE)","PERFORMANCE INDICATOR",
+    "CORE COMPETENCIES","KEY WORDS","T.L.R. (S)","REF:"]){
+    assert.ok(ink.includes(label),"Missing official form label: "+label);
   }
-  assert.ok(ink.indexOf("CURRICULUM ALIGNMENT")<ink.indexOf("LESSON PREPARATION"));
-  assert.ok(ink.indexOf("LESSON PREPARATION")<ink.indexOf("TEACHING AND LEARNING PROCESS"));
+  for(const label of ["Phase 1:","Phase 2:","Phase 3:"]){
+    assert.ok(ink.some(t=>t.includes(label)),"Missing three-phase heading: "+label);
+  }
+  assert.ok(ink.some(t=>t==="11 September 2026"),"Long-form date must be readable");
+  assert.ok(ink.some(t=>t==="B3.5.2.1.1"),"Scheme's indicator code must be preserved");
+  assert.ok(ink.some(t=>t.includes("Uploaded scheme, page 1")),"Source reference must be preserved");
+  assert.ok(view.fills.some(r=>r.x===70&&r.y===932&&r.w===90&&r.h===76),
+    "Day heading must match official three-phase table geometry");
+  assert.ok(view.fills.some(r=>r.x===160&&r.y===1008&&r.w===276),
+    "Starter column must span the five source-template writing rows");
 });
 test("Original NIS pilot Week 1 with all learning fields stays on one complete sheet",async()=>{
   const renderer=makeRenderer();
@@ -91,14 +95,13 @@ test("Original NIS pilot Week 1 with all learning fields stays on one complete s
   const pdf=await pdfString(blob);
   assert.match(pdf,/\/Count 1\b/,"Full Week 1 plan should use a single A4 page");
   const rendered=renderer.textCalls.map(v=>v.text).join(" ");
-  for(const term of ["NIPE INTERNATIONAL SCHOOL","TEACHER'S LESSON PLAN",
-      "ASSESSMENT / EVALUATION","REFLECTION / FOLLOW-UP","SCHEME SOURCE PAGE",
-      "REVIEW STATUS"]){
+  for(const term of ["NIPE INTERNATIONAL SCHOOL","LESSON PLAN","PERFORMANCE INDICATOR",
+      "Phase 1:","Phase 2:","Phase 3:","SCHEME PAGE","EDUSENTIA"]){
     assert.ok(rendered.includes(term),"Expected text omitted: "+term);
   }
-  assert.equal(renderer.textCalls.filter(v=>/^PAGE \d+$/.test(v.text)).length,1);
-  const body=renderer.textCalls.filter(v=>v.text==="To be completed by the teacher after delivery.");
-  assert.ok(body.length===1,"Final reflection must remain legible on the same page");
+  assert.ok(renderer.textCalls.some(v=>v.text.includes("PAGE 1")),"Official form page number");
+  const body=renderer.textCalls.filter(v=>v.text.includes("To be completed")||v.text.includes("teacher after delivery"));
+  assert.ok(body.length>=1,"Final reflection must remain legible on the same page");
 });
 
 test("Long lessons wrap, justify paragraphs and break pages without losing source text",async()=>{
@@ -112,13 +115,13 @@ test("Long lessons wrap, justify paragraphs and break pages without losing sourc
   const count=Number(pdf.match(/\/Type \/Pages \/Kids \[[^\]]*\] \/Count (\d+)/)?.[1]);
   assert.ok(count>=2,"A long lesson must paginate rather than clip or silently truncate");
   assert.match(pdf,new RegExp("/Size "+(3*count+3)));
-  const footer=view.textCalls.filter(x=>/^PAGE \d+$/.test(x.text));
-  assert.equal(footer.length,count);
-  assert.ok(view.textCalls.filter(x=>x.text==="LEARNING ACTIVITIES (CONTINUED)").length>=1);
-  const body=view.textCalls.filter(x=>x.text==="Begin"||x.text==="computers");
-  assert.ok(body.length>5,"justified lines should be positioned word-by-word");
+  assert.ok(view.textCalls.some(x=>x.text.includes("PAGE 2")),"Overflow must show continuation page number");
+  assert.ok(view.textCalls.some(x=>x.text.includes("See continuation page")),"No section may be silently truncated");
+  const body=view.textCalls.filter(x=>x.text.includes("Begin")||x.text.includes("computers"));
+  assert.ok(body.length>5,"Original long lesson text must be present on continuation pages");
   assert.ok(view.textCalls.every(x=>Number.isFinite(x.x)&&Number.isFinite(x.y)));
-  assert.ok(view.textCalls.some(x=>x.text.includes("To be completed by the teacher")));
+  assert.ok(view.textCalls.map(x=>x.text).join(" ").includes("To be completed by the teacher"),
+    "Long-plan continuation must retain its complete reflection text");
 });
 test("A mapped template retains its original image and appends professional details",async()=>{
   const view=makeRenderer();

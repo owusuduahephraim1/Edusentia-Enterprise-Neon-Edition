@@ -9,7 +9,13 @@
     ["indicators","Content Standards / Indicators"],["prior_knowledge","Prior Knowledge"],
     ["resources","Teaching / Learning Resources"],["introduction","Starter / Introduction"],
     ["activities","Learning Activities"],["differentiation","Differentiation / Inclusion"],
-    ["assessment","Assessment / Evaluation"],["reflection","Reflection / Follow-up"]
+    ["assessment","Assessment / Evaluation"],["reflection","Reflection / Follow-up"],
+    ["content_standard_code","Content standard (code)"],
+    ["performance_indicator","Performance indicator"],
+    ["core_competencies","Core competencies"],["keywords","Key words"],
+    ["references","References"],["phase1_starter","Phase 1: Starter"],
+    ["phase2_main","Phase 2: Main, including assessment"],
+    ["phase3_plenary","Phase 3: Plenary / Reflections"]
   ];
   const LABELS={
     strand:/\bstrand\s*[:\-]/i,
@@ -58,7 +64,9 @@
     if(availableWeeks.length&&!availableWeeks.some(w=>Number(w.week_number)===state.selectedWeek))
       state.selectedWeek=Number(availableWeeks[0].week_number);
     const templates=arr(state.context.templates);
-    if(!templates.some(t=>t.id===state.template))state.template=(templates.find(t=>t.is_default)||templates[0]||{}).id||"";
+    // The completed Edusentia three-phase form is the system default. A school
+    // can explicitly select an uploaded layout without changing other schools.
+    if(state.template&&!templates.some(t=>t.id===state.template))state.template="";
     // A refreshed API result is a new object on every render. Re-load timetable
     // only when the teaching assignment changes; otherwise preserve the teacher\'s
     // explicitly selected weekdays while switching sections or saving records.
@@ -401,6 +409,13 @@
       strand:norm(c.strand),sub_strand:norm(c.sub_strand),topic,
       objectives:norm(c.objectives||c.indicators),
       indicators:norm(c.indicators),
+      // Additional official-form fields remain independently editable and are
+      // never invented as curriculum facts when absent from the uploaded scheme.
+      content_standard_code:norm(c.content_standard_code||c.content_standard),
+      performance_indicator:norm(c.performance_indicator||c.objectives||c.indicators),
+      core_competencies:norm(c.core_competencies),keywords:norm(c.keywords),
+      references:norm(c.references),phase1_starter:norm(c.phase1_starter),
+      phase2_main:norm(c.phase2_main),phase3_plenary:norm(c.phase3_plenary),
       prior_knowledge:"",
       resources:norm(c.resources),
       introduction:"Connect prior learning to "+topic+". Verify suitable prior knowledge with the learners.",
@@ -500,7 +515,7 @@
       '<label class="field"><span>Teaching days per week</span><select id="teacherLibraryDayCount">'+
       [1,2,3,4,5].map(n=>'<option value="'+n+'"'+(state.count===n?' selected':'')+'>'+n+' day'+(n===1?'':'s')+'</option>').join("")+'</select></label>'+
       '<label class="field"><span>PDF lesson layout</span><select id="teacherLibraryTemplate">'+
-      '<option value="">Edusentia built-in A4</option>'+arr(state.context.templates).map(t=>'<option value="'+esc(t.id)+'"'+(t.id===state.template?' selected':'')+'>'+esc(t.title)+'</option>').join("")+'</select></label></div>'+
+      '<option value="">Edusentia official three-phase A4 (built-in)</option>'+arr(state.context.templates).map(t=>'<option value="'+esc(t.id)+'"'+(t.id===state.template?' selected':'')+'>'+esc(t.title)+'</option>').join("")+'</select></label></div>'+
       '<div class="teacher-library-day-grid" id="teacherLibraryDayGrid">'+daysHtml()+'</div>'+
       '<p class="help-text">'+(state.timetable.length?'Teaching days were preselected from your class timetable; use the checkboxes to adjust them.':'No matching timetable periods were found. Select the teaching weekdays manually.')+
       ' Dates outside '+esc(term.name||"the term")+' are skipped. Week 1 begins with the Monday of the term’s first calendar week.</p>'+
@@ -820,7 +835,9 @@
     for(const field of SUGGESTED_WEEK_FIELDS)if(!norm(values[field])&&norm(suggestions[field]))
       values[field]=suggestions[field];
     if(savedDraft)for(const field of ["strand","sub_strand","topic","objectives","indicators",
-      "resources","activities","assessment","raw"])
+      "resources","activities","assessment","raw","content_standard_code",
+      "performance_indicator","core_competencies","keywords","references",
+      "phase1_starter","phase2_main","phase3_plenary"])
       if(Object.prototype.hasOwnProperty.call(savedDraft,field))values[field]=savedDraft[field];
     const verified=savedDraft?.teacher_confirmed===undefined?
       !!week?.teacher_confirmed:!!savedDraft.teacher_confirmed;
@@ -828,6 +845,11 @@
       ['strand','sub_strand','topic','objectives','indicators','resources','activities','assessment'].map(field=>
         '<label class="field"><span>'+esc(KEYS.find(x=>x[0]===field)?.[1]||field)+'</span><textarea data-week-field="'+field+'" rows="3">'+esc(values[field]||"")+'</textarea></label>').join("")+
       '<label class="field"><span>Additional source text</span><textarea data-week-field="raw" rows="5">'+esc(values.raw||"")+'</textarea></label>'+
+      '<details class="teacher-library-official-fields"><summary>Official lesson-plan fields (optional, editable)</summary><div class="teacher-library-week-fields">'+
+      ["content_standard_code","performance_indicator","core_competencies","keywords",
+       "references","phase1_starter","phase2_main","phase3_plenary"].map(field=>
+        '<label class="field"><span>'+esc(KEYS.find(x=>x[0]===field)?.[1]||field)+'</span><textarea data-week-field="'+field+'" rows="3">'+esc(values[field]||"")+'</textarea></label>').join("")+
+      '</div><p class="help-text">Leave curriculum codes blank unless verified from the scheme. Phase fields can be drafted by the teacher. Existing lesson suggestions are still editable.</p></details>'+
       '<div class="teacher-library-week-suggestions">'+
       '<p class="help-text" id="teacherLibrarySuggestionInfo">Curriculum-based teaching suggestions are prepared locally from the scheme topic, not extracted facts or paid AI output. They are editable and never saved until you click Save. Check accuracy and adapt them for your class.</p>'+
       '<div class="button-row"><button type="button" class="button secondary small" id="teacherLibraryFillSuggestions">Fill empty planning fields</button>'+
