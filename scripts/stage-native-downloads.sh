@@ -8,26 +8,40 @@ DEST="public-site/downloads"
 ANDROID="Edusentia-Enterprise-Neon-Android.apk"
 WINDOWS="Edusentia-Enterprise-Neon-Setup-x64.exe"
 CHECKSUMS="SHA256SUMS.txt"
+METADATA="android-update.json"
 MAX_ASSET_BYTES=$((25 * 1024 * 1024))
 
 command -v gh >/dev/null
 command -v sha256sum >/dev/null
+command -v jq >/dev/null
 command -v od >/dev/null
 test -n "${GH_TOKEN:-}" || { echo "::error::GitHub release read token is unavailable."; exit 1; }
 
 # Never deploy a page containing first-party binary links without valid binary files.
 mkdir -p "$DEST"
 gh release download --repo "$REPO" --dir "$DEST" \
-  --pattern "$ANDROID" --pattern "$WINDOWS" --pattern "$CHECKSUMS"
+  --pattern "$ANDROID" --pattern "$WINDOWS" --pattern "$CHECKSUMS" --pattern "$METADATA"
 
 test -s "$DEST/$ANDROID"
 test -s "$DEST/$WINDOWS"
 test -s "$DEST/$CHECKSUMS"
+test -s "$DEST/$METADATA"
 
 (
   cd "$DEST"
   sha256sum --check "$CHECKSUMS"
 )
+
+# Do not serve stale, substituted or unrelated update metadata. Compare it to
+# the exact APK that has just been verified against the published SHA-256 list.
+apk_sha=$(sha256sum "$DEST/$ANDROID" | cut -d ' ' -f1)
+apk_bytes=$(stat -c %s "$DEST/$ANDROID")
+jq -e --arg sha "$apk_sha" --argjson bytes "$apk_bytes" \
+  '.schemaVersion == 1
+    and .packageName == "app.edusentia.enterprise.neon"
+    and .apkUrl == "https://edusentia.com/downloads/Edusentia-Enterprise-Neon-Android.apk"
+    and .versionCode > 0 and (.versionName | type == "string" and length > 0)
+    and .sha256 == $sha and .sizeBytes == $bytes' "$DEST/$METADATA" >/dev/null
 
 for asset in "$DEST/$ANDROID" "$DEST/$WINDOWS"; do
   bytes=$(wc -c < "$asset")
