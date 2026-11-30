@@ -18,15 +18,17 @@ names=(
  "hero-finance-communication.webp"
  "hero-trusted-verification.webp"
 )
-# Verified free-to-use Unsplash photograph references (build-time only).
-# Images deployed to Cloudflare Pages are locally hosted in 2560x1440 WebP.
-# License: https://unsplash.com/license
+# Licensed Pexels photography, fetched at build-time only. These are free
+# high-resolution source photos, locally optimized and hosted by Cloudflare Pages.
+# Pexels License: https://www.pexels.com/license/
+# Reference pages: /photo/5212336, /photo/7742816, /photo/5415450,
+# /photo/6694547, and /photo/8112202.
 urls=(
- "https://unsplash.com/photos/a-teacher-instructs-students-in-a-classroom-CXa6E3krENE/download?force=true&w=2560"
- "https://unsplash.com/photos/teacher-guiding-students-on-computer-in-classroom-ereEoYDIl20/download?force=true&w=2560"
- "https://unsplash.com/photos/students-and-teacher-in-a-computer-classroom-lKxSeXSrKlM/download?force=true&w=2560"
- "https://unsplash.com/photos/woman-working-at-a-desk-with-a-laptop-and-notebook-Ad2TAPEhliE/download?force=true&w=2560"
- "https://unsplash.com/photos/certificate-on-white-paper-ZlMhixzQwdQ/download?force=true&w=2560"
+ "https://images.pexels.com/photos/5212336/pexels-photo-5212336.jpeg?auto=compress&cs=tinysrgb&w=2560"
+ "https://images.pexels.com/photos/7742816/pexels-photo-7742816.jpeg?auto=compress&cs=tinysrgb&w=2560"
+ "https://images.pexels.com/photos/5415450/pexels-photo-5415450.jpeg?auto=compress&cs=tinysrgb&w=2560"
+ "https://images.pexels.com/photos/6694547/pexels-photo-6694547.jpeg?auto=compress&cs=tinysrgb&w=2560"
+ "https://images.pexels.com/photos/8112202/pexels-photo-8112202.jpeg?auto=compress&cs=tinysrgb&w=2560"
 )
 for i in "${!names[@]}"; do
   source="${local_sources[$i]}"
