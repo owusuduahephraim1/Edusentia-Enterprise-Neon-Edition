@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
-command -v ffmpeg >/dev/null || { echo "::error::FFmpeg is required for slideshow images"; exit 1; }
-command -v ffprobe >/dev/null || { echo "::error::FFprobe is required to validate images"; exit 1; }
+command -v python >/dev/null || { echo "::error::Python is required for slideshow image processing"; exit 1; }
+python -c 'from PIL import Image; print("Pillow image pipeline ready:",Image.__version__)'
 mkdir -p public-site/assets
-# Original Edusentia-owned sources are the always-available build fallback.
+# Existing Edusentia assets are the dependable fallback if a free photo source is offline.
 local_sources=(
  "frontend/assets/public-about-education.webp"
  "frontend/assets/edusentia-auth-learning.webp"
@@ -18,11 +18,9 @@ names=(
  "hero-finance-communication.webp"
  "hero-trusted-verification.webp"
 )
-# Verified free-to-use Unsplash photographs, downloaded ONLY during deployment.
-# Production pages use local Cloudflare Pages WebPs, never third-party image URLs.
+# Verified free-to-use Unsplash photograph references (build-time only).
+# Images deployed to Cloudflare Pages are locally hosted in 2560x1440 WebP.
 # License: https://unsplash.com/license
-# photo credits: David Geneugelijk; Poddar Group of Institutions;
-# Gaurav Tiwari; Zulfugar Karimov; and owner of image ZlMhixzQwdQ.
 urls=(
  "https://unsplash.com/photos/a-teacher-instructs-students-in-a-classroom-CXa6E3krENE/download?force=true&w=2560"
  "https://unsplash.com/photos/teacher-guiding-students-on-computer-in-classroom-ereEoYDIl20/download?force=true&w=2560"
@@ -33,23 +31,30 @@ urls=(
 for i in "${!names[@]}"; do
   source="${local_sources[$i]}"
   target="public-site/assets/${names[$i]}"
-  [[ -s "$source" ]] || { echo "::error::Missing source $source"; exit 1; }
-  remote="/tmp/edusentia-public-photo-${i}"
-  if curl --fail --location --silent --show-error --max-time 35 \
-      --retry 1 --retry-delay 1 "${urls[$i]}" -o "$remote" \
+  [[ -s "$source" ]] || { echo "::error::Missing image source: $source"; exit 1; }
+  remote="/tmp/edusentia-image-${i}"
+  if curl --fail --location --silent --show-error --max-time 25 --retry 1 "${urls[$i]}" -o "$remote" \
       && [[ "$(wc -c < "$remote")" -ge 90000 ]] \
-      && ffprobe -v error -select_streams v:0 -show_entries stream=width -of default=noprint_wrappers=1 "$remote" | grep -q '^width='; then
+      && python -c 'from PIL import Image; import sys; im=Image.open(sys.argv[1]); im.verify()' "$remote"; then
     source="$remote"
-    echo "Using licensed high-detail photo for slide ${names[$i]}"
+    echo "Using full-detail licensed photo for slide ${names[$i]}"
   else
-    echo "::warning::Photo CDN unavailable or invalid; using local Edusentia image for ${names[$i]}"
+    echo "::warning::Photo source unavailable; using the existing Edusentia image for ${names[$i]}"
   fi
-  ffmpeg -hide_banner -loglevel error -y -i "$source" \
-    -vf "scale=2560:1440:force_original_aspect_ratio=increase:flags=lanczos,crop=2560:1440,unsharp=3:3:0.22,format=yuv420p" \
-    -frames:v 1 -c:v libwebp -quality 86 -compression_level 5 "$target"
-  dimensions="$(ffprobe -v error -select_streams v:0 -show_entries stream=width,height -of csv=s=x:p=0 "$target")"
-  [[ "$dimensions" == "2560x1440" ]] || { echo "::error::Bad slide resolution $target: $dimensions"; exit 1; }
-  bytes="$(wc -c < "$target")"
-  [[ "$bytes" -gt 20000 && "$bytes" -lt 2100000 ]] || { echo "::error::Unexpected slide size $target: $bytes"; exit 1; }
-  echo "Generated $target, $dimensions, $bytes bytes"
+  python - "$source" "$target" <<'PY'
+from PIL import Image, ImageOps, ImageEnhance, ImageFilter
+import sys, os
+source, target = sys.argv[1:]
+with Image.open(source) as image:
+    image = ImageOps.exif_transpose(image).convert("RGB")
+    image = ImageOps.fit(image, (2560, 1440), method=Image.Resampling.LANCZOS, centering=(0.56,0.5))
+    image = ImageEnhance.Color(image).enhance(1.035)
+    image = image.filter(ImageFilter.UnsharpMask(radius=1.0, percent=100, threshold=3))
+    image.save(target, "WEBP", quality=85, method=6)
+with Image.open(target) as check:
+    assert check.size == (2560,1440), (target,check.size)
+bytes_ = os.path.getsize(target)
+assert 20000 < bytes_ < 2100000, (target,bytes_)
+print(f"Generated {target} (2560x1440, {bytes_:,} bytes)")
+PY
 done
