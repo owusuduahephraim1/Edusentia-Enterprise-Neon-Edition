@@ -529,6 +529,25 @@
       (state.planStatus===v?' selected':'')+'>'+esc(v.replace(/_/g," "))+'</option>').join("")+
       '</select></label></div>'+plansHtml(saved)+'</section>';
   }
+  function templateDeletionControl(t){
+    if(roleReviewer()||t.owner_profile_id===state.context.actor_id)
+      return '<button type="button" class="button secondary small" data-template-delete="'+esc(t.id)+'">Delete permanently</button>';
+    // A school layout is shared. The teacher can ask leadership to delete it,
+    // never silently erase the template for other teachers.
+    if(t.owner_profile_id==null){
+      const pending=arr(state.context?.template_removal_requests).some(r=>
+        r.template_id===t.id&&r.requester_profile_id===state.context.actor_id);
+      return pending?
+        '<button type="button" class="button secondary small" data-template-removal-cancel="'+esc(t.id)+'">Cancel removal request</button>':
+        '<button type="button" class="button secondary small" data-template-removal-request="'+esc(t.id)+'">Request permanent deletion</button>';
+    }
+    return "";
+  }
+  function templateDeletionNote(t){
+    if(!roleReviewer()||t.owner_profile_id!=null)return "";
+    const count=arr(state.context?.template_removal_requests).filter(r=>r.template_id===t.id).length;
+    return count?'<small>'+count+' teacher'+(count===1?' has':'s have')+' requested removal</small>':"";
+  }
   function templateLibrary(){
     return '<section class="panel pad"><h4>Lesson-plan template library</h4><p class="help-text">Upload an A4 JPG/PNG design (5 MB maximum). Position fields on the form before saving. Upload a new version to change its layout. The original layout file remains private in R2 until you choose Delete permanently.</p>'+
       '<div class="grid two"><label class="field"><span>Template title</span><input id="teacherLibraryTemplateTitle" maxlength="120" placeholder="School official lesson-plan layout"></label>'+
@@ -539,9 +558,8 @@
       arr(state.context.templates).map(t=>'<div class="teacher-library-template"><strong>'+esc(t.title)+
         '</strong><small>'+esc(t.owner_profile_id?"Personal layout":"School layout")+
         '</small><div class="button-row"><button class="button secondary small" data-template-download="'+esc(t.id)+'">Download image</button>'+
-        ((roleReviewer()||t.owner_profile_id===state.context.actor_id)?
-          '<button type="button" class="button secondary small" data-template-delete="'+esc(t.id)+'">Delete permanently</button>':"")+
-        '</div></div>').join("")+
+        templateDeletionControl(t)+
+        '</div>'+templateDeletionNote(t)+'</div>').join("")+
       '</div>':empty("No custom template images yet. The built-in A4 layout is available."))+
       '</section>';
   }
@@ -769,6 +787,10 @@
       node.onclick=()=>deleteLibraryAttachment("resource",node.dataset.resourceDelete,node));
     byId("content").querySelectorAll("[data-template-delete]").forEach(node=>
       node.onclick=()=>deleteLibraryAttachment("template",node.dataset.templateDelete,node));
+    byId("content").querySelectorAll("[data-template-removal-request]").forEach(node=>
+      node.onclick=()=>templateRemovalRequest("request",node.dataset.templateRemovalRequest,node));
+    byId("content").querySelectorAll("[data-template-removal-cancel]").forEach(node=>
+      node.onclick=()=>templateRemovalRequest("cancel",node.dataset.templateRemovalCancel,node));
     byId("content").querySelectorAll("[data-resource-archive]").forEach(node=>
       node.onclick=async()=>{
         if(!await window.EdusentiaConfirm("Archive this teaching resource? It will no longer be available for download."))return;
@@ -811,6 +833,26 @@
     });
     byId("content").querySelectorAll("[data-lesson-archive]").forEach(node=>
       node.onclick=archivePlan);
+  }
+  async function templateRemovalRequest(verb,id,button){
+    const template=arr(state.context?.templates).find(t=>t.id===id);
+    if(!template||template.owner_profile_id!=null||roleReviewer())return;
+    if(verb==="request"&&
+       (typeof window.EdusentiaConfirm!=="function"||
+       !await window.EdusentiaConfirm("Request permanent deletion of "+norm(template.title)+
+         "? A Principal or System Administrator must approve and carry out the deletion. "+
+         "The school template will remain available until then.")))return;
+    button.disabled=true;
+    try{
+      const response=await api().request("/api/teaching-library/template-removal/"+verb,{
+        method:"POST",body:{id}
+      });
+      if(!response?.ok)throw new Error("The removal request could not be saved");
+      await render();
+      info(verb==="request"?"Removal requested. School leadership must delete the layout.":
+        "Your removal request was cancelled.","success");
+    }catch(e){fail(e);}
+    finally{button.disabled=false;}
   }
   async function deleteLibraryAttachment(kind,id,button){
     const templates=arr(state.context?.templates),resources=arr(state.context?.resources);

@@ -24,6 +24,13 @@ async function callDelete(sql:Sql,ctx:SessionContext,phase:"authorize"|"finalize
   ]);
   return ((rows[0] as any)?.result||{}) as Result;
 }
+async function callTemplateRemoval(sql:Sql,ctx:SessionContext,action:"list"|"request"|"cancel",
+  payload:Record<string,unknown>={}):Promise<Result>{
+  const [rows]=await tenantTx<any[]>(sql,ctx,txn=>[
+    txn`select public.teaching_template_removal_request(${action},${JSON.stringify(payload)}::jsonb) result`
+  ]);
+  return ((rows[0] as any)?.result||{}) as Result;
+}
 function checkId(value:string){return UUID.test(value);}
 function safeFilename(value:string){
   return String(value||"").trim().replace(/[\r\n\t/\\\x00-\x1f]/g,"_").slice(0,160);
@@ -85,7 +92,8 @@ export async function handleTeachingLibrary(
   if(method==="GET"&&path==="/api/teaching-library/context"){
     const base=await call(sql,ctx,"context");
     const extensions=await call(sql,ctx,"context",{},true);
-    return json({ok:true,result:{...base,...extensions}});
+    const removalRequests=await callTemplateRemoval(sql,ctx,"list");
+    return json({ok:true,result:{...base,...extensions,...removalRequests}});
   }
   if(method==="POST"&&path==="/api/teaching-library/ai/draft"){
     if(ctx.role!=="class_teacher"&&ctx.role!=="subject_teacher")
@@ -147,6 +155,19 @@ export async function handleTeachingLibrary(
     if(!payload||typeof payload!=="object"||Array.isArray(payload))
       return error("validation_error","A JSON object is required",422,requestId);
     return json({ok:true,result:await call(sql,ctx,action,payload,EXTRA_ACTIONS.has(action))});
+  }
+
+  // Teachers may request removal of a school-wide layout, but cannot delete it.
+  // Only the existing role-guarded deletion endpoint can remove the R2 bytes.
+  const removal=path.match(/^\/api\/teaching-library\/template-removal\/(request|cancel)$/);
+  if(method==="POST"&&removal){
+    const payload=await readJson<{id?:string}>(request);
+    const id=String(payload?.id||"");
+    if(!payload||typeof payload!=="object"||Array.isArray(payload)||!checkId(id))
+      return error("validation_error","Choose an uploaded school layout",422,requestId);
+    if(ctx.role!=="class_teacher"&&ctx.role!=="subject_teacher")
+      return error("forbidden","Only assigned teachers submit layout removal requests",403,requestId);
+    return json({ok:true,result:await callTemplateRemoval(sql,ctx,removal[1] as "request"|"cancel",{id})});
   }
 
   // Permanent deletion is separate from archive. The tenant-scoped RPC
