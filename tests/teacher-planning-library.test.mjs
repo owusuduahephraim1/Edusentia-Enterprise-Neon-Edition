@@ -43,6 +43,110 @@ test("Scheme parser respects numbered weeks and preserves source pages",()=>{
   assert.match(weeks[1].curriculum.raw,/Data Processing/);
   assert.equal(weeks[0].teacher_confirmed,false);
 });
+test("Scheme parser reads real BS3 Computing table-style weeks across two PDF pages",()=>{
+  const {textWeekParser}=loadUI();
+  // Reconstructed from the uploaded text-readable computing.pdf: table headers,
+  // numbered row cells, strand, content standard and indicator. No OCR needed.
+  const rows=Array.from({length:12},(_,i)=>{
+    const content=i<6?
+      "Generation of computers and parts of a computer and other gadgets":
+      "Introduction to MS-Windows Interface";
+    return [i+1,"Introduction to computing",content,"B3.5.2.1.1"].join("\t");
+  });
+  const pages=[
+    "FIRST TERM SCHEME OF LEARNING, 2026/27 – BS3 COMPUTING\n"+
+      "WEEKS\tSTRAND\tSUB STRANDS/ CONTENT STANDARD\tINDICATORS\n"+
+      rows.slice(0,11).join("\n"),
+    [rows[11],"13\tREVISION","14\tEND OF TERM ASSESSMENT",
+      "15\tVACATION AND SBA ACTIVITIES"].join("\n")
+  ];
+  const weeks=textWeekParser(pages);
+  assert.equal(weeks.length,15);
+  assert.deepEqual(Array.from(weeks,w=>w.week_number),Array.from({length:15},(_,i)=>i+1));
+  assert.equal(weeks[0].source_page,1);
+  assert.equal(weeks[11].source_page,2);
+  assert.equal(weeks[0].curriculum.strand,"Introduction to computing");
+  assert.equal(weeks[0].curriculum.sub_strand,
+    "Generation of computers and parts of a computer and other gadgets");
+  assert.equal(weeks[0].curriculum.topic,
+    "Generation of computers and parts of a computer and other gadgets");
+  assert.equal(weeks[6].curriculum.topic,"Introduction to MS-Windows Interface");
+  assert.equal(weeks[11].curriculum.indicators,"B3.5.2.1.1");
+  assert.equal(weeks[12].curriculum.topic,"REVISION");
+  assert.equal(weeks[13].curriculum.topic,"END OF TERM ASSESSMENT");
+  assert.equal(weeks[14].curriculum.topic,"VACATION AND SBA ACTIVITIES");
+  assert.equal(weeks[0].teacher_confirmed,false);
+  assert.equal(weeks[0].curriculum.objectives,undefined,
+    "Do not invent learning objectives absent from the uploaded scheme");
+  assert.equal(weeks.filter(w=>w.week_number<=14).length,14,
+    "Normal school 14-week limit excludes the vacation/SBA week 15");
+});
+
+test("PDF.js x-coordinate spacing preserves table cells and PDF row boundaries",()=>{
+  const {pageTextWithColumns,textWeekParser}=loadUI();
+  const item=(x,y,width,str)=>({str,width,transform:[1,0,0,1,x,y]});
+  const items=[
+    item(29,500,55,"WEEKS"),item(137,500,49,"STRAND"),
+    item(304,500,220,"SUB STRANDS/ CONTENT STANDARD"),
+    item(645,500,78,"INDICATORS"),
+    item(47,480,9,"1"),item(95,480,128,"Introduction to computing"),
+    item(240,480,325,"Generation of computers and parts of a computer and other gadgets"),
+    item(595,480,52,"B3.5.2.1.1"),
+    item(47,450,9,"2"),item(95,450,128,"Introduction to computing"),
+    item(240,450,325,"Generation of computers and parts of a computer and other gadgets"),
+    item(595,450,52,"B3.5.2.1.1")
+  ];
+  const text=pageTextWithColumns(items);
+  assert.match(text,/WEEKS\tSTRAND\tSUB STRANDS\/ CONTENT STANDARD\tINDICATORS/);
+  assert.match(text,/\n1\tIntroduction to computing\tGeneration of computers/);
+  assert.match(text,/\n2\tIntroduction to computing\tGeneration of computers/);
+  const weeks=textWeekParser([text]);
+  assert.equal(weeks.length,2);
+  assert.equal(weeks[0].curriculum.indicators,"B3.5.2.1.1");
+});
+
+test("Microsoft Word PDF.js wide-space items delimit cells in the uploaded table",()=>{
+  const {pageTextWithColumns,textWeekParser}=loadUI();
+  const item=(x,y,width,str)=>({str,width,transform:[1,0,0,1,x,y]});
+  const items=[
+    item(29,485,44,"WEEKS"),item(73,485,64," "),item(137,485,49,"STRAND"),
+    item(186,485,118," "),item(304,485,216,"SUB STRANDS/ CONTENT STANDARD"),
+    item(520,485,125," "),item(645,485,76,"INDICATORS"),
+    item(47,470,6,"1"),item(53,470,42," "),
+    item(95,470,59,"Introduction"),item(154,470,3," "),
+    item(157,470,9,"to"),item(166,470,3," "),item(169,470,51,"computing"),
+    item(220,470,20," "),item(240,470,325,"Generation of computers and parts of a computer and other gadgets"),
+    item(565,470,30," "),item(595,470,49,"B3.5.2.1.1")
+  ];
+  const text=pageTextWithColumns(items);
+  assert.match(text,/\n1\tIntroduction\s+to\s+computing\tGeneration of computers/);
+  const weeks=textWeekParser([text]);
+  assert.equal(weeks.length,1);
+  assert.equal(weeks[0].curriculum.strand,"Introduction to computing");
+  assert.equal(weeks[0].curriculum.topic,
+    "Generation of computers and parts of a computer and other gadgets");
+  assert.equal(weeks[0].curriculum.indicators,"B3.5.2.1.1");
+});
+
+test("Numbered narrative lists without table headers must not invent curriculum weeks",()=>{
+  const {textWeekParser}=loadUI();
+  const pages=["2026/27 scheme overview\n1 Read the introduction\n2 List resources\n3 Prepare equipment"];
+  assert.equal(textWeekParser(pages).length,0);
+});
+
+test("Saved scheme re-extraction is available without duplicating the PDF or overwriting verified weeks",()=>{
+  const source=read("frontend/teacher-planning-library.js");
+  assert.match(source,/id="teacherLibraryReextract"/);
+  assert.match(source,/byId\("teacherLibraryReextract"\)\.onclick=reextractSavedScheme/);
+  const start=source.indexOf("async function reextractSavedScheme(){");
+  const end=source.indexOf("async function uploadScheme(){",start);
+  assert.ok(start>0&&end>start);
+  const action=source.slice(start,end);
+  assert.match(action,/fetchAttachment\("scheme",state\.scheme\)/);
+  assert.match(action,/selectedWeeks\(\)\.some\(w=>w\.teacher_confirmed\)/);
+  assert.match(action,/action\("weeks_save",\{scheme_id:state\.scheme,weeks\}\)/);
+  assert.doesNotMatch(action,/rawUpload\(/);
+});
 test("Scheme parser combines continuation pages for a single week",()=>{
   const {textWeekParser}=loadUI();
   const weeks=textWeekParser(["Week 3 Topic: Mathematics","Continued exercises and guided activities"]);
