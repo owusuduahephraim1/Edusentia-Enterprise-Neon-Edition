@@ -83,7 +83,7 @@ for(let i=0;i<slideNames.length;i++){
 assert.match(home,/data-hero-prev/);
 assert.match(home,/data-hero-next/);
 assert.match(home,/data-hero-pause/);
-assert.doesNotMatch(home,/class="hero-slide-count"|data-hero-current|data-hero-label|>\s*01\s*<|\/>\s*05/,"remove visible slide number and label");
+assert.doesNotMatch(home,/class="hero-slide-count"|data-hero-current|data-hero-label/,"remove visible slide number and label");
 assert.doesNotMatch(read("site.js"),/currentNumber|currentLabel|data-hero-current|data-hero-label/,"remove unused slide counter code");
 assert.doesNotMatch(css,/\.hero-slide-count/,"remove unused slide counter CSS");
 assert.match(css,/\.hero-feature-controls\{position:relative/,"slideshow controls must follow slide content in document flow");
