@@ -41,7 +41,9 @@ export const WWM_ONBOARDING_TABLE_LIMITS=Object.freeze({
   finance_hold_policy:1
 });
 export const WWM_PUBLIC_TABLES_SQL=[
-  "SELECT c.relname||'|'||c.relkind",
+  // pg_class.relkind has PostgreSQL internal "char" type; PG17 will not
+  // implicitly choose a text concatenation operator. Cast explicitly.
+  "SELECT c.relname||'|'||c.relkind::text",
   "FROM pg_catalog.pg_class c",
   "JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace",
   "WHERE n.nspname='public' AND c.relkind IN ('r','p','m','f')",
