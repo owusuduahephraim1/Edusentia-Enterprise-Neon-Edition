@@ -105,7 +105,7 @@ assert.match(read("styles.css"),/\.audience-panel\[hidden\]\{display:none!import
 assert.match(read("styles.css"),/\.planning-spotlight\{/);
 assert.match(css,/\.hero-feature-track\{position:relative/);
 assert.match(css,/\.hero-feature-slide\{position:absolute/);
-assert.match(css,/\.hero-slide-pagination\{display:flex/);
+assert.match(css,/\.hero-slide-pagination\{position:absolute/);
 assert.match(css,/@media\(max-width:710px\)/);
 assert.match(css,/\.ed-chat\{position:fixed/);
 assert.match(read("_headers"),/\/\*\.css\n  Cache-Control: public, max-age=0, must-revalidate/);
