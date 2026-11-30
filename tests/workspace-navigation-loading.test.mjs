@@ -15,8 +15,12 @@ test("all school navigation paths display the same inline content-area skeleton"
   assert.match(shell,/content\.innerHTML='<div class="page-head eds-loading-pagehead"/);
   assert.match(shell,/loading\("Loading "\+name,\{layout:"page"\}\)/);
   assert.match(shell,/showWorkspaceNavigationLoading\(item\.label,item\.subtitle\)/);
-  assert.match(shell,/showWorkspaceNavigationLoading\(item\.label\)/);
-  assert.match(shell,/showWorkspaceNavigationLoading\(external\.label\)/);
+  assert.match(shell,/beginExternalWorkspaceLoading\(item\.label\)/);
+  assert.match(shell,/beginExternalWorkspaceLoading\(external\.label\)/);
+  assert.match(shell,/endExternalWorkspaceLoading\(\);\s*state\.view=item\.id/);
+  assert.match(shell,/new MutationObserver\(mutations=>/);
+  assert.match(shell,/overlay\.className="eds-navigation-pending"/);
+  assert.match(css,/\.eds-navigation-pending\{position:absolute/);
   assert.match(shell,/setBusy\(true\);\s*showWorkspaceNavigationLoading/);
   assert.match(shell,/\s*const external=externalNavForCurrentSession\(id\)/);
   assert.match(shell,/aria-live="polite"/);
@@ -26,13 +30,44 @@ test("all school navigation paths display the same inline content-area skeleton"
   assert.match(css,/\.content\[aria-busy="true"\]::before/);
   assert.match(css,/@media\(prefers-reduced-motion:reduce\)/);
   assert.match(css,/animation:none!important/);
-  assert.match(index,/app\.js\?v=20261130-navloading-v2/);
-  assert.match(worker,/app\.js\?v=20261130-navloading-v2/);
+  assert.match(index,/app\.js\?v=20261130-allroles-v1/);
+  assert.match(worker,/app\.js\?v=20261130-allroles-v1/);
   assert.match(index,/class="loader-shell"/,"existing startup remains separate");
   assert.doesNotMatch(css.slice(css.indexOf("/* All school navigation"),css.indexOf("@media(max-width:850px)")),
     /edusentia-loading-workspace\.svg|loader-education-bg\.svg/,"workspaces must not reuse the startup image");
 });
 
+test("every registered role, extension, and standalone platform console uses the same content-first loading pattern",()=>{
+  const shell=read("frontend/app.js");
+  const teacher=read("frontend/teacher-planning-library.js");
+  const student=read("frontend/tenant-student-portal-v2.js");
+  const accounts=read("frontend/tenant-accountant-dashboard-v1.js");
+  const directory=read("frontend/tenant-accountant-student-roles-v2.js");
+  const parent=read("frontend/tenant-accountant-parent-follow-up-v1.js");
+  const staff=read("frontend/tenant-hr-staff-v1.js");
+  const platform=read("frontend/platform-saas-admin.js");
+  const platformStyle=read("frontend/platform-saas-admin.css");
+  const platformHtml=read("frontend/platform-saas-admin.html");
+  const sw=read("frontend/service-worker.js");
+  for(const role of ["system_admin","principal","class_teacher","subject_teacher","parent_guardian","student","accountant","accounts_office"]){
+    assert.match(shell,new RegExp(role),"role "+role+" must be supported by shared shell");
+  }
+  assert.match(shell,/installExternalNavigationController\(\)/);
+  assert.match(shell,/registerExternalNavButton\(button\)/);
+  assert.match(shell,/beginExternalWorkspaceLoading\(item.label\)/);
+  assert.match(student,/window.EdusentiaShell\?\.loading\?\.\("Loading Student Portal",\{layout:"page"\}\)/);
+  assert.match(student,/window.EdusentiaShell\?\.loading\?\.\("Loading "\+moduleMeta\(\)\[1\],\{layout:"page"\}\)/);
+  assert.match(accounts,/window.EdusentiaShell\?\.loading\?\.\("Loading Accountant Dashboard",\{layout:"page"\}\)/);
+  assert.match(directory,/window.EdusentiaShell\?\.loading\?\.\("Loading Accounts Office Staff",\{layout:"page"\}\)/);
+  assert.match(parent,/window.EdusentiaShell\?\.loading\?\.\("Loading contact history"\)/);
+  assert.match(staff,/window.EdusentiaShell\?\.loading\?\.\("Loading staff directory",\{layout:"page"\}\)/);
+  assert.match(teacher,/loading\("Loading curriculum and planning records",\{layout:"page"\}\)/);
+  assert.match(platform,/function platformWorkspaceLoading\(view=state.view\)/);
+  assert.match(platformStyle,/\.pa-workspace-loading-grid\{display:grid/);
+  assert.match(platformHtml,/platform-saas-admin\.js\?v=platform-allroles-v1/);
+  assert.match(sw,/edusentia-neon-v48-allroles-navigation/);
+  assert.match(sw,/\.\/style\.css\?v=20261130-allroles-v1/);
+});
 test("shared loading markup is readable, escaped, and has structural placeholders only for page states",()=>{
   const shell=read("frontend/app.js");
   const start=shell.indexOf('  function loading(label="Loading records",options={}){');
@@ -56,4 +91,47 @@ test("shared loading markup is readable, escaped, and has structural placeholder
   const unsafe=create('<img src=x onerror=alert(1)>');
   assert.doesNotMatch(unsafe,/<img/);
   assert.match(unsafe,/&lt;img/);
+});
+
+test("student and other extension navigation preserves active workspace DOM until the module renders",()=>{
+  const shell=read("frontend/app.js");
+  const start=shell.indexOf("  let externalLoading=null;");
+  const end=shell.indexOf("  function pageError(",start);
+  assert.ok(start>=0 && end>start,"extension loading controls should be available");
+  const liveView='<div id="studentPortalModuleContent">Existing Student Portal</div>';
+  const children=[];
+  const attributes={};
+  const content={
+    innerHTML:liveView,
+    setAttribute(name,value){attributes[name]=value;},
+    appendChild(node){children.push(node);node.parentElement=this;},
+  };
+  let observer=null;
+  class Observer{
+    constructor(callback){this.callback=callback;observer=this;this.active=true;}
+    observe(node,options){assert.equal(node,content);assert.equal(options.subtree,true);}
+    disconnect(){this.active=false;}
+    notify(records){this.callback(records);}
+  }
+  const document={createElement:()=>({
+    className:"",innerHTML:"",removed:false,
+    remove(){this.removed=true;},
+    contains(node){return node===this;},
+  })};
+  const context={
+    document,MutationObserver:Observer,byId:id=>id==="content"?content:null,
+    loading:name=>'<section role="status">'+name+'</section>',
+    setTimeout:()=>17,clearTimeout:()=>{}
+  };
+  const api=vm.runInNewContext('(function(){'+shell.slice(start,end)+
+    'return {beginExternalWorkspaceLoading,endExternalWorkspaceLoading};})()',context);
+  api.beginExternalWorkspaceLoading("Student Results");
+  assert.equal(content.innerHTML,liveView,"clicking a Student Portal module must not erase its existing view");
+  assert.equal(children.length,1);
+  assert.equal(children[0].className,"eds-navigation-pending");
+  assert.equal(attributes["aria-busy"],"true");
+  observer.notify([{target:content}]);
+  assert.equal(children[0].removed,true);
+  assert.equal(observer.active,false);
+  assert.equal(attributes["aria-busy"],"false");
 });

@@ -98,6 +98,14 @@ img{max-width:100%}
  background-repeat:no-repeat;background-size:220% 100%;
  animation:eds-loading-shimmer 1.9s ease-in-out infinite}
 @keyframes eds-loading-shimmer{0%{background-position:145% 0}100%{background-position:-145% 0}}
+/* Role-specific extension navigation retains its underlying module DOM.
+   The shared skeleton covers only the workspace while the module takes ownership. */
+.content{position:relative}
+.eds-navigation-pending{position:absolute;inset:0;z-index:6;min-height:clamp(325px,65vh,720px);
+ padding:24px;background:#f3f6fa;overflow:hidden}
+.eds-navigation-pending>.eds-loading--page{min-height:clamp(300px,54vh,565px)}
+@media(max-width:720px){.eds-navigation-pending{padding:15px}}
+@media(prefers-reduced-motion:reduce){.eds-navigation-pending *{animation:none!important}}
 /* Indeterminate route feedback only. No invented percentages or blocking overlay. */
 .content[aria-busy="true"]::before{content:"";position:sticky;top:0;z-index:4;display:block;
  height:3px;margin:-24px -24px 20px;background:

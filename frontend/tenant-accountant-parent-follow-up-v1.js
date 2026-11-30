@@ -295,7 +295,8 @@
   async function refreshFollowUp() {
     const token = ++state.requestToken;
     const holder = byId("guardianFollowUpRows");
-    if (holder) holder.innerHTML = '<div class="guardian-followup-empty"><span>Loading parent and guardian fee follow-up records…</span></div>';
+    if (holder) holder.innerHTML=window.EdusentiaShell?.loading?.("Loading parent and guardian fee follow-up records")||
+      '<div class="guardian-followup-empty"><span>Loading parent and guardian fee follow-up records…</span></div>';
     try {
       const data = await F().rpc("finance_guardian_follow_up", {
         target_academic_year_id: state.yearId || null,
@@ -322,7 +323,8 @@
   async function refreshHistory() {
     const token = ++state.requestToken;
     const holder = byId("guardianFollowUpHistory");
-    if (holder) holder.innerHTML = '<div class="guardian-followup-empty"><span>Loading contact history…</span></div>';
+    if (holder) holder.innerHTML=window.EdusentiaShell?.loading?.("Loading contact history")||
+      '<div class="guardian-followup-empty"><span>Loading contact history…</span></div>';
     try {
       const data = await F().rpc("finance_guardian_contact_history", {
         target_academic_year_id: state.yearId || null,
@@ -421,7 +423,8 @@
     runtime.heading?.("Parent & Guardian Follow-up", "Guardian contacts, linked children, outstanding fees and payment reminders");
 
     if (state.tab === "history") {
-      content.innerHTML = `<div class="guardian-followup-workspace"><div class="page-head"><div><h3>Parent & Guardian Follow-up</h3><p>Contact history records communication actions opened from the Accountant workspace.</p></div></div>${tabs()}${filters(true)}<section class="guardian-followup-panel"><div class="guardian-followup-panel-head"><div><h3>Contact History</h3><p id="guardianHistorySubtitle">Loading recorded contact actions…</p></div><button class="button ghost small" id="guardianHistoryExpand" type="button" aria-expanded="false">Expand list</button></div><div id="guardianFollowUpHistory"><div class="guardian-followup-empty"><span>Loading contact history…</span></div></div></section></div>`;
+      content.innerHTML = `<div class="guardian-followup-workspace"><div class="page-head"><div><h3>Parent & Guardian Follow-up</h3><p>Contact history records communication actions opened from the Accountant workspace.</p></div></div>${tabs()}${filters(true)}<section class="guardian-followup-panel"><div class="guardian-followup-panel-head"><div><h3>Contact History</h3><p id="guardianHistorySubtitle">Loading recorded contact actions…</p></div><button class="button ghost small" id="guardianHistoryExpand" type="button" aria-expanded="false">Expand list</button></div><div id="guardianFollowUpHistory">${window.EdusentiaShell?.loading?.("Loading contact history")||
+      '<div class="guardian-followup-empty"><span>Loading contact history…</span></div>'}</div></section></div>`;
       bindTabs();
       bindFilters(true);
       byId("guardianHistoryExpand")?.addEventListener("click", (event) => toggleScroll("guardianFollowUpHistoryScroll", event.currentTarget));
@@ -429,7 +432,8 @@
       return;
     }
 
-    content.innerHTML = `<div class="guardian-followup-workspace"><div class="page-head"><div><h3>Parent & Guardian Follow-up</h3><p>Read-only guardian contacts from Student Management with live Finance ledger balances.</p></div></div>${tabs()}${filters(false)}<div class="guardian-followup-metrics" id="guardianFollowUpMetrics">${metric("Parents / Guardians","…","")}${metric("Children","…","")}${metric("Outstanding","…","")}${metric("Missing phone","…","")}</div><div class="guardian-followup-notice" id="guardianFollowUpNotice" hidden></div><section class="guardian-followup-panel"><div class="guardian-followup-panel-head"><div><h3>${state.status === "outstanding" ? "Parents requiring fee follow-up" : "Parent and guardian directory"}</h3><p>Sibling records are grouped under one parent. Contact information cannot be edited by the Accountant.</p></div><button class="button ghost small" id="guardianFollowUpExpand" type="button" aria-expanded="false">Expand list</button></div><div class="guardian-followup-scroll" id="guardianFollowUpScroll" data-tenant-scroll-ignore="1"><div id="guardianFollowUpRows"><div class="guardian-followup-empty"><span>Loading parent and guardian records…</span></div></div></div></section></div>`;
+    content.innerHTML = `<div class="guardian-followup-workspace"><div class="page-head"><div><h3>Parent & Guardian Follow-up</h3><p>Read-only guardian contacts from Student Management with live Finance ledger balances.</p></div></div>${tabs()}${filters(false)}<div class="guardian-followup-metrics" id="guardianFollowUpMetrics">${metric("Parents / Guardians","…","")}${metric("Children","…","")}${metric("Outstanding","…","")}${metric("Missing phone","…","")}</div><div class="guardian-followup-notice" id="guardianFollowUpNotice" hidden></div><section class="guardian-followup-panel"><div class="guardian-followup-panel-head"><div><h3>${state.status === "outstanding" ? "Parents requiring fee follow-up" : "Parent and guardian directory"}</h3><p>Sibling records are grouped under one parent. Contact information cannot be edited by the Accountant.</p></div><button class="button ghost small" id="guardianFollowUpExpand" type="button" aria-expanded="false">Expand list</button></div><div class="guardian-followup-scroll" id="guardianFollowUpScroll" data-tenant-scroll-ignore="1"><div id="guardianFollowUpRows">${window.EdusentiaShell?.loading?.("Loading parent and guardian records")||
+      '<div class="guardian-followup-empty"><span>Loading parent and guardian records…</span></div>'}</div></div></section></div>`;
     bindTabs();
     bindFilters(false);
     byId("guardianFollowUpExpand")?.addEventListener("click", (event) => toggleScroll("guardianFollowUpScroll", event.currentTarget));

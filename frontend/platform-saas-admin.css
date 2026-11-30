@@ -38,3 +38,40 @@ body.pa-page{margin:0;min-height:100vh;background:var(--pa-bg);color:var(--pa-in
 .pa-badge.near_limit{background:#fff2d5;color:#8a5b00}
 .pa-badge.available,.pa-badge.unlimited{background:#e5f7ef;color:#08724f}.pa-badge.renewal,.pa-badge.grace{background:#fff2d5;color:#8a5b00}
 @media(max-width:720px){.pa-capacity-summary,.pa-form-grid{grid-template-columns:1fr}}
+
+/* Platform Administrator: same navy/green workspace wait pattern as school roles.
+   Only displayed while genuine control-plane data is being requested. */
+.pa-workspace-loading{padding:0;min-height:clamp(310px,54vh,570px);color:#153b70}
+.pa-workspace-loading-status{display:flex;gap:12px;align-items:center;margin:18px 0;padding:16px 20px;
+ border:1px solid #dce7f3;border-radius:12px;background:#fff;font-size:13px}
+.pa-workspace-loading-ring{display:block;width:19px;height:19px;flex:none;
+ border:3px solid #cbdef3;border-top-color:#0d5ec8;border-radius:50%;
+ animation:pa-workspace-wait 1s linear infinite}
+.pa-workspace-loading-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:15px}
+.pa-workspace-loading-card{display:grid;align-content:start;gap:15px;min-height:145px;
+ padding:19px;background:#fafcfe;border:1px solid #e3ebf4;border-radius:12px}
+.pa-workspace-loading-card span{height:11px;border-radius:7px;background:#e2ebf5}
+.pa-workspace-loading-card span:first-child{height:14px;width:48%;background:#d7e4f3}
+.pa-workspace-loading-card span:nth-child(2){width:88%}
+.pa-workspace-loading-card span:nth-child(3){width:66%}
+.pa-workspace-loading-card span:last-child{width:80%}
+.pa-workspace-loading-records{margin-top:15px;border:1px solid #e3ebf4;border-radius:12px;
+ background:#fff;overflow:hidden}
+.pa-workspace-loading-row{display:grid;grid-template-columns:1fr 1.7fr .7fr;gap:20px;
+ padding:17px 19px;border-bottom:1px solid #edf2f7}
+.pa-workspace-loading-row:last-child{border-bottom:0}
+.pa-workspace-loading-row span{height:11px;background:#e2ebf5;border-radius:6px}
+.pa-workspace-loading-row span:last-child{width:70%}
+.pa-workspace-loading-row span:nth-child(2){width:87%}
+@keyframes pa-workspace-wait{to{transform:rotate(360deg)}}
+@media(max-width:820px){
+ .pa-workspace-loading-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .pa-workspace-loading-card:last-child{display:none}
+}
+@media(max-width:520px){
+ .pa-workspace-loading-grid{grid-template-columns:1fr}
+ .pa-workspace-loading-card:nth-child(n+2){display:none}
+ .pa-workspace-loading-row{grid-template-columns:1fr 1.2fr;gap:12px;padding:14px}
+ .pa-workspace-loading-row span:last-child{display:none}
+}
+@media(prefers-reduced-motion:reduce){.pa-workspace-loading-ring{animation:none}}

@@ -93,7 +93,9 @@
     rendering = true;
     setDashboardActive();
     runtime.heading?.("Dashboard", "Finance operations overview");
-    content.innerHTML = '<div data-accountant-dashboard-loading="1" class="panel pad"><div class="skeleton"></div></div>';
+    content.innerHTML = '<div data-accountant-dashboard-loading="1">'+
+      (window.EdusentiaShell?.loading?.("Loading Accountant Dashboard",{layout:"page"})||
+       '<section class="panel pad"><div class="skeleton"></div></section>')+'</div>';
     try {
       const yearId = runtime.S.yearId || null;
       const termId = runtime.S.termId || null;

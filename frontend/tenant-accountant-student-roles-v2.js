@@ -233,7 +233,9 @@
     if (byId("pageTitle")) byId("pageTitle").textContent = "Accounts Office Staff";
     if (byId("pageSubtitle")) byId("pageSubtitle").textContent = "Accountant directory records and login linkage";
     setExternalNavActive(document.querySelector("#mainNav .accounts-directory-nav-item"));
-    content.innerHTML = '<div data-accountant-directory-loading="1" class="panel pad"><div class="skeleton"></div></div>';
+    content.innerHTML = '<div data-accountant-directory-loading="1">'+
+      (window.EdusentiaShell?.loading?.("Loading Accounts Office Staff",{layout:"page"})||
+       '<section class="panel pad"><div class="skeleton"></div></section>')+'</div>';
     try {
       const data = await rpc("admin_accounts_staff_directory", { search_text: "", include_inactive: true });
       if (!directoryActive || token !== directoryRenderToken) return;
