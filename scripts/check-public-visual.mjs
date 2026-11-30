@@ -38,7 +38,9 @@ const probe=String.raw`
     check(Boolean(hero&&slides.length===5&&dots.length===5&&next&&prev&&pause),"slideshow-elements");
     check(Boolean(hr&&hr.width>=innerWidth-5&&hr.height>=680),"hero-not-full-width");
     check(Boolean(active&&active.width>=innerWidth-5),"slide-not-full-width");
-    check(Boolean(slides[0]?.querySelector("img")?.complete),"first-slide-image-not-loaded");
+    const openingImage=slides[0]?.querySelector("img");
+    check(Boolean(openingImage?.complete&&openingImage.naturalWidth>0&&openingImage.naturalHeight>0),
+      "opening-hero-image-is-not-decodable");
     check(hero?.dataset.interval==="30000","invalid-timing");
     // Verify the divider, navigation and footer stay physically below the
     // chips and action buttons for every story, not just the opening slide.
@@ -76,6 +78,37 @@ const probe=String.raw`
     check(slides[4]?.classList.contains("is-active"),"direct-dot-navigation-broken");
     pause?.click();
     check(pause?.getAttribute("aria-pressed")==="true","pause-does-not-work");
+
+    // Regression coverage for the role explorer that appears beneath the
+    // slideshow. Switching tabs must reveal the right panel and conceal others.
+    const teacherTab=document.querySelector('[data-audience-tab="teachers"]');
+    const leadershipTab=document.querySelector('[data-audience-tab="leadership"]');
+    const teacherPanel=document.querySelector('[data-audience-panel="teachers"]');
+    const leadershipPanel=document.querySelector('[data-audience-panel="leadership"]');
+    check(Boolean(teacherTab&&leadershipTab&&teacherPanel&&leadershipPanel),"role-explorer-missing");
+    teacherTab?.click();
+    check(teacherTab?.getAttribute("aria-selected")==="true"&&teacherPanel?.hidden===false,
+      "teacher-role-tab-not-switching");
+    check(Boolean(leadershipPanel?.hidden),"leadership-panel-remains-visible");
+    leadershipTab?.click();
+    check(leadershipTab?.getAttribute("aria-selected")==="true"&&leadershipPanel?.hidden===false,
+      "leadership-role-not-restored");
+    // Chat must open as an in-viewport panel, answer a published FAQ and
+    // close without obscuring or disturbing the homepage.
+    launcher?.click();
+    const chatPanel=document.querySelector("#ed-chat-panel");
+    const chatRect=chatPanel?.getBoundingClientRect();
+    check(chatPanel?.hidden===false,"chat-not-opening");
+    check(Boolean(chatRect&&chatRect.left>=-4&&chatRect.right<=innerWidth+4&&
+      chatRect.top>=-4&&chatRect.bottom<=innerHeight+4),"chat-panel-out-of-viewport");
+    check(Boolean(chatPanel&&getComputedStyle(chatPanel).position==="absolute"),
+      "chat-panel-not-anchored-to-launcher");
+    document.querySelector('[data-ed-chat-topic="How does teacher lesson planning work?"]')?.click();
+    check(Boolean(document.querySelector("[data-ed-chat-log]")?.textContent?.includes("Teacher Planning Library")),
+      "chat-knowledge-answer-not-rendered");
+    document.querySelector("[data-ed-chat-close]")?.click();
+    check(chatPanel?.hidden===true&&launcher?.getAttribute("aria-expanded")==="false",
+      "chat-not-closing");
     const status=failures.length?"FAIL-"+failures.join("-"):"PASS";
     document.body.setAttribute("data-visual-qa",status);
   },250),{once:true});
