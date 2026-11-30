@@ -66,7 +66,7 @@ assert.match(home,/id="teacher-planning"/);
 assert.match(home,/Teacher Planning Library/);
 assert.match(home,/Scheme of learning/);
 assert.match(home,/Weekly teaching plans/);
-assert.match(home,/class="hero-motion-frame"/);
+assert.match(home,/class="photo-frame hero-motion-frame"/);
 assert.match(home,/data-hero-video muted loop playsinline preload="none"/);
 assert.match(home,/data-src="\/assets\/edusentia-home-hero\.mp4"/);
 assert.match(home,/data-hero-motion-toggle/);
