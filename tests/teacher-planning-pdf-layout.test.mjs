@@ -120,7 +120,8 @@ test("Long lessons wrap, justify paragraphs and break pages without losing sourc
   const body=view.textCalls.filter(x=>x.text.includes("Begin")||x.text.includes("computers"));
   assert.ok(body.length>5,"Original long lesson text must be present on continuation pages");
   assert.ok(view.textCalls.every(x=>Number.isFinite(x.x)&&Number.isFinite(x.y)));
-  assert.ok(view.textCalls.some(x=>x.text.includes("To be completed by the teacher")));
+  assert.ok(view.textCalls.map(x=>x.text).join(" ").includes("To be completed by the teacher"),
+    "Long-plan continuation must retain its complete reflection text");
 });
 test("A mapped template retains its original image and appends professional details",async()=>{
   const view=makeRenderer();
