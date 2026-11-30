@@ -13,42 +13,24 @@ button{cursor:pointer}
 img{max-width:100%}
 .hidden{display:none!important}
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
-/* Unified Edusentia loading design: crisp illustration, no blurred photography.
-   Startup is a two-column brand composition; content waits share one skeleton style. */
-.loader-screen{position:fixed;inset:0;z-index:3000;display:grid;place-items:center;
- overflow:auto;padding:clamp(24px,5vw,70px);background:
- radial-gradient(circle at 83% 28%,rgba(196,225,252,.42),transparent 39%),
- radial-gradient(circle at 5% 96%,rgba(198,235,220,.32),transparent 34%),
- linear-gradient(145deg,#f8fbff 0%,#eff6ff 50%,#f1f9f7 100%);color:#12335f}
-.loader-screen::before{content:"";position:absolute;inset:0;pointer-events:none;opacity:.28;
- background-image:linear-gradient(rgba(53,113,176,.12) 1px,transparent 1px),
- linear-gradient(90deg,rgba(53,113,176,.12) 1px,transparent 1px);
- background-size:60px 60px;mask-image:linear-gradient(90deg,transparent 30%,#000 100%)}
-.loader-shell{position:relative;z-index:1;display:grid;grid-template-columns:minmax(0,.92fr) minmax(0,1.08fr);
- align-items:center;gap:clamp(24px,4vw,66px);width:min(1180px,100%)}
-.loader-content{display:flex;flex-direction:column;align-items:flex-start;gap:0;min-width:0}
-.loader-brand{display:flex;align-items:center;gap:16px;margin-bottom:clamp(35px,6vh,72px)}
-.loader-brand img{width:76px;height:76px;object-fit:contain;flex-shrink:0;
- filter:drop-shadow(0 7px 12px rgba(18,56,109,.09))}
-.loader-brand-name{display:block;color:#0c3670;letter-spacing:.14em;font-size:.8rem;font-weight:800}
-.loader-brand-tagline{display:block;color:#65809e;font-size:.76rem;font-weight:650;letter-spacing:.045em;margin-top:5px}
-.loader-eyebrow{display:block;margin-bottom:17px;font-size:.78rem;letter-spacing:.13em;text-transform:uppercase;
- color:#137653;font-weight:800}
-.loader-title{margin:0;color:#0c2850;font-weight:850;letter-spacing:-.038em;
- font-size:clamp(2.25rem,4vw,3.8rem);line-height:1.12}
-.loader-subtitle{max-width:450px;margin:22px 0 34px;font-size:clamp(.98rem,1.25vw,1.1rem);
- color:#536c88;line-height:1.7}
-.loader-progress{display:flex;align-items:center;gap:17px;width:min(365px,100%);
- border-top:1px solid #cfdeee;padding-top:21px}
-.loader-progress strong{display:block;color:#133b70;font-size:.91rem;line-height:1.3}
-.loader-progress small{display:block;margin-top:4px;font-size:.82rem;color:#6b8098}
-.loader-progress .windows11-progress-ring{flex:none;width:32px;height:32px}
-.loader-visual{position:relative;display:grid;place-items:center;min-width:0;min-height:470px}
-.loader-visual::before{content:"";position:absolute;width:min(88%,530px);aspect-ratio:1;border-radius:50%;
- background:radial-gradient(circle,rgba(206,228,249,.7) 0%,rgba(222,239,253,.36) 58%,transparent 72%);
- pointer-events:none}
-.loader-visual img{position:relative;width:100%;height:auto;max-height:min(75vh,650px);
- object-fit:contain;filter:none}
+/* Startup uses the user-selected self-hosted blue image, the certified Edusentia E
+   and a real CSS animation. No copied logo baked into the background image. */
+ overflow:hidden;padding:clamp(18px,4vw,48px);background-color:#0879bb;
+ background-image:url("assets/edusentia-startup-blue.avif");
+ background-position:center center;background-size:cover;background-repeat:no-repeat;color:#fff}
+ align-items:center;justify-content:center;gap:clamp(12px,2.7vh,26px);
+ width:100%;max-width:420px;text-align:center}
+.loader-mark{display:block;width:clamp(140px,16vw,210px);height:clamp(140px,16vw,210px);
+ object-fit:contain;flex:none;filter:drop-shadow(0 5px 13px rgba(2,32,79,.26))}
+.loader-spinner{display:block;width:58px;height:58px;flex:none;
+ border:5px solid rgba(255,255,255,.34);border-top-color:#fff;
+ border-radius:50%;animation:edusentia-loader-spin 1s linear infinite;will-change:transform}
+@keyframes edusentia-loader-spin{to{transform:rotate(360deg)}}
+@media(max-width:520px){
+ .loader-mark{width:160px;height:160px}
+ .loader-spinner{width:48px;height:48px;border-width:4px}
+}
+@media(prefers-reduced-motion:reduce){.loader-spinner{animation:none;will-change:auto}}
 .spinner{width:42px;height:42px;border:4px solid #d4e2f6;border-top-color:var(--blue);border-radius:50%;animation:spin .8s linear infinite}
 .windows11-progress-ring{display:block;width:40px;height:40px}
 .windows11-progress-ring svg{display:block;width:100%;height:100%;overflow:visible;animation:windows11-progress-spin 1.05s linear infinite;will-change:transform}
@@ -119,24 +101,10 @@ img{max-width:100%}
  .content[aria-busy="true"]::before{animation:none!important}
 }
 @media(max-width:850px){
- .loader-screen{padding:26px 21px}
- .loader-shell{grid-template-columns:1fr;gap:8px;max-width:630px}
- .loader-brand{margin-bottom:23px}
- .loader-title{font-size:clamp(2rem,6.3vw,3rem)}
- .loader-subtitle{margin:15px 0 20px}
- .loader-visual{min-height:0;max-height:250px;overflow:hidden}
- .loader-visual img{width:min(100%,380px);max-height:245px}
  .eds-loading-skeleton{grid-template-columns:repeat(2,minmax(0,1fr))}
  .eds-loading-skeleton-card:nth-child(3){display:none}
 }
 @media(max-width:520px){
- .loader-screen{padding:22px 18px}
- .loader-brand img{width:54px;height:54px}
- .loader-brand-name{font-size:.7rem}.loader-brand-tagline{font-size:.69rem}
- .loader-title{font-size:clamp(1.85rem,9vw,2.48rem)}
- .loader-subtitle{font-size:.91rem}
- .loader-visual{max-height:195px}
- .loader-visual img{max-height:185px}
  .eds-loading-skeleton{grid-template-columns:1fr}
  .eds-loading-skeleton-card:nth-child(n+2){display:none}
  .eds-loading--page{min-height:325px;padding:18px;gap:14px}
