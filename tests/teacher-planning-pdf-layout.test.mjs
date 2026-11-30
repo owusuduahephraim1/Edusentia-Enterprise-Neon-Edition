@@ -96,7 +96,7 @@ test("Original NIS pilot Week 1 with all learning fields stays on one complete s
   assert.match(pdf,/\/Count 1\b/,"Full Week 1 plan should use a single A4 page");
   const rendered=renderer.textCalls.map(v=>v.text).join(" ");
   for(const term of ["NIPE INTERNATIONAL SCHOOL","LESSON PLAN","PERFORMANCE INDICATOR",
-      "PHASE","SCHEME PAGE","REVIEW STATUS"]){
+      "Phase 1:","Phase 2:","Phase 3:","SCHEME PAGE","EDUSENTIA"]){
     assert.ok(rendered.includes(term),"Expected text omitted: "+term);
   }
   assert.ok(renderer.textCalls.some(v=>v.text.includes("PAGE 1")),"Official form page number");
