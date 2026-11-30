@@ -94,6 +94,12 @@
     ["school","School"],["teacher","Teacher"],["class","Class"],["subject","Subject"],
     ["year","Academic year"],["term","Term"],["week","Week"],["date","Date"],["day","Day"],
     ["session","Session"],["period","Period"],["status","Review status"],["source_page","Scheme page"],
+    ["week_ending","Week ending"],["lesson","Lesson"],
+    ["indicator_code","Indicator (code)"],["content_standard_code","Content standard (code)"],
+    ["performance_indicator","Performance indicator"],["core_competencies","Core competencies"],
+    ["keywords","Key words"],["references","References"],
+    ["phase1_starter","Phase 1: Starter"],["phase2_main","Phase 2: Main"],
+    ["phase3_plenary","Phase 3: Plenary / Reflections"],
     ...sectionNames
   ];
   function drawForm(ctx,image,width,height){
@@ -171,8 +177,258 @@
     }
     return imageBytes(canvas);
   }
+  // System-wide default: faithful, clean A4 interpretation of the full
+  // official Ghanaian three-phase lesson-plan sheet supplied for the NIS pilot.
+  // Generated directly from vector canvas rules; no school needs to upload a
+  // raster image, manually map coordinates, or subscribe to an AI service.
+  function officialFormPages({plan,schoolName,teacherName,className,subjectName,termName,yearName}){
+    const c=plan.lesson_content||{},overflow=[];
+    const X=70,R=1170,W=R-X,ink="#171c23",pale="#f4f6f8",rule="#aab1b8";
+    const sheets=[];
+    const canvas=()=>{const el=document.createElement("canvas");
+      el.width=IMAGE_W;el.height=IMAGE_H;
+      const paint=el.getContext("2d",{alpha:false});
+      paint.scale?.(RENDER_SCALE,RENDER_SCALE);
+      paint.fillStyle="#ffffff";paint.fillRect(0,0,PAGE_W,PAGE_H);
+      paint.textBaseline="top";return {el,paint};};
+    const first=canvas(),ctx=first.paint;
+    const box=(x,y,w,h,title=false)=>{
+      ctx.fillStyle=title?pale:"#ffffff";ctx.fillRect(x,y,w,h);
+      ctx.strokeStyle=ink;ctx.lineWidth=2.1;ctx.strokeRect(x,y,w,h);
+    };
+    const line=(x1,y1,x2,y2,weight=2)=>{
+      ctx.beginPath();ctx.strokeStyle=ink;ctx.lineWidth=weight;
+      ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();
+    };
+    const heading=(text,x,y,w,h,size=20)=>{
+      ctx.fillStyle=ink;ctx.textAlign="center";
+      ctx.font="700 "+size+"px Arial, sans-serif";
+      const lines=lineWrap(ctx,String(text).toUpperCase(),w-12).slice(0,3);
+      let y0=y+Math.max(3,(h-lines.length*(size+4))/2);
+      lines.forEach(v=>{ctx.fillText(v,x+w/2,y0);y0+=size+4;});
+      ctx.textAlign="left";
+    };
+    const paragraph=(label,value,x,y,w,h,options={})=>{
+      const raw=String(value??"").trim();if(!raw)return;
+      const low=options.min||15,high=options.max||19;
+      const padding=options.padding??9;
+      let size=high,lines=[];
+      for(;size>=low;size--){
+        ctx.font=size+"px Arial, sans-serif";
+        lines=lineWrap(ctx,raw,w-padding*2);
+        if(lines.length*(size+5)<=h-padding*2)break;
+      }
+      if(size<low){
+        overflow.push({label,text:raw});
+        ctx.font="700 16px Arial, sans-serif";ctx.fillStyle="#365777";
+        ctx.fillText("See continuation page",x+padding,y+padding);
+        return;
+      }
+      ctx.fillStyle=ink;ctx.font=size+"px Arial, sans-serif";
+      let at=y+padding;
+      lines.forEach(v=>{ctx.fillText(v,x+padding,at);at+=size+5;});
+    };
+    const field=(label,value,x,y,w,h,max=19)=>{
+      // Separate heading strip and writable lined area, as on the source form.
+      const head=35;
+      box(x,y,w,head,true);heading(label,x,y,w,head,18);
+      box(x,y+head,w,h-head);
+      for(let yy=y+head+28;yy<y+h-8;yy+=29){
+        ctx.beginPath();ctx.strokeStyle=rule;ctx.lineWidth=.75;
+        ctx.setLineDash?.([1.7,4]);
+        ctx.moveTo(x+10,yy);ctx.lineTo(x+w-10,yy);ctx.stroke();
+        ctx.setLineDash?.([]);
+      }
+      paragraph(label,value,x,y+head,w,h-head,{max});
+    };
+    const date=plain(plan.lesson_date);
+    const weekEnding=(()=>{
+      const m=date.match(/^(\d{4})-(\d\d)-(\d\d)$/);if(!m)return "";
+      const d=new Date(date+"T12:00:00Z");
+      if(Number.isNaN(d.getTime()))return "";
+      d.setUTCDate(d.getUTCDate()+((5-d.getUTCDay()+7)%7));
+      const iso=d.toISOString().slice(0,10);return printableDate(iso);
+    })();
+    const main=plain(c.phase2_main||c.phase2||c.activities);
+    const includedAssessment=plain(c.assessment);
+    const lessonMain=main+(includedAssessment&&!/\bassessment\s*:/i.test(main)?
+      "\nAssessment: "+includedAssessment:"");
+    const inclusion=plain(c.differentiation);
+    const phase2=lessonMain+(inclusion?"\nInclusion: "+inclusion:"");
+    const phase1=plain(c.phase1_starter||c.phase1||[
+      c.prior_knowledge?"Prior knowledge: "+c.prior_knowledge:"",
+      c.introduction
+    ].filter(Boolean).join("\n"));
+    const phase3=plain(c.phase3_plenary||c.phase3||c.reflection);
+    const performance=plain(c.performance_indicator||c.objectives);
+    const refs=plain(c.references||c.reference||
+      (plan.source_page?"Uploaded scheme, page "+plan.source_page:""));
+    const indicator=plain(c.indicator_code||c.indicators);
+    const contentStandard=plain(c.content_standard_code||c.content_standard);
+    const subStrand=plain(c.sub_strand)+(plain(c.topic)&&
+      plain(c.topic)!==plain(c.sub_strand)?"\nTopic: "+plain(c.topic):"");
+    // School identity and the original document title are both centered.
+    ctx.fillStyle=ink;ctx.textAlign="center";
+    ctx.font="700 25px Arial, sans-serif";
+    const schoolLines=lineWrap(ctx,plain(schoolName||"EDUSENTIA SCHOOL").toUpperCase(),1030);
+    let schoolY=52;
+    for(const label of schoolLines.slice(0,2)){ctx.fillText(label,PAGE_W/2,schoolY);schoolY+=29;}
+    ctx.font="700 31px Arial, sans-serif";
+    ctx.fillText("LESSON PLAN",PAGE_W/2,120);
+    ctx.textAlign="left";ctx.font="17px Arial, sans-serif";
+    const sub="[ "+[plain(yearName),plain(termName)].filter(Boolean).join("  |  ")+" ]";
+    ctx.fillStyle="#405060";ctx.textAlign="center";ctx.fillText(sub,PAGE_W/2,161);
+    ctx.textAlign="left";
+    // Subject and class header in the same order as the uploaded worksheet.
+    box(X,184,766,48);box(X+766,184,W-766,48);
+    heading("SUBJECT:",X+8,187,135,42,17);
+    paragraph("Subject",subjectName,X+143,188,612,40,{max:20});
+    heading("CLASS:",X+775,187,98,42,17);
+    paragraph("Class",className,X+867,188,222,40,{max:20});
+    // Week-ending and teaching schedule. The first word remains separate,
+    // avoiding cramped vertical labels in the teacher's editable layout.
+    box(X,232,W,47,true);
+    ctx.fillStyle=ink;ctx.font="700 19px Arial, sans-serif";
+    ctx.fillText("WEEK ENDING:",X+19,243);
+    ctx.font="19px Arial, sans-serif";
+    ctx.fillText(weekEnding||"Not specified",X+198,243);
+    const columns=[
+      {label:"DAY",x:X,w:225,value:plan.day_of_week},
+      {label:"DATE",x:X+225,w:261,value:printableDate(date)},
+      {label:"PERIOD",x:X+486,w:308,value:[plan.period_start,plan.period_end]
+        .filter(Boolean).map(v=>plain(v).slice(0,5)).join(" - ")},
+      {label:"LESSON",x:X+794,w:306,value:plan.session_index||plan.week_number}
+    ];
+    columns.forEach(col=>{
+      box(col.x,279,col.w,74);
+      box(col.x,279,col.w,27,true);
+      heading(col.label,col.x,280,col.w,26,16);
+      paragraph(col.label,col.value,col.x,309,col.w,43,{min:15,max:18,padding:7});
+    });
+    const contentArea=[
+      ["Strand","Sub-Strand",465,c.strand,subStrand],
+      ["Indicator (code)","Content standard (code)",548,indicator,contentStandard]
+    ];
+    // Strand and sub-strand (separate from indicator and standard codes).
+    field("Strand",c.strand,X,353,355,112);
+    field("Sub-Strand",subStrand,X+355,353,W-355,112);
+    field("Indicator (code)",indicator,X,465,510,83);
+    field("Content standard (code)",contentStandard,X+510,465,W-510,83);
+    field("Performance Indicator",performance,X,548,W,151,18);
+    field("Core competencies",c.core_competencies,X,699,718,110,17);
+    field("Key words",c.keywords,X+718,699,W-718,110,17);
+    field("T.L.R. (s)",c.resources,X,809,718,110,18);
+    field("Ref:",refs,X+718,809,W-718,110,16);
+    const phaseTop=932,headH=76,phaseBottom=1660,rowCount=5;
+    const cols=[
+      {x:X,w:90,label:"DAY",value:plan.day_of_week},
+      {x:X+90,w:276,label:"Phase 1: Starter\n(preparing the brain\nfor learning)",value:phase1},
+      {x:X+366,w:456,label:"Phase 2: Main (new learning\nincluding assessment)",value:phase2},
+      {x:X+822,w:278,label:"Phase 3:\nPlenary / Reflections",value:phase3}
+    ];
+    cols.forEach(col=>{
+      box(col.x,phaseTop,col.w,headH,true);
+      ctx.fillStyle=ink;ctx.font="700 18px Arial, sans-serif";
+      const lines=lineWrap(ctx,col.label,col.w-16);
+      let rowY=phaseTop+Math.max(5,(headH-lines.length*23)/2);
+      for(const item of lines){ctx.fillText(item,col.x+9,rowY);rowY+=23;}
+      box(col.x,phaseTop+headH,col.w,phaseBottom-phaseTop-headH);
+    });
+    const rowHeight=(phaseBottom-phaseTop-headH)/rowCount;
+    // Faithful five-row divisions and writing guides from the complete form.
+    for(let i=1;i<rowCount;i++)line(X,phaseTop+headH+i*rowHeight,R,phaseTop+headH+i*rowHeight,1.7);
+    for(const col of cols.slice(1)){
+      for(let row=0;row<rowCount;row++){
+        const y0=phaseTop+headH+row*rowHeight;
+        for(let off=35;off<rowHeight-4;off+=26){
+          ctx.beginPath();ctx.strokeStyle=rule;ctx.lineWidth=.65;
+          ctx.setLineDash?.([1.6,4]);ctx.moveTo(col.x+9,y0+off);
+          ctx.lineTo(col.x+col.w-9,y0+off);ctx.stroke();ctx.setLineDash?.([]);
+        }
+      }
+    }
+    paragraph("Day",plan.day_of_week,X+5,phaseTop+headH+7,80,38,{max:18,padding:4});
+    // Each of the five ruled bands remains intact, even when the current
+    // export contains only one teaching session. Text continues down those
+    // bands, rather than inventing extra school teaching dates.
+    const phase=(label,value,col)=>{
+      const raw=String(value??"").trim();if(!raw)return;
+      const max=col.w-20;
+      let chosen=18,lines=[];
+      for(;chosen>=15;chosen--){
+        ctx.font=chosen+"px Arial, sans-serif";
+        lines=lineWrap(ctx,raw,max);
+        if(lines.length<=rowCount*5)break;
+      }
+      if(chosen<15){
+        overflow.push({label,text:raw});
+        paragraph(label,"See continuation page",col.x+5,phaseTop+headH+7,col.w-10,43,{max:16,padding:4});
+        return;
+      }
+      ctx.fillStyle=ink;ctx.font=chosen+"px Arial, sans-serif";
+      const step=22;
+      lines.forEach((value,i)=>{
+        const band=Math.floor(i/5),offset=i%5;
+        const y=phaseTop+headH+band*rowHeight+11+offset*step;
+        // Clear the dotted ruling immediately behind type, never the
+        // black outside borders or the day column.
+        const x=col.x+10;
+        ctx.fillStyle="#ffffff";ctx.fillRect(x-2,y-2,col.w-18,step);
+        ctx.fillStyle=ink;ctx.fillText(value,x,y);
+      });
+    };
+    phase("Phase 1: Starter",phase1,cols[1]);
+    phase("Phase 2: Main",phase2,cols[2]);
+    phase("Phase 3: Plenary / Reflections",phase3,cols[3]);
+    ctx.fillStyle="#445363";ctx.font="14px Arial, sans-serif";
+    ctx.fillText("EDUSENTIA  |  "+plain(teacherName||"TEACHER")+
+      "  |  "+plain(plan.status||"draft").toUpperCase(),X,1687);
+    ctx.textAlign="right";ctx.fillText("SCHEME PAGE  "+plain(plan.source_page||"—"),R,1687);
+    ctx.textAlign="left";
+    sheets.push(imageBytes(first.el));
+    // Never replace a long paragraph with silently truncated text.
+    // Additional pages are printed only when a field exceeds its box.
+    if(overflow.length){
+      let curr=null,cctx=null,cY=0,pageNum=1;
+      const continuation=()=>{
+        if(curr)sheets.push(imageBytes(curr));
+        pageNum++;
+        const next=canvas();curr=next.el;cctx=next.paint;
+        cctx.fillStyle=ink;cctx.textAlign="center";cctx.font="700 25px Arial, sans-serif";
+        cctx.fillText(plain(schoolName||"EDUSENTIA SCHOOL").toUpperCase(),PAGE_W/2,75);
+        cctx.font="700 28px Arial, sans-serif";
+        cctx.fillText("LESSON PLAN  |  CONTINUATION",PAGE_W/2,120);
+        cctx.textAlign="left";cctx.fillStyle=ink;cctx.font="18px Arial, sans-serif";
+        cctx.fillText([plain(className),plain(subjectName),"Week "+plain(plan.week_number)]
+          .filter(Boolean).join("   |   "),X,177);
+        cctx.strokeStyle=ink;cctx.beginPath();cctx.moveTo(X,212);cctx.lineTo(R,212);cctx.stroke();
+        cY=240;
+      };
+      continuation();
+      for(const section of overflow){
+        if(cY>1518)continuation();
+        cctx.fillStyle=pale;cctx.fillRect(X,cY,W,32);
+        cctx.fillStyle=ink;cctx.font="700 20px Arial, sans-serif";
+        cctx.fillText(section.label.toUpperCase(),X+11,cY+5);cY+=45;
+        cctx.fillStyle=ink;cctx.font="19px Arial, sans-serif";
+        const ls=lineWrap(cctx,section.text,W-26);
+        for(const str of ls){
+          if(cY+25>1620)continuation();
+          cctx.fillText(str,X+13,cY);cY+=25;
+        }
+        cY+=24;
+      }
+      sheets.push(imageBytes(curr));
+    }
+    return sheets;
+  }
   async function build({plan,schoolName,teacherName,className,subjectName,termName,yearName,templateBlob,fieldBoxes={}}){
     if(!plan||!plan.lesson_content)throw new Error("Select a lesson plan first");
+    // Unmapped and absent custom templates use the completed official built-in
+    // form automatically. Individually mapped school templates remain optional.
+    if(!templateBlob||!fieldBoxes||!Object.keys(fieldBoxes).length)
+      return pdfFromJpegs(officialFormPages({plan,schoolName,teacherName,className,
+        subjectName,termName,yearName}));
     const template=await toCanvasImage(templateBlob),images=[];
     let canvas,ctx,y,page=0;
     const content=plan.lesson_content,school=plain(schoolName||"EDUSENTIA SCHOOL");
@@ -186,7 +442,15 @@
         year:yearName,term:termName,week:plan.week_number,date:plan.lesson_date,
         day:plan.day_of_week,session:plan.session_index,
         period:[plan.period_start,plan.period_end].filter(Boolean).join(" - "),
-        source_page:plan.source_page||content.source_page,status:plan.status
+        source_page:plan.source_page||content.source_page,status:plan.status,
+        lesson:plan.session_index,week_ending:printableDate(plan.lesson_date),
+        indicator_code:content.indicator_code||content.indicators,
+        content_standard_code:content.content_standard_code||content.content_standard,
+        performance_indicator:content.performance_indicator||content.objectives,
+        core_competencies:content.core_competencies,keywords:content.keywords,
+        references:content.references,phase1_starter:content.phase1_starter||content.introduction,
+        phase2_main:content.phase2_main||[content.activities,content.assessment].filter(Boolean).join("\nAssessment: "),
+        phase3_plenary:content.phase3_plenary||content.reflection
       }));
       page=1;
     }
