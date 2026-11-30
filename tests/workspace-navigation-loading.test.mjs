@@ -26,8 +26,8 @@ test("all school navigation paths display the same inline content-area skeleton"
   assert.match(css,/\.content\[aria-busy="true"\]::before/);
   assert.match(css,/@media\(prefers-reduced-motion:reduce\)/);
   assert.match(css,/animation:none!important/);
-  assert.match(index,/app\.js\?v=20261130-navloading-v2/);
-  assert.match(worker,/app\.js\?v=20261130-navloading-v2/);
+  assert.match(index,/app\.js\?v=20261130-allroles-v1/);
+  assert.match(worker,/app\.js\?v=20261130-allroles-v1/);
   assert.match(index,/class="loader-shell"/,"existing startup remains separate");
   assert.doesNotMatch(css.slice(css.indexOf("/* All school navigation"),css.indexOf("@media(max-width:850px)")),
     /edusentia-loading-workspace\.svg|loader-education-bg\.svg/,"workspaces must not reuse the startup image");
