@@ -71,7 +71,7 @@ assert.match(home,/data-hero-video muted loop playsinline preload="none"/);
 assert.match(home,/data-src="\/assets\/edusentia-home-hero\.mp4"/);
 assert.match(home,/data-hero-motion-toggle/);
 assert.doesNotMatch(home,/class="floating-contact"/,"chat assistant replaces old floating shortcut");
-assert.match(home,/target="_blank" rel="noopener noreferrer" aria-label="Ask about Edusentia on WhatsApp"/);
+assert.match(home,/href="https:\/\/wa\.me\/233240240898/,"demonstration handoff must stay functional");
 assert.match(home,/role="img" aria-label="Illustrative role-based school management interface/);
 assert.match(read("site.js"),/ArrowRight/);
 assert.match(read("site.js"),/ArrowLeft/);
