@@ -69,6 +69,7 @@ test("Professional A4 output centers school identity and title and aligns metada
     "LESSON DATE","DAY","SESSION","PERIOD"]){
     assert.ok(view.textCalls.some(x=>x.text===label),label);
   }
+  assert.ok(view.textCalls.some(x=>x.text==="11 September 2026"),"Lesson date should be human-readable");
   const ink=view.textCalls.map(x=>x.text);
   for(const field of ["CURRICULUM ALIGNMENT","LESSON PREPARATION",
     "TEACHING AND LEARNING PROCESS","ASSESSMENT AND FOLLOW-UP"]){
