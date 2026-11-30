@@ -1,10 +1,10 @@
 name: Edusentia Public Website
 on:
   pull_request:
-    paths: ["public-site/**","scripts/validate-public-site.mjs","scripts/check-public-visual.mjs","scripts/build-public-hero-video.sh",".github/workflows/deploy-public-site.yml"]
+    paths: ["public-site/**","scripts/validate-public-site.mjs","scripts/check-public-visual.mjs","scripts/build-public-slideshow.sh",".github/workflows/deploy-public-site.yml"]
   push:
     branches: [main]
-    paths: ["public-site/**","scripts/validate-public-site.mjs","scripts/check-public-visual.mjs","scripts/build-public-hero-video.sh",".github/workflows/deploy-public-site.yml"]
+    paths: ["public-site/**","scripts/validate-public-site.mjs","scripts/check-public-visual.mjs","scripts/build-public-slideshow.sh",".github/workflows/deploy-public-site.yml"]
   workflow_dispatch:
 permissions: {contents: read}
 concurrency: {group: edusentia-public-site, cancel-in-progress: false}
@@ -15,7 +15,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: {node-version: "22"}
-      - name: Install FFmpeg for original homepage media
+      - name: Install image encoder for slideshow backgrounds
         run: |
           set -euo pipefail
           if ! command -v ffmpeg >/dev/null 2>&1; then
@@ -23,20 +23,12 @@ jobs:
             sudo apt-get install -y --no-install-recommends ffmpeg
           fi
           ffmpeg -version | head -1
-      - name: Inspect candidate hero image export
-        run: |
-          set -euo pipefail
-          curl -sSL --max-time 25 -o /tmp/edusentia-hero-source.html -w 'HTTP %{http_code}; bytes %{size_download}\\n' 'https://firestorage.ai/ja/f/IL4QCPbAhmQN' || true
-          echo "Candidate asset gallery type:"
-          file /tmp/edusentia-hero-source.html || true
-          echo "Available download references (truncated):"
-          grep -Eo '(href|src)="[^"]{10,150}"|.{0,80}(download|fileId|file_id|public_id|object).{0,100}' /tmp/edusentia-hero-source.html | head -25 || true
       - name: Stage public assets and validate
         run: |
           mkdir -p public-site/assets
           cp frontend/assets/edusentia-mark.svg public-site/assets/edusentia-mark.svg
           cp frontend/assets/public-about-education.webp public-site/assets/public-about-education.webp
-          bash scripts/build-public-hero-video.sh
+          bash scripts/build-public-slideshow.sh
           node scripts/validate-public-site.mjs
           node scripts/check-public-visual.mjs
   deploy:
@@ -54,7 +46,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: {node-version: "22"}
-      - name: Install FFmpeg for original homepage media
+      - name: Install image encoder for slideshow backgrounds
         run: |
           set -euo pipefail
           if ! command -v ffmpeg >/dev/null 2>&1; then
@@ -68,7 +60,7 @@ jobs:
           mkdir -p public-site/assets
           cp frontend/assets/edusentia-mark.svg public-site/assets/edusentia-mark.svg
           cp frontend/assets/public-about-education.webp public-site/assets/public-about-education.webp
-          bash scripts/build-public-hero-video.sh
+          bash scripts/build-public-slideshow.sh
           node scripts/validate-public-site.mjs
           node scripts/check-public-visual.mjs
       - name: Ensure independent Pages project
@@ -123,8 +115,10 @@ jobs:
             if curl -fsSL --max-time 12 "$page/" -o /tmp/edusentia-marketing.html \
               && grep -Fq 'One platform.' /tmp/edusentia-marketing.html \
               && curl -fsSL --max-time 12 "$page/assets/edusentia-mark.svg" -o /tmp/edusentia-mark.svg \
-              && curl -fsSL --max-time 12 "$page/assets/edusentia-home-hero-cinematic.mp4" -o /tmp/edusentia-hero.mp4 \
-              && test "$(wc -c </tmp/edusentia-hero.mp4)" -gt 50000 \
+              && curl -fsSL --max-time 12 "$page/assets/hero-overview.webp" -o /tmp/edusentia-hero-overview.webp \
+              && test "$(wc -c </tmp/edusentia-hero-overview.webp)" -gt 20000 \
+              && curl -fsSL --max-time 12 "$page/assets/hero-trusted-verification.webp" -o /tmp/edusentia-hero-verification.webp \
+              && test "$(wc -c </tmp/edusentia-hero-verification.webp)" -gt 20000 \
               && curl -fsSL --max-time 12 "$page/chat-assistant.js" -o /tmp/edusentia-chat.js \
               && grep -Fq 'Automated Edusentia website guide' /tmp/edusentia-chat.js; then
               ready=true
