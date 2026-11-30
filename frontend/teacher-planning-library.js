@@ -245,7 +245,8 @@
     if(!topic||topic.length<3)return {};
     const subject=norm(assignment.subject_name||"");
     const lower=(topic+" "+norm(c.strand)+" "+subject).toLowerCase();
-    const version=((Math.trunc(Number(variant)||0)%3)+3)%3;
+    // Repeated scheme topics use different teaching approaches in successive weeks.
+    const version=((Math.trunc(Number(variant)||0)+Math.max(0,Number(week?.week_number||1)-1))%3+3)%3;
     const examples={
       hardware:[
         {
