@@ -1,0 +1,195 @@
+name: Publish Android APK and Windows EXE Downloads
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'native/**'
+      - '.github/workflows/publish-public-installers.yml'
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: edusentia-public-native-downloads
+  cancel-in-progress: false
+
+jobs:
+  android:
+    name: Build verified permanent-signed Android APK
+    runs-on: ubuntu-latest
+    env:
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.EDUSENTIA_NEON_ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.EDUSENTIA_NEON_ANDROID_KEYSTORE_PASSWORD }}
+      ANDROID_KEY_ALIAS: ${{ secrets.EDUSENTIA_NEON_ANDROID_KEY_ALIAS }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.EDUSENTIA_NEON_ANDROID_KEY_PASSWORD }}
+      EXPECTED_CERT_SHA256: "7B85FC220ACF4C96532B90DE72B3B05D85266696EDB0E9E3BBBF52CEAF334D8C"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+      - name: Verify permanent signing identity is configured
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$ANDROID_KEYSTORE_BASE64" || { echo "::error::Missing permanent Android keystore."; exit 1; }
+          test -n "$ANDROID_KEYSTORE_PASSWORD" || { echo "::error::Missing Android keystore password."; exit 1; }
+          test -n "$ANDROID_KEY_ALIAS" || { echo "::error::Missing Android signing alias."; exit 1; }
+          test -n "$ANDROID_KEY_PASSWORD" || { echo "::error::Missing Android key password."; exit 1; }
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/edusentia-permanent.jks"
+          test -s "$RUNNER_TEMP/edusentia-permanent.jks"
+          echo "EDUSENTIA_NEON_ANDROID_KEYSTORE=$RUNNER_TEMP/edusentia-permanent.jks" >> "$GITHUB_ENV"
+          echo "EDUSENTIA_NEON_ANDROID_KEYSTORE_PASSWORD=$ANDROID_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+          echo "EDUSENTIA_NEON_ANDROID_KEY_ALIAS=$ANDROID_KEY_ALIAS" >> "$GITHUB_ENV"
+          echo "EDUSENTIA_NEON_ANDROID_KEY_PASSWORD=$ANDROID_KEY_PASSWORD" >> "$GITHUB_ENV"
+      - name: Check pinned production signing certificate
+        shell: bash
+        run: |
+          set -euo pipefail
+          actual=$(keytool -list -v -keystore "$EDUSENTIA_NEON_ANDROID_KEYSTORE" -storepass "$EDUSENTIA_NEON_ANDROID_KEYSTORE_PASSWORD" -alias "$EDUSENTIA_NEON_ANDROID_KEY_ALIAS" | sed -n 's/^[[:space:]]*SHA256: //p' | head -1 | tr -d ':' | tr '[:lower:]' '[:upper:]')
+          test -n "$actual" && test "$actual" = "$EXPECTED_CERT_SHA256" || { echo "::error::Unexpected Android signing certificate. No APK will be released."; exit 1; }
+      - name: Install Android 36 SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | head -n 1)
+          test -n "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" 'platforms;android-36' 'build-tools;36.0.0'
+      - name: Build signed, upgradeable release APK
+        shell: bash
+        working-directory: native/android
+        run: |
+          set -euo pipefail
+          VERSION_CODE=$((705000 + GITHUB_RUN_NUMBER))
+          VERSION_NAME="7.5.$GITHUB_RUN_NUMBER"
+          sed -i -E "s/versionCode = [0-9]+/versionCode = $VERSION_CODE/" app/build.gradle.kts
+          sed -i -E "s/versionName = \"[^\"]+\"/versionName = \"$VERSION_NAME\"/" app/build.gradle.kts
+          echo "ANDROID_VERSION_CODE=$VERSION_CODE" >> "$GITHUB_ENV"
+          echo "ANDROID_VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
+          gradle :app:assembleRelease --no-daemon
+      - name: Verify APK certificate and package identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK=$(find native/android/app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' -print -quit)
+          test -n "$APK" && test -s "$APK"
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)
+          AAPT=$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -1)
+          test -x "$APKSIGNER" && test -x "$AAPT"
+          "$APKSIGNER" verify --verbose --print-certs "$APK" | tee "$RUNNER_TEMP/apk-verify.txt"
+          actual=$(sed -n 's/^.*certificate SHA-256 digest: //p' "$RUNNER_TEMP/apk-verify.txt" | head -1 | tr -d ':' | tr '[:lower:]' '[:upper:]')
+          test "$actual" = "$EXPECTED_CERT_SHA256" || { echo "::error::APK certificate mismatch."; exit 1; }
+          "$AAPT" dump badging "$APK" > "$RUNNER_TEMP/apk-badging.txt"
+          grep -F "package: name='app.edusentia.enterprise.neon'" "$RUNNER_TEMP/apk-badging.txt"
+          grep -F "versionCode='$ANDROID_VERSION_CODE'" "$RUNNER_TEMP/apk-badging.txt"
+          grep -F "versionName='$ANDROID_VERSION_NAME'" "$RUNNER_TEMP/apk-badging.txt"
+          mkdir -p release-assets/android
+          cp "$APK" release-assets/android/Edusentia-Enterprise-Neon-Android.apk
+          (cd release-assets/android && sha256sum Edusentia-Enterprise-Neon-Android.apk > SHA256SUMS-ANDROID.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: edusentia-public-android-apk
+          path: release-assets/android/*
+          if-no-files-found: error
+          retention-days: 30
+
+  windows:
+    name: Build Windows NSIS EXE
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Set the Windows application version
+        shell: pwsh
+        run: |
+          $version = "7.5.$env:GITHUB_RUN_NUMBER"
+          $pkg = Get-Content native/windows/package.json -Raw | ConvertFrom-Json
+          $pkg.version = $version
+          $pkg | ConvertTo-Json -Depth 10 | Set-Content native/windows/package.json -Encoding utf8
+          $config = Get-Content native/windows/src-tauri/tauri.conf.json -Raw | ConvertFrom-Json
+          $config.version = $version
+          $config | ConvertTo-Json -Depth 30 | Set-Content native/windows/src-tauri/tauri.conf.json -Encoding utf8
+          $cargo = Get-Content native/windows/src-tauri/Cargo.toml -Raw
+          $cargo = [regex]::Replace($cargo, '(?m)^version = "[^"]+"$', ('version = "' + $version + '"'), 1)
+          Set-Content native/windows/src-tauri/Cargo.toml $cargo -Encoding utf8
+      - name: Run native Windows shell tests
+        shell: pwsh
+        working-directory: native/windows/src-tauri
+        run: cargo test --lib
+      - name: Compile Windows EXE installer
+        working-directory: native/windows
+        shell: pwsh
+        run: |
+          npm install
+          npm run build
+      - name: Stage and checksum Windows EXE
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem native/windows/src-tauri/target/release/bundle/nsis -Filter *.exe -File | Select-Object -First 1
+          if (!$exe -or $exe.Length -lt 1000000) { throw "Windows NSIS EXE build missing or too small." }
+          New-Item -ItemType Directory -Force release-assets/windows | Out-Null
+          Copy-Item $exe.FullName release-assets/windows/Edusentia-Enterprise-Neon-Setup-x64.exe
+          $hash = (Get-FileHash release-assets/windows/Edusentia-Enterprise-Neon-Setup-x64.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  Edusentia-Enterprise-Neon-Setup-x64.exe" | Set-Content release-assets/windows/SHA256SUMS-WINDOWS.txt -Encoding ascii
+      - uses: actions/upload-artifact@v4
+        with:
+          name: edusentia-public-windows-exe
+          path: release-assets/windows/*
+          if-no-files-found: error
+          retention-days: 30
+
+  publish:
+    name: Publish publicly downloadable files
+    runs-on: ubuntu-latest
+    needs: [android, windows]
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: edusentia-public-*
+          path: verified-installers
+          merge-multiple: true
+      - name: Verify both installers exist, then publish a GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd verified-installers
+          test -s Edusentia-Enterprise-Neon-Android.apk
+          test -s Edusentia-Enterprise-Neon-Setup-x64.exe
+          sha256sum --check SHA256SUMS-ANDROID.txt
+          sha256sum --check SHA256SUMS-WINDOWS.txt
+          cat SHA256SUMS-ANDROID.txt SHA256SUMS-WINDOWS.txt > SHA256SUMS.txt
+          cat > RELEASE-NOTES.txt <<'NOTES'
+          Official Edusentia Enterprise Neon Edition device downloads.
+
+          Android APK: signed with the permanent Edusentia Neon Android release certificate. Android may request permission to install apps from this source. It is not a Google Play download. Direct APK installations require manual updates using a newer APK signed with the same identity.
+
+          Windows x64 EXE: installable NSIS setup created by the Edusentia Tauri project. This build does not yet carry a trusted Windows Authenticode publisher signature; Microsoft Defender SmartScreen may warn that the publisher is unverified. Do not treat the file as Windows code-signed.
+
+          Both applications connect to the live, hosted Edusentia school platform and require network access for normal operations. Existing Open Platform browser access is unchanged. SHA-256 checksums are attached to assist file verification.
+          NOTES
+          TAG="edusentia-native-v7.5.$GITHUB_RUN_NUMBER"
+          gh release create "$TAG" \
+            Edusentia-Enterprise-Neon-Android.apk \
+            Edusentia-Enterprise-Neon-Setup-x64.exe \
+            SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Edusentia Android and Windows Downloads v7.5.$GITHUB_RUN_NUMBER" \
+            --notes-file RELEASE-NOTES.txt \
+            --latest
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | tee /tmp/release-assets.txt
+          grep -Fx 'Edusentia-Enterprise-Neon-Android.apk' /tmp/release-assets.txt
+          grep -Fx 'Edusentia-Enterprise-Neon-Setup-x64.exe' /tmp/release-assets.txt
+          echo "Published verified Android and Windows device downloads to GitHub Releases."
