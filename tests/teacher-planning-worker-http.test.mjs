@@ -153,6 +153,39 @@ test("R2 resource downloads fail closed on cross-school object keys",async()=>{
   assert.equal(await response.text(),"Grade 3 worksheet");
 });
 
+test("Both school directions deny cross-tenant scheme, layout and resource reads before R2 access",async()=>{
+  // Fully synthetic sessions: model both schools without logging into or mutating either live tenant.
+  const schools=[TENANT,"00000000-0000-4000-8000-000000000002"];
+  for(const [owner,visitor] of [[schools[0],schools[1]],[schools[1],schools[0]]]){
+    for(const [kind,segment] of [["scheme","schemes"],["template","templates"],["resource","resources"]]){
+      const key="tenants/"+owner+"/teaching-library/"+segment+"/"+TEACHER+"/private.pdf";
+      const descriptor={key,filename:"private.pdf",mime_type:"application/pdf"};
+      const app=setup({
+        file:()=>descriptor,
+        resource_file:()=>descriptor
+      });
+      const privateBytes=new TextEncoder().encode("SYNTHETIC TENANT FILE");
+      app.objects.set(key,{body:privateBytes});
+      const read=new Request(fileUrl("file",{kind,id:ID}));
+      let storageReads=0;
+      const baseGet=app.env.OBJECTS.get;
+      app.env.OBJECTS.get=async fileKey=>{storageReads++;return baseGet(fileKey);};
+      const forbidden=await app.dispatch(read,{
+        ctx:{...app.requestContext,tenantId:visitor}
+      });
+      assert.equal(forbidden.status,403,kind+" from "+visitor+" into "+owner);
+      assert.equal((await forbidden.json()).error.code,"forbidden");
+      assert.equal(storageReads,0,"Foreign-tenant request must never reach private R2");
+      const authorized=await app.dispatch(new Request(fileUrl("file",{kind,id:ID})),{
+        ctx:{...app.requestContext,tenantId:owner}
+      });
+      assert.equal(authorized.status,200,"Own-tenant read should remain available");
+      assert.equal(storageReads,1);
+      assert.equal(await authorized.text(),"SYNTHETIC TENANT FILE");
+    }
+  }
+});
+
 test("Invalid UTF-8 text resources return 422 without writing R2",async()=>{
   const app=setup();
   const bad=await app.dispatch(setupUpload("resource",new Uint8Array([0xff,0xfe,0x81]),
