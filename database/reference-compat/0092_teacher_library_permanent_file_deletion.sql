@@ -47,12 +47,12 @@ BEGIN
   IF p_payload IS NULL OR jsonb_typeof(p_payload)<>'object' THEN
     RAISE EXCEPTION 'Expected a JSON object' USING errcode='22023';
   END IF;
-  IF p_phase NOT IN ('authorize','finalize') THEN
+  IF p_phase IS NULL OR p_phase NOT IN ('authorize','finalize') THEN
     RAISE EXCEPTION 'Unsupported permanent removal phase' USING errcode='22023';
   END IF;
   v_kind := p_payload->>'kind';
   v_id := public.safe_uuid(p_payload->>'id');
-  IF v_kind NOT IN ('resource','template') OR v_id IS NULL THEN
+  IF v_kind IS NULL OR v_kind NOT IN ('resource','template') OR v_id IS NULL THEN
     RAISE EXCEPTION 'Select a valid teaching resource or custom template'
       USING errcode='22023';
   END IF;
