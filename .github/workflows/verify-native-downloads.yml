@@ -8,6 +8,9 @@ on:
       - 'frontend/native-document-downloads.js'
       - 'tests/native-document-downloads.test.mjs'
       - '.github/workflows/verify-native-downloads.yml'
+      - 'tests/android-apk-updates.test.mjs'
+      - '.github/workflows/publish-public-installers.yml'
+      - 'scripts/stage-native-downloads.sh'
   workflow_dispatch:
 
 permissions:
@@ -34,6 +37,8 @@ jobs:
       - name: Compile Android native download bridge
         working-directory: native/android
         run: gradle :app:assembleDebug --stacktrace
+      - name: Verify signed APK updater source and publication contract
+        run: node --test tests/android-apk-updates.test.mjs tests/native-public-downloads.test.mjs
 
   windows-check:
     runs-on: windows-latest
