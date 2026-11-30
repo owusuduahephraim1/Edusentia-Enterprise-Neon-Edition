@@ -810,12 +810,70 @@
     const el=byId("teacherLibraryWeekEditor");if(!el)return;
     const number=Number(byId("teacherLibraryNewWeek")?.value||state.selectedWeek);
     const week=selectedWeeks().find(w=>Number(w.week_number)===number),c=week?.curriculum||{};
+    const key=weekDraftKey(number),savedDraft=state.weekDrafts.get(key);
+    // Preview suggestions for empty fields only. Never auto-change confirmed
+    // curriculum or write unreviewed text to the database.
+    const suggestions=week&&!week.teacher_confirmed?
+      suggestWeekDetails(week,currentAssignment(),state.suggestionVariants.get(key)||0):{};
+    const values={...c};
+    for(const field of SUGGESTED_WEEK_FIELDS)if(!norm(values[field])&&norm(suggestions[field]))
+      values[field]=suggestions[field];
+    if(savedDraft)for(const field of ["strand","sub_strand","topic","objectives","indicators",
+      "resources","activities","assessment","raw"])
+      if(Object.prototype.hasOwnProperty.call(savedDraft,field))values[field]=savedDraft[field];
+    const verified=savedDraft?.teacher_confirmed===undefined?
+      !!week?.teacher_confirmed:!!savedDraft.teacher_confirmed;
     el.innerHTML='<div class="teacher-library-week-fields">'+
-      ['strand','sub_strand','topic','objectives','indicators','resources','activities','assessment'].map(key=>
-        '<label class="field"><span>'+esc(KEYS.find(x=>x[0]===key)?.[1]||key)+'</span><textarea data-week-field="'+key+'" rows="3">'+esc(c[key]||"")+'</textarea></label>').join("")+
-      '<label class="field"><span>Additional source text</span><textarea data-week-field="raw" rows="5">'+esc(c.raw||"")+'</textarea></label>'+
-      '<label class="teacher-library-check"><input id="teacherLibraryWeekConfirmed" type="checkbox"'+(week?.teacher_confirmed?' checked':'')+'> I verified this week against the uploaded scheme</label>'+
+      ['strand','sub_strand','topic','objectives','indicators','resources','activities','assessment'].map(field=>
+        '<label class="field"><span>'+esc(KEYS.find(x=>x[0]===field)?.[1]||field)+'</span><textarea data-week-field="'+field+'" rows="3">'+esc(values[field]||"")+'</textarea></label>').join("")+
+      '<label class="field"><span>Additional source text</span><textarea data-week-field="raw" rows="5">'+esc(values.raw||"")+'</textarea></label>'+
+      '<div class="teacher-library-week-suggestions">'+
+      '<p class="help-text" id="teacherLibrarySuggestionInfo">Curriculum-based teaching suggestions are prepared locally from the scheme topic, not extracted facts or paid AI output. They are editable and never saved until you click Save. Check accuracy and adapt them for your class.</p>'+
+      '<div class="button-row"><button type="button" class="button secondary small" id="teacherLibraryFillSuggestions">Fill empty planning fields</button>'+
+      '<button type="button" class="button secondary small" id="teacherLibraryRegenerateSuggestions">Regenerate alternative suggestions</button></div></div>'+
+      '<label class="teacher-library-check"><input id="teacherLibraryWeekConfirmed" type="checkbox"'+(verified?' checked':'')+'> I verified this week against the uploaded scheme</label>'+
       '<p class="help-text">Source page: '+esc(week?.source_page||"not provided")+'. Week content cannot generate plans until verified.</p></div>';
+    el.querySelectorAll("[data-week-field]").forEach(node=>node.oninput=captureWeekDraft);
+    const confirmation=byId("teacherLibraryWeekConfirmed");
+    if(confirmation)confirmation.onchange=captureWeekDraft;
+    const sourceForSuggestions=()=>{
+      const curriculum={...c};
+      el.querySelectorAll("[data-week-field]").forEach(node=>{curriculum[node.dataset.weekField]=norm(node.value);});
+      return {curriculum};
+    };
+    const applySuggestions=async replace=>{
+      const variant=state.suggestionVariants.get(key)||0;
+      const suggested=suggestWeekDetails(sourceForSuggestions(),currentAssignment(),
+        replace?(variant+1)%3:variant);
+      if(!SUGGESTED_WEEK_FIELDS.some(field=>norm(suggested[field])))
+        return info("Enter the scheme topic before preparing curriculum-based suggestions.","warning");
+      const fields=SUGGESTED_WEEK_FIELDS.map(field=>({
+        field,node:el.querySelector('[data-week-field="'+field+'"]')
+      })).filter(item=>item.node);
+      const changing=fields.some(({field,node})=>norm(node.value)&&
+        (replace?norm(node.value)!==norm(suggested[field]):false));
+      if(replace&&changing){
+        if(typeof window.EdusentiaConfirm!=="function"||
+           !await window.EdusentiaConfirm("Replace the four editable planning fields with a new suggestion? Your current edits will not be saved. The week must be verified again before lesson plans can be generated."))return;
+      }
+      let affected=0;
+      for(const {field,node} of fields){
+        if(replace||!norm(node.value)){
+          if(node.value!==suggested[field])affected++;
+          node.value=suggested[field]||"";
+        }
+      }
+      if(!affected)return info("All suggested planning fields already contain content. Use Regenerate alternative suggestions to replace them.","info");
+      if(replace)state.suggestionVariants.set(key,(variant+1)%3);
+      if(confirmation)confirmation.checked=false;
+      captureWeekDraft();
+      info(replace?"Alternative suggestions are ready. Review and confirm the week before saving.":
+        "Missing planning fields are filled with editable suggestions. Review and confirm before saving.","info");
+    };
+    const fill=byId("teacherLibraryFillSuggestions");
+    if(fill)fill.onclick=()=>applySuggestions(false);
+    const regen=byId("teacherLibraryRegenerateSuggestions");
+    if(regen)regen.onclick=()=>applySuggestions(true);
   }
   function attachTableEvents(){
     byId("content").querySelectorAll("[data-lesson-edit]").forEach(b=>b.onclick=()=>editPlan(b.dataset.lessonEdit));
@@ -991,6 +1049,8 @@
       await action("weeks_save",{scheme_id:state.scheme,weeks:[{
         week_number:number,source_page:prior?.source_page||null,curriculum,teacher_confirmed:verified
       }]});
+      // A successful save is the only point where the in-browser edit cache clears.
+      state.weekDrafts.delete(weekDraftKey(number));
       state.selectedWeek=number;await render();
       info(verified?"Week "+number+" verified and saved.":"Week "+number+" saved as unconfirmed.","success");
     }catch(e){fail(e);}
