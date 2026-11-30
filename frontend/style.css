@@ -15,9 +15,11 @@ img{max-width:100%}
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 /* Startup uses the user-selected self-hosted blue image, the certified Edusentia E
    and a real CSS animation. No copied logo baked into the background image. */
+.loader-screen{position:fixed;inset:0;z-index:3000;display:grid;place-items:center;
  overflow:hidden;padding:clamp(18px,4vw,48px);background-color:#0879bb;
  background-image:url("assets/edusentia-startup-blue.avif");
  background-position:center center;background-size:cover;background-repeat:no-repeat;color:#fff}
+.loader-shell{position:relative;z-index:1;display:flex;flex-direction:column;
  align-items:center;justify-content:center;gap:clamp(12px,2.7vh,26px);
  width:100%;max-width:420px;text-align:center}
 .loader-mark{display:block;width:clamp(140px,16vw,210px);height:clamp(140px,16vw,210px);
