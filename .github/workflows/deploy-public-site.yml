@@ -131,11 +131,21 @@ jobs:
           page="https://edusentia-main.pages.dev"
           temp=$(mktemp -d)
           for asset in Edusentia-Enterprise-Neon-Android.apk Edusentia-Enterprise-Neon-Setup-x64.exe; do
-            curl -fsS --max-time 90 -D "$temp/$asset.headers" -o "$temp/$asset" "$page/downloads/$asset"
-            grep -qi '^content-disposition: attachment;' "$temp/$asset.headers" || {
-              echo "::error::Expected attachment header on $asset."
+            ready=false
+            for attempt in $(seq 1 18); do
+              if curl -fsS --max-time 90 -D "$temp/$asset.headers" -o "$temp/$asset" "$page/downloads/$asset" \
+                && grep -qi '^content-disposition: attachment;' "$temp/$asset.headers"; then
+                ready=true
+                break
+              fi
+              echo "Download for $asset not propagated or not an attachment (attempt $attempt/18)."
+              sleep 5
+            done
+            if [ "$ready" != true ]; then
+              echo "::error::First-party download failed verification after propagation checks: $asset"
+              cat "$temp/$asset.headers" || true
               exit 1
-            }
+            fi
           done
           cp public-site/downloads/SHA256SUMS.txt "$temp/SHA256SUMS.txt"
           (cd "$temp" && sha256sum --check SHA256SUMS.txt)
