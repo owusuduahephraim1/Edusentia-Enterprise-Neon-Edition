@@ -15,9 +15,9 @@
   <link rel="canonical" href="https://edusentia.com/">
   <link rel="icon" href="/assets/edusentia-mark.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/public-about-education.webp" as="image" type="image/webp">
-  <link rel="stylesheet" href="/styles.css">
-  <script src="/site.js" defer></script>
-  <script src="/chat-assistant.js" defer></script>
+  <link rel="stylesheet" href="/styles.css?v=20261130-cinematic-v2">
+  <script src="/site.js?v=20261130-cinematic-v2" defer></script>
+  <script src="/chat-assistant.js?v=20261130-cinematic-v2" defer></script>
   <title>Edusentia Enterprise | The Academic Operations Platform</title>
 </head>
 <body>
@@ -38,12 +38,18 @@
     </div>
   </header>
   <main id="main">
-    <section class="hero">
-      <div class="hero-grid" aria-hidden="true"></div>
+    <section class="hero hero-cinematic" aria-labelledby="edusentia-hero-heading">
+      <div class="hero-backdrop" aria-hidden="true">
+        <img class="hero-motion-poster" src="/assets/public-about-education.webp" alt="" width="760" height="700" fetchpriority="high" decoding="async">
+        <video class="hero-motion-video" data-hero-video muted loop playsinline preload="none">
+          <source data-src="/assets/edusentia-home-hero-cinematic.mp4" type="video/mp4">
+        </video>
+        <div class="hero-backdrop-shade"></div>
+      </div>
       <div class="container hero-inner">
         <div class="hero-copy">
           <div class="eyebrow"><span class="pulse"></span> A connected foundation for modern schools</div>
-          <h1>One platform.<br>Every school day,<br><em>more connected.</em></h1>
+          <h1 id="edusentia-hero-heading">One platform.<br>Every school day,<br><em>more connected.</em></h1>
           <p class="hero-subtitle">Edusentia Enterprise brings academic records, school teams, daily administration and official document verification into one thoughtfully organized platform.</p>
           <div class="hero-actions">
             <a class="button button-primary" href="https://app.edusentia.com/" target="_blank" rel="noopener noreferrer">Explore the platform <span aria-hidden="true">↗</span></a>
@@ -51,13 +57,10 @@
           </div>
           <div class="hero-assurance"><span class="round-check">✓</span> Designed for school teams <span class="dot">·</span> <span class="round-check">✓</span> Mobile and desktop <span class="dot">·</span> <span class="round-check">✓</span> Secure verification</div>
         </div>
-        <div class="hero-visual" aria-label="Education technology illustration">
-          <div class="visual-halo"></div>
-          <div class="photo-frame hero-motion-frame"><img class="hero-motion-poster" src="/assets/public-about-education.webp" alt="Students participating in a school learning environment" width="760" height="700"><video class="hero-motion-video" data-hero-video muted loop playsinline preload="none" aria-label="Silent eight-second motion showing teaching, lesson planning and school operations"><source data-src="/assets/edusentia-home-hero.mp4" type="video/mp4"></video><button class="hero-motion-toggle" type="button" data-hero-motion-toggle aria-label="Play hero motion" hidden>Play motion</button></div>
-          <div class="visual-overlay card-top"><span class="mini-square blue">▦</span><span><strong>Academic operations</strong><small>Bring daily workflows together</small></span><span class="mini-check">✓</span></div>
-          <div class="visual-overlay card-bottom"><span class="mini-square green">✓</span><span><strong>Document verification</strong><small>Check authenticity online</small></span><span class="mini-arrow">↗</span></div>
-          <div class="floating-badge" aria-hidden="true"><span>◎</span> Built for clarity</div>
-        </div>
+      </div>
+      <div class="hero-media-caption">
+        <span>Edusentia in motion · 8-second visual story</span>
+        <button class="hero-motion-toggle" type="button" data-hero-motion-toggle aria-label="Play hero motion" hidden>Play motion</button>
       </div>
       <div class="container hero-bottom"><span>THE ACADEMIC OPERATIONS PLATFORM</span><span class="line"></span><span>EDUSENTIA ENTERPRISE</span></div>
     </section>

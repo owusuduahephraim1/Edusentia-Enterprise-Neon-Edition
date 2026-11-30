@@ -23,9 +23,9 @@ for(const filename of ["index.html","security.html","privacy.html"]){
   assert.match(source,/href="https:\/\/verify\.edusentia\.com\//);
   assert.match(source,/href="\/security\.html"/);
   assert.match(source,/href="\/privacy\.html"/);
-  assert.match(source,/src="\/site\.js"/);
-  assert.match(source,/src="\/chat-assistant\.js"/);
-  assert.match(source,/href="\/styles\.css"/);
+  assert.match(source,/src="\/site\.js\?v=20261130-cinematic-v2"/);
+  assert.match(source,/src="\/chat-assistant\.js\?v=20261130-cinematic-v2"/);
+  assert.match(source,/href="\/styles\.css\?v=20261130-cinematic-v2"/);
 }
 const home=read("index.html");
 for(const anchor of ["platform","solutions","for-schools","teacher-planning","security","how-it-works","plans","contact"]){
@@ -66,9 +66,12 @@ assert.match(home,/id="teacher-planning"/);
 assert.match(home,/Teacher Planning Library/);
 assert.match(home,/Scheme of learning/);
 assert.match(home,/Weekly teaching plans/);
-assert.match(home,/class="photo-frame hero-motion-frame"/);
+assert.match(home,/class="hero hero-cinematic"/);
+assert.match(home,/class="hero-backdrop"/);
+assert.match(home,/class="hero-backdrop-shade"/);
+assert.doesNotMatch(home,/class="hero-visual"/,"hero must not be confined to the former photo card");
 assert.match(home,/data-hero-video muted loop playsinline preload="none"/);
-assert.match(home,/data-src="\/assets\/edusentia-home-hero\.mp4"/);
+assert.match(home,/data-src="\/assets\/edusentia-home-hero-cinematic\.mp4"/);
 assert.match(home,/data-hero-motion-toggle/);
 assert.doesNotMatch(home,/class="floating-contact"/,"chat assistant replaces old floating shortcut");
 assert.match(home,/href="https:\/\/wa\.me\/233240240898/,"demonstration handoff must stay functional");
@@ -79,6 +82,13 @@ assert.match(read("site.js"),/aria-selected/);
 assert.match(read("styles.css"),/\.audience-panel\[hidden\]\{display:none!important\}/);
 assert.match(read("styles.css"),/\.planning-spotlight\{/);
 assert.match(read("styles.css"),/\.hero-motion-video\{/);
+assert.match(css,/\.hero-cinematic \.hero-backdrop\{position:absolute/);
+assert.match(css,/\.hero-cinematic \.hero-motion-poster,/);
+assert.match(css,/\.hero-cinematic \.hero-motion-toggle\{/);
+assert.match(css,/\.ed-chat\{position:fixed/);
+assert.match(read("_headers"),/\/\*\.css\n  Cache-Control: public, max-age=0, must-revalidate/);
+assert.match(read("_headers"),/\/\*\.js\n  Cache-Control: public, max-age=0, must-revalidate/);
+assert.match(read("chat-assistant.js"),/getComputedStyle\(root\).position!=="fixed"/);
 assert.match(read("styles.css"),/\.ed-chat-panel\{/);
 assert.match(read("styles.css"),/\.ed-chat-panel\[hidden\]/);
 for(const page of ["privacy.html","security.html"]){
@@ -88,7 +98,7 @@ for(const page of ["privacy.html","security.html"]){
 }
 // The generated media is sourced from the public site's already-approved image.
 // It must be present in the staged Pages output, silent and bounded in size.
-const video=path.join(root,"assets/edusentia-home-hero.mp4");
+const video=path.join(root,"assets/edusentia-home-hero-cinematic.mp4");
 assert.ok(fs.existsSync(video),"missing generated Edusentia hero video");
 const bytes=fs.statSync(video).size;
 assert.ok(bytes>50000 && bytes<=3500000,"hero video exceeds performance budget");
