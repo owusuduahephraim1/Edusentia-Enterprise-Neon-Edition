@@ -15,8 +15,12 @@ test("all school navigation paths display the same inline content-area skeleton"
   assert.match(shell,/content\.innerHTML='<div class="page-head eds-loading-pagehead"/);
   assert.match(shell,/loading\("Loading "\+name,\{layout:"page"\}\)/);
   assert.match(shell,/showWorkspaceNavigationLoading\(item\.label,item\.subtitle\)/);
-  assert.match(shell,/showWorkspaceNavigationLoading\(item\.label\)/);
-  assert.match(shell,/showWorkspaceNavigationLoading\(external\.label\)/);
+  assert.match(shell,/beginExternalWorkspaceLoading\(item\.label\)/);
+  assert.match(shell,/beginExternalWorkspaceLoading\(external\.label\)/);
+  assert.match(shell,/endExternalWorkspaceLoading\(\);\s*state\.view=item\.id/);
+  assert.match(shell,/new MutationObserver\(mutations=>/);
+  assert.match(shell,/overlay\.className="eds-navigation-pending"/);
+  assert.match(css,/\.eds-navigation-pending\{position:absolute/);
   assert.match(shell,/setBusy\(true\);\s*showWorkspaceNavigationLoading/);
   assert.match(shell,/\s*const external=externalNavForCurrentSession\(id\)/);
   assert.match(shell,/aria-live="polite"/);
@@ -33,6 +37,37 @@ test("all school navigation paths display the same inline content-area skeleton"
     /edusentia-loading-workspace\.svg|loader-education-bg\.svg/,"workspaces must not reuse the startup image");
 });
 
+test("every registered role, extension, and standalone platform console uses the same content-first loading pattern",()=>{
+  const shell=read("frontend/app.js");
+  const teacher=read("frontend/teacher-planning-library.js");
+  const student=read("frontend/tenant-student-portal-v2.js");
+  const accounts=read("frontend/tenant-accountant-dashboard-v1.js");
+  const directory=read("frontend/tenant-accountant-student-roles-v2.js");
+  const parent=read("frontend/tenant-accountant-parent-follow-up-v1.js");
+  const staff=read("frontend/tenant-hr-staff-v1.js");
+  const platform=read("frontend/platform-saas-admin.js");
+  const platformStyle=read("frontend/platform-saas-admin.css");
+  const platformHtml=read("frontend/platform-saas-admin.html");
+  const sw=read("frontend/service-worker.js");
+  for(const role of ["system_admin","principal","class_teacher","subject_teacher","parent_guardian","student","accountant","accounts_office"]){
+    assert.match(shell,new RegExp(role),"role "+role+" must be supported by shared shell");
+  }
+  assert.match(shell,/installExternalNavigationController\(\)/);
+  assert.match(shell,/registerExternalNavButton\(button\)/);
+  assert.match(shell,/beginExternalWorkspaceLoading\(item.label\)/);
+  assert.match(student,/window.EdusentiaShell\?\.loading\?\.\("Loading Student Portal",\{layout:"page"\}\)/);
+  assert.match(student,/window.EdusentiaShell\?\.loading\?\.\("Loading "\+moduleMeta\(\)\[1\],\{layout:"page"\}\)/);
+  assert.match(accounts,/window.EdusentiaShell\?\.loading\?\.\("Loading Accountant Dashboard",\{layout:"page"\}\)/);
+  assert.match(directory,/window.EdusentiaShell\?\.loading\?\.\("Loading Accounts Office Staff",\{layout:"page"\}\)/);
+  assert.match(parent,/window.EdusentiaShell\?\.loading\?\.\("Loading contact history"\)/);
+  assert.match(staff,/window.EdusentiaShell\?\.loading\?\.\("Loading staff directory",\{layout:"page"\}\)/);
+  assert.match(teacher,/loading\("Loading curriculum and planning records",\{layout:"page"\}\)/);
+  assert.match(platform,/function platformWorkspaceLoading\(view=state.view\)/);
+  assert.match(platformStyle,/\.pa-workspace-loading-grid\{display:grid/);
+  assert.match(platformHtml,/platform-saas-admin\.js\?v=platform-allroles-v1/);
+  assert.match(sw,/edusentia-neon-v48-allroles-navigation/);
+  assert.match(sw,/\.\/style\.css\?v=20261130-allroles-v1/);
+});
 test("shared loading markup is readable, escaped, and has structural placeholders only for page states",()=>{
   const shell=read("frontend/app.js");
   const start=shell.indexOf('  function loading(label="Loading records",options={}){');
