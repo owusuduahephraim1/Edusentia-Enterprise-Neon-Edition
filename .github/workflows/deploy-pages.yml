@@ -139,6 +139,11 @@ jobs:
       - if: steps.api.outputs.configured == 'true'
         uses: actions/upload-pages-artifact@v3
         with: {path: frontend}
+      # GitHub's artifacts API can briefly lag behind successful upload-artifact
+      # completion. Deploy from a fresh workflow run, not a rerun with duplicates.
+      - if: steps.api.outputs.configured == 'true'
+        name: Allow Pages artifact metadata to become available
+        run: sleep 12
       - id: deployment
         if: steps.api.outputs.configured == 'true'
         uses: actions/deploy-pages@v4
