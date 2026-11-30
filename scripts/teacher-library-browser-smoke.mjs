@@ -165,6 +165,50 @@ try{
   assert.ok(fieldMapResult.pages>=2,"Mapped form and complete lesson details are both exported");
   await principal.close();
 
+  // Pilot acceptance matrix: only synthetic school records; no live Worker calls.
+  // Verify mobile / tablet layouts and strict role-specific navigation on Chromium.
+  const viewports=[
+    {width:320,height:720},{width:360,height:780},{width:390,height:844},
+    {width:768,height:1024},{width:1280,height:900}
+  ];
+  for(const viewport of viewports){
+    const page=await initPage(browser,"subject_teacher",true,viewport);
+    assert.equal(await page.locator('[data-library-tab="overview"]').count(),1);
+    assert.equal(await page.locator('[data-library-tab="schemes"]').count(),1);
+    assert.equal(await page.locator('[data-library-tab="generator"]').count(),1);
+    assert.equal(await page.locator('[data-library-tab="settings"]').count(),0,
+      "Teachers must not see leadership settings");
+    assert.equal(await page.locator("#teacherLibrarySettingsSave").count(),0);
+    await page.locator('[data-library-tab="schemes"]').click();
+    assert.equal(await page.locator("#teacherLibraryUpload").isVisible(),true,
+      "Authorized teacher scheme upload must remain accessible");
+    const overflow=await page.evaluate(()=>document.documentElement.scrollWidth-window.innerWidth);
+    assert.ok(overflow<80,"Teacher workspace horizontal overflow at "+viewport.width+"px: "+overflow);
+    assert.equal(await page.evaluate(()=>window.TEST_ACTIONS.length),0,
+      "Read-only navigation acceptance must not mutate data");
+    await page.close();
+  }
+  for(const role of ["principal","system_admin"]){
+    const page=await initPage(browser,role,false,{width:390,height:844});
+    assert.equal(await page.locator('[data-library-tab="review"]').count(),1);
+    assert.equal(await page.locator('[data-library-tab="settings"]').count(),1);
+    assert.equal(await page.locator('[data-library-tab="generator"]').count(),0,
+      "Leadership must not receive teacher lesson-generator controls");
+    await page.locator('[data-library-tab="settings"]').click();
+    assert.equal(await page.locator("#teacherLibrarySettingsSave").isVisible(),true);
+    assert.equal(await page.locator("#teacherLibraryUpload").count(),0);
+    assert.equal(await page.evaluate(()=>window.TEST_ACTIONS.length),0);
+    await page.close();
+  }
+  const registered=await initPage(browser,"class_teacher",true);
+  const roleAllowlist=await registered.evaluate(()=>window.TEST_VIEW.roles);
+  assert.deepEqual(roleAllowlist,["system_admin","principal","class_teacher","subject_teacher"]);
+  for(const outsider of ["accounts_office","parent_guardian","student","school_admin"]){
+    assert.equal(roleAllowlist.includes(outsider),false,
+      "Unapproved role must not receive Teacher Library navigation: "+outsider);
+  }
+  await registered.close();
+
   process.stdout.write("Chromium Teacher Library smoke PASS: leadership gate, mobile tabs, A4 PDF, resources and principal settings\n");
 }finally{
   await browser.close();
