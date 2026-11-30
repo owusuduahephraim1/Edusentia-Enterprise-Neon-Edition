@@ -88,7 +88,7 @@ for(const page of ["privacy.html","security.html"]){
 }
 // The generated media is sourced from the public site's already-approved image.
 // It must be present in the staged Pages output, silent and bounded in size.
-const video=path.join(root,"assets/edusentia-home-hero.mp4");
+const video=path.join(root,"assets/edusentia-home-hero-cinematic.mp4");
 assert.ok(fs.existsSync(video),"missing generated Edusentia hero video");
 const bytes=fs.statSync(video).size;
 assert.ok(bytes>50000 && bytes<=3500000,"hero video exceeds performance budget");
