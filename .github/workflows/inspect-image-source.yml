@@ -1,0 +1,27 @@
+name: Edusentia Image Source Inspection
+on:
+  pull_request:
+    paths: [".github/workflows/inspect-image-source.yml"]
+permissions: {contents: read}
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Inspect public share metadata and download API
+        run: |
+          set -euo pipefail
+          url='https://firestorage.ai/_next/static/chunks/app/%28files%29/ja/f/page-4d19ae0a4ce39d79.js'
+          curl -fsSL --max-time 20 "$url" -o /tmp/public-file-page.js
+          echo "Client bundle bytes: $(wc -c </tmp/public-file-page.js)"
+          python3 - <<'PY'
+          import re
+          t=open('/tmp/public-file-page.js',encoding='utf-8').read()
+          pats=[r'.{0,100}api/.{0,180}',r'.{0,100}download.{0,180}',r'.{0,100}fileId.{0,180}',r'.{0,100}publicId.{0,180}',r'.{0,100}shareId.{0,180}']
+          seen=set()
+          for p in pats:
+              for x in re.findall(p,t,flags=re.I):
+                  if x not in seen:
+                      print(x[:250]);seen.add(x)
+                  if len(seen)>50:break
+          PY
