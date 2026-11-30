@@ -23,6 +23,14 @@ jobs:
             sudo apt-get install -y --no-install-recommends ffmpeg
           fi
           ffmpeg -version | head -1
+      - name: Inspect candidate hero image export
+        run: |
+          set -euo pipefail
+          curl -sSL --max-time 25 -o /tmp/edusentia-hero-source.html -w 'HTTP %{http_code}; bytes %{size_download}\\n' 'https://firestorage.ai/ja/f/IL4QCPbAhmQN' || true
+          echo "Candidate asset gallery type:"
+          file /tmp/edusentia-hero-source.html || true
+          echo "Available download references (truncated):"
+          grep -Eo '(href|src)="[^"]{10,150}"|.{0,80}(download|fileId|file_id|public_id|object).{0,100}' /tmp/edusentia-hero-source.html | head -25 || true
       - name: Stage public assets and validate
         run: |
           mkdir -p public-site/assets
