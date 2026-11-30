@@ -64,7 +64,9 @@
     if(availableWeeks.length&&!availableWeeks.some(w=>Number(w.week_number)===state.selectedWeek))
       state.selectedWeek=Number(availableWeeks[0].week_number);
     const templates=arr(state.context.templates);
-    if(!templates.some(t=>t.id===state.template))state.template=(templates.find(t=>t.is_default)||templates[0]||{}).id||"";
+    // The completed Edusentia three-phase form is the system default. A school
+    // can explicitly select an uploaded layout without changing other schools.
+    if(state.template&&!templates.some(t=>t.id===state.template))state.template="";
     // A refreshed API result is a new object on every render. Re-load timetable
     // only when the teaching assignment changes; otherwise preserve the teacher\'s
     // explicitly selected weekdays while switching sections or saving records.
@@ -513,7 +515,7 @@
       '<label class="field"><span>Teaching days per week</span><select id="teacherLibraryDayCount">'+
       [1,2,3,4,5].map(n=>'<option value="'+n+'"'+(state.count===n?' selected':'')+'>'+n+' day'+(n===1?'':'s')+'</option>').join("")+'</select></label>'+
       '<label class="field"><span>PDF lesson layout</span><select id="teacherLibraryTemplate">'+
-      '<option value="">Edusentia built-in A4</option>'+arr(state.context.templates).map(t=>'<option value="'+esc(t.id)+'"'+(t.id===state.template?' selected':'')+'>'+esc(t.title)+'</option>').join("")+'</select></label></div>'+
+      '<option value="">Edusentia official three-phase A4 (built-in)</option>'+arr(state.context.templates).map(t=>'<option value="'+esc(t.id)+'"'+(t.id===state.template?' selected':'')+'>'+esc(t.title)+'</option>').join("")+'</select></label></div>'+
       '<div class="teacher-library-day-grid" id="teacherLibraryDayGrid">'+daysHtml()+'</div>'+
       '<p class="help-text">'+(state.timetable.length?'Teaching days were preselected from your class timetable; use the checkboxes to adjust them.':'No matching timetable periods were found. Select the teaching weekdays manually.')+
       ' Dates outside '+esc(term.name||"the term")+' are skipped. Week 1 begins with the Monday of the term’s first calendar week.</p>'+
