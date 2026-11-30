@@ -270,7 +270,8 @@
       y+=23;
     };
     const group=title=>{
-      ensure(59);
+      // Keep a group heading with at least the first following section.
+      ensure(146);
       ctx.fillStyle=colors.navy;ctx.fillRect(LEFT,y,6,35);
       ctx.fillStyle=colors.navy;ctx.font='700 22px Arial, sans-serif';
       ctx.fillText(title.toUpperCase(),LEFT+19,y+5);
