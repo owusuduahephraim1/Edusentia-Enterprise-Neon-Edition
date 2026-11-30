@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 680" fill="none" role="img" aria-labelledby="title description">
+<title id="title">Connected academic workspace</title>
+<desc id="description">Crisp vector illustration of school planning, a digital dashboard, an open book, and connected learning.</desc>
+<defs>
+  <linearGradient id="blue" x1="90" y1="110" x2="665" y2="535" gradientUnits="userSpaceOnUse"><stop stop-color="#1659bb"/><stop offset="1" stop-color="#0b2f6d"/></linearGradient>
+  <linearGradient id="green" x1="150" y1="160" x2="590" y2="540" gradientUnits="userSpaceOnUse"><stop stop-color="#43c79d"/><stop offset="1" stop-color="#168e76"/></linearGradient>
+  <linearGradient id="paper" x1="230" y1="508" x2="600" y2="654" gradientUnits="userSpaceOnUse"><stop stop-color="#fff"/><stop offset="1" stop-color="#dfebff"/></linearGradient>
+  <filter id="shadow" x="-25%" y="-25%" width="150%" height="175%"><feDropShadow dx="0" dy="18" stdDeviation="24" flood-color="#0b2f6d" flood-opacity=".15"/></filter>
+</defs>
+<circle cx="402" cy="322" r="282" stroke="#bfd5f1" stroke-width="2" stroke-dasharray="6 14" opacity=".65"/>
+<circle cx="399" cy="327" r="229" stroke="#d7e6f7" stroke-width="2"/>
+<circle cx="618" cy="108" r="16" fill="#d9f4e8"/>
+<circle cx="650" cy="160" r="5" fill="#67d3b6"/>
+<circle cx="98" cy="488" r="9" fill="#e8b846" opacity=".8"/>
+<path d="m97 149 35-12 35 12-35 13-35-13Z" fill="#1458bb"/><path d="M112 155v17c14 10 27 11 40 0v-17" stroke="#1458bb" stroke-width="5" stroke-linecap="round"/><path d="M169 149v27" stroke="#168e76" stroke-width="3" stroke-linecap="round"/>
+<g filter="url(#shadow)">
+  <rect x="129" y="102" width="510" height="421" rx="30" fill="#fff"/>
+  <rect x="129" y="102" width="510" height="69" rx="30" fill="#eff6fe"/>
+  <rect x="129" y="141" width="510" height="30" fill="#eff6fe"/>
+  <path d="M129 172h510" stroke="#e3ecf7" stroke-width="2"/>
+  <circle cx="169" cy="136" r="6" fill="#bad0e9"/><circle cx="189" cy="136" r="6" fill="#bad0e9"/><circle cx="209" cy="136" r="6" fill="#bad0e9"/>
+  <rect x="272" y="124" width="168" height="24" rx="12" fill="#fff"/>
+  <path d="M287 136h81" stroke="#c3d5e8" stroke-width="5" stroke-linecap="round"/>
+  <rect x="129" y="171" width="111" height="352" fill="url(#blue)"/>
+  <rect x="148" y="200" width="73" height="34" rx="9" fill="#ffffff" opacity=".15"/>
+  <path d="M160 218h12m9 0h24" stroke="#fff" stroke-width="5" stroke-linecap="round"/>
+  <circle cx="166" cy="264" r="6" fill="#60d2ad"/><path d="M183 264h31" stroke="#b6cbed" stroke-width="5" stroke-linecap="round"/>
+  <circle cx="166" cy="299" r="6" fill="#b6cbed"/><path d="M183 299h31" stroke="#b6cbed" stroke-width="5" stroke-linecap="round"/>
+  <circle cx="166" cy="334" r="6" fill="#b6cbed"/><path d="M183 334h31" stroke="#b6cbed" stroke-width="5" stroke-linecap="round"/>
+  <circle cx="166" cy="369" r="6" fill="#b6cbed"/><path d="M183 369h31" stroke="#b6cbed" stroke-width="5" stroke-linecap="round"/>
+  <circle cx="166" cy="404" r="6" fill="#b6cbed"/><path d="M183 404h31" stroke="#b6cbed" stroke-width="5" stroke-linecap="round"/>
+  <rect x="265" y="202" width="184" height="16" rx="8" fill="#153a70" opacity=".85"/>
+  <rect x="265" y="232" width="257" height="7" rx="3.5" fill="#cbd9e9"/>
+  <rect x="265" y="258" width="223" height="158" rx="15" fill="#f2f7fe" stroke="#dce8f6" stroke-width="2"/>
+  <rect x="282" y="274" width="189" height="25" rx="8" fill="#dceafb"/>
+  <rect x="295" y="283" width="72" height="7" rx="3.5" fill="#4a7cb7"/>
+  <rect x="282" y="313" width="189" height="27" rx="7" fill="#fff"/>
+  <circle cx="298" cy="326" r="7" fill="#49c39f"/><path d="m294 326 3 3 5-6" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M315 327h112" stroke="#7396bd" stroke-width="5" stroke-linecap="round"/>
+  <rect x="282" y="345" width="189" height="27" rx="7" fill="#fff"/>
+  <circle cx="298" cy="358" r="7" fill="#49c39f"/><path d="m294 358 3 3 5-6" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M315 359h95" stroke="#7396bd" stroke-width="5" stroke-linecap="round"/>
+  <rect x="282" y="377" width="189" height="27" rx="7" fill="#fff"/>
+  <circle cx="298" cy="390" r="7" fill="#fff" stroke="#9cb9d6" stroke-width="2"/>
+  <path d="M315 391h103" stroke="#9cb9d6" stroke-width="5" stroke-linecap="round"/>
+  <rect x="502" y="258" width="111" height="158" rx="15" fill="#ebf8f2"/>
+  <circle cx="557" cy="316" r="37" stroke="#c0e7d8" stroke-width="13"/>
+  <path d="M557 279a37 37 0 0 1 34 51" stroke="#199a77" stroke-width="13" stroke-linecap="round"/>
+  <path d="M541 374h34" stroke="#1f8e77" stroke-width="8" stroke-linecap="round"/>
+  <path d="M526 392h62" stroke="#a3d8c7" stroke-width="7" stroke-linecap="round"/>
+  <rect x="265" y="436" width="348" height="58" rx="12" fill="#f8fbff" stroke="#dce7f3" stroke-width="2"/>
+  <circle cx="292" cy="464" r="10" fill="#dae9fb"/><path d="M314 458h186M314 472h132" stroke="#a3bad3" stroke-width="6" stroke-linecap="round"/>
+  <rect x="546" y="452" width="47" height="25" rx="10" fill="#d8f5e8"/>
+</g>
+<g filter="url(#shadow)">
+  <path d="M247 530c84-21 140-16 211 25v95c-69-37-132-45-211-27V530Z" fill="url(#paper)" stroke="#91b5df" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M458 555c73-44 131-53 204-27v94c-74-20-140-6-204 28v-95Z" fill="url(#paper)" stroke="#91b5df" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M458 557v92" stroke="#3a79bd" stroke-width="5" stroke-linecap="round"/>
+  <path d="M273 553c70-13 118-2 157 18M273 579c62-8 106 2 157 21M273 606c58-7 99 2 157 22" stroke="#b8cce5" stroke-width="5" stroke-linecap="round"/>
+  <path d="M490 571c51-26 99-31 143-23M490 594c51-21 99-25 143-18M490 620c50-20 94-22 143-14" stroke="#b8cce5" stroke-width="5" stroke-linecap="round"/>
+</g>
+<rect x="569" y="54" width="119" height="71" rx="18" fill="#fff" stroke="#d8e5f3" stroke-width="3"/>
+<rect x="586" y="69" width="32" height="32" rx="10" fill="#dff6eb"/>
+<path d="m594 84 6 6 11-13" stroke="#178c6b" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M627 80h42M627 94h28" stroke="#9eb9d5" stroke-width="5" stroke-linecap="round"/>
+<rect x="65" y="380" width="104" height="72" rx="18" fill="#fff" stroke="#d8e5f3" stroke-width="3"/>
+<rect x="80" y="394" width="26" height="42" rx="6" fill="#cde0fb"/>
+<path d="M88 402v24M99 402v24" stroke="#3376bf" stroke-width="3" stroke-linecap="round"/>
+<path d="M116 404h37M116 419h29" stroke="#9eb9d5" stroke-width="5" stroke-linecap="round"/>
+</svg>
