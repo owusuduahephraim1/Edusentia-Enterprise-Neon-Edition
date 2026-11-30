@@ -93,6 +93,16 @@ jobs:
           mkdir -p release-assets/android
           cp "$APK" release-assets/android/Edusentia-Enterprise-Neon-Android.apk
           (cd release-assets/android && sha256sum Edusentia-Enterprise-Neon-Android.apk > SHA256SUMS-ANDROID.txt)
+          APK_SHA256=$(sha256sum release-assets/android/Edusentia-Enterprise-Neon-Android.apk | cut -d ' ' -f1)
+          APK_BYTES=$(stat -c %s release-assets/android/Edusentia-Enterprise-Neon-Android.apk)
+          jq -n \
+            --argjson versionCode "$ANDROID_VERSION_CODE" \
+            --argjson sizeBytes "$APK_BYTES" \
+            --arg versionName "$ANDROID_VERSION_NAME" \
+            --arg sha256 "$APK_SHA256" \
+            '{schemaVersion: 1, packageName: "app.edusentia.enterprise.neon", versionCode: $versionCode, versionName: $versionName, apkUrl: "https://edusentia.com/downloads/Edusentia-Enterprise-Neon-Android.apk", sizeBytes: $sizeBytes, sha256: $sha256}' \
+            > release-assets/android/android-update.json
+          jq -e '.schemaVersion == 1 and .versionCode > 0 and .sizeBytes > 100000 and (.sha256 | test("^[0-9a-f]{64}$"))' release-assets/android/android-update.json >/dev/null
       - uses: actions/upload-artifact@v4
         with:
           name: edusentia-public-android-apk
@@ -171,10 +181,16 @@ jobs:
           sha256sum --check SHA256SUMS-ANDROID.txt
           sha256sum --check SHA256SUMS-WINDOWS.txt
           cat SHA256SUMS-ANDROID.txt SHA256SUMS-WINDOWS.txt > SHA256SUMS.txt
+          test -s android-update.json
+          apk_sha=$(sha256sum Edusentia-Enterprise-Neon-Android.apk | cut -d ' ' -f1)
+          apk_bytes=$(stat -c %s Edusentia-Enterprise-Neon-Android.apk)
+          jq -e --arg sha "$apk_sha" --argjson bytes "$apk_bytes" \
+            '.schemaVersion == 1 and .packageName == "app.edusentia.enterprise.neon" and .apkUrl == "https://edusentia.com/downloads/Edusentia-Enterprise-Neon-Android.apk" and .sha256 == $sha and .sizeBytes == $bytes and .versionCode > 0' \
+            android-update.json >/dev/null
           cat > RELEASE-NOTES.txt <<'NOTES'
           Official Edusentia Enterprise Neon Edition device downloads.
 
-          Android APK: signed with the permanent Edusentia Neon Android release certificate. Android may request permission to install apps from this source. It is not a Google Play download. Direct APK installations require manual updates using a newer APK signed with the same identity.
+          Android APK: signed with the permanent Edusentia Neon Android release certificate. Android may request permission to install apps from this source. It is not a Google Play download. The app now detects future direct APK updates, downloads verified APKs over Wi-Fi, and offers Android's normal user-approved installer; silent installation is not promised. Existing v7.5.1 users must install this updater-enabled release once.
 
           Windows x64 EXE: installable NSIS setup created by the Edusentia Tauri project. This build does not yet carry a trusted Windows Authenticode publisher signature; Microsoft Defender SmartScreen may warn that the publisher is unverified. Do not treat the file as Windows code-signed.
 
@@ -184,6 +200,7 @@ jobs:
           gh release create "$TAG" \
             Edusentia-Enterprise-Neon-Android.apk \
             Edusentia-Enterprise-Neon-Setup-x64.exe \
+            android-update.json \
             SHA256SUMS.txt \
             --repo "$GITHUB_REPOSITORY" \
             --title "Edusentia Android and Windows Downloads v7.5.$GITHUB_RUN_NUMBER" \
@@ -192,4 +209,5 @@ jobs:
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | tee /tmp/release-assets.txt
           grep -Fx 'Edusentia-Enterprise-Neon-Android.apk' /tmp/release-assets.txt
           grep -Fx 'Edusentia-Enterprise-Neon-Setup-x64.exe' /tmp/release-assets.txt
+          grep -Fx 'android-update.json' /tmp/release-assets.txt
           echo "Published verified Android and Windows device downloads to GitHub Releases."

@@ -8,7 +8,7 @@ It uses a separate Android identity from the Supabase edition so both editions c
 
 - Application ID: `app.edusentia.enterprise.neon`
 - Minimum Android: API 23
-- Target SDK: API 35
+- Target SDK: API 36
 
 ## Build
 
@@ -20,6 +20,17 @@ For public distribution, preserve one long-lived Android signing identity. Do no
 
 ## Automatic Android updates
 
-The Android shell integrates Google Play In-App Updates using `com.google.android.play:app-update:2.1.0`. A Play-installed production build checks for an available update at launch and requests the immediate update flow; interrupted updates are resumed when the app returns to the foreground.
+Edusentia has two update paths, distinguished by installation source:
 
-Android requires the permanent application signing identity to remain stable for upgrades. Direct/sideloaded builds do not receive Google Play automatic updates. They can still be replaced by a newer APK signed with the same permanent key, subject to Android's normal installation approval.
+- **Google Play installations:** Google Play In-App Updates (`com.google.android.play:app-update:2.1.0`), with the existing immediate/resume flow.
+- **Direct APK installations from edusentia.com:** The native `NativeApkUpdater` checks `https://edusentia.com/downloads/android-update.json` when the app resumes, with a six-hour minimum retry interval. On Wi-Fi or Ethernet, a newer APK automatically downloads to app-private temporary storage. On mobile data, the user is asked before downloading. Once verified, the user can start the Android system installer. On Android 8 or newer, the user may need to grant Edusentia permission to install apps from that source before approving the update.
+
+The updater checks the **exact first-party HTTPS URL**, package identity `app.edusentia.enterprise.neon`, strictly increasing integer version code, size and SHA-256 digest, and the pinned permanent signing certificate fingerprint before proposing an installation. Invalid or unreachable updates are never installed, and the web workspace remains usable. Files are shared only through a cache-scoped `FileProvider` URI.
+
+The release automation generates the update manifest **from the verified production-signed APK**, publishes it alongside the APK and EXE in GitHub Releases, then copies the manifest and files to `edusentia.com` during the normal Cloudflare Pages deployment. The Pages deployment independently downloads its own update metadata and verifies it matches the released file byte-for-byte. The user-facing download button remains the first-party APK.
+
+**Android security boundary:** This is automatic detection and verified Wi-Fi download, not unrestricted silent installation. The device owner must complete any required Android approval and installation steps. Compatible signed upgrades preserve existing app data. Google Play installations use the Play update flow instead.
+
+**One-time transition:** Users of the older public v7.5.1 APK must manually install the first update-enabled release once, from the existing `edusentia.com` download page. The self-updater cannot run inside an APK that was built before the feature existed.
+
+The app's active release target SDK is configured in `app/build.gradle.kts`; the README's earlier API 35 text may not reflect the current build. Never rotate the production signing key without a separate signed migration plan.
