@@ -117,6 +117,7 @@ reconcile_once_recorded "0087_attendance_register_pdf_export" "$DIR/0087_attenda
 reconcile_once_recorded "0089_teacher_planning_library" "$DIR/0089_teacher_planning_library.sql"
 reconcile_once_recorded "0090_teacher_planning_library_api" "$DIR/0090_teacher_planning_library_api.sql"
 reconcile_once_recorded "0091_teacher_library_resources_ai_archive" "$DIR/0091_teacher_library_resources_ai_archive.sql"
+reconcile_once_recorded "0092_teacher_library_permanent_file_deletion" "$DIR/0092_teacher_library_permanent_file_deletion.sql"
 # Fail closed if Teacher Library tenant migrations, RLS or restricted RPC grants are incomplete.
 psql "$TARGET_DATABASE_URL" -v ON_ERROR_STOP=1 -f "$DIR/verify-teacher-library-readonly.sql" >/dev/null
 
