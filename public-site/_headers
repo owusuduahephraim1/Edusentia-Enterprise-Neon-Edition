@@ -16,3 +16,17 @@
 
 /assets/*
   Cache-Control: public, max-age=604800
+
+/downloads/Edusentia-Enterprise-Neon-Android.apk
+  Content-Type: application/vnd.android.package-archive
+  Content-Disposition: attachment; filename="Edusentia-Enterprise-Neon-Android.apk"
+  Cache-Control: public, max-age=0, must-revalidate
+
+/downloads/Edusentia-Enterprise-Neon-Setup-x64.exe
+  Content-Type: application/octet-stream
+  Content-Disposition: attachment; filename="Edusentia-Enterprise-Neon-Setup-x64.exe"
+  Cache-Control: public, max-age=0, must-revalidate
+
+/downloads/SHA256SUMS.txt
+  Content-Type: text/plain; charset=utf-8
+  Cache-Control: public, max-age=0, must-revalidate
