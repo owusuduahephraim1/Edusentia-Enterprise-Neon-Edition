@@ -505,7 +505,9 @@ section[id]{scroll-margin-top:92px}
 @media(prefers-reduced-motion:reduce){.install-device__button{transition:none}.install-device__button:hover{transform:none}}
 
 /* Native application download cards: official APK and EXE artifacts, not PWA installs. */
-.install-device__icon svg{display:block;width:29px;height:29px}
+.install-device__icon svg{display:block;width:35px;height:35px}
+.install-device__icon--android{background:#e7f6e8;color:#298f47}
+.install-device__icon--windows{background:#e6f3ff;color:#0875ce}
 .install-device__spec{display:inline-flex;margin:0 0 18px!important;border-radius:40px;background:#edf5ff;color:#0b4f94!important;padding:5px 12px;font-size:.8rem!important;font-weight:760!important}
 .install-device__button--download{width:100%;min-height:52px;letter-spacing:.01em;font-size:.97rem}
 .install-device__button--download span{font-size:1.25rem;line-height:1}

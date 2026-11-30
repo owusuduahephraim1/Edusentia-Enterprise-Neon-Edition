@@ -1,17 +1,21 @@
 name: Edusentia Public Website
 on:
   pull_request:
-    paths: ["public-site/**","scripts/validate-public-site.mjs","scripts/check-public-visual.mjs","scripts/build-public-slideshow.sh",".github/workflows/deploy-public-site.yml"]
+    paths: ["public-site/**","scripts/validate-public-site.mjs","scripts/check-public-visual.mjs","scripts/build-public-slideshow.sh","scripts/stage-native-downloads.sh","tests/public-site-install-options.test.mjs",".github/workflows/deploy-public-site.yml"]
   push:
     branches: [main]
-    paths: ["public-site/**","scripts/validate-public-site.mjs","scripts/check-public-visual.mjs","scripts/build-public-slideshow.sh",".github/workflows/deploy-public-site.yml"]
+    paths: ["public-site/**","scripts/validate-public-site.mjs","scripts/check-public-visual.mjs","scripts/build-public-slideshow.sh","scripts/stage-native-downloads.sh","tests/public-site-install-options.test.mjs",".github/workflows/deploy-public-site.yml"]
   workflow_dispatch:
+  workflow_run:
+    workflows: ["Publish Android APK and Windows EXE Downloads"]
+    types: [completed]
 permissions: {contents: read}
 concurrency:
   group: "edusentia-public-site-${{ github.ref }}"
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   check:
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -24,6 +28,7 @@ jobs:
           cp frontend/assets/public-about-education.webp public-site/assets/public-about-education.webp
           node scripts/validate-public-site.mjs
           node scripts/check-public-visual.mjs
+          node --test tests/public-site-install-options.test.mjs
   deploy:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -39,14 +44,18 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: {node-version: "22"}
-      - name: Stage deploy assets
+      - name: Stage deploy assets and verified native releases
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           mkdir -p public-site/assets
           cp frontend/assets/edusentia-mark.svg public-site/assets/edusentia-mark.svg
           cp frontend/assets/public-about-education.webp public-site/assets/public-about-education.webp
+          bash scripts/stage-native-downloads.sh
           node scripts/validate-public-site.mjs
           node scripts/check-public-visual.mjs
+          node --test tests/public-site-install-options.test.mjs
       - name: Ensure independent Pages project
         run: |
           set -euo pipefail
@@ -115,3 +124,19 @@ jobs:
           echo "- Preview: $page/" >> "$GITHUB_STEP_SUMMARY"
           echo "- Target domains: edusentia.com and www.edusentia.com" >> "$GITHUB_STEP_SUMMARY"
           echo "- Existing app and verification projects are untouched." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Verify first-party installer files and download response headers
+        run: |
+          set -euo pipefail
+          page="https://edusentia-main.pages.dev"
+          temp=$(mktemp -d)
+          for asset in Edusentia-Enterprise-Neon-Android.apk Edusentia-Enterprise-Neon-Setup-x64.exe; do
+            curl -fsS --max-time 90 -D "$temp/$asset.headers" -o "$temp/$asset" "$page/downloads/$asset"
+            grep -qi '^content-disposition: attachment;' "$temp/$asset.headers" || {
+              echo "::error::Expected attachment header on $asset."
+              exit 1
+            }
+          done
+          cp public-site/downloads/SHA256SUMS.txt "$temp/SHA256SUMS.txt"
+          (cd "$temp" && sha256sum --check SHA256SUMS.txt)
+          echo "Verified both downloadable installers are served from the Edusentia site with correct hashes."
