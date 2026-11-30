@@ -55,25 +55,61 @@ img{max-width:100%}
 .windows11-progress-ring circle{fill:none;stroke:var(--blue);stroke-width:4;stroke-linecap:round;stroke-dasharray:38 69;transform-origin:22px 22px}
 @keyframes windows11-progress-spin{to{transform:rotate(360deg)}}
 @keyframes spin{to{transform:rotate(360deg)}}
-/* Used by EdusentiaShell.loading across every workspace, including Teacher Library. */
-.eds-loading{display:grid;gap:17px;min-width:0;padding:15px 17px;
- background:linear-gradient(120deg,#fbfdff,#f3f8ff);border:1px solid #dce8f5;
- border-radius:14px;color:#284b75}
+/* All school navigation uses this in-content loading system. The splash remains
+   reserved for app startup. Static placeholders avoid layout shifts and fake progress. */
+.eds-loading{display:grid;gap:13px;min-width:0;padding:15px 17px;
+ background:#f8fbff;border:1px solid #dce7f3;border-radius:12px;color:#284b75}
 .eds-loading-heading{display:flex;align-items:center;gap:11px;min-height:22px;
- font-size:.88rem;font-weight:620;line-height:1.4}
+ font-size:.88rem;font-weight:650;line-height:1.45;color:#153b70}
 .eds-loading-heading .spinner.small{flex:none;width:18px;height:18px;
- border-width:2.5px;border-color:#b6d2ef;border-top-color:#1368c4}
-.eds-loading--page{min-height:clamp(280px,48vh,470px);align-content:start;
- padding:clamp(19px,3vw,30px);gap:24px}
-.eds-loading--page .eds-loading-heading{font-size:1rem}
-.eds-loading-skeleton{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
-.eds-loading-skeleton-card{display:grid;gap:14px;align-content:start;min-height:158px;
- padding:20px;border:1px solid #e1eaf5;border-radius:12px;background:rgba(255,255,255,.87)}
-.eds-loading-skeleton-line{display:block;height:11px;border-radius:7px;background:#e3ebf5}
-.eds-loading-skeleton-line:nth-child(1){width:55%;height:14px;background:#d8e5f4}
-.eds-loading-skeleton-line:nth-child(2){width:90%}
-.eds-loading-skeleton-line:nth-child(3){width:72%}
-.eds-loading-skeleton-line:nth-child(4){width:83%}
+ border-width:2.5px;border-color:#c9dcf2;border-top-color:#1262c0}
+.eds-loading-pagehead{margin-bottom:17px}
+.eds-loading--page{min-height:clamp(315px,56vh,580px);align-content:start;
+ padding:clamp(20px,2.7vw,29px);gap:17px;background:#fff;
+ border:1px solid #dfe8f2;border-radius:17px;box-shadow:0 5px 22px rgba(8,47,100,.035)}
+.eds-loading--page .eds-loading-heading{font-size:.96rem}
+.eds-loading-description{margin:-9px 0 4px 29px;color:#6c7f95;font-size:.82rem}
+.eds-loading-skeleton{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:15px}
+.eds-loading-skeleton-card{display:grid;gap:15px;align-content:start;min-height:145px;
+ padding:19px;border:1px solid #e3ebf4;border-radius:12px;background:#fafcfe}
+.eds-loading-skeleton-line{display:block;height:10px;border-radius:6px;background:#e2ebf5}
+.eds-loading-skeleton-line:nth-child(1){width:48%;height:13px;background:#d6e3f3}
+.eds-loading-skeleton-line:nth-child(2){width:85%}
+.eds-loading-skeleton-line:nth-child(3){width:64%}
+.eds-loading-skeleton-line:nth-child(4){width:73%}
+.eds-loading-records{margin-top:1px;padding:0;border:1px solid #e3ebf4;
+ background:#fff;border-radius:12px;overflow:hidden}
+.eds-loading-records-toolbar{display:flex;justify-content:space-between;gap:18px;
+ align-items:center;padding:16px 19px;background:#f7fafe;border-bottom:1px solid #e6edf5}
+.eds-loading-records-toolbar span{display:block;width:30%;max-width:200px;height:13px;
+ border-radius:7px;background:#dbe7f4}
+.eds-loading-records-toolbar span:last-child{width:23%;max-width:135px}
+.eds-loading-record{display:grid;grid-template-columns:1.2fr 2fr .8fr;
+ align-items:center;gap:19px;padding:16px 19px;border-bottom:1px solid #edf2f7}
+.eds-loading-record:last-child{border-bottom:0}
+.eds-loading-record span{display:block;height:10px;border-radius:5px;background:#e3ebf5}
+.eds-loading-record span:first-child{width:72%}
+.eds-loading-record span:nth-child(2){width:91%}
+.eds-loading-record span:last-child{width:58%}
+.eds-loading--page .eds-loading-skeleton-line,
+.eds-loading--page .eds-loading-record span,
+.eds-loading--page .eds-loading-records-toolbar span{
+ background-image:linear-gradient(95deg,transparent 0%,rgba(255,255,255,.67) 43%,transparent 85%);
+ background-repeat:no-repeat;background-size:220% 100%;
+ animation:eds-loading-shimmer 1.9s ease-in-out infinite}
+@keyframes eds-loading-shimmer{0%{background-position:145% 0}100%{background-position:-145% 0}}
+/* Indeterminate route feedback only. No invented percentages or blocking overlay. */
+.content[aria-busy="true"]::before{content:"";position:sticky;top:0;z-index:4;display:block;
+ height:3px;margin:-24px -24px 20px;background:
+ linear-gradient(90deg,#0d5ec8,#15845d,#0d5ec8);background-size:200% 100%;
+ animation:eds-route-progress 1.6s linear infinite}
+@keyframes eds-route-progress{to{background-position:-200% 0}}
+@media(prefers-reduced-motion:reduce){
+ .eds-loading--page .eds-loading-skeleton-line,
+ .eds-loading--page .eds-loading-record span,
+ .eds-loading--page .eds-loading-records-toolbar span,
+ .content[aria-busy="true"]::before{animation:none!important}
+}
 @media(max-width:850px){
  .loader-screen{padding:26px 21px}
  .loader-shell{grid-template-columns:1fr;gap:8px;max-width:630px}
@@ -95,7 +131,11 @@ img{max-width:100%}
  .loader-visual img{max-height:185px}
  .eds-loading-skeleton{grid-template-columns:1fr}
  .eds-loading-skeleton-card:nth-child(n+2){display:none}
- .eds-loading--page{min-height:290px}
+ .eds-loading--page{min-height:325px;padding:18px;gap:14px}
+ .eds-loading-record{grid-template-columns:1fr 1.5fr;gap:11px;padding:14px}
+ .eds-loading-record span:last-child{display:none}
+ .eds-loading-records-toolbar{padding:13px}
+ .content[aria-busy="true"]::before{margin:-15px -15px 18px}
 }
 
 .auth-view,.standalone-view{min-height:100vh;padding:28px;display:grid;place-items:center;background:
