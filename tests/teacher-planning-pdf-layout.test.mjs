@@ -55,7 +55,7 @@ test("Professional A4 output centers school identity and title and aligns metada
   assert.match(pdf,/^%PDF-1\.4/);
   assert.match(pdf,/\/MediaBox \[0 0 595\.28 841\.89\]/);
   assert.match(pdf,/\/Width 2170 \/Height 3070/);
-  assert.match(pdf,/\/Count [1-9]\d*/);
+  assert.match(pdf,/\/Count 1\b/,"Normal NIS Basic 3 Computing Week 1 must occupy exactly one A4 sheet");
   assert.ok(view.scales.every(x=>x.x===1.75&&x.y===1.75));
   const heading=view.textCalls.find(x=>x.text==="NIPE INTERNATIONAL SCHOOL");
   assert.ok(heading,"school name must print on the document");
@@ -78,6 +78,29 @@ test("Professional A4 output centers school identity and title and aligns metada
   assert.ok(ink.indexOf("CURRICULUM ALIGNMENT")<ink.indexOf("LESSON PREPARATION"));
   assert.ok(ink.indexOf("LESSON PREPARATION")<ink.indexOf("TEACHING AND LEARNING PROCESS"));
 });
+test("Original NIS pilot Week 1 with all learning fields stays on one complete sheet",async()=>{
+  const renderer=makeRenderer();
+  const exact={
+    ...content,
+    objectives:"By the end of the lesson, learners should be able to identify at least four major computer parts, recognize two other computing gadgets, and describe the uses of three identified devices.",
+    resources:"Desktop computer or labelled pictures, monitor, keyboard, mouse, system unit, tablet or smartphone illustrations, flashcards, whiteboard and markers.",
+    introduction:"Connect prior learning to Generation of computers and parts of a computer and other gadgets. Verify suitable prior knowledge with the learners.",
+    assessment:"Ask learners to identify four computer parts, match three parts to their functions, and name two other computing gadgets. Assess responses through oral questioning and a short labelling exercise."
+  };
+  const blob=await renderer.build({...args,plan:{...args.plan,lesson_content:exact}});
+  const pdf=await pdfString(blob);
+  assert.match(pdf,/\/Count 1\b/,"Full Week 1 plan should use a single A4 page");
+  const rendered=renderer.textCalls.map(v=>v.text).join(" ");
+  for(const term of ["NIPE INTERNATIONAL SCHOOL","TEACHER'S LESSON PLAN",
+      "ASSESSMENT / EVALUATION","REFLECTION / FOLLOW-UP","SCHEME SOURCE PAGE",
+      "REVIEW STATUS"]){
+    assert.ok(rendered.includes(term),"Expected text omitted: "+term);
+  }
+  assert.equal(renderer.textCalls.filter(v=>/^PAGE \d+$/.test(v.text)).length,1);
+  const body=renderer.textCalls.filter(v=>v.text==="To be completed by the teacher after delivery.");
+  assert.ok(body.length===1,"Final reflection must remain legible on the same page");
+});
+
 test("Long lessons wrap, justify paragraphs and break pages without losing source text",async()=>{
   const view=makeRenderer();
   const extended=Array.from({length:65},()=>content.activities).join("\n");
