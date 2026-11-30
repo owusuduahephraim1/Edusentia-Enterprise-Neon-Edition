@@ -986,7 +986,16 @@
     byId("content").querySelectorAll("[data-lesson-review]").forEach(b=>b.onclick=()=>reviewPlan(b.dataset.lessonReview));
   }
   async function render(){
-    byId("content").innerHTML='<div class="page-head"><h3>Teacher Library</h3></div>'+loading("Loading curriculum and planning records");
+    byId("content").innerHTML=
+      '<div class="page-head"><h3>Teacher Library</h3></div>'+
+      '<section class="teacher-library-loading-stage" role="status" aria-live="polite" aria-label="Preparing Teacher Library">'+
+        '<div class="teacher-library-loading-card">'+
+          '<span class="teacher-library-loading-kicker">Edusentia Teacher Library</span>'+
+          '<h4>Preparing your teaching workspace</h4>'+
+          '<p>Organizing schemes of learning, weekly plans, templates, and teaching resources.</p>'+
+          loading("Loading curriculum and planning records")+
+        '</div>'+
+      '</section>';
     try{
       await reload();
       // Absence of a leadership opt-in is not permission to expose planning controls.
