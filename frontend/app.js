@@ -243,7 +243,18 @@
   function formatDateTime(value){if(!value)return "—";const d=new Date(value);return Number.isNaN(d.valueOf())?escapeHtml(value):escapeHtml(new Intl.DateTimeFormat(undefined,{year:"numeric",month:"short",day:"2-digit",hour:"2-digit",minute:"2-digit"}).format(d));}
   function formatAmount(value){const n=Number(value||0);return Number.isFinite(n)?new Intl.NumberFormat(undefined,{minimumFractionDigits:2,maximumFractionDigits:2}).format(n):"0.00";}
   function empty(messageText){return `<div class="panel pad"><p class="muted">${escapeHtml(messageText)}</p></div>`;}
-  function loading(label="Loading records"){return `<div class="panel pad"><div class="generator-progress"><span class="spinner small"></span><span>${escapeHtml(label)}</span></div></div>`;}
+  // Shared loading primitive for all roles and workspaces. Inline waits remain compact;
+  // page waits show structural placeholders rather than a blocking or blurry splash.
+  function loading(label="Loading records",options={}){
+    const page=options?.layout==="page";
+    const skeleton=page?'<div class="eds-loading-skeleton" aria-hidden="true">'+
+      Array.from({length:3},()=>'<div class="eds-loading-skeleton-card">'+
+        '<span class="eds-loading-skeleton-line"></span>'.repeat(4)+'</div>').join("")+
+      '</div>':"";
+    return '<div class="eds-loading'+(page?' eds-loading--page':'')+'" role="status" aria-label="'+escapeHtml(label)+'">'+
+      '<div class="eds-loading-heading"><span class="spinner small" aria-hidden="true"></span>'+
+      '<span>'+escapeHtml(label)+'</span></div>'+skeleton+'</div>';
+  }
   function pageError(error){return `<div class="panel pad"><div class="verify-state invalid">${escapeHtml(friendly(error))}</div><p class="muted">Use Refresh to retry. If the problem continues, contact the platform administrator.</p></div>`; }
 
   function resetTurnstile(){turnstileToken="";if(window.turnstile&&turnstileWidgetId!=null){try{window.turnstile.reset(turnstileWidgetId);}catch{}}}
