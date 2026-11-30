@@ -105,6 +105,29 @@ test("PDF.js x-coordinate spacing preserves table cells and PDF row boundaries",
   assert.equal(weeks[0].curriculum.indicators,"B3.5.2.1.1");
 });
 
+test("Microsoft Word PDF.js wide-space items delimit cells in the uploaded table",()=>{
+  const {pageTextWithColumns,textWeekParser}=loadUI();
+  const item=(x,y,width,str)=>({str,width,transform:[1,0,0,1,x,y]});
+  const items=[
+    item(29,485,44,"WEEKS"),item(73,485,64," "),item(137,485,49,"STRAND"),
+    item(186,485,118," "),item(304,485,216,"SUB STRANDS/ CONTENT STANDARD"),
+    item(520,485,125," "),item(645,485,76,"INDICATORS"),
+    item(47,470,6,"1"),item(53,470,42," "),
+    item(95,470,59,"Introduction"),item(154,470,3," "),
+    item(157,470,9,"to"),item(166,470,3," "),item(169,470,51,"computing"),
+    item(220,470,20," "),item(240,470,325,"Generation of computers and parts of a computer and other gadgets"),
+    item(565,470,30," "),item(595,470,49,"B3.5.2.1.1")
+  ];
+  const text=pageTextWithColumns(items);
+  assert.match(text,/\n1\tIntroduction\s+to\s+computing\tGeneration of computers/);
+  const weeks=textWeekParser([text]);
+  assert.equal(weeks.length,1);
+  assert.equal(weeks[0].curriculum.strand,"Introduction to computing");
+  assert.equal(weeks[0].curriculum.topic,
+    "Generation of computers and parts of a computer and other gadgets");
+  assert.equal(weeks[0].curriculum.indicators,"B3.5.2.1.1");
+});
+
 test("Numbered narrative lists without table headers must not invent curriculum weeks",()=>{
   const {textWeekParser}=loadUI();
   const pages=["2026/27 scheme overview\n1 Read the introduction\n2 List resources\n3 Prepare equipment"];
