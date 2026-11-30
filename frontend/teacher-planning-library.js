@@ -125,7 +125,7 @@
         }
         const number=Number(match[1]),raw=norm(match[2]);
         if(number<1||number>20||!/[a-z]/i.test(raw)){current=null;continue;}
-        const cells=raw.split(/\t+|\s{3,}/).map(norm).filter(Boolean);
+        const cells=raw.split(/\t+|\s{3,}/).map(cell=>norm(cell).replace(/\s+/g," ").replace(/\s*-\s*/g,"-")).filter(Boolean);
         let strand="",subStrand="",indicators="",topic=raw;
         const parts=[...cells];
         if(parts.length>1&&/^[A-Z]\d+(?:\.\d+){2,}$/i.test(parts.at(-1)))
@@ -168,6 +168,10 @@
       const x=Number(item.transform?.[4]||0);
       const width=Number(item.width||0);
       if(previousY!==null&&Math.abs(previousY-y)>8)text+="\n";
+      else if(/^\s+$/.test(content)&&width>12){
+        // Word PDFs encode table-cell gaps as *wide space items*, not x gaps.
+        text+="\t";previousY=y;previousEndX=x+width;continue;
+      }
       else if(previousEndX!==null&&Number.isFinite(x)&&Number.isFinite(previousEndX)&&
               x-previousEndX>12)text+="\t";
       else if(text&&!text.endsWith("\n")&&!text.endsWith("\t")&&!/\s$/.test(text))text+=" ";
