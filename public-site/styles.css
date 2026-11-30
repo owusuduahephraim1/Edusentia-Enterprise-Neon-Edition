@@ -482,7 +482,7 @@ section[id]{scroll-margin-top:92px}
  .hero-slide-dot span{transition:none!important}
 }
 
-/* Device installation discovery on the public site. Browser PWA installation is optional. */
+/* Native app download and installation section. */
 .install-section{position:relative;margin:clamp(58px,8vw,112px) auto;padding:clamp(26px,5.5vw,70px);max-width:1230px;border-radius:28px;background:linear-gradient(135deg,#eef6ff 0%,#f5faff 60%,#e9f7f3 100%);border:1px solid #d3e7f7;color:#16385e;box-shadow:0 24px 70px rgba(4,46,106,.07);scroll-margin-top:100px}
 .install-section__intro{max-width:790px;margin:0 auto 34px;text-align:center}
 .install-section__eyebrow{color:#0b7f67;font-weight:800;letter-spacing:.16em;font-size:.75rem;margin:0 0 12px}
@@ -503,3 +503,13 @@ section[id]{scroll-margin-top:92px}
 .install-section__note a{color:#064e9c;text-decoration:underline;text-underline-offset:3px}
 @media(max-width:720px){.install-section{margin:50px 16px;padding:24px 18px;border-radius:22px}.install-section__grid{grid-template-columns:1fr;gap:14px}.install-section__intro{margin-bottom:23px}.install-device{padding:23px 20px}.install-device__button{width:100%}}
 @media(prefers-reduced-motion:reduce){.install-device__button{transition:none}.install-device__button:hover{transform:none}}
+
+/* Native application download cards: official APK and EXE artifacts, not PWA installs. */
+.install-device__icon svg{display:block;width:29px;height:29px}
+.install-device__spec{display:inline-flex;margin:0 0 18px!important;border-radius:40px;background:#edf5ff;color:#0b4f94!important;padding:5px 12px;font-size:.8rem!important;font-weight:760!important}
+.install-device__button--download{width:100%;min-height:52px;letter-spacing:.01em;font-size:.97rem}
+.install-device__button--download span{font-size:1.25rem;line-height:1}
+.install-device__fineprint{font-size:.81rem!important;color:#5d7086!important;margin:14px 0 0!important;line-height:1.55!important}
+.install-section__note--platform{margin-top:9px}
+@media(max-width:1100px){.main-nav{gap:12px}.nav-wrap{gap:16px}}
+@media(max-width:720px){.install-device__button--download{min-height:52px}}
