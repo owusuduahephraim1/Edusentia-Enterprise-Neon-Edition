@@ -21,7 +21,7 @@ test("school app loads versioned shell and Academic History modules instead of o
 });
 test("service worker invalidates the old cache and fetches live scripts from the network",()=>{
   assert.ok(sw.includes('const CACHE = "edusentia-neon-v47-teacher-planning-local-pdf"'));
-  assert.ok(sw.includes('"./teacher-planning-library.js?v=20261129-v3"'));
+  assert.ok(sw.includes('"./teacher-planning-library.js?v=20261130-loader1"'));
   assert.ok(sw.includes('"./teacher-planning-pdf.js?v=20261129-v3"'));
   assert.ok(sw.includes('"./assets/vendor/pdfjs-3.11.174.min.js"'));
   assert.ok(sw.includes('"./assets/vendor/pdfjs-3.11.174.worker.min.js"'));
