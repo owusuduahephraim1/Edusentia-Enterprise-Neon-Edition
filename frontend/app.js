@@ -179,14 +179,16 @@
     nav.addEventListener("click",event=>{
       if(externalNavReplay)return;
       const button=event.target.closest?.(".nav-item:not([data-view])");
-      if(!button||!nav.contains(button))return;
+      if(!button||!nav.contains(button)||button.disabled||button.hidden||
+         button.getAttribute("aria-hidden")==="true"||button.style.display==="none"||
+         event.defaultPrevented)return;
       const item=registerExternalNavButton(button);if(!item)return;
       state.view=item.view;
       byId("sidebar")?.classList.remove("open");
       nav.querySelectorAll(".nav-item").forEach(node=>{node.classList.remove("active");node.setAttribute("aria-current","false");});
       button.classList.add("active");button.setAttribute("aria-current","page");
-      // Extensions use the same neutral workspace loading state, not the startup splash.
-      showWorkspaceNavigationLoading(item.label);
+      // Preserve the module's existing DOM and show the same loading surface.
+      beginExternalWorkspaceLoading(item.label);
       requestAnimationFrame(()=>{if(state.view===item.view){syncExternalNavState(item.view);byId("content")?.focus({preventScroll:true});}});
     },true);
     externalNavObserver=new MutationObserver(scheduleExternalNavScan);
@@ -269,6 +271,42 @@
     content.innerHTML='<div class="page-head eds-loading-pagehead"><div><h3>'+escapeHtml(name)+'</h3>'+
       '<p>'+escapeHtml(description)+'</p></div></div>'+
       loading("Loading "+name,{layout:"page"});
+  }
+  // Extension modules (Student Portal, Accounts Office, Parents and custom
+  // school roles) may reuse DOM nodes under #content while rendering. Never
+  // destroy those nodes before their own click handlers run.
+  let externalLoading=null;
+  function endExternalWorkspaceLoading(){
+    const pending=externalLoading;
+    externalLoading=null;
+    if(!pending)return;
+    pending.observer?.disconnect();
+    if(pending.timeout)clearTimeout(pending.timeout);
+    pending.overlay?.remove();
+    byId("content")?.setAttribute("aria-busy","false");
+  }
+  function beginExternalWorkspaceLoading(label){
+    endExternalWorkspaceLoading();
+    const content=byId("content");if(!content)return;
+    const overlay=document.createElement("div");
+    overlay.className="eds-navigation-pending";
+    overlay.innerHTML=loading("Loading "+String(label||"Workspace"),{layout:"page"});
+    content.appendChild(overlay);
+    content.setAttribute("aria-busy","true");
+    const pending={overlay,observer:null,timeout:null};
+    externalLoading=pending;
+    pending.observer=new MutationObserver(mutations=>{
+      if(externalLoading!==pending)return;
+      // Actual module render (including an initial loading placeholder) means
+      // the module has taken ownership. Do not leave a stale overlay in place.
+      if(mutations.some(m=>m.target!==overlay&&!overlay.contains(m.target)))
+        endExternalWorkspaceLoading();
+    });
+    pending.observer.observe(content,{subtree:true,childList:true});
+    // A failed legacy renderer must never leave navigation inaccessible.
+    pending.timeout=setTimeout(()=>{
+      if(externalLoading===pending)endExternalWorkspaceLoading();
+    },12000);
   }
   function pageError(error){return `<div class="panel pad"><div class="verify-state invalid">${escapeHtml(friendly(error))}</div><p class="muted">Use Refresh to retry. If the problem continues, contact the platform administrator.</p></div>`; }
 
@@ -487,7 +525,7 @@
     const external=externalNavForCurrentSession(id);
     if(external){
       state.view=external.view;
-      showWorkspaceNavigationLoading(external.label);
+      beginExternalWorkspaceLoading(external.label);
       byId("sidebar")?.classList.remove("open");
       const selector=`[data-edusentia-external-view="${CSS.escape(external.view)}"]`;
       const live=byId("mainNav")?.querySelector(selector)||external.button;
@@ -497,6 +535,7 @@
       return;
     }
     const item=orderedNavItems().find(entry=>entry.id===id)||orderedNavItems()[0]||NAV.find(entry=>entry.id==="dashboard");
+    endExternalWorkspaceLoading();
     state.view=item.id;
     byId("pageTitle").textContent=item.label;
     byId("pageSubtitle").textContent=item.subtitle;
