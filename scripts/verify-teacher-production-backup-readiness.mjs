@@ -48,7 +48,7 @@ export const WWM_PUBLIC_TABLES_SQL=[
   "ORDER BY c.relname"
 ].join(" ");
 export function verifyWwmOnboardingOnly(target,run){
-  const names=run(target,WWM_PUBLIC_TABLES_SQL).split("\\n").filter(Boolean);
+  const names=run(target,WWM_PUBLIC_TABLES_SQL).split("\n").filter(Boolean);
   if(names.length<100||names.length>250||new Set(names).size!==names.length ||
      names.some(n=>!/^[a-z][a-z0-9_]*$/.test(n)))
     throw Error("Onboarding schema table inventory is incomplete or invalid");
@@ -58,9 +58,9 @@ export function verifyWwmOnboardingOnly(target,run){
   // COUNT reads only aggregate counts; no student, teacher, login, backup or
   // audit record content is exposed to GitHub Actions.
   const countsSql=names.map(n=>
-    "SELECT '"+n+"' AS table_name, COUNT(*) AS rows FROM public.\\\""+n+"\\\""
+    "SELECT '"+n+"' AS table_name, COUNT(*) AS row_count FROM public."+n
   ).join(" UNION ALL ");
-  const counts=run(target,countsSql).split("\\n").filter(Boolean);
+  const counts=run(target,countsSql).split("\n").filter(Boolean);
   if(counts.length!==names.length)throw Error("Onboarding scan did not cover every public table");
   const remaining=new Set(names);
   for(const line of counts){
