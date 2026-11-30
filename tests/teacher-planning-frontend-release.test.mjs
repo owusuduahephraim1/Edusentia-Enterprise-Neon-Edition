@@ -1,0 +1,196 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import vm from "node:vm";
+import fs from "node:fs";
+
+const read=file=>fs.readFileSync(new URL("../"+file,import.meta.url),"utf8");
+const records={
+  settings:{enabled:true,max_generation_weeks:14},
+  actor_id:"test-teacher",
+  academic_years:[],terms:[],assignments:[],
+  schemes:[],weeks:[],plans:[],templates:[],resources:[],events:[]
+};
+function makeView(role,enabled,options={}){
+  const nodes=new Map();let view,certifiedCalls=0;
+  function byId(id){
+    if(!nodes.has(id))nodes.set(id,{
+      value:"",innerHTML:"",textContent:"",dataset:{},hidden:false,checked:false,
+      disabled:false,addEventListener:()=>{},querySelectorAll:()=>[]
+    });
+    return nodes.get(id);
+  }
+  const context={...records,...options.context,settings:{...records.settings,...options.context?.settings,enabled}};
+  const P={
+    registerView:entry=>{view=entry;},
+    byId,role:()=>role,
+    api:()=>({request:async()=>({ok:true,result:context})}),
+    esc:v=>String(v??"").replace(/&/g,"&amp;").replace(/</g,"&lt;"),
+    loading:()=>'<p>Loading</p>',
+    empty:label=>'<p>'+label+'</p>',
+    pageError:err=>'<p>'+String(err)+'</p>',
+    friendly:err=>String(err),
+    downloadBlob:async()=>{},
+    safeName:v=>String(v||"unnamed"),
+    certified:async(_op,params)=>{
+      certifiedCalls++;
+      return {entries:options.timetables?.[params.target_class_id]||[]};
+    }
+  };
+  const window={EdusentiaParity:P};
+  vm.runInNewContext(read("frontend/teacher-planning-library.js"),{window,console,Date,Map,Set,
+    URLSearchParams,Error,Number,String,Object,Array,Promise});
+  return {view,nodes,byId,context,certifiedCalls:()=>certifiedCalls};
+}
+
+test("Disabled teacher sees only school-leadership approval notice, not active upload controls",async()=>{
+  const app=makeView("class_teacher",false);
+  await app.view.render();
+  const html=app.byId("content").innerHTML;
+  assert.match(html,/awaiting school approval/i);
+  assert.match(html,/Principal or System Administrator/);
+  assert.doesNotMatch(html,/id="teacherLibraryUpload"/);
+  assert.doesNotMatch(html,/id="teacherLibraryGenerate"/);
+  assert.doesNotMatch(html,/id="teacherResourceUpload"/);
+});
+
+test("Teacher Library fails closed if school leadership has not set an explicit opt-in",async()=>{
+  for(const enabled of [undefined,null,false]){
+    const app=makeView("subject_teacher",enabled);
+    await app.view.render();
+    const html=app.byId("content").innerHTML;
+    assert.match(html,/awaiting school approval/i);
+    assert.doesNotMatch(html,/id="teacherLibraryGenerate"/);
+    assert.doesNotMatch(html,/id="teacherResourceUpload"/);
+  }
+});
+
+test("Enabled teacher sees the actual scheme, weekly, resource and report workspace",async()=>{
+  const app=makeView("class_teacher",true);
+  await app.view.render();
+  const html=app.byId("content").innerHTML;
+  for(const section of ["Overview","Schemes of Learning","Lesson Plan Generator","Weekly Plans",
+    "Teaching Resources","Reports &amp; Activity"])assert.ok(html.includes(section),section);
+  for(const element of ["teacherLibraryUpload","teacherLibrarySaveWeek","teacherLibraryGenerate",
+    "teacherLibraryTemplateUpload","teacherResourceUpload","teacherLibraryExportCSV"])
+    assert.ok(html.includes('id="'+element+'"'),element);
+  assert.doesNotMatch(html,/id="teacherLibrarySettingsSave"/);
+  assert.doesNotMatch(html,/id="teacherLibrarySaveAI"/);
+});
+
+test("Class filter keeps the chosen assigned class and updates its subject filter",async()=>{
+  const app=makeView("class_teacher",true,{context:{
+    academic_years:[{id:"yr-1",name:"2026/2027",is_active:true}],
+    terms:[{id:"term-1",name:"Term 1",academic_year_id:"yr-1",is_active:true}],
+    assignments:[
+      {class_id:"basic3",class_name:"Basic 3",subject_id:"mathematics",subject_name:"Mathematics"},
+      {class_id:"basic4",class_name:"Basic 4",subject_id:"science",subject_name:"Science"},
+      {class_id:"basic4",class_name:"Basic 4",subject_id:"computing",subject_name:"Computing"}
+    ]
+  },timetables:{
+    basic3:[{day_of_week:"Monday",subject_id:"mathematics"}],
+    basic4:[{day_of_week:"Wednesday",subject_id:"science"},{day_of_week:"Friday",subject_id:"computing"}]
+  }});
+  await app.view.render();
+  assert.equal(app.certifiedCalls(),1);
+  const select=app.byId("teacherLibraryClass");
+  select.value="basic4";
+  await select.onchange();
+  const updated=app.byId("content").innerHTML;
+  assert.match(updated,/<option value="basic4" selected>Basic 4<\/option>/);
+  assert.match(updated,/<option value="science" selected>Science<\/option>/);
+  assert.doesNotMatch(updated,/value="mathematics"[^>]*>Mathematics<\/option>/);
+  assert.equal(app.certifiedCalls(),2);
+
+  await app.view.render();
+  assert.equal(app.certifiedCalls(),2,"unrelated rerender must not replace chosen teaching days");
+  const subject=app.byId("teacherLibrarySubject");
+  subject.value="computing";
+  await subject.onchange();
+  assert.match(app.byId("content").innerHTML,/<option value="basic4" selected>Basic 4<\/option>/);
+  assert.match(app.byId("content").innerHTML,/<option value="computing" selected>Computing<\/option>/);
+  assert.equal(app.certifiedCalls(),3,"subject change must load its own assigned timetable");
+});
+
+test("Changing teaching-day count preserves teacher choices and respects timetable days",()=>{
+  const ui=read("frontend/teacher-planning-library.js");
+  const view=makeView("class_teacher",true);
+  const vmWindow={EdusentiaParity:{registerView:()=>{}}};
+  vm.runInNewContext(ui,{window:vmWindow,console,Date,Map,Set,URLSearchParams,Error,Number,String,Object,Array,Promise});
+  const pick=vmWindow.EdusentiaTeachingLibrary.selectedTeachingDays;
+  const schedule=[
+    {day_of_week:"Wednesday",subject_id:"science"},
+    {day_of_week:"Friday",subject_id:"science"}
+  ];
+  assert.deepEqual(Array.from(pick(2,new Set(["Wednesday","Friday"]),schedule)),["Wednesday","Friday"]);
+  assert.deepEqual(Array.from(pick(3,new Set(["Wednesday","Friday"]),schedule)),["Wednesday","Friday","Monday"]);
+  assert.deepEqual(Array.from(pick(1,new Set(["Monday","Friday"]),schedule)),["Monday"]);
+  assert.equal(view.certifiedCalls(),0);
+});
+
+test("Lesson generator defaults to the uploaded scheme's actual first and last numbered weeks",async()=>{
+  const app=makeView("class_teacher",true,{context:{
+    academic_years:[{id:"2026",name:"2026/2027",is_active:true}],
+    terms:[{id:"term1",name:"Term 1",academic_year_id:"2026",is_active:true}],
+    assignments:[{class_id:"basic4",class_name:"Basic 4",subject_id:"science",subject_name:"Science"}],
+    schemes:[{id:"scheme4",academic_year_id:"2026",term_id:"term1",class_id:"basic4",subject_id:"science",filename:"class4-science.pdf"}],
+    weeks:[
+      {scheme_id:"scheme4",week_number:4,teacher_confirmed:true,curriculum:{topic:"Plants"}},
+      {scheme_id:"scheme4",week_number:6,teacher_confirmed:true,curriculum:{topic:"Animals"}}
+    ]
+  }});
+  await app.view.render();
+  const html=app.byId("content").innerHTML;
+  assert.match(html,/id="teacherLibraryFrom"[^>]*value="4"/);
+  assert.match(html,/id="teacherLibraryTo"[^>]*value="6"/);
+  assert.match(html,/id="teacherLibraryNewWeek"[^>]*value="4"/);
+});
+
+test("School leadership sees review and secure opt-in controls without teacher-only scheme-upload actions",async()=>{
+  const app=makeView("principal",false);
+  await app.view.render();
+  const html=app.byId("content").innerHTML;
+  assert.match(html,/Submitted lessons awaiting review/);
+  assert.match(html,/Submission &amp; Review|Submission & Review/);
+  assert.match(html,/id="teacherLibrarySettingsSave"/);
+  assert.match(html,/id="teacherLibrarySaveAI"/);
+  assert.match(html,/id="teacherLibraryAiEnabled"/);
+  assert.doesNotMatch(html,/id="teacherLibraryUpload"/);
+});
+
+test("Neon migrations fail closed for unknown tenant and default to leadership disabled",()=>{
+  const a=read("database/reference-compat/0090_teacher_planning_library_api.sql");
+  const b=read("database/reference-compat/0091_teacher_library_resources_ai_archive.sql");
+  for(const sql of [a,b]){
+    assert.match(sql,/FROM app\.tenants t WHERE t\.id=v_tenant/);
+    assert.match(sql,/Session tenant does not match this school database/);
+    assert.match(sql,/SELECT s\.enabled FROM public\.teaching_library_settings/);
+    assert.match(sql,/WHERE s\.tenant_id=v_tenant\),false\)/);
+  }
+  assert.match(a,/'enabled',coalesce\(\(SELECT s\.enabled[\s\S]*?\),false\)/);
+  assert.match(read("database/reference-compat/0089_teacher_planning_library.sql"),/enabled boolean NOT NULL DEFAULT false/);
+});
+
+test("Production tenant-template updater installs the certified operational migrations and relocks",()=>{
+  const template=read("scripts/update-parity-tenant-template.sh");
+  const init=read("database/tenant-template/install.sh");
+  const deploy=read(".github/workflows/deploy-worker.yml");
+  const installer=read("database/reference-compat/install-operational-parity.sh");
+  assert.match(template,/trap 'cleanup_schema_grant; relock' EXIT/);
+  assert.match(template,/TARGET_DATABASE_URL="\$TEMPLATE_URL" bash database\/reference-compat\/install-operational-parity\.sh/);
+  assert.match(template,/datallowconn/);
+  assert.match(init,/TARGET_DATABASE_URL="\$TEMPLATE_URL" bash database\/reference-compat\/install-operational-parity\.sh/);
+  assert.match(deploy,/bash database\/tenant-template\/install\.sh/);
+  assert.match(deploy,/bash scripts\/update-isolated-operational-tenants\.sh/);
+  for(const migration of ["0089_teacher_planning_library","0090_teacher_planning_library_api","0091_teacher_library_resources_ai_archive"])
+    assert.ok(installer.includes(migration),migration);
+  assert.match(installer,/verify-teacher-library-readonly\.sql/);
+});
+
+test("Class and subject teachers see Teacher Planning Library immediately after My Subjects",()=>{
+  const shell=read("frontend/app.js");
+  assert.match(shell,/\["class_teacher","subject_teacher"\]\.includes\(role\(\)\)/);
+  assert.match(shell,/const index=order\.indexOf\("my_subjects"\)/);
+  assert.match(shell,/\.\.\.order\.slice\(0,index\+1\),"teacher_library",\.\.\.order\.slice\(index\+1\)/);
+  assert.match(shell,/\["system_admin","principal"\]\.includes\(role\(\)\)/);
+  assert.match(read("frontend/teacher-planning-library.js"),/id:"teacher_library".*label:"Teacher Library"/);
+});

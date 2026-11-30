@@ -25,6 +25,8 @@ export interface Env {
   RCE_PACKAGE_SIGNING_KEY_ID?: string;
   PACKAGE_TRANSFER_SIGNING_SECRET?: string;
   PACKAGE_SIGNING_ENCRYPTION_SECRET?: string;
+  /** Cloudflare Workers AI, only called after leadership enables paid AI drafting. */
+  AI?: Ai;
   OBJECTS: R2Bucket;
 }
 export type SessionContext = {sessionId:string; userId:string; tenantId:string; tenantCode:string; tenantName:string; databaseName:string; role:string; assuranceLevel:number; email:string; displayName:string};

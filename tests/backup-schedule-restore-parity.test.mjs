@@ -139,11 +139,15 @@ test("commercial backup entitlements preserve manual backups for Starter and sch
   assert.ok(scheduledTrue>=2,"Professional and Enterprise should include scheduled backup");
 });
 
-test("production Worker deployment provisions stable backup encryption and transfer secrets",()=>{
+test("routine production deploy preserves previously provisioned backup encryption and signing secrets",()=>{
   const workflow=read(".github/workflows/deploy-worker.yml");
   const wrangler=read("worker/wrangler.jsonc");
+  const secretGate=read("scripts/verify-worker-secret-bindings.mjs");
   assert.doesNotMatch(wrangler,/"cpu_ms"/);
-  assert.match(workflow,/ensure_worker_secret BACKUP_ENCRYPTION_KEY/);
-  assert.match(workflow,/ensure_worker_secret BACKUP_SIGNING_SECRET/);
-  assert.match(workflow,/preserving the existing key/);
+  assert.match(workflow,/verify-worker-secret-bindings\.mjs/);
+  assert.match(secretGate,/BACKUP_ENCRYPTION_KEY/);
+  assert.match(secretGate,/BACKUP_SIGNING_SECRET/);
+  assert.match(workflow,/Preserving production database passwords, sessions and existing Worker secrets/);
+  assert.doesNotMatch(workflow,/npx wrangler secret put/);
+  assert.doesNotMatch(workflow,/ensure_worker_secret BACKUP_/);
 });

@@ -34,7 +34,7 @@ test("retired modules remain retired",()=>{const m=read("docs/MODULE_CATALOG.md"
 test("platform license catalog is outside tenant runtime write-default schema",()=>{const m=read("database/migrations/0013_operations_compliance.sql");assert.match(m,/platform\.license_plans/);assert.match(m,/grant select on platform\.license_plans,platform\.license_feature_catalog/);assert.doesNotMatch(m,/grant select,insert,update,delete on all tables in schema platform/)});
 test("tenant license status executes inside tenant RLS context",()=>{const r=read("worker/src/routes.ts");const section=r.split('if(method==="GET"&&p==="/api/license/status")')[1]?.split('if(method==="GET"&&p==="/api/bootstrap")')[0]||"";assert.match(section,/tenantTx/);assert.match(section,/app\.tenant_licenses/);});
 
-test("Turnstile is enforced on login in both browser and Worker",()=>{const c=read("frontend/config.js"),a=read("frontend/api-client.js"),r=read("worker/src/routes.ts"),v=read("worker/src/turnstile.ts");assert.match(c,/turnstileSiteKey:\s*"0x/);assert.match(a,/turnstileToken/);assert.match(r,/verifyTurnstile/);assert.match(v,/siteverify/);assert.match(v,/result\.action\s*!==\s*expectedAction/);assert.match(v,/hostname/)});
+test("Turnstile is enforced on login in both browser and Worker",()=>{const c=read("frontend/config.js"),a=read("frontend/api-client.js"),r=read("worker/src/routes.ts"),v=read("worker/src/turnstile.ts");assert.match(c,/turnstileSiteKey: staging/);assert.match(c,/"1x00000000000000000000AA":"0x/);assert.match(a,/turnstileToken/);assert.match(r,/verifyTurnstile/);assert.match(v,/siteverify/);assert.match(v,/result\.action\s*!==\s*expectedAction/);assert.match(v,/hostname/)});
 
 test("MFA-required users must complete a second factor before session issuance",()=>{const a=read("worker/src/auth.ts"),m=read("worker/src/mfa.ts"),s=read("database/migrations/0016_mfa_login_challenges.sql");assert.match(a,/if\(!row\.mfa_required\)/);assert.match(a,/mfaRequired:true/);assert.match(a,/assuranceLevel:2/);assert.match(a,/context\.mfa_required&&Number\(session\.assurance_level\)<2/);assert.match(a,/edusentia:mfa-challenge:v2:/);assert.doesNotMatch(a,/mfa-challenge:v2:.*SESSION_PEPPER/);assert.match(a,/set_request_context/);assert.match(a,/mfa_pending/);assert.match(m,/AES-GCM/);assert.match(m,/SHA-1/);assert.match(s,/authn\.login_challenges/);assert.match(s,/mfa_recovery_codes/)});
 
@@ -44,7 +44,8 @@ test("Platform onboarding keeps registration approval and licensing behind AAL2 
 test("Tenant administrator setup links are single-use and never expose password tables",()=>{const m=read("database/migrations/0019_tenant_admin_setup_handoff.sql"),r=read("worker/src/platform-routes.ts"),g=read("database/runtime-role.sql"),u=read("frontend/admin-setup.js");assert.match(m,/tenant_admin_setup_tokens/);assert.match(m,/used_at is null/);assert.match(m,/set used_at=now/);assert.match(m,/complete_admin_setup/);assert.match(r,/tenant-admin-setup:v2/);assert.match(r,/randomToken\(32\)/);assert.match(r,/passwordHash\(password\)/);assert.match(g,/revoke all on platform\.tenant_admin_setup_tokens/);assert.match(g,/revoke all on authn\.password_credentials/);assert.doesNotMatch(u,/DATABASE_URL|postgresql:\/\//i)});
 test("Capacity override reason is persisted in schema 0019",()=>{const m=read("database/migrations/0019_tenant_admin_setup_handoff.sql");assert.match(m,/student_capacity_reason text not null default/);});
 
-test("Isolated Neon tenant provisioning uses a separate least-privilege creator",()=>{const p=read("database/provisioner-role.sql"),w=read(".github/workflows/deploy-worker.yml"),x=read("worker/src/provisioning.ts");assert.match(p,/createdb nocreaterole noinherit nobypassrls/i);assert.match(p,/nosuperuser/i);assert.match(w,/PROVISIONER_DATABASE_URL/);assert.match(w,/tenant-template\/install\.sh/);assert.match(x,/create database/);assert.match(x,/template/);assert.match(x,/revoke connect on database/);assert.match(x,/edusentia_worker_runtime/);});
+test("Isolated Neon tenant provisioning uses a separate least-privilege creator",()=>{const p=read("database/provisioner-role.sql"),w=read(".github/workflows/deploy-worker.yml"),x=read("worker/src/provisioning.ts");assert.match(p,/createdb nocreaterole noinherit nobypassrls/i);assert.match(p,/nosuperuser/i);assert.match(w,/verify-worker-secret-bindings\.mjs/);
+  assert.match(read("scripts/verify-worker-secret-bindings.mjs"),/PROVISIONER_DATABASE_URL/);assert.match(w,/tenant-template\/install\.sh/);assert.match(x,/create database/);assert.match(x,/template/);assert.match(x,/revoke connect on database/);assert.match(x,/edusentia_worker_runtime/);});
 test("Tenant template owns school auth and operational data",()=>{const t=read("database/tenant-template/0020_tenant_runtime_parity.sql");assert.match(t,/app\.platform_initialize_tenant/);assert.match(t,/authn\.platform_set_initial_password_by_email/);assert.match(t,/authn\.platform_reset_mfa_by_email/);assert.match(t,/app\.platform_health_snapshot/);assert.match(t,/mfa_required.*true/s);});
 test("School sessions route to isolated databases rather than the master",()=>{const a=read("worker/src/auth.ts"),r=read("worker/src/routes.ts"),d=read("worker/src/tenant-db.ts");assert.match(a,/platform\.resolve_login_route/);assert.match(a,/tenantDb\(env/);assert.match(a,/routedToken/);assert.match(r,/tenantDb\(env,ctx\.databaseName\)/);assert.match(d,/databaseUrl/);assert.match(d,/tokenTenantCode/);});
 test("Tenant template is locked between provisioning operations",()=>{const s=read("database/tenant-template/install.sh");assert.match(s,/allow_connections false/i);assert.match(s,/revoke connect on database/);assert.match(s,/grant connect on database.*edusentia_provisioner/i);});
@@ -314,7 +315,9 @@ test("parity browser harness is isolated from production configuration",()=>{
   const parity=read("worker/wrangler.parity.jsonc");
   const turnstile=read("worker/src/turnstile.ts");
   const workflow=read(".github/workflows/deploy-parity-test.yml");
-  assert.doesNotMatch(prod,/TURNSTILE_TEST_MODE/);
+  const productionConfig=JSON.parse(prod);
+  assert.notEqual(productionConfig.vars.TURNSTILE_TEST_MODE,"true");
+  assert.equal(productionConfig.env.staging.vars.TURNSTILE_TEST_MODE,"true");
   assert.match(parity,/"TURNSTILE_TEST_MODE": "true"/);
   assert.match(parity,/edusentia-enterprise-neon-parity-test/);
   assert.match(parity,/"run_worker_first": \["\/api\/\*"\]/);
@@ -501,7 +504,7 @@ test("parity administrative workflows keep bootstrap operations on direct Neon s
 });
 
 
-test("production deployment separates direct admin and pooled Worker routes with rotatable wrappers",()=>{
+test("production deployment keeps restricted Worker wrappers and retains credentials during ordinary releases",()=>{
   const w=read(".github/workflows/deploy-worker.yml");
   assert.match(w,/ADMIN_DATABASE_URL/);
   assert.match(w,/u\.hostname=u\.hostname\.replace\("-pooler\.","\."\)/);
@@ -516,11 +519,13 @@ test("production deployment separates direct admin and pooled Worker routes with
   assert.doesNotMatch(w,/secrets\.PRODUCTION_PROVISIONER_DATABASE_URL/);
   assert.match(w,/edusentia_worker_login/);
   assert.match(w,/edusentia_provisioner_login/);
-  assert.match(w,/WORKER_LOGIN_PASSWORD="\$\(openssl rand -hex 32\)"/);
-  assert.match(w,/PROVISIONER_LOGIN_PASSWORD="\$\(openssl rand -hex 32\)"/);
-  assert.match(w,/worker\.hostname\.includes\("-pooler\."\)/);
-  assert.match(w,/provisioner\.hostname!==admin\.hostname/);
-  assert.match(w,/Production Worker and provisioner wrapper identities verified/);
+  assert.doesNotMatch(w,/WORKER_LOGIN_PASSWORD="\$\(openssl rand -hex 32\)"/);
+  assert.doesNotMatch(w,/PROVISIONER_LOGIN_PASSWORD="\$\(openssl rand -hex 32\)"/);
+  assert.doesNotMatch(w,/npx wrangler secret put/);
+  assert.doesNotMatch(w,/alter role edusentia_worker_login login password/i);
+  assert.doesNotMatch(w,/alter role edusentia_provisioner_login login password/i);
+  assert.match(w,/verify-worker-secret-bindings\.mjs/);
+  assert.match(w,/Preserving production database passwords, sessions and existing Worker secrets/);
   assert.match(w,/controlled production bootstrap/);
   assert.match(w,/BOOTSTRAP_DATABASE_URL="\$ADMIN_DATABASE_URL" TENANT_TEMPLATE_DATABASE="edusentia_tenant_template"/);
   assert.doesNotMatch(w,/alter role edusentia_worker_runtime login password/i);

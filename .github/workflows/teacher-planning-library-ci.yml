@@ -1,0 +1,180 @@
+name: Teacher Library validation
+on:
+  pull_request:
+    paths:
+      - 'frontend/**'
+      - 'worker/**'
+      - 'database/reference-compat/**'
+      - 'docs/teacher-library-*.md'
+      - 'tests/**'
+      - 'scripts/teacher-library-*.mjs'
+      - 'scripts/verify-teacher-staging-config.mjs'
+      - 'scripts/verify-teacher-staging-data.mjs'
+      - '.github/workflows/teacher-library-staging.yml'
+      - '.github/workflows/teacher-planning-library-ci.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  teacher-library-checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: npm install --ignore-scripts
+      - name: Compile and review Worker API
+        run: npm run check:worker
+      - name: Bundle Worker locally without deploying or using Cloudflare credentials
+        run: |
+          cd worker
+          npx wrangler deploy --dry-run --outdir dist-validation --experimental-provision=false --experimental-auto-create=false
+          test -n "$(find dist-validation -type f -name '*.js' -print -quit)"
+          npx wrangler deploy --env staging --dry-run --outdir dist-staging-validation --experimental-provision=false --experimental-auto-create=false
+          test -n "$(find dist-staging-validation -type f -name '*.js' -print -quit)"
+      - name: Verify architecture and Pages contracts
+        run: npm run verify:no-supabase && npm run verify:pages
+      - name: Run full regression and Teacher Library tests
+        run: npm test
+      - name: Run free local Cloudflare R2 integration smoke (no credentials)
+        run: node scripts/teacher-library-free-local-smoke.mjs
+      - name: Install pinned Chromium browser test runtime
+        run: |
+          npm install --no-save --ignore-scripts playwright@1.65.1
+          npx playwright install --with-deps chromium
+      - name: Run real Chromium Teacher Library and A4 PDF smoke
+        run: node scripts/teacher-library-browser-smoke.mjs
+      - name: Verify local certified PDF.js worker is bundled with a pinned SHA-256
+        run: |
+          node scripts/stage-teacher-pdfjs.mjs --with-worker
+          test -s frontend/assets/vendor/pdfjs-3.11.174.min.js
+          test -s frontend/assets/vendor/pdfjs-3.11.174.worker.min.js
+          echo "Teacher Library browser uses same-origin PDF.js worker; no runtime third-party CDN fetch."
+  teacher-library-public-staging-probe:
+    name: Read-only Cloudflare staging endpoint discovery (no credentials)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Probe staging Worker and Pages publicly; report pending without failing CI
+        run: node scripts/teacher-library-staging-public-probe.mjs
+  teacher-library-postgres-integration:
+    name: Real PostgreSQL Teacher Library RPCs (synthetic data only)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: qa_owner
+          POSTGRES_PASSWORD: synthetic_local_only
+          POSTGRES_DB: edusentia_qa
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U qa_owner -d edusentia_qa"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 12
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: "5432"
+      PGUSER: qa_owner
+      PGPASSWORD: synthetic_local_only
+      PGDATABASE: edusentia_qa
+      PGOPTIONS: "-c client_min_messages=warning"
+    steps:
+      - uses: actions/checkout@v5
+      - name: Ensure PostgreSQL command-line client is available
+        run: |
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq postgresql-client
+          fi
+      - name: Install synthetic-only test foundation (never live tenants)
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -f tests/fixtures/teacher-library-postgres-base.sql
+          test "$(psql -XAtc "select count(*) from app.tenants")" = 1
+          test "$(psql -XAtc "select count(*) from public.profiles")" = 3
+      - name: Apply exact Teacher Library migrations to real disposable PostgreSQL 17
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -f database/reference-compat/0089_teacher_planning_library.sql
+          psql -X -v ON_ERROR_STOP=1 -f database/reference-compat/0090_teacher_planning_library_api.sql
+          psql -X -v ON_ERROR_STOP=1 -f database/reference-compat/0091_teacher_library_resources_ai_archive.sql
+      - name: Verify read-only production-style SQL schema, RLS and restricted Worker RPC grants
+        run: psql -X -v ON_ERROR_STOP=1 -f database/reference-compat/verify-teacher-library-readonly.sql
+      - name: Test leadership opt-in, assignment ACL, scheme, weekly plans and principal approval
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -f tests/fixtures/teacher-library-postgres-rpc-test.sql
+          echo "### Teacher Library: real PostgreSQL synthetic integration" >> "$GITHUB_STEP_SUMMARY"
+          echo "- 3 production-identical Teacher Library SQL migrations installed against disposable PostgreSQL 17" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Teacher and principal RPC authorization, verified scheme, lesson draft, approval, resource archive tested" >> "$GITHUB_STEP_SUMMARY"
+          echo "- No live Neon, Cloudflare, TinyFish, student data, or stored credentials accessed" >> "$GITHUB_STEP_SUMMARY"
+      - name: Rehearse schema-only inherited database emptiness guard on disposable PostgreSQL 17
+        shell: bash
+        run: |
+          set -euo pipefail
+          createdb --template=template0 teacher_inherited_schema_qa
+          psql -X -v ON_ERROR_STOP=1 -d teacher_inherited_schema_qa \
+            -c 'create schema qa_synthetic; create table qa_synthetic.example_teacher (id integer primary key)' >/dev/null
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import {execFileSync} from 'node:child_process';
+          import {EMPTY_INHERITED_DB_SQL} from './scripts/verify-teacher-staging-data.mjs';
+          const db='teacher_inherited_schema_qa';
+          const sql=(statement)=>execFileSync('psql',['-XqAt','-v','ON_ERROR_STOP=1','-d',db,'-c',statement],{
+            encoding:'utf8',stdio:['ignore','pipe','pipe'],timeout:15000
+          }).trim();
+          assert.equal(sql(EMPTY_INHERITED_DB_SQL),'0',
+            'Schema-only inherited DB should pass when all user tables are empty');
+          sql('insert into qa_synthetic.example_teacher (id) values (1)');
+          assert.throws(()=>sql(EMPTY_INHERITED_DB_SQL),
+            'A copied school table containing even one row must fail the staging guard');
+          console.log('Schema-only database accepted; database with a synthetic user row refused.');
+          NODE
+          echo "- Schema-only inherited database SQL guard: empty pass, nonempty refusal verified on disposable PostgreSQL 17" >> "$GITHUB_STEP_SUMMARY"
+      - name: Rehearse synthetic PostgreSQL backup and restore into another disposable database
+        shell: bash
+        run: |
+          set -euo pipefail
+          PG_CONTAINER="$(docker ps --filter ancestor=postgres:17-alpine --format '{{.ID}}' | head -1)"
+          test -n "$PG_CONTAINER"
+          ARCHIVE="$RUNNER_TEMP/teacher-library-qa-restore.sql"
+          # A PG17 dump client inside the disposable container prevents client/server major-version mismatch.
+          docker exec -e PGPASSWORD=synthetic_local_only "$PG_CONTAINER" \
+            pg_dump -U qa_owner -d edusentia_qa --no-owner --format=plain > "$ARCHIVE"
+          test -s "$ARCHIVE"
+          createdb --template=template0 edusentia_qa_restore
+          psql -X -v ON_ERROR_STOP=1 -d edusentia_qa_restore -f "$ARCHIVE" >/dev/null
+          psql -X -v ON_ERROR_STOP=1 -d edusentia_qa_restore \
+            -f database/reference-compat/verify-teacher-library-readonly.sql
+          test "$(psql -XAt -d edusentia_qa_restore -c 'select count(*) from public.teaching_schemes')" = 2
+          test "$(psql -XAt -d edusentia_qa_restore -c 'select count(*) from public.teaching_lesson_plans')" = 2
+          test "$(psql -XAt -d edusentia_qa_restore -c 'select count(*) from public.teaching_lesson_events')" -ge 4
+          test "$(psql -XAt -d edusentia_qa_restore -c "select count(*) from app.schema_migrations where version like '00%_teacher_%'")" = 3
+          echo "- Disposable PG17 backup/restore verified: migrations, RLS, restricted RPC grants, scheme, lesson and audit trail preserved" >> "$GITHUB_STEP_SUMMARY"
+          rm -f "$ARCHIVE"
+      - name: Verify independent new-school provisioning on a clean synthetic database
+        shell: bash
+        run: |
+          set -euo pipefail
+          createdb --template=template0 edusentia_qa_newschool
+          psql -X -v ON_ERROR_STOP=1 -d edusentia_qa_newschool \
+            -f tests/fixtures/teacher-library-postgres-base.sql >/dev/null
+          for sql in \
+            database/reference-compat/0089_teacher_planning_library.sql \
+            database/reference-compat/0090_teacher_planning_library_api.sql \
+            database/reference-compat/0091_teacher_library_resources_ai_archive.sql; do
+            psql -X -v ON_ERROR_STOP=1 -d edusentia_qa_newschool -f "$sql" >/dev/null
+          done
+          psql -X -v ON_ERROR_STOP=1 -d edusentia_qa_newschool \
+            -f database/reference-compat/verify-teacher-library-readonly.sql
+          test "$(psql -XAt -d edusentia_qa_newschool -c 'select count(*) from public.teaching_library_settings')" = 0
+          test "$(psql -XAt -d edusentia_qa_newschool -c 'select count(*) from public.teaching_schemes')" = 0
+          test "$(psql -XAt -d edusentia_qa_newschool -c 'select count(*) from public.teaching_lesson_plans')" = 0
+          echo "- Independent synthetic school schema provisioning: 3 SQL migrations, RLS and RPC grants installed, Teacher Library default OFF" >> "$GITHUB_STEP_SUMMARY"

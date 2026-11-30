@@ -20,7 +20,11 @@ test("school app loads versioned shell and Academic History modules instead of o
   assert.ok(!html.includes('src="parity-enterprise-workspaces.js"'));
 });
 test("service worker invalidates the old cache and fetches live scripts from the network",()=>{
-  assert.ok(sw.includes('const CACHE = "edusentia-neon-v45-academic-history"'));
+  assert.ok(sw.includes('const CACHE = "edusentia-neon-v47-teacher-planning-local-pdf"'));
+  assert.ok(sw.includes('"./teacher-planning-library.js?v=20261129-v3"'));
+  assert.ok(sw.includes('"./teacher-planning-pdf.js?v=20261129-v3"'));
+  assert.ok(sw.includes('"./assets/vendor/pdfjs-3.11.174.min.js"'));
+  assert.ok(sw.includes('"./assets/vendor/pdfjs-3.11.174.worker.min.js"'));
   assert.match(sw,/e\.request\.destination/);
   assert.match(sw,/fetch\(networkRequest\)/);
   assert.match(sw,/keys\.filter\(k => k !== CACHE\)/);

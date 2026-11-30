@@ -1,0 +1,90 @@
+name: Teacher Library Cloudflare inventory (read-only, no deployment)
+# Read-only staging inventory. Never block feature tests or mutate Cloudflare resources.
+# Safe same-repository PR probe after protected staging token configuration.
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/teacher-library-cloudflare-inventory.yml'
+  workflow_dispatch:
+    inputs:
+      confirm_read_only:
+        description: "Read-only inspection of existing staging Cloudflare R2, Worker and Pages. No provisioning or deployment."
+        type: boolean
+        required: true
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: teacher-library-cloudflare-inventory
+  cancel-in-progress: false
+jobs:
+  inspect:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.confirm_read_only == true)
+      || (github.event_name == 'pull_request' &&
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          github.head_ref == 'feature/teacher-planning-library-20261128')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: teacher-library-staging
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.TEACHER_STAGING_CF_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.TEACHER_STAGING_CF_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: npm install --ignore-scripts
+      - name: Verify approved staging-only Cloudflare credentials are present
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN" && test -n "$CLOUDFLARE_ACCOUNT_ID" || {
+            echo "::error::The protected teacher-library-staging environment has no separate Cloudflare inventory credentials."
+            exit 1
+          }
+      - name: Inspect staging bucket, Pages and Worker without creating resources
+        shell: bash
+        run: |
+          set -euo pipefail
+          bucket="PENDING"
+          pages="PENDING"
+          worker="PENDING"
+
+          if npx wrangler r2 bucket info edusentia-teacher-library-staging --json \
+             > "$RUNNER_TEMP/teacher-staging-bucket.json" 2>/dev/null; then
+            bucket="EXISTS"
+          fi
+
+          if curl --fail --silent --show-error \
+              -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+              "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/edusentia-library-staging" \
+              -o "$RUNNER_TEMP/teacher-staging-pages.json" 2>/dev/null &&
+            node scripts/verify-teacher-staging-pages.mjs "$RUNNER_TEMP/teacher-staging-pages.json" >/dev/null 2>&1; then
+            pages="EXISTS_AND_MATCHES"
+          fi
+
+          if curl --fail --silent --show-error \
+              -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+              "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/edusentia-enterprise-neon-api-staging/settings" \
+              -o "$RUNNER_TEMP/teacher-staging-worker.json" 2>/dev/null &&
+            node --input-type=module -e '
+              import fs from "node:fs";
+              const x=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));
+              if(x.success!==true||!x.result||typeof x.result!=="object")process.exit(1);
+            ' "$RUNNER_TEMP/teacher-staging-worker.json"; then
+            worker="EXISTS"
+          fi
+
+          echo "Staging inventory result (resource status only): bucket=$bucket pages=$pages worker=$worker"
+          echo "### Teacher Library: Cloudflare account inventory (read-only)" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Dedicated R2 bucket: $bucket" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Dedicated Pages project and branch: $pages" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Dedicated staging Worker: $worker" >> "$GITHUB_STEP_SUMMARY"
+          echo "- No resources were created, no Worker or Pages was deployed, and no objects were written to remote R2." >> "$GITHUB_STEP_SUMMARY"
+          if [ "$bucket" != EXISTS ] || [ "$pages" != EXISTS_AND_MATCHES ] || [ "$worker" != EXISTS ]; then
+            echo "- **Next:** Check the missing staging resources and remaining free allowances before provisioning. Protected deployment remains blocked." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "- Resources found. This does not prove synthetic-only Neon, authenticated QA or production readiness." >> "$GITHUB_STEP_SUMMARY"
+          fi

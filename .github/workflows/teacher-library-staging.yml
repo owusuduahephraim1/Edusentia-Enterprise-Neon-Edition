@@ -1,0 +1,220 @@
+name: Teacher Library staging (gated, nonproduction)
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/teacher-library-staging.yml'
+      - 'worker/**'
+      - 'scripts/smoke-teacher-staging.mjs'
+      - 'scripts/verify-teacher-staging-config.mjs'
+      - 'scripts/verify-teacher-staging-data.mjs'
+      - 'scripts/teacher-library-staging-authenticated-smoke.mjs'
+      - 'scripts/verify-teacher-staging-pages.mjs'
+      - 'frontend/**'
+      - 'database/reference-compat/**'
+  workflow_dispatch:
+    inputs:
+      confirm_nonproduction:
+        description: "I confirm this deploys only the staging Worker, Pages and dedicated staging R2 bucket"
+        type: boolean
+        required: true
+        default: false
+      expected_neon_host:
+        description: "Direct Neon host of the separate staging branch (no username or password)"
+        type: string
+        required: true
+      tenant_database:
+        description: "Isolated staging tenant DB with Teacher Library migrations"
+        type: string
+        required: true
+        default: edusentia_qa_000001
+permissions:
+  contents: read
+concurrency:
+  group: teacher-library-staging-only
+  cancel-in-progress: false
+jobs:
+  deploy-staging:
+    # A pre-merge PR staging run requires explicit repository opt-in and same-repository provenance.
+    # The manual dispatch becomes available once this workflow exists on the default branch.
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.confirm_nonproduction == true)
+      || (github.event_name == 'pull_request' &&
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          github.head_ref == 'feature/teacher-planning-library-20261128' &&
+          vars.TEACHER_STAGING_PR_ENABLED == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: teacher-library-staging
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.TEACHER_STAGING_CF_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.TEACHER_STAGING_CF_ACCOUNT_ID }}
+      TEACHER_STAGING_WORKER_NEON_URL: ${{ secrets.TEACHER_STAGING_WORKER_NEON_URL }}
+      TEACHER_STAGING_ADMIN_NEON_URL: ${{ secrets.TEACHER_STAGING_ADMIN_NEON_URL }}
+      TEACHER_STAGING_SESSION_PEPPER: ${{ secrets.TEACHER_STAGING_SESSION_PEPPER }}
+      TEACHER_STAGING_QA_TEACHER_EMAIL: ${{ secrets.TEACHER_STAGING_QA_TEACHER_EMAIL }}
+      TEACHER_STAGING_QA_TEACHER_PASSWORD: ${{ secrets.TEACHER_STAGING_QA_TEACHER_PASSWORD }}
+      TEACHER_STAGING_QA_TENANT_CODE: ${{ vars.TEACHER_STAGING_QA_TENANT_CODE }}
+      # The approved QA host comes ONLY from GitHub configuration, never a
+      # workflow input. A manual input may narrow it, but cannot override it.
+      TEACHER_STAGING_EXPECTED_HOST: ${{ vars.TEACHER_STAGING_NEON_HOST }}
+      TEACHER_STAGING_REQUESTED_HOST: ${{ inputs.expected_neon_host || '' }}
+      TEACHER_STAGING_TENANT: ${{ inputs.tenant_database || vars.TEACHER_STAGING_TENANT_DB || 'edusentia_qa_000001' }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Verify isolated credentials and explicit nonproduction target
+        shell: bash
+        run: |
+          set -euo pipefail
+          for value in "$CLOUDFLARE_API_TOKEN" "$CLOUDFLARE_ACCOUNT_ID" "$TEACHER_STAGING_WORKER_NEON_URL" "$TEACHER_STAGING_ADMIN_NEON_URL" "$TEACHER_STAGING_SESSION_PEPPER"; do
+            test -n "$value" || { echo "::error::Required teacher-library-staging secrets are not configured"; exit 1; }
+          done
+          test "${#TEACHER_STAGING_SESSION_PEPPER}" -ge 32 || { echo "::error::Staging session pepper must be at least 32 characters"; exit 1; }
+          test -n "$TEACHER_STAGING_EXPECTED_HOST" || { echo "::error::An independently verified clean QA host must be set in TEACHER_STAGING_NEON_HOST."; exit 1; }
+          node scripts/verify-teacher-staging-config.mjs
+          # Authenticated staging acceptance requires its own synthetic teacher;
+          # fail before deploy if the QA credentials are not provisioned.
+          for item in "$TEACHER_STAGING_QA_TEACHER_EMAIL" "$TEACHER_STAGING_QA_TEACHER_PASSWORD" "$TEACHER_STAGING_QA_TENANT_CODE"; do
+            test -n "$item" || { echo "::error::Synthetic QA teacher account configuration is required before staging deployment"; exit 1; }
+          done
+      - run: npm install --ignore-scripts
+      - name: Verify Worker and staging-only Cloudflare bundle
+        run: |
+          npm run check:worker
+          (cd worker && npx wrangler deploy --env staging --dry-run --outdir dist-staging --experimental-provision=false --experimental-auto-create=false)
+      - name: Validate isolated tenant database without modifying it
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq postgresql-client
+          fi
+          test "$(psql "$TEACHER_STAGING_ADMIN_NEON_URL" -XAtc 'select current_database()')" = "edusentia"
+          TENANT_URL="$(node --input-type=module -e '
+            const u=new URL(process.env.TEACHER_STAGING_ADMIN_NEON_URL);
+            u.pathname="/"+process.env.TEACHER_STAGING_TENANT;
+            process.stdout.write(u.toString());
+          ')"
+          echo "::add-mask::$TENANT_URL"
+          test "$(psql "$TENANT_URL" -XAtc 'select current_database()')" = "$TEACHER_STAGING_TENANT"
+          psql "$TENANT_URL" -X -v ON_ERROR_STOP=1 -f database/reference-compat/verify-teacher-library-readonly.sql
+      - name: Refuse staging deployment containing cloned production school records
+        run: node scripts/verify-teacher-staging-data.mjs
+      - name: Confirm isolated staging R2 bucket already exists (never auto-create a billable resource)
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx wrangler r2 bucket info edusentia-teacher-library-staging --json >/dev/null
+      - name: Verify dedicated staging Pages project already exists (no resource creation)
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/edusentia-library-staging" \
+            -o "$RUNNER_TEMP/teacher-staging-pages-project.json"
+          node scripts/verify-teacher-staging-pages.mjs "$RUNNER_TEMP/teacher-staging-pages-project.json"
+      - name: Deploy only the staging environment with separate credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          SECRETS_FILE="$(mktemp "$RUNNER_TEMP/teacher-staging-secrets.XXXXXX")"
+          chmod 600 "$SECRETS_FILE"
+          trap 'rm -f "$SECRETS_FILE"' EXIT
+          SECRETS_FILE="$SECRETS_FILE" node --input-type=module -e '
+            import fs from "node:fs";
+            fs.writeFileSync(process.env.SECRETS_FILE,JSON.stringify({
+              DATABASE_URL:process.env.TEACHER_STAGING_WORKER_NEON_URL,
+              SESSION_PEPPER:process.env.TEACHER_STAGING_SESSION_PEPPER
+            }),{mode:0o600});
+          '
+          (cd worker && npx wrangler deploy --env staging --secrets-file "$SECRETS_FILE" --experimental-provision=false --experimental-auto-create=false) 2>&1 | tee "$RUNNER_TEMP/teacher-staging-deploy.log"
+          WORKER_URL="$(grep -Eo 'https://[^[:space:]]+\.workers\.dev' "$RUNNER_TEMP/teacher-staging-deploy.log" | tail -1)"
+          # The staging frontend is hard-bound to this isolated API, never to production.
+          WORKER_URL="${WORKER_URL%/}"
+          if [ "$WORKER_URL" != "https://edusentia-enterprise-neon-api-staging.edusentia-enterprise-neon.workers.dev" ]; then
+            echo "::error::Staging Worker origin does not match the approved staging Pages API target"
+            exit 1
+          fi
+          echo "TEACHER_STAGING_WORKER_URL=$WORKER_URL" >> "$GITHUB_ENV"
+      - name: Black-box HTTP, CORS and authentication tests against deployed staging Worker
+        run: node scripts/smoke-teacher-staging.mjs
+      - name: Real Cloudflare R2 round-trip in dedicated staging bucket
+        shell: bash
+        run: |
+          set -euo pipefail
+          KEY="qa/teacher-library/${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.txt"
+          OBJECT="edusentia-teacher-library-staging/$KEY"
+          INPUT_FILE="$(mktemp "$RUNNER_TEMP/stage-r2-in.XXXXXX")"
+          OUTPUT_FILE="$(mktemp "$RUNNER_TEMP/stage-r2-out.XXXXXX")"
+          uploaded=false
+          cleanup() {
+            if [ "$uploaded" = true ]; then
+              npx wrangler r2 object delete "$OBJECT" --remote --force >/dev/null 2>&1 || true
+            fi
+            rm -f "$INPUT_FILE" "$OUTPUT_FILE"
+          }
+          trap cleanup EXIT
+          printf 'Teacher Library staging test, synthetic only. %s\n' "$GITHUB_RUN_ID" > "$INPUT_FILE"
+          npx wrangler r2 object put "$OBJECT" --file "$INPUT_FILE" --content-type text/plain --remote --force
+          uploaded=true
+          npx wrangler r2 object get "$OBJECT" --file "$OUTPUT_FILE" --remote
+          cmp "$INPUT_FILE" "$OUTPUT_FILE"
+          npx wrangler r2 object delete "$OBJECT" --remote --force
+          uploaded=false
+          echo "Staging R2 put/get/delete passed"
+      - name: Stage private PDF.js text extraction assets for dedicated staging UI
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/stage-teacher-pdfjs.mjs --with-worker
+          test -s frontend/assets/vendor/pdfjs-3.11.174.min.js
+          test -s frontend/assets/vendor/pdfjs-3.11.174.worker.min.js
+      - name: Deploy only the pre-existing staging Pages project with official Wrangler
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx wrangler pages deploy frontend \
+            --project-name edusentia-library-staging --branch teacher-library-staging
+      - name: Verify published staging Pages uses exact QA app configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          STAGING_SITE="https://edusentia-library-staging.pages.dev"
+          for attempt in $(seq 1 15); do
+            if curl -fsS --max-time 15 -H 'Cache-Control: no-cache' \
+              "$STAGING_SITE/config.js?build=$GITHUB_SHA-$attempt" \
+              -o "$RUNNER_TEMP/teacher-staging-live-config.js" \
+              && cmp -s frontend/config.js "$RUNNER_TEMP/teacher-staging-live-config.js"; then
+              break
+            fi
+            sleep 3
+          done
+          cmp frontend/config.js "$RUNNER_TEMP/teacher-staging-live-config.js"
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          import vm from "node:vm";
+          const code=fs.readFileSync(process.env.RUNNER_TEMP+"/teacher-staging-live-config.js","utf8");
+          const window={location:{hostname:"edusentia-library-staging.pages.dev"}};
+          vm.runInNewContext(code,{window});
+          const cfg=window.EDS_MASTER_CONFIG;
+          if(cfg?.environment!=="staging"||
+             cfg?.apiBaseUrl!=="https://edusentia-enterprise-neon-api-staging.edusentia-enterprise-neon.workers.dev"||
+             cfg?.turnstileSiteKey!=="1x00000000000000000000AA"||
+             cfg?.repositoryBasePath!=="/")
+            throw Error("Published staging Pages is not isolated from production");
+          console.log("Published staging Pages config is isolated to staging Worker and test-only Turnstile");
+          NODE
+      - name: Authenticated synthetic Teacher Library login, class/subject access and privilege smoke
+        run: node scripts/teacher-library-staging-authenticated-smoke.mjs
+      - name: Record staging verification
+        run: |
+          echo "### Teacher Library staging validation" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Worker: $TEACHER_STAGING_WORKER_URL" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Isolated tenant: $TEACHER_STAGING_TENANT" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Pages: https://edusentia-library-staging.pages.dev (pre-existing dedicated project)" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Checks: migration/RLS, Worker health/auth/CORS, isolated R2 put/get/delete, Pages config, test Turnstile and authenticated synthetic teacher workspace" >> "$GITHUB_STEP_SUMMARY"
+          echo "- AI inference remains disabled; production Worker, R2, databases and crons untouched" >> "$GITHUB_STEP_SUMMARY"

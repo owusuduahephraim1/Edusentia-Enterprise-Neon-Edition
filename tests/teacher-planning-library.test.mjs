@@ -1,0 +1,194 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import vm from "node:vm";
+
+const read=path=>fs.readFileSync(new URL("../"+path,import.meta.url),"utf8");
+function loadUI(){
+  let registered=null;
+  const context={
+    window:{EdusentiaParity:{registerView:item=>{registered=item;}}},
+    console,Set,Map,Date,URLSearchParams,Error
+  };
+  vm.runInNewContext(read("frontend/teacher-planning-library.js"),context,{filename:"teacher-planning-library.js"});
+  assert.equal(registered?.id,"teacher_library");
+  assert.deepEqual(Array.from(registered?.roles||[]),["system_admin","principal","class_teacher","subject_teacher"]);
+  return context.window.EdusentiaTeachingLibrary;
+}
+test("Teacher Library appears only in intended navigation roles",()=>{
+  const app=read("frontend/app.js");
+  assert.match(app,/if\(\["class_teacher","subject_teacher"\]\.includes\(role\(\)\)\)/);
+  assert.match(app,/order\.indexOf\("my_subjects"\)/);
+  assert.match(app,/\.\.\.order\.slice\(0,index\+1\),"teacher_library",\.\.\.order\.slice\(index\+1\)/);
+  assert.match(app,/else if\(\["system_admin","principal"\]\.includes\(role\(\)\)\)/);
+  for(const role of ["parent_guardian","student","accounts_office"]){
+    assert.doesNotMatch(app,new RegExp(role+":\\[[^\\n]+teacher_library"));
+  }
+  const html=read("frontend/index.html");
+  assert.match(html,/teacher-planning-library\.js/);
+  assert.match(html,/teacher-planning-pdf\.js/);
+  assert.match(html,/pdfjs-3\.11\.174\.min\.js/);
+});
+test("Scheme parser respects numbered weeks and preserves source pages",()=>{
+  const {textWeekParser}=loadUI();
+  const pages=[
+    "WEEK 1 Topic: Introduction to Computing Objectives: Identify key parts of a computer. Assessment: Label the diagram.",
+    "WEEK 2 Topic: Data Processing Objectives: Explain input and output. Activities: Group demonstration."
+  ];
+  const weeks=textWeekParser(pages);
+  assert.equal(weeks.length,2);
+  assert.equal(weeks[0].week_number,1);
+  assert.equal(weeks[1].source_page,2);
+  assert.match(weeks[0].curriculum.topic,/Introduction to Computing/);
+  assert.match(weeks[1].curriculum.raw,/Data Processing/);
+  assert.equal(weeks[0].teacher_confirmed,false);
+});
+test("Scheme parser combines continuation pages for a single week",()=>{
+  const {textWeekParser}=loadUI();
+  const weeks=textWeekParser(["Week 3 Topic: Mathematics","Continued exercises and guided activities"]);
+  assert.equal(weeks.length,1);
+  assert.match(weeks[0].curriculum.raw,/Continued exercises/);
+});
+test("Scheme parser never invents a numbered week from an unnumbered cover page",()=>{
+  const {textWeekParser}=loadUI();
+  assert.equal(textWeekParser(["School Scheme of Learning: Basic 4 Mathematics"]).length,0);
+  const weeks=textWeekParser([
+    "School Scheme of Learning: Basic 4 Mathematics. Term 1.",
+    "Week 1 Topic: Multiplication Objectives: Calculate products.",
+    "Continued: guided classroom practice."
+  ]);
+  assert.equal(weeks.length,1);
+  assert.equal(weeks[0].week_number,1);
+  assert.equal(weeks[0].source_page,2);
+  assert.doesNotMatch(weeks[0].curriculum.raw,/School Scheme of Learning/);
+  assert.match(weeks[0].curriculum.raw,/guided classroom practice/);
+});
+
+test("Scheme parser rejects invalid week numbers rather than clamping them into official weeks",()=>{
+  const {textWeekParser}=loadUI();
+  assert.equal(textWeekParser(["Week 0 Topic: Preliminary","Week 21 Topic: Extension"]).length,0);
+  const weeks=textWeekParser([
+    "Week 2 Topic: Addition",
+    "Week 21 Topic: Out-of-range material",
+    "Continuation of out-of-range material",
+    "Week 3 Topic: Subtraction"
+  ]);
+  assert.deepEqual(Array.from(weeks,x=>x.week_number),[2,3]);
+  assert.match(weeks[0].curriculum.raw,/Addition/);
+  assert.doesNotMatch(weeks[0].curriculum.raw,/Out-of-range|Continuation/);
+  assert.match(weeks[1].curriculum.raw,/Subtraction/);
+});
+
+test("Scheme parser distinguishes Strand from Sub-Strand labels",()=>{
+  const {textWeekParser}=loadUI();
+  const [onlySub]=textWeekParser(["Week 1 Sub-Strand: Numbers Topic: Counting"]);
+  assert.equal(onlySub.curriculum.sub_strand,"Numbers");
+  assert.equal(onlySub.curriculum.strand,undefined);
+  const [both]=textWeekParser(["Week 2 Strand: Number Sub-Strand: Whole numbers Topic: Addition"]);
+  assert.equal(both.curriculum.strand,"Number");
+  assert.equal(both.curriculum.sub_strand,"Whole numbers");
+});
+
+test("Unparseable or image-only scheme upload keeps manual-verification warning visible",()=>{
+  const source=read("frontend/teacher-planning-library.js");
+  const start=source.indexOf("async function uploadScheme(){");
+  const end=source.indexOf("async function uploadTemplate(){",start);
+  assert.ok(start>0&&end>start);
+  const upload=source.slice(start,end);
+  assert.match(upload,/let parsed=\[\],extractionWarning=""/);
+  assert.match(upload,/if\(extractionWarning\)info\(extractionWarning,"warning"\)/);
+  assert.match(upload,/else if\(!parsed\.length\)info\("Scheme PDF saved,[\s\S]*?,"warning"\)/);
+  assert.match(upload,/else info\("PDF uploaded; "\+parsed\.length\+" weeks extracted\./);
+  assert.ok(upload.indexOf("await render();")<upload.indexOf("if(extractionWarning)"));
+});
+
+test("Drafts retain supplied content with editable teaching activities",()=>{
+  const {planFromWeek}=loadUI();
+  const plan=planFromWeek({
+    source_page:3,curriculum:{topic:"Fractions",objectives:"Represent one half",
+      resources:"Paper strips",activities:"Fold paper strips into halves",assessment:"Exit ticket"}
+  });
+  assert.equal(plan.topic,"Fractions");
+  assert.equal(plan.objectives,"Represent one half");
+  assert.equal(plan.activities,"Fold paper strips into halves");
+  assert.equal(plan.source_page,3);
+});
+test("Timetable date scheduler skips dates outside term and uses actual session periods",()=>{
+  const {scheduleWeek}=loadUI();
+  const term={start_date:"2026-09-01",end_date:"2026-09-18"};
+  const slots=[
+    {day_of_week:"Wednesday",subject_id:"s",period_start:"09:00",period_end:"09:40"},
+    {day_of_week:"Wednesday",subject_id:"s",period_start:"10:20",period_end:"11:00"},
+    {day_of_week:"Friday",subject_id:"different",period_start:"10:00",period_end:"10:45"}
+  ];
+  const first=scheduleWeek(1,["Monday","Wednesday","Friday"],term,slots,"s");
+  assert.equal(first.length,3);
+  assert.equal(first[0].lesson_date,"2026-09-02");
+  assert.equal(first[1].session_index,2);
+  assert.equal(first[1].period_start,"10:20");
+  const last=scheduleWeek(4,["Monday","Wednesday"],term,slots,"s");
+  assert.equal(last.length,0);
+  assert.equal(first.some(item=>item.lesson_date==="2026-08-31"),false);
+});
+test("Timetable periods are ordered chronologically before assigning session numbers",()=>{
+  const {scheduleWeek}=loadUI();
+  const term={start_date:"2026-09-01",end_date:"2026-09-18"};
+  const unordered=[
+    {day_of_week:"Wednesday",subject_id:"science",period_start:"11:00",period_end:"11:40"},
+    {day_of_week:"Wednesday",subject_id:"science",period_start:"08:30",period_end:"09:10"},
+    {day_of_week:"Wednesday",subject_id:"science",period_start:"10:00",period_end:"10:40"}
+  ];
+  const periods=scheduleWeek(1,["Wednesday"],term,unordered,"science");
+  assert.equal(periods.length,3);
+  assert.deepEqual(Array.from(periods,x=>x.period_start),["08:30","10:00","11:00"]);
+  assert.deepEqual(Array.from(periods,x=>x.session_index),[1,2,3]);
+});
+
+test("Worker routes require tenant session and prevent arbitrary file access",()=>{
+  const routes=read("worker/src/routes.ts");
+  const worker=read("worker/src/teaching-library.ts");
+  assert.match(routes,/handleTeachingLibrary\(request,env,sql,ctx,requestId\)/);
+  assert.match(routes,/passwordChangeRequired&&!\(method==="GET"/);
+  assert.match(worker,/ROLES\.has\(ctx\.role\)/);
+  assert.match(worker,/teaching_library_action/);
+  assert.match(worker,/\/api\/teaching-library\/file/);
+  assert.match(worker,/ctx\.tenantId/);
+  assert.match(worker,/get\(key\)/);
+  assert.match(worker,/await env\.OBJECTS\.delete\(key\)/);
+});
+test("Migrations remain isolated to Neon and are wired to tenant template installer",()=>{
+  const installer=read("database/reference-compat/install-operational-parity.sh");
+  const schema=read("database/reference-compat/0089_teacher_planning_library.sql");
+  const actions=read("database/reference-compat/0090_teacher_planning_library_api.sql");
+  assert.match(installer,/0089_teacher_planning_library\.sql/);
+  assert.match(installer,/0090_teacher_planning_library_api\.sql/);
+  assert.match(schema,/ENABLE ROW LEVEL SECURITY/i);
+  assert.match(schema,/NO FORCE ROW LEVEL SECURITY/i);
+  assert.match(actions,/SECURITY DEFINER/);
+  assert.match(actions,/teaching_library_assigned/);
+  assert.match(actions,/teacher_confirmed/);
+  assert.match(actions,/REVOKE ALL ON TABLE/i);
+  assert.doesNotMatch(actions,/auth\.users|supabase\.co\/auth/);
+});
+test("PDF renderer declares a correctly counted PDF cross-reference table",async()=>{
+  const transparentJpeg="data:image/jpeg;base64,/9j/2Q==";
+  const noop=()=>{};
+  const ctx={fillRect:noop,fillText:noop,drawImage:noop,save:noop,restore:noop,
+    measureText:t=>({width:String(t).length*8}),set font(v){},set fillStyle(v){}};
+  const win={};
+  const context={window:win,document:{createElement:()=>({
+    width:0,height:0,getContext:()=>ctx,toDataURL:()=>transparentJpeg
+  })},TextEncoder,Uint8Array,Blob,atob,Promise,Image:class {}};
+  vm.runInNewContext(read("frontend/teacher-planning-pdf.js"),context);
+  const blob=await win.EdusentiaTeachingPDF.build({
+    plan:{lesson_date:"2026-09-02",week_number:1,session_index:1,lesson_content:{topic:"Computing"}},
+    schoolName:"School"
+  });
+  const bytes=new Uint8Array(await blob.arrayBuffer());
+  const start=new TextDecoder().decode(bytes.slice(0,40));
+  assert.match(start,/^%PDF-1\.4/);
+  const pdf=new TextDecoder("latin1").decode(bytes);
+  assert.match(pdf,/\/Size 6/);
+  assert.match(pdf,/\/Count 1/);
+  assert.match(pdf,/startxref/);
+});

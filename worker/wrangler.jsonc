@@ -15,6 +15,7 @@
     "PRODUCT_VERSION": "neon-v1.0.0-r42",
     "TENANT_TEMPLATE_DATABASE": "edusentia_tenant_template"
   },
+  "ai": { "binding": "AI" },
   "r2_buckets": [
     {
       "binding": "OBJECTS",
@@ -26,5 +27,27 @@
       "*/5 * * * *",
       "0 2 * * *"
     ]
+  },
+  "env": {
+    "staging": {
+      "workers_dev": true,
+      "vars": {
+        "APP_ORIGIN": "https://edusentia-library-staging.pages.dev",
+        "ADDITIONAL_APP_ORIGINS": "",
+        "APP_BASE_PATH": "/",
+        "SESSION_COOKIE_NAME": "__Host-edusentia_staging_session",
+        "SESSION_TTL_SECONDS": "3600",
+        "PRODUCT_VERSION": "neon-v1.0.0-r42-teacher-staging",
+        "TENANT_TEMPLATE_DATABASE": "edusentia_tenant_template",
+        "TURNSTILE_TEST_MODE": "true"
+      },
+      "r2_buckets": [
+        {
+          "binding": "OBJECTS",
+          "bucket_name": "edusentia-teacher-library-staging"
+        }
+      ],
+      "triggers": {"crons": []}
+    }
   }
 }
