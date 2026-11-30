@@ -1,10 +1,10 @@
 name: Edusentia Public Website
 on:
   pull_request:
-    paths: ["public-site/**","scripts/validate-public-site.mjs",".github/workflows/deploy-public-site.yml"]
+    paths: ["public-site/**","scripts/validate-public-site.mjs","scripts/check-public-visual.mjs","scripts/build-public-hero-video.sh",".github/workflows/deploy-public-site.yml"]
   push:
     branches: [main]
-    paths: ["public-site/**","scripts/validate-public-site.mjs",".github/workflows/deploy-public-site.yml"]
+    paths: ["public-site/**","scripts/validate-public-site.mjs","scripts/check-public-visual.mjs","scripts/build-public-hero-video.sh",".github/workflows/deploy-public-site.yml"]
   workflow_dispatch:
 permissions: {contents: read}
 concurrency: {group: edusentia-public-site, cancel-in-progress: false}
@@ -30,6 +30,7 @@ jobs:
           cp frontend/assets/public-about-education.webp public-site/assets/public-about-education.webp
           bash scripts/build-public-hero-video.sh
           node scripts/validate-public-site.mjs
+          node scripts/check-public-visual.mjs
   deploy:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -61,6 +62,7 @@ jobs:
           cp frontend/assets/public-about-education.webp public-site/assets/public-about-education.webp
           bash scripts/build-public-hero-video.sh
           node scripts/validate-public-site.mjs
+          node scripts/check-public-visual.mjs
       - name: Ensure independent Pages project
         run: |
           set -euo pipefail
