@@ -47,58 +47,119 @@
       });
     });
   }
-  // The optional hero video never blocks the static hero image. Motion is
-  // loaded only after page load on larger screens without reduced-motion/data.
-  const heroVideo=document.querySelector("[data-hero-video]");
-  const heroMotionButton=document.querySelector("[data-hero-motion-toggle]");
-  if(heroVideo && heroMotionButton){
-    const source=heroVideo.querySelector("source[data-src]");
-    const reducedMotion=window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const smallScreen=window.matchMedia("(max-width: 710px)").matches;
+  // Public feature slideshow. Five original school stories, one calm thirty-
+  // second dwell per slide. No video, tracking, remote scripts or artificial delay.
+  const slideshow=document.querySelector("[data-hero-slideshow]");
+  if(slideshow){
+    const slides=Array.from(slideshow.querySelectorAll("[data-hero-slide]"));
+    const dots=Array.from(slideshow.querySelectorAll("[data-hero-dot]"));
+    const prev=slideshow.querySelector("[data-hero-prev]");
+    const next=slideshow.querySelector("[data-hero-next]");
+    const pauseButton=slideshow.querySelector("[data-hero-pause]");
+    const currentLabel=slideshow.querySelector("[data-hero-label]");
+    const currentNumber=slideshow.querySelector("[data-hero-current]");
+    const reduced=window.matchMedia("(prefers-reduced-motion: reduce)");
     const saveData=Boolean(navigator.connection?.saveData);
-    let prepared=false;
-    let userPaused=false;
-    const prepare=()=>{
-      if(prepared||!source)return;
-      source.src=source.dataset.src;
-      heroVideo.load();
-      prepared=true;
-    };
-    const sync=()=>{
-      const playing=!heroVideo.paused&&!heroVideo.ended;
-      heroMotionButton.textContent=playing?"Pause motion":"Play motion";
-      heroMotionButton.setAttribute("aria-label",playing?"Pause hero motion":"Play hero motion");
-      heroVideo.classList.toggle("is-playing",playing);
-      if(playing)heroVideo.classList.add("has-played");
-    };
-    const start=async()=>{
-      if(!source)return;
-      prepare();
-      try{await heroVideo.play();sync();}
-      catch{
-        sync();
-        if(heroVideo.error){heroMotionButton.hidden=true;}
+    const interval=Number(slideshow.dataset.interval)||30000;
+    let active=0;
+    let pausedByUser=reduced.matches;
+    let hovering=false;
+    let focusInside=false;
+    let timer=null;
+    let deadline=0;
+    let remaining=interval;
+
+    const canAdvance=()=>!pausedByUser&&!hovering&&!focusInside&&!document.hidden;
+    const clearClock=(preserve=true)=>{
+      if(timer!==null){
+        window.clearTimeout(timer);
+        timer=null;
+        if(preserve)remaining=Math.max(10,deadline-performance.now());
       }
     };
-    heroMotionButton.hidden=false;
-    heroMotionButton.addEventListener("click",()=>{
-      if(heroVideo.paused){userPaused=false;void start();}
-      else{userPaused=true;heroVideo.pause();sync();}
+    const primeNext=()=>{
+      if(saveData)return;
+      const img=slides[(active+1)%slides.length]?.querySelector("img");
+      if(img&&img.loading==="lazy")img.loading="eager";
+    };
+    const drawPauseButton=()=>{
+      if(!pauseButton)return;
+      pauseButton.textContent=pausedByUser?"Resume":"Pause";
+      pauseButton.setAttribute("aria-label",pausedByUser?"Resume automatic slideshow":"Pause automatic slideshow");
+      pauseButton.setAttribute("aria-pressed",String(pausedByUser));
+      slideshow.classList.toggle("is-paused",pausedByUser||hovering||focusInside||document.hidden);
+    };
+    const showSlide=index=>{
+      active=(index+slides.length)%slides.length;
+      slides.forEach((slide,i)=>{
+        const selected=i===active;
+        slide.classList.toggle("is-active",selected);
+        slide.setAttribute("aria-hidden",String(!selected));
+        slide.inert=!selected;
+      });
+      dots.forEach((dot,i)=>{
+        const selected=i===active;
+        dot.classList.toggle("is-active",selected);
+        dot.setAttribute("aria-pressed",String(selected));
+        dot.setAttribute("aria-current",selected?"true":"false");
+      });
+      if(currentNumber)currentNumber.textContent=String(active+1).padStart(2,"0");
+      if(currentLabel)currentLabel.textContent=slides[active]?.getAttribute("aria-label")?.split(": ").slice(1).join(": ")||"";
+      primeNext();
+    };
+    const schedule=()=>{
+      clearClock(false);
+      drawPauseButton();
+      if(!canAdvance()||slides.length<2)return;
+      deadline=performance.now()+remaining;
+      timer=window.setTimeout(()=>{
+        timer=null;
+        remaining=interval;
+        showSlide(active+1);
+        schedule();
+      },remaining);
+    };
+    const resetAndShow=index=>{
+      clearClock(false);
+      remaining=interval;
+      showSlide(index);
+      schedule();
+    };
+    const temporarilyPause=()=>{
+      clearClock(true);
+      drawPauseButton();
+    };
+    prev?.addEventListener("click",()=>resetAndShow(active-1));
+    next?.addEventListener("click",()=>resetAndShow(active+1));
+    dots.forEach((dot,i)=>dot.addEventListener("click",()=>resetAndShow(i)));
+    pauseButton?.addEventListener("click",()=>{
+      if(!pausedByUser){clearClock(true);pausedByUser=true;}
+      else{pausedByUser=false;}
+      schedule();
     });
-    heroVideo.addEventListener("playing",sync);
-    heroVideo.addEventListener("pause",sync);
-    heroVideo.addEventListener("error",()=>{
-      heroVideo.pause();heroVideo.classList.remove("is-playing");
-      heroMotionButton.hidden=true;
+    slideshow.addEventListener("mouseenter",()=>{hovering=true;temporarilyPause();});
+    slideshow.addEventListener("mouseleave",()=>{hovering=false;schedule();});
+    slideshow.addEventListener("focusin",()=>{focusInside=true;temporarilyPause();});
+    slideshow.addEventListener("focusout",event=>{
+      if(!slideshow.contains(event.relatedTarget)){focusInside=false;schedule();}
     });
     document.addEventListener("visibilitychange",()=>{
-      if(document.hidden && !heroVideo.paused){heroVideo.pause();sync();}
+      if(document.hidden)temporarilyPause();
+      else schedule();
     });
-    if(!reducedMotion&&!saveData&&!smallScreen){
-      window.addEventListener("load",()=>{
-        if(!document.hidden&&!userPaused)void start();
-      },{once:true});
-    }
+    if(typeof reduced.addEventListener==="function")reduced.addEventListener("change",event=>{
+      if(event.matches){pausedByUser=true;clearClock(true);}
+      schedule();
+    });
+    slides.forEach(slide=>{
+      const img=slide.querySelector("img");
+      if(img)img.addEventListener("error",()=>{
+        if(!img.dataset.fallback){img.dataset.fallback="1";img.src="/assets/public-about-education.webp";}
+      });
+    });
+    showSlide(0);
+    drawPauseButton();
+    schedule();
   }
   const year=document.getElementById("year");
   if(year)year.textContent=String(new Date().getFullYear());
