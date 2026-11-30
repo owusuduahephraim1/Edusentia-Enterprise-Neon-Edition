@@ -6,22 +6,18 @@ permissions: {contents: read}
 jobs:
   inspect:
     runs-on: ubuntu-latest
-    timeout-minutes: 4
+    timeout-minutes: 3
     steps:
-      - name: Inspect public share metadata and download API
+      - name: Probe directly hosted free-photo assets
         run: |
           set -euo pipefail
-          url='https://firestorage.ai/_next/static/chunks/app/%28files%29/ja/f/page-4d19ae0a4ce39d79.js'
-          curl -fsSL --max-time 20 "$url" -o /tmp/public-file-page.js
-          echo "Client bundle bytes: $(wc -c </tmp/public-file-page.js)"
-          python3 - <<'PY'
-          import re
-          t=open('/tmp/public-file-page.js',encoding='utf-8').read()
-          pats=[r'.{0,100}api/.{0,180}',r'.{0,100}download.{0,180}',r'.{0,100}fileId.{0,180}',r'.{0,100}publicId.{0,180}',r'.{0,100}shareId.{0,180}']
-          seen=set()
-          for p in pats:
-              for x in re.findall(p,t,flags=re.I):
-                  if x not in seen:
-                      print(x[:250]);seen.add(x)
-                  if len(seen)>50:break
-          PY
+          urls=(
+            'https://images.pexels.com/photos/5212336/pexels-photo-5212336.jpeg?auto=compress&cs=tinysrgb&w=2560'
+            'https://images.unsplash.com/photo-1523050854058-8df90110c9f1?w=2560'
+          )
+          for i in "${!urls[@]}"; do
+            echo "Checking image candidate $i"
+            status="$(curl -sSL --max-time 20 -o "/tmp/image-$i" -w '%{http_code}' "${urls[$i]}" || true)"
+            echo "Status $status, bytes $(wc -c <"/tmp/image-$i" 2>/dev/null || echo 0)"
+            file "/tmp/image-$i" || true
+          done
