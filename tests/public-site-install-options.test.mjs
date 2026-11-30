@@ -4,28 +4,60 @@ import fs from "node:fs";
 
 const page=fs.readFileSync("public-site/index.html","utf8");
 const styles=fs.readFileSync("public-site/styles.css","utf8");
-const workflow=fs.readFileSync(".github/workflows/publish-public-installers.yml","utf8");
-const release="https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/releases/latest/download/";
+const releaseWorkflow=fs.readFileSync(".github/workflows/publish-public-installers.yml","utf8");
+const siteWorkflow=fs.readFileSync(".github/workflows/deploy-public-site.yml","utf8");
+const staging=fs.readFileSync("scripts/stage-native-downloads.sh","utf8");
+const headers=fs.readFileSync("public-site/_headers","utf8");
+const apk="Edusentia-Enterprise-Neon-Android.apk";
+const exe="Edusentia-Enterprise-Neon-Setup-x64.exe";
+const section=page.slice(page.indexOf('<section class="install-section"'),page.indexOf("</section>",page.indexOf('<section class="install-section"')));
 
-test("homepage advertises real Android APK and Windows EXE binary downloads",()=>{
-  assert.match(page,/id="downloads"/);
+test("official first-party links download real APK and EXE, with no GitHub exposure in homepage section",()=>{
+  assert.match(section,/id="downloads"/);
   assert.match(page,/href="#downloads">Downloads<\/a>/);
-  assert.match(page,/Download Android APK/);
-  assert.match(page,/Download Windows EXE/);
-  assert.ok(page.includes(release+"Edusentia-Enterprise-Neon-Android.apk"));
-  assert.ok(page.includes(release+"Edusentia-Enterprise-Neon-Setup-x64.exe"));
-  assert.ok(page.includes(release+"SHA256SUMS.txt"));
-  assert.match(workflow,/gh release create/);
+  assert.match(section,/Download Android APK/);
+  assert.match(section,/Download Windows EXE/);
+  assert.ok(section.includes('href="/downloads/'+apk+'" download="'+apk+'"'));
+  assert.ok(section.includes('href="/downloads/'+exe+'" download="'+exe+'"'));
+  assert.doesNotMatch(section,/github\.com|githubusercontent\.com|releases\/latest/);
+  assert.doesNotMatch(section,/Verify download checksums|Files are hosted in/);
+  assert.match(releaseWorkflow,/gh release create/);
+});
+
+test("professional Android robot and Windows four-pane iconography is present",()=>{
+  assert.match(section,/install-device__icon--android/);
+  assert.match(section,/install-device__icon--windows/);
+  assert.match(section,/viewBox="0 0 48 48"/);
+  assert.match(styles,/\.install-device__icon--android\{background:#e7f6e8;color:#298f47/);
+  assert.match(styles,/\.install-device__icon--windows\{background:#e6f3ff;color:#0875ce/);
   assert.match(styles,/\.install-section__grid\{/);
   assert.match(styles,/@media\(max-width:720px\)/);
 });
 
-test("homepage preserves browser access and explains installation security",()=>{
+test("Cloudflare Pages builds verified same-origin installer assets without a browser redirect",()=>{
+  for(const asset of [apk,exe]){
+    assert.ok(staging.includes(asset));
+    assert.ok(headers.includes("/downloads/"+asset));
+    assert.ok(siteWorkflow.includes("page/downloads/$asset"));
+  }
+  assert.match(staging,/gh release download/);
+  assert.match(staging,/sha256sum --check/);
+  assert.match(staging,/android_magic.*504b/);
+  assert.match(staging,/windows_magic.*4d5a/);
+  assert.match(staging,/MAX_ASSET_BYTES/);
+  assert.match(siteWorkflow,/bash scripts\/stage-native-downloads\.sh/);
+  assert.match(siteWorkflow,/Verify first-party installer files and download response headers/);
+  assert.match(siteWorkflow,/gh\b|GH_TOKEN/);
+  assert.match(siteWorkflow,/workflow_run:/);
+  assert.match(headers,/Content-Disposition: attachment; filename="Edusentia-Enterprise-Neon-Android\.apk"/);
+  assert.match(headers,/Content-Disposition: attachment; filename="Edusentia-Enterprise-Neon-Setup-x64\.exe"/);
+});
+
+test("Open Platform remains available with truthful security notes",()=>{
   assert.match(page,/class="nav-cta" href="https:\/\/app\.edusentia\.com\//);
-  assert.match(page,/href="https:\/\/app\.edusentia\.com\/"[^>]*>Open Platform/);
-  assert.match(page,/Android 6\.0 or newer/);
-  assert.match(page,/SmartScreen may display an unverified publisher warning/);
-  assert.match(page,/internet connection is required/);
-  assert.doesNotMatch(page,/Add to Home screen/);
-  assert.doesNotMatch(page,/No separate installer download is required/);
+  assert.match(section,/href="https:\/\/app\.edusentia\.com\/"[^>]*>Open Platform/);
+  assert.match(section,/Android 6\.0 or newer/);
+  assert.match(section,/SmartScreen may display an unverified publisher warning/);
+  assert.match(section,/internet connection is required/);
+  assert.doesNotMatch(section,/No separate installer download is required|Add to Home screen/);
 });
