@@ -1,10 +1,10 @@
 name: Edusentia Public Website
 on:
   pull_request:
-    paths: ["public-site/**","scripts/validate-public-site.mjs","scripts/check-public-visual.mjs","scripts/build-public-slideshow.sh","scripts/stage-native-downloads.sh","tests/public-site-install-options.test.mjs",".github/workflows/deploy-public-site.yml"]
+    paths: ["public-site/**","scripts/validate-public-site.mjs","scripts/check-public-visual.mjs","scripts/build-public-slideshow.sh","scripts/stage-native-downloads.sh","tests/public-site-install-options.test.mjs","tests/android-update-delivery.test.mjs",".github/workflows/deploy-public-site.yml"]
   push:
     branches: [main]
-    paths: ["public-site/**","scripts/validate-public-site.mjs","scripts/check-public-visual.mjs","scripts/build-public-slideshow.sh","scripts/stage-native-downloads.sh","tests/public-site-install-options.test.mjs",".github/workflows/deploy-public-site.yml"]
+    paths: ["public-site/**","scripts/validate-public-site.mjs","scripts/check-public-visual.mjs","scripts/build-public-slideshow.sh","scripts/stage-native-downloads.sh","tests/public-site-install-options.test.mjs","tests/android-update-delivery.test.mjs",".github/workflows/deploy-public-site.yml"]
   workflow_dispatch:
   workflow_run:
     workflows: ["Publish Android APK and Windows EXE Downloads"]
@@ -28,7 +28,7 @@ jobs:
           cp frontend/assets/public-about-education.webp public-site/assets/public-about-education.webp
           node scripts/validate-public-site.mjs
           node scripts/check-public-visual.mjs
-          node --test tests/public-site-install-options.test.mjs
+          node --test tests/public-site-install-options.test.mjs tests/android-update-delivery.test.mjs
   deploy:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -55,7 +55,7 @@ jobs:
           bash scripts/stage-native-downloads.sh
           node scripts/validate-public-site.mjs
           node scripts/check-public-visual.mjs
-          node --test tests/public-site-install-options.test.mjs
+          node --test tests/public-site-install-options.test.mjs tests/android-update-delivery.test.mjs
       - name: Ensure independent Pages project
         run: |
           set -euo pipefail
