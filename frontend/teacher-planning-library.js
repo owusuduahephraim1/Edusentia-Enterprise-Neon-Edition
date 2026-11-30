@@ -678,11 +678,12 @@
       metricsCards([[stats.total,"Total lesson plans","All recorded sessions"],
         [stats.counts.draft,"Drafts","Not submitted"],
         [stats.counts.submitted,"Awaiting review","Principal action required"],
+        [stats.counts.changes_requested,"Returned for changes","Teacher revision required"],
         [stats.counts.approved,"Approved","Accepted teaching plans"],
         [stats.counts.archived,"Archived","Completed records"]])+
-      '<div class="table-wrap"><table><thead><tr><th>Class and subject</th><th>Draft</th><th>Submitted</th><th>Approved</th><th>Archived</th></tr></thead><tbody>'+
+      '<div class="table-wrap"><table><thead><tr><th>Class and subject</th><th>Draft</th><th>Submitted</th><th>Returned for changes</th><th>Approved</th><th>Archived</th></tr></thead><tbody>'+
       [...grouped.values()].map(g=>'<tr><td>'+esc(g.name)+'</td>'+
-      ["draft","submitted","approved","archived"].map(s=>
+      ["draft","submitted","changes_requested","approved","archived"].map(s=>
         '<td>'+g.plans.filter(p=>p.status===s).length+'</td>').join("")+'</tr>').join("")+
       '</tbody></table></div></section>'+
       '<section class="panel pad"><h4>Recent planning audit activity</h4>'+

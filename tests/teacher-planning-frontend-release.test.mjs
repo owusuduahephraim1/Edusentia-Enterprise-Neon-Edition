@@ -105,6 +105,34 @@ test("Enabled teacher sees the actual scheme, weekly, resource and report worksp
   assert.doesNotMatch(html,/id="teacherLibrarySaveAI"/);
 });
 
+test("Principal report accounts for returned plans as well as approved plans and audits",async()=>{
+  const statuses=["draft","submitted","changes_requested","approved","archived"];
+  const plans=statuses.map((status,i)=>({
+    id:"plan-"+i,academic_year_id:"year",term_id:"term",class_id:"basic3",
+    subject_id:"computing",lesson_date:"2026-09-11",session_index:i+1,
+    lesson_content:{topic:"Computer parts"},status
+  }));
+  const app=makeView("principal",true,{context:{
+    academic_years:[{id:"year",name:"2026/2027",is_active:true}],
+    terms:[{id:"term",name:"Term 1",academic_year_id:"year",is_active:true}],
+    assignments:[{class_id:"basic3",class_name:"Basic 3",
+      subject_id:"computing",subject_name:"Computing (ICT)"}],
+    plans,events:[{id:"event-1",lesson_plan_id:"plan-3",event_type:"approved",
+      note:"Approved for teaching",created_at:"2026-11-30T11:23:55Z"}]
+  }});
+  await app.view.render();
+  const html=app.byId("content").innerHTML;
+  assert.match(html,/Returned for changes/);
+  assert.match(html,/Teacher revision required/);
+  assert.ok(html.includes("<th>Returned for changes</th>"));
+  assert.match(html,/Approved for teaching/);
+  assert.match(html,/Computer parts/);
+  assert.ok(html.includes("Basic 3"));
+  // All five documented statuses must participate in the report, not four.
+  const src=read("frontend/teacher-planning-library.js");
+  assert.match(src,/\["draft","submitted","changes_requested","approved","archived"\]\.map\(s=>/);
+});
+
 test("Class filter keeps the chosen assigned class and updates its subject filter",async()=>{
   const app=makeView("class_teacher",true,{context:{
     academic_years:[{id:"yr-1",name:"2026/2027",is_active:true}],
