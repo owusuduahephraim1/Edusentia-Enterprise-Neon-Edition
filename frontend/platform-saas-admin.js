@@ -84,8 +84,21 @@ async function boot(){
   try{const session=await api().platformSession();if(session?.authenticated){await enter(session);return;}showAuth();}
   catch(e){showAuth();}
 }
+function platformWorkspaceLoading(view=state.view){
+  const [title,subtitle]=titles[view]||titles.overview;
+  const card=()=>'<div class="pa-workspace-loading-card"><span></span><span></span><span></span><span></span></div>';
+  const rows=Array.from({length:4},()=>'<div class="pa-workspace-loading-row"><span></span><span></span><span></span></div>').join("");
+  return '<section class="pa-workspace-loading" role="status" aria-live="polite">'+
+    '<div class="pa-page-head"><div><h3>'+esc(title)+'</h3><p>'+esc(subtitle)+'</p></div></div>'+
+    '<div class="pa-workspace-loading-status"><span class="pa-workspace-loading-ring" aria-hidden="true"></span>'+
+    '<strong>Loading '+esc(title)+'</strong></div>'+
+    '<div class="pa-workspace-loading-grid" aria-hidden="true">'+card()+card()+card()+'</div>'+
+    '<div class="pa-workspace-loading-records" aria-hidden="true">'+rows+'</div>'+
+    '</section>';
+}
 async function load(force=false){
   if(state.loading&&!force)return;state.loading=true;$("#paConnection").textContent="Refreshing control plane…";
+  if(!state.model&&$("#paContent"))$("#paContent").innerHTML=platformWorkspaceLoading();
   try{state.model=await api().platformOverview();$("#paConnection").textContent="Control plane connected";render();}
   catch(e){$("#paConnection").textContent="Control plane unavailable";status(e?.message||"Could not load Platform Administration.","error");}
   finally{state.loading=false;}
@@ -110,7 +123,8 @@ function setView(view){
   setMobileDrawer(false);
   document.querySelectorAll(".pa-nav [data-view]").forEach(b=>b.classList.toggle("active",b.dataset.view===view));
   const [title,subtitle]=titles[view];$("#paPageTitle").textContent=title;$("#paPageSubtitle").textContent=subtitle;
-  render();
+  if(!state.model&&$("#paContent"))$("#paContent").innerHTML=platformWorkspaceLoading(view);
+  else render();
   if(view==="packages")loadPackages().catch(e=>status(e?.message||"Package service could not be loaded.","error"));
   if(view==="capacity"&&state.model)reconcileCapacitySnapshots().catch(e=>status(e?.message||"Capacity usage could not be refreshed.","error"));
   requestAnimationFrame(()=>{
