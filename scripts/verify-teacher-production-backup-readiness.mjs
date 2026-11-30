@@ -41,17 +41,19 @@ export const WWM_ONBOARDING_TABLE_LIMITS=Object.freeze({
   finance_hold_policy:1
 });
 export const WWM_PUBLIC_TABLES_SQL=[
-  "SELECT c.relname",
+  "SELECT c.relname||'|'||c.relkind",
   "FROM pg_catalog.pg_class c",
   "JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace",
   "WHERE n.nspname='public' AND c.relkind IN ('r','p','m','f')",
   "ORDER BY c.relname"
 ].join(" ");
 export function verifyWwmOnboardingOnly(target,run){
-  const names=run(target,WWM_PUBLIC_TABLES_SQL).split("\n").filter(Boolean);
+  const tables=run(target,WWM_PUBLIC_TABLES_SQL).split("\n").filter(Boolean).map(line=>line.split("|"));
+  const names=tables.map(t=>t[0]);
   if(names.length<100||names.length>250||new Set(names).size!==names.length ||
-     names.some(n=>!/^[a-z][a-z0-9_]*$/.test(n)))
-    throw Error("Onboarding schema table inventory is incomplete or invalid");
+     tables.some(([name,kind,...extra])=>extra.length||!/^[a-z][a-z0-9_]*$/.test(name)||
+       !["r","p","m"].includes(kind)))
+    throw Error("Onboarding schema inventory incomplete, unsafe or contains foreign tables");
   for(const required of Object.keys(WWM_ONBOARDING_TABLE_LIMITS)){
     if(!names.includes(required))throw Error("Missing mandatory onboarding baseline table");
   }
