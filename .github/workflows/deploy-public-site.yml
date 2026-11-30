@@ -17,16 +17,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: {node-version: "22"}
-      - uses: actions/setup-python@v5
-        with: {python-version: "3.12"}
-      - name: Install pinned image processor
-        run: python -m pip install --disable-pip-version-check --quiet Pillow==11.3.0
       - name: Stage public assets and validate
         run: |
           mkdir -p public-site/assets
           cp frontend/assets/edusentia-mark.svg public-site/assets/edusentia-mark.svg
           cp frontend/assets/public-about-education.webp public-site/assets/public-about-education.webp
-          bash scripts/build-public-slideshow.sh
           node scripts/validate-public-site.mjs
           node scripts/check-public-visual.mjs
   deploy:
@@ -44,17 +39,12 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: {node-version: "22"}
-      - uses: actions/setup-python@v5
-        with: {python-version: "3.12"}
-      - name: Install pinned image processor
-        run: python -m pip install --disable-pip-version-check --quiet Pillow==11.3.0
       - name: Stage deploy assets
         run: |
           set -euo pipefail
           mkdir -p public-site/assets
           cp frontend/assets/edusentia-mark.svg public-site/assets/edusentia-mark.svg
           cp frontend/assets/public-about-education.webp public-site/assets/public-about-education.webp
-          bash scripts/build-public-slideshow.sh
           node scripts/validate-public-site.mjs
           node scripts/check-public-visual.mjs
       - name: Ensure independent Pages project
