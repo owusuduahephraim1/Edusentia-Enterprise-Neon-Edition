@@ -27,7 +27,7 @@ for(const filename of ["index.html","security.html","privacy.html"]){
   assert.match(source,/href="\/styles\.css"/);
 }
 const home=read("index.html");
-for(const anchor of ["platform","solutions","security","how-it-works","plans"]){
+for(const anchor of ["platform","solutions","for-schools","teacher-planning","security","how-it-works","plans","contact"]){
   assert.match(home,new RegExp('id="'+anchor+'"'),"missing "+anchor+" section");
 }
 for(const asset of ["assets/edusentia-mark.svg","assets/public-about-education.webp"]){
@@ -49,4 +49,35 @@ assert.match(read("_headers"),/frame-ancestors 'none'/);
 assert.match(read("_redirects"),/www\.edusentia\.com\/\*/);
 assert.match(read("robots.txt"),/Sitemap: https:\/\/edusentia\.com\/sitemap\.xml/);
 assert.match(read("privacy.html"),/does not include a contact form/);
-console.log("Edusentia public-site validation passed: 4 pages, 2 assets, responsive navigation, links, security headers and SEO.");
+// The new role explorer and teaching story must remain usable without
+// third-party scripts, unverified product claims, or exposing student data.
+const roles=["leadership","teachers","accounts","families"];
+for(const role of roles){
+  assert.match(home,new RegExp('id="role-'+role+'"[^>]+role="tab"[^>]+aria-controls="role-panel-'+role+'"'),
+    "missing accessible tab for "+role);
+  assert.match(home,new RegExp('id="role-panel-'+role+'"[^>]+role="tabpanel"[^>]+aria-labelledby="role-'+role+'"'),
+    "missing associated panel for "+role);
+  assert.match(home,new RegExp('data-audience-tab="'+role+'"'),"missing role switcher "+role);
+  assert.match(home,new RegExp('data-audience-panel="'+role+'"'),"missing panel "+role);
+}
+assert.match(home,/id="teacher-planning"/);
+assert.match(home,/Teacher Planning Library/);
+assert.match(home,/Scheme of learning/);
+assert.match(home,/Weekly teaching plans/);
+assert.match(home,/class="floating-contact"[^>]+href="https:\/\/wa\.me\/233240240898/);
+assert.match(home,/target="_blank" rel="noopener noreferrer" aria-label="Ask about Edusentia on WhatsApp"/);
+assert.match(home,/role="img" aria-label="Illustrative role-based school management interface/);
+assert.match(read("site.js"),/ArrowRight/);
+assert.match(read("site.js"),/ArrowLeft/);
+assert.match(read("site.js"),/aria-selected/);
+assert.match(read("styles.css"),/\.audience-panel\[hidden\]\{display:none!important\}/);
+assert.match(read("styles.css"),/\.planning-spotlight\{/);
+assert.match(read("styles.css"),/\.floating-contact\{/);
+for(const page of ["privacy.html","security.html"]){
+  const source=read(page);
+  assert.match(source,/href="\/#for-schools"/,"secondary page missing school role navigation");
+  assert.match(source,/href="\/#contact"/,"secondary page missing contact navigation");
+}
+assert.doesNotMatch(home,/edura\.io|14.day trial|\bschools in \d+ countries\b|live chat with an agent/i,
+  "do not copy competitors or invent marketing claims");
+console.log("Edusentia public-site validation passed: 4 pages, role-based feature explorer, teacher-planning story, responsive navigation, contact links, security headers and SEO");
