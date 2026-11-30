@@ -324,7 +324,7 @@ test("Production tenant-template updater installs the certified operational migr
   assert.match(init,/TARGET_DATABASE_URL="\$TEMPLATE_URL" bash database\/reference-compat\/install-operational-parity\.sh/);
   assert.match(deploy,/bash database\/tenant-template\/install\.sh/);
   assert.match(deploy,/bash scripts\/update-isolated-operational-tenants\.sh/);
-  for(const migration of ["0089_teacher_planning_library","0090_teacher_planning_library_api","0091_teacher_library_resources_ai_archive"])
+  for(const migration of ["0089_teacher_planning_library","0090_teacher_planning_library_api","0091_teacher_library_resources_ai_archive","0092_teacher_library_permanent_file_deletion"])
     assert.ok(installer.includes(migration),migration);
   assert.match(installer,/verify-teacher-library-readonly\.sql/);
 });
