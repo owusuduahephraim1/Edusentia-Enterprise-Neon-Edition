@@ -11,7 +11,7 @@ function makeRenderer(){
     fillStyle:"",font:"",textAlign:"left",textBaseline:"alphabetic",
     fillRect(x,y,w,h){fills.push({x,y,w,h});},
     fillText(text,x,y){textCalls.push({text:String(text),x,y,align:this.textAlign,font:this.font});},
-    drawImage(){},save(){},restore(){},scale(x,y){scales.push({x,y});},
+    drawImage(){},save(){},restore(){},beginPath(){},rect(){},clip(){},scale(x,y){scales.push({x,y});},
     measureText(value){return {width:String(value).length*9};}
   });
   const window={};
