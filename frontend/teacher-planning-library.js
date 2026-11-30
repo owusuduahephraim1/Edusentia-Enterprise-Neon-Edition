@@ -27,7 +27,7 @@
     activities:/\b(activities|teaching\s+and\s+learning\s+activities|learner\s+activities)\s*[:\-]/i,
     assessment:/\b(assessment|evaluation)\s*[:\-]/i
   };
-  const state={context:null,year:"",term:"",classId:"",subject:"",scheme:"",template:"",timetable:[],timetableKey:"",days:new Set(["Monday","Wednesday","Friday"]),count:3,selectedWeek:1,busy:false,section:"overview",planStatus:"all",resourceCategory:"all",weekDrafts:new Map(),suggestionVariants:new Map()};
+  const state={context:null,year:"",term:"",classId:"",subject:"",scheme:"",template:"",timetable:[],timetableKey:"",days:new Set(["Monday","Wednesday","Friday"]),count:3,selectedWeek:1,busy:false,section:"overview",planStatus:"all",resourceCategory:"all",showArchivedResources:false,weekDrafts:new Map(),suggestionVariants:new Map()};
   const norm=v=>String(v??"").trim();
   const arr=v=>Array.isArray(v)?v:[];
   const roleReviewer=()=>["principal","system_admin"].includes(role());
@@ -530,7 +530,7 @@
       '</select></label></div>'+plansHtml(saved)+'</section>';
   }
   function templateLibrary(){
-    return '<section class="panel pad"><h4>Lesson-plan template library</h4><p class="help-text">Upload an A4 JPG/PNG design (5 MB maximum). Position fields on the form before saving. Upload a new version to change its layout. The original layout file remains available in R2.</p>'+
+    return '<section class="panel pad"><h4>Lesson-plan template library</h4><p class="help-text">Upload an A4 JPG/PNG design (5 MB maximum). Position fields on the form before saving. Upload a new version to change its layout. The original layout file remains private in R2 until you choose Delete permanently.</p>'+
       '<div class="grid two"><label class="field"><span>Template title</span><input id="teacherLibraryTemplateTitle" maxlength="120" placeholder="School official lesson-plan layout"></label>'+
       '<label class="field"><span>PNG or JPG image</span><input id="teacherLibraryTemplateImage" type="file" accept="image/png,image/jpeg,.png,.jpg,.jpeg"></label></div>'+
       '<div class="button-row"><button class="button secondary" id="teacherLibraryTemplateUpload">Prepare template</button></div>'+
@@ -538,7 +538,10 @@
       (arr(state.context.templates).length?'<div class="teacher-library-template-grid">'+
       arr(state.context.templates).map(t=>'<div class="teacher-library-template"><strong>'+esc(t.title)+
         '</strong><small>'+esc(t.owner_profile_id?"Personal layout":"School layout")+
-        '</small><button class="button secondary small" data-template-download="'+esc(t.id)+'">Download image</button></div>').join("")+
+        '</small><div class="button-row"><button class="button secondary small" data-template-download="'+esc(t.id)+'">Download image</button>'+
+        ((roleReviewer()||t.owner_profile_id===state.context.actor_id)?
+          '<button type="button" class="button secondary small" data-template-delete="'+esc(t.id)+'">Delete permanently</button>':"")+
+        '</div></div>').join("")+
       '</div>':empty("No custom template images yet. The built-in A4 layout is available."))+
       '</section>';
   }
@@ -614,7 +617,7 @@
       '<section class="panel pad"><h4>Recent lesson plans</h4>'+plansHtml(plans.slice(0,8))+'</section>';
   }
   function resourceRows(){
-    const r=arr(state.context.resources).filter(x=>!x.archived_at);
+    const r=arr(state.context.resources).filter(x=>state.showArchivedResources?!!x.archived_at:!x.archived_at);
     return state.resourceCategory==="all"?r:r.filter(x=>x.category===state.resourceCategory);
   }
   function resourceHtml(){
@@ -626,9 +629,11 @@
       '<td>'+esc(RESOURCE_CATEGORIES.find(x=>x[0]===r.category)?.[1]||r.category)+'</td>'+
       '<td>'+esc(labels.get(r.class_id+"|"+r.subject_id)||"School-wide")+'</td>'+
       '<td>'+esc(r.is_shared?"Shared":"Private")+'</td>'+
-      '<td><div class="button-row"><button class="button secondary small" data-resource-download="'+esc(r.id)+'">Download</button>'+
+      '<td><div class="button-row">'+(r.archived_at?'<small>Archived</small>':
+      '<button class="button secondary small" data-resource-download="'+esc(r.id)+'">Download</button>')+
       ((roleReviewer()||r.owner_profile_id===state.context.actor_id)?
-      '<button class="button secondary small" data-resource-archive="'+esc(r.id)+'">Archive</button>':"")+
+      (r.archived_at?'':'<button class="button secondary small" data-resource-archive="'+esc(r.id)+'">Archive</button>')+
+      '<button type="button" class="button secondary small" data-resource-delete="'+esc(r.id)+'">Delete permanently</button>':"")+
       '</div></td></tr>').join("")+'</tbody></table></div>':
       empty("No teaching resources match this category.");
     return '<section class="panel pad"><div class="panel-header"><div><h4>Teaching Resource Library</h4>'+
@@ -646,6 +651,8 @@
       '<p class="help-text">Files are downloaded as attachments. Do not upload student medical records, private pupil details or unlicensed content.</p></section>'+
       '<section class="panel pad"><div class="panel-header"><div><h4>Stored teaching materials</h4>'+
       '<p>'+rows.length+' matching item(s)</p></div></div>'+
+      '<label class="teacher-library-check"><input type="checkbox" id="teacherLibraryShowArchived"'+(state.showArchivedResources?' checked':'')+'> Show archived teaching materials</label>'+
+      '<p class="help-text">Archive hides files from download. Delete permanently removes the private stored file and its library record and cannot be undone.</p>'+
       '<label class="field teacher-library-category-filter"><span>Filter category</span><select id="teacherResourceFilter"><option value="all">All categories</option>'+
       RESOURCE_CATEGORIES.map(([id,label])=>'<option value="'+id+'"'+(state.resourceCategory===id?' selected':'')+'>'+esc(label)+'</option>').join("")+
       '</select></label>'+registry+'</section>';
@@ -758,6 +765,10 @@
         const blob=await fetchAttachment("resource",node.dataset.resourceDownload);
         await downloadBlob(safeName(r?.filename||"teaching-resource"),blob);
       }catch(e){fail(e);}});
+    byId("content").querySelectorAll("[data-resource-delete]").forEach(node=>
+      node.onclick=()=>deleteLibraryAttachment("resource",node.dataset.resourceDelete,node));
+    byId("content").querySelectorAll("[data-template-delete]").forEach(node=>
+      node.onclick=()=>deleteLibraryAttachment("template",node.dataset.templateDelete,node));
     byId("content").querySelectorAll("[data-resource-archive]").forEach(node=>
       node.onclick=async()=>{
         if(!await window.EdusentiaConfirm("Archive this teaching resource? It will no longer be available for download."))return;
@@ -772,6 +783,9 @@
       }catch(e){fail(e);}});
     byId("teacherLibraryExportCSV")?.addEventListener("click",async()=>{
       try{await exportReports();info("CSV report exported.","success");}catch(e){fail(e);}
+    });
+    byId("teacherLibraryShowArchived")?.addEventListener("change",event=>{
+      state.showArchivedResources=!!event.target.checked;render();
     });
     byId("teacherResourceFilter")?.addEventListener("change",node=>{
       state.resourceCategory=node.target.value;render();
@@ -797,6 +811,30 @@
     });
     byId("content").querySelectorAll("[data-lesson-archive]").forEach(node=>
       node.onclick=archivePlan);
+  }
+  async function deleteLibraryAttachment(kind,id,button){
+    const templates=arr(state.context?.templates),resources=arr(state.context?.resources);
+    const row=kind==="template"?templates.find(t=>t.id===id):resources.find(r=>r.id===id);
+    if(!row||!["template","resource"].includes(kind))return;
+    if(!(roleReviewer()||row.owner_profile_id===state.context.actor_id))
+      return info("Only the uploader or school leadership can permanently remove this file.","error");
+    const name=norm(kind==="template"?row.title:(row.title||row.filename));
+    if(typeof window.EdusentiaConfirm!=="function"||
+       !await window.EdusentiaConfirm("DELETE PERMANENTLY: "+name+
+         "? This removes the private R2 file and its Teacher Library record. It cannot be undone. "+
+         "Archived resources will also be deleted. Continue?"))return;
+    button.disabled=true;
+    try{
+      const response=await api().request("/api/teaching-library/delete/"+kind,{
+        method:"POST",body:{id}
+      });
+      if(!response?.result?.deleted)throw new Error("The system did not confirm permanent deletion");
+      if(kind==="template"&&state.template===id)state.template="";
+      await render();
+      info((kind==="template"?"Template":"Teaching resource")+
+        " permanently deleted from private storage and the library.","success");
+    }catch(e){fail(e);}
+    finally{button.disabled=false;}
   }
   async function uploadResource(){
     const file=byId("teacherResourceFile")?.files?.[0],

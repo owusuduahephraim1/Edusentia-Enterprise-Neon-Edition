@@ -13,7 +13,8 @@ BEGIN
   FOREACH v_version IN ARRAY ARRAY[
     '0089_teacher_planning_library',
     '0090_teacher_planning_library_api',
-    '0091_teacher_library_resources_ai_archive'
+    '0091_teacher_library_resources_ai_archive',
+    '0092_teacher_library_permanent_file_deletion'
   ] LOOP
     IF NOT EXISTS (SELECT 1 FROM app.schema_migrations m WHERE m.version=v_version) THEN
       RAISE EXCEPTION 'Teacher Library migration % is missing',v_version;
@@ -23,7 +24,7 @@ BEGIN
   FOREACH v_name IN ARRAY ARRAY[
     'teaching_library_settings','teaching_schemes','teaching_scheme_weeks',
     'teaching_templates','teaching_lesson_plans','teaching_lesson_events',
-    'teaching_resources','teaching_ai_usage'
+    'teaching_resources','teaching_ai_usage','teaching_library_deletion_audit'
   ] LOOP
     SELECT c.oid,c.relrowsecurity INTO v_table_oid,v_rls
       FROM pg_catalog.pg_class c
@@ -43,7 +44,9 @@ BEGIN
   IF NOT has_function_privilege('edusentia_worker_runtime',
        'public.teaching_library_action(text,jsonb)','EXECUTE') OR
      NOT has_function_privilege('edusentia_worker_runtime',
-       'public.teaching_library_extra_action(text,jsonb)','EXECUTE') THEN
+       'public.teaching_library_extra_action(text,jsonb)','EXECUTE') OR
+     NOT has_function_privilege('edusentia_worker_runtime',
+       'public.teaching_library_file_delete(text,jsonb)','EXECUTE') THEN
     RAISE EXCEPTION 'Teacher Library Worker RPC grants are missing';
   END IF;
 END $teacher_library_verify$;

@@ -18,6 +18,12 @@ async function call(sql:Sql,ctx:SessionContext,action:string,payload:Record<stri
   ]);
   return ((rows[0] as any)?.result||{}) as Result;
 }
+async function callDelete(sql:Sql,ctx:SessionContext,phase:"authorize"|"finalize",payload:Record<string,unknown>):Promise<Result>{
+  const [rows]=await tenantTx<any[]>(sql,ctx,txn=>[
+    txn`select public.teaching_library_file_delete(${phase},${JSON.stringify(payload)}::jsonb) result`
+  ]);
+  return ((rows[0] as any)?.result||{}) as Result;
+}
 function checkId(value:string){return UUID.test(value);}
 function safeFilename(value:string){
   return String(value||"").trim().replace(/[\r\n\t/\\\x00-\x1f]/g,"_").slice(0,160);
@@ -141,6 +147,43 @@ export async function handleTeachingLibrary(
     if(!payload||typeof payload!=="object"||Array.isArray(payload))
       return error("validation_error","A JSON object is required",422,requestId);
     return json({ok:true,result:await call(sql,ctx,action,payload,EXTRA_ACTIONS.has(action))});
+  }
+
+  // Permanent deletion is separate from archive. The tenant-scoped RPC
+  // authorizes the actor and supplies the stored object key. Never accept
+  // an R2 key from a browser request.
+  const deletion=path.match(/^\/api\/teaching-library\/delete\/(template|resource)$/);
+  if(method==="POST"&&deletion){
+    const kind=deletion[1],payload=await readJson<{id?:string}>(request);
+    const id=String(payload?.id||"");
+    if(!payload||typeof payload!=="object"||Array.isArray(payload)||!checkId(id))
+      return error("validation_error","Choose an uploaded item to remove permanently",422,requestId);
+    const approved=await callDelete(sql,ctx,"authorize",{kind,id});
+    const key=String(approved.key||"");
+    const scope="tenants/"+ctx.tenantId+"/teaching-library/"+(kind==="template"?"templates/":"resources/");
+    if(!key.startsWith(scope))
+      return error("forbidden","Attachment belongs to a different school",403,requestId);
+    // Remove private R2 bytes first, then database metadata. If storage
+    // deletion fails, leave the database record untouched for retry.
+    try{
+      await env.OBJECTS.delete(key);
+      if(await env.OBJECTS.head(key))
+        return error("storage_delete_failed",
+          "File still exists in private storage; no database record was removed",503,requestId);
+    }catch(_){
+      return error("storage_delete_failed",
+        "Unable to delete the stored file; no database record was removed",503,requestId);
+    }
+    try{
+      const done=await callDelete(sql,ctx,"finalize",{kind,id,expected_key:key});
+      if(!done.deleted)throw new Error("Permanent deletion not finalized");
+    }catch(_){
+      // The missing R2 object is harmless on retry. Keep the original
+      // database row until its audited deletion can be completed.
+      return error("metadata_delete_failed",
+        "The file was removed from storage but its library entry could not be cleared. Retry Delete permanently.",503,requestId);
+    }
+    return json({ok:true,result:{id,kind,deleted:true}});
   }
 
   const mode=path.match(/^\/api\/teaching-library\/upload\/(scheme|template|resource)$/);

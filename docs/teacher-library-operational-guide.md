@@ -22,6 +22,16 @@
 5. Upload a PNG/JPG in Teaching Resources (leadership uses Settings). Select fields and draw boxes on the form, then save that template version. Mapped exports include the completed form and a full lesson-details sheet for overflow. Export each plan in A4 format.
 6. Submit for principal approval, address any returned feedback, and archive approved plans to retain history.
 
+## Removing uploaded templates and teaching resources permanently
+
+**Archive is not permanent deletion.** Archived teaching resources are blocked from download but still occupy private Cloudflare R2 storage. A resource owner, Principal or System Administrator may choose **Delete permanently** to remove the R2 object and its teaching_resources database record. Use the **Show archived teaching materials** checkbox to locate and permanently delete previously archived items as well. A shared resource is not deletable by another teacher who merely has download access.
+
+Custom JPG/PNG lesson-plan layouts show **Delete permanently** beside **Download image** only for their personal owner or school leadership. School-wide layouts belong to Principal/System Administrator management. The Edusentia built-in official three-phase A4 layout is code-generated, not a removable uploaded item.
+
+Every permanent removal requires a separate explicit irreversible-deletion confirmation and an authenticated, tenant-scoped Worker API request. The server authorizes file ownership and checks the school before reading the trusted R2 object key. The Worker deletes the private object and confirms that it is absent **before** finalizing the associated metadata deletion. A failed storage removal leaves the database record in place. If metadata deletion fails after R2 removal, the record remains visible so **Delete permanently** can be retried. Database authorization is rechecked during finalization, with the exact key required.
+
+**Historical safeguard:** An uploaded template still referenced by any saved lesson plan cannot be permanently deleted. Exported and approved lesson plans are not altered or orphaned just to remove a file. The deletion audit records only which school/user removed which item and the timestamp, not a copy of the original file or its R2 object key. No automatic bulk deletion, delete-on-archive, or deletion of uploaded scheme PDFs is introduced in this change.
+
 ## Official built-in Edusentia lesson-plan sheet (three teaching phases)
 
 As of the NIS pilot, the **system-wide built-in PDF layout** follows the complete uploaded Ghanaian lesson-plan worksheet. Schools do **not** need to re-upload the worksheet or hand-map coordinates. A code-drawn high-resolution A4 form preserves the worksheet's arrangement and printable ruled areas:
