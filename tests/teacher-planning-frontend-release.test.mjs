@@ -126,12 +126,41 @@ test("Teachers see permanent-delete controls only for owned files; principals ma
   assert.doesNotMatch(html,/data-resource-delete="shared-res"/);
   assert.match(html,/data-template-delete="personal-layout"/);
   assert.doesNotMatch(html,/data-template-delete="school-layout"/);
+  assert.match(html,/data-template-removal-request="school-layout"/);
   assert.match(html,/id="teacherLibraryShowArchived"/);
   const principal=makeView("principal",true,{context:files});
   await principal.view.render();
   const principalHtml=principal.byId("content").innerHTML;
   assert.match(principalHtml,/data-template-delete="school-layout"/);
+  assert.doesNotMatch(principalHtml,/data-template-removal-request="school-layout"/);
   assert.match(principalHtml,/data-resource-delete="shared-res"/);
+  const requested=makeView("class_teacher",true,{context:{...files,
+    template_removal_requests:[{template_id:"school-layout",requester_profile_id:"test-teacher"}]}});
+  await requested.view.render();
+  assert.match(requested.byId("content").innerHTML,/data-template-removal-cancel="school-layout"/);
+  const reviewer=makeView("principal",true,{context:{...files,
+    template_removal_requests:[{template_id:"school-layout",requester_profile_id:"test-teacher"}]}});
+  await reviewer.view.render();
+  assert.match(reviewer.byId("content").innerHTML,/1 teacher has requested removal/);
+});
+test("School template removal requests require teacher confirmation and never invoke permanent deletion",async()=>{
+  let approved=false;
+  const template={id:"school-template",owner_profile_id:null,title:"LESSON PLAN.jpeg"};
+  const app=makeView("class_teacher",true,{confirm:async()=>approved,
+    context:{templates:[template]}});
+  const button={dataset:{templateRemovalRequest:"school-template"},disabled:false};
+  app.byId("content").querySelectorAll=selector=>
+    selector==="[data-template-removal-request]"?[button]:[];
+  await app.view.render();
+  await button.onclick();
+  assert.equal(app.writeRequests.length,0,"Declined requests must not change the database");
+  approved=true;
+  await button.onclick();
+  assert.equal(app.writeRequests.length,1);
+  assert.equal(app.writeRequests[0].path,"/api/teaching-library/template-removal/request");
+  assert.equal(app.writeRequests[0].body.id,"school-template");
+  assert.ok(!app.writeRequests.some(r=>r.path.includes("/delete/")),
+    "School template removal requests must not delete files");
 });
 test("Permanent deletion requires explicit affirmative confirmation and sends only the item id",async()=>{
   let approved=false;
