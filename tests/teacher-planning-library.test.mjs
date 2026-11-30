@@ -15,6 +15,45 @@ function loadUI(){
   assert.deepEqual(Array.from(registered?.roles||[]),["system_admin","principal","class_teacher","subject_teacher"]);
   return context.window.EdusentiaTeachingLibrary;
 }
+test("Official three-phase curriculum fields are preserved without inventing standards",()=>{
+  const {planFromWeek}=loadUI();
+  const base={week_number:1,source_page:1,curriculum:{
+    strand:"Introduction to computing",
+    topic:"Generation of computers and parts of a computer and other gadgets",
+    sub_strand:"Generation of computers and parts of a computer and other gadgets",
+    indicators:"B3.5.2.1.1",objectives:"Identify four computer parts",
+    core_competencies:"Communication and collaboration",
+    keywords:"computer, keyboard, monitor",
+    references:"School computing textbook, page 8",
+    phase1_starter:"Ask learners what computers they have seen",
+    phase2_main:"Demonstrate parts and assess through matching",
+    phase3_plenary:"Invite groups to recall each part"
+  }};
+  const output=planFromWeek(base);
+  assert.equal(output.indicators,"B3.5.2.1.1");
+  assert.equal(output.content_standard_code,"",
+    "Do not mislabel an indicator as an unknown content-standard code");
+  assert.equal(output.performance_indicator,"Identify four computer parts");
+  assert.equal(output.core_competencies,"Communication and collaboration");
+  assert.equal(output.keywords,"computer, keyboard, monitor");
+  assert.equal(output.references,"School computing textbook, page 8");
+  assert.equal(output.phase1_starter,base.curriculum.phase1_starter);
+  assert.equal(output.phase2_main,base.curriculum.phase2_main);
+  assert.equal(output.phase3_plenary,base.curriculum.phase3_plenary);
+  assert.equal(base.curriculum.content_standard_code,undefined);
+});
+test("Official built-in layout is default, while custom layout remains teacher selectable",()=>{
+  const source=read("frontend/teacher-planning-library.js");
+  assert.match(source,/if\(state\.template&&!templates\.some\(t=>t\.id===state\.template\)\)state\.template=""/);
+  assert.match(source,/Edusentia official three-phase A4 \(built-in\)/);
+  assert.match(source,/data-week-field="'\+field\+'"/);
+  assert.match(source,/phase1_starter/);
+  assert.match(source,/phase2_main/);
+  assert.match(source,/phase3_plenary/);
+  assert.match(source,/content_standard_code/);
+  assert.match(source,/core_competencies/);
+  assert.match(source,/references/);
+});
 test("Teacher Library appears only in intended navigation roles",()=>{
   const app=read("frontend/app.js");
   assert.match(app,/if\(\["class_teacher","subject_teacher"\]\.includes\(role\(\)\)\)/);
