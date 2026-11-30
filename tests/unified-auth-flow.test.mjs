@@ -14,7 +14,7 @@ test("Platform Super Administrator uses the dedicated fail-safe sign-in page",()
   assert.match(app,/if\(platformMode\)\{location\.replace\(["']\.\/platform-saas-admin\.html["']\);return;\}/);
   assert.match(canonical,/id=["']paAuthView["'] class=["']pa-auth-view["'] aria-hidden=["']false["']/);
   assert.match(canonical,/challenges\.cloudflare\.com\/turnstile\/v0\/api\.js\?onload=onPlatformTurnstileLoad&render=explicit/);
-  assert.match(canonical,/platform-saas-admin\.js\?v=platform-login-r43/);
+  assert.match(canonical,/platform-saas-admin\.js\?v=platform-allroles-v1/);
   assert.match(consoleJs,/function showAuth\(mode=["']login["']\)/);
   assert.match(consoleJs,/paRecoveryCodes/);
   assert.match(consoleJs,/platformLogin\(/);
