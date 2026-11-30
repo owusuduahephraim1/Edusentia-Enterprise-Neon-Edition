@@ -149,4 +149,21 @@ jobs:
           done
           cp public-site/downloads/SHA256SUMS.txt "$temp/SHA256SUMS.txt"
           (cd "$temp" && sha256sum --check SHA256SUMS.txt)
-          echo "Verified both downloadable installers are served from the Edusentia site with correct hashes."
+          manifest_ready=false
+          for attempt in $(seq 1 18); do
+            if curl -fsS --max-time 30 -o "$temp/android-update.json" "$page/downloads/android-update.json" \
+              && cmp -s "$temp/android-update.json" public-site/downloads/android-update.json; then
+              manifest_ready=true
+              break
+            fi
+            echo "Android update manifest not propagated (attempt $attempt/18)."
+            sleep 5
+          done
+          if [ "$manifest_ready" != true ]; then
+            echo "::error::Live Android update metadata did not match the verified released APK."
+            exit 1
+          fi
+          jq -e --arg sha "$(sha256sum "$temp/Edusentia-Enterprise-Neon-Android.apk" | cut -d ' ' -f1)" \
+            '.schemaVersion == 1 and .sha256 == $sha and .versionCode > 0' \
+            "$temp/android-update.json" >/dev/null
+          echo "Verified both downloadable installers and Android update metadata are hosted on Edusentia with correct hashes."
