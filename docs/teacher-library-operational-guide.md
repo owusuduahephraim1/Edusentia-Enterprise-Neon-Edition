@@ -1,6 +1,6 @@
 # Teacher Library, Neon Edition
 
-**Status:** development feature, draft PR #55. Not deployed to tenant production databases or the public Worker. Supabase is a read-only certified baseline; the migrations below apply only to **Neon isolated tenant databases**.
+**Status:** deployed to Edusentia Neon production and enabled for the NIS school pilot as of 30 November 2026. Other schools require separate leadership opt-in; the existing Supabase implementation remains a read-only certified baseline, never a migration target. Live deployment of subsequent enhancements still requires GitHub CI and the existing protected Worker/Pages workflows.
 
 ## Workspace layout
 
@@ -16,11 +16,19 @@
 ## Teacher workflow
 
 1. Select academic year, term, assigned class and subject.
-2. Upload a scheme PDF, then verify the extracted weekly topics against the source. Scanned PDFs are **not** OCR'd; manual entry is provided.
+2. Upload a scheme PDF, then verify the extracted weekly topics against the source. Scanned PDFs are **not** OCR'd; manual entry is provided. In the Week editor, four planning fields (learning objectives, teaching/learning resources, learning activities and assessment/evaluation) are **automatically suggested based on the saved scheme topic** where missing. These are locally generated teaching proposals, not text claimed to have been extracted from the PDF. The teacher can keep or edit every field, choose **Fill empty planning fields** or **Regenerate alternative suggestions**, and must tick the verification checkbox and **Save and confirm this week** to persist. Other original fields, including strand, sub-strand, indicator and source text, are never regenerated. Unsaved teacher edits are retained while switching scheme weeks in the same workspace. Alternative generation requires confirmation before replacing existing text and clears the verification checkbox; confirmed weeks are never silently modified.
 3. Review teaching weekdays. Timetable entries preselect weekdays when available. Generate session drafts for the verified weeks.
 4. For weekly AI preparation, set the first and final week to the same confirmed week and choose **Prepare week with AI**. Generate suggestions, edit the period-specific drafts, then save the reviewed sessions. Existing sessions are preserved. A partial set can be saved after a quota or service interruption. Edit each lesson. If the school explicitly enabled AI, use **Suggest with AI** in the lesson editor to obtain optional activity/assessment suggestions. Suggestions are never saved automatically and do not override the confirmed scheme topic or objectives.
 5. Upload a PNG/JPG in Teaching Resources (leadership uses Settings). Select fields and draw boxes on the form, then save that template version. Mapped exports include the completed form and a full lesson-details sheet for overflow. Export each plan in A4 format.
 6. Submit for principal approval, address any returned feedback, and archive approved plans to retain history.
+
+## Curriculum-based planning suggestions (no AI charge)
+
+- The **automatic** Week editor suggestions are generated locally in the teacher's browser from the scheme's verified topic/subject context. They do **not** call Cloudflare Workers AI and remain available while the school's AI switch is off.
+- Three alternative pedagogical suggestions are available per topic. Repeated topics rotate activities by scheme week. Suggestions cover computing devices, Windows interface, mathematics, literacy, revision and assessment, with a general topic-based fallback for other subjects. The teacher must judge suitability and adapt each draft to the curriculum and class context.
+- **Only** missing objectives, resources, activities and assessment fields are filled automatically on an *unconfirmed* scheme week. Existing saved text and confirmed weeks are never overwritten on page loading. No database write happens until the teacher presses **Save and confirm this week**.
+- A new alternative is prepared only when explicitly requested, warns before replacing edits, and resets the visible verification checkbox. A teacher can decline the change or retain the existing wording. The server preserves the confirmed scheme, and existing lesson plans must be edited separately if the week is later revised.
+- Suggestions do not assert that the PDF contained objectives or daily activities when only a topic was supplied. A blank/unparseable topic does not produce fabricated learning outcomes. Teacher confirmation is always required before the lesson generator can use the week.
 
 ## Security and AI cost controls
 

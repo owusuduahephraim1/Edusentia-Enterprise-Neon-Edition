@@ -217,6 +217,71 @@ test("Drafts retain supplied content with editable teaching activities",()=>{
   assert.equal(plan.activities,"Fold paper strips into halves");
   assert.equal(plan.source_page,3);
 });
+test("NIS Basic 3 Computing auto-suggestions match approved curriculum and stay separate from source",()=>{
+  const {suggestWeekDetails}=loadUI();
+  const curriculum={strand:"Introduction to computing",
+    topic:"Generation of computers and parts of a computer and other gadgets",
+    sub_strand:"Generation of computers and parts of a computer and other gadgets",
+    indicators:"B3.5.2.1.1",raw:"Original scheme text"};
+  const original=JSON.stringify(curriculum);
+  const first=suggestWeekDetails({week_number:1,curriculum},{subject_name:"Computing (ICT)"});
+  assert.match(first.objectives,/identify at least four major computer parts/);
+  assert.match(first.resources,/keyboard, mouse, system unit/);
+  assert.match(first.activities,/small groups to match pictures/);
+  assert.match(first.assessment,/labelling exercise/);
+  assert.equal(JSON.stringify(curriculum),original,"Suggestions must not mutate source curriculum");
+  assert.equal(first.strand,undefined);
+  assert.equal(first.indicators,undefined);
+  assert.equal(first.raw,undefined);
+  assert.equal(first.topic,undefined);
+});
+test("Alternative suggestions are meaningful, topic-aware, local and free of AI calls",()=>{
+  const {suggestWeekDetails}=loadUI();
+  const week={curriculum:{topic:"Introduction to MS-Windows Interface",indicators:"B3.5.2.1.1"}};
+  const alternatives=[0,1,2].map(index=>suggestWeekDetails(week,{subject_name:"Computing (ICT)"},index));
+  assert.equal(new Set(alternatives.map(x=>x.activities)).size,3);
+  assert.ok(alternatives.every(x=>/Windows|desktop|interface|Start menu/i.test(
+    x.objectives+" "+x.activities+" "+x.resources)));
+  const unknown=suggestWeekDetails({curriculum:{topic:"Water filtration and clean water"}},
+    {subject_name:"Science"});
+  assert.match(unknown.objectives,/Water filtration and clean water/);
+  assert.match(unknown.assessment,/Water filtration and clean water/);
+  const maths=suggestWeekDetails({curriculum:{topic:"Fractions"}},{subject_name:"Mathematics"});
+  assert.match(maths.objectives,/three related practice tasks/);
+  const revision=suggestWeekDetails({curriculum:{topic:"REVISION"}});
+  assert.match(revision.activities,/Review the week's priority concepts/);
+  const assessment=suggestWeekDetails({curriculum:{topic:"END OF TERM ASSESSMENT"}});
+  assert.match(assessment.assessment,/school's approved criteria/);
+  assert.deepEqual(Object.keys(suggestWeekDetails({curriculum:{}})),[]);
+});
+test("Teacher's saved text is never replaced by suggestions in lesson plan content",()=>{
+  const {suggestWeekDetails,planFromWeek}=loadUI();
+  const week={source_page:1,curriculum:{
+    topic:"Generation of computers and parts of a computer and other gadgets",
+    objectives:"My teacher-designed objective",activities:"My classroom plan",
+    resources:"My classroom resources",assessment:"My own evaluation"
+  }};
+  const suggested=suggestWeekDetails(week,{subject_name:"Computing (ICT)"});
+  const result=planFromWeek(week);
+  assert.notEqual(suggested.objectives,result.objectives);
+  assert.equal(result.objectives,"My teacher-designed objective");
+  assert.equal(result.activities,"My classroom plan");
+  assert.equal(result.resources,"My classroom resources");
+  assert.equal(result.assessment,"My own evaluation");
+});
+test("Week editor auto-fills only suggestions and requires explicit teacher save/confirmation",()=>{
+  const code=read("frontend/teacher-planning-library.js");
+  assert.match(code,/SUGGESTED_WEEK_FIELDS=\["objectives","resources","activities","assessment"\]/);
+  assert.match(code,/if\(!norm\(values\[field\]\)&&norm\(suggestions\[field\]\)\)/);
+  assert.match(code,/if\(savedDraft\)for\(const field of/);
+  assert.match(code,/el\.querySelectorAll\("\[data-week-field\]"\)\.forEach\(node=>node\.oninput=captureWeekDraft\)/);
+  assert.match(code,/id="teacherLibraryRegenerateSuggestions"/);
+  assert.match(code,/id="teacherLibraryFillSuggestions"/);
+  assert.match(code,/typeof window\.EdusentiaConfirm!=="function"/);
+  assert.match(code,/state\.weekDrafts\.delete\(weekDraftKey\(number\)\)/);
+  assert.match(code,/if\(confirmation\)confirmation\.checked=false/);
+  assert.doesNotMatch(code,/api\/teaching-library\/ai\/draft.*suggestWeekDetails/);
+});
 test("Timetable date scheduler skips dates outside term and uses actual session periods",()=>{
   const {scheduleWeek}=loadUI();
   const term={start_date:"2026-09-01",end_date:"2026-09-18"};

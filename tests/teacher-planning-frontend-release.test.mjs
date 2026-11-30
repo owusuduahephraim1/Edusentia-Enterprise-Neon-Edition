@@ -12,18 +12,46 @@ const records={
 };
 function makeView(role,enabled,options={}){
   const nodes=new Map();let view,certifiedCalls=0;
+  const writeRequests=[];
   function byId(id){
-    if(!nodes.has(id))nodes.set(id,{
-      value:"",innerHTML:"",textContent:"",dataset:{},hidden:false,checked:false,
-      disabled:false,addEventListener:()=>{},querySelectorAll:()=>[]
-    });
+    if(!nodes.has(id)){
+      const node={
+        value:"",innerHTML:"",textContent:"",dataset:{},hidden:false,checked:false,
+        disabled:false,addEventListener:()=>{},querySelectorAll:()=>[]
+      };
+      nodes.set(id,node);
+      if(id==="teacherLibraryWeekEditor"&&options.simulateEditorInputs){
+        const fields=new Map();
+        let html="";
+        Object.defineProperty(node,"innerHTML",{
+          get:()=>html,
+          set(value){
+            html=value;
+            fields.clear();
+            const pattern=/<textarea data-week-field="([^"]+)" rows="\d+">([\s\S]*?)<\/textarea>/g;
+            for(const match of value.matchAll(pattern)){
+              fields.set(match[1],{dataset:{weekField:match[1]},value:match[2]});
+            }
+            byId("teacherLibraryWeekConfirmed").checked=
+              /id="teacherLibraryWeekConfirmed" type="checkbox" checked/.test(value);
+          }
+        });
+        node.querySelectorAll=selector=>selector==="[data-week-field]"?
+          Array.from(fields.values()):[];
+        node.querySelector=selector=>fields.get(
+          selector.match(/^\[data-week-field="([^"]+)"\]$/)?.[1]);
+      }
+    }
     return nodes.get(id);
   }
   const context={...records,...options.context,settings:{...records.settings,...options.context?.settings,enabled}};
   const P={
     registerView:entry=>{view=entry;},
     byId,role:()=>role,
-    api:()=>({request:async()=>({ok:true,result:context})}),
+    api:()=>({request:async(path,options={})=>{
+      if(options.method==="POST")writeRequests.push({path,...options});
+      return {ok:true,result:context};
+    }}),
     esc:v=>String(v??"").replace(/&/g,"&amp;").replace(/</g,"&lt;"),
     loading:()=>'<p>Loading</p>',
     empty:label=>'<p>'+label+'</p>',
@@ -36,10 +64,10 @@ function makeView(role,enabled,options={}){
       return {entries:options.timetables?.[params.target_class_id]||[]};
     }
   };
-  const window={EdusentiaParity:P};
+  const window={EdusentiaParity:P,EdusentiaConfirm:options.confirm|| (async()=>true)};
   vm.runInNewContext(read("frontend/teacher-planning-library.js"),{window,console,Date,Map,Set,
     URLSearchParams,Error,Number,String,Object,Array,Promise});
-  return {view,nodes,byId,context,certifiedCalls:()=>certifiedCalls};
+  return {view,nodes,byId,context,writeRequests,certifiedCalls:()=>certifiedCalls};
 }
 
 test("Disabled teacher sees only school-leadership approval notice, not active upload controls",async()=>{
@@ -145,6 +173,93 @@ test("Lesson generator defaults to the uploaded scheme's actual first and last n
   assert.match(html,/id="teacherLibraryNewWeek"[^>]*value="4"/);
 });
 
+test("Basic 3 Computing opens with four editable suggested fields without auto-saving or auto-verifying",async()=>{
+  const app=makeView("class_teacher",true,{simulateEditorInputs:true,context:{
+    academic_years:[{id:"2026",name:"2026/2027",is_active:true}],
+    terms:[{id:"term1",name:"Term 1",academic_year_id:"2026",is_active:true}],
+    assignments:[{class_id:"basic3",class_name:"Basic 3",subject_id:"computing",subject_name:"Computing (ICT)"}],
+    schemes:[{id:"scheme",academic_year_id:"2026",term_id:"term1",class_id:"basic3",subject_id:"computing",filename:"computing.pdf"}],
+    weeks:[{scheme_id:"scheme",week_number:1,teacher_confirmed:false,source_page:1,curriculum:{
+      strand:"Introduction to computing",
+      sub_strand:"Generation of computers and parts of a computer and other gadgets",
+      topic:"Generation of computers and parts of a computer and other gadgets",
+      indicators:"B3.5.2.1.1",raw:"The original PDF scheme text"
+    }}]
+  }});
+  await app.view.render();
+  const editor=app.byId("teacherLibraryWeekEditor");
+  const value=field=>editor.querySelector('[data-week-field="'+field+'"]').value;
+  assert.match(value("objectives"),/identify at least four major computer parts/);
+  assert.match(value("resources"),/monitor, keyboard, mouse/);
+  assert.match(value("activities"),/match pictures of devices/);
+  assert.match(value("assessment"),/labelling exercise/);
+  assert.equal(value("raw"),"The original PDF scheme text");
+  assert.equal(value("indicators"),"B3.5.2.1.1");
+  assert.equal(app.byId("teacherLibraryWeekConfirmed").checked,false);
+  assert.equal(app.writeRequests.length,0);
+  assert.match(editor.innerHTML,/prepared locally from the scheme topic/);
+});
+
+test("Teacher edits survive switching weeks and filling blanks does not replace edited text",async()=>{
+  const app=makeView("class_teacher",true,{simulateEditorInputs:true,context:{
+    academic_years:[{id:"2026",name:"2026/2027",is_active:true}],
+    terms:[{id:"term1",name:"Term 1",academic_year_id:"2026",is_active:true}],
+    assignments:[{class_id:"basic3",class_name:"Basic 3",subject_id:"computing",subject_name:"Computing (ICT)"}],
+    schemes:[{id:"scheme",academic_year_id:"2026",term_id:"term1",class_id:"basic3",subject_id:"computing",filename:"computing.pdf"}],
+    weeks:[
+      {scheme_id:"scheme",week_number:1,teacher_confirmed:false,curriculum:{topic:"Computer parts and gadgets",indicators:"B3.5.2.1.1"}},
+      {scheme_id:"scheme",week_number:2,teacher_confirmed:false,curriculum:{topic:"Introduction to MS-Windows Interface"}}
+    ]
+  }});
+  await app.view.render();
+  const editor=app.byId("teacherLibraryWeekEditor");
+  const node=key=>editor.querySelector('[data-week-field="'+key+'"]');
+  const originalTopic=node("topic").value;
+  node("objectives").value="Teacher-customized lesson objective";
+  node("objectives").oninput();
+  app.byId("teacherLibraryWeek").value="2";
+  app.byId("teacherLibraryWeek").onchange();
+  assert.match(node("resources").value,/Windows interface|Windows desktop|Windows/);
+  app.byId("teacherLibraryWeek").value="1";
+  app.byId("teacherLibraryWeek").onchange();
+  assert.equal(node("objectives").value,"Teacher-customized lesson objective");
+  node("resources").value="";
+  node("resources").oninput();
+  await app.byId("teacherLibraryFillSuggestions").onclick();
+  assert.equal(node("objectives").value,"Teacher-customized lesson objective");
+  assert.ok(node("resources").value.length>30);
+  assert.equal(node("topic").value,originalTopic);
+  assert.equal(app.writeRequests.length,0);
+});
+test("Alternative suggestion generation asks before replacing teacher changes and clears verification",async()=>{
+  let approve=false;
+  const app=makeView("class_teacher",true,{simulateEditorInputs:true,
+    confirm:async()=>approve,context:{
+      academic_years:[{id:"2026",name:"2026/2027",is_active:true}],
+      terms:[{id:"term1",name:"Term 1",academic_year_id:"2026",is_active:true}],
+      assignments:[{class_id:"basic3",class_name:"Basic 3",subject_id:"computing",subject_name:"Computing (ICT)"}],
+      schemes:[{id:"scheme",academic_year_id:"2026",term_id:"term1",class_id:"basic3",subject_id:"computing"}],
+      weeks:[{scheme_id:"scheme",week_number:1,teacher_confirmed:true,curriculum:{
+        strand:"Introduction to computing",topic:"Computer parts and gadgets",
+        indicators:"B3.5.2.1.1",objectives:"Saved teacher objective"
+      }}]
+    }});
+  await app.view.render();
+  const editor=app.byId("teacherLibraryWeekEditor");
+  const node=key=>editor.querySelector('[data-week-field="'+key+'"]');
+  assert.equal(node("objectives").value,"Saved teacher objective");
+  assert.equal(node("resources").value,"","Confirmed empty fields must not auto-fill");
+  assert.equal(app.byId("teacherLibraryWeekConfirmed").checked,true);
+  await app.byId("teacherLibraryRegenerateSuggestions").onclick();
+  assert.equal(node("objectives").value,"Saved teacher objective","Declining confirmation protects edits");
+  approve=true;
+  await app.byId("teacherLibraryRegenerateSuggestions").onclick();
+  assert.notEqual(node("objectives").value,"Saved teacher objective");
+  assert.equal(node("strand").value,"Introduction to computing");
+  assert.equal(node("indicators").value,"B3.5.2.1.1");
+  assert.equal(app.byId("teacherLibraryWeekConfirmed").checked,false);
+  assert.equal(app.writeRequests.length,0,"Suggestions are not persisted until Save is clicked");
+});
 test("School leadership sees review and secure opt-in controls without teacher-only scheme-upload actions",async()=>{
   const app=makeView("principal",false);
   await app.view.render();

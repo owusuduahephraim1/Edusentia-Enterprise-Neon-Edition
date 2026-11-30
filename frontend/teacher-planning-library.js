@@ -21,7 +21,7 @@
     activities:/\b(activities|teaching\s+and\s+learning\s+activities|learner\s+activities)\s*[:\-]/i,
     assessment:/\b(assessment|evaluation)\s*[:\-]/i
   };
-  const state={context:null,year:"",term:"",classId:"",subject:"",scheme:"",template:"",timetable:[],timetableKey:"",days:new Set(["Monday","Wednesday","Friday"]),count:3,selectedWeek:1,busy:false,section:"overview",planStatus:"all",resourceCategory:"all"};
+  const state={context:null,year:"",term:"",classId:"",subject:"",scheme:"",template:"",timetable:[],timetableKey:"",days:new Set(["Monday","Wednesday","Friday"]),count:3,selectedWeek:1,busy:false,section:"overview",planStatus:"all",resourceCategory:"all",weekDrafts:new Map(),suggestionVariants:new Map()};
   const norm=v=>String(v??"").trim();
   const arr=v=>Array.isArray(v)?v:[];
   const roleReviewer=()=>["principal","system_admin"].includes(role());
@@ -234,6 +234,166 @@
       week.curriculum.source_page=week.source_page;
       return {...week,teacher_confirmed:false};
     });
+  }
+  const SUGGESTED_WEEK_FIELDS=["objectives","resources","activities","assessment"];
+  // This is a free, browser-local planning aide, NOT model-generated curriculum.
+  // The original scheme/indicator remains authoritative and untouched.
+  // Suggestions are not persisted or verified until the teacher explicitly saves.
+  function suggestWeekDetails(week,assignment={},variant=0){
+    const c=week?.curriculum||{};
+    const topic=norm(c.topic||c.sub_strand).replace(/\s+/g," ").slice(0,180);
+    if(!topic||topic.length<3)return {};
+    const subject=norm(assignment.subject_name||"");
+    const lower=(topic+" "+norm(c.strand)+" "+subject).toLowerCase();
+    // Repeated scheme topics use different teaching approaches in successive weeks.
+    const version=((Math.trunc(Number(variant)||0)+Math.max(0,Number(week?.week_number||1)-1))%3+3)%3;
+    const examples={
+      hardware:[
+        {
+          objectives:"By the end of the lesson, learners should be able to identify at least four major computer parts, recognize two other computing gadgets, and describe the uses of three identified devices.",
+          resources:"Desktop computer or labelled pictures, monitor, keyboard, mouse, system unit, tablet or smartphone illustrations, flashcards, whiteboard and markers.",
+          activities:"Begin with questions about computers learners have seen. Demonstrate or display computer parts and explain their functions. Organize learners into small groups to match pictures of devices with their names and uses. Conclude with a short class discussion and recap.",
+          assessment:"Ask learners to identify four computer parts, match three parts to their functions, and name two other computing gadgets. Assess responses through oral questioning and a short labelling exercise."
+        },
+        {
+          objectives:"Learners will name common computer parts, distinguish a computer from other digital gadgets, and explain how selected devices are used in everyday life.",
+          resources:"Computer or device photographs, a keyboard and mouse where available, labels for matching, chalkboard or whiteboard, and paper for sketches.",
+          activities:"Invite learners to share where they have seen computers. Display parts and let pairs label them. Discuss familiar gadgets and guide small groups to sort pictures by purpose. Invite learners to explain their choices and correct misconceptions.",
+          assessment:"Use a picture-based identification task and ask each learner to describe one computer part and one other gadget. Check explanations, not memorized labels alone."
+        },
+        {
+          objectives:"Learners will recognize key components of a computer, identify examples of other computing gadgets, and demonstrate understanding of at least three component functions.",
+          resources:"A functioning computer if available, printed component diagrams, device flashcards, labelled worksheets, and writing materials.",
+          activities:"Begin with a brief visual quiz. Model safe observation of a computer, then rotate pairs through picture or device identification stations. Have groups prepare a simple parts-and-functions chart and present it to the class.",
+          assessment:"Observe group demonstrations and collect short diagrams where learners label parts, explain three functions, and identify additional computing gadgets."
+        }
+      ],
+      windows:[
+        {
+          objectives:"Learners will identify the main features of the Microsoft Windows desktop, recognize common icons, and explain how the Start menu and taskbar support basic navigation.",
+          resources:"Computer with Windows where available, projected or printed desktop screenshots, icon cards, labelled interface diagrams, and whiteboard.",
+          activities:"Display a Windows desktop and invite learners to name visible items. Model the Start menu, taskbar, and icons without changing system settings. Let pairs match labels to a desktop diagram, then practise identifying each feature.",
+          assessment:"Give learners a desktop illustration to label. Ask them to point out the Start menu, taskbar, and two icons and explain one use of each."
+        },
+        {
+          objectives:"Learners will distinguish desktop icons from the taskbar, locate the Start menu, and use appropriate vocabulary to describe the Windows interface.",
+          resources:"Windows interface pictures, labelled cards, classroom computer if available, and worksheets.",
+          activities:"Begin with a recap of familiar computer parts. Compare an unlabelled interface image with a labelled version. Guide learners through a safe demonstration, followed by pair work to explain what each interface feature does.",
+          assessment:"Ask learners to identify and explain at least three Windows interface features using a visual checklist or practical demonstration."
+        },
+        {
+          objectives:"Learners will recognize key Windows desktop elements and describe a simple, safe sequence for navigating the interface.",
+          resources:"Computer or laptop, offline screenshots of the Windows desktop, flashcards, and drawing materials.",
+          activities:"Ask what learners see when a computer starts. Introduce the desktop, icons, Start menu, and taskbar. Groups arrange interface cards in a guided navigation sequence before reviewing the actual screen or screenshot.",
+          assessment:"Conduct a short oral or picture-based quiz and ask learners to demonstrate or explain how to locate the Start menu and taskbar."
+        }
+      ],
+      revision:[
+        {
+          objectives:"Learners will recall key concepts covered in this term, explain areas of uncertainty, and improve performance on previously taught skills.",
+          resources:"Previously used lesson notes, curriculum diagrams, topic flashcards, practice questions and a summary chart.",
+          activities:"Review the week's priority concepts through guided questioning. Organize short group tasks that revisit difficult examples. Discuss responses and correct misunderstandings before independent practice.",
+          assessment:"Use short recall and application questions drawn from previously confirmed scheme topics. Record common errors and plan targeted follow-up."
+        },
+        {
+          objectives:"Learners will summarize important ideas from earlier weeks and demonstrate improved understanding through supervised practice.",
+          resources:"Earlier confirmed scheme weeks, revision cards, teacher-created examples and writing materials.",
+          activities:"Invite learners to list topics needing review, then rotate through short revision stations. Provide additional support for difficult concepts and finish with peer explanation.",
+          assessment:"Review learner responses to a mixed set of revision tasks and give immediate formative feedback."
+        },
+        {
+          objectives:"Learners will consolidate foundational knowledge from previous lessons and identify one skill requiring further practice.",
+          resources:"Existing class activities, pictures or equipment used in earlier lessons, recap worksheets and whiteboard.",
+          activities:"Begin with a whole-class recap, model a challenging example and lead group-based problem solving. End with individual practice and a brief reflection.",
+          assessment:"Use a short exit task covering prior topics and note learners who need follow-up support."
+        }
+      ],
+      assessment:[
+        {
+          objectives:"Learners will demonstrate their understanding of the term's previously taught and confirmed curriculum outcomes.",
+          resources:"School-approved assessment tasks, answer materials, necessary classroom supplies and marking guidance.",
+          activities:"Explain the assessment instructions and provide a fair, supervised environment. Administer school-approved tasks covering the confirmed term content without introducing new topics.",
+          assessment:"Mark responses against the school's approved criteria, record areas for improvement and provide constructive feedback."
+        },
+        {
+          objectives:"Learners will apply the knowledge and skills taught during the term to appropriately selected assessment activities.",
+          resources:"Approved end-of-term questions, response sheets, writing materials and school assessment guidance.",
+          activities:"Review instructions, confirm that learners understand the task format and administer the approved assessment fairly. Provide accommodations permitted by school policy.",
+          assessment:"Evaluate work against the school-approved scheme and identify areas for individual or group remediation."
+        },
+        {
+          objectives:"Learners will demonstrate progress toward the term's taught learning indicators through an approved assessment.",
+          resources:"School-approved assessment materials, attendance register where required, and marking rubric.",
+          activities:"Organize the assessment environment, give clear directions and supervise the tasks. Plan feedback activities only after assessment completion.",
+          assessment:"Use the approved marking criteria, summarize learning gaps and prepare a follow-up teaching plan."
+        }
+      ]
+    };
+    let candidates;
+    if(/\b(?:revision|review of term)\b/i.test(topic))candidates=examples.revision;
+    else if(/\b(?:assessment|examination|end.of.term test)\b/i.test(topic))candidates=examples.assessment;
+    else if(/\b(?:windows|ms.windows|desktop interface|start menu|taskbar)\b/i.test(lower))candidates=examples.windows;
+    else if(/\b(?:computer|computing|gadgets?|hardware|keyboard|mouse|monitor|system unit)\b/i.test(lower) &&
+             /\b(?:parts?|generation|devices?|gadgets?|components?|hardware)\b/i.test(topic.toLowerCase()))
+      candidates=examples.hardware;
+    else if(/\b(?:fractions?|numbers?|addition|subtraction|multiplication|division|measurements?|geometry)\b/i.test(lower)){
+      candidates=[
+        {objectives:"Learners will explain the key idea in "+topic+", work through a guided example and correctly complete at least three related practice tasks.",
+         resources:"Counting or measuring objects as appropriate, teacher-prepared examples, number cards or diagrams, whiteboard and practice sheets.",
+         activities:"Begin with a familiar practical example of "+topic+". Model one solution step by step, then let pairs practise with manipulatives or diagrams. Ask learners to explain their methods before independent exercises.",
+         assessment:"Use three short practice problems on "+topic+" and ask learners to explain one answer. Correct misconceptions through targeted feedback."},
+        {objectives:"Learners will represent "+topic+" using examples or diagrams and apply the correct procedure in a short task.",
+         resources:"Teacher-created number or shape cards, diagrams, classroom objects and paper for working.",
+         activities:"Review prerequisite ideas, demonstrate "+topic+" with objects or pictures, and guide small groups through increasing levels of difficulty. End with individual application.",
+         assessment:"Check learners' diagrams or calculations and ask them to justify their steps on at least two examples."},
+        {objectives:"Learners will identify the important features of "+topic+" and solve age-appropriate examples with increasing independence.",
+         resources:"Whiteboard, illustrative examples, suitable manipulatives and practice worksheets.",
+         activities:"Elicit prior ideas about "+topic+", show one worked example, and guide supported practice followed by short independent tasks. Discuss alternative correct approaches.",
+         assessment:"Review a brief exit exercise to see whether learners can apply the taught method and explain their reasoning."}
+      ];
+    }else if(/\b(?:reading|phonics|comprehension|vocabulary|grammar|writing|sentence)\b/i.test(lower)){
+      candidates=[
+        {objectives:"Learners will explain the main ideas in "+topic+", practise the relevant language skill and demonstrate understanding using a short example.",
+         resources:"Age-appropriate reading extracts, word or sentence cards, picture prompts, whiteboard and learners' exercise books.",
+         activities:"Introduce "+topic+" through a short text or example. Model the target language skill, then lead pair reading or writing practice. Invite learners to share their responses and provide corrective feedback.",
+         assessment:"Ask learners to complete a short reading or writing task on "+topic+" and check comprehension, accuracy and participation."},
+        {objectives:"Learners will use vocabulary related to "+topic+" and communicate an understanding of the lesson through spoken or written responses.",
+         resources:"Text excerpts, picture cards, chalkboard or whiteboard and writing materials.",
+         activities:"Activate prior knowledge, model one example and practise through structured pair discussion. Let learners respond independently and explain their choices.",
+         assessment:"Use targeted oral questions and a brief written response aligned to "+topic+"."},
+        {objectives:"Learners will recognize core features of "+topic+" and apply them in a guided oral or written activity.",
+         resources:"Illustrated text, teacher-prepared vocabulary examples, exercise books and classroom board.",
+         activities:"Read or present an example, identify key patterns and invite learners to practise in pairs. End with a brief individual task and class recap.",
+         assessment:"Review learners' practice work and note the language patterns requiring additional support."}
+      ];
+    }else{
+      candidates=[
+        {objectives:"Learners will describe the main concepts in "+topic+", demonstrate an example of the relevant skill and apply their understanding to a short classroom task.",
+         resources:"Relevant school-approved illustrations or materials for "+topic+", teacher-prepared examples, whiteboard and exercise books.",
+         activities:"Begin with learners' prior experiences of "+topic+". Explain and model one key idea, then guide small-group practice using appropriate examples. Invite learners to share their work and summarize the learning.",
+         assessment:"Use oral questions and a short practical or written task on "+topic+". Check each learner's explanation and address misconceptions."},
+        {objectives:"Learners will identify key ideas in "+topic+", explain one practical example and complete a related guided activity.",
+         resources:"Relevant curriculum examples, diagrams or objects, group activity cards and writing materials.",
+         activities:"Introduce "+topic+" with a question or demonstration. Discuss a worked example, organize pair practice and invite learners to explain how they reached their conclusions.",
+         assessment:"Ask learners to explain one example of "+topic+" and complete a brief task that shows whether the objective was met."},
+        {objectives:"Learners will recognize the important features of "+topic+" and apply them in an age-appropriate learning situation.",
+         resources:"School-approved topic illustrations, accessible demonstration materials, worksheets and whiteboard.",
+         activities:"Connect "+topic+" to familiar experiences, model a relevant procedure or example, and give supported group practice before an individual reflection.",
+         assessment:"Review a short response or demonstration of "+topic+" and record areas needing follow-up teaching."}
+      ];
+    }
+    // Suggestions are authored teaching proposals, never extracted PDF facts.
+    return {...candidates[version]};
+  }
+  function weekDraftKey(number){return String(state.scheme)+"|"+Number(number);}
+  function captureWeekDraft(){
+    const node=byId("teacherLibraryWeekEditor");
+    if(!node)return;
+    const number=Number(byId("teacherLibraryNewWeek")?.value||state.selectedWeek);
+    const draft={};
+    node.querySelectorAll("[data-week-field]").forEach(field=>{draft[field.dataset.weekField]=field.value;});
+    draft.teacher_confirmed=!!byId("teacherLibraryWeekConfirmed")?.checked;
+    state.weekDrafts.set(weekDraftKey(number),draft);
   }
   function planFromWeek(week){
     const c=week?.curriculum||{},topic=norm(c.topic||"the selected curriculum topic");
@@ -651,12 +811,70 @@
     const el=byId("teacherLibraryWeekEditor");if(!el)return;
     const number=Number(byId("teacherLibraryNewWeek")?.value||state.selectedWeek);
     const week=selectedWeeks().find(w=>Number(w.week_number)===number),c=week?.curriculum||{};
+    const key=weekDraftKey(number),savedDraft=state.weekDrafts.get(key);
+    // Preview suggestions for empty fields only. Never auto-change confirmed
+    // curriculum or write unreviewed text to the database.
+    const suggestions=week&&!week.teacher_confirmed?
+      suggestWeekDetails(week,currentAssignment(),state.suggestionVariants.get(key)||0):{};
+    const values={...c};
+    for(const field of SUGGESTED_WEEK_FIELDS)if(!norm(values[field])&&norm(suggestions[field]))
+      values[field]=suggestions[field];
+    if(savedDraft)for(const field of ["strand","sub_strand","topic","objectives","indicators",
+      "resources","activities","assessment","raw"])
+      if(Object.prototype.hasOwnProperty.call(savedDraft,field))values[field]=savedDraft[field];
+    const verified=savedDraft?.teacher_confirmed===undefined?
+      !!week?.teacher_confirmed:!!savedDraft.teacher_confirmed;
     el.innerHTML='<div class="teacher-library-week-fields">'+
-      ['strand','sub_strand','topic','objectives','indicators','resources','activities','assessment'].map(key=>
-        '<label class="field"><span>'+esc(KEYS.find(x=>x[0]===key)?.[1]||key)+'</span><textarea data-week-field="'+key+'" rows="3">'+esc(c[key]||"")+'</textarea></label>').join("")+
-      '<label class="field"><span>Additional source text</span><textarea data-week-field="raw" rows="5">'+esc(c.raw||"")+'</textarea></label>'+
-      '<label class="teacher-library-check"><input id="teacherLibraryWeekConfirmed" type="checkbox"'+(week?.teacher_confirmed?' checked':'')+'> I verified this week against the uploaded scheme</label>'+
+      ['strand','sub_strand','topic','objectives','indicators','resources','activities','assessment'].map(field=>
+        '<label class="field"><span>'+esc(KEYS.find(x=>x[0]===field)?.[1]||field)+'</span><textarea data-week-field="'+field+'" rows="3">'+esc(values[field]||"")+'</textarea></label>').join("")+
+      '<label class="field"><span>Additional source text</span><textarea data-week-field="raw" rows="5">'+esc(values.raw||"")+'</textarea></label>'+
+      '<div class="teacher-library-week-suggestions">'+
+      '<p class="help-text" id="teacherLibrarySuggestionInfo">Curriculum-based teaching suggestions are prepared locally from the scheme topic, not extracted facts or paid AI output. They are editable and never saved until you click Save. Check accuracy and adapt them for your class.</p>'+
+      '<div class="button-row"><button type="button" class="button secondary small" id="teacherLibraryFillSuggestions">Fill empty planning fields</button>'+
+      '<button type="button" class="button secondary small" id="teacherLibraryRegenerateSuggestions">Regenerate alternative suggestions</button></div></div>'+
+      '<label class="teacher-library-check"><input id="teacherLibraryWeekConfirmed" type="checkbox"'+(verified?' checked':'')+'> I verified this week against the uploaded scheme</label>'+
       '<p class="help-text">Source page: '+esc(week?.source_page||"not provided")+'. Week content cannot generate plans until verified.</p></div>';
+    el.querySelectorAll("[data-week-field]").forEach(node=>node.oninput=captureWeekDraft);
+    const confirmation=byId("teacherLibraryWeekConfirmed");
+    if(confirmation)confirmation.onchange=captureWeekDraft;
+    const sourceForSuggestions=()=>{
+      const curriculum={...c};
+      el.querySelectorAll("[data-week-field]").forEach(node=>{curriculum[node.dataset.weekField]=norm(node.value);});
+      return {curriculum};
+    };
+    const applySuggestions=async replace=>{
+      const variant=state.suggestionVariants.get(key)||0;
+      const suggested=suggestWeekDetails(sourceForSuggestions(),currentAssignment(),
+        replace?(variant+1)%3:variant);
+      if(!SUGGESTED_WEEK_FIELDS.some(field=>norm(suggested[field])))
+        return info("Enter the scheme topic before preparing curriculum-based suggestions.","warning");
+      const fields=SUGGESTED_WEEK_FIELDS.map(field=>({
+        field,node:el.querySelector('[data-week-field="'+field+'"]')
+      })).filter(item=>item.node);
+      const changing=fields.some(({field,node})=>norm(node.value)&&
+        (replace?norm(node.value)!==norm(suggested[field]):false));
+      if(replace&&changing){
+        if(typeof window.EdusentiaConfirm!=="function"||
+           !await window.EdusentiaConfirm("Replace the four editable planning fields with a new suggestion? Your current edits will not be saved. The week must be verified again before lesson plans can be generated."))return;
+      }
+      let affected=0;
+      for(const {field,node} of fields){
+        if(replace||!norm(node.value)){
+          if(node.value!==suggested[field])affected++;
+          node.value=suggested[field]||"";
+        }
+      }
+      if(!affected)return info("All suggested planning fields already contain content. Use Regenerate alternative suggestions to replace them.","info");
+      if(replace)state.suggestionVariants.set(key,(variant+1)%3);
+      if(confirmation)confirmation.checked=false;
+      captureWeekDraft();
+      info(replace?"Alternative suggestions are ready. Review and confirm the week before saving.":
+        "Missing planning fields are filled with editable suggestions. Review and confirm before saving.","info");
+    };
+    const fill=byId("teacherLibraryFillSuggestions");
+    if(fill)fill.onclick=()=>applySuggestions(false);
+    const regen=byId("teacherLibraryRegenerateSuggestions");
+    if(regen)regen.onclick=()=>applySuggestions(true);
   }
   function attachTableEvents(){
     byId("content").querySelectorAll("[data-lesson-edit]").forEach(b=>b.onclick=()=>editPlan(b.dataset.lessonEdit));
@@ -832,6 +1050,8 @@
       await action("weeks_save",{scheme_id:state.scheme,weeks:[{
         week_number:number,source_page:prior?.source_page||null,curriculum,teacher_confirmed:verified
       }]});
+      // A successful save is the only point where the in-browser edit cache clears.
+      state.weekDrafts.delete(weekDraftKey(number));
       state.selectedWeek=number;await render();
       info(verified?"Week "+number+" verified and saved.":"Week "+number+" saved as unconfirmed.","success");
     }catch(e){fail(e);}
@@ -1013,7 +1233,7 @@
       info("Lesson-plan PDF prepared for download.","success");
     }catch(e){fail(e);}
   }
-  window.EdusentiaTeachingLibrary=Object.freeze({textWeekParser,pageTextWithColumns,planFromWeek,scheduleWeek,selectedTeachingDays});
+  window.EdusentiaTeachingLibrary=Object.freeze({textWeekParser,pageTextWithColumns,planFromWeek,scheduleWeek,selectedTeachingDays,suggestWeekDetails});
   registerView({
     id:"teacher_library",label:"Teacher Library",icon:"▤",
     subtitle:"Schemes of learning, weekly lesson-plan generator and approvals",
