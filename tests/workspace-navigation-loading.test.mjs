@@ -65,8 +65,8 @@ test("every registered role, extension, and standalone platform console uses the
   assert.match(platform,/function platformWorkspaceLoading\(view=state.view\)/);
   assert.match(platformStyle,/\.pa-workspace-loading-grid\{display:grid/);
   assert.match(platformHtml,/platform-saas-admin\.js\?v=platform-allroles-v1/);
-  assert.match(sw,/edusentia-neon-v48-allroles-navigation/);
-  assert.match(sw,/\.\/style\.css\?v=20261130-allroles-v1/);
+  assert.match(sw,/edusentia-neon-v49-startup-blue/);
+  assert.match(sw,/\.\/style\.css\?v=20261130-startup-blue-v1/);
 });
 test("shared loading markup is readable, escaped, and has structural placeholders only for page states",()=>{
   const shell=read("frontend/app.js");

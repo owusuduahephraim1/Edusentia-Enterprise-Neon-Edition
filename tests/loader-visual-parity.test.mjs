@@ -4,44 +4,37 @@ import fs from "node:fs";
 
 const read=file=>fs.readFileSync(file,"utf8");
 
-test("startup loader retains Edusentia identity and working progress ring without blurry background",()=>{
+test("startup splash uses supplied gradient and original E with animated centered spinner",()=>{
   const index=read("frontend/index.html");
   const css=read("frontend/style.css");
   const sw=read("frontend/service-worker.js");
-  const svg="frontend/assets/edusentia-loading-workspace.svg";
+  const mark=read("frontend/assets/edusentia-mark.svg");
+  const image="frontend/assets/edusentia-startup-blue.avif";
 
-  assert.match(index,/rel="preload" as="image" href="assets\/edusentia-loading-workspace\.svg"/);
-  assert.match(index,/class="loader-shell"/);
-  assert.match(index,/class="loader-brand"/);
-  assert.match(index,/class="loader-content"/);
-  assert.match(index,/class="loader-visual"/);
-  assert.match(index,/Education,/);
-  assert.match(index,/intelligently connected/);
-  assert.match(index,/class="windows11-progress-ring"/);
-  assert.match(index,/<circle cx="22" cy="22" r="17"><\/circle>/);
-  assert.match(index,/data-school-logo/);
-  assert.doesNotMatch(index,/windows-loader-spinner/);
-  assert.doesNotMatch(index,/loader-education-bg\.svg/);
-
-  assert.match(css,/\.loader-screen\{position:fixed/);
-  assert.match(css,/\.loader-shell\{[^}]*grid-template-columns:/);
-  assert.match(css,/\.loader-brand img\{width:76px;height:76px/);
-  assert.match(css,/\.loader-visual img\{[^}]*object-fit:contain;filter:none/);
-  assert.match(css,/\.windows11-progress-ring\{display:block;width:40px;height:40px\}/);
-  assert.match(css,/\.windows11-progress-ring svg\{[^}]*animation:windows11-progress-spin 1\.05s linear infinite/);
-  assert.match(css,/\.windows11-progress-ring circle\{[^}]*stroke-dasharray:38 69/);
-  assert.match(css,/@keyframes windows11-progress-spin\{to\{transform:rotate\(360deg\)\}\}/);
-  assert.match(css,/@media\(max-width:850px\)/);
-  assert.match(css,/@media\(max-width:520px\)/);
-  assert.doesNotMatch(css,/url\("assets\/loader-education-bg\.svg"\)/);
-  const loaderCss=css.slice(css.indexOf(".loader-screen{"),css.indexOf(".auth-view,.standalone-view"));
-  assert.doesNotMatch(loaderCss,/backdrop-filter/,"The loading screen must not apply a blur");
-
-  assert.match(sw,/\.\/assets\/edusentia-loading-workspace\.svg/);
-  assert.doesNotMatch(sw,/\.\/assets\/loader-education-bg\.svg/);
-  assert.ok(fs.existsSync(svg),"new education illustration must exist");
-  assert.ok(fs.statSync(svg).size<30_000,"new vector illustration must stay lightweight");
-  assert.match(read(svg),/Connected academic workspace/);
+  assert.ok(index.includes('href="assets/edusentia-startup-blue.avif" type="image/avif"'));
+  assert.ok(index.includes('class="loader-shell"'));
+  assert.ok(index.includes('class="loader-mark" src="assets/edusentia-mark.svg"'));
+  assert.ok(index.includes('class="loader-spinner" role="status"'));
+  assert.ok(index.includes('aria-label="Loading your secure school environment"'));
+  assert.doesNotMatch(index,/class="loader-(?:brand|visual|title|content)"/);
+  assert.doesNotMatch(index,/edusentia-loading-workspace\.svg/);
+  assert.match(mark,/#105ED2/);
+  assert.match(mark,/#072863/);
+  assert.match(mark,/#00B552/);
+  assert.match(mark,/M144 86h299l-40 75H134/);
+  assert.ok(css.includes('background-image:url("assets/edusentia-startup-blue.avif")'));
+  assert.match(css,/\.loader-screen\{position:fixed;inset:0/);
+  assert.match(css,/\.loader-shell\{[^}]*flex-direction:column;[^}]*align-items:center/);
+  assert.match(css,/\.loader-spinner\{[^}]*animation:edusentia-loader-spin 1s linear infinite/);
+  assert.match(css,/@keyframes edusentia-loader-spin\{to\{transform:rotate\(360deg\)\}\}/);
+  assert.match(css,/@media\(prefers-reduced-motion:reduce\)\{\.loader-spinner\{animation:none/);
+  assert.doesNotMatch(css.slice(css.indexOf(".loader-screen{"),css.indexOf(".spinner{")),/backdrop-filter/);
+  assert.ok(sw.includes("./assets/edusentia-startup-blue.avif"));
+  assert.ok(sw.includes('edusentia-neon-v49-startup-blue'));
+  assert.ok(fs.existsSync(image),"Bundled startup image must be locally available for offline PWA use");
+  const binary=fs.readFileSync(image);
+  assert.ok(binary.length>=3000&&binary.length<=20000,"Background must be lightweight");
+  assert.equal(binary.subarray(4,12).toString("ascii"),"ftypavif");
 });
 
 test("one loading helper serves Teacher Library and all shell workspaces",()=>{
@@ -68,6 +61,8 @@ test("one loading helper serves Teacher Library and all shell workspaces",()=>{
   assert.match(index,/teacher-planning-library\.js\?v=20261130-unified-loader/);
   assert.match(index,/teacher-planning-library\.css\?v=20261130-unified-loader/);
   assert.match(sw,/app\.js\?v=20261130-allroles-v1/);
+  assert.match(index,/style\.css\?v=20261130-startup-blue-v1/);
+  assert.match(sw,/style\.css\?v=20261130-startup-blue-v1/);
   assert.match(sw,/teacher-planning-library\.js\?v=20261130-unified-loader/);
   assert.match(sw,/teacher-planning-library\.css\?v=20261130-unified-loader/);
 });
