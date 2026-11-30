@@ -1,0 +1,113 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import vm from "node:vm";
+import fs from "node:fs";
+
+const read=file=>fs.readFileSync(new URL("../"+file,import.meta.url),"utf8");
+function makeRenderer(){
+  const textCalls=[],fills=[],scales=[];
+  const fakeJpeg="data:image/jpeg;base64,/9j/2Q==";
+  const ctx=()=>({
+    fillStyle:"",font:"",textAlign:"left",textBaseline:"alphabetic",
+    fillRect(x,y,w,h){fills.push({x,y,w,h});},
+    fillText(text,x,y){textCalls.push({text:String(text),x,y,align:this.textAlign,font:this.font});},
+    drawImage(){},save(){},restore(){},scale(x,y){scales.push({x,y});},
+    measureText(value){return {width:String(value).length*9};}
+  });
+  const window={};
+  const document={createElement:tag=>{
+    assert.equal(tag,"canvas");
+    return {width:0,height:0,getContext:ctx,toDataURL:()=>fakeJpeg};
+  }};
+  vm.runInNewContext(read("frontend/teacher-planning-pdf.js"),{
+    window,document,TextEncoder,Uint8Array,Blob,atob,Promise,Image:class {},
+    URL:{createObjectURL:()=>"",revokeObjectURL:()=>{}},
+    createImageBitmap:async()=>({width:1240,height:1754,close(){}})
+  });
+  return {build:window.EdusentiaTeachingPDF.build,textCalls,fills,scales};
+}
+const content={
+  strand:"Introduction to computing",
+  sub_strand:"Generation of computers and parts of a computer and other gadgets",
+  topic:"Generation of computers and parts of a computer and other gadgets",
+  objectives:"By the end of the lesson, learners should identify four major computer parts, recognize two other computing gadgets, and describe three uses.",
+  indicators:"B3.5.2.1.1",
+  resources:"Desktop computer or labelled pictures, monitor, keyboard, mouse, system unit and flashcards.",
+  introduction:"Connect prior learning to computer parts and other gadgets. Discuss familiar examples and misconceptions.",
+  activities:"Begin with questions about computers learners have seen. Demonstrate or display computer parts and explain their functions. Organize learners into small groups to match pictures of devices with their names and uses. Conclude with a short class discussion and recap.",
+  differentiation:"Adapt grouping and scaffolding to the class's learning needs.",
+  assessment:"Ask learners to identify four computer parts, match three parts to their functions, and name two other computing gadgets. Assess responses through oral questioning and a short labelling exercise.",
+  reflection:"To be completed by the teacher after delivery."
+};
+const args={
+  plan:{lesson_content:content,week_number:1,lesson_date:"2026-09-11",
+    day_of_week:"Friday",session_index:1,period_start:"08:00:00",period_end:"14:00:00",
+    status:"draft",source_page:1},
+  schoolName:"Nipe International School",teacherName:"Ephraim Owusu-Duah",
+  className:"Basic 3",subjectName:"Computing (ICT)",
+  termName:"Term 1",yearName:"2026/2027"
+};
+const pdfString=async blob=>new TextDecoder("latin1").decode(new Uint8Array(await blob.arrayBuffer()));
+
+test("Professional A4 output centers school identity and title and aligns metadata",async()=>{
+  const view=makeRenderer();
+  const pdf=await pdfString(await view.build(args));
+  assert.match(pdf,/^%PDF-1\.4/);
+  assert.match(pdf,/\/MediaBox \[0 0 595\.28 841\.89\]/);
+  assert.match(pdf,/\/Width 2170 \/Height 3070/);
+  assert.match(pdf,/\/Count [1-9]\d*/);
+  assert.ok(view.scales.every(x=>x.x===1.75&&x.y===1.75));
+  const heading=view.textCalls.find(x=>x.text==="NIPE INTERNATIONAL SCHOOL");
+  assert.ok(heading,"school name must print on the document");
+  assert.equal(heading.x,620);
+  assert.equal(heading.align,"center");
+  const title=view.textCalls.find(x=>x.text==="TEACHER'S LESSON PLAN");
+  assert.ok(title,"formal title must print");
+  assert.equal(title.x,620);
+  assert.equal(title.align,"center");
+  for(const label of ["CLASS","SUBJECT","TEACHER","ACADEMIC YEAR","TERM","WEEK",
+    "LESSON DATE","DAY","SESSION","PERIOD"]){
+    assert.ok(view.textCalls.some(x=>x.text===label),label);
+  }
+  const ink=view.textCalls.map(x=>x.text);
+  for(const field of ["CURRICULUM ALIGNMENT","LESSON PREPARATION",
+    "TEACHING AND LEARNING PROCESS","ASSESSMENT AND FOLLOW-UP"]){
+    assert.ok(ink.includes(field),field);
+  }
+  assert.ok(ink.indexOf("CURRICULUM ALIGNMENT")<ink.indexOf("LESSON PREPARATION"));
+  assert.ok(ink.indexOf("LESSON PREPARATION")<ink.indexOf("TEACHING AND LEARNING PROCESS"));
+});
+test("Long lessons wrap, justify paragraphs and break pages without losing source text",async()=>{
+  const view=makeRenderer();
+  const extended=Array.from({length:65},()=>content.activities).join("\n");
+  const result=await view.build({
+    ...args,
+    plan:{...args.plan,lesson_content:{...content,activities:extended}}
+  });
+  const pdf=await pdfString(result);
+  const count=Number(pdf.match(/\/Type \/Pages \/Kids \[[^\]]*\] \/Count (\d+)/)?.[1]);
+  assert.ok(count>=2,"A long lesson must paginate rather than clip or silently truncate");
+  assert.match(pdf,new RegExp("/Size "+(3*count+3)));
+  const footer=view.textCalls.filter(x=>/^PAGE \d+$/.test(x.text));
+  assert.equal(footer.length,count);
+  assert.ok(view.textCalls.filter(x=>x.text==="LEARNING ACTIVITIES (CONTINUED)").length>=1);
+  const body=view.textCalls.filter(x=>x.text==="Begin"||x.text==="computers");
+  assert.ok(body.length>5,"justified lines should be positioned word-by-word");
+  assert.ok(view.textCalls.every(x=>Number.isFinite(x.x)&&Number.isFinite(x.y)));
+  assert.ok(view.textCalls.some(x=>x.text.includes("To be completed by the teacher")));
+});
+test("A mapped template retains its original image and appends professional details",async()=>{
+  const view=makeRenderer();
+  const result=await view.build({...args,templateBlob:new Blob(["pretend image"]),
+    fieldBoxes:{school:[60,30,600,80],topic:[50,200,700,100]}});
+  const pdf=await pdfString(result);
+  const count=Number(pdf.match(/\/Type \/Pages \/Kids \[[^\]]*\] \/Count (\d+)/)?.[1]);
+  assert.ok(count>=2,"mapped image page plus full details");
+  assert.ok(view.textCalls.some(x=>x.text==="CURRICULUM ALIGNMENT"));
+});
+test("PDF export does not modify the teacher's saved lesson content",async()=>{
+  const view=makeRenderer();
+  const before=JSON.stringify(args);
+  await view.build(args);
+  assert.equal(JSON.stringify(args),before);
+});
