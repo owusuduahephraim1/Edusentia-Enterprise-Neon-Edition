@@ -38,4 +38,5 @@ dependencies {
   implementation("com.google.android.play:app-update:2.1.0")
   // Secure, origin-checked WebMessageListener for native Save As file handling.
   implementation("androidx.webkit:webkit:1.15.0")
+  implementation("androidx.core:core:1.16.0")
 }

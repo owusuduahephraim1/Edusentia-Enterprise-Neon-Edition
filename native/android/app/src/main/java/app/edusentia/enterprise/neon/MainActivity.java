@@ -54,6 +54,7 @@ public class MainActivity extends Activity {
 
     private WebView webView;
     private AppUpdateManager appUpdateManager;
+    private NativeApkUpdater nativeApkUpdater;
     private ValueCallback<Uri[]> filePathCallback;
     private final ExecutorService documentIo = Executors.newSingleThreadExecutor();
     private PendingDocument pendingDocument;
@@ -101,6 +102,7 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         appUpdateManager = AppUpdateManagerFactory.create(this);
         checkForPlayUpdate();
+        nativeApkUpdater = new NativeApkUpdater(this);
 
         getWindow().setStatusBarColor(Color.rgb(7, 40, 99));
         getWindow().setNavigationBarColor(Color.rgb(7, 40, 99));
@@ -387,6 +389,7 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         resumePlayUpdateIfNeeded();
+        if (nativeApkUpdater != null) nativeApkUpdater.checkIfDue();
     }
 
     private boolean handleNavigation(Uri uri) {
@@ -499,6 +502,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (nativeApkUpdater != null) nativeApkUpdater.shutdown();
         if (pendingDocument != null) {
             pendingDocument.discard();
             pendingDocument = null;
