@@ -1,5 +1,5 @@
 // Render the actual Edusentia marketing homepage in headless Chrome and
-// verify the two specific reported regressions, at desktop and mobile sizes.
+// verify the full-width slideshow, controls, images and chat at desktop and mobile sizes.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import http from "node:http";
@@ -22,26 +22,41 @@ const probe=String.raw`
 <script>
 (() => {
   window.addEventListener("load",() => setTimeout(() => {
-    const hero=document.querySelector(".hero-cinematic");
-    const backdrop=document.querySelector(".hero-backdrop");
-    const video=document.querySelector(".hero-motion-video");
-    const toggle=document.querySelector("[data-hero-motion-toggle]");
+    const hero=document.querySelector("[data-hero-slideshow]");
+    const slides=Array.from(document.querySelectorAll("[data-hero-slide]"));
+    const dots=Array.from(document.querySelectorAll("[data-hero-dot]"));
+    const next=document.querySelector("[data-hero-next]");
+    const prev=document.querySelector("[data-hero-prev]");
+    const pause=document.querySelector("[data-hero-pause]");
     const chat=document.querySelector(".ed-chat");
     const launcher=document.querySelector(".ed-chat-launch");
     const failures=[];
     const check=(value,name)=>{if(!value)failures.push(name);};
-    const hr=hero?.getBoundingClientRect(),br=backdrop?.getBoundingClientRect(),
-      vr=video?.getBoundingClientRect(),cr=launcher?.getBoundingClientRect();
-    check(Boolean(hero&&backdrop&&video&&toggle),"required-element-missing");
-    check(Boolean(hr&&br&&br.width>=innerWidth-5&&br.height>=hr.height-5),"hero-not-full-width");
-    check(Boolean(vr&&vr.width>=innerWidth-5),"video-not-full-width");
+    const hr=hero?.getBoundingClientRect();
+    const active=slides[0]?.getBoundingClientRect();
+    const cr=launcher?.getBoundingClientRect();
+    check(Boolean(hero&&slides.length===5&&dots.length===5&&next&&prev&&pause),"slideshow-elements");
+    check(Boolean(hr&&hr.width>=innerWidth-5&&hr.height>=680),"hero-not-full-width");
+    check(Boolean(active&&active.width>=innerWidth-5),"slide-not-full-width");
+    check(Boolean(slides[0]?.querySelector("img")?.complete),"first-slide-image-not-loaded");
+    check(hero?.dataset.interval==="30000","invalid-timing");
+    check(!document.querySelector("video"),"legacy-video-present");
+    check(!hero?.textContent?.includes("Edusentia in motion"),"legacy-caption-present");
     check(Boolean(chat&&getComputedStyle(chat).position==="fixed"),"chat-not-fixed");
-    check(Boolean(cr&&cr.right<=innerWidth+4&&cr.bottom<=innerHeight+4&&cr.width>=48),"chat-not-in-viewport");
-    check(Boolean(toggle&&!toggle.hidden),"motion-control-missing");
-    check(!document.querySelector(".hero-visual"),"legacy-tiny-photo-card");
+    check(Boolean(cr&&cr.right<=innerWidth+4&&cr.bottom<=innerHeight+4&&cr.width>=48),"chat-out-of-viewport");
+    check(slides[0]?.classList.contains("is-active"),"initial-slide-not-active");
+    next?.click();
+    check(slides[1]?.classList.contains("is-active"),"next-does-not-navigate");
+    check(dots[1]?.getAttribute("aria-pressed")==="true","dot-not-synced");
+    prev?.click();
+    check(slides[0]?.classList.contains("is-active"),"previous-does-not-navigate");
+    dots[4]?.click();
+    check(slides[4]?.classList.contains("is-active"),"direct-dot-navigation-broken");
+    pause?.click();
+    check(pause?.getAttribute("aria-pressed")==="true","pause-does-not-work");
     const status=failures.length?"FAIL-"+failures.join("-"):"PASS";
     document.body.setAttribute("data-visual-qa",status);
-  },125),{once:true});
+  },250),{once:true});
 })();
 </script>
 `;
