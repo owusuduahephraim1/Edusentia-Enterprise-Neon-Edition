@@ -69,6 +69,7 @@
       heroMotionButton.textContent=playing?"Pause motion":"Play motion";
       heroMotionButton.setAttribute("aria-label",playing?"Pause hero motion":"Play hero motion");
       heroVideo.classList.toggle("is-playing",playing);
+      if(playing)heroVideo.classList.add("has-played");
     };
     const start=async()=>{
       if(!source)return;
