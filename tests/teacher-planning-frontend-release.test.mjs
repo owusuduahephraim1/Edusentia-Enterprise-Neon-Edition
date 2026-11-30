@@ -151,7 +151,8 @@ test("Permanent deletion requires explicit affirmative confirmation and sends on
   await button.onclick();
   assert.equal(app.writeRequests.length,1);
   assert.equal(app.writeRequests[0].path,"/api/teaching-library/delete/resource");
-  assert.deepEqual(app.writeRequests[0].body,{id:"owned-test"});
+  assert.equal(app.writeRequests[0].body.id,"owned-test");
+  assert.equal(Object.keys(app.writeRequests[0].body).length,1);
   assert.equal(button.disabled,false);
 });
 test("Forged deletion click is denied locally for a shared item owned by another teacher",async()=>{
