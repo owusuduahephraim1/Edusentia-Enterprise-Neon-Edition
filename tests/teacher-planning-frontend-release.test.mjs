@@ -124,7 +124,7 @@ test("Principal report accounts for returned plans as well as approved plans and
   const html=app.byId("content").innerHTML;
   assert.match(html,/Returned for changes/);
   assert.match(html,/Teacher revision required/);
-  assert.match(html,/<th>Returned for changes<\\/th>/);
+  assert.ok(html.includes("<th>Returned for changes</th>"));
   assert.match(html,/Approved for teaching/);
   assert.match(html,/Computer parts/);
   assert.ok(html.includes("Basic 3"));
