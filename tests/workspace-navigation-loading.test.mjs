@@ -92,3 +92,46 @@ test("shared loading markup is readable, escaped, and has structural placeholder
   assert.doesNotMatch(unsafe,/<img/);
   assert.match(unsafe,/&lt;img/);
 });
+
+test("student and other extension navigation preserves active workspace DOM until the module renders",()=>{
+  const shell=read("frontend/app.js");
+  const start=shell.indexOf("  let externalLoading=null;");
+  const end=shell.indexOf("  function pageError(",start);
+  assert.ok(start>=0 && end>start,"extension loading controls should be available");
+  const liveView='<div id="studentPortalModuleContent">Existing Student Portal</div>';
+  const children=[];
+  const attributes={};
+  const content={
+    innerHTML:liveView,
+    setAttribute(name,value){attributes[name]=value;},
+    appendChild(node){children.push(node);node.parentElement=this;},
+  };
+  let observer=null;
+  class Observer{
+    constructor(callback){this.callback=callback;observer=this;this.active=true;}
+    observe(node,options){assert.equal(node,content);assert.equal(options.subtree,true);}
+    disconnect(){this.active=false;}
+    notify(records){this.callback(records);}
+  }
+  const document={createElement:()=>({
+    className:"",innerHTML:"",removed:false,
+    remove(){this.removed=true;},
+    contains(node){return node===this;},
+  })};
+  const context={
+    document,MutationObserver:Observer,byId:id=>id==="content"?content:null,
+    loading:name=>'<section role="status">'+name+'</section>',
+    setTimeout:()=>17,clearTimeout:()=>{}
+  };
+  const api=vm.runInNewContext('(function(){'+shell.slice(start,end)+
+    'return {beginExternalWorkspaceLoading,endExternalWorkspaceLoading};})()',context);
+  api.beginExternalWorkspaceLoading("Student Results");
+  assert.equal(content.innerHTML,liveView,"clicking a Student Portal module must not erase its existing view");
+  assert.equal(children.length,1);
+  assert.equal(children[0].className,"eds-navigation-pending");
+  assert.equal(attributes["aria-busy"],"true");
+  observer.notify([{target:content}]);
+  assert.equal(children[0].removed,true);
+  assert.equal(observer.active,false);
+  assert.equal(attributes["aria-busy"],"false");
+});
