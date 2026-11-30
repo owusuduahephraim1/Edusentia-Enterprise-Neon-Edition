@@ -228,7 +228,7 @@ final class NativeApkUpdater {
     private void downloadAndVerify(Update release) throws Exception {
         File folder = new File(activity.getCacheDir(), "updates");
         if (!folder.exists() && !folder.mkdirs()) throw new Exception("No secure update folder");
-        File staged = new File(folder, "edusentia-update.partial");
+        File staged = new File(folder, "edusentia-update.part.apk");
         File ready = new File(folder, "edusentia-update.apk");
         if (staged.exists() && !staged.delete()) throw new Exception("Unable to reset update");
         HttpURLConnection connection = openPinnedUrl(APK_URL);
