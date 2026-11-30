@@ -58,6 +58,12 @@
     '</section>'
   ].join("");
   document.body.appendChild(root);
+  // Defensive progressive enhancement: do not expose an unstyled widget if
+  // stale or blocked CSS is served by a browser/CDN during a site update.
+  if(window.getComputedStyle(root).position!=="fixed"){
+    root.remove();
+    return;
+  }
   const openButton=root.querySelector("[data-ed-chat-open]");
   const panel=root.querySelector(".ed-chat-panel");
   const closeButton=root.querySelector("[data-ed-chat-close]");
