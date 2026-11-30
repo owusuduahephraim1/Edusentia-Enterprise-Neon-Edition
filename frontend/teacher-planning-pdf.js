@@ -177,6 +177,9 @@
     let canvas,ctx,y,page=0;
     const content=plan.lesson_content,school=plain(schoolName||"EDUSENTIA SCHOOL");
     const mapped=template&&Object.keys(fieldBoxes||{}).length>0;
+    // Prefer one readable A4 sheet for normal-length built-in lesson plans.
+    // Extra content continues on a subsequent page, never clipped.
+    const compact=!mapped;
     if(mapped){
       images.push(renderMappedPage(template,fieldBoxes,{
         ...content,school:schoolName,teacher:teacherName,class:className,subject:subjectName,
@@ -211,23 +214,23 @@
       if(page===1&&!mapped){
         // The centered institutional header occupies the same printable area
         // as the lesson information grid and is never left-aligned.
-        let titleY=91;
-        ctx.fillStyle=colors.navy;ctx.font='700 28px Arial, sans-serif';
+        let titleY=compact?83:91;
+        ctx.fillStyle=colors.navy;ctx.font=compact?'700 27px Arial, sans-serif':'700 28px Arial, sans-serif';
         ctx.textAlign="center";
         const schoolLines=lineWrap(ctx,school.toUpperCase(),RIGHT-LEFT-48);
         for(const line of schoolLines){
           ctx.fillText(line,PAGE_W/2,titleY);
-          titleY+=35;
+          titleY+=compact?31:35;
         }
-        ctx.font='700 34px Arial, sans-serif';ctx.fillStyle=colors.blue;
-        ctx.fillText("TEACHER'S LESSON PLAN",PAGE_W/2,titleY+8);
-        ctx.font="18px Arial, sans-serif";ctx.fillStyle=colors.muted;
+        ctx.font=compact?'700 30px Arial, sans-serif':'700 34px Arial, sans-serif';ctx.fillStyle=colors.blue;
+        ctx.fillText("TEACHER'S LESSON PLAN",PAGE_W/2,titleY+(compact?4:8));
+        ctx.font=compact?"17px Arial, sans-serif":"18px Arial, sans-serif";ctx.fillStyle=colors.muted;
         ctx.fillText([plain(yearName),plain(termName)].filter(Boolean).join("  |  "),
-          PAGE_W/2,titleY+54);
+          PAGE_W/2,titleY+(compact?42:54));
         ctx.textAlign="left";
-        const ruleY=titleY+95;
+        const ruleY=titleY+(compact?72:95);
         ctx.fillStyle=colors.rule;ctx.fillRect(LEFT,ruleY,RIGHT-LEFT,2);
-        y=ruleY+21;
+        y=ruleY+(compact?12:21);
       }else{
         ctx.font='700 21px Arial, sans-serif';
         ctx.fillText(school.toUpperCase().slice(0,82),LEFT,85);
@@ -246,7 +249,7 @@
     const ensure=(height=0)=>{
       if(y+height>BOTTOM)newPage();
     };
-    const metaFont="20px Arial, sans-serif";
+    const metaFont=compact?"19px Arial, sans-serif":"20px Arial, sans-serif";
     const metaRows=[
       [["CLASS",className],["SUBJECT",subjectName]],
       [["TEACHER",teacherName],["ACADEMIC YEAR",yearName]],
@@ -263,7 +266,9 @@
         ctx.font=metaFont;
         const texts=pair.map(([label,value])=>
           lineWrap(ctx,plain(value)||"Not specified",half-50));
-        const rowHeight=Math.max(63,36+Math.max(...texts.map(lines=>lines.length))*27);
+        const rowHeight=compact?
+          Math.max(49,24+Math.max(...texts.map(lines=>lines.length))*23):
+          Math.max(63,36+Math.max(...texts.map(lines=>lines.length))*27);
         ensure(rowHeight);
         ctx.fillStyle=i%2===0?colors.pale:colors.white;
         ctx.fillRect(LEFT,y,RIGHT-LEFT,rowHeight);
@@ -271,23 +276,23 @@
         ctx.fillRect(LEFT+half,y,1,rowHeight);
         pair.forEach(([label],index)=>{
           const x=LEFT+half*index+18;
-          ctx.fillStyle=colors.muted;ctx.font='700 15px Arial, sans-serif';
-          ctx.fillText(label,x,y+11);
+          ctx.fillStyle=colors.muted;ctx.font=compact?'700 14px Arial, sans-serif':'700 15px Arial, sans-serif';
+          ctx.fillText(label,x,y+(compact?6:11));
           ctx.fillStyle=colors.ink;ctx.font=metaFont;
-          texts[index].forEach((line,lineNumber)=>ctx.fillText(line,x,y+33+lineNumber*27));
+          texts[index].forEach((line,lineNumber)=>ctx.fillText(line,x,y+(compact?24:33)+lineNumber*(compact?23:27)));
         });
         y+=rowHeight;
       });
-      y+=23;
+      y+=compact?12:23;
     };
     const group=title=>{
       // Keep a group heading with at least the first following section.
-      ensure(146);
-      ctx.fillStyle=colors.navy;ctx.fillRect(LEFT,y,6,35);
-      ctx.fillStyle=colors.navy;ctx.font='700 22px Arial, sans-serif';
-      ctx.fillText(title.toUpperCase(),LEFT+19,y+5);
-      ctx.fillStyle=colors.rule;ctx.fillRect(LEFT+19,y+38,RIGHT-LEFT-19,2);
-      y+=52;
+      ensure(compact?84:146);
+      ctx.fillStyle=colors.navy;ctx.fillRect(LEFT,y,6,compact?26:35);
+      ctx.fillStyle=colors.navy;ctx.font=compact?'700 20px Arial, sans-serif':'700 22px Arial, sans-serif';
+      ctx.fillText(title.toUpperCase(),LEFT+19,y+(compact?3:5));
+      ctx.fillStyle=colors.rule;ctx.fillRect(LEFT+19,y+(compact?28:38),RIGHT-LEFT-19,2);
+      y+=compact?36:52;
     };
     // Paragraph lines are justified except final lines and unusually short
     // lines. This keeps body copy visually even without creating giant gaps.
@@ -304,34 +309,34 @@
       }
     };
     const band=label=>{
-      ctx.fillStyle=colors.pale;ctx.fillRect(LEFT,y,RIGHT-LEFT,34);
-      ctx.fillStyle=colors.blue;ctx.font='700 17px Arial, sans-serif';
-      ctx.fillText(label.toUpperCase(),LEFT+13,y+7);
-      y+=43;
+      ctx.fillStyle=colors.pale;ctx.fillRect(LEFT,y,RIGHT-LEFT,compact?25:34);
+      ctx.fillStyle=colors.blue;ctx.font=compact?'700 16px Arial, sans-serif':'700 17px Arial, sans-serif';
+      ctx.fillText(label.toUpperCase(),LEFT+13,y+(compact?4:7));
+      y+=compact?30:43;
     };
     const section=(label,value)=>{
       const raw=String(value??"").trim();
       if(!raw)return;
-      ensure(93);
+      ensure(compact?70:93);
       band(label);
-      ctx.fillStyle=colors.ink;ctx.font="21px Arial, sans-serif";
+      ctx.fillStyle=colors.ink;ctx.font=compact?"20px Arial, sans-serif":"21px Arial, sans-serif";
       const width=RIGHT-LEFT-30,x=LEFT+15;
       const paragraphs=raw.replace(/\r\n?/g,"\n").split("\n");
       paragraphs.forEach((paragraph,pIndex)=>{
-        if(!paragraph.trim()){ensure(15);y+=15;return;}
+        if(!paragraph.trim()){ensure(compact?9:15);y+=compact?9:15;return;}
         const lines=lineWrap(ctx,paragraph,width);
         lines.forEach((line,index)=>{
-          if(y+31>BOTTOM){
+          if(y+(compact?27:31)>BOTTOM){
             newPage();
             band(label+" (continued)");
-            ctx.fillStyle=colors.ink;ctx.font="21px Arial, sans-serif";
+            ctx.fillStyle=colors.ink;ctx.font=compact?"20px Arial, sans-serif":"21px Arial, sans-serif";
           }
           justifiedLine(line,x,y,width,index===lines.length-1);
-          y+=30;
+          y+=compact?26:30;
         });
-        if(pIndex<paragraphs.length-1){ensure(9);y+=9;}
+        if(pIndex<paragraphs.length-1){ensure(compact?6:9);y+=compact?6:9;}
       });
-      y+=16;
+      y+=compact?7:16;
     };
     newPage();
     drawMeta();
@@ -353,13 +358,13 @@
       group("Scheme of learning source");
       section("Extracted source text",content.raw);
     }
-    ensure(100);
-    ctx.fillStyle=colors.slate;ctx.fillRect(LEFT,y,RIGHT-LEFT,77);
-    ctx.fillStyle=colors.muted;ctx.font="17px Arial, sans-serif";
+    ensure(compact?70:100);
+    ctx.fillStyle=colors.slate;ctx.fillRect(LEFT,y,RIGHT-LEFT,compact?55:77);
+    ctx.fillStyle=colors.muted;ctx.font=compact?"15px Arial, sans-serif":"17px Arial, sans-serif";
     ctx.fillText("SCHEME SOURCE PAGE  "+plain(plan.source_page||content.source_page||"Not specified"),
-      LEFT+19,y+16);
+      LEFT+19,y+(compact?8:16));
     ctx.fillText("REVIEW STATUS  "+plain(plan.status||"draft").toUpperCase()+
-      "  |  For teacher verification and school review",LEFT+19,y+45);
+      "  |  For teacher verification and school review",LEFT+19,y+(compact?32:45));
     images.push(imageBytes(canvas));
     template?.close?.();
     return pdfFromJpegs(images);
