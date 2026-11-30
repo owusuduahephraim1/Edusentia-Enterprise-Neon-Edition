@@ -50,6 +50,8 @@ function makeView(role,enabled,options={}){
     byId,role:()=>role,
     api:()=>({request:async(path,options={})=>{
       if(options.method==="POST")writeRequests.push({path,...options});
+      if(path.startsWith("/api/teaching-library/delete/"))
+        return {ok:true,result:{deleted:true}};
       return {ok:true,result:context};
     }}),
     esc:v=>String(v??"").replace(/&/g,"&amp;").replace(/</g,"&lt;"),
@@ -103,6 +105,67 @@ test("Enabled teacher sees the actual scheme, weekly, resource and report worksp
     assert.ok(html.includes('id="'+element+'"'),element);
   assert.doesNotMatch(html,/id="teacherLibrarySettingsSave"/);
   assert.doesNotMatch(html,/id="teacherLibrarySaveAI"/);
+});
+
+test("Teachers see permanent-delete controls only for owned files; principals may remove school layouts",async()=>{
+  const files={
+    resources:[
+      {id:"owner-res",owner_profile_id:"test-teacher",title:"My resource",category:"worksheet"},
+      {id:"shared-res",owner_profile_id:"another-teacher",title:"Another resource",category:"worksheet",is_shared:true},
+      {id:"archived-res",owner_profile_id:"test-teacher",title:"Previously archived",category:"worksheet",archived_at:"2026-11-29T00:00:00Z"}
+    ],
+    templates:[
+      {id:"personal-layout",owner_profile_id:"test-teacher",title:"Personal template"},
+      {id:"school-layout",owner_profile_id:null,title:"School template"}
+    ]
+  };
+  const teacher=makeView("class_teacher",true,{context:files});
+  await teacher.view.render();
+  const html=teacher.byId("content").innerHTML;
+  assert.match(html,/data-resource-delete="owner-res"/);
+  assert.doesNotMatch(html,/data-resource-delete="shared-res"/);
+  assert.match(html,/data-template-delete="personal-layout"/);
+  assert.doesNotMatch(html,/data-template-delete="school-layout"/);
+  assert.match(html,/id="teacherLibraryShowArchived"/);
+  const principal=makeView("principal",true,{context:files});
+  await principal.view.render();
+  const principalHtml=principal.byId("content").innerHTML;
+  assert.match(principalHtml,/data-template-delete="school-layout"/);
+  assert.match(principalHtml,/data-resource-delete="shared-res"/);
+});
+test("Permanent deletion requires explicit affirmative confirmation and sends only the item id",async()=>{
+  let approved=false;
+  const app=makeView("class_teacher",true,{
+    confirm:async()=>approved,context:{resources:[
+      {id:"owned-test",owner_profile_id:"test-teacher",title:"Computer Parts",
+        category:"worksheet",is_shared:true}
+    ]}
+  });
+  const button={dataset:{resourceDelete:"owned-test"},disabled:false};
+  app.byId("content").querySelectorAll=selector=>
+    selector==="[data-resource-delete]"?[button]:[];
+  await app.view.render();
+  await button.onclick();
+  assert.equal(app.writeRequests.length,0,"Cancellation must not call the delete endpoint");
+  approved=true;
+  await button.onclick();
+  assert.equal(app.writeRequests.length,1);
+  assert.equal(app.writeRequests[0].path,"/api/teaching-library/delete/resource");
+  assert.deepEqual(app.writeRequests[0].body,{id:"owned-test"});
+  assert.equal(button.disabled,false);
+});
+test("Forged deletion click is denied locally for a shared item owned by another teacher",async()=>{
+  const app=makeView("class_teacher",true,{confirm:async()=>true,
+    context:{resources:[{id:"unowned",owner_profile_id:"other-user",
+      title:"Other user's shared file",category:"worksheet",is_shared:true}]}
+  });
+  const button={dataset:{resourceDelete:"unowned"},disabled:false};
+  app.byId("content").querySelectorAll=selector=>
+    selector==="[data-resource-delete]"?[button]:[];
+  await app.view.render();
+  await button.onclick();
+  assert.equal(app.writeRequests.length,0);
+  assert.match(app.byId("teacherLibraryAlert").textContent,/Only the uploader/);
 });
 
 test("Principal report accounts for returned plans as well as approved plans and audits",async()=>{
