@@ -8,6 +8,17 @@
   const encoder=new TextEncoder();
   const plain=value=>String(value??"").replace(/\s+/g," ").trim();
   const fit=value=>plain(value).slice(0,4500);
+  function printableDate(value){
+    const raw=plain(value),match=raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if(!match)return raw;
+    const year=Number(match[1]),month=Number(match[2]),day=Number(match[3]);
+    const date=new Date(Date.UTC(year,month-1,day));
+    if(date.getUTCFullYear()!==year||date.getUTCMonth()!==month-1||
+       date.getUTCDate()!==day)return raw;
+    const names=["January","February","March","April","May","June","July",
+      "August","September","October","November","December"];
+    return day+" "+names[month-1]+" "+year;
+  }
   const sectionNames=[
     ["strand","Strand / Unit"],["sub_strand","Sub-Strand"],["topic","Topic / Subtopic"],
     ["objectives","Learning Objectives"],["indicators","Content Standards / Indicators"],
@@ -240,7 +251,7 @@
       [["CLASS",className],["SUBJECT",subjectName]],
       [["TEACHER",teacherName],["ACADEMIC YEAR",yearName]],
       [["TERM",termName],["WEEK",plan.week_number]],
-      [["LESSON DATE",plan.lesson_date],["DAY",plan.day_of_week]],
+      [["LESSON DATE",printableDate(plan.lesson_date)],["DAY",plan.day_of_week]],
       [["SESSION",plan.session_index],
         ["PERIOD",plan.period_start&&plan.period_end?
           plain(plan.period_start).slice(0,5)+" - "+plain(plan.period_end).slice(0,5):
