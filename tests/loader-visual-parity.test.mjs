@@ -29,3 +29,35 @@ test("startup loader uses the current Windows 11 solid donut progress indicator"
   assert.ok(fs.existsSync(asset),"loader background asset must exist");
   assert.ok(fs.statSync(asset).size < 40_000,"loader background must remain lightweight");
 });
+
+test("startup and Teacher Library loading states communicate the school's educational purpose",()=>{
+  const index=read("frontend/index.html");
+  const style=read("frontend/style.css");
+  const library=read("frontend/teacher-planning-library.js");
+  const libraryCss=read("frontend/teacher-planning-library.css");
+  const sw=read("frontend/service-worker.js");
+
+  assert.match(index,/Education, Intelligently Connected\\./);
+  assert.match(index,/class="loader-title"/);
+  assert.match(index,/class="loader-subtitle"/);
+  assert.match(index,/aria-busy="true"/);
+  // The existing institutional logo and the Windows donut are unchanged.
+  assert.match(index,/<img data-school-logo/);
+  assert.match(index,/class="windows11-progress-ring"/);
+  assert.match(style,/\\.loader-content\\{[^}]*backdrop-filter:blur\\(14px\\)/);
+  assert.match(style,/linear-gradient\\(110deg,rgba\\(239,247,255,\\.46\\)/);
+  assert.doesNotMatch(style,/rgba\\(255,255,255,\\.94\\),rgba\\(232,242,255,\\.90\\)/);
+  assert.match(style,/@media\\(max-width:600px\\)/);
+
+  assert.match(library,/class="teacher-library-loading-stage"/);
+  assert.match(library,/Preparing your teaching workspace/);
+  assert.match(library,/Organizing schemes of learning, weekly plans, templates, and teaching resources/);
+  assert.match(library,/loading\\("Loading curriculum and planning records"\\)/);
+  assert.match(libraryCss,/\\.teacher-library-loading-stage\\{/);
+  assert.match(libraryCss,/url\\("assets\\/loader-education-bg\\.svg"\\)/);
+  assert.match(libraryCss,/@media\\(max-width:620px\\)/);
+  assert.match(index,/teacher-planning-library\\.js\\?v=20261130-loader1/);
+  assert.match(index,/teacher-planning-library\\.css\\?v=20261130-loader1/);
+  assert.match(sw,/teacher-planning-library\\.js\\?v=20261130-loader1/);
+  assert.match(sw,/teacher-planning-library\\.css\\?v=20261130-loader1/);
+});
