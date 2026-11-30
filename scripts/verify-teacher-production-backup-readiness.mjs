@@ -1,5 +1,7 @@
 // Fail-closed, read-only release gate. Requires a verified, current encrypted
-// school backup and its successful in-memory recovery test for every active tenant.
+// school backup and its successful in-memory recovery test for every school
+// with operational data. The single pre-registered WWM onboarding-only tenant
+// may be excepted ONLY after a whole-public-schema read-only baseline scan.
 // Never inspects school records or prints database URLs, passwords, or object keys.
 import {execFileSync} from "node:child_process";
 import {fileURLToPath} from "node:url";
@@ -23,6 +25,58 @@ export const BACKUP_CHECK_SQL = [
   " )",
   ") THEN 1 ELSE 0 END"
 ].join(" ");
+
+// Explicit, short-lived exemption for the owner's newly onboarded WWM school.
+// Checked on every deployment, never generalised to other tenants. Even one
+// operational row in an otherwise empty school makes a full backup mandatory.
+// WWM still has a bootstrap administrator and audit/settings records; this does
+// NOT claim its database contains zero information.
+export const WWM_ONBOARDING_TABLE_LIMITS=Object.freeze({
+  profiles:1,
+  school_settings:1,
+  audit_log:14,
+  assessment_schemes:1,
+  assessment_components:2,
+  grading_scales:6,
+  finance_hold_policy:1
+});
+export const WWM_PUBLIC_TABLES_SQL=[
+  "SELECT c.relname",
+  "FROM pg_catalog.pg_class c",
+  "JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace",
+  "WHERE n.nspname='public' AND c.relkind IN ('r','p','m','f')",
+  "ORDER BY c.relname"
+].join(" ");
+export function verifyWwmOnboardingOnly(target,run){
+  const names=run(target,WWM_PUBLIC_TABLES_SQL).split("\\n").filter(Boolean);
+  if(names.length<100||names.length>250||new Set(names).size!==names.length ||
+     names.some(n=>!/^[a-z][a-z0-9_]*$/.test(n)))
+    throw Error("Onboarding schema table inventory is incomplete or invalid");
+  for(const required of Object.keys(WWM_ONBOARDING_TABLE_LIMITS)){
+    if(!names.includes(required))throw Error("Missing mandatory onboarding baseline table");
+  }
+  // COUNT reads only aggregate counts; no student, teacher, login, backup or
+  // audit record content is exposed to GitHub Actions.
+  const countsSql=names.map(n=>
+    "SELECT '"+n+"' AS table_name, COUNT(*) AS rows FROM public.\\\""+n+"\\\""
+  ).join(" UNION ALL ");
+  const counts=run(target,countsSql).split("\\n").filter(Boolean);
+  if(counts.length!==names.length)throw Error("Onboarding scan did not cover every public table");
+  const remaining=new Set(names);
+  for(const line of counts){
+    const parts=line.split("|");
+    if(parts.length!==2||!remaining.delete(parts[0])||!/^\\d+$/.test(parts[1]))
+      throw Error("Invalid or duplicated onboarding count");
+    const name=parts[0],actual=Number(parts[1]);
+    const allowed=Object.prototype.hasOwnProperty.call(WWM_ONBOARDING_TABLE_LIMITS,name)
+      ? WWM_ONBOARDING_TABLE_LIMITS[name]:0;
+    if(!Number.isSafeInteger(actual)||actual>allowed){
+      throw Error("WWM has school activity beyond registration baseline; verified full backup required");
+    }
+  }
+  if(remaining.size)throw Error("Incomplete onboarding scan");
+  return true;
+}
 
 function execReadOnly(url,sql){
   try{
@@ -53,9 +107,15 @@ export function verifyBackupReadiness({bootstrapUrl,run=execReadOnly}){
     const target=new URL(master);target.pathname="/"+database;
     if(run(target,"SELECT (current_database()='"+database+"' AND current_user='edusentia_runtime')::int")!=="1")
       throw Error("Production backup preflight tenant identity mismatch");
-    if(run(target,BACKUP_CHECK_SQL)!=="1")
-      throw Error("Recent, verified, encrypted backup and passed recovery test absent for school "+
-        tenantCode+". Production migration blocked.");
+    if(run(target,BACKUP_CHECK_SQL)==="1")continue;
+    // Only this exact, owner-identified new school may use the empty-operational
+    // baseline exception; another tenant may never bypass backup/recovery.
+    if(tenantCode==="WWM-000003"&&database==="edusentia_wwm_000003"){
+      try{verifyWwmOnboardingOnly(target,run);continue;}
+      catch{throw Error("WWM onboarding-only exception failed; production migration blocked.");}
+    }
+    throw Error("Recent, verified, encrypted backup and passed recovery test absent for school "+
+      tenantCode+". Production migration blocked.");
   }
   return {checked:seen.size,approved:true};
 }
@@ -63,5 +123,5 @@ if(process.argv[1]&&fileURLToPath(import.meta.url)===process.argv[1]){
   const result=verifyBackupReadiness({
     bootstrapUrl:process.env.NEON_PRODUCTION_MASTER_URL||process.env.BOOTSTRAP_DATABASE_URL
   });
-  console.log("Production backup/recovery preflight passed for "+result.checked+" schools");
+  console.log("Production backup/recovery or explicitly bounded onboarding preflight passed for "+result.checked+" schools");
 }
