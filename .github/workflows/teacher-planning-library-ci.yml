@@ -116,6 +116,10 @@ jobs:
           echo "- 4 production-identical Teacher Library SQL migrations installed against disposable PostgreSQL 17" >> "$GITHUB_STEP_SUMMARY"
           echo "- Teacher and principal RPC authorization, verified scheme, lesson draft, approval, resource archive tested" >> "$GITHUB_STEP_SUMMARY"
           echo "- No live Neon, Cloudflare, TinyFish, student data, or stored credentials accessed" >> "$GITHUB_STEP_SUMMARY"
+      - name: Verify permanent resource/template deletion permissions on disposable PostgreSQL 17
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -f tests/fixtures/teacher-library-postgres-delete-test.sql
+          echo "- Permanent removal ACLs, tenant isolation, archived resources, audit and linked-template refusal passed" >> "$GITHUB_STEP_SUMMARY"
       - name: Rehearse schema-only inherited database emptiness guard on disposable PostgreSQL 17
         shell: bash
         run: |
