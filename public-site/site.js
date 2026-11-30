@@ -16,6 +16,37 @@
       if(!nav.contains(e.target)&&!menuButton.contains(e.target))close();
     });
   }
+  // One accessible, self-contained role explorer. It works with keyboard and
+  // pointer input, needs no remote services, and displays illustrative content.
+  const roleTabs=Array.from(document.querySelectorAll("[data-audience-tab]"));
+  const rolePanels=Array.from(document.querySelectorAll("[data-audience-panel]"));
+  if(roleTabs.length && rolePanels.length){
+    const selectRole=(button,moveFocus=false)=>{
+      const id=button.dataset.audienceTab;
+      for(const tab of roleTabs){
+        const active=tab===button;
+        tab.setAttribute("aria-selected",String(active));
+        tab.setAttribute("tabindex",active?"0":"-1");
+      }
+      for(const panel of rolePanels){
+        panel.hidden=panel.dataset.audiencePanel!==id;
+      }
+      if(moveFocus)button.focus();
+    };
+    roleTabs.forEach((button,index)=>{
+      button.addEventListener("click",()=>selectRole(button));
+      button.addEventListener("keydown",event=>{
+        let next=-1;
+        if(event.key==="ArrowRight")next=(index+1)%roleTabs.length;
+        if(event.key==="ArrowLeft")next=(index-1+roleTabs.length)%roleTabs.length;
+        if(event.key==="Home")next=0;
+        if(event.key==="End")next=roleTabs.length-1;
+        if(next<0)return;
+        event.preventDefault();
+        selectRole(roleTabs[next],true);
+      });
+    });
+  }
   const year=document.getElementById("year");
   if(year)year.textContent=String(new Date().getFullYear());
   if("IntersectionObserver" in window && !window.matchMedia("(prefers-reduced-motion: reduce)").matches){
