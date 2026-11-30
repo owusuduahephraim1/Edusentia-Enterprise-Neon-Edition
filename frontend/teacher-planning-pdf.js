@@ -305,10 +305,6 @@
       heading(col.label,col.x,280,col.w,26,16);
       paragraph(col.label,col.value,col.x,309,col.w,43,{min:15,max:18,padding:7});
     });
-    const contentArea=[
-      ["Strand","Sub-Strand",465,c.strand,subStrand],
-      ["Indicator (code)","Content standard (code)",548,indicator,contentStandard]
-    ];
     // Strand and sub-strand (separate from indicator and standard codes).
     field("Strand",c.strand,X,353,355,112);
     field("Sub-Strand",subStrand,X+355,353,W-355,112);
@@ -383,7 +379,7 @@
     ctx.fillStyle="#445363";ctx.font="14px Arial, sans-serif";
     ctx.fillText("EDUSENTIA  |  "+plain(teacherName||"TEACHER")+
       "  |  "+plain(plan.status||"draft").toUpperCase(),X,1687);
-    ctx.textAlign="right";ctx.fillText("SCHEME PAGE  "+plain(plan.source_page||"—"),R,1687);
+    ctx.textAlign="right";ctx.fillText("SCHEME PAGE  "+plain(plan.source_page||"—")+"  |  PAGE 1",R,1687);
     ctx.textAlign="left";
     sheets.push(imageBytes(first.el));
     // Never replace a long paragraph with silently truncated text.
@@ -401,6 +397,7 @@
         cctx.textAlign="left";cctx.fillStyle=ink;cctx.font="18px Arial, sans-serif";
         cctx.fillText([plain(className),plain(subjectName),"Week "+plain(plan.week_number)]
           .filter(Boolean).join("   |   "),X,177);
+        cctx.textAlign="right";cctx.fillText("PAGE "+pageNum,R,177);cctx.textAlign="left";
         cctx.strokeStyle=ink;cctx.beginPath();cctx.moveTo(X,212);cctx.lineTo(R,212);cctx.stroke();
         cY=240;
       };
