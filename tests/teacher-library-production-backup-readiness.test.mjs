@@ -44,6 +44,13 @@ test("release gate checks recovery-backed full backups for every populated schoo
   assert.match(BACKUP_CHECK_SQL,/checked_tables,0\)>0/);
   assert.doesNotMatch(BACKUP_CHECK_SQL,/DELETE FROM|UPDATE |INSERT INTO|TRUNCATE |DROP /i);
 });
+test("PostgreSQL 17 can concatenate public relation names with explicitly cast relation kinds",()=>{
+  // A bare c.relkind is pg_catalog."char". Text || "char" is ambiguous
+  // in PG17, resulting in SQLSTATE 42725 and blocking production release.
+  assert.match(WWM_PUBLIC_TABLES_SQL,/c\.relname\|\|'\|'\|\|c\.relkind::text/);
+  assert.doesNotMatch(WWM_PUBLIC_TABLES_SQL,/c\.relname\|\|'\|'\|\|c\.relkind"/);
+  assert.match(WWM_PUBLIC_TABLES_SQL,/c\.relkind IN \('r','p','m','f'\)/);
+});
 test("NIS backup and passed recovery test allow bounded WWM registration baseline",()=>{
   const x=simulate([nis]);
   assert.deepEqual(verifyBackupReadiness({bootstrapUrl:url,run:x.run}),{checked:2,approved:true});
