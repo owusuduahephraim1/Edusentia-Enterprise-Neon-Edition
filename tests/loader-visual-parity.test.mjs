@@ -34,7 +34,8 @@ test("startup loader retains Edusentia identity and working progress ring withou
   assert.match(css,/@media\(max-width:850px\)/);
   assert.match(css,/@media\(max-width:520px\)/);
   assert.doesNotMatch(css,/url\("assets\/loader-education-bg\.svg"\)/);
-  assert.doesNotMatch(css,/backdrop-filter:blur\(1[34]px\)/);
+  const loaderCss=css.slice(css.indexOf(".loader-screen{"),css.indexOf(".auth-view,.standalone-view"));
+  assert.doesNotMatch(loaderCss,/backdrop-filter/,"The loading screen must not apply a blur");
 
   assert.match(sw,/\.\/assets\/edusentia-loading-workspace\.svg/);
   assert.doesNotMatch(sw,/\.\/assets\/loader-education-bg\.svg/);
