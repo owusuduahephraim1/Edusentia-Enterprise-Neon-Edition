@@ -67,7 +67,7 @@ export function verifyWwmOnboardingOnly(target,run){
   const remaining=new Set(names);
   for(const line of counts){
     const parts=line.split("|");
-    if(parts.length!==2||!remaining.delete(parts[0])||!/^\\d+$/.test(parts[1]))
+    if(parts.length!==2||!remaining.delete(parts[0])||!/^\d+$/.test(parts[1]))
       throw Error("Invalid or duplicated onboarding count");
     const name=parts[0],actual=Number(parts[1]);
     const allowed=Object.prototype.hasOwnProperty.call(WWM_ONBOARDING_TABLE_LIMITS,name)
