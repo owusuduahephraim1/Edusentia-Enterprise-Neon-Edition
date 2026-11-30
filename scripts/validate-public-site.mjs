@@ -76,7 +76,7 @@ for(let i=0;i<slideNames.length;i++){
   assert.match(home,new RegExp('src="/assets/hero-'+name+'\\.webp"'));
   assert.match(home,new RegExp('data-hero-slide="'+i+'"'));
   const image=path.join(root,"assets","hero-"+name+".webp");
-  assert.ok(fs.existsSync(image),"missing generated feature slide: "+name);
+  assert.ok(fs.existsSync(image),"missing generated slide: "+name);
   const size=fs.statSync(image).size;
   assert.ok(size>20000&&size<2100000,"invalid slide image size: "+name+" ("+size+")");
 }
@@ -86,8 +86,8 @@ assert.match(home,/data-hero-pause/);
 assert.match(home,/class="hero-feature-tags"/);
 assert.match(home,/Verify a document/);
 assert.match(home,/Teacher Planning Library/);
-assert.doesNotMatch(home,/<video\\b|data-hero-video|Edusentia in motion|8-second visual story/i,
-  "video hero and its caption must be completely removed");
+assert.doesNotMatch(home,/<video\b|data-hero-video|Edusentia in motion|8-second visual story/i,
+  "video hero and caption must be removed");
 assert.doesNotMatch(home,/class="floating-contact"/,"chat assistant replaces old floating shortcut");
 assert.match(home,/href="https:\/\/wa\.me\/233240240898/,"demonstration handoff must stay functional");
 assert.match(home,/role="img" aria-label="Illustrative role-based school management interface/);
@@ -96,10 +96,10 @@ assert.match(read("site.js"),/ArrowLeft/);
 assert.match(read("site.js"),/aria-selected/);
 assert.match(read("styles.css"),/\.audience-panel\[hidden\]\{display:none!important\}/);
 assert.match(read("styles.css"),/\.planning-spotlight\{/);
-assert.match(read("styles.css"),/\\.hero-feature-track\\{position:relative/);
-assert.match(read("styles.css"),/\\.hero-feature-slide\\{position:absolute/);
-assert.match(read("styles.css"),/\\.hero-slide-pagination\\{display:flex/);
-assert.match(read("styles.css"),/@media\\(max-width:710px\\)/);
+assert.match(css,/\.hero-feature-track\{position:relative/);
+assert.match(css,/\.hero-feature-slide\{position:absolute/);
+assert.match(css,/\.hero-slide-pagination\{display:flex/);
+assert.match(css,/@media\(max-width:710px\)/);
 assert.match(css,/\.ed-chat\{position:fixed/);
 assert.match(read("_headers"),/\/\*\.css\n  Cache-Control: public, max-age=0, must-revalidate/);
 assert.match(read("_headers"),/\/\*\.js\n  Cache-Control: public, max-age=0, must-revalidate/);
@@ -111,17 +111,17 @@ for(const page of ["privacy.html","security.html"]){
   assert.match(source,/href="\/#for-schools"/,"secondary page missing school role navigation");
   assert.match(source,/href="\/#contact"/,"secondary page missing contact navigation");
 }
-// A calm, accessible, accurately timed 30-second slideshow with manual control.
-assert.ok(fs.existsSync("scripts/build-public-slideshow.sh"),"missing slideshow image build script");
-assert.match(read("site.js"),/Number\\(slideshow\\.dataset\\.interval\\)\\|\\|30000/);
-assert.match(read("site.js"),/window\\.setTimeout/);
+// A calm accessible slideshow with 30-second rotation and full manual control.
+assert.ok(fs.existsSync("scripts/build-public-slideshow.sh"),"missing slideshow image generator");
+assert.match(read("site.js"),/Number\(slideshow\.dataset\.interval\)\|\|30000/);
+assert.match(read("site.js"),/window\.setTimeout/);
 assert.match(read("site.js"),/prefers-reduced-motion: reduce/);
 assert.match(read("site.js"),/data-hero-next/);
 assert.match(read("site.js"),/data-hero-prev/);
 assert.match(read("site.js"),/data-hero-pause/);
 assert.match(read("site.js"),/visibilitychange/);
-assert.match(read("site.js"),/slide\\.inert=!selected/);
-assert.doesNotMatch(read("site.js"),/heroVideo|heroMotionButton|video\\.play\\(/);
+assert.match(read("site.js"),/slide\.inert=!selected/);
+assert.doesNotMatch(read("site.js"),/heroVideo|heroMotionButton|video\.play\(/);
 assert.match(read("chat-assistant.js"),/Automated Edusentia website guide/);
 assert.match(read("chat-assistant.js"),/automated and cannot connect you to a live agent/);
 assert.match(read("chat-assistant.js"),/https:\/\/wa\.me\/233240240898/);
