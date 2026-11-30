@@ -47,6 +47,58 @@
       });
     });
   }
+  // The optional hero video never blocks the static hero image. Motion is
+  // loaded only after page load on larger screens without reduced-motion/data.
+  const heroVideo=document.querySelector("[data-hero-video]");
+  const heroMotionButton=document.querySelector("[data-hero-motion-toggle]");
+  if(heroVideo && heroMotionButton){
+    const source=heroVideo.querySelector("source[data-src]");
+    const reducedMotion=window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const smallScreen=window.matchMedia("(max-width: 710px)").matches;
+    const saveData=Boolean(navigator.connection?.saveData);
+    let prepared=false;
+    let userPaused=false;
+    const prepare=()=>{
+      if(prepared||!source)return;
+      source.src=source.dataset.src;
+      heroVideo.load();
+      prepared=true;
+    };
+    const sync=()=>{
+      const playing=!heroVideo.paused&&!heroVideo.ended;
+      heroMotionButton.textContent=playing?"Pause motion":"Play motion";
+      heroMotionButton.setAttribute("aria-label",playing?"Pause hero motion":"Play hero motion");
+      heroVideo.classList.toggle("is-playing",playing);
+    };
+    const start=async()=>{
+      if(!source)return;
+      prepare();
+      try{await heroVideo.play();sync();}
+      catch{
+        sync();
+        if(heroVideo.error){heroMotionButton.hidden=true;}
+      }
+    };
+    heroMotionButton.hidden=false;
+    heroMotionButton.addEventListener("click",()=>{
+      if(heroVideo.paused){userPaused=false;void start();}
+      else{userPaused=true;heroVideo.pause();sync();}
+    });
+    heroVideo.addEventListener("playing",sync);
+    heroVideo.addEventListener("pause",sync);
+    heroVideo.addEventListener("error",()=>{
+      heroVideo.pause();heroVideo.classList.remove("is-playing");
+      heroMotionButton.hidden=true;
+    });
+    document.addEventListener("visibilitychange",()=>{
+      if(document.hidden && !heroVideo.paused){heroVideo.pause();sync();}
+    });
+    if(!reducedMotion&&!saveData&&!smallScreen){
+      window.addEventListener("load",()=>{
+        if(!document.hidden&&!userPaused)void start();
+      },{once:true});
+    }
+  }
   const year=document.getElementById("year");
   if(year)year.textContent=String(new Date().getFullYear());
   if("IntersectionObserver" in window && !window.matchMedia("(prefers-reduced-motion: reduce)").matches){
