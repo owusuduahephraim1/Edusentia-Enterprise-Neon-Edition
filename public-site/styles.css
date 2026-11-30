@@ -481,3 +481,25 @@ section[id]{scroll-margin-top:92px}
  .hero-feature-slide{transition:none!important}
  .hero-slide-dot span{transition:none!important}
 }
+
+/* Device installation discovery on the public site. Browser PWA installation is optional. */
+.install-section{position:relative;margin:clamp(58px,8vw,112px) auto;padding:clamp(26px,5.5vw,70px);max-width:1230px;border-radius:28px;background:linear-gradient(135deg,#eef6ff 0%,#f5faff 60%,#e9f7f3 100%);border:1px solid #d3e7f7;color:#16385e;box-shadow:0 24px 70px rgba(4,46,106,.07);scroll-margin-top:100px}
+.install-section__intro{max-width:790px;margin:0 auto 34px;text-align:center}
+.install-section__eyebrow{color:#0b7f67;font-weight:800;letter-spacing:.16em;font-size:.75rem;margin:0 0 12px}
+.install-section__intro h2{color:#092d63;font-size:clamp(1.8rem,3.6vw,2.8rem);letter-spacing:-.04em;line-height:1.15;margin:0 0 14px}
+.install-section__intro>p:last-child{font-size:1rem;line-height:1.75;color:#50657e;margin:0}
+.install-section__grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+.install-device{min-width:0;display:flex;flex-direction:column;align-items:flex-start;padding:clamp(22px,3vw,32px);border:1px solid #dce8f5;border-radius:22px;background:#fff;box-shadow:0 10px 30px rgba(10,54,115,.04)}
+.install-device__icon{display:grid;place-items:center;width:54px;height:54px;background:#e7f2ff;border-radius:16px;font-size:1.7rem;color:#0b55a2;margin-bottom:15px}
+.install-device__type{margin:0 0 6px!important;font-size:.75rem!important;font-weight:800!important;letter-spacing:.13em;color:#0c7a65!important}
+.install-device h3{font-size:1.45rem;color:#12355e;line-height:1.25;margin:0 0 10px}
+.install-device>p:not(.install-device__type){color:#4d657e;line-height:1.6;margin:0 0 14px}
+.install-device ol{margin:0 0 22px;padding-left:20px;color:#435e77;line-height:1.65}
+.install-device li{padding-left:4px;margin:6px 0}
+.install-device__button{display:inline-flex;justify-content:center;align-items:center;gap:10px;margin-top:auto;border-radius:12px;padding:13px 20px;background:#0b4a99;color:#fff!important;text-decoration:none!important;font-weight:750;transition:background .18s,transform .18s}
+.install-device__button:hover,.install-device__button:focus-visible{background:#073875;transform:translateY(-1px)}
+.install-device__button:focus-visible{outline:3px solid #85c5fa;outline-offset:2px}
+.install-section__note{margin:24px 0 0;text-align:center;color:#526b82;font-size:.92rem;line-height:1.7}
+.install-section__note a{color:#064e9c;text-decoration:underline;text-underline-offset:3px}
+@media(max-width:720px){.install-section{margin:50px 16px;padding:24px 18px;border-radius:22px}.install-section__grid{grid-template-columns:1fr;gap:14px}.install-section__intro{margin-bottom:23px}.install-device{padding:23px 20px}.install-device__button{width:100%}}
+@media(prefers-reduced-motion:reduce){.install-device__button{transition:none}.install-device__button:hover{transform:none}}
