@@ -97,7 +97,88 @@
     const scheduled=DAYS.filter(day=>arr(timetable).some(t=>t.day_of_week===day));
     return new Set([...new Set([...selected,...scheduled,...DAYS])].slice(0,count));
   }
+  // Scheme-of-learning PDFs often use a true table: the first column contains
+  // bare numerals, not "Week 1". Preserve column boundaries supplied by PDF.js
+  // and never infer missing learning objectives or classroom activities.
+  function numberedTableWeeks(pages){
+    const weeks=new Map();
+    let inTable=false,current=null;
+    pages.forEach((page,pageIndex)=>{
+      const lines=String(page??"").replace(/\r\n?/g,"\n").split("\n").map(norm);
+      const combined=lines.join(" ");
+      if(/\bweeks?\b/i.test(combined)&&/\bstrand\b/i.test(combined)&&
+         /\b(?:indicators?|content standards?|sub[- ]?strands?|topics?)\b/i.test(combined))
+        inTable=true;
+      if(!inTable)return;
+      let started=false;
+      for(const line of lines){
+        if(!line||/\bscheme of learning\b/i.test(line)||
+           /^weeks?\b/i.test(line)||/^indicators?\b/i.test(line))continue;
+        const match=line.match(/^(\d{1,2})[ \t]+(.+)$/);
+        if(!match){
+          // Only consume an unnumbered continuation within the same table page.
+          if(started&&current!==null&&weeks.has(current)){
+            const previous=weeks.get(current);
+            previous.curriculum.raw=norm(previous.curriculum.raw+" "+line).slice(0,8000);
+          }
+          continue;
+        }
+        const number=Number(match[1]),raw=norm(match[2]);
+        if(number<1||number>20||!/[a-z]/i.test(raw)){current=null;continue;}
+        const cells=raw.split(/\t+|\s{3,}/).map(norm).filter(Boolean);
+        let strand="",subStrand="",indicators="",topic=raw;
+        const parts=[...cells];
+        if(parts.length>1&&/^[A-Z]\d+(?:\.\d+){2,}$/i.test(parts.at(-1)))
+          indicators=parts.pop();
+        else {
+          // Fall back when a PDF loses the last table-column boundary.
+          const code=raw.match(/\b([A-Z]\d+(?:\.\d+){2,})\s*$/i);
+          if(code)indicators=code[1];
+        }
+        if(parts.length>=2){
+          strand=parts[0];
+          subStrand=parts.slice(1).join(" ");
+          topic=subStrand;
+        }else if(indicators){
+          topic=raw.replace(new RegExp(indicators.replace(/\./g,"\\.")+"\\s*$"),"").trim();
+        }
+        const curriculum={raw,topic};
+        if(strand)curriculum.strand=strand;
+        if(subStrand)curriculum.sub_strand=subStrand;
+        if(indicators)curriculum.indicators=indicators;
+        const previous=weeks.get(number);
+        weeks.set(number,{
+          week_number:number,source_page:previous?.source_page||pageIndex+1,
+          curriculum:previous?{...previous.curriculum,...curriculum}:curriculum,
+          teacher_confirmed:false
+        });
+        started=true;current=number;
+      }
+    });
+    return [...weeks.values()].sort((a,b)=>a.week_number-b.week_number);
+  }
+  // PDF.js text items include x/y coordinates and span widths. Mark gaps
+  // between cells with tabs while retaining line breaks across table rows.
+  function pageTextWithColumns(items){
+    let previousY=null,previousEndX=null,text="";
+    for(const item of arr(items)){
+      const content=String(item.str||"");
+      if(!content)continue;
+      const y=Number(item.transform?.[5]||0);
+      const x=Number(item.transform?.[4]||0);
+      const width=Number(item.width||0);
+      if(previousY!==null&&Math.abs(previousY-y)>8)text+="\n";
+      else if(previousEndX!==null&&Number.isFinite(x)&&Number.isFinite(previousEndX)&&
+              x-previousEndX>12)text+="\t";
+      else if(text&&!text.endsWith("\n")&&!text.endsWith("\t")&&!/\s$/.test(text))text+=" ";
+      text+=content;
+      previousY=y;previousEndX=x+width;
+    }
+    return text;
+  }
   function textWeekParser(pages){
+    const tableWeeks=numberedTableWeeks(pages);
+    if(tableWeeks.length)return tableWeeks;
     const weeks=new Map();
     // Do not invent Week 1 from cover pages before the first explicit week label.
     let current=null;
@@ -241,7 +322,8 @@
       '<div class="button-row"><button class="button primary" id="teacherLibraryUpload">Upload and extract weeks</button></div>'+
       '<p class="help-text">Text-based PDFs are extracted automatically. Scanned or image-only PDFs require manual confirmation of weekly content; no invented curriculum is generated.</p>'+
       '<label class="field"><span>Saved schemes</span><select id="teacherLibraryScheme">'+opt(schemes,"id","filename",state.scheme,"Select uploaded scheme")+'</select></label>'+
-      '<div class="button-row"><button class="button secondary small" id="teacherLibraryDownloadScheme"'+(!state.scheme?' disabled':'')+'>Download scheme</button></div></section>'+
+      '<div class="button-row"><button class="button secondary small" id="teacherLibraryDownloadScheme"'+(!state.scheme?' disabled':'')+'>Download scheme</button>'+ 
+      '<button class="button secondary small" id="teacherLibraryReextract"'+(!state.scheme?' disabled':'')+'>Re-extract saved PDF</button></div></section>'+
       '<section class="panel pad"><div class="panel-header"><div><h4>2. Verify weekly curriculum</h4><p>Confirm extracted teaching topics before generating plans.</p></div>'+
       '<span class="status">'+weeks.filter(w=>w.teacher_confirmed).length+' / '+weeks.length+' confirmed</span></div>'+
       '<div class="grid two"><label class="field"><span>Scheme week</span><select id="teacherLibraryWeek">'+
@@ -629,6 +711,7 @@
       wireDayChecks();
       byId("teacherLibraryTemplate").onchange=e=>state.template=e.currentTarget.value;
       byId("teacherLibraryUpload").onclick=uploadScheme;
+      byId("teacherLibraryReextract").onclick=reextractSavedScheme;
       byId("teacherLibraryTemplateUpload").onclick=uploadTemplate;
       byId("teacherLibrarySaveWeek").onclick=saveWeek;
       byId("teacherLibraryGenerate").onclick=()=>generatePlans(false);
@@ -660,18 +743,31 @@
     if(doc.numPages>500)throw new Error("Scheme PDF exceeds the maximum of 500 pages");
     for(let i=1;i<=doc.numPages;i++){
       const page=await doc.getPage(i),content=await page.getTextContent();
-      let previousY=null,text="";
-      for(const item of content.items||[]){
-        const y=Number(item.transform?.[5]||0);
-        if(previousY!==null&&Math.abs(previousY-y)>8)text+="\n";
-        else if(text&&!text.endsWith("\n"))text+=" ";
-        text+=String(item.str||"");
-        previousY=y;
-      }
-      pages.push(text);
+      pages.push(pageTextWithColumns(content.items||[]));
     }
     await doc.destroy();
     return textWeekParser(pages);
+  }
+  async function reextractSavedScheme(){
+    if(!state.scheme)return info("Select an existing scheme PDF first.","error");
+    // Re-extracting can reset teacher_confirmed via weeks_save UPSERT.
+    // Protect verified curriculum and existing plans from silent replacement.
+    if(selectedWeeks().some(w=>w.teacher_confirmed))
+      return info("This scheme contains confirmed weeks. Keep your verified curriculum; upload a new scheme version if re-extraction is needed.","warning");
+    const button=byId("teacherLibraryReextract");button.disabled=true;
+    try{
+      const pdf=await fetchAttachment("scheme",state.scheme);
+      const allWeeks=await extractWeeks(pdf);
+      const max=Number(state.context.settings?.max_generation_weeks||14);
+      const weeks=allWeeks.filter(w=>w.week_number>=1&&w.week_number<=max);
+      if(!weeks.length)
+        return info("This saved PDF still has no readable numbered weeks. Enter its curriculum manually.","warning");
+      await action("weeks_save",{scheme_id:state.scheme,weeks});
+      await render();
+      info(weeks.length+" weeks extracted from the saved PDF. Review and confirm each week before generating lesson plans."+
+        (allWeeks.length>weeks.length?" Non-teaching/out-of-range weeks were left out of the lesson generator.":""),"success");
+    }catch(e){fail(e);}
+    finally{button.disabled=false;}
   }
   async function uploadScheme(){
     const file=byId("teacherLibraryPdf")?.files?.[0];
@@ -913,7 +1009,7 @@
       info("Lesson-plan PDF prepared for download.","success");
     }catch(e){fail(e);}
   }
-  window.EdusentiaTeachingLibrary=Object.freeze({textWeekParser,planFromWeek,scheduleWeek,selectedTeachingDays});
+  window.EdusentiaTeachingLibrary=Object.freeze({textWeekParser,pageTextWithColumns,planFromWeek,scheduleWeek,selectedTeachingDays});
   registerView({
     id:"teacher_library",label:"Teacher Library",icon:"▤",
     subtitle:"Schemes of learning, weekly lesson-plan generator and approvals",
