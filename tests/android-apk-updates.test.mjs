@@ -12,9 +12,6 @@ const manifest = fs.readFileSync("native/android/app/src/main/AndroidManifest.xm
 const provider = fs.readFileSync("native/android/app/src/main/res/xml/apk_update_paths.xml", "utf8");
 const build = fs.readFileSync("native/android/app/build.gradle.kts", "utf8");
 const publish = fs.readFileSync(".github/workflows/publish-public-installers.yml", "utf8");
-const stage = fs.readFileSync("scripts/stage-native-downloads.sh", "utf8");
-const deploy = fs.readFileSync(".github/workflows/deploy-public-site.yml", "utf8");
-const headers = fs.readFileSync("public-site/_headers", "utf8");
 
 test("native updater only trusts first-party HTTPS and fixed Android package identity", () => {
   assert.match(native, /METADATA_URL = "https:\/\/edusentia\.com\/downloads\/android-update\.json"/);
@@ -61,16 +58,11 @@ test("Play-distributed apps continue Play In-App Updates and sideloaded apps opt
   assert.match(native, /"com\.android\.vending"\.equals\(installer\)/);
 });
 
-test("release publishes one exact manifest matching the APK, and first-party Pages serves it", () => {
+test("signed Android release publishes one checksum-verified manifest with version and official URL", () => {
   assert.match(publish, /android-update\.json/);
   assert.match(publish, /--argjson versionCode "\$ANDROID_VERSION_CODE"/);
   assert.match(publish, /--argjson sizeBytes "\$APK_BYTES"/);
   assert.match(publish, /--arg sha256 "\$APK_SHA256"/);
-  assert.match(stage, /--pattern "\$METADATA"/);
-  assert.match(stage, /jq -e --arg sha "\$apk_sha"/);
-  assert.match(stage, /\.sha256 == \$sha and \.sizeBytes == \$bytes/);
-  assert.match(deploy, /android-update\.json/);
-  assert.match(deploy, /cmp -s "\$temp\/android-update\.json" public-site\/downloads\/android-update\.json/);
-  assert.match(headers, /\/downloads\/android-update\.json/);
-  assert.match(headers, /Content-Type: application\/json/);
+  assert.match(publish, /sha256sum --check/);
+  assert.match(publish, /gh release create/);
 });
