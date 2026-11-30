@@ -20,6 +20,7 @@ jobs:
           mkdir -p public-site/assets
           cp frontend/assets/edusentia-mark.svg public-site/assets/edusentia-mark.svg
           cp frontend/assets/public-about-education.webp public-site/assets/public-about-education.webp
+          bash scripts/build-public-hero-video.sh
           node scripts/validate-public-site.mjs
   deploy:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
@@ -42,6 +43,7 @@ jobs:
           mkdir -p public-site/assets
           cp frontend/assets/edusentia-mark.svg public-site/assets/edusentia-mark.svg
           cp frontend/assets/public-about-education.webp public-site/assets/public-about-education.webp
+          bash scripts/build-public-hero-video.sh
           node scripts/validate-public-site.mjs
       - name: Ensure independent Pages project
         run: |
@@ -94,7 +96,11 @@ jobs:
           for attempt in $(seq 1 12); do
             if curl -fsSL --max-time 12 "$page/" -o /tmp/edusentia-marketing.html \
               && grep -Fq 'One platform.' /tmp/edusentia-marketing.html \
-              && curl -fsSL --max-time 12 "$page/assets/edusentia-mark.svg" -o /tmp/edusentia-mark.svg; then
+              && curl -fsSL --max-time 12 "$page/assets/edusentia-mark.svg" -o /tmp/edusentia-mark.svg \
+              && curl -fsSL --max-time 12 "$page/assets/edusentia-home-hero.mp4" -o /tmp/edusentia-hero.mp4 \
+              && test "$(wc -c </tmp/edusentia-hero.mp4)" -gt 50000 \
+              && curl -fsSL --max-time 12 "$page/chat-assistant.js" -o /tmp/edusentia-chat.js \
+              && grep -Fq 'Automated Edusentia website guide' /tmp/edusentia-chat.js; then
               ready=true
               break
             fi
