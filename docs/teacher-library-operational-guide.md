@@ -22,6 +22,18 @@
 5. Upload a PNG/JPG in Teaching Resources (leadership uses Settings). Select fields and draw boxes on the form, then save that template version. Mapped exports include the completed form and a full lesson-details sheet for overflow. Export each plan in A4 format.
 6. Submit for principal approval, address any returned feedback, and archive approved plans to retain history.
 
+## Official built-in Edusentia lesson-plan sheet (three teaching phases)
+
+As of the NIS pilot, the **system-wide built-in PDF layout** follows the complete uploaded Ghanaian lesson-plan worksheet. Schools do **not** need to re-upload the worksheet or hand-map coordinates. A code-drawn high-resolution A4 form preserves the worksheet's arrangement and printable ruled areas:
+
+- Centered school identification and **LESSON PLAN** title; Subject, Class and Week Ending; Day, Date, Period and Lesson.
+- Separate **Strand**, **Sub-Strand**, **Indicator (code)** and **Content standard (code)**, followed by Performance Indicator, Core Competencies, Key words, T.L.R.(s) and Ref.
+- The full five-row teaching-phase grid: **Phase 1: Starter**, **Phase 2: Main (new learning, including assessment)**, and **Phase 3: Plenary / Reflections**. For a single lesson, the grid carries that session's teaching-phase content; remaining ruled writing lines remain available rather than fabricating extra teaching days.
+- The original timetable, subject, class, source page and review status remain authoritative. The teacher can fill optional formal fields under the Week editor's **Official lesson-plan fields** section. Confirmed curriculum fields are copied into saved lesson plans; existing approved plans are not silently rewritten.
+- The verified scheme indicator is **not** duplicated as an unverified content-standard code; any unavailable content-standard code, core competency or keyword remains blank for an authorized teacher to fill.
+- Normal-length lessons produce **one A4 page**. A truly overlong section is marked for continuation and printed in full on separate page(s), never silently clipped. Optional explicitly selected, field-mapped school JPG/PNG templates remain supported.
+- Existing template imagery is not published or reused globally; the built-in form is newly drawn using vector-like canvas rules that preserve crisp print quality. No additional Neon schema, Worker API, subscription or third-party AI service is needed.
+
 ## Curriculum-based planning suggestions (no AI charge)
 
 - The **automatic** Week editor suggestions are generated locally in the teacher's browser from the scheme's verified topic/subject context. They do **not** call Cloudflare Workers AI and remain available while the school's AI switch is off.
