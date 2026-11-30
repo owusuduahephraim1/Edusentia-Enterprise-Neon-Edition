@@ -382,6 +382,7 @@ test("PDF renderer declares a correctly counted PDF cross-reference table",async
   const transparentJpeg="data:image/jpeg;base64,/9j/2Q==";
   const noop=()=>{};
   const ctx={fillRect:noop,fillText:noop,drawImage:noop,save:noop,restore:noop,
+    strokeRect:noop,beginPath:noop,moveTo:noop,lineTo:noop,stroke:noop,setLineDash:noop,
     measureText:t=>({width:String(t).length*8}),set font(v){},set fillStyle(v){}};
   const win={};
   const context={window:win,document:{createElement:()=>({
