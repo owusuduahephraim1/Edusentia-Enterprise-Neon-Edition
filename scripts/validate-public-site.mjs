@@ -53,7 +53,7 @@ assert.match(read("privacy.html"),/does not include a contact form/);
 // third-party scripts, unverified product claims, or exposing student data.
 const roles=["leadership","teachers","accounts","families"];
 for(const role of roles){
-  assert.match(home,new RegExp('id="role-'+role+'"[^>]+role="tab"[^>]+aria-controls="role-panel-'+role+'"'),
+  assert.match(home,new RegExp('role="tab"[^>]+id="role-'+role+'"[^>]+aria-controls="role-panel-'+role+'"'),
     "missing accessible tab for "+role);
   assert.match(home,new RegExp('id="role-panel-'+role+'"[^>]+role="tabpanel"[^>]+aria-labelledby="role-'+role+'"'),
     "missing associated panel for "+role);
