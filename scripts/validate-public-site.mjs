@@ -23,9 +23,9 @@ for(const filename of ["index.html","security.html","privacy.html"]){
   assert.match(source,/href="https:\/\/verify\.edusentia\.com\//);
   assert.match(source,/href="\/security\.html"/);
   assert.match(source,/href="\/privacy\.html"/);
-  assert.match(source,/src="\/site\.js\?v=20261130-feature-slides-v1"/);
-  assert.match(source,/src="\/chat-assistant\.js\?v=20261130-feature-slides-v1"/);
-  assert.match(source,/href="\/styles\.css\?v=20261130-feature-slides-v1"/);
+  assert.match(source,/src="\/site\.js\?v=20261130-feature-spacing-v2"/);
+  assert.match(source,/src="\/chat-assistant\.js\?v=20261130-feature-spacing-v2"/);
+  assert.match(source,/href="\/styles\.css\?v=20261130-feature-spacing-v2"/);
 }
 const home=read("index.html");
 for(const anchor of ["platform","solutions","for-schools","teacher-planning","security","how-it-works","plans","contact"]){
@@ -83,6 +83,13 @@ for(let i=0;i<slideNames.length;i++){
 assert.match(home,/data-hero-prev/);
 assert.match(home,/data-hero-next/);
 assert.match(home,/data-hero-pause/);
+assert.doesNotMatch(home,/class="hero-slide-count"|data-hero-current|data-hero-label/,"remove visible slide number and label");
+assert.doesNotMatch(read("site.js"),/currentNumber|currentLabel|data-hero-current|data-hero-label/,"remove unused slide counter code");
+assert.doesNotMatch(css,/\.hero-slide-count/,"remove unused slide counter CSS");
+assert.match(css,/\.hero-feature-controls\{position:relative/,"slideshow controls must follow slide content in document flow");
+assert.match(css,/\.hero-feature-slide\.is-active\{position:relative/,"active slide should size slideshow around content");
+assert.match(css,/\.hero-feature-bottom\{position:relative/,"footer must not overlap slide content");
+
 assert.match(home,/class="hero-feature-tags"/);
 assert.match(home,/Verify a document/);
 assert.match(home,/Teacher Planning Library/);
@@ -98,7 +105,7 @@ assert.match(read("styles.css"),/\.audience-panel\[hidden\]\{display:none!import
 assert.match(read("styles.css"),/\.planning-spotlight\{/);
 assert.match(css,/\.hero-feature-track\{position:relative/);
 assert.match(css,/\.hero-feature-slide\{position:absolute/);
-assert.match(css,/\.hero-slide-pagination\{display:flex/);
+assert.match(css,/\.hero-slide-pagination\{position:absolute/);
 assert.match(css,/@media\(max-width:710px\)/);
 assert.match(css,/\.ed-chat\{position:fixed/);
 assert.match(read("_headers"),/\/\*\.css\n  Cache-Control: public, max-age=0, must-revalidate/);

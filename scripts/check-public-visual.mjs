@@ -40,6 +40,28 @@ const probe=String.raw`
     check(Boolean(active&&active.width>=innerWidth-5),"slide-not-full-width");
     check(Boolean(slides[0]?.querySelector("img")?.complete),"first-slide-image-not-loaded");
     check(hero?.dataset.interval==="30000","invalid-timing");
+    // Verify the divider, navigation and footer stay physically below the
+    // chips and action buttons for every story, not just the opening slide.
+    const controls=hero?.querySelector(".hero-feature-controls");
+    const footer=hero?.querySelector(".hero-feature-bottom");
+    check(!hero?.querySelector(".hero-slide-count"),"obsolete-slide-counter-present");
+    check(!hero?.textContent?.includes("/ 05"),"obsolete-slide-label-present");
+    check(Boolean(controls&&getComputedStyle(controls).position==="relative"),"controls-not-in-flow");
+    for(let i=0;i<slides.length;i++){
+      dots[i]?.click();
+      const current=slides[i];
+      const tags=current?.querySelector(".hero-feature-tags")?.getBoundingClientRect();
+      const actions=current?.querySelector(".hero-feature-actions")?.getBoundingClientRect();
+      const navigation=controls?.getBoundingClientRect();
+      const foot=footer?.getBoundingClientRect();
+      check(Boolean(tags&&actions&&navigation&&foot),"missing-layout-elements-"+i);
+      check(Boolean(tags&&navigation&&navigation.top>tags.bottom+12),"divider-crosses-chips-"+i);
+      check(Boolean(actions&&navigation&&navigation.top>actions.bottom+12),"navigation-crosses-buttons-"+i);
+      check(Boolean(foot&&navigation&&foot.top>=navigation.bottom-2),"footer-overlaps-navigation-"+i);
+      check(current?.classList.contains("is-active"),"navigation-broken-on-slide-"+i);
+    }
+    dots[0]?.click();
+
     check(!document.querySelector("video"),"legacy-video-present");
     check(!hero?.textContent?.includes("Edusentia in motion"),"legacy-caption-present");
     check(Boolean(chat&&getComputedStyle(chat).position==="fixed"),"chat-not-fixed");
@@ -96,7 +118,7 @@ const getDom=(url,viewport)=>new Promise((resolve,reject)=>{
 try{
  await new Promise((res,rej)=>server.listen(0,"127.0.0.1",err=>err?rej(err):res()));
  const url="http://127.0.0.1:"+server.address().port+"/__visual";
- for(const size of ["1360,880","390,844"]){
+ for(const size of ["1360,880","768,1024","390,844"]){
    const rendered=await getDom(url,size);
    const status=rendered.match(/data-visual-qa="([^"]+)"/)?.[1];
    assert.equal(status,"PASS","Failed "+size+" render: "+(status||"no visual QA result"));

@@ -56,8 +56,6 @@
     const prev=slideshow.querySelector("[data-hero-prev]");
     const next=slideshow.querySelector("[data-hero-next]");
     const pauseButton=slideshow.querySelector("[data-hero-pause]");
-    const currentLabel=slideshow.querySelector("[data-hero-label]");
-    const currentNumber=slideshow.querySelector("[data-hero-current]");
     const reduced=window.matchMedia("(prefers-reduced-motion: reduce)");
     const saveData=Boolean(navigator.connection?.saveData);
     const interval=Number(slideshow.dataset.interval)||30000;
@@ -103,8 +101,6 @@
         dot.setAttribute("aria-pressed",String(selected));
         dot.setAttribute("aria-current",selected?"true":"false");
       });
-      if(currentNumber)currentNumber.textContent=String(active+1).padStart(2,"0");
-      if(currentLabel)currentLabel.textContent=slides[active]?.getAttribute("aria-label")?.split(": ").slice(1).join(": ")||"";
       primeNext();
     };
     const schedule=()=>{
