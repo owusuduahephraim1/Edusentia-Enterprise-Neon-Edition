@@ -185,6 +185,8 @@
       byId("sidebar")?.classList.remove("open");
       nav.querySelectorAll(".nav-item").forEach(node=>{node.classList.remove("active");node.setAttribute("aria-current","false");});
       button.classList.add("active");button.setAttribute("aria-current","page");
+      // Extensions use the same neutral workspace loading state, not the startup splash.
+      showWorkspaceNavigationLoading(item.label);
       requestAnimationFrame(()=>{if(state.view===item.view){syncExternalNavState(item.view);byId("content")?.focus({preventScroll:true});}});
     },true);
     externalNavObserver=new MutationObserver(scheduleExternalNavScan);
@@ -243,17 +245,30 @@
   function formatDateTime(value){if(!value)return "—";const d=new Date(value);return Number.isNaN(d.valueOf())?escapeHtml(value):escapeHtml(new Intl.DateTimeFormat(undefined,{year:"numeric",month:"short",day:"2-digit",hour:"2-digit",minute:"2-digit"}).format(d));}
   function formatAmount(value){const n=Number(value||0);return Number.isFinite(n)?new Intl.NumberFormat(undefined,{minimumFractionDigits:2,maximumFractionDigits:2}).format(n):"0.00";}
   function empty(messageText){return `<div class="panel pad"><p class="muted">${escapeHtml(messageText)}</p></div>`;}
-  // Shared loading primitive for all roles and workspaces. Inline waits remain compact;
-  // page waits show structural placeholders rather than a blocking or blurry splash.
+  // Shared loading primitive: full workspace navigation uses the page skeleton;
+  // list/detail actions keep a compact, local status. Never block the application shell.
   function loading(label="Loading records",options={}){
     const page=options?.layout==="page";
-    const skeleton=page?'<div class="eds-loading-skeleton" aria-hidden="true">'+
+    const cards=page?'<div class="eds-loading-skeleton" aria-hidden="true">'+
       Array.from({length:3},()=>'<div class="eds-loading-skeleton-card">'+
-        '<span class="eds-loading-skeleton-line"></span>'.repeat(4)+'</div>').join("")+
+        '<span class="eds-loading-skeleton-line"></span>'.repeat(4)+'</div>').join("")+'</div>':"";
+    const rows=page?'<div class="eds-loading-records" aria-hidden="true">'+
+      '<div class="eds-loading-records-toolbar"><span></span><span></span></div>'+
+      Array.from({length:4},()=>'<div class="eds-loading-record"><span></span><span></span><span></span></div>').join("")+
       '</div>':"";
-    return '<div class="eds-loading'+(page?' eds-loading--page':'')+'" role="status" aria-label="'+escapeHtml(label)+'">'+
+    const subtitle=page?'<p class="eds-loading-description">Preparing the information for this workspace.</p>':"";
+    return '<section class="eds-loading'+(page?' eds-loading--page':'')+
+      '" role="status" aria-live="polite" aria-label="'+escapeHtml(label)+'">'+
       '<div class="eds-loading-heading"><span class="spinner small" aria-hidden="true"></span>'+
-      '<span>'+escapeHtml(label)+'</span></div>'+skeleton+'</div>';
+      '<span>'+escapeHtml(label)+'</span></div>'+subtitle+cards+rows+'</section>';
+  }
+  function showWorkspaceNavigationLoading(label,subtitle=""){
+    const content=byId("content");if(!content)return;
+    const name=String(label||"Workspace");
+    const description=String(subtitle||"Preparing your school workspace");
+    content.innerHTML='<div class="page-head eds-loading-pagehead"><div><h3>'+escapeHtml(name)+'</h3>'+
+      '<p>'+escapeHtml(description)+'</p></div></div>'+
+      loading("Loading "+name,{layout:"page"});
   }
   function pageError(error){return `<div class="panel pad"><div class="verify-state invalid">${escapeHtml(friendly(error))}</div><p class="muted">Use Refresh to retry. If the problem continues, contact the platform administrator.</p></div>`; }
 
@@ -472,6 +487,7 @@
     const external=externalNavForCurrentSession(id);
     if(external){
       state.view=external.view;
+      showWorkspaceNavigationLoading(external.label);
       byId("sidebar")?.classList.remove("open");
       const selector=`[data-edusentia-external-view="${CSS.escape(external.view)}"]`;
       const live=byId("mainNav")?.querySelector(selector)||external.button;
@@ -487,6 +503,7 @@
     byId("mainNav")?.querySelectorAll(".nav-item").forEach(button=>{const active=button.dataset.view===item.id;button.classList.toggle("active",active);button.setAttribute("aria-current",active?"page":"false");});
     byId("sidebar")?.classList.remove("open");
     setBusy(true);
+    showWorkspaceNavigationLoading(item.label,item.subtitle);
     let failed=false;
     try{if(planUpgradeRequired(item))renderPlanUpgradeRequired(item);else await item.render();}
     catch(error){failed=true;byId("content").innerHTML=pageError(error);setSync("error","Service issue");}
