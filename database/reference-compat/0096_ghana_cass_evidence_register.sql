@@ -229,6 +229,10 @@ begin
   end if;
 
   if v_action in ('create','revise') then
+    if v_action='revise' and (length(v_reason)<10 or length(v_reason)>300) then
+      raise exception 'Revision requires an explanation of 10 to 300 characters'
+        using errcode='22023';
+    end if;
     if v_action='revise' and v_row.review_state not in ('draft','returned') then
       raise exception 'Submitted or reviewed records require Principal return before correction'
         using errcode='42501';
@@ -321,7 +325,7 @@ begin
     tenant_id,evidence_id,student_id,event_type,actor_id,reason,
     previous_snapshot,next_snapshot)
   values(v_tenant,v_row.id,v_row.student_id,v_action,v_actor,
-    case when v_action='return' then v_reason else '' end,
+    case when v_action in ('return','revise') then v_reason else '' end,
     v_before,to_jsonb(v_row));
 
   return jsonb_build_object(
