@@ -1,0 +1,163 @@
+// Real Chromium smoke for the new Ghana WASSCE evidence review interface.
+// All actors, students and evidence below are synthetic; API calls are stubbed.
+import assert from "node:assert/strict";
+import {chromium} from "playwright";
+
+const STUDENT="00000000-0000-4000-8000-000000000010";
+const EVIDENCE="00000000-0000-4000-8000-000000000011";
+const baseRecord={
+  id:EVID,exam_year:2027,form_level:1,period_code:"F1S1",
+  subject_code:"ENG",evidence_kind:"previous_school_cass",
+  evidence_status:"present",source_school_code:"ORIGINAL_SCHOOL",
+  reference_label:"Internal reference <img src=x onerror=alert(1)>",
+  notes:"Synthetic previous-school evidence",revision:2,
+  review_state:"submitted",event_count:2
+};
+const html='<!doctype html><html><head><meta charset="utf-8"></head><body>'+
+  '<main id="content"></main><div id="toastStack"></div>'+
+  '<dialog id="modal"><h3 id="modalTitle"></h3><div id="modalBody"></div>'+
+  '<footer id="modalFooter"></footer></dialog></body></html>';
+const browser=await chromium.launch({headless:true});
+async function openHistory(role,levels=["SHS"],record=baseRecord){
+  const page=await browser.newPage({viewport:{width:390,height:844}});
+  await page.setContent(html);
+  await page.evaluate(({role,levels,record,studentId})=>{
+    const esc=value=>String(value??"").replace(/[&<>"']/g,c=>({
+      "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+    })[c]);
+    const data={rows:record?[structuredClone(record)]:[],calls:[]};
+    window.TEST_DATA=data;
+    window.TEST_VIEWS={};
+    window.TEST_ROLE=role;
+    window.EdusentiaPrompt=async()=>"School document reference corrected by principal.";
+    window.EdusentiaShell={state:{boot:{tenant:{settings:{
+      ghana_standards:{schemaVersion:1,ownership:"private",levels}
+    }}}}};
+    window.EdusentiaParity={
+      registerView:view=>window.TEST_VIEWS[view.id]=view,
+      role:()=>window.TEST_ROLE,
+      esc,
+      api:()=>({
+        ghanaCassEvidence:async(student,year)=>{
+          data.calls.push({action:"list",student,year});
+          return {result:{records:structuredClone(data.rows),truncated:false}};
+        },
+        ghanaCassEvidenceAction:async(action,payload)=>{
+          data.calls.push({action,payload});
+          if(action==="create"){
+            data.rows.push({id:"00000000-0000-4000-8000-000000000099",
+              exam_year:2027,review_state:"draft",revision:1,event_count:1,
+              ...payload.data});
+          }else{
+            const entry=data.rows.find(x=>x.id===payload.id);
+            if(!entry)throw new Error("Unknown synthetic record");
+            if(payload.expected_revision!==entry.revision)
+              throw new Error("The record was changed in another session");
+            entry.revision++;
+            entry.event_count++;
+            if(action==="revise"){
+              entry.review_state="draft";
+              Object.assign(entry,payload.data);
+            }else if(action==="submit")entry.review_state="submitted";
+            else if(action==="review")entry.review_state="school_reviewed";
+            else if(action==="return")entry.review_state="returned";
+          }
+          return {ok:true};
+        }
+      }),
+      certifiedAllRows:async()=>({rows:[{id:studentId,
+        full_name:"QA Synthetic Learner",admission_no:"QA-001"}]}),
+      certified:async(name)=>{
+        if(name==="get_student_academic_history")return {transcript:{
+          student:{id:studentId,full_name:"QA Synthetic Learner",status:"active"},
+          academic_records:[],lifecycle:[]
+        },issuances:[],current_issuance:null};
+        throw new Error("Unexpected certified request: "+name);
+      },
+      byId:id=>document.getElementById(id),
+      status:value=>'<span>'+esc(value)+'</span>',
+      loading:value=>'<p>'+esc(value)+'</p>',
+      empty:value=>'<p>'+esc(value)+'</p>',
+      pageError:error=>'<p>'+esc(String(error?.message||error))+'</p>',
+      friendly:error=>String(error?.message||error),
+      formatDate:value=>String(value??""),
+      formatDateTime:value=>String(value??""),
+      formatAmount:value=>String(value??""),
+      academicConfig:async()=>({}),
+      openModal:()=>{},
+      closeModal:()=>{},
+      formValues:()=>({}),
+      showMessage:()=>{},
+      downloadBlob:()=>{},
+      sha256:async()=>"",
+    };
+  },{role,levels,record,studentId:STUDENT});
+  await page.addScriptTag({path:"frontend/parity-enterprise-workspaces.js"});
+  await page.evaluate(()=>window.TEST_VIEWS.history.render());
+  await page.waitForSelector("#historyStudent");
+  return page;
+}
+try{
+  const admin=await openHistory("system_admin");
+  assert.equal(await admin.locator("#ghanaCassOpen").count(),1,
+    "The SHS administrator sees the on-demand evidence register");
+  await admin.locator("#ghanaCassOpen").click();
+  await admin.locator("#ghanaCassSave").waitFor({state:"visible"});
+  assert.equal(await admin.locator('[data-cass-edit]').count(),1);
+  assert.equal(await admin.locator('[data-cass-review]').count(),0,
+    "The evidence author does not receive principal approval controls");
+  // Submitted evidence must first be returned by the Principal.
+  assert.equal(await admin.locator('[data-cass-edit]').count(),0,
+    "Submitted evidence must not be editable without an independent return");
+  await admin.close();
+
+  const principal=await openHistory("principal");
+  await principal.locator("#ghanaCassOpen").click();
+  await principal.locator('[data-cass-review]').waitFor({state:"visible"});
+  assert.equal(await principal.locator("#ghanaCassSave").count(),0,
+    "Principal review has no direct evidence editor");
+  assert.equal(await principal.locator('[data-cass-review]').count(),1);
+  assert.equal(await principal.locator('[data-cass-submit]').count(),0);
+  assert.equal(await principal.locator("#ghanaCassEvidenceResults img").count(),0,
+    "Untrusted evidence references must be escaped, not interpreted as HTML");
+  await principal.locator('[data-cass-review]').click();
+  await principal.waitForFunction(()=>window.TEST_DATA.calls.some(c=>c.action==="review"));
+  const review=await principal.evaluate(()=>window.TEST_DATA.calls.find(c=>c.action==="review"));
+  assert.equal(review.payload.id,EVIDENCE);
+  assert.equal(review.payload.expected_revision,2);
+  await principal.locator('[data-cass-return]').click();
+  await principal.waitForFunction(()=>window.TEST_DATA.calls.some(c=>c.action==="return"));
+  const returnAction=await principal.evaluate(()=>window.TEST_DATA.calls.find(c=>c.action==="return"));
+  assert.ok(returnAction.payload.reason.length>=10);
+  await principal.close();
+
+  const returned=await openHistory("system_admin",["SHS"],{
+    ...baseRecord,review_state:"returned",revision:4
+  });
+  await returned.locator("#ghanaCassOpen").click();
+  await returned.locator('[data-cass-edit]').click();
+  assert.equal(await returned.locator("#ghanaCassSourceCode").isEnabled(),true,
+    "School source can be corrected only through a revision");
+  await returned.locator("#ghanaCassSourceCode").fill("CORRECTED_SCHOOL");
+  await returned.locator("#ghanaCassSave").click();
+  await returned.waitForFunction(()=>window.TEST_DATA.calls.some(c=>c.action==="revise"));
+  const correction=await returned.evaluate(()=>window.TEST_DATA.calls.find(c=>c.action==="revise"));
+  assert.equal(correction.payload.expected_revision,4);
+  assert.equal(correction.payload.data.source_school_code,"CORRECTED_SCHOOL");
+  assert.ok(correction.payload.reason.length>=10);
+  await returned.close();
+
+  for(const role of ["class_teacher","subject_teacher","parent_guardian"]){
+    const viewer=await openHistory(role);
+    assert.equal(await viewer.locator("#ghanaCassOpen").count(),0,
+      "The CASS register is not shown to "+role);
+    await viewer.close();
+  }
+  const basicSchool=await openHistory("principal",["JHS"]);
+  assert.equal(await basicSchool.locator("#ghanaCassOpen").count(),0,
+    "JHS-only schools do not see the SHS CASS register");
+  await basicSchool.close();
+  console.log("Ghana CASS synthetic Chromium: protected UI, independent reviews, transfer corrections and XSS escape passed.");
+}finally{
+  await browser.close();
+}
