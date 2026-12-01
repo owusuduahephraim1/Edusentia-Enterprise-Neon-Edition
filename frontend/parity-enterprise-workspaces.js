@@ -299,8 +299,14 @@
           reference_label:byId("ghanaCassReference").value.trim(),
           notes:byId("ghanaCassNotes").value.trim()
         };
+        let correctionReason="";
+        if(editRow){
+          if(typeof window.EdusentiaPrompt!=="function")return;
+          correctionReason=String(await window.EdusentiaPrompt("Explain why this school evidence is being revised (10 to 300 characters):")||"").trim();
+          if(correctionReason.length<10||correctionReason.length>300)return;
+        }
         const payload=editRow?
-          {id:editRow.id,expected_revision:editRow.revision,data}:
+          {id:editRow.id,expected_revision:editRow.revision,data,reason:correctionReason}:
           {student_id:studentId,exam_year:2027,data};
         await send(editRow?"revise":"create",payload,event.currentTarget);
       });
