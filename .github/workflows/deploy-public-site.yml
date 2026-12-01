@@ -167,3 +167,34 @@ jobs:
             '.schemaVersion == 1 and .sha256 == $sha and .versionCode > 0' \
             "$temp/android-update.json" >/dev/null
           echo "Verified both downloadable installers and Android update metadata are hosted on Edusentia with correct hashes."
+
+      - name: Verify production Android updater endpoint and APK integrity
+        run: |
+          set -euo pipefail
+          base="https://edusentia.com/downloads"
+          local_manifest="public-site/downloads/android-update.json"
+          local_apk="public-site/downloads/Edusentia-Enterprise-Neon-Android.apk"
+          expected_hash=$(sha256sum "$local_apk" | cut -d ' ' -f1)
+          tmp=$(mktemp -d)
+          verified=false
+          for attempt in $(seq 1 18); do
+            if curl -fsS --max-time 30 "$base/android-update.json" -o "$tmp/android-update.json" \
+              && cmp -s "$tmp/android-update.json" "$local_manifest" \
+              && curl -fsS --max-time 90 "$base/Edusentia-Enterprise-Neon-Android.apk" -o "$tmp/Edusentia-Enterprise-Neon-Android.apk" \
+              && test "$(sha256sum "$tmp/Edusentia-Enterprise-Neon-Android.apk" | cut -d ' ' -f1)" = "$expected_hash"; then
+              verified=true
+              break
+            fi
+            echo "Production Android updater files have not propagated (attempt $attempt/18)."
+            sleep 10
+          done
+          if [ "$verified" != true ]; then
+            echo "::error::Production edusentia.com update manifest or APK did not match verified release."
+            exit 1
+          fi
+          jq -e --arg sha "$expected_hash" \
+            '.schemaVersion == 1 and .packageName == "app.edusentia.enterprise.neon" \
+             and .apkUrl == "https://edusentia.com/downloads/Edusentia-Enterprise-Neon-Android.apk" \
+             and .sha256 == $sha and .versionCode > 0' \
+            "$tmp/android-update.json" >/dev/null
+          echo "Production Android update metadata and signed APK match the verified release."
