@@ -19,7 +19,7 @@ test("native updater only trusts first-party HTTPS and fixed Android package ide
   assert.match(native, /EXPECTED_PACKAGE = "app\.edusentia\.enterprise\.neon"/);
   assert.match(native, /setInstanceFollowRedirects\(false\)/);
   assert.match(native, /schemaVersion/);
-  assert.match(native, /release\.versionCode > getInstalledVersionCode\(\)/);
+  assert.match(native, /release\.versionCode <= getInstalledVersionCode\(\)/);
   assert.match(native, /version <= getInstalledVersionCode\(\)/);
   assert.match(native, /MAX_APK_BYTES/);
 });
@@ -71,7 +71,7 @@ test("direct APK updater persists its six-hour check throttle and respects shutd
   assert.match(native, /CHECK_INTERVAL_MS = 6L \* 60L \* 60L \* 1000L/);
   assert.match(native, /getSharedPreferences\(UPDATE_PREFS, Context\.MODE_PRIVATE\)/);
   assert.match(native, /getLong\(LAST_CHECK_KEY, 0L\)/);
-  assert.match(native, /putLong\(LAST_CHECK_KEY, now\)\.apply\(\)/);
+  assert.match(native, /putLong\(LAST_CHECK_KEY, lastAttemptMs\)\.apply\(\)/);
   assert.match(native, /private void startDownload\(Update release\) \{\s*if \(closed\) return;/);
 });
 
