@@ -7,6 +7,9 @@ on:
       - 'database/reference-compat/0096_ghana_cass_evidence_register.sql'
       - 'database/reference-compat/install-operational-parity.sh'
       - 'tests/fixtures/ghana-cass-postgres-*.sql'
+      - 'scripts/ghana-cass-browser-smoke.mjs'
+      - 'frontend/parity-enterprise-workspaces.js'
+      - 'frontend/api-client.js'
       - '.github/workflows/ghana-cass-evidence-ci.yml'
   workflow_dispatch:
 
@@ -63,3 +66,20 @@ jobs:
           echo '- Production-identical migration applied twice without schema drift' >> "$GITHUB_STEP_SUMMARY"
           echo '- School tenant boundaries, MFA, role split, evidence corrections, immutable event audit and WAEC non-certification checked' >> "$GITHUB_STEP_SUMMARY"
           echo '- No live Neon database, real learner information, WAEC credentials, Cloudflare R2 or paid services used' >> "$GITHUB_STEP_SUMMARY"
+
+  cass-chromium-synthetic:
+    name: Real Chromium CASS UI role and correction smoke (synthetic only)
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - name: Install locked dependencies and Chromium browser
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Verify school roles, on-demand evidence, corrections and untrusted labels
+        run: node scripts/ghana-cass-browser-smoke.mjs
