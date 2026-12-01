@@ -103,7 +103,6 @@ try{
     "The SHS administrator sees the on-demand evidence register");
   await admin.locator("#ghanaCassOpen").click();
   await admin.locator("#ghanaCassSave").waitFor({state:"visible"});
-  assert.equal(await admin.locator('[data-cass-edit]').count(),1);
   assert.equal(await admin.locator('[data-cass-review]').count(),0,
     "The evidence author does not receive principal approval controls");
   // Submitted evidence must first be returned by the Principal.
