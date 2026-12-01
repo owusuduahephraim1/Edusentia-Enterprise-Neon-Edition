@@ -44,3 +44,9 @@ This module introduces a **Ghana school standards readiness workspace**, not a g
 - Verify a deliberate concurrent update returns HTTP 409 and cannot overwrite another admin's saved state.
 - Compare a real school report class with the aggregate counts. A *potential gap* is only a screening indicator, not an examination registration rejection.
 - Avoid any direct modification of live school grades or billing until separate approved government/private rules and tests are ready.
+
+## Cross-border personal data and school onboarding
+The current production Neon project is hosted in AWS US East (Ohio). Before onboarding Ghanaian schools with real learner, employee, guardian or medical records, school leadership and the Edusentia operator should document a Ghana Data Protection Act 843 compliance review. Include lawful purposes and notices, processor obligations and subprocessor locations, cross-border data transfer safeguards, access and retention rules, incident handling, and deletion or migration requirements. The existence of a technical platform does **not** establish Data Protection Commission approval.
+
+## Deployment verification procedure
+GitHub Pages deployment runs must start with one unambiguous `github-pages` artifact. Rerunning an entire failed job can create multiple artifacts with the same name in one workflow run; in that case create a fresh frontend-only deployment workflow run rather than reusing an ambiguous artifact. A successful worker release is independently verified by the Cloudflare Worker workflow. Always check the final production Pages status before telling schools the newest UI is live.
