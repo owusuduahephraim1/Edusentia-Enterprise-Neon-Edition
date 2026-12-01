@@ -72,7 +72,7 @@ test("direct APK updater persists its six-hour check throttle and respects shutd
   assert.match(native, /getSharedPreferences\(UPDATE_PREFS, Context\.MODE_PRIVATE\)/);
   assert.match(native, /getLong\(LAST_CHECK_KEY, 0L\)/);
   assert.match(native, /putLong\(LAST_CHECK_KEY, lastAttemptMs\)\.apply\(\)/);
-  assert.match(native, /private void startDownload\(Update release\) \{\s*if \(closed\) return;/);
+  assert.match(native, /private void startDownload\(Update release\) \{\s*if \(closed \|\| running\) return;/);
 });
 
 test("native Updates control is visible above the school WebView and can check immediately", () => {

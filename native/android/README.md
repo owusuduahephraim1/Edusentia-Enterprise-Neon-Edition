@@ -78,3 +78,11 @@ action from the Updates panel, without bypassing Android installation approval.
 This control belongs to the signed native Android APK, not the school website.
 An older installed APK cannot gain it through a website refresh; it must first
 upgrade to a release containing this native feature.
+
+### Upgrade transition for the native Updates button
+
+The floating native Updates control ships in the next public signed Android
+release built from this source revision. It cannot be added to an already
+installed APK by a website deployment. Devices still on v7.5.4 can use the
+existing six-hour automatic updater to install that new release. Once upgraded,
+users can tap the Updates control to manually check immediately and view status.
