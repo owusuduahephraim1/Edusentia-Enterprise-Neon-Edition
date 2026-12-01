@@ -120,6 +120,7 @@
     ghanaReadiness:()=>request("/api/ghana/readiness"),
     ghanaCurriculum:()=>request("/api/ghana/curriculum"),
     ghanaExamReadiness:()=>request("/api/ghana/exam-readiness"),
+    ghanaAcademicAlignment:()=>request("/api/ghana/academic-alignment"),
     saveGhanaProfile:(revision,profile)=>post("/api/ghana/profile",{revision,profile}),
     guardianAccountRecords:()=>request("/api/admin/guardian-account-records"),
     shsAcademicConsole:async()=>((await request("/api/academics/shs"))?.result||{}),

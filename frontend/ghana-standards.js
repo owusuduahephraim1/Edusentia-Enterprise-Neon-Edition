@@ -21,7 +21,7 @@ const TASKS={
  waec_candidate_readiness:"BECE/WASSCE candidate records",
  school_finance_controls:"Appropriate school financial controls"
 };
-let profile=null,reference=[],evidenceKeys=[],metrics=null,examReadiness=null,tab="school",working=false;
+let profile=null,reference=[],evidenceKeys=[],metrics=null,examReadiness=null,academicAlignment={subjects:[],schemes:[]},tab="school",working=false;
 const canWrite=()=>P.role()==="system_admin";
 const msg=(value,kind="")=>{const box=el("ghanaStatus");if(box){box.textContent=value;box.dataset.kind=kind}};
 function formInput(name,label,value="",info=""){
@@ -52,18 +52,45 @@ function referencesFor(level){return reference.filter(x=>(x.levels||[]).includes
 function linkOptions(level,selected){return '<option value="">Choose official source</option>'+referencesFor(level).map(x=>'<option value="'+esc(x.url)+'"'+(selected===x.url?' selected':'')+'>'+esc(x.label)+'</option>').join("");}
 function curriculumTab(){
   const list=profile.curriculumBindings||[];
+  const subjects=academicAlignment.subjects||[];
+  const mapped=new Set(list.filter(x=>x.reviewed).map(x=>String(x.subjectCode).trim().toLowerCase()));
+  const unmapped=subjects.filter(s=>!mapped.has(String(s.code).trim().toLowerCase()));
   return '<section class="panel pad gh-panel"><h4>Curriculum reference register</h4>'+
     detail('Map your existing subject codes to a real NaCCA publication. The system retains the source and review status. It does not invent standards or change lesson plans automatically.')+
+    '<div class="gh-caution"><strong>Existing subjects not yet linked to a reviewed source: '+esc(unmapped.length)+'</strong>'+
+    '<p>'+esc(unmapped.slice(0,12).map(x=>x.name+' ('+x.code+')').join(', ')||'All currently listed subjects have at least one school-reviewed source.')+
+    (unmapped.length>12?' and '+esc(unmapped.length-12)+' more.':'')+'</p>'+
+    '<p>Reference coverage is advisory. A subject may require different sources by class level and academic year.</p></div>'+
     '<div class="gh-table-wrap"><table><thead><tr><th>Level</th><th>Subject code</th><th>Reference</th><th>Edition</th><th>School review</th><th></th></tr></thead><tbody>'+
     list.map((x,i)=>'<tr><td>'+esc(x.level)+'</td><td>'+esc(x.subjectCode)+'</td><td><a href="'+esc(x.sourceUrl)+'" target="_blank" rel="noopener noreferrer">Open reference</a></td><td>'+esc(x.edition||"Unspecified")+'</td><td>'+badge(x.reviewed,x.reviewed?"Reviewed internally":"Review needed")+'</td><td><button class="button ghost small" data-remove-curr="'+i+'">Remove</button></td></tr>').join("")+
     '</tbody></table></div>'+
     '<h5>Add a curriculum reference</h5><div class="form-grid three">'+
     '<label class="field"><span>Education level</span><select id="ghCurrLevel">'+choices(LEVELS,profile.levels?.[0]||"PRIMARY")+'</select></label>'+
-    '<label class="field"><span>School subject code</span><input id="ghCurrSubject" maxlength="60" placeholder="e.g., the code in Academics"></label>'+
+    '<label class="field"><span>Existing school subject</span>'+
+    (subjects.length?'<select id="ghCurrSubject"><option value="">Choose active subject</option>'+
+      subjects.map(x=>'<option value="'+esc(x.code)+'">'+esc(x.name+' ('+x.code+')')+'</option>').join('')+'</select>':
+      '<input id="ghCurrSubject" maxlength="60" placeholder="Add subjects in Academics first">')+'</label>'+
     '<label class="field"><span>Curriculum edition / year</span><input id="ghCurrEdition" maxlength="70" placeholder="As printed in the publication"></label>'+
     '<label class="field full"><span>Official published source</span><select id="ghCurrSource">'+linkOptions(profile.levels?.[0]||"PRIMARY","")+'</select></label>'+
     '</div><label class="gh-check"><input type="checkbox" id="ghCurrReviewed"> I checked this reference against the official source</label>'+
     '<div class="button-row"><button class="button secondary" id="ghAddCurr">Add reference</button></div></section>';
+}
+function liveAssessmentSchemes(){
+  const schemes=academicAlignment.schemes||[];
+  const recorded=profile.assessmentPolicies||[];
+  if(!schemes.length)return '<p class="help-text">No active grading schemes have been configured in Academics.</p>';
+  return '<h5>Live assessment scheme cross-check</h5>'+
+    detail('These totals come from the actual Edusentia grading-component tables. Policy records above are documentary only; they do not change calculated marks.')+
+    '<div class="gh-table-wrap"><table><thead><tr><th>Active scheme</th><th>Actual components</th><th>Total weight</th><th>Published policy record</th></tr></thead><tbody>'+
+    schemes.map(s=>{
+      const weights=Number(s.weight_total||0);
+      const sameName=recorded.filter(p=>String(p.label).trim().toLowerCase()===String(s.name).trim().toLowerCase());
+      return '<tr><td>'+esc(s.name)+'</td><td>'+
+        esc((s.components||[]).map(c=>c.name+' '+c.weight+'%').join(', ')||'No components')+
+        '</td><td>'+badge(Math.abs(weights-100)<.001,weights+'%')+'</td><td>'+
+        (sameName.length?esc(sameName.length+' recorded policy item(s) with this name'):'No same-name policy recorded')+'</td></tr>';
+    }).join('')+'</tbody></table></div>'+
+    detail('A matching policy name is not proof that the policy applies to all levels. Confirm year, level and component-by-component mapping before any future automated enforcement.');
 }
 function assessmentsTab(){
   return '<section class="panel pad gh-panel"><h4>Assessment policy register</h4>'+
@@ -78,7 +105,7 @@ function assessmentsTab(){
     '<label class="field"><span>Internal review status</span><select id="ghPolState">'+choices([["draft","Draft"],["internally_reviewed","Internally reviewed by school"]],"draft")+'</select></label>'+
     '</div><div class="button-row"><button id="ghAddPolicy" class="button secondary">Add assessment policy</button></div>'+
     detail('Recording a policy does not modify score calculations. School leadership must validate and apply its matching scheme in Academics before using it for official reporting.')+
-    '</section>';
+    liveAssessmentSchemes()+'</section>';
 }
 function evidenceTab(){
   const records=new Map((profile.evidence||[]).map(x=>[x.key,x]));
@@ -224,6 +251,7 @@ async function save(){
     collect();
     const result=await api().saveGhanaProfile(profile.revision,profile);
     profile=result.profile;
+    if(P.state?.boot?.tenant?.settings)P.state.boot.tenant.settings.ghana_standards=profile;
     const latest=await api().ghanaReadiness();metrics=latest;
     draw();msg("Saved successfully. Review and update the other sections as needed.","success");
   }catch(e){msg(e.message||"Could not save school configuration.","error")}
@@ -240,12 +268,13 @@ async function render(){
   const content=el("content");if(!content)return;
   content.innerHTML='<div class="page-head"><div><h3>Ghana School Standards</h3><p>Preparing your school readiness workspace</p></div></div><section class="panel pad">Loading school configuration…</section>';
   try {
-    const [result,readiness,exams]=await Promise.all([
+    const [result,readiness,exams,alignment]=await Promise.all([
       api().ghanaProfile(),api().ghanaReadiness(),
-      api().ghanaExamReadiness().catch(()=>({rows:[],unavailable:true}))
+      api().ghanaExamReadiness().catch(()=>({rows:[],unavailable:true})),
+      api().ghanaAcademicAlignment().catch(()=>({subjects:[],schemes:[],unavailable:true}))
     ]);
     profile=result.profile;reference=result.references||[];evidenceKeys=result.evidenceKeys||[];
-    metrics=readiness;examReadiness=exams;
+    metrics=readiness;examReadiness=exams;academicAlignment=alignment;
     draw();
   }catch(e){
     content.innerHTML='<div class="page-head"><h3>Ghana School Standards</h3></div>'+

@@ -147,6 +147,29 @@ export async function handleGhanaStandards(
       evidenceTotal:EVIDENCE_KEYS.length
     },notice:"Data-completeness indicators only, not official certification."});
   }
+  if(request.method==="GET"&&path==="/api/ghana/academic-alignment"){
+    // Read-only administrative audit of ACTUAL subjects and grading components.
+    // It does not apply policy changes or infer government approval.
+    const [subjectRows,schemeRows]=await tenantTx<any[]>(sql,ctx,txn=>[
+      (txn as any).query(
+        "select code,name from academics.subjects where tenant_id=$1::uuid "+
+        "and active=true and archived_at is null order by lower(name),code limit 200",
+        [ctx.tenantId]),
+      (txn as any).query(
+        "select s.id,s.name,count(c.id)::int as component_count,"+
+        "coalesce(sum(c.weight),0)::numeric as weight_total,"+
+        "coalesce(jsonb_agg(jsonb_build_object('name',c.name,'weight',c.weight) "+
+        "order by c.sequence,c.name) filter (where c.id is not null),'[]'::jsonb) as components "+
+        "from academics.assessment_schemes s "+
+        "left join academics.assessment_components c on c.tenant_id=s.tenant_id and c.scheme_id=s.id "+
+        "where s.tenant_id=$1::uuid and s.active=true "+
+        "group by s.id,s.name order by lower(s.name) limit 100",
+        [ctx.tenantId])
+    ]);
+    return json({ok:true,subjects:subjectRows||[],schemes:schemeRows||[],
+      subjectsTruncated:subjectRows.length===200,schemesTruncated:schemeRows.length===100,
+      notice:"Current school data only. No curriculum approval or automatic score calculation changes."});
+  }
   if(request.method==="GET"&&path==="/api/ghana/exam-readiness"){
     // This is term-report completeness, NOT WAEC candidate eligibility or CASS certification.
     const [rows]=await tenantTx<any[]>(sql,ctx,txn=>[

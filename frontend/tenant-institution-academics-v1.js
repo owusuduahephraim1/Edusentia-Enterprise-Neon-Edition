@@ -10,6 +10,13 @@
   const esc=value=>String(value??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"}[ch]));
   const api=()=>window.EdusentiaApi;
   const institutionType=()=>String(window.EdusentiaShell?.state?.boot?.tenant?.institution_type||window.EDS_MASTER_CONFIG?.institutionType||"basic_jhs");
+  const offersSeniorHigh=()=>{
+    if(institutionType()==="senior_high")return true;
+    const ghana=window.EdusentiaShell?.state?.boot?.tenant?.settings?.ghana_standards;
+    return ghana?.schemaVersion===1 &&
+      ["government","private"].includes(ghana.ownership) &&
+      Array.isArray(ghana.levels)&&ghana.levels.includes("SHS");
+  };
   function academicPage(){return String(document.querySelector("#content .page-head h3")?.textContent||"").trim()==="Academic Configuration"}
   function notify(text,kind="info"){if(typeof window.EdusentiaNotify==="function"){window.EdusentiaNotify(kind==="error"?"Senior High workspace":"Senior High academic workspace",text,kind);return}let root=byId("institutionAcademicsToast");if(!root){root=document.createElement("div");root.id="institutionAcademicsToast";root.className="toast-stack";document.body.append(root)}const el=document.createElement("div");el.className=`toast ${kind}`;el.textContent=text;root.append(el);setTimeout(()=>el.remove(),4500)}
   function fail(error){console.error("institution_academics",error);notify(String(error?.message||error).replaceAll("_"," "),"error")}
@@ -28,7 +35,7 @@
   function checkboxInput(name,label="Active",checkedValue=true){return `<label class="check-field"><input name="${esc(name)}" type="checkbox" ${checkedValue?"checked":""}><span>${esc(label)}</span></label>`}
 
   function ensureTabs(){
-    if(!academicPage()||institutionType()!=="senior_high")return;
+    if(!academicPage()||!offersSeniorHigh())return;
     const tabs=document.querySelector("#content .tabs");if(!tabs)return;
     const id="shs-programmes",label="SHS Programmes";
     let button=tabs.querySelector(`[data-institution-academic-tab="${id}"]`);
@@ -73,14 +80,14 @@
   }
 
   async function renderActive(){
-    if(!academicPage()||institutionType()!=="senior_high"||activeTab!=="shs-programmes")return;
+    if(!academicPage()||!offersSeniorHigh()||activeTab!=="shs-programmes")return;
     ensureTabs();const root=byId("academicPanel");if(!root)return;
     const token=++renderToken;root.innerHTML=`<div class="panel pad"><div class="skeleton"></div></div>`;
     try{await renderSHS()}catch(error){if(token===renderToken){root.innerHTML=`<div class="panel pad"><h4>Senior High academic workspace unavailable</h4><p class="help-text">${esc(error?.message||error)}</p></div>`;fail(error)}}
   }
 
   function attach(){
-    if(!academicPage()||institutionType()!=="senior_high"){activeTab="";return}
+    if(!academicPage()||!offersSeniorHigh()){activeTab="";return}
     installStyles();ensureTabs();
     document.querySelectorAll("[data-institution-academic-tab]").forEach(button=>{if(button.dataset.boundInstitutionTab)return;button.dataset.boundInstitutionTab="1";button.addEventListener("click",ev=>{ev.preventDefault();ev.stopPropagation();activeTab="shs-programmes";ensureTabs();renderActive()})});
     document.querySelectorAll("[data-academic-tab]").forEach(button=>{if(button.dataset.boundInstitutionReset)return;button.dataset.boundInstitutionReset="1";button.addEventListener("click",()=>{activeTab="";ensureTabs()},true)})

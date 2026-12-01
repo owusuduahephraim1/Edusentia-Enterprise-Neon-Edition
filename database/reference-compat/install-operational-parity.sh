@@ -119,6 +119,7 @@ reconcile_once_recorded "0090_teacher_planning_library_api" "$DIR/0090_teacher_p
 reconcile_once_recorded "0091_teacher_library_resources_ai_archive" "$DIR/0091_teacher_library_resources_ai_archive.sql"
 reconcile_once_recorded "0092_teacher_library_permanent_file_deletion" "$DIR/0092_teacher_library_permanent_file_deletion.sql"
 reconcile_once_recorded "0093_teacher_template_removal_requests" "$DIR/0093_teacher_template_removal_requests.sql"
+reconcile_once_recorded "0094_ghana_multilevel_shs" "$DIR/0094_ghana_multilevel_shs.sql"
 # Fail closed if Teacher Library tenant migrations, RLS or restricted RPC grants are incomplete.
 psql "$TARGET_DATABASE_URL" -v ON_ERROR_STOP=1 -f "$DIR/verify-teacher-library-readonly.sql" >/dev/null
 
