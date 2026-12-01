@@ -38,3 +38,14 @@ test("download links still point to first-party Edusentia while verification sta
   assert.match(downloads,/href="\/downloads\/Edusentia-Enterprise-Neon-Setup-x64\.exe"/);
   assert.doesNotMatch(downloads,/github\.com|githubusercontent\.com|checksum/i);
 });
+
+test("production updater verification uses apex domain and verifies the exact published APK",()=> {
+  assert.match(workflow,/name: Verify production Android updater endpoint and APK integrity/);
+  assert.match(workflow,/base="https:\/\/edusentia\.com\/downloads"/);
+  assert.match(workflow,/cmp -s "\$tmp\/android-update\.json" "\$local_manifest"/);
+  assert.match(workflow,/sha256sum "\$tmp\/Edusentia-Enterprise-Neon-Android\.apk"/);
+  assert.match(workflow,/test "\$\(sha256sum "\$tmp\/Edusentia-Enterprise-Neon-Android\.apk"/);
+  assert.match(workflow,/and \.packageName == "app\.edusentia\.enterprise\.neon"/);
+  assert.match(workflow,/and \.sha256 == \$sha and \.versionCode > 0/);
+  assert.match(workflow,/Production edusentia\.com update manifest or APK did not match verified release/);
+});
