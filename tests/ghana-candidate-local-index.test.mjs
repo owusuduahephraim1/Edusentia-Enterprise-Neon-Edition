@@ -46,6 +46,20 @@ test("read-only history uses the certified academic tables, includes historical 
   assert.doesNotMatch(migration,/\b(?:first_name|last_name|admission_no|date_of_birth|raw_score|weighted_score|total_score)\b/);
 });
 
+test("archived learners remain available only to authorised school-history viewers",()=>{
+  assert.match(migration,/Archived learners remain visible to authorised leaders/);
+  assert.match(migration,/where s\.id=target_student_id/);
+  assert.doesNotMatch(migration,/where s\.id=target_student_id and s\.deleted_at is null/);
+});
+test("protected read and its audit record share a single tenant transaction",()=>{
+  const start=worker.indexOf('if(request.method==="GET"&&path==="/api/ghana/candidate-local-index")');
+  const end=worker.indexOf('if(request.method==="GET"&&path==="/api/ghana/exam-readiness")',start);
+  assert.ok(start>0&&end>start);
+  const block=worker.slice(start,end);
+  assert.equal(block.split("await tenantTx<any[]>").length-1,1);
+  assert.match(block,/ghana\.candidate_history\.viewed/);
+  assert.match(block,/audit\.record_auth_event/);
+});
 test("the Worker authenticates and audits an individual history request without exposing personal result rows",()=>{
   assert.match(worker,/path==="\/api\/ghana\/candidate-local-index"/);
   assert.match(worker,/ctx\.assuranceLevel<2/);
