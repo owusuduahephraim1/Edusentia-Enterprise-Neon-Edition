@@ -4,7 +4,8 @@ import {auditWassce2027,WAEC_WASSCE_SC_2027} from "../worker/src/ghana-cass-read
 const valid=()=>{
   const periods=[1,2,3].flatMap(form=>[1,2].map(sem=>({id:`F${form}S${sem}`,form})));
   return {examYear:2027,schoolRecognized:true,completedFullThreeYearProgramme:true,
-    biodataReviewed:true,previousWassceSchoolYears:[],transfer:{applicable:false},
+    biodataReviewed:true,previousWassceAttemptsReviewed:true,calendarReviewed:true,
+    subjectCombinationReviewed:true,previousWassceSchoolYears:[],transfer:{applicable:false},
     periods,subjects:Array.from({length:7},(_,i)=>({
       code:"S"+i,category:i<4?"core":"elective",
       periodRecords:periods.map(p=>({periodId:p.id,status:"complete",evidenceReviewed:true,waecPortalConfirmed:true,source:"current_school"}))
@@ -59,4 +60,20 @@ test("2027 four-core and three-or-four electives, distinct subjects, and calenda
 test("prior 2024–2026 WASSCE-SC attempts are flagged for official review",()=>{
   const v=valid();v.previousWassceSchoolYears=[2025];
   assert.ok(auditWassce2027(v).issues.some(x=>x.code==="prior_wassce_school_attempt"));
+});
+
+test("missing prior attempt review, calendar review or subject authority blocks local completion",()=>{
+  const v=valid();
+  delete v.previousWassceAttemptsReviewed;
+  v.calendarReviewed=false;
+  v.subjectCombinationReviewed=false;
+  const issues=auditWassce2027(v).issues.map(x=>x.code);
+  for(const code of ["previous_attempts_unverified","calendar_not_reviewed","subject_combination_unverified"])
+    assert.ok(issues.includes(code),code);
+});
+test("every subject-period record needs a documented current or previous-school provenance",()=>{
+  const v=valid();delete v.subjects[2].periodRecords[0].source;
+  const r=auditWassce2027(v);
+  assert.equal(r.status,"needs_school_review");
+  assert.ok(r.issues.some(x=>x.code==="cass_source_unknown"));
 });
