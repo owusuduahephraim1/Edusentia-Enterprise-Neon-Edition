@@ -34,6 +34,11 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.14.3'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify native Android update and installer contracts
+        run: node --test tests/android-apk-updates.test.mjs tests/native-installers-parity.test.mjs
       - name: Verify permanent signing identity is configured
         shell: bash
         run: |
