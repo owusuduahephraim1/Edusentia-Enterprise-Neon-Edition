@@ -1,6 +1,13 @@
 package app.edusentia.enterprise.neon;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.pm.PackageInfo;
+import android.graphics.drawable.GradientDrawable;
+import android.view.Gravity;
+import android.widget.TextView;
+import java.text.DateFormat;
+import java.util.Date;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.graphics.Color;
@@ -55,6 +62,10 @@ public class MainActivity extends Activity {
     private WebView webView;
     private AppUpdateManager appUpdateManager;
     private NativeApkUpdater nativeApkUpdater;
+    private TextView nativeUpdateButton;
+    private AlertDialog nativeUpdateDialog;
+    private String updateStatusTitle = "Not checked";
+    private String updateStatusDetail = "Automatic checks run on app open at most once every six hours.";
     private ValueCallback<Uri[]> filePathCallback;
     private final ExecutorService documentIo = Executors.newSingleThreadExecutor();
     private PendingDocument pendingDocument;
@@ -103,6 +114,11 @@ public class MainActivity extends Activity {
         appUpdateManager = AppUpdateManagerFactory.create(this);
         checkForPlayUpdate();
         nativeApkUpdater = new NativeApkUpdater(this);
+        nativeApkUpdater.setStatusListener((title, detail) -> {
+            updateStatusTitle = title;
+            updateStatusDetail = detail;
+            refreshNativeUpdateStatus();
+        });
 
         getWindow().setStatusBarColor(Color.rgb(7, 40, 99));
         getWindow().setNavigationBarColor(Color.rgb(7, 40, 99));
@@ -119,6 +135,7 @@ public class MainActivity extends Activity {
         root.addView(webView, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
+        addNativeUpdateControl(root);
         setContentView(root);
 
         try {
@@ -134,6 +151,95 @@ public class MainActivity extends Activity {
             openBrowserFallback();
             finish();
         }
+    }
+
+
+    private int dp(int value) {
+        return (int) (getResources().getDisplayMetrics().density * value + 0.5f);
+    }
+
+    // A native, origin-independent entry point, visible even inside a signed-in WebView.
+    private void addNativeUpdateControl(FrameLayout root) {
+        nativeUpdateButton = new TextView(this);
+        nativeUpdateButton.setTextColor(Color.WHITE);
+        nativeUpdateButton.setTextSize(12f);
+        nativeUpdateButton.setGravity(Gravity.CENTER);
+        nativeUpdateButton.setMinHeight(dp(44));
+        nativeUpdateButton.setPadding(dp(14), dp(9), dp(14), dp(9));
+        nativeUpdateButton.setElevation(dp(6));
+        GradientDrawable background = new GradientDrawable();
+        background.setColor(Color.rgb(7, 40, 99));
+        background.setCornerRadius(dp(24));
+        nativeUpdateButton.setBackground(background);
+        nativeUpdateButton.setOnClickListener(view -> showNativeUpdatesDialog());
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.END | Gravity.BOTTOM);
+        params.setMargins(dp(12), dp(12), dp(12), dp(16));
+        root.addView(nativeUpdateButton, params);
+        refreshNativeUpdateStatus();
+    }
+
+    private String nativeUpdateDetails() {
+        String installed = "Unknown";
+        try {
+            PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), 0);
+            installed = info.versionName == null ? "Unknown" : info.versionName;
+        } catch (Exception ignored) {}
+        String lastCheck = "No check recorded";
+        if (nativeApkUpdater != null && nativeApkUpdater.getLastAttemptMs() > 0) {
+            lastCheck = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
+                    .format(new Date(nativeApkUpdater.getLastAttemptMs()));
+        }
+        return "Installed: " + installed
+                + "\n\nStatus: " + updateStatusTitle
+                + "\n" + updateStatusDetail
+                + "\n\nLast check attempt: " + lastCheck
+                + "\n\nWi-Fi: downloads automatically."
+                + "\nMobile data: asks before downloading."
+                + "\nAndroid confirmation is required to install.";
+    }
+
+    private void refreshNativeUpdateStatus() {
+        if (nativeUpdateButton != null) {
+            nativeUpdateButton.setText("Updates · " + updateStatusTitle);
+            nativeUpdateButton.setContentDescription(
+                    "Edusentia app updates: " + updateStatusTitle + ". Tap to check now.");
+        }
+        if (nativeUpdateDialog != null && nativeUpdateDialog.isShowing()) {
+            nativeUpdateDialog.setMessage(nativeUpdateDetails());
+            nativeUpdateDialog.getButton(AlertDialog.BUTTON_POSITIVE).setText(
+                    nativeApkUpdater != null && nativeApkUpdater.hasReadyUpdate()
+                            ? "Install update" : "Check now");
+        }
+    }
+
+    private void showNativeUpdatesDialog() {
+        if (nativeApkUpdater == null || isFinishing()) return;
+        if (nativeUpdateDialog != null && nativeUpdateDialog.isShowing()) return;
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("Edusentia app updates")
+                .setMessage(nativeUpdateDetails())
+                .setPositiveButton("Check now", null)
+                .setNegativeButton("Close", (d, which) -> {})
+                .create();
+        nativeUpdateDialog = dialog;
+        dialog.setOnShowListener(shown -> {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
+                if (nativeApkUpdater.hasReadyUpdate()) {
+                    dialog.dismiss();
+                    nativeApkUpdater.installReadyUpdate();
+                } else {
+                    nativeApkUpdater.checkNow();
+                }
+            });
+            refreshNativeUpdateStatus();
+        });
+        dialog.setOnDismissListener(d -> {
+            if (nativeUpdateDialog == dialog) nativeUpdateDialog = null;
+        });
+        dialog.show();
     }
 
     private void configureWebView() {
@@ -502,6 +608,8 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (nativeUpdateDialog != null) nativeUpdateDialog.dismiss();
+        nativeUpdateDialog = null;
         if (nativeApkUpdater != null) nativeApkUpdater.shutdown();
         if (pendingDocument != null) {
             pendingDocument.discard();

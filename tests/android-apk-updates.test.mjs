@@ -74,3 +74,29 @@ test("direct APK updater persists its six-hour check throttle and respects shutd
   assert.match(native, /putLong\(LAST_CHECK_KEY, now\)\.apply\(\)/);
   assert.match(native, /private void startDownload\(Update release\) \{\s*if \(closed\) return;/);
 });
+
+test("native Updates control is visible above the school WebView and can check immediately", () => {
+  assert.match(activity, /addNativeUpdateControl\(root\)/);
+  assert.match(activity, /root\.addView\(nativeUpdateButton, params\)/);
+  assert.match(activity, /setPositiveButton\("Check now", null\)/);
+  assert.match(activity, /nativeApkUpdater\.checkNow\(\)/);
+  assert.match(activity, /nativeApkUpdater\.installReadyUpdate\(\)/);
+  assert.match(activity, /nativeUpdateDetails\(\)/);
+  assert.match(native, /void checkNow\(\)/);
+  assert.match(native, /private void startCheck\(\)/);
+  assert.match(native, /void checkIfDue\(\)/);
+  assert.match(native, /CHECK_INTERVAL_MS/);
+});
+
+test("manual updates visibly report status and preserve APK checks and mobile consent", () => {
+  for (const label of ["Checking...", "Up to date", "Downloading...", "Ready to install",
+                        "Check failed", "Update available", "Permission needed"]) {
+    assert.ok(native.includes('"' + label + '"'), "Missing native status: " + label);
+  }
+  assert.match(native, /getLastAttemptMs\(\)/);
+  assert.match(native, /setStatusListener\(StatusListener listener\)/);
+  assert.match(native, /void installReadyUpdate\(\)/);
+  assert.match(native, /verifyArchive\(staged, release\.versionCode\)/);
+  assert.match(native, /release\.sha256\.equals\(toHex\(digest\.digest\(\)\)\)/);
+  assert.match(native, /offerMeteredDownload\(release\)/);
+});

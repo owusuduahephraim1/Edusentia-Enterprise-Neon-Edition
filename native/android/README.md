@@ -58,3 +58,23 @@ Acceptance conditions:
 
 This is a controlled end-to-end test, **not** a silent-install feature. Never
 rotate the APK signing key or uninstall the installed application to perform it.
+
+
+## Native update control
+
+A compact **Updates** control is always visible near the lower-right corner
+of the Android application, including inside class-teacher and administrator
+dashboards. Tap it to open the native **Edusentia app updates** panel.
+
+The panel shows the installed version, the current update-check/download state,
+and the last check attempt. Choose **Check now** to bypass the six-hour
+*automatic* check interval. This does not change the automatic schedule.
+On Wi-Fi/Ethernet, verified downloads run automatically; mobile data needs
+permission. During a download the compact native control displays progress.
+After archive signature, package, size and SHA-256 verification, the system
+offers **Install update**. Choosing Later retains an in-process ready-to-install
+action from the Updates panel, without bypassing Android installation approval.
+
+This control belongs to the signed native Android APK, not the school website.
+An older installed APK cannot gain it through a website refresh; it must first
+upgrade to a release containing this native feature.
