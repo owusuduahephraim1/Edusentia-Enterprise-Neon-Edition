@@ -193,8 +193,6 @@ jobs:
             exit 1
           fi
           jq -e --arg sha "$expected_hash" \
-            '.schemaVersion == 1 and .packageName == "app.edusentia.enterprise.neon" \
-             and .apkUrl == "https://edusentia.com/downloads/Edusentia-Enterprise-Neon-Android.apk" \
-             and .sha256 == $sha and .versionCode > 0' \
+            '.schemaVersion == 1 and .packageName == "app.edusentia.enterprise.neon" and .apkUrl == "https://edusentia.com/downloads/Edusentia-Enterprise-Neon-Android.apk" and .sha256 == $sha and .versionCode > 0' \
             "$tmp/android-update.json" >/dev/null
           echo "Production Android update metadata and signed APK match the verified release."
