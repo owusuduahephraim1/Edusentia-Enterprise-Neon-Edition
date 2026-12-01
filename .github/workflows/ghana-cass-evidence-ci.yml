@@ -78,13 +78,13 @@ jobs:
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: '22'
-          cache: 'npm'
-      - name: Install locked dependencies and Chromium browser
+      - name: Install project dependencies and pinned Chromium browser test runtime
         run: |
-          npm ci
+          npm install --ignore-scripts
+          npm install --no-save --ignore-scripts playwright@1.65.1
           npx playwright install --with-deps chromium
       - name: Verify school roles, on-demand evidence, corrections and untrusted labels
         run: node scripts/ghana-cass-browser-smoke.mjs
