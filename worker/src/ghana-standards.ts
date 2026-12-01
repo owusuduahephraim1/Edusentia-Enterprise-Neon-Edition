@@ -168,11 +168,9 @@ export async function handleGhanaStandards(
     const candidateId=new URL(request.url).searchParams.get("student_id")||"";
     if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(candidateId))
       return error("validation_error","A valid student record identifier is required",422,requestId);
+    // The audit event commits in the same transaction as the protected read.
     const [rows]=await tenantTx<any[]>(sql,ctx,txn=>[
-      txn`select public.ghana_candidate_local_assessment_index(${candidateId}::uuid) result`
-    ]);
-    // Record protected evidence access, not actual learner grades or assessment scores.
-    await tenantTx<any[]>(sql,ctx,txn=>[
+      txn`select public.ghana_candidate_local_assessment_index(${candidateId}::uuid) result`,
       (txn as any).query("select audit.record_auth_event($1::uuid,$2::uuid,$3,$4::jsonb)",
         [ctx.tenantId,ctx.userId,"ghana.candidate_history.viewed",JSON.stringify({studentId:candidateId})])
     ]);
