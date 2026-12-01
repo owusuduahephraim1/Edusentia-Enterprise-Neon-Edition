@@ -53,7 +53,7 @@ test("archived learners remain available only to authorised school-history viewe
 });
 test("protected read and its audit record share a single tenant transaction",()=>{
   const start=worker.indexOf('if(request.method==="GET"&&path==="/api/ghana/candidate-local-index")');
-  const end=worker.indexOf('if(request.method==="GET"&&path==="/api/ghana/exam-readiness")',start);
+  const end=worker.indexOf('if((request.method==="GET"||request.method==="POST")&&path==="/api/ghana/cass-evidence")',start);
   assert.ok(start>0&&end>start);
   const block=worker.slice(start,end);
   assert.equal(block.split("await tenantTx<any[]>").length-1,1);
