@@ -59,48 +59,22 @@ Acceptance conditions:
 This is a controlled end-to-end test, **not** a silent-install feature. Never
 rotate the APK signing key or uninstall the installed application to perform it.
 
+## Automatic-only native APK updates
 
-## Native update control
+Edusentia deliberately has **no floating native Updates button, manual Check
+now action, or account-specific update navigation**. The Android shell checks
+for newer direct-install APK releases on Activity resume, but no more than once
+every six hours. The throttle is persisted between app restarts.
 
-A compact **Updates** control is always visible near the lower-right corner
-of the Android application, including inside class-teacher and administrator
-dashboards. Tap it to open the native **Edusentia app updates** panel.
+The native updater silently checks trusted HTTPS metadata. On Wi-Fi or Ethernet,
+a newer verified APK downloads automatically. On mobile data, Edusentia asks for
+consent before downloading. APK size, SHA-256, package identity, increasing
+version code, and the pinned production signing certificate must pass before the
+standard **Install update** dialog can be shown. Android still requires its own
+installation approval, and an eligible install-source permission may be needed.
 
-The panel shows the installed version, the current update-check/download state,
-and the last check attempt. Choose **Check now** to bypass the six-hour
-*automatic* check interval. This does not change the automatic schedule.
-On Wi-Fi/Ethernet, verified downloads run automatically; mobile data needs
-permission. During a download the compact native control displays progress.
-After archive signature, package, size and SHA-256 verification, the system
-offers **Install update**. Choosing Later retains an in-process ready-to-install
-action from the Updates panel, without bypassing Android installation approval.
-
-This control belongs to the signed native Android APK, not the school website.
-An older installed APK cannot gain it through a website refresh; it must first
-upgrade to a release containing this native feature.
-
-### Upgrade transition for the native Updates button
-
-The floating native Updates control ships in the next public signed Android
-release built from this source revision. It cannot be added to an already
-installed APK by a website deployment. Devices still on v7.5.4 can use the
-existing six-hour automatic updater to install that new release. Once upgraded,
-users can tap the Updates control to manually check immediately and view status.
-
-## Floating native Updates control visibility
-
-The temporary Updates pill appears only on the unauthenticated Edusentia
-sign-in screen. It disappears automatically when a teacher, administrator or
-other user enters the authenticated workspace, including when the web app
-switches views without a full reload. The Android shell watches only the
-existing page visibility flags for `authView` and `appShell` through an
-HTTPS origin-restricted, main-frame-only WebMessage listener. It does **not**
-observe passwords or user details.
-
-After the user starts a manual **Check now**, the pill disappears when the
-check returns a final result (such as Up to date, Update available, Ready to
-install, or Check failed). The native status dialog can still show the result
-until the user closes it. Hiding the pill does not disable the independent
-six-hour automatic APK checks, verification or Android installation prompts.
-The pill may be offered again on sign-in after a fresh app launch if the
-manual check was not already completed in that process.
+The updater runs independently of the school login and dashboard, and it does
+not need a visible update control. Users may continue using Edusentia when
+offline or when no update is available. This removal requires a newer signed
+APK installed over the existing one, since native Android controls cannot be
+removed from an already installed binary by updating the website alone.

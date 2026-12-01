@@ -61,62 +61,12 @@ final class NativeApkUpdater {
     private boolean installDialogActive;
     private long lastAttemptMs;
     private File verifiedPendingInstall;
-    private File readyToInstall;
-    private String readyVersion;
-
-    interface StatusListener {
-        void onStatusChanged(String title, String detail);
-    }
-
-    private StatusListener statusListener;
-    private String statusTitle = "Not checked";
-    private String statusDetail = "Automatic checks run on app open at most once every six hours.";
 
     NativeApkUpdater(Activity activity) {
         this.activity = activity;
         // Persist the retry throttle across normal app restarts, not just Activity resumes.
         lastAttemptMs = activity.getSharedPreferences(UPDATE_PREFS, Context.MODE_PRIVATE)
                 .getLong(LAST_CHECK_KEY, 0L);
-    }
-
-    void setStatusListener(StatusListener listener) {
-        statusListener = listener;
-        if (listener != null) listener.onStatusChanged(statusTitle, statusDetail);
-    }
-
-    long getLastAttemptMs() {
-        return lastAttemptMs;
-    }
-
-    boolean hasReadyUpdate() {
-        return readyToInstall != null && readyToInstall.isFile();
-    }
-
-    void installReadyUpdate() {
-        if (closed || installDialogActive || !hasReadyUpdate()) return;
-        showInstallOffer(readyToInstall, readyVersion);
-    }
-
-    // A user-initiated check deliberately bypasses the six-hour automatic throttle.
-    void checkNow() {
-        if (closed) return;
-        if (isPlayInstalled()) {
-            setStatus("Play Store", "This installation is managed by Google Play updates.");
-            return;
-        }
-        if (running) {
-            setStatus("In progress", "The current update check or download is still running.");
-            return;
-        }
-        if (installDialogActive) {
-            setStatus("Action needed", "Complete or dismiss the open update prompt first.");
-            return;
-        }
-        if (hasReadyUpdate()) {
-            installReadyUpdate();
-            return;
-        }
-        startCheck();
     }
 
     void checkIfDue() {
@@ -129,41 +79,26 @@ final class NativeApkUpdater {
             }
             return;
         }
-        if (hasReadyUpdate()) return;
         long now = System.currentTimeMillis();
         if (running || installDialogActive || (now - lastAttemptMs >= 0
                 && now - lastAttemptMs < CHECK_INTERVAL_MS)) return;
-        startCheck();
-    }
-
-    private void setStatus(String title, String detail) {
-        if (closed) return;
-        statusTitle = title;
-        statusDetail = detail;
-        if (statusListener != null) statusListener.onStatusChanged(title, detail);
-    }
-
-    private void startCheck() {
-        if (closed || running || installDialogActive) return;
-        lastAttemptMs = System.currentTimeMillis();
+        lastAttemptMs = now;
         activity.getSharedPreferences(UPDATE_PREFS, Context.MODE_PRIVATE)
-                .edit().putLong(LAST_CHECK_KEY, lastAttemptMs).apply();
-        setStatus("Checking...", "Contacting the Edusentia update service.");
+                .edit().putLong(LAST_CHECK_KEY, now).apply();
         running = true;
         io.execute(() -> {
             try {
                 Update release = fetchUpdate();
-                if (release.versionCode <= getInstalledVersionCode()) {
-                    onMain(() -> setStatus("Up to date", "This is the latest published Edusentia Android version."));
-                } else if (isWifiOrEthernet()) {
-                    onMain(() -> setStatus("Downloading...", "Downloading Edusentia " + release.versionName + " over Wi-Fi or Ethernet."));
-                    downloadAndVerify(release);
-                } else {
-                    onMain(() -> offerMeteredDownload(release));
+                if (release.versionCode > getInstalledVersionCode()) {
+                    if (isWifiOrEthernet()) {
+                        downloadAndVerify(release);
+                    } else {
+                        onMain(() -> offerMeteredDownload(release));
+                    }
                 }
             } catch (Exception ignored) {
-                onMain(() -> setStatus("Check failed",
-                        "The update service could not be reached or the update failed verification. Tap Check now to retry."));
+                // Offline or invalid metadata never interrupts the school workspace.
+                // A later app launch will check again.
             } finally {
                 onMain(() -> running = false);
             }
@@ -264,8 +199,6 @@ final class NativeApkUpdater {
 
     private void offerMeteredDownload(Update release) {
         if (closed || installDialogActive || activity.isFinishing()) return;
-        setStatus("Update available", "Edusentia " + release.versionName
-                + " is available. Mobile data requires your approval before downloading.");
         installDialogActive = true;
         new AlertDialog.Builder(activity)
                 .setTitle("Edusentia update " + release.versionName)
@@ -280,18 +213,23 @@ final class NativeApkUpdater {
     }
 
     private void startDownload(Update release) {
-        if (closed || running) return;
+        if (closed) return;
+        if (running) {
+            // A metadata check may still be finishing when the user approves.
+            io.execute(() -> {
+                try { downloadAndVerify(release); } catch (Exception ignored) {}
+            });
+            return;
+        }
         running = true;
-        setStatus("Downloading...", "Downloading Edusentia " + release.versionName + " using the approved connection.");
         io.execute(() -> {
-            try {
-                downloadAndVerify(release);
-            } catch (Exception ignored) {
-                onMain(() -> setStatus("Check failed",
-                        "The downloaded update could not be verified. Tap Check now to retry."));
-            } finally {
-                onMain(() -> running = false);
+            try { downloadAndVerify(release); }
+            catch (Exception ignored) {
+                onMain(() -> Toast.makeText(activity,
+                        "Edusentia update could not be verified. Try again later.",
+                        Toast.LENGTH_LONG).show());
             }
+            finally { onMain(() -> running = false); }
         });
     }
 
@@ -308,7 +246,6 @@ final class NativeApkUpdater {
             byte[] buf = new byte[64 * 1024];
             int count;
             long total = 0;
-            int lastProgress = -10;
             while ((count = input.read(buf)) != -1) {
                 total += count;
                 if (total > MAX_APK_BYTES || total > release.sizeBytes) {
@@ -316,13 +253,6 @@ final class NativeApkUpdater {
                 }
                 output.write(buf, 0, count);
                 digest.update(buf, 0, count);
-                int progress = (int) (total * 100 / release.sizeBytes);
-                if (progress >= lastProgress + 10 || progress == 100 && lastProgress < 100) {
-                    lastProgress = progress;
-                    final int visibleProgress = progress;
-                    onMain(() -> setStatus("Downloading " + visibleProgress + "%",
-                            "Retrieving the signed update for Edusentia " + release.versionName + "."));
-                }
             }
             output.flush();
             if (total != release.sizeBytes
@@ -336,17 +266,10 @@ final class NativeApkUpdater {
             connection.disconnect();
         }
 
-        onMain(() -> setStatus("Verifying...", "Checking APK identity, signature and checksum."));
         verifyArchive(staged, release.versionCode);
         if (ready.exists() && !ready.delete()) throw new Exception("Cannot replace cached update");
         if (!staged.renameTo(ready)) throw new Exception("Cannot finalize verified update");
-        onMain(() -> {
-            readyToInstall = ready;
-            readyVersion = release.versionName;
-            setStatus("Ready to install", "Edusentia " + release.versionName
-                    + " was downloaded and cryptographically verified. Android installation requires your approval.");
-            showInstallOffer(ready, release.versionName);
-        });
+        onMain(() -> showInstallOffer(ready, release.versionName));
     }
 
     private void verifyArchive(File apk, long expectedVersion) throws Exception {
@@ -403,8 +326,6 @@ final class NativeApkUpdater {
             if (Build.VERSION.SDK_INT >= 26
                     && !activity.getPackageManager().canRequestPackageInstalls()) {
                 verifiedPendingInstall = apk;
-                setStatus("Permission needed",
-                        "Allow Edusentia to install apps from this source, then return to confirm installation.");
                 new AlertDialog.Builder(activity)
                         .setTitle("Allow Edusentia updates")
                         .setMessage("Android needs your permission to install updates provided by Edusentia. Enable 'Allow from this source', then return to Edusentia. Android will still ask you to confirm installation.")
@@ -428,10 +349,7 @@ final class NativeApkUpdater {
             installer.setClipData(ClipData.newRawUri("Edusentia verified update", uri));
             installer.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             activity.startActivity(installer);
-            setStatus("Android approval", "Confirm the Edusentia update in Android's installer.");
         } catch (Exception ignored) {
-            setStatus("Installation unavailable",
-                    "Android could not open the system installer. Tap Updates to try again.");
             Toast.makeText(activity, "Unable to open Android's installer. Try again later.",
                     Toast.LENGTH_LONG).show();
         }

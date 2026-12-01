@@ -1,14 +1,6 @@
 package app.edusentia.enterprise.neon;
 
 import android.app.Activity;
-import android.app.AlertDialog;
-import android.content.pm.PackageInfo;
-import android.graphics.drawable.GradientDrawable;
-import android.view.Gravity;
-import android.view.View;
-import android.widget.TextView;
-import java.text.DateFormat;
-import java.util.Date;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.graphics.Color;
@@ -63,13 +55,6 @@ public class MainActivity extends Activity {
     private WebView webView;
     private AppUpdateManager appUpdateManager;
     private NativeApkUpdater nativeApkUpdater;
-    private TextView nativeUpdateButton;
-    private AlertDialog nativeUpdateDialog;
-    private boolean signInViewVisible;
-    private boolean nativeUpdatesDismissed;
-    private boolean manualUpdateCheckActive;
-    private String updateStatusTitle = "Not checked";
-    private String updateStatusDetail = "Automatic checks run on app open at most once every six hours.";
     private ValueCallback<Uri[]> filePathCallback;
     private final ExecutorService documentIo = Executors.newSingleThreadExecutor();
     private PendingDocument pendingDocument;
@@ -118,15 +103,6 @@ public class MainActivity extends Activity {
         appUpdateManager = AppUpdateManagerFactory.create(this);
         checkForPlayUpdate();
         nativeApkUpdater = new NativeApkUpdater(this);
-        nativeApkUpdater.setStatusListener((title, detail) -> {
-            updateStatusTitle = title;
-            updateStatusDetail = detail;
-            if (manualUpdateCheckActive && isFinishedManualUpdateStatus(title)) {
-                manualUpdateCheckActive = false;
-                nativeUpdatesDismissed = true;
-            }
-            refreshNativeUpdateStatus();
-        });
 
         getWindow().setStatusBarColor(Color.rgb(7, 40, 99));
         getWindow().setNavigationBarColor(Color.rgb(7, 40, 99));
@@ -143,7 +119,6 @@ public class MainActivity extends Activity {
         root.addView(webView, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
-        addNativeUpdateControl(root);
         setContentView(root);
 
         try {
@@ -162,118 +137,6 @@ public class MainActivity extends Activity {
     }
 
 
-    private int dp(int value) {
-        return (int) (getResources().getDisplayMetrics().density * value + 0.5f);
-    }
-
-    // The update control is offered only on the sign-in view and hides after a manual check.
-    private void addNativeUpdateControl(FrameLayout root) {
-        nativeUpdateButton = new TextView(this);
-        // A signed-in dashboard must never be obscured by this native pill.
-        nativeUpdateButton.setVisibility(View.GONE);
-        nativeUpdateButton.setTextColor(Color.WHITE);
-        nativeUpdateButton.setTextSize(12f);
-        nativeUpdateButton.setGravity(Gravity.CENTER);
-        nativeUpdateButton.setMinHeight(dp(44));
-        nativeUpdateButton.setPadding(dp(14), dp(9), dp(14), dp(9));
-        nativeUpdateButton.setElevation(dp(6));
-        GradientDrawable background = new GradientDrawable();
-        background.setColor(Color.rgb(7, 40, 99));
-        background.setCornerRadius(dp(24));
-        nativeUpdateButton.setBackground(background);
-        nativeUpdateButton.setOnClickListener(view -> showNativeUpdatesDialog());
-        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.END | Gravity.BOTTOM);
-        params.setMargins(dp(12), dp(12), dp(12), dp(16));
-        root.addView(nativeUpdateButton, params);
-        refreshNativeUpdateStatus();
-    }
-
-    private void refreshNativeUpdateVisibility() {
-        if (nativeUpdateButton != null) {
-            nativeUpdateButton.setVisibility(
-                    signInViewVisible && !nativeUpdatesDismissed ? View.VISIBLE : View.GONE);
-        }
-    }
-
-    private static boolean isFinishedManualUpdateStatus(String status) {
-        return "Up to date".equals(status)
-                || "Check failed".equals(status)
-                || "Ready to install".equals(status)
-                || "Update available".equals(status)
-                || "Play Store".equals(status)
-                || "Permission needed".equals(status)
-                || "Installation unavailable".equals(status)
-                || "Android approval".equals(status);
-    }
-
-    private String nativeUpdateDetails() {
-        String installed = "Unknown";
-        try {
-            PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), 0);
-            installed = info.versionName == null ? "Unknown" : info.versionName;
-        } catch (Exception ignored) {}
-        String lastCheck = "No check recorded";
-        if (nativeApkUpdater != null && nativeApkUpdater.getLastAttemptMs() > 0) {
-            lastCheck = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
-                    .format(new Date(nativeApkUpdater.getLastAttemptMs()));
-        }
-        return "Installed: " + installed
-                + "\n\nStatus: " + updateStatusTitle
-                + "\n" + updateStatusDetail
-                + "\n\nLast check attempt: " + lastCheck
-                + "\n\nWi-Fi: downloads automatically."
-                + "\nMobile data: asks before downloading."
-                + "\nAndroid confirmation is required to install.";
-    }
-
-    private void refreshNativeUpdateStatus() {
-        refreshNativeUpdateVisibility();
-        if (nativeUpdateButton != null) {
-            nativeUpdateButton.setText("Updates · " + updateStatusTitle);
-            nativeUpdateButton.setContentDescription(
-                    "Edusentia app updates: " + updateStatusTitle + ". Tap to check now.");
-        }
-        if (nativeUpdateDialog != null && nativeUpdateDialog.isShowing()) {
-            nativeUpdateDialog.setMessage(nativeUpdateDetails());
-            nativeUpdateDialog.getButton(AlertDialog.BUTTON_POSITIVE).setText(
-                    nativeApkUpdater != null && nativeApkUpdater.hasReadyUpdate()
-                            ? "Install update" : "Check now");
-        }
-    }
-
-    private void showNativeUpdatesDialog() {
-        if (nativeApkUpdater == null || isFinishing()) return;
-        if (nativeUpdateDialog != null && nativeUpdateDialog.isShowing()) return;
-        AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle("Edusentia app updates")
-                .setMessage(nativeUpdateDetails())
-                .setPositiveButton("Check now", null)
-                .setNegativeButton("Close", (d, which) -> {})
-                .create();
-        nativeUpdateDialog = dialog;
-        dialog.setOnShowListener(shown -> {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
-                if (nativeApkUpdater.hasReadyUpdate()) {
-                    nativeUpdatesDismissed = true;
-                    refreshNativeUpdateVisibility();
-                    dialog.dismiss();
-                    nativeApkUpdater.installReadyUpdate();
-                } else {
-                    manualUpdateCheckActive = true;
-                    nativeApkUpdater.checkNow();
-                }
-            });
-            refreshNativeUpdateStatus();
-        });
-        dialog.setOnDismissListener(d -> {
-            if (nativeUpdateDialog == dialog) nativeUpdateDialog = null;
-        });
-        dialog.show();
-    }
-
     private void configureWebView() {
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
@@ -290,19 +153,12 @@ public class MainActivity extends Activity {
         settings.setMediaPlaybackRequiresUserGesture(true);
 
         configureNativeDocumentSave();
-        configureNativeUpdatesViewBridge();
 
         CookieManager cookieManager = CookieManager.getInstance();
         cookieManager.setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true);
 
         webView.setWebViewClient(new WebViewClient() {
-            @Override
-            public void onPageFinished(WebView view, String url) {
-                super.onPageFinished(view, url);
-                observeNativeUpdateVisibility(view, url);
-            }
-
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 return handleNavigation(request.getUrl());
@@ -355,53 +211,6 @@ public class MainActivity extends Activity {
                 }
             }
         });
-    }
-
-    private void configureNativeUpdatesViewBridge() {
-        if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
-            // Automatic update checking is independent of this cosmetic bridge.
-            return;
-        }
-        WebViewCompat.addWebMessageListener(webView, "EdusentiaNativeUpdateVisibility",
-                Collections.singleton("https://owusuduahephraim1.github.io"),
-                (view, message, origin, isMainFrame, reply) -> {
-                    if (!isMainFrame || origin == null || view.getUrl() == null
-                            || !"https".equalsIgnoreCase(origin.getScheme())
-                            || !"owusuduahephraim1.github.io".equalsIgnoreCase(origin.getHost())
-                            || !isEdusentiaUri(Uri.parse(view.getUrl()))) return;
-                    String state = message.getData();
-                    if (!"sign-in".equals(state) && !"workspace".equals(state)
-                            && !"loading".equals(state)) return;
-                    runOnUiThread(() -> {
-                        signInViewVisible = "sign-in".equals(state);
-                        refreshNativeUpdateVisibility();
-                    });
-                });
-    }
-
-    private void observeNativeUpdateVisibility(WebView view, String url) {
-        if (url == null || !isEdusentiaUri(Uri.parse(url))
-                || !WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return;
-        // Observe the existing appShell/authView class toggles rather than login fields.
-        // The single-page application switches between those elements without navigation.
-        view.evaluateJavascript(
-                "(function(){"
-                + "if(window.__edusentiaUpdateVisibilityObserver)return;"
-                + "var shell=document.getElementById('appShell');"
-                + "var auth=document.getElementById('authView');"
-                + "if(!shell||!auth)return;"
-                + "function announce(){"
-                + "var state=!shell.classList.contains('hidden')?'workspace':"
-                + "!auth.classList.contains('hidden')?'sign-in':'loading';"
-                + "if(window.EdusentiaNativeUpdateVisibility)"
-                + "window.EdusentiaNativeUpdateVisibility.postMessage(state);"
-                + "}"
-                + "var observer=new MutationObserver(announce);"
-                + "observer.observe(shell,{attributes:true,attributeFilter:['class']});"
-                + "observer.observe(auth,{attributes:true,attributeFilter:['class']});"
-                + "window.__edusentiaUpdateVisibilityObserver=observer;"
-                + "announce();"
-                + "})();", null);
     }
 
     private void configureNativeDocumentSave() {
@@ -694,8 +503,6 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
-        if (nativeUpdateDialog != null) nativeUpdateDialog.dismiss();
-        nativeUpdateDialog = null;
         if (nativeApkUpdater != null) nativeApkUpdater.shutdown();
         if (pendingDocument != null) {
             pendingDocument.discard();
