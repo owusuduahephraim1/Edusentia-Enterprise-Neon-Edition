@@ -69,3 +69,10 @@ test("live assessment alignment compares individual components, not merely title
   assert.match(ui,/Component weights match a draft policy; review pending/);
   assert.match(ui,/academic year or subject/);
 });
+
+test("older academic alignment APIs cannot produce misleading curriculum readiness claims",()=>{
+  assert.match(ui,/includes\("certified academic records"\)/);
+  assert.match(ui,/alignment:\{subjects:\[\],schemes:\[\],unavailable:true\}/);
+  assert.match(ui,/Live subject alignment temporarily unavailable/);
+  assert.match(ui,/certified academic comparison is not available yet/);
+});

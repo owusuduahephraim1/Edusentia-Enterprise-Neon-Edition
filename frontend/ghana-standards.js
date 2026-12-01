@@ -57,10 +57,13 @@ function curriculumTab(){
   const unmapped=subjects.filter(s=>!mapped.has(String(s.code).trim().toLowerCase()));
   return '<section class="panel pad gh-panel"><h4>Curriculum reference register</h4>'+
     detail('Map your existing subject codes to a real NaCCA publication. The system retains the source and review status. It does not invent standards or change lesson plans automatically.')+
-    '<div class="gh-caution"><strong>Existing subjects not yet linked to a reviewed source: '+esc(unmapped.length)+'</strong>'+
-    '<p>'+esc(unmapped.slice(0,12).map(x=>x.name+' ('+x.code+')').join(', ')||'All currently listed subjects have at least one school-reviewed source.')+
-    (unmapped.length>12?' and '+esc(unmapped.length-12)+' more.':'')+'</p>'+
-    '<p>Reference coverage is advisory. A subject may require different sources by class level and academic year.</p></div>'+
+    (academicAlignment.unavailable?
+      '<div class="gh-caution" role="status"><strong>Live subject alignment temporarily unavailable</strong>'+
+      '<p>Coverage counts will appear after the certified school academic service is active.</p></div>':
+      '<div class="gh-caution"><strong>Existing subjects not yet linked to a reviewed source: '+esc(unmapped.length)+'</strong>'+
+      '<p>'+esc(unmapped.slice(0,12).map(x=>x.name+' ('+x.code+')').join(', ')||'All currently listed subjects have at least one school-reviewed source.')+
+      (unmapped.length>12?' and '+esc(unmapped.length-12)+' more.':'')+'</p>'+
+      '<p>Reference coverage is advisory. A subject may require different sources by class level and academic year.</p></div>')+
     '<div class="gh-table-wrap"><table><thead><tr><th>Level</th><th>Subject code</th><th>Reference</th><th>Edition</th><th>School review</th><th></th></tr></thead><tbody>'+
     list.map((x,i)=>'<tr><td>'+esc(x.level)+'</td><td>'+esc(x.subjectCode)+'</td><td><a href="'+esc(x.sourceUrl)+'" target="_blank" rel="noopener noreferrer">Open reference</a></td><td>'+esc(x.edition||"Unspecified")+'</td><td>'+badge(x.reviewed,x.reviewed?"Reviewed internally":"Review needed")+'</td><td><button class="button ghost small" data-remove-curr="'+i+'">Remove</button></td></tr>').join("")+
     '</tbody></table></div>'+
@@ -83,6 +86,7 @@ function componentSignature(components){
 function liveAssessmentSchemes(){
   const schemes=academicAlignment.schemes||[];
   const recorded=profile.assessmentPolicies||[];
+  if(academicAlignment.unavailable)return '<div class="gh-caution" role="status">The certified academic comparison is not available yet. Recorded policies remain accessible, but their weights are not being compared to live school scores.</div>';
   if(!schemes.length)return '<p class="help-text">No active assessment schemes were returned from the school Academics workspace.</p>';
   return '<h5>Live assessment scheme cross-check</h5>'+
     detail('These components and totals come from the school’s current Edusentia assessment schemes. The recorded policy above is only a documented reference, not a scoring change.')+
@@ -290,7 +294,10 @@ async function render(){
       api().ghanaAcademicAlignment().catch(()=>({subjects:[],schemes:[],unavailable:true}))
     ]);
     profile=result.profile;reference=result.references||[];evidenceKeys=result.evidenceKeys||[];
-    metrics=readiness;examReadiness=exams;academicAlignment=alignment;
+    metrics=readiness;examReadiness=exams;
+    // Reject the previous API's unrelated foundation-table comparison.
+    academicAlignment=String(alignment?.notice||"").includes("certified academic records")
+      ?alignment:{subjects:[],schemes:[],unavailable:true};
     draw();
   }catch(e){
     content.innerHTML='<div class="page-head"><h3>Ghana School Standards</h3></div>'+
