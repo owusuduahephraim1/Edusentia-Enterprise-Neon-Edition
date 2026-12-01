@@ -75,22 +75,38 @@ function curriculumTab(){
     '</div><label class="gh-check"><input type="checkbox" id="ghCurrReviewed"> I checked this reference against the official source</label>'+
     '<div class="button-row"><button class="button secondary" id="ghAddCurr">Add reference</button></div></section>';
 }
+function componentSignature(components){
+  if(!Array.isArray(components)||!components.length)return "";
+  return components.map(c=>String(c.name||"").trim().toLowerCase().replace(/\s+/g," ")+
+    ":"+Number(c.weight||0).toFixed(2)).sort().join("|");
+}
 function liveAssessmentSchemes(){
   const schemes=academicAlignment.schemes||[];
   const recorded=profile.assessmentPolicies||[];
-  if(!schemes.length)return '<p class="help-text">No active grading schemes have been configured in Academics.</p>';
+  if(!schemes.length)return '<p class="help-text">No active assessment schemes were returned from the school Academics workspace.</p>';
   return '<h5>Live assessment scheme cross-check</h5>'+
-    detail('These totals come from the actual Edusentia grading-component tables. Policy records above are documentary only; they do not change calculated marks.')+
-    '<div class="gh-table-wrap"><table><thead><tr><th>Active scheme</th><th>Actual components</th><th>Total weight</th><th>Published policy record</th></tr></thead><tbody>'+
+    detail('These components and totals come from the school’s current Edusentia assessment schemes. The recorded policy above is only a documented reference, not a scoring change.')+
+    '<div class="gh-table-wrap"><table><thead><tr><th>Active scheme</th><th>Actual components</th><th>Total weight</th><th>Recorded policy comparison</th></tr></thead><tbody>'+
     schemes.map(s=>{
       const weights=Number(s.weight_total||0);
+      const signature=componentSignature(s.components);
       const sameName=recorded.filter(p=>String(p.label).trim().toLowerCase()===String(s.name).trim().toLowerCase());
+      const exact=sameName.filter(p=>signature&&componentSignature(p.components)===signature);
+      let message='No recorded policy with this scheme name';
+      let matched=false;
+      if(sameName.length){
+        if(exact.some(p=>p.state==="internally_reviewed")){
+          message='Component weights match an internally reviewed policy';matched=true;
+        }else if(exact.length){
+          message='Component weights match a draft policy; review pending';
+        }else message='Component names or weights differ from recorded policy';
+      }
       return '<tr><td>'+esc(s.name)+'</td><td>'+
         esc((s.components||[]).map(c=>c.name+' '+c.weight+'%').join(', ')||'No components')+
         '</td><td>'+badge(Math.abs(weights-100)<.001,weights+'%')+'</td><td>'+
-        (sameName.length?esc(sameName.length+' recorded policy item(s) with this name'):'No same-name policy recorded')+'</td></tr>';
+        badge(matched,message)+'</td></tr>';
     }).join('')+'</tbody></table></div>'+
-    detail('A matching policy name is not proof that the policy applies to all levels. Confirm year, level and component-by-component mapping before any future automated enforcement.');
+    detail('Matching component weights does not establish that a policy applies to this class level, academic year or subject. School leadership must confirm applicability before using the comparison to support decisions.');
 }
 function assessmentsTab(){
   return '<section class="panel pad gh-panel"><h4>Assessment policy register</h4>'+

@@ -61,3 +61,11 @@ test("Ghana profile save immediately refreshes the same-session SHS eligibility"
   assert.match(sql,/delete from public\.academic_programmes p/);
   assert.match(sql,/if public\.current_app_role\(\)::text not in \('system_admin','principal'\)/);
 });
+
+test("live assessment alignment compares individual components, not merely titles",()=>{
+  assert.match(ui,/function componentSignature\(components\)/);
+  assert.match(ui,/componentSignature\(p\.components\)===signature/);
+  assert.match(ui,/Component names or weights differ from recorded policy/);
+  assert.match(ui,/Component weights match a draft policy; review pending/);
+  assert.match(ui,/academic year or subject/);
+});

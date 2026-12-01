@@ -62,3 +62,5 @@ Implemented by `0094_ghana_multilevel_shs.sql`, the Ghana Worker endpoint and ac
 - 2026 NaCCA regulatory information: https://nacca.gov.gh/ghanas-education-regulatory-bodies-national-council-for-curriculum-and-assessment-regulations-2026-l-i-2524/
 
 The live academic-alignment endpoint uses the existing certified `public.subjects`, `public.assessment_schemes` and `public.assessment_components` records, not the unused foundation tables. A narrow, authenticated, school-leadership-only SQL function returns non-personal subject codes and assessment-component weights. The original `public.get_academic_configuration` response includes staff profile data, so it is intentionally not used to populate the Ghana readiness workspace.
+
+The visible assessment cross-check now compares each actual assessment component's normalized name and weight against the documented same-name policy. Matching labels alone never qualify as a match; a reviewed policy must match every component before the screen marks it as aligned. The check is still advisory and does not establish cohort, year, subject or national regulatory approval.
