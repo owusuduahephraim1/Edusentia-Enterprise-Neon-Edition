@@ -66,3 +66,11 @@ test("signed Android release publishes one checksum-verified manifest with versi
   assert.match(publish, /sha256sum --check/);
   assert.match(publish, /gh release create/);
 });
+
+test("direct APK updater persists its six-hour check throttle and respects shutdown", () => {
+  assert.match(native, /CHECK_INTERVAL_MS = 6L \* 60L \* 60L \* 1000L/);
+  assert.match(native, /getSharedPreferences\(UPDATE_PREFS, Context\.MODE_PRIVATE\)/);
+  assert.match(native, /getLong\(LAST_CHECK_KEY, 0L\)/);
+  assert.match(native, /putLong\(LAST_CHECK_KEY, now\)\.apply\(\)/);
+  assert.match(native, /private void startDownload\(Update release\) \{\s*if \(closed\) return;/);
+});
