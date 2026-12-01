@@ -154,7 +154,10 @@ function draw(){
     '<form id="ghForm" novalidate>'+recordTab()+
     '<div class="gh-actions"><div id="ghanaStatus" role="status" aria-live="polite"></div>'+
     (canWrite()&&tab!=="sources"?'<button type="submit" class="button primary" id="ghSave">Save school standards</button>':'')+'</div></form>';
-  content.querySelectorAll('[data-gh-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.ghTab;draw()});
+  content.querySelectorAll('[data-gh-tab]').forEach(b=>b.onclick=()=>{
+    if(canWrite()&&(tab==="school"||tab==="evidence"))collect();
+    tab=b.dataset.ghTab;draw();
+  });
   content.querySelectorAll('[data-remove-curr]').forEach(b=>b.onclick=()=>{profile.curriculumBindings.splice(Number(b.dataset.removeCurr),1);draw()});
   content.querySelectorAll('[data-remove-policy]').forEach(b=>b.onclick=()=>{profile.assessmentPolicies.splice(Number(b.dataset.removePolicy),1);draw()});
   const currLevel=el("ghCurrLevel");
@@ -164,7 +167,7 @@ function draw(){
   if(el("ghExport"))el("ghExport").onclick=exportJson;
   if(el("ghExamExport"))el("ghExamExport").onclick=exportExams;
   if(el("ghForm"))el("ghForm").onsubmit=async e=>{e.preventDefault();await save()};
-  if(!canWrite())content.querySelectorAll('#ghForm input,#ghForm select,#ghForm button:not(#ghExport)').forEach(x=>x.disabled=true);
+  if(!canWrite())content.querySelectorAll('#ghForm input,#ghForm select,#ghForm button:not(#ghExport):not(#ghExamExport)').forEach(x=>x.disabled=true);
 }
 function addCurriculum(e){
   e.preventDefault();
