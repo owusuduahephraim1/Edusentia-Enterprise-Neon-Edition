@@ -100,8 +100,6 @@ end;
 $ghana_candidate_local_index$;
 
 revoke all on function public.ghana_candidate_local_assessment_index(uuid) from public;
-revoke all on function public.ghana_candidate_local_assessment_index(uuid) from anon;
-revoke all on function public.ghana_candidate_local_assessment_index(uuid) from authenticated;
 grant execute on function public.ghana_candidate_local_assessment_index(uuid) to edusentia_worker_runtime;
 
 insert into app.schema_migrations(version)
