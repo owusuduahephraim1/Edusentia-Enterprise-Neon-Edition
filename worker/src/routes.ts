@@ -16,6 +16,7 @@ import { cancelRestore, executeRestore, handleRestoreTransfer, prepareRestore } 
 import { handlePublicIdCardVerification } from "./public-id-verification";
 import { handlePublicDocumentVerification } from "./public-document-verification";
 import { handleTeachingLibrary } from "./teaching-library";
+import { handleGhanaStandards } from "./ghana-standards";
 
 // Authentication and authorization routes fail closed before tenant data access. Users, Reports, and Operations include the 0061 Neon production parity repairs.
 // Class Teacher workspace parity: bootstrap exposes certified role-scoped academic arrays and permissions.
@@ -150,6 +151,8 @@ export async function route(request:Request,env:Env,requestId:string):Promise<Re
   if(passwordChangeRequired&&!(method==="GET"&&p==="/api/bootstrap")){
     return error("password_change_required","Replace the temporary password before continuing",428,requestId);
   }
+  const ghanaResponse=await handleGhanaStandards(request,sql,ctx,requestId);
+  if(ghanaResponse)return ghanaResponse;
   const teachingLibraryResponse=await handleTeachingLibrary(request,env,sql,ctx,requestId);
   if(teachingLibraryResponse)return teachingLibraryResponse;
   if(method==="POST"&&p==="/api/compat/functions/tenant-auth-recovery"){

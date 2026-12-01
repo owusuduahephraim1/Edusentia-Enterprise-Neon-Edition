@@ -1,0 +1,172 @@
+import type { SessionContext } from "./types";
+import type { Sql } from "./db";
+import { tenantTx } from "./db";
+import { error, json, readJson } from "./http";
+
+const LEVELS=["KG","PRIMARY","JHS","SHS"] as const;
+const OWNERSHIP=["unconfigured","government","private"] as const;
+const EVIDENCE_STATES=["not_started","in_progress","review_needed","documented"] as const;
+const FRAMEWORKS:Record<string,string>={KG:"standards_based",PRIMARY:"standards_based",JHS:"common_core",SHS:"secondary"};
+const EVIDENCE_KEYS=["nasia_licensing","school_governance","safeguarding","curriculum_planning",
+  "assessment_quality","inspection_readiness","staff_licensing_cpd","learner_data_protection",
+  "school_improvement","waec_candidate_readiness","school_finance_controls"];
+export const OFFICIAL_REFERENCES=Object.freeze([
+  {id:"sbc",label:"NaCCA KG and Primary Standards-Based Curriculum",url:"https://nacca.gov.gh/learning-areas-subjects/new-standards-based-curriculum-2019/",levels:["KG","PRIMARY"]},
+  {id:"ccp",label:"NaCCA JHS Common Core Programme",url:"https://nacca.gov.gh/common-core-programme-ccp/",levels:["JHS"]},
+  {id:"shs",label:"NaCCA Secondary Education Curriculum",url:"https://nacca.gov.gh/secondary-education-curriculum/",levels:["SHS"]},
+  {id:"combinations",label:"NaCCA SHS Subject Combination Guidelines",url:"https://nacca.gov.gh/subject-combination-guidelines-secondary-education/",levels:["SHS"]},
+  {id:"cass",label:"WAEC 2026 Continuous Assessment Notice",url:"https://waecgh.org/2026/09/04/important-notice-2/",levels:["SHS"]},
+  {id:"nasia",label:"NaSIA School Licensing and Inspection",url:"https://www.nasia.gov.gh/school-licensing/",levels:["KG","PRIMARY","JHS","SHS"]},
+  {id:"ntc",label:"National Teaching Council and CPD",url:"https://ntc.gov.gh/mandate/",levels:["KG","PRIMARY","JHS","SHS"]},
+  {id:"data",label:"Ghana Data Protection Commission",url:"https://dataprotection.org.gh/",levels:["KG","PRIMARY","JHS","SHS"]}
+]);
+const DEFAULT_PROFILE=Object.freeze({
+  schemaVersion:1,revision:0,ownership:"unconfigured",levels:[],
+  school:{region:"",district:"",circuit:"",gesCode:"",emisCode:"",nasiaReference:"",waecCentreCode:""},
+  curriculumBindings:[],assessmentPolicies:[],evidence:[],updatedAt:null,updatedBy:null
+});
+const obj=(x:unknown):Record<string,any>=>x&&typeof x==="object"&&!Array.isArray(x)?x as Record<string,any>:{};
+const str=(x:unknown,n=120)=>String(x??"").trim().slice(0,n);
+const bad=(s:string)=>{throw Object.assign(new Error(s),{code:"validation_error",status:422});};
+const field=(x:unknown,options:readonly string[],name:string)=>{
+  const value=str(x,80);
+  if(!options.includes(value))bad("Unsupported "+name);
+  return value;
+};
+function link(x:unknown) {
+  const raw=str(x,500);if(!raw)return "";
+  try {
+    const u=new URL(raw);
+    if(u.protocol!=="https:"||u.username||u.password)bad("References must be HTTPS URLs");
+    return u.toString();
+  } catch { return bad("References must be valid HTTPS URLs"); }
+}
+function shortDate(x:unknown){
+  const d=str(x,10);if(d&&!/^\d{4}-\d{2}-\d{2}$/.test(d))bad("Dates must use YYYY-MM-DD");
+  return d;
+}
+function normalize(input:unknown,revision:number,userId:string){
+  const p=obj(input),school=obj(p.school);
+  const ownership=field(p.ownership||"unconfigured",OWNERSHIP,"school ownership");
+  if(!Array.isArray(p.levels)||p.levels.length>4)bad("Select supported school levels");
+  const levels=[...new Set(p.levels.map((v:unknown)=>field(v,LEVELS,"education level")))];
+  if(ownership!=="unconfigured"&&!levels.length)bad("Select at least one education level");
+  const b=Array.isArray(p.curriculumBindings)?p.curriculumBindings:[];
+  const a=Array.isArray(p.assessmentPolicies)?p.assessmentPolicies:[];
+  const e=Array.isArray(p.evidence)?p.evidence:[];
+  if(b.length>100||a.length>32||e.length>EVIDENCE_KEYS.length)bad("Too many standards records");
+  const curriculumBindings=b.map((v:any)=>{
+    const r=obj(v),level=field(r.level,LEVELS,"curriculum level");
+    if(!levels.includes(level))bad("Curriculum level must be enabled");
+    const subjectCode=str(r.subjectCode,60),sourceUrl=link(r.sourceUrl);
+    if(!subjectCode||!sourceUrl)bad("Subject and official reference link are required");
+    return {level,subjectCode,sourceUrl,framework:FRAMEWORKS[level],
+      edition:str(r.edition,70),reviewed:Boolean(r.reviewed),note:str(r.note,240)};
+  });
+  const assessmentPolicies=a.map((v:any)=>{
+    const r=obj(v),level=field(r.level,LEVELS,"assessment level");
+    if(!levels.includes(level))bad("Assessment level must be enabled");
+    const label=str(r.label,100),academicYear=str(r.academicYear,40);
+    if(!label||!academicYear)bad("Assessment label and academic year are required");
+    const state=field(r.state||"draft",["draft","internally_reviewed"],"review status");
+    const sourceUrl=link(r.sourceUrl);
+    if(!sourceUrl)bad("Provide the source for each assessment policy");
+    if(!Array.isArray(r.components)||r.components.length<1||r.components.length>12)bad("Add 1 to 12 assessment components");
+    const components=r.components.map((c:any)=>{
+      const x=obj(c),name=str(x.name,70),weight=Number(x.weight);
+      if(!name||!Number.isFinite(weight)||weight<=0||weight>100)bad("Invalid assessment weight");
+      return {name,weight:Math.round(weight*100)/100};
+    });
+    if(Math.abs(components.reduce((sum:number,c:any)=>sum+c.weight,0)-100)>0.001)
+      bad("Assessment component weights must total 100%");
+    return {level,label,academicYear,state,sourceUrl,components,note:str(r.note,250)};
+  });
+  const seen=new Set<string>();
+  const evidence=e.map((v:any)=>{
+    const r=obj(v),key=field(r.key,EVIDENCE_KEYS,"inspection item");
+    if(seen.has(key))bad("Duplicate inspection evidence item");
+    seen.add(key);
+    return {key,status:field(r.status||"not_started",EVIDENCE_STATES,"evidence status"),
+      note:str(r.note,400),referenceUrl:link(r.referenceUrl),
+      dueOn:shortDate(r.dueOn),reviewedOn:shortDate(r.reviewedOn)};
+  });
+  return {schemaVersion:1,revision:revision+1,ownership,levels,
+    school:{region:str(school.region,90),district:str(school.district,110),
+      circuit:str(school.circuit,110),gesCode:str(school.gesCode,70),
+      emisCode:str(school.emisCode,70),nasiaReference:str(school.nasiaReference,90),
+      waecCentreCode:str(school.waecCentreCode,75)},
+    curriculumBindings,assessmentPolicies,evidence,
+    updatedAt:new Date().toISOString(),updatedBy:userId};
+}
+const original=(p:unknown)=>{
+  const value=obj(p);return value.schemaVersion===1?value:DEFAULT_PROFILE;
+};
+async function read(sql:Sql,ctx:SessionContext){
+  const [rows]=await tenantTx<any[]>(sql,ctx,txn=>[
+    (txn as any).query("select coalesce(settings->'ghana_standards','{}'::jsonb) as profile from app.tenants where id=$1::uuid",[ctx.tenantId])
+  ]);
+  return original(rows?.[0]?.profile);
+}
+export async function handleGhanaStandards(
+  request:Request,sql:Sql,ctx:SessionContext,requestId:string
+):Promise<Response|null>{
+  const path=new URL(request.url).pathname;
+  if(!path.startsWith("/api/ghana/"))return null;
+  if(!["system_admin","principal"].includes(ctx.role))
+    return error("forbidden","Ghana standards workspace is restricted to school leadership",403,requestId);
+  if(request.method==="GET"&&path==="/api/ghana/profile"){
+    const profile=await read(sql,ctx);
+    return json({ok:true,profile,references:OFFICIAL_REFERENCES,
+      evidenceKeys:EVIDENCE_KEYS,notice:"School readiness only, not regulatory approval or a live WAEC/NaSIA integration."});
+  }
+  if(request.method==="GET"&&path==="/api/ghana/readiness"){
+    const [rows]=await tenantTx<any[]>(sql,ctx,txn=>[
+      (txn as any).query("select "+
+      "(select count(*)::int from academics.classes where tenant_id=$1::uuid and active=true) classes,"+
+      "(select count(*)::int from academics.subjects where tenant_id=$1::uuid and active=true) subjects,"+
+      "(select count(*)::int from academics.academic_years where tenant_id=$1::uuid and is_active=true) active_years,"+
+      "(select count(*)::int from academics.terms where tenant_id=$1::uuid and is_active=true) active_terms,"+
+      "(select count(*)::int from academics.assessment_schemes where tenant_id=$1::uuid and active=true) assessment_schemes,"+
+      "(select count(*)::int from academics.grading_scales where tenant_id=$1::uuid and active=true) grading_scales,"+
+      "(select count(*)::int from academics.teachers where tenant_id=$1::uuid and active=true) teachers,"+
+      "(select count(*)::int from app.students where tenant_id=$1::uuid and archived_at is null) students",[ctx.tenantId])
+    ]);
+    const p:any=await read(sql,ctx);
+    return json({ok:true,metrics:rows?.[0]||{},configured:{
+      hasSchoolProfile:p.ownership!=="unconfigured"&&p.levels?.length>0,
+      curriculumBindings:p.curriculumBindings?.length||0,
+      assessmentPolicies:p.assessmentPolicies?.length||0,
+      evidenceDocumented:(p.evidence||[]).filter((x:any)=>x.status==="documented").length,
+      evidenceTotal:EVIDENCE_KEYS.length
+    },notice:"Data-completeness indicators only, not official certification."});
+  }
+  if(request.method==="POST"&&path==="/api/ghana/profile"){
+    if(ctx.role!=="system_admin")
+      return error("forbidden","Only the School System Administrator can change Ghana school settings",403,requestId);
+    if(ctx.assuranceLevel<2)
+      return error("mfa_required","Verified MFA is required for Ghana school settings",403,requestId);
+    if(Number(request.headers.get("content-length")||0)>60000)
+      return error("validation_error","Configuration is too large",413,requestId);
+    const data=await readJson<Record<string,unknown>>(request);
+    const revision=Number(data?.revision);
+    if(!Number.isInteger(revision)||revision<0||revision>100000)
+      return error("validation_error","A valid configuration revision is required",422,requestId);
+    const profile=normalize(data?.profile,revision,ctx.userId);
+    const [updated]=await tenantTx<any[]>(sql,ctx,txn=>[
+      (txn as any).query("update app.tenants set settings=jsonb_set(coalesce(settings,'{}'::jsonb),"+
+        "'{ghana_standards}',$1::jsonb,true),updated_at=now() where id=$2::uuid "+
+        "and coalesce((settings->'ghana_standards'->>'revision')::int,0)=$3::int "+
+        "returning settings->'ghana_standards' as profile",
+        [JSON.stringify(profile),ctx.tenantId,revision])
+    ]);
+    if(!updated?.length)
+      return error("conflict","School settings changed in another session. Refresh and retry.",409,requestId);
+    await tenantTx<any[]>(sql,ctx,txn=>[
+      (txn as any).query("select audit.record_auth_event($1::uuid,$2::uuid,$3,$4::jsonb)",
+        [ctx.tenantId,ctx.userId,"ghana.standards.updated",JSON.stringify({
+          revision:profile.revision,ownership:profile.ownership,levels:profile.levels})])
+    ]);
+    return json({ok:true,profile:updated[0].profile});
+  }
+  return error("not_found","Unknown Ghana standards endpoint",404,requestId);
+}
