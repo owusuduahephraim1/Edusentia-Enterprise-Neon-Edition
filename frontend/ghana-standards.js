@@ -21,7 +21,7 @@ const TASKS={
  waec_candidate_readiness:"BECE/WASSCE candidate records",
  school_finance_controls:"Appropriate school financial controls"
 };
-let profile=null,reference=[],evidenceKeys=[],metrics=null,tab="school",working=false;
+let profile=null,reference=[],evidenceKeys=[],metrics=null,examReadiness=null,tab="school",working=false;
 const canWrite=()=>P.role()==="system_admin";
 const msg=(value,kind="")=>{const box=el("ghanaStatus");if(box){box.textContent=value;box.dataset.kind=kind}};
 function formInput(name,label,value="",info=""){
@@ -93,6 +93,32 @@ function evidenceTab(){
         '<label class="field"><span>Review due date</span><input data-evidence="dueOn" type="date" value="'+esc(x.dueOn||"")+'"></label></div></div>';
     }).join("")+'</div></section>';
 }
+function examsTab(){
+  const rows=examReadiness?.rows||[];
+  return '<section class="panel pad gh-panel"><h4>Term report readiness for examination preparation</h4>'+
+    detail('This view compares active class enrolments with published internal term reports. It is useful for identifying missing school records, but it does not determine BECE/WASSCE eligibility or verify three-year WAEC continuous assessment (CASS).')+
+    (!rows.length?'<p class="help-text">No active term or class records were found. Activate an academic term under Academics and enrol students before checking report completeness.</p>':
+      '<div class="gh-table-wrap"><table><thead><tr><th>Class</th><th>Current term</th><th>Active enrolments</th><th>Published reports</th><th>Potential gap</th></tr></thead><tbody>'+
+      rows.map(x=>'<tr><td>'+esc(x.class_name)+'</td><td>'+esc(x.term_name)+'</td>'+
+        '<td>'+esc(x.enrolled)+'</td><td>'+esc(x.published)+'</td>'+
+        '<td>'+esc(Math.max(0,Number(x.enrolled||0)-Number(x.published||0)))+'</td></tr>').join('')+
+      '</tbody></table></div>')+
+    (examReadiness?.truncated?'<p class="help-text">Only the first 200 class-term rows are included. Request a scoped export for larger school populations.</p>':'')+
+    '<div class="button-row"><button type="button" id="ghExamExport" class="button secondary">Export aggregate CSV</button></div>'+
+    '<h5>For school leadership</h5>'+
+    detail('Review subject-level results, validate candidate biodata and check applicable WAEC notices separately. Current-term counts cannot establish historical Form 1–3 CASS completeness or school candidate registration eligibility.')+
+    '<a href="https://waecgh.org/2026/09/04/important-notice-2/" target="_blank" rel="noopener noreferrer">Read WAEC candidate and CASS guidance</a>'+
+    '</section>';
+}
+function exportExams(){
+  const rows=examReadiness?.rows||[];
+  const values=[["Class","Term","Active enrolments","Published term reports","Potential gap"]].concat(
+    rows.map(x=>[x.class_name,x.term_name,x.enrolled,x.published,Math.max(0,Number(x.enrolled||0)-Number(x.published||0))]));
+  const csv=values.map(row=>row.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\r\n")+"\r\n";
+  const u=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
+  const a=document.createElement("a");a.href=u;a.download="edusentia-school-term-report-readiness.csv";a.click();
+  setTimeout(()=>URL.revokeObjectURL(u),500);
+}
 function officialTab(){
   return '<section class="panel pad gh-panel"><h4>Official source directory</h4>'+detail('Use these regulatory sources to verify the guidance applicable to your school and academic year.')+
   '<div class="gh-resources">'+reference.map(x=>'<a href="'+esc(x.url)+'" target="_blank" rel="noopener noreferrer"><strong>'+esc(x.label)+'</strong><small>'+esc((x.levels||[]).join(', '))+'</small></a>').join("")+'</div>'+
@@ -104,6 +130,7 @@ function recordTab(){
   if(tab==="curriculum")return curriculumTab();
   if(tab==="assessment")return assessmentsTab();
   if(tab==="evidence")return evidenceTab();
+  if(tab==="exams")return examsTab();
   return officialTab();
 }
 function stats(){
@@ -117,7 +144,7 @@ function stats(){
 }
 function draw(){
   const content=el("content");if(!content||!profile)return;
-  const nav=[["school","School setup"],["curriculum","Curriculum"],["assessment","Assessments"],["evidence","Inspection evidence"],["sources","Official sources"]];
+  const nav=[["school","School setup"],["curriculum","Curriculum"],["assessment","Assessments"],["evidence","Inspection evidence"],["exams","Exam records"],["sources","Official sources"]];
   const stage=(profile.ownership!=="unconfigured"&&profile.levels?.length)?'School profile saved':'School profile incomplete';
   content.innerHTML='<div class="page-head"><div><h3>Ghana School Standards</h3><p>One workspace for government and private schools, KG through SHS.</p></div></div>'+
     '<div class="gh-intro"><div><strong>'+esc(stage)+'</strong><p>School records are private to your institution. Leadership can review standards without accessing learner medical or personal records.</p></div>'+
@@ -135,6 +162,7 @@ function draw(){
   if(el("ghAddCurr"))el("ghAddCurr").onclick=addCurriculum;
   if(el("ghAddPolicy"))el("ghAddPolicy").onclick=addPolicy;
   if(el("ghExport"))el("ghExport").onclick=exportJson;
+  if(el("ghExamExport"))el("ghExamExport").onclick=exportExams;
   if(el("ghForm"))el("ghForm").onsubmit=async e=>{e.preventDefault();await save()};
   if(!canWrite())content.querySelectorAll('#ghForm input,#ghForm select,#ghForm button:not(#ghExport)').forEach(x=>x.disabled=true);
 }
@@ -203,9 +231,11 @@ async function render(){
   const content=el("content");if(!content)return;
   content.innerHTML='<div class="page-head"><div><h3>Ghana School Standards</h3><p>Preparing your school readiness workspace</p></div></div><section class="panel pad">Loading school configuration…</section>';
   try {
-    const [result,readiness]=await Promise.all([api().ghanaProfile(),api().ghanaReadiness()]);
+    const [result,readiness,exams]=await Promise.all([
+      api().ghanaProfile(),api().ghanaReadiness(),api().ghanaExamReadiness()
+    ]);
     profile=result.profile;reference=result.references||[];evidenceKeys=result.evidenceKeys||[];
-    metrics=readiness;
+    metrics=readiness;examReadiness=exams;
     draw();
   }catch(e){
     content.innerHTML='<div class="page-head"><h3>Ghana School Standards</h3></div>'+

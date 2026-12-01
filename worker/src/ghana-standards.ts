@@ -147,6 +147,22 @@ export async function handleGhanaStandards(
       evidenceTotal:EVIDENCE_KEYS.length
     },notice:"Data-completeness indicators only, not official certification."});
   }
+  if(request.method==="GET"&&path==="/api/ghana/exam-readiness"){
+    // This is term-report completeness, NOT WAEC candidate eligibility or CASS certification.
+    const [rows]=await tenantTx<any[]>(sql,ctx,txn=>[
+      (txn as any).query("select c.id class_id,c.name class_name,t.id term_id,t.name term_name,"+
+        "(select count(*)::int from academics.enrollments e where e.tenant_id=$1::uuid "+
+        "and e.class_id=c.id and e.academic_year_id=t.academic_year_id and e.status='active') enrolled,"+
+        "(select count(*)::int from academics.student_reports r where r.tenant_id=$1::uuid "+
+        "and r.class_id=c.id and r.term_id=t.id and r.status='published') published "+
+        "from academics.classes c join academics.terms t "+
+        "on t.tenant_id=c.tenant_id and t.is_active=true "+
+        "where c.tenant_id=$1::uuid and c.active=true "+
+        "order by c.level_order nulls last,c.name,t.sequence limit 200",[ctx.tenantId])
+    ]);
+    return json({ok:true,rows,truncated:rows.length===200,
+      notice:"Read-only school term report completeness. Not WAEC submission, CASS verification, or BECE/WASSCE eligibility."});
+  }
   if(request.method==="POST"&&path==="/api/ghana/profile"){
     if(ctx.role!=="system_admin")
       return error("forbidden","Only the School System Administrator can change Ghana school settings",403,requestId);
