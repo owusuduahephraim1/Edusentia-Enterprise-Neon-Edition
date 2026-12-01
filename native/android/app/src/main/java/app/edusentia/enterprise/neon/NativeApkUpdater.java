@@ -51,6 +51,8 @@ final class NativeApkUpdater {
     private static final long CHECK_INTERVAL_MS = 6L * 60L * 60L * 1000L;
     private static final long MAX_APK_BYTES = 25L * 1024L * 1024L;
     private static final int MAX_MANIFEST_BYTES = 8192;
+    private static final String UPDATE_PREFS = "edusentia-native-apk-updates";
+    private static final String LAST_CHECK_KEY = "last-attempt-ms";
 
     private final Activity activity;
     private final ExecutorService io = Executors.newSingleThreadExecutor();
@@ -62,6 +64,9 @@ final class NativeApkUpdater {
 
     NativeApkUpdater(Activity activity) {
         this.activity = activity;
+        // Persist the retry throttle across normal app restarts, not just Activity resumes.
+        lastAttemptMs = activity.getSharedPreferences(UPDATE_PREFS, Context.MODE_PRIVATE)
+                .getLong(LAST_CHECK_KEY, 0L);
     }
 
     void checkIfDue() {
@@ -78,6 +83,8 @@ final class NativeApkUpdater {
         if (running || installDialogActive || (now - lastAttemptMs >= 0
                 && now - lastAttemptMs < CHECK_INTERVAL_MS)) return;
         lastAttemptMs = now;
+        activity.getSharedPreferences(UPDATE_PREFS, Context.MODE_PRIVATE)
+                .edit().putLong(LAST_CHECK_KEY, now).apply();
         running = true;
         io.execute(() -> {
             try {
@@ -206,8 +213,9 @@ final class NativeApkUpdater {
     }
 
     private void startDownload(Update release) {
-        if (closed || running) {
-            // A Wi-Fi check may still be finishing when the user approves.
+        if (closed) return;
+        if (running) {
+            // A metadata check may still be finishing when the user approves.
             io.execute(() -> {
                 try { downloadAndVerify(release); } catch (Exception ignored) {}
             });
