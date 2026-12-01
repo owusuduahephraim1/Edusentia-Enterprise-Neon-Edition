@@ -6,7 +6,7 @@ import {chromium} from "playwright";
 const STUDENT="00000000-0000-4000-8000-000000000010";
 const EVIDENCE="00000000-0000-4000-8000-000000000011";
 const baseRecord={
-  id:EVID,exam_year:2027,form_level:1,period_code:"F1S1",
+  id:EVIDENCE,exam_year:2027,form_level:1,period_code:"F1S1",
   subject_code:"ENG",evidence_kind:"previous_school_cass",
   evidence_status:"present",source_school_code:"ORIGINAL_SCHOOL",
   reference_label:"Internal reference <img src=x onerror=alert(1)>",
