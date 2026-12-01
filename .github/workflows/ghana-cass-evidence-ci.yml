@@ -10,6 +10,7 @@ on:
       - 'database/reference-compat/install-operational-parity.sh'
       - 'tests/fixtures/ghana-cass-postgres-*.sql'
       - 'tests/fixtures/ghana-candidate-index-postgres-test.sql'
+      - 'tests/fixtures/ghana-stage3-tenant-boundary-test.sql'
       - 'scripts/ghana-cass-browser-smoke.mjs'
       - 'frontend/parity-enterprise-workspaces.js'
       - 'frontend/api-client.js'
@@ -68,6 +69,8 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -f database/reference-compat/0096_ghana_cass_evidence_register.sql
       - name: Verify schema, runtime-only grants, RLS and immutable event trigger after migration
         run: psql -X -v ON_ERROR_STOP=1 -f database/reference-compat/verify-ghana-stage3-after-readonly.sql
+      - name: Reject accidental shared tenant database without exposing or writing learner data
+        run: psql -X -v ON_ERROR_STOP=1 -f tests/fixtures/ghana-stage3-tenant-boundary-test.sql
       - name: Verify historical individual assessment index without marks or public access
         run: psql -X -v ON_ERROR_STOP=1 -f tests/fixtures/ghana-candidate-index-postgres-test.sql
       - name: Exercise restricted school writes, independent Principal review and immutable evidence history
