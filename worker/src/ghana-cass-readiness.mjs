@@ -20,6 +20,9 @@ export function auditWassce2027(input){
   if(source.schoolRecognized!==true)add("school_recognition_unverified","School recognition must be verified from an authoritative record.");
   if(source.completedFullThreeYearProgramme!==true)add("three_year_programme_unverified","Document the full Form 1 through Form 3 programme for the applicable cohort.");
   if(source.biodataReviewed!==true)add("candidate_biodata_unverified","School leadership must review candidate biodata before official submission.");
+  if(source.previousWassceAttemptsReviewed!==true)add("previous_attempts_unverified","School leadership must explicitly review prior WASSCE-SC attempts; an empty attempt list alone is insufficient.");
+  if(source.calendarReviewed!==true)add("calendar_not_reviewed","Confirm the documented school term or semester calendar for Forms 1 to 3.");
+  if(source.subjectCombinationReviewed!==true)add("subject_combination_unverified","Confirm the exact current WAEC-approved subject combination, not only the core/elective count.");
   const prior=Array.isArray(source.previousWassceSchoolYears)?source.previousWassceSchoolYears:[];
   if(prior.some(y=>[2024,2025,2026].includes(y)))add("prior_wassce_school_attempt","A school-candidate WASSCE attempt in 2024–2026 requires WAEC review under the 2027 notice.");
   const transfer=o(source.transfer);
@@ -66,6 +69,7 @@ export function auditWassce2027(input){
       const r=byPeriod.get(id);
       if(!r){add("cass_missing",code+": no CASS record for "+id);continue;}
       if(r.status!=="complete")add("cass_incomplete",code+": unresolved score or incomplete assessment for "+id);
+      if(!["current_school","previous_school"].includes(r.source))add("cass_source_unknown",code+": identify the authorised source school for "+id+".");
       if(r.evidenceReviewed!==true)add("cass_evidence_unverified",code+": local evidence for "+id+" requires review.");
       if(r.waecPortalConfirmed!==true)add("cass_portal_unconfirmed",code+": official CASS portal entry for "+id+" has not been independently confirmed.");
       if(r.source==="previous_school"&&transfer.applicable!==true)
