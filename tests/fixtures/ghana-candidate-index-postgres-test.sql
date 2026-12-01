@@ -71,7 +71,7 @@ begin
     'public.ghana_candidate_local_assessment_index(uuid)','EXECUTE'),
     'Worker-only function grant is mandatory');
   perform public.ghana_qa_assert(
-    not has_function_privilege('PUBLIC',
+    not has_function_privilege('ghana_qa_unprivileged',
     'public.ghana_candidate_local_assessment_index(uuid)','EXECUTE'),
     'Public execute on individual student history is forbidden');
 end;
