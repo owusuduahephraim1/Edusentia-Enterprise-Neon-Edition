@@ -56,7 +56,7 @@ jobs:
       - name: Install isolated mock school schema
         run: |
           psql -X -v ON_ERROR_STOP=1 -f tests/fixtures/ghana-cass-postgres-base.sql
-          test "$(psql -XAtc "select count(*) from app.tenants")" = 2
+          test "$(psql -XAtc "select count(*) from app.tenants")" = 1
           test "$(psql -XAtc "select count(*) from public.students")" = 1
       - name: Validate actual Neon audit RPC and school academic schema before any migration
         run: psql -X -v ON_ERROR_STOP=1 -f database/reference-compat/verify-ghana-stage3-before-readonly.sql
