@@ -42,3 +42,33 @@ Security controls:
 **Not yet complete:** This is **not** a WAEC CASS database and does not store prior-school CASS or approved official portal upload confirmations. The 2027 checklist engine remains deliberately separate from internal grade data. School calendars, subjects, transfer provenance, record corrections, official evidence status and authorised WAEC export require their own subsequent reviewed implementation.
 
 **Integration gate:** Read-only Neon inspection via the connected Neon API failed because the database tool lacked a usable database password. The migration's SQL has been code-reviewed against the certified Supabase schema, but it has **not been executed or validated against a live Neon school database**. Do not merge or deploy until it passes isolated tenant SQL migration, 403/422 authorization, MFA, archived-term, audit, result-bounding, and backup/restore tests. Do not expose these records on a public verification endpoint.
+
+## Stage 3C: institution-controlled evidence register (draft branch)
+
+### Added code
+- `database/reference-compat/0096_ghana_cass_evidence_register.sql` adds isolated-school `public.ghana_cass_evidence_items` and append-only `public.ghana_cass_evidence_events`, with row-level security enabled and direct Worker table access revoked.
+- `public.ghana_cass_evidence_list(uuid, integer)` is a bounded, MFA-checked, school-leadership-only viewer for a selected student. It reports at most 150 entries and marks truncation.
+- `public.ghana_cass_evidence_action(text, jsonb)` permits School System Administrators to create, revise, and submit school evidence. Principals can independently mark submitted present records as *school reviewed* or return records for correction with a reason.
+- Optimistic per-record revisions and row locking reject stale changes. A correction requires a documented explanation. Every create, revision, submission, school review, and return appends an event containing old/new snapshots and the actor.
+- A trigger prevents UPDATE or DELETE of existing audit events. Reviewed evidence cannot be overwritten by an administrator; it must first be returned for correction by the Principal.
+- The authenticated `/api/ghana/cass-evidence` endpoints are only available with leadership roles and MFA. An on-demand WASSCE 2027 evidence register is now available in the existing Student Academic History interface for qualifying SHS leadership.
+
+### What the register records
+For one school-owned learner and the explicitly documented 2027 WASSCE-SC cohort, the register captures Form 1–3 period labels, subject codes, evidence type, present/incomplete/missing/unverified status, source-school code for prior-school evidence, local evidence reference, review notes and school approval state. Evidence types are local assessment, previous-school CASS, transfer authorisation, and a *school-claimed portal acknowledgement*. The system does not ingest grades or store WAEC credentials in this register.
+
+**Important:** `portal_claim` only means a school staff member documented an acknowledgement. It does **not** prove upload to or acceptance by WAEC. Both read and write RPCs explicitly return `official_eligibility: "not_determined"` and `waec_portal_verified: false`. No official integration, WAEC export or candidate registration has been implemented.
+
+The WAEC 4 September 2026 notice requires three-year school candidate progression, CASS each term/semester in Form 1–3, relevant transfers, 7–8 subjects (four core + three/four elective), and no WASSCE-SC attempts in 2024–2026 for its 2027 cohort: https://waecgh.org/2026/09/04/important-notice-2/ . WAEC maintains its own Student Transcript Portal and manual: https://stpshs.waecgh.org/index.html .
+
+### Verification and production hold
+The independent `.github/workflows/ghana-cass-evidence-ci.yml` runs the **actual migration** against disposable PostgreSQL 17 with fake school and student IDs, checks migration replay and tests MFA, role segregation, school isolation, revision conflicts, correction reasons, event immutability and no WAEC eligibility claim. `npm test` also checks the code contracts.
+
+This is still a **draft development feature**. The existing Neon database connector does not currently have usable database-password authentication, so the SQL has **not** been applied to production or a real isolated school. Before release:
+1. Confirm all tables, grants, pre-existing migrations and protected backups against the actual per-school Neon database.
+2. Run the same migration and tests on an isolated temporary school branch using synthetic learners; verify missing-year, archived student, school transfer and read-only licence scenarios.
+3. Review tenant-level roles/MFA and the Data Protection Act 843 assessment for holding student evidence, actor IDs and immutable revision snapshots.
+4. Test the real browser interactions with both a School System Administrator and a distinct Principal, including corrections and multiple simultaneous edits.
+5. Obtain signed-off official specifications and authorization before designing any WAEC export or portal connection.
+6. Confirm Teacher Library and unrelated school functionalities remain green before release.
+
+No learner grades, existing reports, finances, or current school operations should change because of these migrations. Never identify Edusentia school review status as official WAEC validation.
