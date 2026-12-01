@@ -96,15 +96,16 @@ function evidenceTab(){
 function examsTab(){
   const rows=examReadiness?.rows||[];
   return '<section class="panel pad gh-panel"><h4>Term report readiness for examination preparation</h4>'+
+    (examReadiness?.unavailable?'<div class="gh-caution" role="status">The report-readiness service is not yet available. The other Ghana Standards sections remain usable. Reopen this workspace to retry.</div>':'')+
     detail('This view compares active class enrolments with published internal term reports. It is useful for identifying missing school records, but it does not determine BECE/WASSCE eligibility or verify three-year WAEC continuous assessment (CASS).')+
-    (!rows.length?'<p class="help-text">No active term or class records were found. Activate an academic term under Academics and enrol students before checking report completeness.</p>':
+    (!rows.length?(examReadiness?.unavailable?'':'<p class="help-text">No active term or class records were found. Activate an academic term under Academics and enrol students before checking report completeness.</p>'):
       '<div class="gh-table-wrap"><table><thead><tr><th>Class</th><th>Current term</th><th>Active enrolments</th><th>Published reports</th><th>Potential gap</th></tr></thead><tbody>'+
       rows.map(x=>'<tr><td>'+esc(x.class_name)+'</td><td>'+esc(x.term_name)+'</td>'+
         '<td>'+esc(x.enrolled)+'</td><td>'+esc(x.published)+'</td>'+
         '<td>'+esc(Math.max(0,Number(x.enrolled||0)-Number(x.published||0)))+'</td></tr>').join('')+
       '</tbody></table></div>')+
     (examReadiness?.truncated?'<p class="help-text">Only the first 200 class-term rows are included. Request a scoped export for larger school populations.</p>':'')+
-    '<div class="button-row"><button type="button" id="ghExamExport" class="button secondary">Export aggregate CSV</button></div>'+
+    '<div class="button-row"><button type="button" id="ghExamExport" class="button secondary"'+(examReadiness?.unavailable?' disabled':'')+'>Export aggregate CSV</button></div>'+
     '<h5>For school leadership</h5>'+
     detail('Review subject-level results, validate candidate biodata and check applicable WAEC notices separately. Current-term counts cannot establish historical Form 1–3 CASS completeness or school candidate registration eligibility.')+
     '<a href="https://waecgh.org/2026/09/04/important-notice-2/" target="_blank" rel="noopener noreferrer">Read WAEC candidate and CASS guidance</a>'+
@@ -235,7 +236,8 @@ async function render(){
   content.innerHTML='<div class="page-head"><div><h3>Ghana School Standards</h3><p>Preparing your school readiness workspace</p></div></div><section class="panel pad">Loading school configuration…</section>';
   try {
     const [result,readiness,exams]=await Promise.all([
-      api().ghanaProfile(),api().ghanaReadiness(),api().ghanaExamReadiness()
+      api().ghanaProfile(),api().ghanaReadiness(),
+      api().ghanaExamReadiness().catch(()=>({rows:[],unavailable:true}))
     ]);
     profile=result.profile;reference=result.references||[];evidenceKeys=result.evidenceKeys||[];
     metrics=readiness;examReadiness=exams;

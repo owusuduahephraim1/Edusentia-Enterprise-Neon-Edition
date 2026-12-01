@@ -22,3 +22,9 @@ test("exam readiness is visible to leaders and exports aggregate CSV without per
   assert.match(ui,/three-year WAEC continuous assessment/);
   assert.match(ui,/school-term-report-readiness.csv/);
 });
+
+test("Ghana Standards workspace remains usable while the exam API is rolling out",()=>{
+  assert.match(ui,/ghanaExamReadiness\(\)\.catch\(\(\)=>\(\{rows:\[\],unavailable:true\}\)\)/);
+  assert.match(ui,/report-readiness service is not yet available/);
+  assert.match(ui,/examReadiness\?\.unavailable\?' disabled'/);
+});
