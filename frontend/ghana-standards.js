@@ -153,6 +153,19 @@ function examsTab(){
       '</tbody></table></div>')+
     (examReadiness?.truncated?'<p class="help-text">Only the first 200 class-term rows are included. Request a scoped export for larger school populations.</p>':'')+
     '<div class="button-row"><button type="button" id="ghExamExport" class="button secondary"'+(examReadiness?.unavailable?' disabled':'')+'>Export aggregate CSV</button></div>'+
+    (profile.levels?.includes("SHS")?
+      '<h5>WASSCE-SC 2027: three-year CASS evidence review</h5>'+
+      detail('For the 2027 school-candidate cohort only. School staff must independently verify WAEC portal records; Edusentia does not determine exam eligibility.')+
+      '<ul><li>Full Form 1–3 programme in a recognised public or private SHS</li>'+
+      '<li>Continuous Assessment Scores for every applicable term or semester, Form 1–3</li>'+
+      '<li>Four core and three or four elective CASS subjects under the September 2026 WAEC notice</li>'+
+      '<li>Verified transfer authorisation and previous-school CASS where applicable</li>'+
+      '<li>Review candidate biodata and previous WASSCE-SC attempts under the official notice</li></ul>'+
+      '<p><a href="https://stpshs.waecgh.org/index.html" target="_blank" rel="noopener noreferrer">Official WAEC Student Transcript Portal guidance</a></p>':'')+
+    (profile.levels?.includes("JHS")?
+      '<h5>BECE: Junior High assessment preparation</h5>'+
+      detail('Verify JHS 3 candidate registration and school continuous-assessment records. WAEC describes a 30% internal and 70% external examination contribution. The report-count table above is not a BECE eligibility check.')+
+      '<p><a href="https://waecgh.org/home/bece-school/" target="_blank" rel="noopener noreferrer">Official WAEC BECE school information</a></p>':'')+
     '<h5>For school leadership</h5>'+
     detail('Review subject-level results, validate candidate biodata and check applicable WAEC notices separately. Current-term counts cannot establish historical Form 1–3 CASS completeness or school candidate registration eligibility.')+
     '<a href="https://waecgh.org/2026/09/04/important-notice-2/" target="_blank" rel="noopener noreferrer">Read WAEC candidate and CASS guidance</a>'+
