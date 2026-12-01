@@ -128,8 +128,9 @@ end;
 $$;
 
 insert into app.tenants(id,code) values
- ('00000000-0000-4000-8000-000000000001','SCHOOL_A'),
- ('00000000-0000-4000-8000-000000000002','SCHOOL_B');
+ ('00000000-0000-4000-8000-000000000001','SCHOOL_A');
+-- A second tenant belongs in a different isolated school database; the
+-- nonexistent SCHOOL_B UUID is used to prove requests are rejected.
 insert into public.students(id) values
  ('00000000-0000-4000-8000-000000000010');
 insert into public.school_settings(id,institution_type) values
