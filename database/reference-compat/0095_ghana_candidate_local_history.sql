@@ -22,6 +22,14 @@ begin
      or app.current_aal() < 2 then
     raise exception 'Access denied' using errcode='42501';
   end if;
+  -- Certified academic tables do not carry tenant_id on every student row.
+  -- This RPC is valid only inside a single-school Neon database. Never run it
+  -- against the shared control plane or an unexpectedly pooled tenant DB.
+  if (select count(*) from app.tenants)<>1
+     or not exists(select 1 from app.tenants where id=app.current_tenant_id()) then
+    raise exception 'School database boundary could not be verified'
+      using errcode='42501';
+  end if;
   perform public.require_sensitive_access();
   if not public.license_read_allowed() then
     raise exception 'School academic records are unavailable under the current licence'
