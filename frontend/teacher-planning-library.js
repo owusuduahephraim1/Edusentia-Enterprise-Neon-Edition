@@ -758,12 +758,21 @@
     const teacher=!roleReviewer();
     const mapping=teacher?["schemes","schemes","generator","resources","weekly"]:
       ["settings","review","review"];
-    byId("content").querySelectorAll("section.panel.pad").forEach((node,index)=>{
-      // Context selector is the first panel and remains available across sections.
-      if(index===0)return;
-      const belonging=mapping[index-1];
-      if(belonging)node.classList.toggle("teacher-workspace-hidden",belonging!==state.section);
-    });
+    // Only immediate workspace panels participate in positional navigation.
+    // Ghana curriculum references are an additional panel, not an item in the
+    // original five teacher / three reviewer-panel sequence.
+    const main=byId("content");
+    const curriculum=byId("teacherLibraryGhanaCurriculum");
+    if(curriculum)curriculum.classList.toggle("teacher-workspace-hidden",
+      !(teacher?["schemes","generator"].includes(state.section):state.section==="review"));
+    [...main.querySelectorAll(":scope > section.panel.pad")]
+      .filter(node=>node!==curriculum)
+      .forEach((node,index)=>{
+        // Academic selectors are the first panel and stay visible in each section.
+        if(index===0)return;
+        const belonging=mapping[index-1];
+        if(belonging)node.classList.toggle("teacher-workspace-hidden",belonging!==state.section);
+      });
     byId("content").querySelectorAll("[data-library-extra]").forEach(node=>
       node.classList.toggle("teacher-workspace-hidden",node.dataset.libraryExtra!==state.section));
     byId("content").querySelectorAll("[data-library-tab]").forEach(node=>{
