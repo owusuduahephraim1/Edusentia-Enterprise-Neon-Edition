@@ -315,6 +315,64 @@ grant execute on function public.neon_shs_academic_console() to edusentia_worker
 grant execute on function public.neon_shs_academic_insert(text,jsonb) to edusentia_worker_runtime;
 grant execute on function public.neon_shs_academic_remove(text,uuid) to edusentia_worker_runtime;
 
+
+-- Certified, non-PII view of the REAL school academic records.
+-- public.get_academic_configuration returns private profile arrays and is
+-- restricted to academic managers; this much narrower view also serves
+-- principals while preserving the same tenant context and licence checks.
+create or replace function public.ghana_live_academic_alignment()
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path to 'public','app','auth','pg_catalog','extensions'
+as $ghana_live_alignment$
+begin
+  if auth.uid() is null or app.current_tenant_id() is null
+     or public.current_app_role()::text not in ('system_admin','principal') then
+    raise exception 'Access denied' using errcode='42501';
+  end if;
+  if not public.license_read_allowed() then
+    raise exception 'The current licence does not permit academic access' using errcode='42501';
+  end if;
+  perform public.require_license_feature('core_records');
+
+  return jsonb_build_object(
+    'subjects',coalesce((
+      select jsonb_agg(jsonb_build_object('code',s.code,'name',s.name)
+        order by lower(s.name),s.code)
+      from (
+        select code,name from public.subjects
+        where deleted_at is null and active=true
+        order by lower(name),code limit 200
+      ) s
+    ),'[]'::jsonb),
+    'schemes',coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'name',s.name,
+        'weight_total',(select coalesce(sum(c.weight),0)
+          from public.assessment_components c where c.scheme_id=s.id),
+        'component_count',(select count(c.id)
+          from public.assessment_components c where c.scheme_id=s.id),
+        'components',coalesce((
+          select jsonb_agg(jsonb_build_object('name',c.name,'weight',c.weight)
+            order by c.display_order,c.name)
+          from public.assessment_components c where c.scheme_id=s.id
+        ),'[]'::jsonb)
+      ) order by lower(s.name))
+      from (
+        select id,name from public.assessment_schemes
+        where deleted_at is null and active=true
+        order by lower(name) limit 100
+      ) s
+    ),'[]'::jsonb)
+  );
+end;
+$ghana_live_alignment$;
+
+revoke all on function public.ghana_live_academic_alignment() from public;
+grant execute on function public.ghana_live_academic_alignment() to edusentia_worker_runtime;
+
 insert into app.schema_migrations(version)
 values ('0094_ghana_multilevel_shs')
 on conflict do nothing;

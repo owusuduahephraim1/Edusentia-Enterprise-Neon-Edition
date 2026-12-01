@@ -60,3 +60,5 @@ Implemented by `0094_ghana_multilevel_shs.sql`, the Ghana Worker endpoint and ac
 - A public or private combined JHS/SHS school must still complete real local admission, school year, curriculum, reporting and candidate-record validation; enabling an SHS module is not official accreditation.
 - Official NaCCA key-phase reference: https://nacca.gov.gh/curriculum/ (KG phases 1, Primary phases 2–3, JHS phase 4, SHS phase 5).
 - 2026 NaCCA regulatory information: https://nacca.gov.gh/ghanas-education-regulatory-bodies-national-council-for-curriculum-and-assessment-regulations-2026-l-i-2524/
+
+The live academic-alignment endpoint uses the existing certified `public.subjects`, `public.assessment_schemes` and `public.assessment_components` records, not the unused foundation tables. A narrow, authenticated, school-leadership-only SQL function returns non-personal subject codes and assessment-component weights. The original `public.get_academic_configuration` response includes staff profile data, so it is intentionally not used to populate the Ghana readiness workspace.

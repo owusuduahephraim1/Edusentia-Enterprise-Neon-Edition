@@ -39,10 +39,15 @@ test("new mixed-school schema overlay is applied to future and existing isolated
 });
 test("school leadership can compare live subjects and scoring schemes before policy alignment",()=>{
   assert.match(gh,/path==="\/api\/ghana\/academic-alignment"/);
-  assert.match(gh,/from academics\.subjects where tenant_id=\$1::uuid/);
-  assert.match(gh,/from academics\.assessment_schemes s/);
-  assert.match(gh,/academics\.assessment_components c/);
-  assert.match(gh,/where s\.tenant_id=\$1::uuid/);
+  assert.match(gh,/public\.ghana_live_academic_alignment\(\)/);
+  assert.match(sql,/public\.ghana_live_academic_alignment\(\)/);
+  assert.match(sql,/from public\.subjects/);
+  assert.match(sql,/from public\.assessment_schemes/);
+  assert.match(sql,/from public\.assessment_components/);
+  assert.match(sql,/app\.current_tenant_id\(\) is null/);
+  assert.match(sql,/public\.current_app_role\(\)::text not in \('system_admin','principal'\)/);
+  assert.match(sql,/revoke all on function public\.ghana_live_academic_alignment\(\) from public/);
+  assert.match(sql,/grant execute on function public\.ghana_live_academic_alignment\(\) to edusentia_worker_runtime/);
   assert.match(client,/ghanaAcademicAlignment:\(\)=>request\("\/api\/ghana\/academic-alignment"\)/);
   assert.match(ui,/function liveAssessmentSchemes\(\)/);
   assert.match(ui,/const subjects=academicAlignment\.subjects\|\|\[\]/);
