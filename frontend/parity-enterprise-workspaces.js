@@ -281,7 +281,7 @@
           ghanaCassReference:row.reference_label,ghanaCassNotes:row.notes
         };
         for(const [id,value] of Object.entries(values))byId(id).value=String(value??"");
-        for(const id of ["ghanaCassFormLevel","ghanaCassPeriodCode","ghanaCassSubjectCode","ghanaCassKind","ghanaCassSourceCode"])
+        for(const id of ["ghanaCassFormLevel","ghanaCassPeriodCode","ghanaCassSubjectCode","ghanaCassKind"])
           byId(id).disabled=true;
         byId("ghanaCassFormTitle").textContent="Edit school evidence, revision "+row.revision;
         byId("ghanaCassSave").textContent="Save revised evidence";
