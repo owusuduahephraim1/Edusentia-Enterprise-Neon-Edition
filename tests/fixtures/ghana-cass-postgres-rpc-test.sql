@@ -190,11 +190,18 @@ begin
         and next_snapshot->>'source_school_code'='NEW_SCHOOL')=1,
     'old and new previous-school codes are in the append-only audit');
 
-  perform app.set_test_session(v_tenant,v_principal,'principal',2);
   perform app.set_test_session(v_tenant_b,v_principal,'principal',2);
-  v_response:=public.ghana_cass_evidence_list(v_student,2027);
-  perform public.ghana_qa_assert(jsonb_array_length(v_response->'records')=0,
-     'another tenant cannot read first school evidence');
+  begin
+    perform public.ghana_cass_evidence_list(v_student,2027);
+    raise exception 'QA FAILED: unknown school context accessed CASS';
+  exception when sqlstate '42501' then null;
+  end;
+  begin
+    perform public.ghana_cass_evidence_action('create',
+      jsonb_build_object('student_id',v_student,'exam_year',2027,'data',v_data));
+    raise exception 'QA FAILED: unknown school context wrote CASS';
+  exception when sqlstate '42501' then null;
+  end;
 
   perform app.set_test_session(v_tenant,v_principal,'principal',1);
   begin
