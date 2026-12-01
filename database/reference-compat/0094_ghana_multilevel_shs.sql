@@ -27,6 +27,7 @@ grant execute on function public.ghana_shs_profile_enabled() to edusentia_worker
 
 -- Ghana mixed-school SHS enablement, based on certified Neon SHS parity 0054.
 -- Existing authorization, entitlements, SQL signatures and school data are preserved.
+-- Existing secured delete-by-ID management RPCs are intentionally retained, not run by this migration.
 -- Preserves the live blueprint SHS Programme workflow without exposing direct
 -- browser access to the compatibility tables.
 

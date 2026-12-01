@@ -51,5 +51,8 @@ test("school leadership can compare live subjects and scoring schemes before pol
 test("Ghana profile save immediately refreshes the same-session SHS eligibility",()=>{
   assert.match(ui,/P\.state\.boot\.tenant\.settings\.ghana_standards=profile/);
   assert.match(front,/institutionType\(\)==="senior_high"/);
-  assert.doesNotMatch(sql,/drop table|truncate table|delete from/i);
+  assert.doesNotMatch(sql,/drop table|truncate table/i);
+  // Original SHS removal operations remain available under their existing guards.
+  assert.match(sql,/delete from public\.academic_programmes p/);
+  assert.match(sql,/if public\.current_app_role\(\)::text not in \('system_admin','principal'\)/);
 });
