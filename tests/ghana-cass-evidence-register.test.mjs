@@ -71,3 +71,29 @@ test("real PostgreSQL synthetic migration tests exercise the actual SQL",()=>{
   assert.match(workflow,/database\/reference-compat\/0096_ghana_cass_evidence_register\.sql/);
   assert.match(workflow,/No live Neon/);
 });
+
+
+test("Stage 3 denies shared school DB contexts and performs read-only migration preflight",()=>{
+  const before=fs.readFileSync("database/reference-compat/verify-ghana-stage3-before-readonly.sql","utf8");
+  const after=fs.readFileSync("database/reference-compat/verify-ghana-stage3-after-readonly.sql","utf8");
+  const boundary=fs.readFileSync("tests/fixtures/ghana-stage3-tenant-boundary-test.sql","utf8");
+  assert.equal((sql.match(/\(select count\(\*\) from app\.tenants\)<>1/g)||[]).length,2);
+  assert.match(before,/begin transaction read only/);
+  assert.match(after,/begin transaction read only/);
+  assert.match(before,/Stage 3 preflight refused shared school database/);
+  assert.match(after,/ghana_cass_event_immutability/);
+  assert.match(boundary,/ghana_candidate_local_assessment_index/);
+  assert.match(boundary,/ghana_cass_evidence_list/);
+  assert.match(boundary,/ghana_cass_evidence_action/);
+  assert.match(boundary,/rollback;/);
+  assert.match(workflow,/ghana-stage3-tenant-boundary-test\.sql/);
+  assert.match(workflow,/verify-ghana-stage3-before-readonly\.sql/);
+  assert.match(workflow,/verify-ghana-stage3-after-readonly\.sql/);
+});
+test("audited student history reads use the certified Neon four-argument audit function",()=>{
+  const audit=fs.readFileSync("database/migrations/0006_audit_storage_security.sql","utf8");
+  const grants=fs.readFileSync("database/runtime-role.sql","utf8");
+  assert.match(audit,/function audit\.record_auth_event\(p_tenant uuid,p_actor uuid,p_action text,p_metadata jsonb\)/);
+  assert.match(grants,/grant execute on function audit\.record_auth_event\(uuid,uuid,text,jsonb\) to edusentia_worker_runtime/);
+  assert.match(worker,/audit\.record_auth_event\(\$1::uuid,\$2::uuid,\$3,\$4::jsonb\)/);
+});
