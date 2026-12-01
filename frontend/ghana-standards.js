@@ -1,0 +1,220 @@
+(() => {
+"use strict";
+const P=window.EdusentiaShell;
+if(!P)return;
+const api=()=>P.api();
+const el=id=>document.getElementById(id);
+const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const choices=(items,value)=>items.map(([k,label])=>'<option value="'+esc(k)+'"'+(value===k?' selected':'')+'>'+esc(label)+'</option>').join("");
+const LEVELS=[["KG","Kindergarten (KG 1–2)"],["PRIMARY","Primary (Basic 1–6)"],["JHS","Junior High (Basic 7–9)"],["SHS","Senior High (SHS 1–3)"]];
+const STATUS=[["not_started","Not started"],["in_progress","In progress"],["review_needed","Needs review"],["documented","Evidence recorded"]];
+const TASKS={
+ nasia_licensing:"NaSIA licensing and registration",
+ school_governance:"School governance and leadership",
+ safeguarding:"Safeguarding and learner wellbeing",
+ curriculum_planning:"Approved curriculum and lesson plans",
+ assessment_quality:"Assessment and reporting quality",
+ inspection_readiness:"School inspection evidence",
+ staff_licensing_cpd:"Teacher licensing and CPD",
+ learner_data_protection:"Student data privacy and retention",
+ school_improvement:"School improvement plan",
+ waec_candidate_readiness:"BECE/WASSCE candidate records",
+ school_finance_controls:"Appropriate school financial controls"
+};
+let profile=null,reference=[],evidenceKeys=[],metrics=null,tab="school",working=false;
+const canWrite=()=>P.role()==="system_admin";
+const msg=(value,kind="")=>{const box=el("ghanaStatus");if(box){box.textContent=value;box.dataset.kind=kind}};
+function formInput(name,label,value="",info=""){
+  return '<label class="field"><span>'+esc(label)+'</span><input name="'+esc(name)+'" value="'+esc(value)+'" maxlength="120">'+(info?'<small>'+esc(info)+'</small>':'')+'</label>';
+}
+function detail(s){return '<p class="muted gh-help">'+s+'</p>';}
+function badge(ok,label){return '<span class="gh-chip '+(ok?"gh-ok":"")+'">'+esc(label)+'</span>';}
+function notice(){return '<div class="gh-caution" role="note"><strong>Official standards, local records</strong><p>These records help your school prepare. Edusentia does not certify a school, submit data to WAEC or NaSIA, or replace the official portals. All school-entered claims require independent verification.</p></div>';}
+function profileTab(){
+  const s=profile.school||{};
+  return '<section class="panel pad gh-panel"><h4>School identity and operating model</h4>'+
+    detail("Select your school ownership and all levels offered. No public-school status is assumed until the administrator confirms it.")+
+    '<div class="form-grid"><label class="field"><span>School ownership</span><select name="ownership">'+choices([
+      ["unconfigured","Select school type"],["government","Government / public school"],["private","Private school"]],profile.ownership)+'</select></label>'+
+    formInput("region","GES region",s.region)+formInput("district","District / municipality",s.district)+
+    formInput("circuit","Circuit (where applicable)",s.circuit)+
+    formInput("gesCode","GES school code (if assigned)",s.gesCode)+
+    formInput("emisCode","EMIS / official school identifier (if assigned)",s.emisCode)+
+    formInput("nasiaReference","NaSIA registration / licence reference",s.nasiaReference)+
+    formInput("waecCentreCode","WAEC centre code (if assigned)",s.waecCentreCode)+
+    '</div><fieldset class="gh-levels"><legend>Which school levels do you operate?</legend>'+
+    LEVELS.map(x=>'<label class="gh-check"><input type="checkbox" name="levels" value="'+x[0]+'"'+((profile.levels||[]).includes(x[0])?' checked':'')+'> '+esc(x[1])+'</label>').join("")+
+    '</fieldset>'+
+    detail('The Ghana profile does not overwrite existing class lists, grading schemes, fee records or school permissions. Public-sector billing restrictions require a separately approved policy rollout.')+
+    '</section>';
+}
+function referencesFor(level){return reference.filter(x=>(x.levels||[]).includes(level));}
+function linkOptions(level,selected){return '<option value="">Choose official source</option>'+referencesFor(level).map(x=>'<option value="'+esc(x.url)+'"'+(selected===x.url?' selected':'')+'>'+esc(x.label)+'</option>').join("");}
+function curriculumTab(){
+  const list=profile.curriculumBindings||[];
+  return '<section class="panel pad gh-panel"><h4>Curriculum reference register</h4>'+
+    detail('Map your existing subject codes to a real NaCCA publication. The system retains the source and review status. It does not invent standards or change lesson plans automatically.')+
+    '<div class="gh-table-wrap"><table><thead><tr><th>Level</th><th>Subject code</th><th>Reference</th><th>Edition</th><th>School review</th><th></th></tr></thead><tbody>'+
+    list.map((x,i)=>'<tr><td>'+esc(x.level)+'</td><td>'+esc(x.subjectCode)+'</td><td><a href="'+esc(x.sourceUrl)+'" target="_blank" rel="noopener noreferrer">Open reference</a></td><td>'+esc(x.edition||"Unspecified")+'</td><td>'+badge(x.reviewed,x.reviewed?"Reviewed internally":"Review needed")+'</td><td><button class="button ghost small" data-remove-curr="'+i+'">Remove</button></td></tr>').join("")+
+    '</tbody></table></div>'+
+    '<h5>Add a curriculum reference</h5><div class="form-grid three">'+
+    '<label class="field"><span>Education level</span><select id="ghCurrLevel">'+choices(LEVELS,profile.levels?.[0]||"PRIMARY")+'</select></label>'+
+    '<label class="field"><span>School subject code</span><input id="ghCurrSubject" maxlength="60" placeholder="e.g., the code in Academics"></label>'+
+    '<label class="field"><span>Curriculum edition / year</span><input id="ghCurrEdition" maxlength="70" placeholder="As printed in the publication"></label>'+
+    '<label class="field full"><span>Official published source</span><select id="ghCurrSource">'+linkOptions(profile.levels?.[0]||"PRIMARY","")+'</select></label>'+
+    '</div><label class="gh-check"><input type="checkbox" id="ghCurrReviewed"> I checked this reference against the official source</label>'+
+    '<div class="button-row"><button class="button secondary" id="ghAddCurr">Add reference</button></div></section>';
+}
+function assessmentsTab(){
+  return '<section class="panel pad gh-panel"><h4>Assessment policy register</h4>'+
+    detail('Assessment weights vary by applicable level, curriculum, cohort and school policy. Never assume one percentage formula is mandatory across all schools.')+
+    '<div class="gh-records">'+(profile.assessmentPolicies||[]).map((x,i)=>'<article class="gh-record"><div><strong>'+esc(x.label)+'</strong> '+badge(x.state==="internally_reviewed",x.state==="internally_reviewed"?"Internally reviewed":"Draft")+'<p>'+esc(x.level)+' · '+esc(x.academicYear)+' · '+x.components.map(c=>esc(c.name)+' '+esc(c.weight)+'%').join(' + ')+'</p><small><a href="'+esc(x.sourceUrl)+'" target="_blank" rel="noopener noreferrer">Reference</a></small></div><button class="button ghost small" data-remove-policy="'+i+'">Remove</button></article>').join("")+'</div>'+
+    '<h5>Record a reviewed school assessment policy</h5><div class="form-grid">'+
+    '<label class="field"><span>Education level</span><select id="ghPolLevel">'+choices(LEVELS,profile.levels?.[0]||"PRIMARY")+'</select></label>'+
+    '<label class="field"><span>Academic year / cohort</span><input id="ghPolYear" placeholder="e.g., 2026/2027" maxlength="40"></label>'+
+    '<label class="field"><span>Policy name</span><input id="ghPolName" placeholder="School approved scheme" maxlength="100"></label>'+
+    '<label class="field"><span>Component weights</span><input id="ghPolWeights" placeholder="Classwork:40, Examination:60" maxlength="300"><small>Example format only. Enter the actual approved weights, totalling 100%.</small></label>'+
+    '<label class="field full"><span>Supporting source URL (HTTPS)</span><input id="ghPolSource" type="url" placeholder="https://..." maxlength="500"></label>'+
+    '<label class="field"><span>Internal review status</span><select id="ghPolState">'+choices([["draft","Draft"],["internally_reviewed","Internally reviewed by school"]],"draft")+'</select></label>'+
+    '</div><div class="button-row"><button id="ghAddPolicy" class="button secondary">Add assessment policy</button></div>'+
+    detail('Recording a policy does not modify score calculations. School leadership must validate and apply its matching scheme in Academics before using it for official reporting.')+
+    '</section>';
+}
+function evidenceTab(){
+  const records=new Map((profile.evidence||[]).map(x=>[x.key,x]));
+  return '<section class="panel pad gh-panel"><h4>School inspection and compliance evidence</h4>'+
+    detail('Track local preparation for GES administration, NaSIA inspection, WAEC candidate records and NTC professional development. “Documented” means entered by your school, not verified by an external regulator.')+
+    '<div class="gh-evidence-list">'+evidenceKeys.map(key=>{
+      const x=records.get(key)||{};
+      return '<div class="gh-evidence-item" data-evidence-key="'+esc(key)+'"><div class="gh-evidence-head"><strong>'+esc(TASKS[key]||key)+'</strong>'+
+        '<select aria-label="Evidence status for '+esc(TASKS[key]||key)+'" data-evidence="status">'+choices(STATUS,x.status||"not_started")+'</select></div>'+
+        '<div class="form-grid three"><label class="field"><span>Evidence notes</span><input data-evidence="note" maxlength="400" value="'+esc(x.note||"")+'" placeholder="What is ready or missing?"></label>'+
+        '<label class="field"><span>Document link (HTTPS)</span><input data-evidence="referenceUrl" maxlength="500" value="'+esc(x.referenceUrl||"")+'" placeholder="Optional secure reference"></label>'+
+        '<label class="field"><span>Review due date</span><input data-evidence="dueOn" type="date" value="'+esc(x.dueOn||"")+'"></label></div></div>';
+    }).join("")+'</div></section>';
+}
+function officialTab(){
+  return '<section class="panel pad gh-panel"><h4>Official source directory</h4>'+detail('Use these regulatory sources to verify the guidance applicable to your school and academic year.')+
+  '<div class="gh-resources">'+reference.map(x=>'<a href="'+esc(x.url)+'" target="_blank" rel="noopener noreferrer"><strong>'+esc(x.label)+'</strong><small>'+esc((x.levels||[]).join(', '))+'</small></a>').join("")+'</div>'+
+  '<div class="button-row"><button class="button secondary" id="ghExport">Export school readiness JSON</button></div>'+
+  detail('Export is for internal school review. It is not a WAEC CASS upload, NaSIA SLIMS submission, NTC licence check, or government certification.')+'</section>';
+}
+function recordTab(){
+  if(tab==="school")return profileTab();
+  if(tab==="curriculum")return curriculumTab();
+  if(tab==="assessment")return assessmentsTab();
+  if(tab==="evidence")return evidenceTab();
+  return officialTab();
+}
+function stats(){
+  if(!metrics)return '';
+  const m=metrics.metrics||{},g=metrics.configured||{};
+  return '<div class="gh-stats">'+[
+    ["Students",m.students||0],["Teachers",m.teachers||0],["Classes",m.classes||0],
+    ["Assessment schemes",m.assessment_schemes||0],["Grading scales",m.grading_scales||0],
+    ["Evidence documented",String(g.evidenceDocumented||0)+"/"+String(g.evidenceTotal||11)]
+  ].map(x=>'<div class="gh-stat"><strong>'+esc(x[1])+'</strong><span>'+esc(x[0])+'</span></div>').join('')+'</div>';
+}
+function draw(){
+  const content=el("content");if(!content||!profile)return;
+  const nav=[["school","School setup"],["curriculum","Curriculum"],["assessment","Assessments"],["evidence","Inspection evidence"],["sources","Official sources"]];
+  const stage=(profile.ownership!=="unconfigured"&&profile.levels?.length)?'School profile saved':'School profile incomplete';
+  content.innerHTML='<div class="page-head"><div><h3>Ghana School Standards</h3><p>One workspace for government and private schools, KG through SHS.</p></div></div>'+
+    '<div class="gh-intro"><div><strong>'+esc(stage)+'</strong><p>School records are private to your institution. Leadership can review standards without accessing learner medical or personal records.</p></div>'+
+    '<span class="gh-chip">'+esc(canWrite()?"System administrator":"Read-only school leadership")+'</span></div>'+
+    stats()+notice()+
+    '<div class="gh-tabs" role="tablist" aria-label="Ghana standards sections">'+nav.map(x=>'<button type="button" role="tab" aria-selected="'+(x[0]===tab)+'" class="'+(x[0]===tab?'active':'')+'" data-gh-tab="'+x[0]+'">'+esc(x[1])+'</button>').join('')+'</div>'+
+    '<form id="ghForm" novalidate>'+recordTab()+
+    '<div class="gh-actions"><div id="ghanaStatus" role="status" aria-live="polite"></div>'+
+    (canWrite()&&tab!=="sources"?'<button type="submit" class="button primary" id="ghSave">Save school standards</button>':'')+'</div></form>';
+  content.querySelectorAll('[data-gh-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.ghTab;draw()});
+  content.querySelectorAll('[data-remove-curr]').forEach(b=>b.onclick=()=>{profile.curriculumBindings.splice(Number(b.dataset.removeCurr),1);draw()});
+  content.querySelectorAll('[data-remove-policy]').forEach(b=>b.onclick=()=>{profile.assessmentPolicies.splice(Number(b.dataset.removePolicy),1);draw()});
+  const currLevel=el("ghCurrLevel");
+  if(currLevel)currLevel.onchange=()=>{el("ghCurrSource").innerHTML=linkOptions(currLevel.value,"")};
+  if(el("ghAddCurr"))el("ghAddCurr").onclick=addCurriculum;
+  if(el("ghAddPolicy"))el("ghAddPolicy").onclick=addPolicy;
+  if(el("ghExport"))el("ghExport").onclick=exportJson;
+  if(el("ghForm"))el("ghForm").onsubmit=async e=>{e.preventDefault();await save()};
+  if(!canWrite())content.querySelectorAll('#ghForm input,#ghForm select,#ghForm button:not([data-gh-tab])').forEach(x=>x.disabled=true);
+}
+function addCurriculum(e){
+  e.preventDefault();
+  const level=el("ghCurrLevel").value,subjectCode=el("ghCurrSubject").value.trim(),
+    sourceUrl=el("ghCurrSource").value,edition=el("ghCurrEdition").value.trim();
+  if(!profile.levels?.includes(level))return msg("Enable this level under School setup first.","error");
+  if(!subjectCode||!sourceUrl)return msg("Enter the subject code and choose a real curriculum source.","error");
+  profile.curriculumBindings.push({level,subjectCode,sourceUrl,edition,reviewed:el("ghCurrReviewed").checked,note:""});
+  draw();msg("Reference added locally. Save school standards to keep it.","success");
+}
+function addPolicy(e){
+  e.preventDefault();
+  const level=el("ghPolLevel").value,label=el("ghPolName").value.trim(),
+    academicYear=el("ghPolYear").value.trim(),sourceUrl=el("ghPolSource").value.trim(),
+    state=el("ghPolState").value;
+  if(!profile.levels?.includes(level))return msg("Enable this level under School setup first.","error");
+  if(!label||!academicYear||!sourceUrl)return msg("Enter a policy name, academic year and HTTPS supporting source.","error");
+  const components=el("ghPolWeights").value.split(",").map(v=>v.trim()).filter(Boolean).map(v=>{
+    const match=v.match(/^(.+):\s*(\d+(?:\.\d+)?)$/);
+    return match?{name:match[1].trim(),weight:Number(match[2])}:null;
+  });
+  if(!components.length||components.some(x=>!x||x.weight<=0)||Math.abs(components.reduce((s,x)=>s+x.weight,0)-100)>.001)
+    return msg("Use Name:Weight pairs separated by commas, with weights totalling exactly 100%.","error");
+  profile.assessmentPolicies.push({level,label,academicYear,sourceUrl,state,components,note:""});
+  draw();msg("Assessment policy added locally. Save to keep it.","success");
+}
+function collect(){
+  if(tab==="school"){
+    const f=new FormData(el("ghForm"));
+    profile.ownership=String(f.get("ownership")||"unconfigured");
+    profile.levels=f.getAll("levels").map(String);
+    profile.school=Object.fromEntries(["region","district","circuit","gesCode","emisCode","nasiaReference","waecCentreCode"].map(k=>[k,String(f.get(k)||"").trim()]));
+  }
+  if(tab==="evidence"){
+    profile.evidence=[...el("ghForm").querySelectorAll("[data-evidence-key]")].map(row=>({
+      key:row.dataset.evidenceKey,
+      status:row.querySelector('[data-evidence="status"]').value,
+      note:row.querySelector('[data-evidence="note"]').value,
+      referenceUrl:row.querySelector('[data-evidence="referenceUrl"]').value,
+      dueOn:row.querySelector('[data-evidence="dueOn"]').value
+    }));
+  }
+}
+async function save(){
+  if(working||!canWrite())return;
+  working=true;const button=el("ghSave");if(button)button.disabled=true;
+  try{
+    collect();
+    const result=await api().saveGhanaProfile(profile.revision,profile);
+    profile=result.profile;
+    const latest=await api().ghanaReadiness();metrics=latest;
+    draw();msg("Saved successfully. Review and update the other sections as needed.","success");
+  }catch(e){msg(e.message||"Could not save school configuration.","error")}
+  finally{working=false;if(el("ghSave"))el("ghSave").disabled=false}
+}
+function exportJson(){
+  const json=JSON.stringify({exportedAt:new Date().toISOString(),profile,readiness:metrics,
+    notice:"Internal school records. Not a regulator submission or certificate."},null,2);
+  const u=URL.createObjectURL(new Blob([json],{type:"application/json"}));
+  const a=document.createElement("a");a.href=u;a.download="edusentia-ghana-school-readiness.json";a.click();
+  setTimeout(()=>URL.revokeObjectURL(u),500);
+}
+async function render(){
+  const content=el("content");if(!content)return;
+  content.innerHTML='<div class="page-head"><div><h3>Ghana School Standards</h3><p>Preparing your school readiness workspace</p></div></div><section class="panel pad">Loading school configuration…</section>';
+  try {
+    const [result,readiness]=await Promise.all([api().ghanaProfile(),api().ghanaReadiness()]);
+    profile=result.profile;reference=result.references||[];evidenceKeys=result.evidenceKeys||[];
+    metrics=readiness;
+    draw();
+  }catch(e){
+    content.innerHTML='<div class="page-head"><h3>Ghana School Standards</h3></div>'+
+      '<section class="panel pad"><h4>Cannot open school standards</h4><p>'+esc(e.message||"Service unavailable")+'</p><button class="button secondary" id="ghRetry">Retry</button></section>';
+    if(el("ghRetry"))el("ghRetry").onclick=render;
+  }
+}
+P.registerView({id:"ghana_standards",label:"Ghana School Standards",icon:"▧",
+  subtitle:"National curriculum, school profiles and regulatory readiness",
+  roles:["system_admin","principal"],render});
+window.EdusentiaGhanaReadiness=Object.freeze({render});
+})();
