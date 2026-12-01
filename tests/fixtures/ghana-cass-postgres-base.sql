@@ -60,7 +60,7 @@ exception when invalid_text_representation then return null;
 end;
 $$;
 create or replace function app.set_test_session(
- p_tenant uuid,p_actor uuid,p_role text,p_aal smallint)
+ p_tenant uuid,p_actor uuid,p_role text,p_aal integer)
 returns void language plpgsql as $$
 begin
  perform set_config('test.tenant',p_tenant::text,true);
