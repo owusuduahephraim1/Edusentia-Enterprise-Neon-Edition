@@ -8,12 +8,12 @@ test("Ghana standards and teacher planning assets use the same cache-busted URLs
   for(const asset of [
     "ghana-standards.js?v=20261201-v3",
     "ghana-standards.css?v=20261201-v3",
-    "teacher-planning-library.js?v=20261201-ghana-v1"
+    "teacher-planning-library.js?v=20261130-unified-loader"
   ]) {
     assert.ok(html.includes(asset), "Missing app asset "+asset);
     assert.ok(sw.includes("./"+asset), "Missing offline shell asset "+asset);
   }
-  assert.match(sw,/edusentia-neon-v50-ghana-standards/);
+  assert.match(sw,/edusentia-neon-v49-startup-blue/);
 });
 test("principals can export aggregate readiness records without editing school standards",()=>{
   assert.match(ui,/if\(!canWrite\(\)\)content\.querySelectorAll/);
