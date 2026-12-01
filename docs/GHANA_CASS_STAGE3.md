@@ -24,3 +24,21 @@ The result is always `officialEligibility: "not_determined"`. A locally complete
 
 ## Independence and parity
 The Supabase school model remains read-only reference. The Neon edition continues on GitHub Pages, Cloudflare Workers, independent per-school Neon databases and Cloudflare R2. Existing school reports, finances, grades and teacher planning workflows are unchanged.
+
+## Stage 3B: secured, read-only student academic evidence index (development branch)
+
+The additive, school-local migration `database/reference-compat/0095_ghana_candidate_local_history.sql` defines `public.ghana_candidate_local_assessment_index(uuid)`. It reads the certified per-school `public.students`, `public.enrollments`, `public.student_reports`, `public.subject_results`, `public.assessment_score_entries`, `public.assessment_components`, `public.subjects`, `public.terms`, `public.academic_years` and `public.classes` relationships already documented in the Supabase reference and Neon compatibility SQL.
+
+For each local academic period, it returns only school year, term, class, subject code/name, internal report status and counts of expected versus recorded assessment components, up to 200 records with a truncation flag. It never exposes grades, marks, names, date of birth, admission numbers, guardian data, health records or attachments. It includes historical years, not just the active term. If no report was ever created for a period, this index cannot infer it. An absent internal result is an investigatory signal, **not** evidence of missing WAEC data.
+
+Security controls:
+
+- `GET /api/ghana/candidate-local-index?student_id=<UUID>` is available only to authenticated School System Administrators and Principals with an MFA assurance level of at least 2.
+- The SQL function independently verifies the authenticated user, selected tenant, role, MFA, licensed academic access, student-history permission, and valid student record.
+- Function execution is revoked from `PUBLIC`; only `edusentia_worker_runtime` receives the explicit grant. Each individual access is recorded in the tenant audit ledger in the same SQL transaction as the read.
+- The existing **Student Academic History** workspace offers an on-demand school-leadership review button for the selected learner. Teachers and guardians do not see it. A missing migration or authentication requirement produces an explicit error rather than a fabricated successful report.
+- The routine does not alter grades, raw assessment entries, reports, enrolments, student lifecycle data, school policies or fees.
+
+**Not yet complete:** This is **not** a WAEC CASS database and does not store prior-school CASS or approved official portal upload confirmations. The 2027 checklist engine remains deliberately separate from internal grade data. School calendars, subjects, transfer provenance, record corrections, official evidence status and authorised WAEC export require their own subsequent reviewed implementation.
+
+**Integration gate:** Read-only Neon inspection via the connected Neon API failed because the database tool lacked a usable database password. The migration's SQL has been code-reviewed against the certified Supabase schema, but it has **not been executed or validated against a live Neon school database**. Do not merge or deploy until it passes isolated tenant SQL migration, 403/422 authorization, MFA, archived-term, audit, result-bounding, and backup/restore tests. Do not expose these records on a public verification endpoint.
