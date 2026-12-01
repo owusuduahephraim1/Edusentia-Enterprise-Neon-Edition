@@ -12,6 +12,27 @@ create table public.school_settings (
  created_at timestamptz not null default now()
 );
 
+-- Mirrors the real Neon audit function signature and minimum runtime grants.
+create schema audit;
+create table audit.events (
+ id bigint generated always as identity primary key,
+ tenant_id uuid references app.tenants(id),
+ actor_id uuid,
+ action text not null,
+ metadata jsonb not null default '{}'::jsonb
+);
+create or replace function audit.record_auth_event(
+ p_tenant uuid,p_actor uuid,p_action text,p_metadata jsonb)
+returns void language sql security definer
+set search_path=audit,pg_catalog as $audit$
+ insert into audit.events(tenant_id,actor_id,action,metadata)
+ values(p_tenant,p_actor,p_action,coalesce(p_metadata,'{}'::jsonb))
+$audit$;
+revoke all on function audit.record_auth_event(uuid,uuid,text,jsonb) from public;
+grant usage on schema audit to edusentia_worker_runtime;
+grant execute on function audit.record_auth_event(uuid,uuid,text,jsonb)
+ to edusentia_worker_runtime;
+
 -- Synthetic-only academic structure used by the read-only 0095 candidate index.
 -- Matches certified Supabase academic column relationships, not real school data.
 create table public.academic_years (
