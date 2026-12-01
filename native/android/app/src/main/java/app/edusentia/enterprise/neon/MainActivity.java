@@ -5,6 +5,7 @@ import android.app.AlertDialog;
 import android.content.pm.PackageInfo;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
+import android.view.View;
 import android.widget.TextView;
 import java.text.DateFormat;
 import java.util.Date;
@@ -64,6 +65,9 @@ public class MainActivity extends Activity {
     private NativeApkUpdater nativeApkUpdater;
     private TextView nativeUpdateButton;
     private AlertDialog nativeUpdateDialog;
+    private boolean signInViewVisible;
+    private boolean nativeUpdatesDismissed;
+    private boolean manualUpdateCheckActive;
     private String updateStatusTitle = "Not checked";
     private String updateStatusDetail = "Automatic checks run on app open at most once every six hours.";
     private ValueCallback<Uri[]> filePathCallback;
@@ -117,6 +121,10 @@ public class MainActivity extends Activity {
         nativeApkUpdater.setStatusListener((title, detail) -> {
             updateStatusTitle = title;
             updateStatusDetail = detail;
+            if (manualUpdateCheckActive && isFinishedManualUpdateStatus(title)) {
+                manualUpdateCheckActive = false;
+                nativeUpdatesDismissed = true;
+            }
             refreshNativeUpdateStatus();
         });
 
@@ -158,9 +166,11 @@ public class MainActivity extends Activity {
         return (int) (getResources().getDisplayMetrics().density * value + 0.5f);
     }
 
-    // A native, origin-independent entry point, visible even inside a signed-in WebView.
+    // The update control is offered only on the sign-in view and hides after a manual check.
     private void addNativeUpdateControl(FrameLayout root) {
         nativeUpdateButton = new TextView(this);
+        // A signed-in dashboard must never be obscured by this native pill.
+        nativeUpdateButton.setVisibility(View.GONE);
         nativeUpdateButton.setTextColor(Color.WHITE);
         nativeUpdateButton.setTextSize(12f);
         nativeUpdateButton.setGravity(Gravity.CENTER);
@@ -179,6 +189,24 @@ public class MainActivity extends Activity {
         params.setMargins(dp(12), dp(12), dp(12), dp(16));
         root.addView(nativeUpdateButton, params);
         refreshNativeUpdateStatus();
+    }
+
+    private void refreshNativeUpdateVisibility() {
+        if (nativeUpdateButton != null) {
+            nativeUpdateButton.setVisibility(
+                    signInViewVisible && !nativeUpdatesDismissed ? View.VISIBLE : View.GONE);
+        }
+    }
+
+    private static boolean isFinishedManualUpdateStatus(String status) {
+        return "Up to date".equals(status)
+                || "Check failed".equals(status)
+                || "Ready to install".equals(status)
+                || "Update available".equals(status)
+                || "Play Store".equals(status)
+                || "Permission needed".equals(status)
+                || "Installation unavailable".equals(status)
+                || "Android approval".equals(status);
     }
 
     private String nativeUpdateDetails() {
@@ -202,6 +230,7 @@ public class MainActivity extends Activity {
     }
 
     private void refreshNativeUpdateStatus() {
+        refreshNativeUpdateVisibility();
         if (nativeUpdateButton != null) {
             nativeUpdateButton.setText("Updates · " + updateStatusTitle);
             nativeUpdateButton.setContentDescription(
@@ -228,9 +257,12 @@ public class MainActivity extends Activity {
         dialog.setOnShowListener(shown -> {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
                 if (nativeApkUpdater.hasReadyUpdate()) {
+                    nativeUpdatesDismissed = true;
+                    refreshNativeUpdateVisibility();
                     dialog.dismiss();
                     nativeApkUpdater.installReadyUpdate();
                 } else {
+                    manualUpdateCheckActive = true;
                     nativeApkUpdater.checkNow();
                 }
             });
@@ -258,12 +290,19 @@ public class MainActivity extends Activity {
         settings.setMediaPlaybackRequiresUserGesture(true);
 
         configureNativeDocumentSave();
+        configureNativeUpdatesViewBridge();
 
         CookieManager cookieManager = CookieManager.getInstance();
         cookieManager.setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true);
 
         webView.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+                observeNativeUpdateVisibility(view, url);
+            }
+
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 return handleNavigation(request.getUrl());
@@ -316,6 +355,53 @@ public class MainActivity extends Activity {
                 }
             }
         });
+    }
+
+    private void configureNativeUpdatesViewBridge() {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            // Automatic update checking is independent of this cosmetic bridge.
+            return;
+        }
+        WebViewCompat.addWebMessageListener(webView, "EdusentiaNativeUpdateVisibility",
+                Collections.singleton("https://owusuduahephraim1.github.io"),
+                (view, message, origin, isMainFrame, reply) -> {
+                    if (!isMainFrame || origin == null || view.getUrl() == null
+                            || !"https".equalsIgnoreCase(origin.getScheme())
+                            || !"owusuduahephraim1.github.io".equalsIgnoreCase(origin.getHost())
+                            || !isEdusentiaUri(Uri.parse(view.getUrl()))) return;
+                    String state = message.getData();
+                    if (!"sign-in".equals(state) && !"workspace".equals(state)
+                            && !"loading".equals(state)) return;
+                    runOnUiThread(() -> {
+                        signInViewVisible = "sign-in".equals(state);
+                        refreshNativeUpdateVisibility();
+                    });
+                });
+    }
+
+    private void observeNativeUpdateVisibility(WebView view, String url) {
+        if (url == null || !isEdusentiaUri(Uri.parse(url))
+                || !WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return;
+        // Observe the existing appShell/authView class toggles rather than login fields.
+        // The single-page application switches between those elements without navigation.
+        view.evaluateJavascript(
+                "(function(){"
+                + "if(window.__edusentiaUpdateVisibilityObserver)return;"
+                + "var shell=document.getElementById('appShell');"
+                + "var auth=document.getElementById('authView');"
+                + "if(!shell||!auth)return;"
+                + "function announce(){"
+                + "var state=!shell.classList.contains('hidden')?'workspace':"
+                + "!auth.classList.contains('hidden')?'sign-in':'loading';"
+                + "if(window.EdusentiaNativeUpdateVisibility)"
+                + "window.EdusentiaNativeUpdateVisibility.postMessage(state);"
+                + "}"
+                + "var observer=new MutationObserver(announce);"
+                + "observer.observe(shell,{attributes:true,attributeFilter:['class']});"
+                + "observer.observe(auth,{attributes:true,attributeFilter:['class']});"
+                + "window.__edusentiaUpdateVisibilityObserver=observer;"
+                + "announce();"
+                + "})();", null);
     }
 
     private void configureNativeDocumentSave() {

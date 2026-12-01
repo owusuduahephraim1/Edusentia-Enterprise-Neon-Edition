@@ -75,7 +75,7 @@ test("direct APK updater persists its six-hour check throttle and respects shutd
   assert.match(native, /private void startDownload\(Update release\) \{\s*if \(closed \|\| running\) return;/);
 });
 
-test("native Updates control is visible above the school WebView and can check immediately", () => {
+test("native Updates control is available on sign-in and can check immediately", () => {
   assert.match(activity, /addNativeUpdateControl\(root\)/);
   assert.match(activity, /root\.addView\(nativeUpdateButton, params\)/);
   assert.match(activity, /setPositiveButton\("Check now", null\)/);
@@ -99,4 +99,28 @@ test("manual updates visibly report status and preserve APK checks and mobile co
   assert.match(native, /verifyArchive\(staged, release\.versionCode\)/);
   assert.match(native, /release\.sha256\.equals\(toHex\(digest\.digest\(\)\)\)/);
   assert.match(native, /offerMeteredDownload\(release\)/);
+});
+
+test("floating native Updates control hides after completed manual checks", () => {
+  assert.match(activity, /manualUpdateCheckActive = true;/);
+  assert.match(activity, /isFinishedManualUpdateStatus\(title\)/);
+  assert.match(activity, /manualUpdateCheckActive = false;/);
+  assert.match(activity, /nativeUpdatesDismissed = true;/);
+  assert.match(activity, /signInViewVisible && !nativeUpdatesDismissed/);
+  assert.match(activity, /nativeUpdateButton\.setVisibility\(View\.GONE\)/);
+  assert.match(activity, /refreshNativeUpdateVisibility\(\)/);
+});
+
+test("native updater hides on authenticated SPA workspace without reading credentials", () => {
+  assert.match(activity, /configureNativeUpdatesViewBridge\(\)/);
+  assert.match(activity, /WebViewCompat\.addWebMessageListener\(webView, "EdusentiaNativeUpdateVisibility"/);
+  assert.match(activity, /Collections\.singleton\("https:\/\/owusuduahephraim1\.github\.io"\)/);
+  assert.match(activity, /!isMainFrame/);
+  assert.match(activity, /isEdusentiaUri\(Uri\.parse\(view\.getUrl\(\)\)\)/);
+  assert.match(activity, /new MutationObserver\(announce\)/);
+  assert.match(activity, /document\.getElementById\('appShell'\)/);
+  assert.match(activity, /document\.getElementById\('authView'\)/);
+  assert.match(activity, /signInViewVisible = "sign-in"\.equals\(state\)/);
+  assert.match(activity, /observeNativeUpdateVisibility\(view, url\)/);
+  assert.doesNotMatch(activity, /document\.getElementById\('password'\)/);
 });

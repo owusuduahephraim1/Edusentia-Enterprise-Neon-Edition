@@ -86,3 +86,21 @@ release built from this source revision. It cannot be added to an already
 installed APK by a website deployment. Devices still on v7.5.4 can use the
 existing six-hour automatic updater to install that new release. Once upgraded,
 users can tap the Updates control to manually check immediately and view status.
+
+## Floating native Updates control visibility
+
+The temporary Updates pill appears only on the unauthenticated Edusentia
+sign-in screen. It disappears automatically when a teacher, administrator or
+other user enters the authenticated workspace, including when the web app
+switches views without a full reload. The Android shell watches only the
+existing page visibility flags for `authView` and `appShell` through an
+HTTPS origin-restricted, main-frame-only WebMessage listener. It does **not**
+observe passwords or user details.
+
+After the user starts a manual **Check now**, the pill disappears when the
+check returns a final result (such as Up to date, Update available, Ready to
+install, or Check failed). The native status dialog can still show the result
+until the user closes it. Hiding the pill does not disable the independent
+six-hour automatic APK checks, verification or Android installation prompts.
+The pill may be offered again on sign-in after a fresh app launch if the
+manual check was not already completed in that process.
