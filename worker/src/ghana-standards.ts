@@ -177,6 +177,42 @@ export async function handleGhanaStandards(
     return json({ok:true,index:rows?.[0]?.result||null,
       notice:"Internal school records only; no proof of WAEC CASS upload or examination eligibility."});
   }
+  if((request.method==="GET"||request.method==="POST")&&path==="/api/ghana/cass-evidence"){
+    // Strictly school-local, MFA-protected internal records. Never a WAEC interface.
+    if(ctx.assuranceLevel<2)
+      return error("mfa_required","Verified MFA is required for examination evidence",403,requestId);
+    if(request.method==="GET"){
+      const params=new URL(request.url).searchParams;
+      const studentId=params.get("student_id")||"";
+      const year=params.get("exam_year")||"2027";
+      if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(studentId)
+        ||year!=="2027")
+        return error("validation_error","Select an existing learner and supported 2027 cohort",422,requestId);
+      const [rows]=await tenantTx<any[]>(sql,ctx,txn=>[
+        txn`select public.ghana_cass_evidence_list(${studentId}::uuid,2027::integer) result`,
+        (txn as any).query("select audit.record_auth_event($1::uuid,$2::uuid,$3,$4::jsonb)",
+          [ctx.tenantId,ctx.userId,"ghana.cass_evidence.viewed",JSON.stringify({studentId,examYear:2027})])
+      ]);
+      return json({ok:true,result:rows?.[0]?.result||null,
+        notice:"School-entered evidence only. Not WAEC CASS submission, approval, or eligibility."});
+    }
+    if(Number(request.headers.get("content-length")||0)>16000)
+      return error("validation_error","Evidence request is too large",413,requestId);
+    const body=await readJson<Record<string,unknown>>(request);
+    if(JSON.stringify(body||{}).length>16000)
+      return error("validation_error","Evidence request is too large",413,requestId);
+    const action=String(body?.action||"");
+    if(!["create","revise","submit","review","return"].includes(action))
+      return error("validation_error","Unknown examination evidence action",422,requestId);
+    const payload=body?.payload;
+    if(!payload||typeof payload!=="object"||Array.isArray(payload))
+      return error("validation_error","Evidence payload must be an object",422,requestId);
+    const [rows]=await tenantTx<any[]>(sql,ctx,txn=>[
+      txn`select public.ghana_cass_evidence_action(${action},${JSON.stringify(payload)}::jsonb) result`
+    ]);
+    return json({ok:true,result:rows?.[0]?.result||null,
+      notice:"Recorded locally with a school audit event, not submitted to WAEC."});
+  }
   if(request.method==="GET"&&path==="/api/ghana/exam-readiness"){
     // This is term-report completeness, NOT WAEC candidate eligibility or CASS certification.
     const [rows]=await tenantTx<any[]>(sql,ctx,txn=>[
