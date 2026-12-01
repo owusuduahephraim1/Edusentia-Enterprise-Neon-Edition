@@ -72,3 +72,19 @@ This is still a **draft development feature**. The existing Neon database connec
 6. Confirm Teacher Library and unrelated school functionalities remain green before release.
 
 No learner grades, existing reports, finances, or current school operations should change because of these migrations. Never identify Edusentia school review status as official WAEC validation.
+
+
+## Stage 3D: Isolated-school preflight and security compatibility gate
+
+The current Worker **actually routes authenticated schools to separately named Neon databases**, using the server-side tenant directory and \`tenantDb(env, ctx.databaseName)\`. Some historical architecture documents describe an earlier shared-database approach; those descriptions do not override the live isolated-school routing code.
+
+The certified Supabase academic tables are mirrored into each isolated school's Neon database and do **not** contain \`tenant_id\` on every student-related row. Therefore both Stage 3 migrations now require exactly **one** entry in \`app.tenants\` and require its ID to match the authenticated \`app.current_tenant_id()\`. Every protected historical read, CASS evidence list, and CASS evidence write rejects a missing, different or multiple-school database context. This is a release safeguard, not a claim that historical Supabase table names are multi-tenant aware.
+
+The Stage 3 release gate consists of two **read-only** SQL scripts:
+
+1. \`database/reference-compat/verify-ghana-stage3-before-readonly.sql\` checks original school academic columns, tenant count, required SQL functions including \`audit.record_auth_event(uuid,uuid,text,jsonb)\`, Worker runtime role restrictions and the existing audit EXECUTE grant. It does not read individual school or learner records.
+2. \`database/reference-compat/verify-ghana-stage3-after-readonly.sql\` confirms migration ledger entries, protected Worker-only SQL functions, no PUBLIC EXECUTE, no direct Worker table privileges, RLS on both CASS tables and an enabled immutable-history trigger. It likewise does not read individual school or learner records.
+
+Both scripts are integrated into the disposable **PostgreSQL 17** CI job and cannot modify school data. A separate \`tests/fixtures/ghana-stage3-tenant-boundary-test.sql\` deliberately inserts a second **synthetic** tenant inside a rollback-only transaction and verifies that all three Stage 3 academic/CASS APIs fail closed. It then confirms the original one-school context is unchanged.
+
+For an eventual authorised, isolated nonproduction Neon school release, the correct order is **confirm backup and branch isolation, run preflight, review results, apply 0095 and 0096 on the nonproduction branch only, run postflight, perform real MFA/role/tenant browser tests, and obtain release approval**. None of those Neon database steps has been performed by this draft PR. Do not supply database passwords in chat or run the commands against production by default.
