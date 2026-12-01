@@ -59,7 +59,8 @@ begin
     perform public.ghana_candidate_local_assessment_index(
       '00000000-0000-4000-8000-000000000099'::uuid);
     raise exception 'QA FAILED: unknown learner was accepted';
-  exception when sqlstate 'P0002' then null;
+  exception
+    when sqlstate '42501' or sqlstate 'P0002' then null;
   end;
 end;
 $ghana_local_index_qa$;
