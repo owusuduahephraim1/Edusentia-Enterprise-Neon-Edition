@@ -160,6 +160,25 @@ export async function handleGhanaStandards(
       schemesTruncated:schemes.length===100,
       notice:"Internal school comparison of certified academic records, not official curriculum approval."});
   }
+  if(request.method==="GET"&&path==="/api/ghana/candidate-local-index"){
+    // Sensitive individual learner record: leadership + MFA + school-scoped SQL.
+    // Returns local term/report evidence, NOT WAEC-confirmed CASS or eligibility.
+    if(ctx.assuranceLevel<2)
+      return error("mfa_required","Verified MFA is required to inspect individual academic history",403,requestId);
+    const candidateId=new URL(request.url).searchParams.get("student_id")||"";
+    if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(candidateId))
+      return error("validation_error","A valid student record identifier is required",422,requestId);
+    const [rows]=await tenantTx<any[]>(sql,ctx,txn=>[
+      txn`select public.ghana_candidate_local_assessment_index(${candidateId}::uuid) result`
+    ]);
+    // Record protected evidence access, not actual learner grades or assessment scores.
+    await tenantTx<any[]>(sql,ctx,txn=>[
+      (txn as any).query("select audit.record_auth_event($1::uuid,$2::uuid,$3,$4::jsonb)",
+        [ctx.tenantId,ctx.userId,"ghana.candidate_history.viewed",JSON.stringify({studentId:candidateId})])
+    ]);
+    return json({ok:true,index:rows?.[0]?.result||null,
+      notice:"Internal school records only; no proof of WAEC CASS upload or examination eligibility."});
+  }
   if(request.method==="GET"&&path==="/api/ghana/exam-readiness"){
     // This is term-report completeness, NOT WAEC candidate eligibility or CASS certification.
     const [rows]=await tenantTx<any[]>(sql,ctx,txn=>[
