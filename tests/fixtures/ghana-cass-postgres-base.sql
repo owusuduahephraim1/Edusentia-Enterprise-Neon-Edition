@@ -2,6 +2,7 @@
 create schema app;
 create schema auth;
 create role edusentia_worker_runtime nologin;
+create role ghana_qa_unprivileged nologin;
 
 create table app.tenants (id uuid primary key,code text not null);
 create table app.schema_migrations (version text primary key);
