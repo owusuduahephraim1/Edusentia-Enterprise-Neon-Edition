@@ -212,13 +212,44 @@
       const currentIssuance=obj(data?.current_issuance),officialPdfAvailable=["system_admin","principal"].includes(role())&&currentIssuance.status==="valid"&&Boolean(currentIssuance.snapshot?.academic_records?.length)&&Boolean(currentIssuance.verification_token);
       const studentOptions='<option value="">Select student</option>'+students.map(row=>'<option value="'+esc(row.id)+'" '+(String(row.id)===String(selected)?"selected":"")+'>'+esc(row.full_name||"Student")+(row.admission_no?" • "+esc(row.admission_no):"")+'</option>').join("");
       const recordHtml=records.length?records.map(record=>'<article class="panel pad" style="margin-top:12px"><div class="section-title"><div><h4>'+esc((record.academic_year_name||"Academic year")+" • "+(record.term_name||"Term"))+'</h4><p>'+esc(record.class_name||"Class")+' • '+esc(record.report_number||"")+'</p></div><strong>'+Number(record.average||0).toFixed(1)+'%</strong></div>'+(arr(record.subjects).length?'<div class="table-wrap"><table><thead><tr><th>Subject</th><th>Score</th><th>Grade</th><th>Remark</th></tr></thead><tbody>'+arr(record.subjects).map(subject=>'<tr><td>'+esc(subject.subject_name||"Subject")+'</td><td>'+Number(subject.total_score||0).toFixed(1)+'</td><td>'+esc(subject.grade||"—")+'</td><td>'+esc(subject.remark||"")+'</td></tr>').join("")+'</tbody></table></div>':empty("No subject results recorded."))+'</article>').join(""):empty("No cumulative academic record");
+      const canReviewGhanaHistory=Boolean(selected)&&["system_admin","principal"].includes(role());
+      const ghanaCandidatePanel=canReviewGhanaHistory?
+        '<section class="panel pad" style="margin-top:18px" aria-label="Ghana local assessment evidence">'+
+        '<h3>Ghana examination record review</h3>'+
+        '<p class="muted">Review this learner’s local term and subject records. These are NOT WAEC-confirmed continuous assessment scores, portal submissions or an eligibility decision.</p>'+
+        '<button type="button" id="ghanaCandidateReview" class="button secondary">Review local assessment history</button>'+
+        '<div id="ghanaCandidateResult" role="status" aria-live="polite"></div></section>':"";
       const issuanceHtml=issuances.length?'<div class="table-wrap"><table><thead><tr><th>Issued</th><th>Purpose</th><th>Verification</th><th>Status</th><th></th></tr></thead><tbody>'+issuances.map(item=>'<tr><td>'+formatDateTime(item.issued_at)+'</td><td>'+esc(item.purpose||"Academic transcript")+'</td><td><code>'+esc(item.verification_token||"—")+'</code></td><td>'+status(item.revoked_at?"revoked":item.status||"valid")+'</td><td><div class="table-actions">'+(item.verification_token?'<button class="button ghost small" data-transcript-copy="'+esc(item.verification_token)+'">Copy token</button><button class="button secondary small" data-transcript-verification-link="'+esc(item.verification_token)+'">Copy verification link</button>':"")+(officialPdfAvailable&&String(item.id)===String(currentIssuance.id)?'<button class="button primary small" data-transcript-official-pdf="'+esc(item.id)+'" type="button">Download official PDF</button>':"")+(!item.revoked_at&&role()==="principal"?'<button class="button danger small" data-transcript-revoke="'+esc(item.id)+'">Revoke</button>':"")+'</div></td></tr>').join("")+'</tbody></table></div>':empty("No official transcript has been issued");
       byId("content").innerHTML=sectionHead("Student Academic History","Cumulative records, lifecycle events, transcripts, and public verification",selected?'<button id="issueTranscript" class="button primary" type="button">Issue transcript</button>':"")+
         '<section class="panel pad"><div class="form-grid"><label class="field"><span>Find student</span><input id="historySearch" type="search" value="'+esc(search)+'" placeholder="Search name or admission number"></label><label class="field"><span>Student</span><select id="historyStudent">'+studentOptions+'</select></label></div></section>'+
         (student.id?'<section class="panel pad" style="margin-top:18px"><div class="section-title"><h4>'+esc(student.full_name||"Student")+'</h4>'+status(student.status||"active")+'</div><div class="metric-row wrap"><div class="metric"><span>Admission number</span><strong>'+esc(student.admission_no||"—")+'</strong></div><div class="metric"><span>Academic periods</span><strong>'+records.length+'</strong></div><div class="metric"><span>Transcript issuances</span><strong>'+issuances.length+'</strong></div></div><div class="button-row" style="margin-top:15px"><button class="button ghost" id="enterpriseTranscriptPreview" type="button" '+(records.length?"":"disabled")+'>Preview transcript</button><button class="button outline" id="enterpriseTranscriptDownload" type="button" '+(records.length?"":"disabled")+'>Download transcript preview</button>'+(officialPdfAvailable?'<button class="button primary" id="enterpriseTranscriptOfficialDownload" type="button">Download official transcript PDF</button>':"")+'<button class="button secondary" id="enterpriseTranscriptCsv" type="button">Export CSV</button></div><div class="template-information" style="margin-top:12px"><span>Transcript rule: latest currently valid published report per term only. Draft, submitted, approved-only, withdrawn, revoked and superseded report versions are excluded.</span></div></section>':"")+
         '<section class="panel pad" style="margin-top:18px"><div class="section-title"><h4>Lifecycle</h4></div>'+(lifecycle.length?'<div class="timeline">'+lifecycle.map(item=>'<div class="timeline-item"><span class="timeline-dot"></span><div class="timeline-copy"><strong>'+esc(title(item.event_type||"Update"))+'</strong><small>'+formatDate(item.effective_date)+(item.reason?" • "+esc(item.reason):"")+'</small></div></div>').join("")+'</div>':'<p class="muted">No transfer, withdrawal, graduation, or reactivation event recorded.</p>')+'</section>'+
         '<section class="panel" style="margin-top:18px"><div class="panel-header"><div><h3>Published Academic Results</h3><p>Official transcript source • currently valid published results organized term by term</p></div></div><div class="panel-body">'+recordHtml+'</div></section>'+
+        ghanaCandidatePanel+
         '<section class="panel" style="margin-top:18px"><div class="panel-header"><div><h3>Transcript issuances</h3><p>Only the latest valid issuance verifies as current. Permanent deletion remains restricted to the System Administrator.</p></div></div>'+issuanceHtml+'</section>';
+      byId("ghanaCandidateReview")?.addEventListener("click",async event=>{
+        const button=event.currentTarget,output=byId("ghanaCandidateResult");
+        if(!output)return;
+        button.disabled=true;
+        output.textContent="Checking restricted local assessment records…";
+        try{
+          const response=await api().ghanaCandidateLocalIndex(selected);
+          const index=obj(response?.index),rows=arr(index.records);
+          const table=rows.length?'<div class="table-wrap"><table><thead><tr>'+
+            '<th>Academic year</th><th>Term</th><th>Class</th><th>Subject</th>'+
+            '<th>Report</th><th>Assessment components</th></tr></thead><tbody>'+
+            rows.map(x=>'<tr><td>'+esc(x.academic_year||"")+'</td><td>'+esc(x.term_name||"")+'</td>'+
+              '<td>'+esc(x.class_name||"")+'</td><td>'+esc(x.subject_name||x.subject_code||"No subject result")+'</td>'+
+              '<td>'+esc(x.report_status||"")+'</td><td>'+esc(Number(x.assessment_components_recorded||0))+
+              ' / '+esc(Number(x.assessment_components_expected||0))+'</td></tr>').join("")+
+            '</tbody></table></div>':
+            '<p>No local term-report subject records were found for this learner. This does not establish whether WAEC has CASS records.</p>';
+          output.innerHTML='<p class="muted"><strong>Internal school evidence only.</strong> Individual reports and component counts do not prove WAEC portal uploads or BECE/WASSCE eligibility.</p>'+
+            (index.truncated?'<p class="muted">Only the first 200 local records are displayed. This review is incomplete.</p>':"")+table;
+        }catch(error){
+          output.textContent="The protected school history service is unavailable or further authentication is required. "+friendly(error);
+        }finally{button.disabled=false;}
+      });
       byId("historyStudent")?.addEventListener("change",()=>{local.history.studentId=byId("historyStudent").value;renderHistory();});
       let timer;byId("historySearch")?.addEventListener("input",()=>{clearTimeout(timer);timer=setTimeout(()=>{local.history.search=byId("historySearch").value.trim();local.history.studentId="";renderHistory();},250);});
       byId("enterpriseTranscriptPreview")?.addEventListener("click",()=>enterpriseTranscriptPreview(transcript));
