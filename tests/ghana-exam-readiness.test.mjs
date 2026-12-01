@@ -28,3 +28,9 @@ test("Ghana Standards workspace remains usable while the exam API is rolling out
   assert.match(ui,/report-readiness service is not yet available/);
   assert.match(ui,/examReadiness\?\.unavailable\?' disabled'/);
 });
+
+test("aggregate exam CSV disarms spreadsheet formula injection from school labels",()=>{
+  assert.match(ui,/const safe=\/\^\\s\*\[=\+\\-@\]\//);
+  assert.match(ui,/\?"'"\+raw:raw/);
+  assert.match(ui,/replace\(\/"\/g,'""'\)/);
+});

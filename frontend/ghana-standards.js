@@ -115,7 +115,12 @@ function exportExams(){
   const rows=examReadiness?.rows||[];
   const values=[["Class","Term","Active enrolments","Published term reports","Potential gap"]].concat(
     rows.map(x=>[x.class_name,x.term_name,x.enrolled,x.published,Math.max(0,Number(x.enrolled||0)-Number(x.published||0))]));
-  const csv=values.map(row=>row.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\r\n")+"\r\n";
+  const csv=values.map(row=>row.map(v=>{
+    const raw=String(v??"");
+    // A malicious school-entered class name must not execute as a formula in Excel.
+    const safe=/^\s*[=+\-@]/.test(raw)?"'"+raw:raw;
+    return '"'+safe.replace(/"/g,'""')+'"';
+  }).join(",")).join("\r\n")+"\r\n";
   const u=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
   const a=document.createElement("a");a.href=u;a.download="edusentia-school-term-report-readiness.csv";a.click();
   setTimeout(()=>URL.revokeObjectURL(u),500);
