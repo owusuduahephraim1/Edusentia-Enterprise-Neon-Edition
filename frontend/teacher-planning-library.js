@@ -763,7 +763,7 @@
     // original five teacher / three reviewer-panel sequence.
     const main=byId("content");
     const curriculum=byId("teacherLibraryGhanaCurriculum");
-    if(curriculum)curriculum.classList.toggle("teacher-workspace-hidden",
+    if(curriculum?.classList)curriculum.classList.toggle("teacher-workspace-hidden",
       !(teacher?["schemes","generator"].includes(state.section):state.section==="review"));
     [...main.querySelectorAll(":scope > section.panel.pad")]
       .filter(node=>node!==curriculum)
@@ -771,7 +771,7 @@
         // Academic selectors are the first panel and stay visible in each section.
         if(index===0)return;
         const belonging=mapping[index-1];
-        if(belonging)node.classList.toggle("teacher-workspace-hidden",belonging!==state.section);
+        if(belonging&&node.classList)node.classList.toggle("teacher-workspace-hidden",belonging!==state.section);
       });
     byId("content").querySelectorAll("[data-library-extra]").forEach(node=>
       node.classList.toggle("teacher-workspace-hidden",node.dataset.libraryExtra!==state.section));
