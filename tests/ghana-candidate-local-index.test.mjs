@@ -82,3 +82,10 @@ test("student history supplies school selection and on-demand, role-limited revi
   assert.match(ui,/waec_portal_verified|do not prove WAEC portal uploads/i);
   assert.match(ui,/esc\(x\.subject_name\|\|x\.subject_code/);
 });
+
+
+test("candidate academic history fails closed if database has multiple school tenants",()=>{
+  assert.match(migration,/\(select count\(\*\) from app\.tenants\)<>1/);
+  assert.match(migration,/where id=app\.current_tenant_id\(\)/);
+  assert.match(migration,/School database boundary could not be verified/);
+});
