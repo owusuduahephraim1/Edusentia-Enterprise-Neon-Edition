@@ -119,6 +119,12 @@ try{
   // Exercise the complete weekly review with synthetic AI responses.
   await teacher.evaluate(async()=>{window.TEST_DATA.ai_enabled=true;await window.TEST_VIEW.render();});
   await teacher.locator('[data-library-tab="generator"]').click();
+  assert.equal(await teacher.locator("#teacherLibraryGenerate").isVisible(),true,
+    "Generator must remain visible with the additional Ghana curriculum panel");
+  assert.equal(await teacher.locator("#teacherLibraryWeekAI").isVisible(),true,
+    "Enabled AI planning must be reachable on the Generator tab");
+  assert.equal(await teacher.locator("#teacherLibraryGhanaCurriculum").isVisible(),true,
+    "Ghana curriculum reference should appear beside the generator");
   await teacher.locator("#teacherLibraryWeekAI").click();
   await teacher.locator("#weekPrepare").click();
   await teacher.waitForFunction(()=>!document.getElementById("weekSave").disabled);
