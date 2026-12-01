@@ -110,7 +110,8 @@ begin
   end if;
   select count(*)::integer into v_tenant_count from app.tenants;
   if v_tenant_count<>1 then
-    raise notice 'Multiple tenant rows detected (count %). Verify isolated school database boundaries before release.',v_tenant_count;
+    raise exception 'Stage 3 preflight refused shared school database (tenant rows: %)',v_tenant_count
+      using errcode='42501';
   end if;
   raise notice 'Ghana Stage 3 metadata-only preflight PASS. Actual school-level runtime and privacy testing still required.';
 end;
