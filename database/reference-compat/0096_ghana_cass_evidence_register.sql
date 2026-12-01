@@ -88,6 +88,13 @@ begin
      or public.current_app_role()::text not in ('system_admin','principal') then
     raise exception 'School leadership MFA required' using errcode='42501';
   end if;
+  -- Source student history belongs to a single-school isolated Neon database.
+  -- An unexpected multi-tenant connection must never expose unscoped history.
+  if (select count(*) from app.tenants)<>1
+    or not exists(select 1 from app.tenants where id=v_tenant) then
+    raise exception 'School database boundary could not be verified'
+      using errcode='42501';
+  end if;
   perform public.require_sensitive_access();
   if not public.license_read_allowed() then
     raise exception 'School records are not available' using errcode='42501';
@@ -169,14 +176,19 @@ begin
     or app.current_aal()<2 or v_role not in ('system_admin','principal') then
     raise exception 'School leadership MFA required' using errcode='42501';
   end if;
+  -- Source student history belongs to a single-school isolated Neon database.
+  -- An unexpected multi-tenant connection must never expose unscoped history.
+  if (select count(*) from app.tenants)<>1
+    or not exists(select 1 from app.tenants where id=v_tenant) then
+    raise exception 'School database boundary could not be verified'
+      using errcode='42501';
+  end if;
   perform public.require_sensitive_access();
   if not public.license_write_allowed() then
     raise exception 'School records are currently read-only' using errcode='42501';
   end if;
   perform public.require_license_feature('core_records');
-  if not exists(select 1 from app.tenants t where t.id=v_tenant) then
-    raise exception 'Invalid school tenant' using errcode='42501';
-  end if;
+
   if coalesce((select s.institution_type from public.school_settings s
     order by s.created_at,s.id limit 1),'basic_jhs')<>'senior_high'
     and not public.ghana_shs_profile_enabled() then
