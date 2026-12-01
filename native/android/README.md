@@ -34,3 +34,27 @@ The release automation generates the update manifest **from the verified product
 **One-time transition:** Users of the older public v7.5.1 APK must manually install the first update-enabled release once, from the existing `edusentia.com` download page. The self-updater cannot run inside an APK that was built before the feature existed.
 
 The app's active release target SDK is configured in `app/build.gradle.kts`; the README's earlier API 35 text may not reflect the current build. Never rotate the production signing key without a separate signed migration plan.
+
+## Production in-place updater acceptance test
+
+For a real device already running the permanent-signed Edusentia Neon v7.5.4 APK,
+publish one newer production-signed version using the normal
+`Publish Android APK and Windows EXE Downloads` workflow. A documentation-only
+native change is sufficient to trigger a new package version because the
+workflow assigns a newer `versionCode` from `GITHUB_RUN_NUMBER`.
+
+Acceptance conditions:
+
+1. The signed release workflow passes the Android updater contract tests and
+   checks the **same pinned production signing certificate** as the installed APK.
+2. The subsequent Edusentia public-site deployment confirms the exact manifest
+   and APK SHA-256 on `https://edusentia.com/downloads/`.
+3. On Wi-Fi/Ethernet, the already-installed app detects the higher version at
+   its next eligible check (at least six hours after its preceding check),
+   downloads the update, validates the archive and offers **Install update**.
+4. On mobile data, the app offers **Download update** before using the connection.
+5. The user approves Android's installer. After updating, the package version
+   increases in Android App info and the existing app data remains available.
+
+This is a controlled end-to-end test, **not** a silent-install feature. Never
+rotate the APK signing key or uninstall the installed application to perform it.
