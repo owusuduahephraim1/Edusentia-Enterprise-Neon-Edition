@@ -1,0 +1,65 @@
+name: Ghana CASS evidence PostgreSQL integration
+
+on:
+  pull_request:
+    paths:
+      - 'database/reference-compat/0095_ghana_candidate_local_history.sql'
+      - 'database/reference-compat/0096_ghana_cass_evidence_register.sql'
+      - 'database/reference-compat/install-operational-parity.sh'
+      - 'tests/fixtures/ghana-cass-postgres-*.sql'
+      - '.github/workflows/ghana-cass-evidence-ci.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cass-postgresql-synthetic:
+    name: Real PostgreSQL 17 CASS evidence ACL and workflow (synthetic only)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: qa_owner
+          POSTGRES_PASSWORD: synthetic_local_only
+          POSTGRES_DB: edusentia_cass_qa
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U qa_owner -d edusentia_cass_qa"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 12
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: '5432'
+      PGUSER: qa_owner
+      PGPASSWORD: synthetic_local_only
+      PGDATABASE: edusentia_cass_qa
+      PGOPTIONS: '-c client_min_messages=warning'
+    steps:
+      - uses: actions/checkout@v5
+      - name: Ensure PostgreSQL client exists
+        run: |
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq postgresql-client
+          fi
+      - name: Install isolated mock school schema
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -f tests/fixtures/ghana-cass-postgres-base.sql
+          test "$(psql -XAtc "select count(*) from app.tenants")" = 2
+          test "$(psql -XAtc "select count(*) from public.students")" = 1
+      - name: Execute production-identical Stage 3 evidence migration, including safe replay
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -f database/reference-compat/0096_ghana_cass_evidence_register.sql
+          psql -X -v ON_ERROR_STOP=1 -f database/reference-compat/0096_ghana_cass_evidence_register.sql
+      - name: Exercise restricted school writes, independent Principal review and immutable evidence history
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -f tests/fixtures/ghana-cass-postgres-rpc-test.sql
+          echo '### Ghana CASS evidence: synthetic PostgreSQL 17 integration' >> "$GITHUB_STEP_SUMMARY"
+          echo '- Production-identical migration applied twice without schema drift' >> "$GITHUB_STEP_SUMMARY"
+          echo '- School tenant boundaries, MFA, role split, evidence corrections, immutable event audit and WAEC non-certification checked' >> "$GITHUB_STEP_SUMMARY"
+          echo '- No live Neon database, real learner information, WAEC credentials, Cloudflare R2 or paid services used' >> "$GITHUB_STEP_SUMMARY"
