@@ -15,6 +15,8 @@ declare
   v_id uuid;
   v_response jsonb;
   v_rev int;
+  v_transfer_id uuid;
+  v_transfer jsonb;
 begin
   perform app.set_test_session(v_tenant,v_admin,'system_admin',1);
   begin
@@ -152,6 +154,43 @@ begin
     (v_response#>>'{records,0,event_count}')::int=7,
     'review ledger count appears without exposing event snapshots');
 
+  -- A previous-school code may be corrected only through return and revision.
+  perform app.set_test_session(v_tenant,v_admin,'system_admin',2);
+  v_transfer:=public.ghana_cass_evidence_action('create',
+    jsonb_build_object('student_id',v_student,'exam_year',2027,
+      'data',v_data||jsonb_build_object(
+        'period_code','F1S2','evidence_kind','previous_school_cass',
+        'source_school_code','OLD_SCHOOL')));
+  v_transfer_id:=(v_transfer->>'id')::uuid;
+  v_transfer:=public.ghana_cass_evidence_action('submit',
+    jsonb_build_object('id',v_transfer_id,
+      'expected_revision',(v_transfer->>'revision')::int));
+  perform app.set_test_session(v_tenant,v_principal,'principal',2);
+  v_transfer:=public.ghana_cass_evidence_action('review',
+    jsonb_build_object('id',v_transfer_id,
+      'expected_revision',(v_transfer->>'revision')::int));
+  v_transfer:=public.ghana_cass_evidence_action('return',
+    jsonb_build_object('id',v_transfer_id,
+      'expected_revision',(v_transfer->>'revision')::int,
+      'reason','Correction of previous-school reference code.'));
+  perform app.set_test_session(v_tenant,v_admin,'system_admin',2);
+  v_transfer:=public.ghana_cass_evidence_action('revise',
+    jsonb_build_object('id',v_transfer_id,
+      'expected_revision',(v_transfer->>'revision')::int,
+      'reason','Updated the verified previous-school code.',
+      'data',v_data||jsonb_build_object('source_school_code','NEW_SCHOOL')));
+  perform public.ghana_qa_assert(
+    (select source_school_code from public.ghana_cass_evidence_items
+      where id=v_transfer_id)='NEW_SCHOOL',
+    'previous-school provenance can be corrected after Principal return');
+  perform public.ghana_qa_assert(
+    (select count(*) from public.ghana_cass_evidence_events
+      where evidence_id=v_transfer_id and event_type='revise'
+        and previous_snapshot->>'source_school_code'='OLD_SCHOOL'
+        and next_snapshot->>'source_school_code'='NEW_SCHOOL')=1,
+    'old and new previous-school codes are in the append-only audit');
+
+  perform app.set_test_session(v_tenant,v_principal,'principal',2);
   perform app.set_test_session(v_tenant_b,v_principal,'principal',2);
   v_response:=public.ghana_cass_evidence_list(v_student,2027);
   perform public.ghana_qa_assert(jsonb_array_length(v_response->'records')=0,
