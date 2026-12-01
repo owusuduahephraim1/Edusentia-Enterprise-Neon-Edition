@@ -33,7 +33,9 @@ begin
   end if;
   if not exists(
     select 1 from public.students s
-    where s.id=target_student_id and s.deleted_at is null
+    where s.id=target_student_id
+    -- Archived learners remain visible to authorised leaders, consistent with
+    -- the existing certified Student Academic History workspace.
   ) then
     raise exception 'Student record not found' using errcode='P0002';
   end if;
