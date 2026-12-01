@@ -11,6 +11,35 @@ create table public.school_settings (
  created_at timestamptz not null default now()
 );
 
+-- Synthetic-only academic structure used by the read-only 0095 candidate index.
+-- Matches certified Supabase academic column relationships, not real school data.
+create table public.academic_years (
+ id uuid primary key,name text not null,start_date date,deleted_at timestamptz);
+create table public.terms (
+ id uuid primary key,academic_year_id uuid not null references public.academic_years(id),
+ name text not null,sequence smallint not null,deleted_at timestamptz);
+create table public.classes(
+ id uuid primary key,name text not null,deleted_at timestamptz);
+create table public.enrollments(
+ id uuid primary key,student_id uuid not null references public.students(id),
+ academic_year_id uuid not null references public.academic_years(id),
+ class_id uuid not null references public.classes(id),deleted_at timestamptz);
+create table public.student_reports(
+ id uuid primary key,enrollment_id uuid not null references public.enrollments(id),
+ term_id uuid not null references public.terms(id),
+ status text not null,deleted_at timestamptz);
+create table public.subjects(
+ id uuid primary key,code text not null,name text not null);
+create table public.assessment_schemes(id uuid primary key);
+create table public.subject_results(
+ id uuid primary key,report_id uuid not null references public.student_reports(id),
+ subject_id uuid not null references public.subjects(id),
+ scheme_id uuid references public.assessment_schemes(id));
+create table public.assessment_components(
+ id uuid primary key,scheme_id uuid not null references public.assessment_schemes(id));
+create table public.assessment_score_entries(
+ id uuid primary key,subject_result_id uuid not null references public.subject_results(id));
+
 create or replace function app.current_tenant_id() returns uuid
 language sql stable as $$
  select nullif(current_setting('test.tenant',true),'')::uuid
@@ -83,3 +112,34 @@ insert into public.students(id) values
  ('00000000-0000-4000-8000-000000000010');
 insert into public.school_settings(id,institution_type) values
  ('00000000-0000-4000-8000-000000000020','senior_high');
+
+
+-- Archived-form historical report and current-form report, both fake.
+insert into public.academic_years(id,name,start_date)
+values
+('00000000-0000-4000-8000-000000000050','2024/2025','2024-09-01'),
+('00000000-0000-4000-8000-000000000051','2025/2026','2025-09-01');
+insert into public.terms(id,academic_year_id,name,sequence) values
+('00000000-0000-4000-8000-000000000052','00000000-0000-4000-8000-000000000050','Term 1',1),
+('00000000-0000-4000-8000-000000000053','00000000-0000-4000-8000-000000000051','Term 1',1);
+insert into public.classes(id,name)
+values('00000000-0000-4000-8000-000000000054','SHS Form 1');
+insert into public.enrollments(id,student_id,academic_year_id,class_id)
+values
+('00000000-0000-4000-8000-000000000055','00000000-0000-4000-8000-000000000010','00000000-0000-4000-8000-000000000050','00000000-0000-4000-8000-000000000054'),
+('00000000-0000-4000-8000-000000000056','00000000-0000-4000-8000-000000000010','00000000-0000-4000-8000-000000000051','00000000-0000-4000-8000-000000000054');
+insert into public.student_reports(id,enrollment_id,term_id,status) values
+('00000000-0000-4000-8000-000000000057','00000000-0000-4000-8000-000000000055','00000000-0000-4000-8000-000000000052','published'),
+('00000000-0000-4000-8000-000000000058','00000000-0000-4000-8000-000000000056','00000000-0000-4000-8000-000000000053','draft');
+insert into public.subjects(id,code,name)
+values('00000000-0000-4000-8000-000000000059','ENG','English Language');
+insert into public.assessment_schemes(id)
+values('00000000-0000-4000-8000-000000000060');
+insert into public.subject_results(id,report_id,subject_id,scheme_id)
+values('00000000-0000-4000-8000-000000000061','00000000-0000-4000-8000-000000000057','00000000-0000-4000-8000-000000000059','00000000-0000-4000-8000-000000000060');
+insert into public.assessment_components(id,scheme_id)
+values
+('00000000-0000-4000-8000-000000000062','00000000-0000-4000-8000-000000000060'),
+('00000000-0000-4000-8000-000000000063','00000000-0000-4000-8000-000000000060');
+insert into public.assessment_score_entries(id,subject_result_id)
+values('00000000-0000-4000-8000-000000000064','00000000-0000-4000-8000-000000000061');
