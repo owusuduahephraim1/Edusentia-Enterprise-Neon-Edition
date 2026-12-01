@@ -4,6 +4,8 @@ on:
   pull_request:
     paths:
       - 'database/reference-compat/0095_ghana_candidate_local_history.sql'
+      - 'database/reference-compat/verify-ghana-stage3-before-readonly.sql'
+      - 'database/reference-compat/verify-ghana-stage3-after-readonly.sql'
       - 'database/reference-compat/0096_ghana_cass_evidence_register.sql'
       - 'database/reference-compat/install-operational-parity.sh'
       - 'tests/fixtures/ghana-cass-postgres-*.sql'
@@ -56,12 +58,16 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -f tests/fixtures/ghana-cass-postgres-base.sql
           test "$(psql -XAtc "select count(*) from app.tenants")" = 2
           test "$(psql -XAtc "select count(*) from public.students")" = 1
+      - name: Validate actual Neon audit RPC and school academic schema before any migration
+        run: psql -X -v ON_ERROR_STOP=1 -f database/reference-compat/verify-ghana-stage3-before-readonly.sql
       - name: Execute production-identical Stage 3 migrations, including safe replay
         run: |
           psql -X -v ON_ERROR_STOP=1 -f database/reference-compat/0095_ghana_candidate_local_history.sql
           psql -X -v ON_ERROR_STOP=1 -f database/reference-compat/0095_ghana_candidate_local_history.sql
           psql -X -v ON_ERROR_STOP=1 -f database/reference-compat/0096_ghana_cass_evidence_register.sql
           psql -X -v ON_ERROR_STOP=1 -f database/reference-compat/0096_ghana_cass_evidence_register.sql
+      - name: Verify schema, runtime-only grants, RLS and immutable event trigger after migration
+        run: psql -X -v ON_ERROR_STOP=1 -f database/reference-compat/verify-ghana-stage3-after-readonly.sql
       - name: Verify historical individual assessment index without marks or public access
         run: psql -X -v ON_ERROR_STOP=1 -f tests/fixtures/ghana-candidate-index-postgres-test.sql
       - name: Exercise restricted school writes, independent Principal review and immutable evidence history
