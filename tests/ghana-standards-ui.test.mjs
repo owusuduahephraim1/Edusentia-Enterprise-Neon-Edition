@@ -7,8 +7,8 @@ const ui=fs.readFileSync("frontend/ghana-standards.js","utf8");
 const api=fs.readFileSync("frontend/api-client.js","utf8");
 const css=fs.readFileSync("frontend/ghana-standards.css","utf8");
 test("school leadership can navigate responsive Ghana standards workspace",()=>{
-  assert.match(app,/"academics","ghana_standards"/);
-  assert.match(app,/"compliance","ghana_standards"/);
+  assert.match(app,/const anchor=role\(\)==="system_admin"\?"school_calendar":"compliance"/);
+  assert.match(app,/order=index<0\?\[\.\.\.order,"ghana_standards"\]/);
   assert.match(ui,/registerView\(\{id:"ghana_standards"/);
   assert.match(ui,/roles:\["system_admin","principal"\]/);
   assert.match(ui,/canWrite=\(\)=>P.role\(\)==="system_admin"/);

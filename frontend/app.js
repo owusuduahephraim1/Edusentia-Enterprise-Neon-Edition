@@ -37,8 +37,8 @@
   ];
 
   const ROLE_NAV_IDS=Object.freeze({
-    system_admin:["dashboard","operations","students","student_services","staff","history","teachers","headteachers","academics","ghana_standards","school_calendar","timetable","prospectus","delegations","reports","certificates","id_cards","insights","users","compliance","audit","backup_restore","plan_upgrade","license_capacity","notifications","settings"],
-    principal:["dashboard","operations","student_services","staff","history","attendance_navigator","timetable","delegations","reports","certificates","insights","notifications","compliance","ghana_standards"],
+    system_admin:["dashboard","operations","students","student_services","staff","history","teachers","headteachers","academics","school_calendar","timetable","prospectus","delegations","reports","certificates","id_cards","insights","users","compliance","audit","backup_restore","plan_upgrade","license_capacity","notifications","settings"],
+    principal:["dashboard","operations","student_services","staff","history","attendance_navigator","timetable","delegations","reports","certificates","insights","notifications","compliance"],
     class_teacher:["dashboard","teacher_profile","my_class","attendance","my_subjects","students","student_services","history","timetable","reports","insights","notifications"],
     subject_teacher:["dashboard","teacher_profile","my_subjects","students","student_services","history","timetable","reports","insights","notifications"],
     parent_guardian:["dashboard","children","notifications"],
@@ -104,6 +104,13 @@
         [...order.slice(0,index+1),"teacher_library",...order.slice(index+1)];
     }else if(["system_admin","principal"].includes(role())){
       order=[...order,"teacher_library"];
+    }
+    if(["system_admin","principal"].includes(role())){
+      // Ghana readiness is additive; preserve legacy school-calendar and role parity order.
+      const anchor=role()==="system_admin"?"school_calendar":"compliance";
+      const index=order.indexOf(anchor);
+      order=index<0?[...order,"ghana_standards"]:
+        [...order.slice(0,index+1),"ghana_standards",...order.slice(index+1)];
     }
     const byIdMap=new Map(NAV.map(item=>[item.id,item]));
     return order.map(id=>byIdMap.get(id)).filter(item=>item&&item.nav!==false&&can(item));
