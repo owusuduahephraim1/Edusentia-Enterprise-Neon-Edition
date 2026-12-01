@@ -146,7 +146,23 @@ jobs:
         shell: pwsh
         run: |
           npm install
-          npm run build
+          # Tauri verifies the SHA of its downloaded NSIS toolchain. GitHub's
+          # download CDN occasionally returns invalid bytes. Retry only this
+          # explicit integrity failure; never bypass or replace the hash check.
+          $maxAttempts = 4
+          for ($attempt = 1; $attempt -le $maxAttempts; $attempt++) {
+            $log = Join-Path $env:RUNNER_TEMP "edusentia-nsis-build-attempt-$attempt.log"
+            npm run build 2>&1 | Tee-Object -FilePath $log
+            $result = $LASTEXITCODE
+            if ($result -eq 0) { exit 0 }
+            $output = Get-Content -LiteralPath $log -Raw
+            if ($attempt -eq $maxAttempts -or $output -notmatch 'hash mismatch of downloaded file') {
+              throw "Windows packaging failed with exit code $result. See Tauri output above."
+            }
+            Write-Warning "A Tauri NSIS download failed checksum verification; retrying the unchanged verified build ($attempt of $maxAttempts)."
+            Start-Sleep -Seconds (10 * $attempt)
+          }
+          throw "Windows packaging exhausted its checksum-preserving retries."
       - name: Stage and checksum Windows EXE
         shell: pwsh
         run: |
