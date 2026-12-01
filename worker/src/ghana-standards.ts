@@ -112,6 +112,13 @@ export async function handleGhanaStandards(
 ):Promise<Response|null>{
   const path=new URL(request.url).pathname;
   if(!path.startsWith("/api/ghana/"))return null;
+  if(request.method==="GET"&&path==="/api/ghana/curriculum"){
+    if(!["system_admin","principal","class_teacher","subject_teacher"].includes(ctx.role))
+      return error("forbidden","Only teachers and school leadership can read curriculum references",403,requestId);
+    const profile:any=await read(sql,ctx);
+    return json({ok:true,bindings:profile.curriculumBindings||[],references:OFFICIAL_REFERENCES,
+      notice:"School review of a reference is not government curriculum approval."});
+  }
   if(!["system_admin","principal"].includes(ctx.role))
     return error("forbidden","Ghana standards workspace is restricted to school leadership",403,requestId);
   if(request.method==="GET"&&path==="/api/ghana/profile"){

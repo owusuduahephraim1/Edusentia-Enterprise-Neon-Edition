@@ -476,6 +476,23 @@
   function daysHtml(){
     return DAYS.map(day=>'<label class="teacher-library-check"><input type="checkbox" data-day="'+day+'"'+(state.days.has(day)?' checked':'')+'><span>'+day+'</span></label>').join("");
   }
+  let ghanaCurriculum={bindings:[],references:[]};
+  function renderGhanaCurriculumCard(){
+    const all=arr(ghanaCurriculum.bindings),official=arr(ghanaCurriculum.references);
+    const current=arr(state.context.assignments).find(a=>a.subject_id===state.subject);
+    const name=String(current?.subject_code||current?.subject_name||"").toLowerCase().trim();
+    const matches=all.filter(x=>!name||String(x.subjectCode||"").toLowerCase().trim()===name);
+    return '<section class="panel pad" id="teacherLibraryGhanaCurriculum"><h4>Ghana curriculum references</h4>'+
+      '<p class="help-text">Use the school-reviewed curriculum and confirmed scheme of learning. A school review does not constitute NaCCA approval.</p>'+
+      (matches.length?matches.map(x=>'<p><strong>'+esc(x.level)+' · '+esc(x.subjectCode)+'</strong> '+
+        '<a href="'+esc(x.sourceUrl)+'" target="_blank" rel="noopener noreferrer">Read curriculum source</a> '+
+        '<small>('+esc(x.reviewed?'Reviewed by school':'School review required')+')</small></p>').join(''):
+        '<p class="help-text">No school-mapped curriculum reference was found for this subject. Ask school leadership to add it in Ghana School Standards.</p>')+
+      '<details><summary>Official curriculum directories</summary><ul>'+
+      official.filter(x=>["sbc","ccp","shs","combinations"].includes(x.id))
+        .map(x=>'<li><a href="'+esc(x.url)+'" target="_blank" rel="noopener noreferrer">'+esc(x.label)+'</a></li>').join('')+
+      '</ul></details></section>';
+  }
   function renderSelectors(){
     const classes=[...new Map(arr(state.context.assignments).map(a=>[a.class_id,{id:a.class_id,name:a.class_name}])).values()];
     const subjectOptions=matchingAssignments().map(a=>({id:a.subject_id,name:a.subject_name}));
@@ -489,7 +506,7 @@
       '<label class="field"><span>Assigned subject</span><select id="teacherLibrarySubject">'+opt(subjectOptions,"id","name",state.subject)+'</select></label></div>'+
       (!roleReviewer()?'<p class="help-text">Only classes and subjects assigned to your teaching account are listed. Plan dates follow the selected academic term.</p>':
       '<p class="help-text">Principal and administrators can inspect plans across their school and review submitted lessons.</p>')+
-      '</section>';
+      '</section>'+renderGhanaCurriculumCard();
   }
   function renderTeacherSections(){
     const schemes=selectedSchemes(),weeks=selectedWeeks(),term=currentTerm();
@@ -992,6 +1009,7 @@
       loading("Loading curriculum and planning records",{layout:"page"});
     try{
       await reload();
+      try{ghanaCurriculum=await api().ghanaCurriculum();}catch{ghanaCurriculum={bindings:[],references:[]};}
       // Absence of a leadership opt-in is not permission to expose planning controls.
       if(!roleReviewer()&&state.context?.settings?.enabled!==true){
         byId("content").innerHTML='<div class="page-head"><div><h3>Teacher Library</h3>'+

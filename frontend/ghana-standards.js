@@ -136,7 +136,7 @@ function draw(){
   if(el("ghAddPolicy"))el("ghAddPolicy").onclick=addPolicy;
   if(el("ghExport"))el("ghExport").onclick=exportJson;
   if(el("ghForm"))el("ghForm").onsubmit=async e=>{e.preventDefault();await save()};
-  if(!canWrite())content.querySelectorAll('#ghForm input,#ghForm select,#ghForm button:not([data-gh-tab])').forEach(x=>x.disabled=true);
+  if(!canWrite())content.querySelectorAll('#ghForm input,#ghForm select,#ghForm button:not(#ghExport)').forEach(x=>x.disabled=true);
 }
 function addCurriculum(e){
   e.preventDefault();
