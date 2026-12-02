@@ -1492,10 +1492,25 @@
     const autoFilled=editable&&["core_competencies","keywords","references",
       "phase1_starter","phase2_main","phase3_plenary"].some(key=>
         !norm(plan.lesson_content?.[key])&&norm(prepared[key]));
+    const daily=arr(prepared.weekly_days);
+    const phaseKeys=["phase1_starter","phase2_main","phase3_plenary"];
+    const weeklyEditor=daily.length?
+      '<h4>Week '+Number(plan.week_number)+' teaching days</h4>'+
+      '<p class="help-text">Every selected day has independent, editable teaching phases. All days belong to this one weekly draft and one approval.</p>'+
+      daily.map((d,i)=>'<section class="panel pad" data-weekly-day="'+i+'">'+
+        '<h5>'+esc(d.day_of_week)+' · '+esc(d.lesson_date)+
+        ' · '+esc(arr(d.periods).map(p=>[norm(p.period_start).slice(0,5),norm(p.period_end).slice(0,5)].filter(Boolean).join("–")).join(", ")||"As scheduled")+'</h5>'+
+        phaseKeys.map(key=>'<label class="field"><span>'+
+          esc(KEYS.find(k=>k[0]===key)?.[1]||key)+'</span>'+
+          '<textarea data-weekly-phase="'+key+'" rows="4">'+esc(d[key]||"")+'</textarea></label>').join("")+
+        '</section>').join(""):"";
     const body='<p class="help-text">'+esc(plan.lesson_date)+" • Week "+Number(plan.week_number)+" • "+esc(plan.status)+
       (plan.review_notes?'<br>Reviewer comments: '+esc(plan.review_notes):"")+'</p>'+
       (autoFilled?'<p class="help-text">Missing fields have been prepared from your confirmed scheme as editable planning suggestions. Review the content, then select Save changes. Approved records are not modified automatically.</p>':"")+
-      '<div class="teacher-library-lesson-fields">'+KEYS.map(([key])=>field(key,prepared[key]||"")).join("")+'</div>'+
+      '<div class="teacher-library-lesson-fields">'+
+      KEYS.filter(([key])=>!daily.length||!phaseKeys.includes(key))
+        .map(([key])=>field(key,prepared[key]||"")).join("")+'</div>'+
+      weeklyEditor+
       '<p class="form-message" id="teacherLibraryModalMessage" role="alert" hidden></p>';
     openDialog("Lesson plan",""+body,editable?
       '<button id="teacherLibraryCancelEdit" class="button ghost">Cancel</button>'+
@@ -1526,6 +1541,14 @@
     byId("teacherLibrarySavePlan").onclick=async()=>{
       const content={...plan.lesson_content};
       byId("modalBody").querySelectorAll("[data-plan-field]").forEach(node=>content[node.dataset.planField]=norm(node.value));
+      if(arr(content.weekly_days).length){
+        content.weekly_days=content.weekly_days.map(day=>({...day}));
+        byId("modalBody").querySelectorAll("[data-weekly-day]").forEach(section=>{
+          const i=Number(section.dataset.weeklyDay);
+          const day=content.weekly_days[i];if(!day)return;
+          section.querySelectorAll("[data-weekly-phase]").forEach(node=>day[node.dataset.weeklyPhase]=norm(node.value));
+        });
+      }
       try{
         await action("plan_save",{
           scheme_id:plan.scheme_id,week_number:plan.week_number,lesson_date:plan.lesson_date,
@@ -1556,6 +1579,37 @@
       }catch(e){const el=byId("teacherLibraryModalMessage");el.hidden=false;el.textContent=friendly(e);}
     };
   }
+  function weeklyPdfPlan(plan,assignment={}){
+    const sameWeek=arr(state.context?.plans).filter(p=>
+      planGroupKey(p)===planGroupKey(plan))
+      .sort((a,b)=>norm(a.lesson_date).localeCompare(norm(b.lesson_date))||
+        Number(a.session_index)-Number(b.session_index));
+    const content=completedDraftContent(plan,assignment);
+    if(arr(content.weekly_days).length||sameWeek.length<=1)
+      return {...plan,lesson_content:content};
+    // Older releases saved one record per teaching session. Assemble one
+    // weekly PDF at read time and keep their review histories unchanged.
+    const byDay=new Map();
+    for(const p of sameWeek){
+      const c=completedDraftContent(p,assignment),date=norm(p.lesson_date);
+      const day=byDay.get(date)||{
+        lesson_date:date,day_of_week:norm(p.day_of_week),periods:[],
+        phase1_starter:"",phase2_main:"",phase3_plenary:""
+      };
+      if(p.period_start&&p.period_end)day.periods.push({
+        period_start:p.period_start,period_end:p.period_end,
+        session_index:Number(p.session_index||1)
+      });
+      for(const key of ["phase1_starter","phase2_main","phase3_plenary"]){
+        const v=norm(c[key]||(key==="phase1_starter"?c.introduction:
+          key==="phase2_main"?c.activities:c.reflection));
+        if(v)day[key]+=(day[key]?"\nPeriod "+p.session_index+": ":"")+v;
+      }
+      byDay.set(date,day);
+    }
+    return {...plan,lesson_content:{...content,
+      weekly_days:[...byDay.values()].sort((a,b)=>a.lesson_date.localeCompare(b.lesson_date))}};
+  }
   async function exportPlan(id){
     const plan=selectedPlan(id);if(!plan)return;
     try{
@@ -1567,19 +1621,19 @@
       const basicPdf=window.EdusentiaTeachingPDF?.classLevel?.(assignment.class_name)==="basic";
       const template=basicPdf?plan.template_id:null;
       const templateBlob=template?await fetchAttachment("template",template):null;
-      const pdfPlan={...plan,lesson_content:completedDraftContent(plan,assignment)};
+      const pdfPlan=weeklyPdfPlan(plan,assignment);
       const blob=await window.EdusentiaTeachingPDF.build({
         plan:pdfPlan,schoolName:window.EdusentiaShell?.state?.boot?.tenant?.name||window.EdusentiaShell?.state?.boot?.tenant?.school_name||"Edusentia School",
         teacherName:assignment.teacher_name||"",
         className:assignment.class_name||"",subjectName:assignment.subject_name||"",
         yearName:year?.name||"",termName:term?.name||"",templateBlob,fieldBoxes:arr(state.context.templates).find(t=>t.id===template)?.field_boxes
       });
-      await downloadBlob("Lesson-"+safeName(assignment.class_name||"Class")+"-"+safeName(assignment.subject_name||"Subject")+"-W"+plan.week_number+"-"+plan.lesson_date+".pdf",blob);
+      await downloadBlob("Week-"+plan.week_number+"-Lesson-Plan-"+safeName(assignment.class_name||"Class")+"-"+safeName(assignment.subject_name||"Subject")+".pdf",blob);
       await action("export_log",{id}).catch(()=>{});
       info("Lesson-plan PDF prepared for download.","success");
     }catch(e){fail(e);}
   }
-  window.EdusentiaTeachingLibrary=Object.freeze({textWeekParser,pageTextWithColumns,planFromWeek,scheduleWeek,selectedTeachingDays,suggestWeekDetails,planKeywords,planCompetencies,completedDraftContent,groupScheduledDays,dayPhaseContent,weeklyLessonDraft,groupedPlanRows});
+  window.EdusentiaTeachingLibrary=Object.freeze({textWeekParser,pageTextWithColumns,planFromWeek,scheduleWeek,selectedTeachingDays,suggestWeekDetails,planKeywords,planCompetencies,completedDraftContent,groupScheduledDays,dayPhaseContent,weeklyLessonDraft,groupedPlanRows,weeklyPdfPlan});
   registerView({
     id:"teacher_library",label:"Teacher Library",icon:"▤",
     subtitle:"Schemes of learning, weekly lesson-plan generator and approvals",
