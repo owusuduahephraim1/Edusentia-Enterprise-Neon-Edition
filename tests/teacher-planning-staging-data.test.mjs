@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {guardChecks,assertSyntheticStaging,verifyStagingData,EMPTY_INHERITED_DB_SQL}
+import {guardChecks,assertSyntheticStaging,verifyStagingData,EMPTY_INHERITED_DB_SQL,QA_AUDITOR_ROLE_SQL}
   from "../scripts/verify-teacher-staging-data.mjs";
 
 const adminUrl="postgresql://edusentia_runtime:synthetic-test-only@ep-tiny-firefly-b5oqym1l.c-7.us-east-2.aws.neon.tech/edusentia";
@@ -15,8 +15,8 @@ test("Staging data gate checks the master and QA tenant without reading personal
   assert.equal(result.safe,true);
   assert.equal(result.checks,8);
   assert.equal(result.inherited_databases_checked,0);
-  assert.equal(queries.length,7);
-  assert.equal(queries.filter(q=>new URL(q.url).pathname==="/edusentia").length,3);
+  assert.equal(queries.length,8);
+  assert.equal(queries.filter(q=>new URL(q.url).pathname==="/edusentia").length,4);
   assert.equal(queries.filter(q=>new URL(q.url).pathname==="/"+tenant).length,4);
   assert.ok(queries.some(q=>q.sql.includes("public.students")));
   assert.ok(queries.every(q=>!q.sql.includes("select *")));
@@ -30,7 +30,7 @@ test("Schema-only Neon branches may retain original school database names only w
   });
   assert.equal(result.safe,true);
   assert.equal(result.inherited_databases_checked,3);
-  assert.equal(seen.length,10);
+  assert.equal(seen.length,11);
   const inspected=seen.filter(x=>x.sql===EMPTY_INHERITED_DB_SQL);
   assert.equal(inspected.length,3);
   assert.deepEqual(inspected.map(x=>new URL(x.url).pathname),databases.map(x=>"/"+x));
@@ -104,4 +104,14 @@ test("Schema-only staging inspects every inherited database in a real-sized Edus
       if(sql===EMPTY_INHERITED_DB_SQL&&new URL(url).pathname.includes("000"))throw Error("cannot connect");
       return 0;
     }}),/not provably empty/);
+});
+
+
+test("Staging refuses an auditor who could mistake RLS-hidden school rows for an empty branch",()=>{
+  assert.match(EMPTY_INHERITED_DB_SQL,/set_config\('row_security','off',true\)/);
+  assert.match(QA_AUDITOR_ROLE_SQL,/rolbypassrls/);
+  assert.throws(()=>verifyStagingData({
+    adminUrl,tenantDatabase:tenant,listDatabases:()=>[],
+    run:(_url,sql)=>sql===QA_AUDITOR_ROLE_SQL?1:0
+  }),/cannot inspect RLS-protected tables/);
 });
