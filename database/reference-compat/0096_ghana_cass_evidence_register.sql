@@ -95,6 +95,17 @@ begin
     raise exception 'School database boundary could not be verified'
       using errcode='42501';
   end if;
+  -- Defense in depth: 2027 evidence storage requires the school's explicit,
+  -- documented opt-in. The ordinary academic-history RPC remains read-only.
+  if not exists (
+    select 1 from app.tenants t where t.id=v_tenant
+      and t.settings->'ghana_standards'->'cassPilot'->>'enabled'='true'
+      and length(btrim(coalesce(t.settings->'ghana_standards'->'cassPilot'->>'policyReference','')))>=12
+      and length(btrim(coalesce(t.settings->'ghana_standards'->'cassPilot'->>'approvalReference','')))>=12
+  ) then
+    raise exception 'School CASS evidence pilot is not activated'
+      using errcode='42501';
+  end if;
   perform public.require_sensitive_access();
   if not public.license_read_allowed() then
     raise exception 'School records are not available' using errcode='42501';
@@ -181,6 +192,17 @@ begin
   if (select count(*) from app.tenants)<>1
     or not exists(select 1 from app.tenants where id=v_tenant) then
     raise exception 'School database boundary could not be verified'
+      using errcode='42501';
+  end if;
+  -- Defense in depth: 2027 evidence storage requires the school's explicit,
+  -- documented opt-in. The ordinary academic-history RPC remains read-only.
+  if not exists (
+    select 1 from app.tenants t where t.id=v_tenant
+      and t.settings->'ghana_standards'->'cassPilot'->>'enabled'='true'
+      and length(btrim(coalesce(t.settings->'ghana_standards'->'cassPilot'->>'policyReference','')))>=12
+      and length(btrim(coalesce(t.settings->'ghana_standards'->'cassPilot'->>'approvalReference','')))>=12
+  ) then
+    raise exception 'School CASS evidence pilot is not activated'
       using errcode='42501';
   end if;
   perform public.require_sensitive_access();
