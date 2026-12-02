@@ -29,7 +29,7 @@ test("Ghana policies require source evidence and exactly 100 percent weighting",
   assert.match(api,/if\(!sourceUrl\)bad\("Provide the source for each assessment policy"\)/);
   assert.match(api,/Math\.abs\(components\.reduce/);
   assert.match(api,/must total 100%/);
-  assert.match(api,/const LEVELS=\["KG","PRIMARY","JHS","SHS"\]/);
+  assert.match(api,/const LEVELS=\["NURSERY","KG","PRIMARY","JHS","SHS"\]/);
   assert.match(api,/const OWNERSHIP=\["unconfigured","government","private"\]/);
   assert.match(api,/EVIDENCE_STATES=\["not_started","in_progress","review_needed","documented"\]/);
   assert.doesNotMatch(api,/30\s*%.*70\s*%/);
