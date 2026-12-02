@@ -42,6 +42,49 @@ test("Official three-phase curriculum fields are preserved without inventing sta
   assert.equal(output.phase3_plenary,base.curriculum.phase3_plenary);
   assert.equal(base.curriculum.content_standard_code,undefined);
 });
+test("Confirmed scheme auto-generates editable missing planning content without overwriting curriculum",()=>{
+  const {planFromWeek,planKeywords,planCompetencies}=loadUI();
+  const curriculum={
+    strand:"Introduction to computing",
+    sub_strand:"Computer parts and other computing gadgets",
+    topic:"Computer parts and other computing gadgets",
+    objectives:"Identify a computer part and explain how it is used",
+    indicators:"B3.5.2.1.1",
+    activities:"Learners work in groups to compare computer parts and explain their functions.",
+    assessment:"Match each computer part with its use"
+  };
+  const before=JSON.stringify(curriculum);
+  const week={week_number:1,source_page:2,curriculum};
+  const plan=planFromWeek(week,{subject_name:"Computing (ICT)"});
+  assert.equal(plan.content_standard_code,"","A content-standard code must never be fabricated");
+  assert.equal(plan.objectives,curriculum.objectives);
+  assert.equal(plan.indicators,curriculum.indicators);
+  assert.equal(plan.activities,curriculum.activities);
+  for(const key of ["core_competencies","keywords","references","phase1_starter",
+    "phase2_main","phase3_plenary","resources","assessment"]){
+    assert.ok(plan[key]?.trim(),"Generated draft missing "+key);
+  }
+  assert.match(plan.core_competencies,/Communication and Collaboration/);
+  assert.match(plan.core_competencies,/Digital Literacy/);
+  assert.match(plan.keywords,/computer/i);
+  assert.match(plan.references,/Uploaded scheme, page 2/);
+  assert.match(plan.phase1_starter,/Computer parts and other computing gadgets/);
+  assert.equal(plan.phase2_main,curriculum.activities);
+  assert.match(plan.phase3_plenary,/summarise.*Computer parts/i);
+  assert.equal(JSON.stringify(curriculum),before,"Source curriculum cannot be mutated");
+  assert.equal(planKeywords({keywords:"my supplied vocabulary"}),"my supplied vocabulary");
+  assert.equal(planCompetencies({core_competencies:"My approved competency"},"",""),
+    "My approved competency");
+});
+test("SHS lessons never select the Primary/JHS three-phase template",()=>{
+  const src=read("frontend/teacher-planning-library.js");
+  assert.ok(src.includes("primaryJhsSelected()?(state.template||null):null"));
+  assert.ok(src.includes('if(!primaryJhsSelected())state.template=""'));
+  assert.ok(src.includes("Edusentia general / SHS A4 (built-in)"));
+  assert.ok(src.includes("templateLibrary()+"));
+  assert.ok(src.includes("const basicPdf=window.EdusentiaTeachingPDF?.classLevel?.(assignment.class_name)"));
+  assert.ok(src.includes('if(byId("teacherLibraryTemplateUpload"))'));
+});
 test("Official built-in layout is default, while custom layout remains teacher selectable",()=>{
   const source=read("frontend/teacher-planning-library.js");
   assert.match(source,/if\(state\.template&&!templates\.some\(t=>t\.id===state\.template\)\)state\.template=""/);

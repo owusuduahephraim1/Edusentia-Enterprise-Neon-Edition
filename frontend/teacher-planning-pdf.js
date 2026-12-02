@@ -8,6 +8,17 @@
   const encoder=new TextEncoder();
   const plain=value=>String(value??"").replace(/\s+/g," ").trim();
   const fit=value=>plain(value).slice(0,4500);
+  // The Ghana three-phase worksheet is for Primary and JHS, irrespective of
+  // whether the school is public or private. SHS and early years use the
+  // separate generic A4 lesson-plan design, never the Basic/JHS sheet.
+  function classLevel(value){
+    const name=plain(value).toLowerCase().replace(/[.]/g,"").replace(/[_-]/g," ")
+      .replace(/\b((?:jhs|primary|basic|bs|b|class|grade)\s*[1-9])([a-z])\b/g,"$1 $2");
+    if(/\b(?:shs|sss|senior\s+(?:high|secondary)|form\s*[123]|grade\s*(?:10|11|12))\b/.test(name))return "shs";
+    if(/\b(?:nursery|kindergarten|kg\s*[12]?|creche|pre\s*school)\b/.test(name))return "early";
+    if(/\b(?:jhs\s*[123]|junior\s+high\s*[123]?|primary\s*[1-6]|basic\s*[1-9]|bs\s*[1-9]|b\s*[1-9]|class\s*[1-6]|grade\s*[1-9])\b/.test(name))return "basic";
+    return "other";
+  }
   function printableDate(value){
     const raw=plain(value),match=raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
     if(!match)return raw;
@@ -209,7 +220,7 @@
       ctx.textAlign="left";
     };
     const paragraph=(label,value,x,y,w,h,options={})=>{
-      const raw=String(value??"").trim();if(!raw)return;
+      const raw=String(value??"").trim();if(!raw)return 0;
       const low=options.min||15,high=options.max||19;
       const padding=options.padding??9;
       let size=high,lines=[];
@@ -218,28 +229,36 @@
         lines=lineWrap(ctx,raw,w-padding*2);
         if(lines.length*(size+5)<=h-padding*2)break;
       }
+      // Clip inside the specific cell, even if a browser font reports unusual
+      // widths. Oversized source text continues on an additional PDF page.
+      ctx.save?.();
+      ctx.beginPath?.();ctx.rect?.(x+3,y+2,w-6,h-4);ctx.clip?.();
       if(size<low){
         overflow.push({label,text:raw});
         ctx.font="700 16px Arial, sans-serif";ctx.fillStyle="#365777";
-        ctx.fillText("See continuation page",x+padding,y+padding);
-        return;
+        ctx.fillText("See continuation page",x+padding,y+padding,w-padding*2);
+        ctx.restore?.();
+        return padding*2+22;
       }
       ctx.fillStyle=ink;ctx.font=size+"px Arial, sans-serif";
       let at=y+padding;
       lines.forEach(v=>{ctx.fillText(v,x+padding,at);at+=size+5;});
+      ctx.restore?.();
+      return padding*2+lines.length*(size+5);
     };
     const field=(label,value,x,y,w,h,max=19)=>{
-      // Separate heading strip and writable lined area, as on the source form.
       const head=35;
       box(x,y,w,head,true);heading(label,x,y,w,head,18);
       box(x,y+head,w,h-head);
-      for(let yy=y+head+28;yy<y+h-8;yy+=29){
+      const used=paragraph(label,value,x,y+head,w,h-head,{max});
+      // Empty writing guides are drawn AFTER the text block, not behind it.
+      // This prevents overlapping letters and dotted rules in narrow cells.
+      for(let yy=y+head+Math.max(29,used+8);yy<y+h-8;yy+=29){
         ctx.beginPath();ctx.strokeStyle=rule;ctx.lineWidth=.75;
         ctx.setLineDash?.([1.7,4]);
         ctx.moveTo(x+10,yy);ctx.lineTo(x+w-10,yy);ctx.stroke();
         ctx.setLineDash?.([]);
       }
-      paragraph(label,value,x,y+head,w,h-head,{max});
     };
     const date=plain(plan.lesson_date);
     const weekEnding=(()=>{
@@ -331,47 +350,54 @@
       box(col.x,phaseTop+headH,col.w,phaseBottom-phaseTop-headH);
     });
     const rowHeight=(phaseBottom-phaseTop-headH)/rowCount;
-    // Faithful five-row divisions and writing guides from the complete form.
+    // Preserve all five source-form bands, but reserve a clear writing area
+    // inside each band. No characters may touch internal borders or guide rules.
     for(let i=1;i<rowCount;i++)line(X,phaseTop+headH+i*rowHeight,R,phaseTop+headH+i*rowHeight,1.7);
-    for(const col of cols.slice(1)){
-      for(let row=0;row<rowCount;row++){
-        const y0=phaseTop+headH+row*rowHeight;
-        for(let off=35;off<rowHeight-4;off+=26){
-          ctx.beginPath();ctx.strokeStyle=rule;ctx.lineWidth=.65;
-          ctx.setLineDash?.([1.6,4]);ctx.moveTo(col.x+9,y0+off);
-          ctx.lineTo(col.x+col.w-9,y0+off);ctx.stroke();ctx.setLineDash?.([]);
+    paragraph("Day",plan.day_of_week,X+5,phaseTop+headH+7,80,38,{max:18,padding:4});
+    const phase=(label,value,col)=>{
+      const raw=String(value??"").trim();
+      const max=col.w-22,step=24,pad=12,linesPerBand=4;
+      let size=18,lines=[];
+      if(raw){
+        for(;size>=15;size--){
+          ctx.font=size+"px Arial, sans-serif";
+          lines=lineWrap(ctx,raw,max);
+          if(lines.length<=rowCount*linesPerBand)break;
         }
       }
-    }
-    paragraph("Day",plan.day_of_week,X+5,phaseTop+headH+7,80,38,{max:18,padding:4});
-    // Each of the five ruled bands remains intact, even when the current
-    // export contains only one teaching session. Text continues down those
-    // bands, rather than inventing extra school teaching dates.
-    const phase=(label,value,col)=>{
-      const raw=String(value??"").trim();if(!raw)return;
-      const max=col.w-20;
-      let chosen=18,lines=[];
-      for(;chosen>=15;chosen--){
-        ctx.font=chosen+"px Arial, sans-serif";
-        lines=lineWrap(ctx,raw,max);
-        if(lines.length<=rowCount*5)break;
-      }
-      if(chosen<15){
+      const tooLong=raw&&size<15;
+      if(tooLong){
         overflow.push({label,text:raw});
-        paragraph(label,"See continuation page",col.x+5,phaseTop+headH+7,col.w-10,43,{max:16,padding:4});
-        return;
+        ctx.font="700 16px Arial, sans-serif";
+        ctx.fillStyle="#365777";
+        ctx.fillText("See continuation page",col.x+10,phaseTop+headH+pad,col.w-20);
+      }else if(raw){
+        ctx.fillStyle=ink;ctx.font=size+"px Arial, sans-serif";
+        lines.forEach((text,i)=>{
+          const band=Math.floor(i/linesPerBand),offset=i%linesPerBand;
+          const bandY=phaseTop+headH+band*rowHeight;
+          const y=bandY+pad+offset*step;
+          ctx.save?.();
+          ctx.beginPath?.();ctx.rect?.(col.x+4,bandY+4,col.w-8,rowHeight-8);ctx.clip?.();
+          ctx.fillText(text,col.x+11,y);
+          ctx.restore?.();
+        });
       }
-      ctx.fillStyle=ink;ctx.font=chosen+"px Arial, sans-serif";
-      const step=22;
-      lines.forEach((value,i)=>{
-        const band=Math.floor(i/5),offset=i%5;
-        const y=phaseTop+headH+band*rowHeight+11+offset*step;
-        // Clear the dotted ruling immediately behind type, never the
-        // black outside borders or the day column.
-        const x=col.x+10;
-        ctx.fillStyle="#ffffff";ctx.fillRect(x-2,y-2,col.w-18,step);
-        ctx.fillStyle=ink;ctx.fillText(value,x,y);
-      });
+      // Guides appear only on unused ruled lines, including partially filled
+      // rows. Occupied text remains on white paper without crossed-out letters.
+      for(let band=0;band<rowCount;band++){
+        const used=tooLong?(band===0?1:0):
+          Math.max(0,Math.min(linesPerBand,lines.length-band*linesPerBand));
+        const y0=phaseTop+headH+band*rowHeight;
+        for(let i=used;i<linesPerBand;i++){
+          const yy=y0+34+i*step;
+          if(yy>=y0+rowHeight-8)continue;
+          ctx.beginPath();ctx.strokeStyle=rule;ctx.lineWidth=.65;
+          ctx.setLineDash?.([1.6,4]);
+          ctx.moveTo(col.x+10,yy);ctx.lineTo(col.x+col.w-10,yy);ctx.stroke();
+          ctx.setLineDash?.([]);
+        }
+      }
     };
     phase("Phase 1: Starter",phase1,cols[1]);
     phase("Phase 2: Main",phase2,cols[2]);
@@ -423,10 +449,13 @@
     if(!plan||!plan.lesson_content)throw new Error("Select a lesson plan first");
     // Unmapped and absent custom templates use the completed official built-in
     // form automatically. Individually mapped school templates remain optional.
-    if(!templateBlob||!fieldBoxes||!Object.keys(fieldBoxes).length)
+    const basic=classLevel(className)==="basic";
+    if(basic&&(!templateBlob||!fieldBoxes||!Object.keys(fieldBoxes).length))
       return pdfFromJpegs(officialFormPages({plan,schoolName,teacherName,className,
         subjectName,termName,yearName}));
-    const template=await toCanvasImage(templateBlob),images=[];
+    // Ignore Basic/JHS image templates when exporting an SHS or early-years
+    // plan. Keep the separate generic design and all existing lesson data.
+    const template=basic&&templateBlob?await toCanvasImage(templateBlob):null,images=[];
     let canvas,ctx,y,page=0;
     const content=plan.lesson_content,school=plain(schoolName||"EDUSENTIA SCHOOL");
     const mapped=template&&Object.keys(fieldBoxes||{}).length>0;
@@ -630,5 +659,5 @@
     template?.close?.();
     return pdfFromJpegs(images);
   }
-  window.EdusentiaTeachingPDF=Object.freeze({build,mapTemplate});
+  window.EdusentiaTeachingPDF=Object.freeze({build,mapTemplate,classLevel});
 })();
