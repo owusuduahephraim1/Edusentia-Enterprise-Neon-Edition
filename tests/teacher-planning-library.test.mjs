@@ -404,8 +404,11 @@ test("weekly draft preserves multiple timetable periods while storing only one a
   const plan=weeklyDraft(week,slots);
   assert.equal(plan.lesson_date,"2026-09-15");
   assert.deepEqual(Array.from(plan.lesson_content.daily_sessions,x=>x.period_start),
-    ["09:00","08:00","10:00"]);
-  assert.equal(plan.lesson_content.daily_sessions.length,3);
+    ["09:00","08:00"]);
+  assert.equal(plan.lesson_content.daily_sessions.length,2,
+    "Two selected weekdays create two rows even when Thursday has two periods");
+  assert.deepEqual(Array.from(plan.lesson_content.daily_sessions[1].periods,x=>x.period_start),
+    ["08:00","10:00"]);
 });
 test("Timetable date scheduler skips dates outside term and uses actual session periods",()=>{
   const {scheduleWeek}=loadUI();
