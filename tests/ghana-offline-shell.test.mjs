@@ -6,8 +6,8 @@ const sw=readFileSync("frontend/service-worker.js","utf8");
 const ui=readFileSync("frontend/ghana-standards.js","utf8");
 test("Ghana standards and teacher planning assets use the same cache-busted URLs",()=>{
   for(const asset of [
-    "ghana-standards.js?v=20261201-v5",
-    "ghana-standards.css?v=20261201-v3",
+    "ghana-standards.js?v=20261202-nursery-ui-v1",
+    "ghana-standards.css?v=20261202-nursery-ui-v1",
     "teacher-planning-library.js?v=20261130-unified-loader"
   ]) {
     assert.ok(html.includes(asset), "Missing app asset "+asset);
