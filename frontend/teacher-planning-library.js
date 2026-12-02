@@ -495,6 +495,68 @@
     }
     return sessions;
   }
+  // Keep one authoritative Neon lesson-plan record per class/subject/week.
+  // Each scheduled weekday is an independently editable row inside it.
+  // Timetable sessions on the same day share a row but retain their periods.
+  function groupScheduledDays(slots){
+    const grouped=new Map();
+    for(const slot of arr(slots)){
+      const date=norm(slot.lesson_date);
+      if(!date)continue;
+      const entry=grouped.get(date)||{
+        day_of_week:norm(slot.day_of_week),lesson_date:date,periods:[]
+      };
+      if(slot.period_start&&slot.period_end)entry.periods.push({
+        period_start:slot.period_start,period_end:slot.period_end,
+        session_index:Number(slot.session_index||1)
+      });
+      grouped.set(date,entry);
+    }
+    return [...grouped.values()].sort((a,b)=>a.lesson_date.localeCompare(b.lesson_date));
+  }
+  function dayPhaseContent(base,index,total){
+    const topic=norm(base.topic||base.sub_strand||"the selected topic");
+    if(index===0)return {
+      phase1_starter:norm(base.phase1_starter||base.introduction),
+      phase2_main:norm(base.phase2_main||base.activities),
+      phase3_plenary:norm(base.phase3_plenary||base.reflection)
+    };
+    const objective=norm(base.objectives||base.performance_indicator||topic);
+    const activity=norm(base.activities||base.phase2_main||
+      "Use the confirmed scheme activities to practise the week's learning objective.");
+    const assessment=norm(base.assessment||
+      "Check learning through teacher questioning and a short learner demonstration.");
+    const phaseIndex=index+1;
+    const starter=index===1?
+      "Recall the previous lesson on "+topic+". Invite pairs to name what they learnt and clarify misunderstandings.":
+      "Revisit the key learning from earlier sessions on "+topic+". Ask learners to share one example before continuing.";
+    const main=index===1?
+      "Guide learners through further practice on "+topic+". "+activity+" Assessment: "+assessment:
+      phaseIndex===total?
+        "Consolidate the week's learning about "+topic+". Invite learners to apply: "+objective+". Assessment: "+assessment:
+        "Extend the previous lesson through supported practice and application of "+topic+". "+activity+" Assessment: "+assessment;
+    const plenary=phaseIndex===total?
+      "Ask learners to summarise the week's learning about "+topic+
+      ", share one application and identify anything needing further practice.":
+      "Invite learners to explain what they practised today, compare responses and name the next learning step.";
+    return {phase1_starter:starter,phase2_main:main,phase3_plenary:plenary};
+  }
+  function weeklyLessonDraft(week,slots,assignment={},templateId=null){
+    const days=groupScheduledDays(slots);
+    if(!days.length)return null;
+    const content=planFromWeek(week,assignment);
+    content.weekly_days=days.map((day,i)=>({
+      ...day,...dayPhaseContent(content,i,days.length)
+    }));
+    const first=days[0],period=first.periods[0]||{};
+    return {
+      scheme_id:week.scheme_id,week_number:Number(week.week_number),
+      lesson_date:first.lesson_date,day_of_week:first.day_of_week,
+      session_index:Number(period.session_index||1),
+      period_start:period.period_start||null,period_end:period.period_end||null,
+      create_only:true,template_id:templateId,lesson_content:content
+    };
+  }
   async function refreshTimetable(){
     state.timetable=[];
     if(!state.year||!state.classId||!state.subject||roleReviewer())return;
@@ -578,7 +640,7 @@
       opt(weeks,"week_number","week_number",state.selectedWeek,"Choose week")+'</select></label>'+
       '<label class="field"><span>Add / select week number</span><input type="number" id="teacherLibraryNewWeek" min="1" max="'+Number(state.context.settings?.max_generation_weeks||14)+'" value="'+state.selectedWeek+'"></label></div>'+
       '<div id="teacherLibraryWeekEditor"></div><div class="button-row"><button class="button primary" id="teacherLibrarySaveWeek"'+(!state.scheme?' disabled':'')+'>Save and confirm this week</button></div></section>'+
-      '<section class="panel pad"><div class="panel-header"><div><h4>3. Generate term lesson plans</h4><p>Individual sessions per scheduled teaching day and per class/subject.</p></div></div>'+
+      '<section class="panel pad"><div class="panel-header"><div><h4>3. Generate term lesson plans</h4><p>One weekly draft per class and subject, with a separate dated teaching row for every selected weekday.</p></div></div>'+
       '<div class="grid four"><label class="field"><span>First week</span><input id="teacherLibraryFrom" type="number" min="1" max="20" value="'+firstWeek+'"></label>'+
       '<label class="field"><span>Final week</span><input id="teacherLibraryTo" type="number" min="1" max="20" value="'+finalWeek+'"></label>'+
       '<label class="field"><span>Teaching days per week</span><select id="teacherLibraryDayCount">'+
@@ -1260,25 +1322,24 @@
     for(let i=from;i<=to;i++){
       const week=weeks.find(w=>w.week_number===i);
       if(!week?.teacher_confirmed){missing.push(i);continue;}
-      for(const slot of scheduleWeek(i,[...state.days],term,state.timetable,state.subject)){
-        all.push({
-          scheme_id:state.scheme,...slot,create_only:true,
-          lesson_content:planFromWeek(week,currentAssignment()),
-          template_id:primaryJhsSelected()?(state.template||null):null
-        });
-      }
+      const slots=scheduleWeek(i,[...state.days],term,state.timetable,state.subject);
+      const draft=weeklyLessonDraft(week,slots,currentAssignment(),
+        primaryJhsSelected()?(state.template||null):null);
+      if(draft)all.push(draft);
     }
     if(missing.length)return info("Confirm the uploaded curriculum for week(s): "+missing.join(", ")+".","error");
     if(!all.length)return info("There are no scheduled teaching days within the selected term.","error");
+    // Existing legacy per-day records are never overwritten or silently
+    // duplicated. They remain reviewable and export as one weekly PDF.
     const pending=all.filter(slot=>!arr(state.context.plans).some(p=>
-      p.scheme_id===slot.scheme_id&&p.lesson_date===slot.lesson_date&&p.session_index===slot.session_index));
-    if(!pending.length)return info("Every scheduled session already has a draft.");
+      p.scheme_id===slot.scheme_id&&Number(p.week_number)===Number(slot.week_number)));
+    if(!pending.length)return info("Each selected week already has a lesson draft. Existing daily drafts can be downloaded together as one weekly PDF.");
     const button=byId(useAI?"teacherLibraryWeekAI":"teacherLibraryGenerate");
     button.disabled=true;
     try{
       if(useAI){await reviewWeek(pending,all);return;}
       for(let start=0;start<pending.length;start+=70)await action("plans_batch",{plans:pending.slice(start,start+70)});
-      await render();info("Scheduled drafts are ready in Weekly Plans.","success");
+      await render();info("One weekly lesson draft per confirmed week is ready in Weekly Plans.","success");
     }catch(e){fail(e);}
     finally{button.disabled=false;}
   }
@@ -1456,7 +1517,7 @@
       info("Lesson-plan PDF prepared for download.","success");
     }catch(e){fail(e);}
   }
-  window.EdusentiaTeachingLibrary=Object.freeze({textWeekParser,pageTextWithColumns,planFromWeek,scheduleWeek,selectedTeachingDays,suggestWeekDetails,planKeywords,planCompetencies,completedDraftContent});
+  window.EdusentiaTeachingLibrary=Object.freeze({textWeekParser,pageTextWithColumns,planFromWeek,scheduleWeek,selectedTeachingDays,suggestWeekDetails,planKeywords,planCompetencies,completedDraftContent,groupScheduledDays,dayPhaseContent,weeklyLessonDraft});
   registerView({
     id:"teacher_library",label:"Teacher Library",icon:"▤",
     subtitle:"Schemes of learning, weekly lesson-plan generator and approvals",
