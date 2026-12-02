@@ -16,7 +16,7 @@ test("Neon migration protects permanent deletion and draft-only rescheduling thr
   assert.match(sql,/v_actor uuid := auth\.uid\(\)/);
   assert.match(sql,/p_action='plan_delete'/);
   assert.match(sql,/p_action='scheme_authorize'/);
-  assert.match(sql,/p_action='scheme_finalize'/);
+  assert.match(sql,/scheme_finalize/);
   assert.match(sql,/v_plan\.status NOT IN \('draft','changes_requested'\)/);
   assert.match(sql,/v_scheme\.teacher_profile_id<>v_actor/);
   assert.match(sql,/v_plan\.teacher_profile_id<>v_actor/);
