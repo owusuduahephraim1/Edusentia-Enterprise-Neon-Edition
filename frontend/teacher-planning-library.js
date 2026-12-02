@@ -699,20 +699,62 @@
       '</div>':empty("No custom template images yet. The built-in A4 layout is available."))+
       '</section>';
   }
+  function planGroupKey(p){
+    return p.scheme_id&&p.week_number?
+      [p.scheme_id,p.class_id,p.subject_id,p.teacher_profile_id,p.week_number].join("|"):
+      "legacy:"+p.id;
+  }
+  function groupedPlanRows(rows){
+    const grouped=new Map();
+    for(const plan of arr(rows)){
+      const key=planGroupKey(plan),group=grouped.get(key)||[];
+      group.push(plan);grouped.set(key,group);
+    }
+    return [...grouped.values()].map(group=>
+      group.sort((a,b)=>norm(a.lesson_date).localeCompare(norm(b.lesson_date))||
+        Number(a.session_index)-Number(b.session_index)));
+  }
+  function weekDaysLabel(group){
+    const dayList=[];
+    for(const p of group){
+      const days=arr(p.lesson_content?.weekly_days);
+      if(days.length)dayList.push(...days);
+      else dayList.push({day_of_week:p.day_of_week,lesson_date:p.lesson_date});
+    }
+    return [...new Set(dayList.map(d=>norm(d.day_of_week)+" "+norm(d.lesson_date)).filter(Boolean))].join("; ");
+  }
   function plansHtml(rows){
     if(!rows.length)return empty("No lesson plans in this academic context.");
-    const labels=new Map(arr(state.context.assignments).map(a=>[a.class_id+"|"+a.subject_id,a.class_name+" • "+a.subject_name]));
-    return '<div class="table-wrap"><table><thead><tr><th>Date / Week</th><th>Class and subject</th><th>Topic</th><th>Status</th><th>Actions</th></tr></thead><tbody>'+
-      rows.map(p=>'<tr><td>'+esc(p.lesson_date)+'<small>Week '+Number(p.week_number)+', Session '+Number(p.session_index)+'</small></td>'+
-      '<td>'+esc(labels.get(p.class_id+"|"+p.subject_id)||p.class_id+" • "+p.subject_id)+'</td>'+
-      '<td>'+esc(p.lesson_content?.topic||"Lesson")+'</td><td><span class="status">'+esc(p.status)+'</span></td>'+
-      '<td><div class="button-row"><button type="button" class="button secondary small" data-lesson-edit="'+esc(p.id)+'">View / Edit</button>'+
-      '<button type="button" class="button secondary small" data-lesson-pdf="'+esc(p.id)+'">PDF</button>'+
-      (!roleReviewer()&&["draft","changes_requested"].includes(p.status)?'<button type="button" class="button primary small" data-lesson-submit="'+esc(p.id)+'">Submit</button>':'')+
-      (roleReviewer()&&p.status==="submitted"?'<button type="button" class="button primary small" data-lesson-review="'+esc(p.id)+'">Review</button>':'')+
+    const labels=new Map(arr(state.context.assignments).map(a=>[
+      a.class_id+"|"+a.subject_id,a.class_name+" • "+a.subject_name]));
+    const grouped=groupedPlanRows(rows);
+    const buttons=p=>'<button type="button" class="button secondary small" data-lesson-edit="'+esc(p.id)+'">View / Edit</button>'+
+      (!roleReviewer()&&["draft","changes_requested"].includes(p.status)?
+        '<button type="button" class="button primary small" data-lesson-submit="'+esc(p.id)+'">Submit</button>':'')+
+      (roleReviewer()&&p.status==="submitted"?
+        '<button type="button" class="button primary small" data-lesson-review="'+esc(p.id)+'">Review</button>':'')+
       (p.status==="approved"&&(roleReviewer()||p.teacher_profile_id===state.context.actor_id)?
-       '<button type="button" class="button secondary small" data-lesson-archive="'+esc(p.id)+'">Archive</button>':'')+
-      '</div></td></tr>').join("")+'</tbody></table></div>';
+        '<button type="button" class="button secondary small" data-lesson-archive="'+esc(p.id)+'">Archive</button>':'');
+    return '<div class="table-wrap"><table><thead><tr><th>Week / Teaching days</th><th>Class and subject</th><th>Topic</th><th>Status</th><th>Actions</th></tr></thead><tbody>'+
+      grouped.map(group=>{
+        const p=group[0],days=weekDaysLabel(group),statuses=[...new Set(group.map(x=>x.status))];
+        const legacy=group.length>1;
+        return '<tr><td><strong>Week '+Number(p.week_number)+'</strong>'+
+          '<small>'+esc(days||p.lesson_date)+'</small>'+
+          '<small>'+(legacy?"Combined PDF from older daily records":
+            "One weekly lesson draft")+'</small></td>'+
+          '<td>'+esc(labels.get(p.class_id+"|"+p.subject_id)||p.class_id+" • "+p.subject_id)+'</td>'+
+          '<td>'+esc(p.lesson_content?.topic||"Lesson")+'</td>'+
+          '<td><span class="status">'+esc(statuses.length===1?statuses[0]:"Multiple statuses")+'</span></td>'+
+          '<td><div class="button-row"><button type="button" class="button secondary small" data-lesson-pdf="'+esc(p.id)+'">Weekly PDF</button>'+
+          (legacy?
+            '<details><summary>Review '+group.length+' existing day records</summary>'+
+            group.map(d=>'<div><small>'+esc(d.day_of_week+" "+d.lesson_date)+
+              ' · '+esc(d.status)+'</small><div class="button-row">'+buttons(d)+'</div></div>').join("")+
+            '</details>':
+            buttons(p))+
+          '</div></td></tr>';
+      }).join("")+'</tbody></table></div>';
   }
   function renderReviewerSections(){
     const pending=arr(state.context.plans).filter(p=>p.status==="submitted");
@@ -1537,7 +1579,7 @@
       info("Lesson-plan PDF prepared for download.","success");
     }catch(e){fail(e);}
   }
-  window.EdusentiaTeachingLibrary=Object.freeze({textWeekParser,pageTextWithColumns,planFromWeek,scheduleWeek,selectedTeachingDays,suggestWeekDetails,planKeywords,planCompetencies,completedDraftContent,groupScheduledDays,dayPhaseContent,weeklyLessonDraft});
+  window.EdusentiaTeachingLibrary=Object.freeze({textWeekParser,pageTextWithColumns,planFromWeek,scheduleWeek,selectedTeachingDays,suggestWeekDetails,planKeywords,planCompetencies,completedDraftContent,groupScheduledDays,dayPhaseContent,weeklyLessonDraft,groupedPlanRows});
   registerView({
     id:"teacher_library",label:"Teacher Library",icon:"▤",
     subtitle:"Schemes of learning, weekly lesson-plan generator and approvals",
