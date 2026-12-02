@@ -25,7 +25,7 @@ function makeRenderer(){
     URL:{createObjectURL:()=>"",revokeObjectURL:()=>{}},
     createImageBitmap:async()=>({width:1240,height:1754,close(){}})
   });
-  return {build:window.EdusentiaTeachingPDF.build,textCalls,fills,scales};
+  return {build:window.EdusentiaTeachingPDF.build,classLevel:window.EdusentiaTeachingPDF.classLevel,textCalls,fills,scales};
 }
 const content={
   strand:"Introduction to computing",
@@ -122,6 +122,61 @@ test("Long lessons wrap, justify paragraphs and break pages without losing sourc
   assert.ok(view.textCalls.every(x=>Number.isFinite(x.x)&&Number.isFinite(x.y)));
   assert.ok(view.textCalls.map(x=>x.text).join(" ").includes("To be completed by the teacher"),
     "Long-plan continuation must retain its complete reflection text");
+});
+test("Three-phase sheet is restricted to Primary and JHS, not SHS or early years",async()=>{
+  const view=makeRenderer();
+  for(const [className,expected] of [
+    ["Basic 3","basic"],["Primary 5","basic"],["JHS 2","basic"],
+    ["SHS 1","shs"],["Senior High 3","shs"],["Form 2","shs"],
+    ["KG 2","early"],["Nursery 1","early"],["Unspecified","other"]
+  ])assert.equal(view.classLevel(className),expected,className);
+  for(const className of ["SHS 1","Senior High 3","KG 2"]){
+    const result=await view.build({...args,className});
+    assert.match(await pdfString(result),/^%PDF-1.4/);
+    const titles=view.textCalls.map(x=>x.text);
+    assert.ok(titles.includes("TEACHER'S LESSON PLAN"),
+      "Other levels should use a separate generic A4 layout: "+className);
+    view.textCalls.length=0;
+  }
+  const mapped=await view.build({...args,className:"SHS 1",
+    templateBlob:new Blob(["basic form image"]),
+    fieldBoxes:{school:[50,30,700,90],topic:[50,200,700,90]}});
+  assert.match(await pdfString(mapped),/^%PDF-1.4/);
+  assert.ok(view.textCalls.some(x=>x.text==="TEACHER'S LESSON PLAN"),
+    "SHS must never use a mapped Basic/JHS image template");
+  assert.ok(!view.textCalls.some(x=>x.text==="LESSON PLAN"),
+    "The three-phase worksheet title must not render for SHS");
+});
+test("Generated three-phase text stays inside its own ruled column and band",async()=>{
+  const view=makeRenderer();
+  const enhanced={
+    ...content,
+    core_competencies:"Communication and Collaboration; Digital Literacy",
+    keywords:"Computer, gadgets, keyboard, mouse, monitor",
+    references:"Uploaded scheme, page 2",
+    phase1_starter:"Ask learners what they know about computers. Discuss examples and connect to familiar digital devices.",
+    phase2_main:"Show labelled computer parts. Learners compare examples in groups, explain functions and practise matching each part to its use.",
+    phase3_plenary:"Learners summarise the role of each part and complete a short exit question."
+  };
+  await view.build({...args,plan:{...args.plan,lesson_content:enhanced}});
+  const cols=[{start:160,end:436},{start:436,end:892},{start:892,end:1170}];
+  for(const t of view.textCalls){
+    if(t.y<1008||t.y>=1660||t.x<160||t.x>=1170)continue;
+    const col=cols.find(c=>t.x>=c.start&&t.x<c.end);
+    assert.ok(col,"Phase text should be in a designated column");
+    const band=Math.floor((t.y-1008)/(652/5));
+    const top=1008+band*(652/5);
+    const size=Number(t.font.match(/(\d+)px/)?.[1]||18);
+    assert.ok(t.y>=top+4&&t.y+size<=top+(652/5)-4,
+      "Text may not touch or cross a horizontal row divider: "+t.text);
+    assert.ok(t.x>=col.start+8,"Text must be inset from vertical column divider");
+    assert.ok(t.x+t.text.length*9<=col.end-8,
+      "Text may not cross a vertical column divider: "+t.text);
+  }
+  const body=view.textCalls.map(x=>x.text).join(" ");
+  assert.match(body,/Digital Literacy/);
+  assert.match(body,/Computer/);
+  assert.match(body,/Uploaded scheme, page 2/);
 });
 test("A mapped template retains its original image and appends professional details",async()=>{
   const view=makeRenderer();
