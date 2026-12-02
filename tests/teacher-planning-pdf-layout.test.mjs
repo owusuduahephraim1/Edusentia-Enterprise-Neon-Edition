@@ -126,7 +126,7 @@ test("Long lessons wrap, justify paragraphs and break pages without losing sourc
 test("Three-phase sheet is restricted to Primary and JHS, not SHS or early years",async()=>{
   const view=makeRenderer();
   for(const [className,expected] of [
-    ["Basic 3","basic"],["Primary 5","basic"],["JHS 2","basic"],
+    ["Basic 3","basic"],["Basic 3A","basic"],["Primary 5","basic"],["Primary 4B","basic"],["JHS 2","basic"],["JHS 2B","basic"],
     ["SHS 1","shs"],["Senior High 3","shs"],["Form 2","shs"],
     ["KG 2","early"],["Nursery 1","early"],["Unspecified","other"]
   ])assert.equal(view.classLevel(className),expected,className);
