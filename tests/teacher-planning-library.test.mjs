@@ -381,6 +381,61 @@ test("Timetable date scheduler skips dates outside term and uses actual session 
   assert.equal(last.length,0);
   assert.equal(first.some(item=>item.lesson_date==="2026-08-31"),false);
 });
+test("Two selected teaching days produce exactly one dated weekly draft with independent phases",()=>{
+  const {scheduleWeek,weeklyLessonDraft,groupScheduledDays}=loadUI();
+  const term={start_date:"2026-09-07",end_date:"2026-12-18"};
+  const slots=scheduleWeek(1,["Tuesday","Wednesday"],term,[
+    {day_of_week:"Tuesday",subject_id:"ict",period_start:"08:00",period_end:"08:40"},
+    {day_of_week:"Wednesday",subject_id:"ict",period_start:"10:10",period_end:"10:50"}
+  ],"ict");
+  const week={scheme_id:"scheme",week_number:1,source_page:2,curriculum:{
+    strand:"Introduction to computing",topic:"Computer parts",
+    objectives:"Identify and describe computer parts",
+    activities:"Use labelled diagrams to compare computer components",
+    assessment:"Identify three parts and explain their functions"
+  }};
+  const draft=weeklyLessonDraft(week,slots,{subject_name:"Computing (ICT)"});
+  assert.equal(draft.week_number,1);
+  assert.equal(draft.lesson_date,"2026-09-08");
+  assert.equal(draft.lesson_content.weekly_days.length,2);
+  const [tuesday,wednesday]=draft.lesson_content.weekly_days;
+  assert.equal(tuesday.day_of_week,"Tuesday");
+  assert.equal(wednesday.day_of_week,"Wednesday");
+  assert.equal(tuesday.lesson_date,"2026-09-08");
+  assert.equal(wednesday.lesson_date,"2026-09-09");
+  assert.equal(wednesday.periods[0].period_start,"10:10");
+  assert.notEqual(tuesday.phase1_starter,wednesday.phase1_starter);
+  assert.notEqual(tuesday.phase2_main,wednesday.phase2_main);
+  assert.notEqual(tuesday.phase3_plenary,wednesday.phase3_plenary);
+  assert.match(wednesday.phase2_main,/Assessment:/);
+  assert.equal(groupScheduledDays(slots).length,2);
+});
+test("Multiple periods on one weekday remain in one dated weekly row",()=>{
+  const {weeklyLessonDraft}=loadUI();
+  const week={scheme_id:"scheme",week_number:1,curriculum:{topic:"Fractions"}};
+  const draft=weeklyLessonDraft(week,[
+    {lesson_date:"2026-09-08",day_of_week:"Tuesday",period_start:"08:00",period_end:"08:40",session_index:1},
+    {lesson_date:"2026-09-08",day_of_week:"Tuesday",period_start:"10:00",period_end:"10:40",session_index:2},
+    {lesson_date:"2026-09-09",day_of_week:"Wednesday",period_start:"11:00",period_end:"11:40",session_index:1}
+  ],{subject_name:"Mathematics"});
+  assert.equal(draft.lesson_content.weekly_days.length,2);
+  assert.equal(draft.lesson_content.weekly_days[0].periods.length,2);
+  assert.equal(draft.lesson_content.weekly_days[1].periods.length,1);
+});
+test("Earlier individual day records are grouped for PDF display without rewriting their approval states",()=>{
+  const {groupedPlanRows}=loadUI();
+  const items=[
+    {id:"tue",scheme_id:"s",class_id:"c",subject_id:"sub",teacher_profile_id:"teacher",week_number:1,
+      lesson_date:"2026-09-08",status:"approved"},
+    {id:"wed",scheme_id:"s",class_id:"c",subject_id:"sub",teacher_profile_id:"teacher",week_number:1,
+      lesson_date:"2026-09-09",status:"draft"}
+  ];
+  const before=JSON.stringify(items);
+  const grouped=groupedPlanRows(items);
+  assert.equal(grouped.length,1);
+  assert.equal(grouped[0].length,2);
+  assert.equal(JSON.stringify(items),before);
+});
 test("Timetable periods are ordered chronologically before assigning session numbers",()=>{
   const {scheduleWeek}=loadUI();
   const term={start_date:"2026-09-01",end_date:"2026-09-18"};
