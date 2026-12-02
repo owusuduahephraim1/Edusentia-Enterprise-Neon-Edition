@@ -14,7 +14,12 @@ test("all school navigation paths display the same inline content-area skeleton"
   assert.match(shell,/function showWorkspaceNavigationLoading\(label,subtitle=""\)/);
   assert.match(shell,/content\.innerHTML='<div class="page-head eds-loading-pagehead"/);
   assert.match(shell,/loading\("Loading "\+name,\{layout:"page"\}\)/);
-  assert.match(shell,/showWorkspaceNavigationLoading\(item\.label,item\.subtitle\)/);
+  assert.match(shell,/showWorkspaceNavigationLoading\\(item\\.label,item\\.subtitle\\)/);
+  assert.ok(shell.includes('function navigationPaint(){'));
+  assert.ok(shell.includes('await navigationPaint();'));
+  assert.ok(shell.includes('if(revision!==navigationRevision)return;'));
+  assert.match(shell,/const revision=\\+\\+navigationRevision/);
+  assert.match(shell,/requestAnimationFrame\\(\\(\\)=>requestAnimationFrame\\(resolve\\)\\)/);
   assert.match(shell,/beginExternalWorkspaceLoading\(item\.label\)/);
   assert.match(shell,/beginExternalWorkspaceLoading\(external\.label\)/);
   assert.match(shell,/endExternalWorkspaceLoading\(\);\s*state\.view=item\.id/);
@@ -92,6 +97,18 @@ test("every registered role, extension, and standalone platform console uses the
   assert.match(sw,/edusentia-neon-v49-startup-blue/);
   assert.match(sw,/\.\/style\.css\?v=20261202-nursery-ui-v1/);
 });
+test("enterprise ID cards inherit navigation-owned skeleton without bespoke loader changes",()=>{
+  const source=read("frontend/parity-enterprise-workspaces.js");
+  const idStart=source.indexOf("  async function renderIdCards(){");
+  const idEnd=source.indexOf("  async function renderInsights(){",idStart);
+  assert.ok(idStart>=0&&idEnd>idStart);
+  const idLoader=source.slice(idStart,idEnd);
+  assert.ok(idLoader.includes('loading("Loading ID card console")'));
+  const shell=read("frontend/app.js");
+  assert.ok(shell.includes('byId("content")?.getAttribute("aria-busy")==="true"'));
+  assert.ok(shell.includes('!options?.layout&&byId("content")'));
+});
+
 test("shared loading markup is readable, escaped, and has structural placeholders only for page states",()=>{
   const shell=read("frontend/app.js");
   const start=shell.indexOf('  function loading(label="Loading records",options={}){');
