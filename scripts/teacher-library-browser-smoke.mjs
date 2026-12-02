@@ -174,9 +174,12 @@ try{
   await teacher.locator('[data-library-tab="weekly"]').click();
   assert.equal(await teacher.locator('[data-lesson-pdf="plan-1"]:visible').count(),1,
     "Legacy daily plans must show only one weekly PDF summary");
-  assert.equal(await teacher.locator('details summary:has-text("preserved daily records")').count(),1);
-  assert.equal(await teacher.locator('[data-lesson-edit]').count(),2,
-    "Both historical approval/edit actions remain available");
+  const legacySummary=teacher.locator('details summary:has-text("preserved daily records"):visible');
+  assert.equal(await legacySummary.count(),1,
+    "Only the active weekly tab should show the legacy records summary");
+  await legacySummary.click();
+  assert.equal(await teacher.locator('details[open] [data-lesson-edit]:visible').count(),2,
+    "Both historical approval/edit actions remain accessible when expanded");
   await teacher.locator('[data-library-tab="resources"]').click();
   assert.equal(await teacher.locator("#teacherResourceUpload").isVisible(),true);
   await teacher.locator('[data-library-tab="reports"]').click();
