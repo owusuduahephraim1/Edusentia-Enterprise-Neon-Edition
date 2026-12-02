@@ -18,6 +18,33 @@ declare
   v_transfer_id uuid;
   v_transfer jsonb;
 begin
+  -- Explicit school privacy activation is a prerequisite even for MFA.
+  perform app.set_test_session(v_tenant,v_admin,'system_admin',2);
+  update app.tenants set settings=jsonb_set(
+    settings,'{ghana_standards,cassPilot,enabled}','false'::jsonb,true)
+  where id=v_tenant;
+  begin
+    perform public.ghana_cass_evidence_action('create',
+      jsonb_build_object('student_id',v_student,'exam_year',2027,'data',v_data));
+    raise exception 'QA FAILED: disabled school CASS pilot permitted a write';
+  exception when sqlstate '42501' then null;
+  end;
+  update app.tenants set settings=jsonb_set(
+    settings,'{ghana_standards,cassPilot,enabled}','true'::jsonb,true)
+  where id=v_tenant;
+  update app.tenants set settings=jsonb_set(
+    settings,'{ghana_standards,cassPilot,policyReference}','"short"'::jsonb,true)
+  where id=v_tenant;
+  begin
+    perform public.ghana_cass_evidence_list(v_student,2027);
+    raise exception 'QA FAILED: school with no documented retention policy could read CASS';
+  exception when sqlstate '42501' then null;
+  end;
+  update app.tenants set settings=jsonb_set(
+    settings,'{ghana_standards,cassPilot,policyReference}',
+    '"QA-SCHOOL-PRIVACY-POLICY-2027"'::jsonb,true)
+  where id=v_tenant;
+
   perform app.set_test_session(v_tenant,v_admin,'system_admin',1);
   begin
     perform public.ghana_cass_evidence_action('create',
