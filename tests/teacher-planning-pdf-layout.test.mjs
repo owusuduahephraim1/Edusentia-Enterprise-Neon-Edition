@@ -63,7 +63,7 @@ test("Official built-in A4 worksheet uses the complete five-row three-phase stru
   const school=view.textCalls.find(x=>x.text==="NIPE INTERNATIONAL SCHOOL");
   assert.ok(school,"Institutional identity must print");
   assert.equal(school.x,620);assert.equal(school.align,"center");
-  const title=view.textCalls.find(x=>x.text==="LESSON PLAN");
+  const title=view.textCalls.find(x=>x.text==="WEEK 1 LESSON PLAN");
   assert.ok(title,"The form's official title must print");
   assert.equal(title.x,620);assert.equal(title.align,"center");
   const ink=view.textCalls.map(x=>x.text);
@@ -136,7 +136,7 @@ test("Three-phase sheet is restricted to Primary and JHS, not SHS or early years
     const result=await view.build({...args,className});
     assert.match(await pdfString(result),/^%PDF-1.4/);
     const titles=view.textCalls.map(x=>x.text);
-    assert.ok(titles.includes("TEACHER'S LESSON PLAN"),
+    assert.ok(titles.includes("WEEK 1 LESSON PLAN"),
       "Other levels should use a separate generic A4 layout: "+className);
     view.textCalls.length=0;
   }
@@ -144,9 +144,9 @@ test("Three-phase sheet is restricted to Primary and JHS, not SHS or early years
     templateBlob:new Blob(["basic form image"]),
     fieldBoxes:{school:[50,30,700,90],topic:[50,200,700,90]}});
   assert.match(await pdfString(mapped),/^%PDF-1.4/);
-  assert.ok(view.textCalls.some(x=>x.text==="TEACHER'S LESSON PLAN"),
+  assert.ok(view.textCalls.some(x=>x.text==="WEEK 1 LESSON PLAN"),
     "SHS must never use a mapped Basic/JHS image template");
-  assert.ok(!view.textCalls.some(x=>x.text==="LESSON PLAN"),
+  assert.ok(!view.textCalls.some(x=>x.text==="WEEK 1 LESSON PLAN"),
     "The three-phase worksheet title must not render for SHS");
 });
 test("Phase 2 follows the NIS sample and fits completely above the first ruled divider",async()=>{
@@ -186,6 +186,47 @@ test("Phase 2 follows the NIS sample and fits completely above the first ruled d
      "questions","inclusion","understanding"]){
     if(phrase==="questions"||phrase==="inclusion")continue;
     assert.match(body,new RegExp(phrase,"i"));
+  }
+});
+test("Week 1 combines Tuesday and Wednesday in one PDF with separate ruled teaching rows",async()=>{
+  const renderer=makeRenderer(),weeklyDays=[
+    {day_of_week:"Tuesday",lesson_date:"2026-09-08",
+      periods:[{period_start:"08:00",period_end:"08:40",session_index:1}],
+      phase1_starter:"Introduce computer parts with prior knowledge.",
+      phase2_main:"Display labelled computer components and explain their functions.",
+      phase3_plenary:"Learners recap and identify the main parts."},
+    {day_of_week:"Wednesday",lesson_date:"2026-09-09",
+      periods:[{period_start:"09:00",period_end:"09:40",session_index:1}],
+      phase1_starter:"Recall the Tuesday lesson before moving to guided practice.",
+      phase2_main:"In small groups match components to functions. Assessment: Identify and explain.",
+      phase3_plenary:"Reflect on how parts work together."}
+  ];
+  const pdf=await pdfString(await renderer.build({
+    ...args,plan:{...args.plan,lesson_date:"2026-09-08",
+      day_of_week:"Tuesday",lesson_content:{...content,weekly_days:weeklyDays}}
+  }));
+  assert.match(pdf,/\/Count 1\b/,"Two typical teaching days should share the same first PDF page");
+  const ink=renderer.textCalls;
+  assert.ok(ink.some(x=>x.text==="WEEK 1 LESSON PLAN"));
+  assert.ok(ink.some(x=>x.text==="Tuesday"&&x.y>1008));
+  assert.ok(ink.some(x=>x.text==="Wednesday"&&x.y>1008));
+  assert.ok(ink.some(x=>x.text==="08/09/2026"&&x.y>1008));
+  assert.ok(ink.some(x=>x.text==="09/09/2026"&&x.y>1008));
+  const cuts=renderer.segments.filter(a=>a.from.x===70&&a.to.x===1170&&
+    Math.abs(a.from.y-a.to.y)<0.01&&a.from.y>1008&&a.from.y<1660)
+    .map(a=>a.from.y).sort((a,b)=>a-b);
+  assert.equal(cuts.length,4,"The calendar must retain five separate ruled bands");
+  const tuesday=ink.filter(x=>x.x>=200&&x.y>=1008&&x.y<cuts[0]);
+  const wednesday=ink.filter(x=>x.x>=200&&x.y>=cuts[0]&&x.y<cuts[1]);
+  assert.ok(tuesday.some(x=>x.text.includes("Introduce")));
+  assert.ok(wednesday.some(x=>x.text.includes("Tuesday")));
+  for(const text of tuesday){
+    const size=Number(text.font.match(/(\d+)px/)?.[1]||18);
+    assert.ok(text.y+size<=cuts[0]-5,"Tuesday text cannot cross Wednesday's border");
+  }
+  for(const text of wednesday){
+    const size=Number(text.font.match(/(\d+)px/)?.[1]||18);
+    assert.ok(text.y+size<=cuts[1]-5,"Wednesday text cannot cross the next row");
   }
 });
 test("A mapped template retains its original image and appends professional details",async()=>{
