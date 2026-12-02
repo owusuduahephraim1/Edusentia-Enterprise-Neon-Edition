@@ -564,7 +564,16 @@
     scheduleExternalNavScan();
   }
 
+  // Navigation is a real loading transition, even when a cached renderer
+  // could otherwise replace its skeleton before the browser paints one frame.
+  // Two animation frames avoid arbitrary timeouts, percentages, and animations
+  // that compete with user actions. A superseded navigation does not start.
+  let navigationSequence=0;
+  function afterNavigationPaint(){
+    return new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+  }
   async function navigate(id){
+    const sequence=++navigationSequence;
     const external=externalNavForCurrentSession(id);
     if(external){
       state.view=external.view;
@@ -586,14 +595,26 @@
     byId("sidebar")?.classList.remove("open");
     setBusy(true);
     showWorkspaceNavigationLoading(item.label,item.subtitle);
+    // Show one actual browser paint of the same full-page skeleton for
+    // every built-in school role and navigation item, including cached ones.
+    await afterNavigationPaint();
+    if(sequence!==navigationSequence||state.view!==item.id)return;
     let failed=false;
     try{if(planUpgradeRequired(item))renderPlanUpgradeRequired(item);else await item.render();}
-    catch(error){failed=true;byId("content").innerHTML=pageError(error);setSync("error","Service issue");}
-    finally{
-      byId("content")?.setAttribute("aria-busy","false");
-      if(!failed)setSync(navigator.onLine?"online":"offline",navigator.onLine?"Connected":"Offline");
+    catch(error){
+      failed=true;
+      if(sequence===navigationSequence){
+        byId("content").innerHTML=pageError(error);
+        setSync("error","Service issue");
+      }
     }
-    byId("content")?.focus({preventScroll:true});
+    finally{
+      if(sequence===navigationSequence){
+        byId("content")?.setAttribute("aria-busy","false");
+        if(!failed)setSync(navigator.onLine?"online":"offline",navigator.onLine?"Connected":"Offline");
+      }
+    }
+    if(sequence===navigationSequence)byId("content")?.focus({preventScroll:true});
   }
 
   function registerView(item){
