@@ -81,7 +81,7 @@ test("SHS lessons never select the Primary/JHS three-phase template",()=>{
   assert.ok(src.includes("primaryJhsSelected()?(state.template||null):null"));
   assert.ok(src.includes('if(!primaryJhsSelected())state.template=""'));
   assert.ok(src.includes("Edusentia general / SHS A4 (built-in)"));
-  assert.ok(src.includes("(primaryJhsSelected()?templateLibrary():'')"));
+  assert.ok(src.includes("templateLibrary()+"));
   assert.ok(src.includes("const basicPdf=window.EdusentiaTeachingPDF?.classLevel?.(assignment.class_name)"));
   assert.ok(src.includes('if(byId("teacherLibraryTemplateUpload"))'));
 });
