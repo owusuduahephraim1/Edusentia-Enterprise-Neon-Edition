@@ -194,7 +194,8 @@ try{
     batch[0].lesson_content.weekly_days[1].phase2_main,
     "Each day must have its own progressive learning phase");
   assert.equal(batch[0].lesson_content.assessment,"Explain 42 with four tens and two units.");
-  assert.notEqual(batch[0].lesson_content.activities,batch[1].lesson_content.activities);
+  assert.notEqual(batch[0].lesson_content.weekly_days[0].phase1_starter,
+    batch[0].lesson_content.weekly_days[1].phase1_starter);
   await teacher.close();
 
   const principal=await initPage(browser,"principal",false);
