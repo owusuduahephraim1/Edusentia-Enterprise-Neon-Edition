@@ -8,7 +8,7 @@ test("Ghana standards and teacher planning assets use the same cache-busted URLs
   for(const asset of [
     "ghana-standards.js?v=20261202-nursery-ui-v1",
     "ghana-standards.css?v=20261202-nursery-ui-v1",
-    "teacher-planning-library.js?v=20261202-safe-delete-v7"
+    "teacher-planning-library.js?v=20261202-approved-removal-v8"
   ]) {
     assert.ok(html.includes(asset), "Missing app asset "+asset);
     assert.ok(sw.includes("./"+asset), "Missing offline shell asset "+asset);
