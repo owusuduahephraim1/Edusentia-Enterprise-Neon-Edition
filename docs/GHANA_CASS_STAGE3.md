@@ -135,3 +135,19 @@ The Neon SQL connector initially selected a no-login provisioning role. Supplyin
 
 
 **Additional official curriculum governance reference:** NaCCA's *Education Regulatory Bodies (National Council for Curriculum and Assessment) Regulations, 2026 (L.I. 2524)* are linked within the Ghana Standards workspace for KG, Primary, JHS and SHS: https://nacca.gov.gh/ghanas-education-regulatory-bodies-national-council-for-curriculum-and-assessment-regulations-2026-l-i-2524/ . Showing an official source is **not** a regulatory approval or automatic compliance determination. Learner personal-data retention and immutable audit snapshots require a documented retention and lawful-processing decision before production activation.
+
+
+## Stage 3G: Ghana Act 843 privacy and default-off school activation
+
+Ghana's Data Protection Act, 2012 (Act 843), including sections 19, 22, 24 and 28, requires appropriate personal-data minimisation, specific purpose, justified retention and safeguards. See the [Data Protection Commission's official compliance guidance](https://dpc.gov.gh/compliance/) and [self-assessment](https://dpc.gov.gh/self-assessment-compliance-tool/). Neither a school-entered reference nor an Edusentia setting proves compliance or regulator approval.
+
+**New security defaults:**
+- In \`ghana_standards\`, the \`cassPilot\` object defaults to \`{enabled:false,policyReference:"",approvalReference:""}\`. Its absence in existing schools is treated as **disabled**.
+- The School System Administrator must sign in with verified MFA, select an SHS-equipped school ownership model, explicitly enable the school-only 2027 evidence pilot and enter at least 12 characters for both the **privacy and retention policy reference** and **school management approval reference**.
+- The existing Ghana School Standards save keeps its optimistic revision lock. The audit log records that the activation setting changed, but does **not** include a policy document or user-entered reference text.
+- Both the Worker API and the protected Neon \`ghana_cass_evidence_list\` and \`ghana_cass_evidence_action\` functions independently reject reads/writes if activation or either reference is missing. School academic-history reads remain separately permission-controlled.
+- The Student Academic History interface shows an informational **Not activated** panel rather than the 2027 CASS evidence editor until the school has enabled its pilot with both references.
+- Existing evidence and audit records are not automatically deleted by deactivation. Deactivation prevents further access via the protected CASS interface; the school still needs a separate authorised data-subject request, retention and lawful disposal procedure. **Do not imply that the system already implements automated permanent retention expiry or deletion**, especially for append-only audit snapshots.
+- The school approval is an internal attestation. The school/controller must validate the lawful processing purpose, retention schedule, information notices, applicable transfers and disposal exceptions before enabling it. A disabled pilot is **not** a certificate of DPC compliance.
+
+Validation adds synthetic PostgreSQL tests proving a disabled pilot cannot write and a missing policy reference prevents evidence reads, browser tests proving the evidence panel remains inaccessible until activation, and default-off contract tests. This gate is not a substitute for the supervised independent Principal/Administrator MFA pilot before live release.
