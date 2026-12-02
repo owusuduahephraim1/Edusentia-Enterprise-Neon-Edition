@@ -46,13 +46,13 @@ test("first navigation into school records retains the full-page skeleton until 
     assert.ok(shell.includes('${loading("Loading '+loader+'",{layout:"page"})}'),subject+" should render the page skeleton before data fetch");
     assert.match(shell,new RegExp('box\\.innerHTML=loading\\("Loading '+loader+'",initial\\?\\{layout:"page"\\}:\\{\\}\\)'));
   }
-  assert.match(shell,/async function loadStudents\\(q,initial=false\\)/);
-  assert.match(shell,/await loadStudents\\("",true\\)/);
-  assert.match(shell,/async function loadTeachers\\(initial=false\\)/);
-  assert.match(shell,/await loadTeachers\\(true\\)/);
+  assert.ok(shell.includes('async function loadStudents(q,initial=false){'));
+  assert.ok(shell.includes('await loadStudents("",true);'));
+  assert.ok(shell.includes('async function loadTeachers(initial=false){'));
+  assert.ok(shell.includes('await loadTeachers(true);'));
   // A filtered search still uses a local loader, not the full-page skeleton.
-  assert.match(shell,/loadStudents\\(byId\\("studentSearch"\\)\\.value\\.trim\\(\\)\\)/);
-  assert.match(shell,/loadTeachers\\(\\);/);
+  assert.ok(shell.includes('loadStudents(byId("studentSearch").value.trim());'));
+  assert.ok(shell.includes('loadTeachers();'));
 });
 
 test("every registered role, extension, and standalone platform console uses the same content-first loading pattern",()=>{
