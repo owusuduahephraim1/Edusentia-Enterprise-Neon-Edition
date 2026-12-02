@@ -97,3 +97,25 @@ test("audited student history reads use the certified Neon four-argument audit f
   assert.match(grants,/grant execute on function audit\.record_auth_event\(uuid,uuid,text,jsonb\) to edusentia_worker_runtime/);
   assert.match(worker,/audit\.record_auth_event\(\$1::uuid,\$2::uuid,\$3,\$4::jsonb\)/);
 });
+
+
+test("CASS defaults off and needs documented school policy and approval before access",()=>{
+  const source=fs.readFileSync("worker/src/ghana-standards.ts","utf8");
+  const front=fs.readFileSync("frontend/ghana-standards.js","utf8");
+  const postgres=fs.readFileSync("tests/fixtures/ghana-cass-postgres-rpc-test.sql","utf8");
+  assert.match(source,/cassPilot:\{enabled:false,policyReference:"",approvalReference:""\}/);
+  assert.match(source,/pilot\.enabled===true/);
+  assert.match(source,/pilot\.policyReference,120/);
+  assert.match(source,/pilot\.approvalReference,120/);
+  assert.match(source,/cass_not_activated/);
+  assert.match(source,/ctx\.assuranceLevel<2/);
+  assert.equal((sql.match(/School CASS evidence pilot is not activated/g)||[]).length,2);
+  assert.equal((sql.match(/'cassPilot'->>'enabled'='true'/g)||[]).length,2);
+  assert.match(front,/name="cassPilotEnabled"/);
+  assert.match(front,/cassPolicyReference/);
+  assert.match(front,/cassApprovalReference/);
+  assert.match(ui,/cassPilot\.enabled===true/);
+  assert.match(ui,/WASSCE 2027 school evidence activation/);
+  assert.match(postgres,/disabled school CASS pilot permitted a write/);
+  assert.match(postgres,/no documented retention policy could read CASS/);
+});
