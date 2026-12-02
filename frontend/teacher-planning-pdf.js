@@ -264,6 +264,10 @@
       }
     };
     const date=plain(multiDay?days[0].lesson_date:plan.lesson_date);
+    const shortDate=v=>{
+      const iso=plain(v);return /^\\d{4}-\\d{2}-\\d{2}$/.test(iso)?
+        iso.slice(8)+"/"+iso.slice(5,7)+"/"+iso.slice(0,4):iso;
+    };
     const weekEnding=(()=>{
       const m=date.match(/^(\d{4})-(\d\d)-(\d\d)$/);if(!m)return "";
       const d=new Date(date+"T12:00:00Z");
@@ -318,10 +322,13 @@
       {label:"DAY",x:X,w:225,value:multiDay?
         [...new Set(days.map(d=>d.day_of_week))].join(", "):plan.day_of_week},
       {label:"DATE",x:X+225,w:261,value:multiDay?
-        days.map(d=>printableDate(d.lesson_date)).join(" | "):printableDate(date)},
+        (days.length>2?printableDate(days[0].lesson_date)+" – "+
+          printableDate(days[days.length-1].lesson_date):
+          days.map(d=>printableDate(d.lesson_date)).join(" | ")):printableDate(date)},
       {label:"PERIOD",x:X+486,w:308,value:multiDay?
-        days.map(d=>[d.period_start,d.period_end].filter(Boolean)
-          .map(v=>plain(v).slice(0,5)).join("-")).filter(Boolean).join(" | "):
+        (days.length>2?"See dated teaching rows":
+          days.map(d=>[d.period_start,d.period_end].filter(Boolean)
+            .map(v=>plain(v).slice(0,5)).join("-")).filter(Boolean).join(" | ")):
         [plan.period_start,plan.period_end]
           .filter(Boolean).map(v=>plain(v).slice(0,5)).join(" - ")},
       {label:"LESSON",x:X+794,w:306,value:plan.session_index||plan.week_number}
@@ -446,7 +453,7 @@
             target.fillStyle=ink;target.font="700 14px Arial, sans-serif";
             target.fillText(item.day,X+7,y+10,78);
             target.font="12px Arial, sans-serif";
-            target.fillText(item.date,X+7,y+33,78);
+            target.fillText(shortDate(item.date),X+7,y+33,78);
             if(item.period)target.fillText(item.period,X+7,y+53,78);
             target.restore?.();
             phaseColumns.forEach((col,k)=>{
@@ -472,7 +479,7 @@
         target.fillText("EDUSENTIA | "+plain(teacherName||"TEACHER")+" | "+
           plain(plan.status||"draft").toUpperCase(),X,1687);
         target.textAlign="right";
-        target.fillText("SCHEME PAGE "+plain(plan.source_page||"—")+
+        target.fillText("SCHEME PAGE "+plain(plan.source_page||c.source_page||"—")+
           " | PAGE "+pageNumber,R,1687);
         target.textAlign="left";
         return chosen.rows.length;
@@ -560,7 +567,7 @@
     ctx.fillStyle="#445363";ctx.font="14px Arial, sans-serif";
     ctx.fillText("EDUSENTIA  |  "+plain(teacherName||"TEACHER")+
       "  |  "+plain(plan.status||"draft").toUpperCase(),X,1687);
-    ctx.textAlign="right";ctx.fillText("SCHEME PAGE  "+plain(plan.source_page||"—")+"  |  PAGE 1",R,1687);
+    ctx.textAlign="right";ctx.fillText("SCHEME PAGE  "+plain(plan.source_page||c.source_page||"—")+"  |  PAGE 1",R,1687);
     ctx.textAlign="left";
     sheets.push(imageBytes(first.el));
     }
