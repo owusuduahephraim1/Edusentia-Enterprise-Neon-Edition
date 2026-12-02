@@ -625,7 +625,9 @@
       '<p class="help-text">Text-based PDFs are extracted automatically. Scanned or image-only PDFs require manual confirmation of weekly content; no invented curriculum is generated.</p>'+
       '<label class="field"><span>Saved schemes</span><select id="teacherLibraryScheme">'+opt(schemes,"id","filename",state.scheme,"Select uploaded scheme")+'</select></label>'+
       '<div class="button-row"><button class="button secondary small" id="teacherLibraryDownloadScheme"'+(!state.scheme?' disabled':'')+'>Download scheme</button>'+ 
-      '<button class="button secondary small" id="teacherLibraryReextract"'+(!state.scheme?' disabled':'')+'>Re-extract saved PDF</button></div></section>'+
+      '<button class="button secondary small" id="teacherLibraryReextract"'+(!state.scheme?' disabled':'')+'>Re-extract saved PDF</button>'+
+      '<button type="button" class="button secondary small" data-scheme-delete="'+esc(state.scheme)+'"'+(!state.scheme?' disabled':'')+'>Delete scheme permanently</button></div>'+
+      '<p class="help-text">Permanent deletion also removes the private scheme PDF and extracted weeks. Linked lesson plans must be removed first.</p></section>'+
       '<section class="panel pad"><div class="panel-header"><div><h4>2. Verify weekly curriculum</h4><p>Confirm extracted teaching topics before generating plans.</p></div>'+
       '<span class="status">'+weeks.filter(w=>w.teacher_confirmed).length+' / '+weeks.length+' confirmed</span></div>'+
       '<div class="grid two"><label class="field"><span>Scheme week</span><select id="teacherLibraryWeek">'+
@@ -704,6 +706,11 @@
         '<button type="button" class="button primary small" data-lesson-review="'+esc(p.id)+'">Review</button>':"")+
       (p.status==="approved"&&(roleReviewer()||p.teacher_profile_id===state.context.actor_id)?
         '<button type="button" class="button secondary small" data-lesson-archive="'+esc(p.id)+'">Archive</button>':"")+
+      (!roleReviewer()&&["draft","changes_requested"].includes(p.status)&&
+        Array.isArray(p.lesson_content?.daily_sessions)?
+        '<button type="button" class="button secondary small" data-lesson-reschedule="'+esc(p.id)+'">Change teaching days</button>':"")+
+      ((roleReviewer()||["draft","changes_requested"].includes(p.status))?
+        '<button type="button" class="button secondary small" data-lesson-delete="'+esc(p.id)+'">Delete permanently</button>':"")+
       '</div>';
     const classSubject=p=>esc(labels.get(p.class_id+"|"+p.subject_id)||p.class_id+" • "+p.subject_id);
     const single=p=>'<tr><td>'+esc(p.lesson_content?.daily_sessions?.length?
@@ -849,7 +856,8 @@
       rows.map(s=>'<tr><td>'+esc(s.filename)+'</td><td>'+esc(assignments.get(s.class_id+"|"+s.subject_id)||"Assigned class")+
       '</td><td>'+esc(s.extraction_status)+'</td><td>'+
       arr(state.context.weeks).filter(w=>w.scheme_id===s.id&&w.teacher_confirmed).length+' confirmed</td>'+
-      '<td><button class="button secondary small" data-scheme-download="'+esc(s.id)+'">PDF</button></td></tr>').join("")+
+      '<td><div class="button-row"><button class="button secondary small" data-scheme-download="'+esc(s.id)+'">PDF</button>'+
+      '<button type="button" class="button secondary small" data-scheme-delete="'+esc(s.id)+'">Delete permanently</button></div></td></tr>').join("")+
       '</tbody></table></div>':empty("No schemes for the selected academic year and term."))+'</section>';
   }
   function reportHtml(){
@@ -971,6 +979,8 @@
         try{await action("resource_archive",{id:node.dataset.resourceArchive});await render();info("Resource archived.","success");}
         catch(e){fail(e);}
       });
+    byId("content").querySelectorAll("[data-scheme-delete]").forEach(node=>
+      node.onclick=()=>deleteSavedScheme(node.dataset.schemeDelete,node));
     byId("content").querySelectorAll("[data-scheme-download]").forEach(node=>
       node.onclick=async()=>{try{
         const scheme=arr(state.context.schemes).find(x=>x.id===node.dataset.schemeDownload);
@@ -1071,6 +1081,116 @@
     }catch(e){fail(e);}
     finally{button.disabled=false;}
   }
+  async function deleteSavedPlan(id,button){
+    const plan=selectedPlan(id);
+    if(!plan)return info("Choose a saved lesson plan to remove.","error");
+    const teacherOwned=plan.teacher_profile_id===state.context?.actor_id;
+    if(!roleReviewer()&&(!teacherOwned||
+      !["draft","changes_requested"].includes(plan.status)))
+      return info("Only your editable lesson drafts can be deleted. Contact school leadership for submitted or approved records.","error");
+    if(typeof window.EdusentiaConfirm!=="function"||
+      !await window.EdusentiaConfirm("DELETE PERMANENTLY: Week "+plan.week_number+
+        ", "+(plan.lesson_content?.topic||"lesson")+" ("+plan.status+")? This removes the saved plan and its review history from the operational database. It cannot be undone. Continue?"))return;
+    if(["submitted","approved","archived"].includes(plan.status)&&
+      (!roleReviewer()||!await window.EdusentiaConfirm(
+        "LEADERSHIP CONFIRMATION: Permanently delete this "+plan.status+
+        " lesson record and its approval history? Only a minimal deletion audit receipt will remain.")))return;
+    button.disabled=true;
+    try{
+      const out=await action("plan_delete",{id,expected_version:plan.version});
+      if(!out?.deleted)throw new Error("Permanent lesson deletion was not confirmed");
+      await render();info("Saved lesson plan permanently removed. A minimal audit receipt is retained.","success");
+    }catch(e){fail(e);}finally{button.disabled=false;}
+  }
+  async function deleteSavedScheme(id,button){
+    const scheme=arr(state.context?.schemes).find(s=>s.id===id);
+    if(!scheme)return info("Select a saved scheme first.","error");
+    if(!roleReviewer()&&scheme.teacher_profile_id!==state.context.actor_id)
+      return info("Only this scheme uploader or school leadership may delete it.","error");
+    const linked=arr(state.context?.plans).filter(p=>p.scheme_id===id);
+    if(linked.length)
+      return info("This scheme is referenced by "+linked.length+
+        " saved lesson plan(s). Remove or retain those plans first, then delete the scheme. Approved lessons require school leadership.","warning");
+    if(typeof window.EdusentiaConfirm!=="function"||
+      !await window.EdusentiaConfirm("DELETE SCHEME PERMANENTLY: "+scheme.filename+
+        "? This removes its uploaded PDF from private R2 storage, extracted weekly curriculum and database record. It cannot be undone. Continue?"))return;
+    button.disabled=true;
+    try{
+      const response=await api().request("/api/teaching-library/delete/scheme",{
+        method:"POST",body:{id}
+      });
+      if(!response?.result?.deleted)throw new Error("Permanent scheme deletion was not confirmed");
+      if(state.scheme===id)state.scheme="";
+      await render();info("Uploaded scheme PDF and extracted weeks permanently removed. A minimal audit receipt is retained.","success");
+    }catch(e){fail(e);}finally{button.disabled=false;}
+  }
+  async function rescheduleSavedPlan(id){
+    const plan=selectedPlan(id);
+    if(!plan||roleReviewer()||plan.teacher_profile_id!==state.context?.actor_id||
+      !["draft","changes_requested"].includes(plan.status)||
+      !Array.isArray(plan.lesson_content?.daily_sessions))
+      return info("Only your unsubmitted or returned weekly draft can change teaching days.","error");
+    const original=plan.lesson_content.daily_sessions;
+    const selected=new Set(original.map(d=>d.day_of_week));
+    const weekdays=["Monday","Tuesday","Wednesday","Thursday","Friday"];
+    openDialog("Change teaching days · Week "+plan.week_number,
+      '<p>Choose the replacement teaching days for this week. Existing days retain their written activities. New days receive editable curriculum-based suggestions. Removed days and their activities will be discarded only after confirmation.</p>'+
+      '<div class="teacher-library-day-grid" id="teacherLibraryRescheduleGrid">'+
+      weekdays.map(day=>'<label class="teacher-library-check"><input type="checkbox" data-new-teaching-day="'+day+'"'+
+        (selected.has(day)?' checked':'')+'> '+day+'</label>').join("")+'</div>'+
+      '<p role="status" id="teacherLibraryReschedulePreview">Select one or more school days.</p>'+
+      '<p class="form-message" id="teacherLibraryRescheduleError" role="alert" hidden></p>',
+      '<button class="button ghost" id="teacherLibraryCancelSchedule">Cancel</button>'+
+      '<button class="button primary" id="teacherLibrarySaveSchedule">Save teaching days</button>');
+    byId("teacherLibraryCancelSchedule").onclick=closeDialog;
+    const grid=byId("teacherLibraryRescheduleGrid");
+    const collect=()=>weekdays.filter(d=>
+      grid.querySelector('[data-new-teaching-day="'+d+'"]')?.checked);
+    const show=()=>{
+      const days=collect(),preview=byId("teacherLibraryReschedulePreview");
+      preview.textContent=days.length?days.length+" selected: "+days.join(", "):
+        "Select at least one teaching day.";
+    };
+    grid.querySelectorAll("[data-new-teaching-day]").forEach(x=>x.onchange=show);
+    show();
+    byId("teacherLibrarySaveSchedule").onclick=async()=>{
+      const choices=collect();
+      if(!choices.length)return info("Choose at least one teaching day.","error");
+      const term=arr(state.context.terms).find(t=>t.id===plan.term_id)||currentTerm();
+      const slots=scheduleWeek(plan.week_number,choices,term,state.timetable,plan.subject_id);
+      if(new Set(slots.map(d=>d.lesson_date)).size!==choices.length)
+        return info("One or more selected days fall outside the academic term.","error");
+      const week=arr(state.context.weeks).find(w=>w.scheme_id===plan.scheme_id&&
+        Number(w.week_number)===Number(plan.week_number));
+      if(!week?.teacher_confirmed)return info("The lesson's original scheme week is not confirmed.","error");
+      const generated=weeklyDraft({...week,scheme_id:plan.scheme_id},slots,currentAssignment());
+      if(!generated)return info("No teaching sessions match the selected dates.","error");
+      const next=generated.lesson_content.daily_sessions.map(day=>{
+        const saved=original.find(o=>o.lesson_date===day.lesson_date);
+        return saved?{...day,phase1_starter:saved.phase1_starter,
+          phase2_main:saved.phase2_main,phase3_plenary:saved.phase3_plenary}:day;
+      });
+      const removed=original.filter(o=>!next.some(d=>d.lesson_date===o.lesson_date));
+      if(typeof window.EdusentiaConfirm!=="function"||
+        !await window.EdusentiaConfirm("Update Week "+plan.week_number+" to "+
+          next.map(d=>d.day_of_week+" "+d.lesson_date).join(", ")+"? "+
+          (removed.length?removed.length+" removed day(s) will lose their activities. ":"")+
+          "This action will be recorded in the lesson audit trail."))return;
+      const btn=byId("teacherLibrarySaveSchedule");btn.disabled=true;
+      try{
+        const response=await action("schedule_update",{
+          id:plan.id,expected_version:plan.version,daily_sessions:next
+        });
+        if(!response?.updated)throw new Error("The new teaching schedule was not confirmed");
+        closeDialog();await render();
+        info("Teaching days updated. Review the new day's activities before submitting for approval.","success");
+      }catch(e){
+        const warning=byId("teacherLibraryRescheduleError");
+        if(warning){warning.hidden=false;warning.textContent=friendly(e);}else fail(e);
+      }finally{btn.disabled=false;}
+    };
+  }
+
   async function archivePlan(event){
     const id=event.currentTarget.dataset.lessonArchive;
     if(!await window.EdusentiaConfirm("Archive this approved lesson plan? Its review history will remain available."))return;
@@ -1158,6 +1278,10 @@
     byId("content").querySelectorAll("[data-lesson-pdf]").forEach(b=>b.onclick=()=>exportPlan(b.dataset.lessonPdf));
     byId("content").querySelectorAll("[data-lesson-submit]").forEach(b=>b.onclick=()=>submitPlan(b.dataset.lessonSubmit));
     byId("content").querySelectorAll("[data-lesson-review]").forEach(b=>b.onclick=()=>reviewPlan(b.dataset.lessonReview));
+    byId("content").querySelectorAll("[data-lesson-delete]").forEach(b=>
+      b.onclick=()=>deleteSavedPlan(b.dataset.lessonDelete,b));
+    byId("content").querySelectorAll("[data-lesson-reschedule]").forEach(b=>
+      b.onclick=()=>rescheduleSavedPlan(b.dataset.lessonReschedule));
   }
   async function render(){
     byId("content").innerHTML=
