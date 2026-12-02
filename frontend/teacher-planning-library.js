@@ -1480,7 +1480,7 @@
             (day.periods?.length?' · '+esc(day.periods.map(x=>
               x.period_start.slice(0,5)+'–'+x.period_end.slice(0,5)).join(", ")):
               (day.period_start?' · '+esc(day.period_start.slice(0,5))+'–'+
-                esc(day.period_end?.slice(0,5)||""):'')+'</h5>'+
+                esc(day.period_end?.slice(0,5)||""):''))+'</h5>'+
           ["phase1_starter","phase2_main","phase3_plenary"].map(key=>
             '<label class="field"><span>'+esc(KEYS.find(x=>x[0]===key)?.[1]||key)+
             '</span><textarea rows="4" data-day-field="'+key+'">'+esc(day[key]||"")+'</textarea></label>').join("")+
