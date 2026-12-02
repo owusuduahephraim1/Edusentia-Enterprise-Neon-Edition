@@ -4,7 +4,7 @@
 name: Worker Quality Gate
 on:
   pull_request: {paths: ["frontend/**","worker/**","database/**","scripts/**","tests/**",".github/workflows/worker-check.yml"]}
-  push: {branches: [main, reference-parity-r42], paths: ["frontend/**","worker/**","database/**","scripts/**","tests/**",".github/workflows/worker-check.yml"]}
+  push: {branches: [main, reference-parity-r42, feature/one-weekly-lesson-plan-multiday-20261202], paths: ["frontend/**","worker/**","database/**","scripts/**","tests/**",".github/workflows/worker-check.yml"]}
 permissions: {contents: read}
 jobs:
   check:
