@@ -47,7 +47,8 @@ function setup(handlerImpl={}){
     OBJECTS:{
       put:async (key,buffer,metadata)=>{objects.set(key,{body:buffer,metadata});},
       get:async key=>objects.has(key)?{body:objects.get(key).body}:null,
-      delete:async key=>{objects.delete(key);}
+      delete:async key=>{objects.delete(key);},
+      head:async key=>objects.has(key)?{size:objects.get(key).body?.length||1}:null
     }
   };
   const dispatch=(request,{ctx=requestContext,e=env}={})=>
@@ -240,4 +241,64 @@ test("Invalid AI JSON is rejected, malformed request is rejected, and disabled W
     method:"POST",headers:{"content-type":"application/json"},
     body:JSON.stringify({scheme_id:"garbage",week_number:1})
   }),{e:{...app.env,AI:{run:async()=>({response:"{}"})}}})).status,422);
+});
+
+
+test("Permanent scheme deletion uses authenticated record RPC key and confirms R2 absence",async()=>{
+  const key="tenants/"+TENANT+"/teaching-library/schemes/"+TEACHER+"/scheme.pdf";
+  let app;
+  app=setup({
+    scheme_authorize:()=>({ok:true,key}),
+    scheme_finalize:({payload})=>{
+      assert.equal(payload.expected_key,key);
+      assert.equal(app.objects.has(key),false,"R2 object must be absent before metadata deletion");
+      return {ok:true,deleted:true};
+    }
+  });
+  app.objects.set(key,{body:new Uint8Array([37,80,68,70])});
+  const req=new Request(fileUrl("delete/scheme"),{
+    method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({id:ID})
+  });
+  const response=await app.dispatch(req);
+  assert.equal(response.status,200);
+  assert.equal((await response.json()).result.deleted,true);
+  assert.equal(app.objects.has(key),false);
+  assert.deepEqual(app.queries.map(q=>q.op),["scheme_authorize","scheme_finalize"]);
+});
+test("Scheme deletion rejects cross-school keys before touching R2",async()=>{
+  const badKey="tenants/00000000-0000-4000-8000-000000000999/teaching-library/schemes/file.pdf";
+  const app=setup({scheme_authorize:()=>({key:badKey})});
+  app.objects.set(badKey,{body:new Uint8Array([37,80])});
+  const response=await app.dispatch(new Request(fileUrl("delete/scheme"),{
+    method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({id:ID})
+  }));
+  assert.equal(response.status,403);
+  assert.equal(app.objects.has(badKey),true);
+  assert.deepEqual(app.queries.map(q=>q.op),["scheme_authorize"]);
+});
+test("Failed R2 scheme deletion keeps DB metadata and requires retry",async()=>{
+  const key="tenants/"+TENANT+"/teaching-library/schemes/"+TEACHER+"/protected.pdf";
+  const app=setup({scheme_authorize:()=>({key})});
+  app.objects.set(key,{body:new Uint8Array([37,80])});
+  app.env.OBJECTS.delete=async()=>{};
+  const response=await app.dispatch(new Request(fileUrl("delete/scheme"),{
+    method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({id:ID})
+  }));
+  assert.equal(response.status,503);
+  assert.equal(app.objects.has(key),true);
+  assert.deepEqual(app.queries.map(q=>q.op),["scheme_authorize"]);
+});
+test("Plan delete and schedule edit travel through restricted record RPC only",async()=>{
+  const app=setup({
+    plan_delete:({payload})=>({deleted:true,id:payload.id}),
+    schedule_update:({payload})=>({updated:true,id:payload.id})
+  });
+  for(const [operation,key] of [["plan_delete","deleted"],["schedule_update","updated"]]){
+    const response=await app.dispatch(new Request(fileUrl("action/"+operation),{
+      method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({id:ID,expected_version:1})
+    }));
+    assert.equal(response.status,200);
+    assert.equal((await response.json()).result[key],true);
+  }
+  assert.deepEqual(app.queries.map(q=>q.op),["plan_delete","schedule_update"]);
 });
