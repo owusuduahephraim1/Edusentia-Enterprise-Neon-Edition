@@ -263,11 +263,13 @@
         '<p id="ghanaCassEditorStatus" role="status" aria-live="polite"></p></section>':"";
       root.innerHTML='<p class="muted"><strong>WASSCE-SC 2027 only.</strong> This is an internal evidence and review ledger, not WAEC CASS portal confirmation, candidate registration or eligibility. No marks are stored here.</p>'+
         '<p id="ghanaCassPanelStatus" role="alert" aria-live="assertive" hidden></p>'+
+        '<button type="button" class="button ghost small" id="ghanaCassReload">Refresh school evidence</button>'+
         (data.truncated?'<p class="muted">More than 150 evidence records exist. This preview is incomplete. Counts below only describe displayed entries.</p>':'')+
         schoolSummary+
         '<div class="table-wrap"><table><thead><tr><th>Form</th><th>Period</th><th>Subject</th><th>Evidence type</th>'+
         '<th>Condition</th><th>School status</th><th>Reference</th><th>Audit events</th><th>Actions</th></tr></thead>'+
         '<tbody>'+tr+'</tbody></table></div>'+form;
+      byId("ghanaCassReload")?.addEventListener("click",()=>renderGhanaCassEvidencePanel(studentId));
       const send=async(action,payload,button)=>{
         if(button)button.disabled=true;
         try{
