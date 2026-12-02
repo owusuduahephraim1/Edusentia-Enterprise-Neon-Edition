@@ -39,7 +39,7 @@ test("AI drafting is explicitly enabled and does not persist suggestions without
   // AI suggestions locally; only the explicit Save action may persist them.
   assert.match(ui,/AI suggestions inserted into this editor only/);
   assert.match(ui,/Daily phase suggestions prepared in this editor only/);
-  assert.match(ui,/byId\\("teacherLibrarySavePlan"\\)\\.onclick=async/);
+  assert.match(ui,/byId\("teacherLibrarySavePlan"\)\.onclick=async/);
   assert.match(ui,/ai_configure/);
   assert.match(worker,/if\(method==="POST"&&path==="\/api\/teaching-library\/ai\/draft"\)/);
   assert.match(worker,/env\.AI\.run/);
