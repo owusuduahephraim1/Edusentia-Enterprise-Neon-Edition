@@ -461,7 +461,7 @@
             target.font="12px Arial, sans-serif";
             target.fillText(shortDate(item.date),X+7,y+33,78);
             item.periods.forEach((period,i)=>{
-              if(y+53+i*16+12<y+height-5)
+              if(y+53+i*16+12<=y+height-5)
                 target.fillText(period,X+7,y+53+i*16,78);
             });
             target.restore?.();
