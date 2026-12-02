@@ -3,10 +3,10 @@ import type { Sql } from "./db";
 import { tenantTx } from "./db";
 import { error, json, readJson } from "./http";
 
-const LEVELS=["KG","PRIMARY","JHS","SHS"] as const;
+const LEVELS=["NURSERY","KG","PRIMARY","JHS","SHS"] as const;
 const OWNERSHIP=["unconfigured","government","private"] as const;
 const EVIDENCE_STATES=["not_started","in_progress","review_needed","documented"] as const;
-const FRAMEWORKS:Record<string,string>={KG:"standards_based",PRIMARY:"standards_based",JHS:"common_core",SHS:"secondary"};
+const FRAMEWORKS:Record<string,string>={NURSERY:"school_early_childhood",KG:"standards_based",PRIMARY:"standards_based",JHS:"common_core",SHS:"secondary"};
 const EVIDENCE_KEYS=["nasia_licensing","school_governance","safeguarding","curriculum_planning",
   "assessment_quality","inspection_readiness","staff_licensing_cpd","learner_data_protection",
   "school_improvement","waec_candidate_readiness","school_finance_controls"];
@@ -51,7 +51,7 @@ function shortDate(x:unknown){
 function normalize(input:unknown,revision:number,userId:string){
   const p=obj(input),school=obj(p.school);
   const ownership=field(p.ownership||"unconfigured",OWNERSHIP,"school ownership");
-  if(!Array.isArray(p.levels)||p.levels.length>4)bad("Select supported school levels");
+  if(!Array.isArray(p.levels)||p.levels.length>LEVELS.length)bad("Select supported school levels");
   const levels=[...new Set(p.levels.map((v:unknown)=>field(v,LEVELS,"education level")))];
   if(ownership!=="unconfigured"&&!levels.length)bad("Select at least one education level");
   const b=Array.isArray(p.curriculumBindings)?p.curriculumBindings:[];
