@@ -83,3 +83,25 @@ test("Freshly cloned school database is blocked even when teacher workflows pass
     nonsynthetic_profiles:1};
   assert.throws(()=>assertSyntheticStaging(counts),/unexpected_databases/);
 });
+
+
+test("Schema-only staging inspects every inherited database in a real-sized Edusentia catalog",()=>{
+  const names=Array.from({length:46},(_,i)=>"edusentia_lifecycle_qa_"+String(i).padStart(3,"0"));
+  const inspected=[];
+  const result=verifyStagingData({adminUrl,tenantDatabase:tenant,
+    listDatabases:()=>names,
+    run:(url,sql)=>{
+      if(sql===EMPTY_INHERITED_DB_SQL)inspected.push(new URL(url).pathname);
+      return 0;
+    }});
+  assert.equal(result.inherited_databases_checked,46);
+  assert.equal(inspected.length,46);
+  assert.throws(()=>verifyStagingData({adminUrl,tenantDatabase:tenant,
+    listDatabases:()=>Array.from({length:101},(_,i)=>"edusentia_qa_extra_"+i),
+    run:()=>0}),/could not verify all inherited database names/);
+  assert.throws(()=>verifyStagingData({adminUrl,tenantDatabase:tenant,
+    listDatabases:()=>names,run:(url,sql)=>{
+      if(sql===EMPTY_INHERITED_DB_SQL&&url.pathname?.includes("000"))throw Error("cannot connect");
+      return 0;
+    }}),/not provably empty/);
+});
