@@ -186,8 +186,13 @@ try{
   await teacher.locator('#weekDrafts textarea[data-plan-field="assessment"]').first().fill("Explain 42 with four tens and two units.");
   await teacher.locator("#weekSave").click();
   const batch=await teacher.evaluate(()=>window.TEST_ACTIONS.find(a=>a.path.endsWith("/plans_batch")).options.body.plans);
-  assert.equal(batch.length,2);
+  assert.equal(batch.length,1,"One draft should cover all selected teaching days");
   assert.ok(batch.every(p=>p.create_only&&p.scheme_id==="scheme-1"));
+  assert.equal(batch[0].lesson_content.weekly_days.length,2,
+    "Tuesday and Wednesday must belong to one weekly lesson document");
+  assert.notEqual(batch[0].lesson_content.weekly_days[0].phase2_main,
+    batch[0].lesson_content.weekly_days[1].phase2_main,
+    "Each day must have its own progressive learning phase");
   assert.equal(batch[0].lesson_content.assessment,"Explain 42 with four tens and two units.");
   assert.notEqual(batch[0].lesson_content.activities,batch[1].lesson_content.activities);
   await teacher.close();
