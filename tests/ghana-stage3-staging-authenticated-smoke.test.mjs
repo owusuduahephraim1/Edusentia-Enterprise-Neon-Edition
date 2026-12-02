@@ -55,7 +55,7 @@ test("Ghana staging acceptance tests two MFA officers, opt-in, ACL, correction c
     }
     if(path==="/api/auth/mfa/complete"){
       assert.match(body.code,/^\d{6}$/);
-      const target=body.challengeToken.split("_").at(-1);
+      const target=body.challengeToken.slice("QA_CHALLENGE_".length);
       return json({authenticated:true,
         membership:{role:target,tenantCode:qa.tenantCode},session:{assuranceLevel:2}},
         200,{"set-cookie":"__Host-edusentia_staging_session="+
