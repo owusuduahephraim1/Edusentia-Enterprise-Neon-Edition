@@ -4,7 +4,7 @@ create schema auth;
 create role edusentia_worker_runtime nologin;
 create role ghana_qa_unprivileged nologin;
 
-create table app.tenants (id uuid primary key,code text not null);
+create table app.tenants (id uuid primary key,code text not null,settings jsonb not null default '{}'::jsonb);
 create table app.schema_migrations (version text primary key);
 create table public.students(id uuid primary key,deleted_at timestamptz);
 create table public.school_settings (
@@ -127,8 +127,13 @@ begin
 end;
 $$;
 
-insert into app.tenants(id,code) values
- ('00000000-0000-4000-8000-000000000001','SCHOOL_A');
+insert into app.tenants(id,code,settings) values
+ ('00000000-0000-4000-8000-000000000001','SCHOOL_A',
+  jsonb_build_object('ghana_standards',jsonb_build_object(
+    'cassPilot',jsonb_build_object(
+      'enabled',true,
+      'policyReference','QA-SCHOOL-PRIVACY-POLICY-2027',
+      'approvalReference','QA-SCHOOL-BOARD-DECISION-2027'))));
 -- A second tenant belongs in a different isolated school database; the
 -- nonexistent SCHOOL_B UUID is used to prove requests are rejected.
 insert into public.students(id) values
