@@ -529,13 +529,16 @@
       const plenary=index===0?base.phase3_plenary:
         "Invite learners to explain what they can now do with "+topic+
         ". Compare their responses with the previous session, check understanding and identify a next step.";
+      const withAssessment=main+
+        (assessment&&!/\bassessment\b/i.test(main)?"\nAssessment: "+assessment:"")+
+        (differentiation&&!/\b(?:inclusion|differentiation)\b/i.test(main)?
+          "\nInclusion: "+differentiation:"");
       return {
         day_of_week:slot.day_of_week,lesson_date:slot.lesson_date,
         session_index:slot.session_index,period_start:slot.period_start,
         period_end:slot.period_end,periods:slot.periods,
         phase1_starter:starter,
-        phase2_main:main+(assessment?"\nAssessment: "+assessment:"")+
-          (differentiation?"\nInclusion: "+differentiation:""),
+        phase2_main:withAssessment,
         phase3_plenary:plenary
       };
     });
