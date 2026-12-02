@@ -451,9 +451,11 @@
       "Ask learners what they already know about "+topic+". ")+
       "Introduce a familiar example and invite learners to explain what they notice.");
     const phase2=norm(c.phase2_main||activities);
-    const phase3=norm(c.phase3_plenary||c.reflection||
+    const savedPlenary=norm(c.phase3_plenary||c.reflection);
+    const phase3=savedPlenary&&!/^(?:to be completed|teacher (?:will|should) complete)/i.test(savedPlenary)?
+      savedPlenary:
       "Invite learners to summarise "+topic+
-      " in their own words. Check understanding through one short response and identify areas to revisit.");
+      " in their own words. Check understanding through one short response and identify areas to revisit.";
     return {
       strand:norm(c.strand),sub_strand:norm(c.sub_strand),topic,
       objectives,indicators:norm(c.indicators),
@@ -1327,6 +1329,29 @@
     };
   }
   function selectedPlan(id){return arr(state.context?.plans).find(p=>p.id===id);}
+  // Legacy drafts can have empty sections even though a confirmed scheme was
+  // uploaded earlier. Prepare missing fields for editing/export without writing
+  // to Neon or altering approved/submitted historical lesson records.
+  function completedDraftContent(plan,assignment={}){
+    const original=plan?.lesson_content||{};
+    if(!["draft","changes_requested"].includes(plan?.status))return {...original};
+    const week=arr(state.context?.weeks).find(w=>
+      w.scheme_id===plan.scheme_id&&Number(w.week_number)===Number(plan.week_number)&&
+      w.teacher_confirmed);
+    if(!week)return {...original};
+    const base={...week.curriculum};
+    for(const [key,value] of Object.entries(original)){
+      if(typeof value==="string"&&norm(value))base[key]=value;
+    }
+    const generated=planFromWeek({...week,curriculum:base},assignment);
+    const output={...original};
+    for(const key of ["core_competencies","keywords","references","phase1_starter",
+      "phase2_main","phase3_plenary"]){
+      if(!norm(output[key]))output[key]=norm(generated[key]);
+    }
+    return output;
+  }
+
   function openDialog(title,body,footer){
     byId("modalTitle").textContent=title;
     byId("modalSubtitle").textContent="Teacher Library";
@@ -1338,9 +1363,16 @@
   async function editPlan(id){
     const plan=selectedPlan(id);if(!plan)return;
     const editable=!roleReviewer()&&["draft","changes_requested"].includes(plan.status);
+    const assignment=arr(state.context?.assignments).find(a=>
+      a.class_id===plan.class_id&&a.subject_id===plan.subject_id)||{};
+    const prepared=editable?completedDraftContent(plan,assignment):plan.lesson_content||{};
+    const autoFilled=editable&&["core_competencies","keywords","references",
+      "phase1_starter","phase2_main","phase3_plenary"].some(key=>
+        !norm(plan.lesson_content?.[key])&&norm(prepared[key]));
     const body='<p class="help-text">'+esc(plan.lesson_date)+" • Week "+Number(plan.week_number)+" • "+esc(plan.status)+
       (plan.review_notes?'<br>Reviewer comments: '+esc(plan.review_notes):"")+'</p>'+
-      '<div class="teacher-library-lesson-fields">'+KEYS.map(([key])=>field(key,plan.lesson_content?.[key]||"")).join("")+'</div>'+
+      (autoFilled?'<p class="help-text">Missing fields have been prepared from your confirmed scheme as editable planning suggestions. Review the content, then select Save changes. Approved records are not modified automatically.</p>':"")+
+      '<div class="teacher-library-lesson-fields">'+KEYS.map(([key])=>field(key,prepared[key]||"")).join("")+'</div>'+
       '<p class="form-message" id="teacherLibraryModalMessage" role="alert" hidden></p>';
     openDialog("Lesson plan",""+body,editable?
       '<button id="teacherLibraryCancelEdit" class="button ghost">Cancel</button>'+
@@ -1412,8 +1444,9 @@
       const basicPdf=window.EdusentiaTeachingPDF?.classLevel?.(assignment.class_name)==="basic";
       const template=basicPdf?plan.template_id:null;
       const templateBlob=template?await fetchAttachment("template",template):null;
+      const pdfPlan={...plan,lesson_content:completedDraftContent(plan,assignment)};
       const blob=await window.EdusentiaTeachingPDF.build({
-        plan,schoolName:window.EdusentiaShell?.state?.boot?.tenant?.name||window.EdusentiaShell?.state?.boot?.tenant?.school_name||"Edusentia School",
+        plan:pdfPlan,schoolName:window.EdusentiaShell?.state?.boot?.tenant?.name||window.EdusentiaShell?.state?.boot?.tenant?.school_name||"Edusentia School",
         teacherName:assignment.teacher_name||"",
         className:assignment.class_name||"",subjectName:assignment.subject_name||"",
         yearName:year?.name||"",termName:term?.name||"",templateBlob,fieldBoxes:arr(state.context.templates).find(t=>t.id===template)?.field_boxes
@@ -1423,7 +1456,7 @@
       info("Lesson-plan PDF prepared for download.","success");
     }catch(e){fail(e);}
   }
-  window.EdusentiaTeachingLibrary=Object.freeze({textWeekParser,pageTextWithColumns,planFromWeek,scheduleWeek,selectedTeachingDays,suggestWeekDetails,planKeywords,planCompetencies});
+  window.EdusentiaTeachingLibrary=Object.freeze({textWeekParser,pageTextWithColumns,planFromWeek,scheduleWeek,selectedTeachingDays,suggestWeekDetails,planKeywords,planCompetencies,completedDraftContent});
   registerView({
     id:"teacher_library",label:"Teacher Library",icon:"▤",
     subtitle:"Schemes of learning, weekly lesson-plan generator and approvals",
