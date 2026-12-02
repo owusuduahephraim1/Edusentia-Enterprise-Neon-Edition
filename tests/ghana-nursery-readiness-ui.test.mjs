@@ -62,7 +62,7 @@ test("success feedback fades away, while error text remains visible",()=>{
   assert.ok(start>=0&&end>start);
   const timers=new Map();let nextId=0;const classes=new Set();
   const node={textContent:"",dataset:{},classList:{
-    add:n=>classes.add(n),remove:n=>classes.delete(n)}};
+    add:n=>classes.add(n),remove:n=>classes.delete(n),toggle:(n,enabled)=>enabled?classes.add(n):classes.delete(n)}};
   const stack={appendChild(n){this.node=n;}};
   const context={WeakMap,clearTimeout:id=>timers.delete(id),
     setTimeout:(fn,delay)=>{const id=++nextId;timers.set(id,{fn,delay});return id;},
@@ -98,4 +98,5 @@ test("platform messages and Ghana save use accessible reusable fade patterns",()
   assert.match(platformCss,/\.pa-status\.is-leaving\{opacity:0/);
   assert.match(gh,/P\.flashStatus\(box,value,kind\)/);
   assert.match(gh,/P\.notifyAction\("School standards saved"/);
+  assert.match(read("frontend/parity-common.js"),/EdusentiaShell\.flashStatus\(el,text,kind\)/);
 });
