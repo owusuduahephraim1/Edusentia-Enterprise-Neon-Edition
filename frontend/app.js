@@ -648,7 +648,7 @@
   }
 
   async function renderChildren(){
-    byId("content").innerHTML='<section class="panel pad">'+loading("Loading linked children",{layout:"page"})+"</section>";
+    byId("content").innerHTML='<div class="page-head"><div><h3>My Children</h3><p>Published academic records for linked students.</p></div></div>'+loading("Loading linked children",{layout:"page"});
     const data=await certified("list_my_children_reports",{}),children=Array.isArray(data?.children)?data.children:[];
     byId("content").innerHTML=`
       <div class="page-head"><div><h3>My Children</h3><p>Published academic records for students linked to this Parent or Guardian account.</p></div></div>
