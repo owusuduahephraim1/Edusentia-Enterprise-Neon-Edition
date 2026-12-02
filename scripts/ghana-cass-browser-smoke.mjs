@@ -25,7 +25,8 @@ async function openHistory(role,levels=["SHS"],record=baseRecord){
     const esc=value=>String(value??"").replace(/[&<>"']/g,c=>({
       "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
     })[c]);
-    const data={rows:record?[structuredClone(record)]:[],calls:[]};
+    const data={rows:Array.isArray(record)?structuredClone(record):
+      (record?[structuredClone(record)]:[]),calls:[],truncated:false,failNext:false};
     window.TEST_DATA=data;
     window.TEST_VIEWS={};
     window.TEST_ROLE=role;
@@ -40,10 +41,11 @@ async function openHistory(role,levels=["SHS"],record=baseRecord){
       api:()=>({
         ghanaCassEvidence:async(student,year)=>{
           data.calls.push({action:"list",student,year});
-          return {result:{records:structuredClone(data.rows),truncated:false}};
+          return {result:{records:structuredClone(data.rows),truncated:data.truncated}};
         },
         ghanaCassEvidenceAction:async(action,payload)=>{
           data.calls.push({action,payload});
+          if(data.failNext){data.failNext=false;throw new Error("Synthetic stale revision conflict");}
           if(action==="create"){
             data.rows.push({id:"00000000-0000-4000-8000-000000000099",
               exam_year:2027,review_state:"draft",revision:1,event_count:1,
@@ -117,10 +119,28 @@ try{
     "Principal review has no direct evidence editor");
   assert.equal(await principal.locator('[data-cass-review]').count(),1);
   assert.equal(await principal.locator('[data-cass-submit]').count(),0);
+  assert.equal(await principal.locator("#ghanaCassSchoolSummary tbody tr").count(),3,
+    "The summary displays Form 1, 2 and 3, even if only one has local evidence");
+  const formRows=await principal.locator("#ghanaCassSchoolSummary tbody tr").allTextContents();
+  assert.match(formRows[0],/Form 1\s*1\s*1\s*0/,
+    "Form 1 has one submitted record, not yet approved by the school");
+  assert.match(formRows[1],/Form 2\s*0\s*0\s*0/);
+  assert.match(formRows[2],/Form 3\s*0\s*0\s*0/);
+  assert.match(await principal.locator("#ghanaCassSchoolSummary").innerText(),/Neither is independently verified with WAEC/);
+  assert.equal(await principal.locator("th", {hasText:"Audit events"}).count(),1);
   assert.equal(await principal.locator("#ghanaCassEvidenceResults img").count(),0,
     "Untrusted evidence references must be escaped, not interpreted as HTML");
+  await principal.evaluate(()=>{window.TEST_DATA.failNext=true;});
   await principal.locator('[data-cass-review]').click();
-  await principal.waitForFunction(()=>window.TEST_DATA.calls.some(c=>c.action==="review"));
+  await principal.locator("#ghanaCassPanelStatus").waitFor({state:"visible"});
+  assert.match(await principal.locator("#ghanaCassPanelStatus").innerText(),/was not changed.*stale revision conflict/,
+    "A declined Principal action must explain the conflict");
+  assert.equal(await principal.locator('[data-cass-review]').isEnabled(),true,
+    "Rejected Principal action remains retryable");
+  assert.equal(await principal.locator('[data-cass-review]').count(),1,
+    "The evidence table must remain intact when the API rejects a review");
+  await principal.locator('[data-cass-review]').click();
+  await principal.waitForFunction(()=>window.TEST_DATA.calls.filter(c=>c.action==="review").length>=2);
   const review=await principal.evaluate(()=>window.TEST_DATA.calls.find(c=>c.action==="review"));
   assert.equal(review.payload.id,EVIDENCE);
   assert.equal(review.payload.expected_revision,2);
@@ -134,6 +154,13 @@ try{
     ...baseRecord,review_state:"returned",revision:4
   });
   await returned.locator("#ghanaCassOpen").click();
+  await returned.locator('[data-cass-edit]').click();
+  assert.equal(await returned.locator("#ghanaCassReference").inputValue(),baseRecord.reference_label);
+  await returned.locator("#ghanaCassCancel").click();
+  assert.equal(await returned.locator("#ghanaCassSourceCode").inputValue(),"",
+    "Cancel must not leave previous-school transfer details in the new-entry form");
+  assert.equal(await returned.locator("#ghanaCassStatus").inputValue(),"unverified",
+    "Cancel restores the safe unverified default for a newly entered record");
   await returned.locator('[data-cass-edit]').click();
   assert.equal(await returned.locator("#ghanaCassSourceCode").isEnabled(),true,
     "School source can be corrected only through a revision");
@@ -152,6 +179,27 @@ try{
       "The CASS register is not shown to "+role);
     await viewer.close();
   }
+  const multi=await openHistory("principal",["SHS"],[
+    baseRecord,
+    {...baseRecord,id:"00000000-0000-4000-8000-000000000012",
+      form_level:2,period_code:"F2S1",review_state:"school_reviewed",
+      evidence_kind:"local_assessment"},
+    {...baseRecord,id:"00000000-0000-4000-8000-000000000013",
+      form_level:3,period_code:"F3S1",review_state:"returned",
+      evidence_status:"unverified",evidence_kind:"portal_claim"}
+  ]);
+  await multi.locator("#ghanaCassOpen").click();
+  await multi.locator("#ghanaCassSchoolSummary tbody tr").first().waitFor();
+  const multiCounts=await multi.locator("#ghanaCassSchoolSummary tbody tr").allTextContents();
+  assert.match(multiCounts[0],/Form 1\s*1\s*1\s*0/);
+  assert.match(multiCounts[1],/Form 2\s*1\s*0\s*1/);
+  assert.match(multiCounts[2],/Form 3\s*1\s*0\s*0/);
+  await multi.evaluate(()=>{window.TEST_DATA.truncated=true;});
+  await multi.locator("#ghanaCassOpen").click();
+  assert.match(await multi.locator("#ghanaCassEvidenceResults").innerText(),
+    /preview is incomplete. Counts below only describe displayed entries/);
+  await multi.close();
+
   const basicSchool=await openHistory("principal",["JHS"]);
   assert.equal(await basicSchool.locator("#ghanaCassOpen").count(),0,
     "JHS-only schools do not see the SHS CASS register");
