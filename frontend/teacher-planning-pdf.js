@@ -265,7 +265,7 @@
     };
     const date=plain(multiDay?days[0].lesson_date:plan.lesson_date);
     const shortDate=v=>{
-      const iso=plain(v);return /^\\d{4}-\\d{2}-\\d{2}$/.test(iso)?
+      const iso=plain(v);return /^\d{4}-\d{2}-\d{2}$/.test(iso)?
         iso.slice(8)+"/"+iso.slice(5,7)+"/"+iso.slice(0,4):iso;
     };
     const weekEnding=(()=>{
