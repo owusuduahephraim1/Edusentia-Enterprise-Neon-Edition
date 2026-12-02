@@ -211,7 +211,9 @@ try{
   assert.equal(batch[0].lesson_content.daily_sessions.length,2);
   assert.equal(batch[0].lesson_content.daily_sessions[0].phase2_main,
     "Explain 42 with four tens and two units.");
-  assert.notEqual(batch[0].lesson_content.activities,batch[1].lesson_content.activities);
+  assert.notEqual(batch[0].lesson_content.daily_sessions[0].phase2_main,
+    batch[0].lesson_content.daily_sessions[1].phase2_main,
+    "Each day should have distinct, editable main activities");
   await teacher.close();
 
   const principal=await initPage(browser,"principal",false);
