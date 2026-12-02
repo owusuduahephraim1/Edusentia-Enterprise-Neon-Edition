@@ -629,7 +629,7 @@
       arr(state.context.templates).map(t=>'<option value="'+esc(t.id)+'"'+(t.id===state.template?' selected':'')+'>'+esc(t.title)+'</option>').join(""):
       '<option value="">Edusentia general / SHS A4 (built-in)</option>')+'</select></label></div>'+
       '<p class="help-text">'+(primaryJhsSelected()?
-        'The three-phase Ghana primary/JHS form applies to public and private basic schools. Fields are editable planning suggestions based on the confirmed scheme.':
+        'Primary/JHS plans combine selected teaching days in one weekly PDF, with one Starter, Main and Plenary row per date. Existing individual-day records are preserved. Custom image templates apply only to single-session exports.':
         'Primary/JHS three-phase forms are excluded for SHS and other levels. This class uses a separate general A4 planning format.')+'</p>'+
       '<div class="teacher-library-day-grid" id="teacherLibraryDayGrid">'+daysHtml()+'</div>'+
       '<p class="help-text">'+(state.timetable.length?'Teaching days were preselected from your class timetable; use the checkboxes to adjust them.':'No matching timetable periods were found. Select the teaching weekdays manually.')+
@@ -689,7 +689,7 @@
       '<td>'+esc(labels.get(p.class_id+"|"+p.subject_id)||p.class_id+" • "+p.subject_id)+'</td>'+
       '<td>'+esc(p.lesson_content?.topic||"Lesson")+'</td><td><span class="status">'+esc(p.status)+'</span></td>'+
       '<td><div class="button-row"><button type="button" class="button secondary small" data-lesson-edit="'+esc(p.id)+'">View / Edit</button>'+
-      '<button type="button" class="button secondary small" data-lesson-pdf="'+esc(p.id)+'">PDF</button>'+
+      '<button type="button" class="button secondary small" data-lesson-pdf="'+esc(p.id)+'">Weekly PDF</button>'+
       (!roleReviewer()&&["draft","changes_requested"].includes(p.status)?'<button type="button" class="button primary small" data-lesson-submit="'+esc(p.id)+'">Submit</button>':'')+
       (roleReviewer()&&p.status==="submitted"?'<button type="button" class="button primary small" data-lesson-review="'+esc(p.id)+'">Review</button>':'')+
       (p.status==="approved"&&(roleReviewer()||p.teacher_profile_id===state.context.actor_id)?
@@ -1314,15 +1314,16 @@
     // Do not silently replace historical session drafts or approved records.
     const existing=all.filter(plan=>arr(state.context.plans).some(p=>
       p.scheme_id===plan.scheme_id&&Number(p.week_number)===Number(plan.week_number)));
-    if(existing.length)return info("Week(s) "+existing.map(p=>p.week_number).join(", ")+
-      " already have saved lesson records. Existing individual-day or approved plans are preserved. Export or review them before creating a new weekly draft.","warning");
-    const pending=all;
+    const pending=all.filter(plan=>!existing.includes(plan));
+    if(!pending.length)return info("The selected week(s) already have saved lesson records. Existing approved and individual-day plans are preserved. Use Weekly PDF to export them together.","warning");
     const button=byId(useAI?"teacherLibraryWeekAI":"teacherLibraryGenerate");
     button.disabled=true;
     try{
       if(useAI){await reviewWeek(pending,all);return;}
       for(let start=0;start<pending.length;start+=70)await action("plans_batch",{plans:pending.slice(start,start+70)});
-      await render();info("One combined draft per week is ready in Weekly Plans. All selected teaching days appear in chronological order.","success");
+      await render();info("One combined draft per new week saved, with days in chronological order."+
+        (existing.length?" Existing weeks "+existing.map(p=>p.week_number).join(", ")+" were left unchanged.":""),
+        "success");
     }catch(e){fail(e);}
     finally{button.disabled=false;}
   }
@@ -1515,7 +1516,25 @@
       const basicPdf=window.EdusentiaTeachingPDF?.classLevel?.(assignment.class_name)==="basic";
       const template=basicPdf?plan.template_id:null;
       const templateBlob=template?await fetchAttachment("template",template):null;
-      const pdfPlan={...plan,lesson_content:completedDraftContent(plan,assignment)};
+      const content=completedDraftContent(plan,assignment);
+      // An older week may contain several separately saved sessions. Export a
+      // consolidated weekly document without modifying their approval records.
+      const legacy=arr(state.context.plans).filter(p=>
+        p.scheme_id===plan.scheme_id&&Number(p.week_number)===Number(plan.week_number))
+        .sort((a,b)=>String(a.lesson_date).localeCompare(String(b.lesson_date))||
+          Number(a.session_index)-Number(b.session_index));
+      const daily=arr(content.daily_sessions).length?content.daily_sessions:
+        legacy.length>1?legacy.map(p=>{
+          const lesson=completedDraftContent(p,assignment);
+          return {day_of_week:p.day_of_week,lesson_date:p.lesson_date,
+            session_index:p.session_index,period_start:p.period_start,period_end:p.period_end,
+            phase1_starter:lesson.phase1_starter||lesson.introduction,
+            phase2_main:lesson.phase2_main||lesson.activities,
+            phase3_plenary:lesson.phase3_plenary||lesson.reflection};
+        }):[];
+      const pdfPlan={...plan,
+        lesson_date:daily.length?daily[0].lesson_date:plan.lesson_date,
+        lesson_content:{...content,...(daily.length?{daily_sessions:daily}:{})}};
       const blob=await window.EdusentiaTeachingPDF.build({
         plan:pdfPlan,schoolName:window.EdusentiaShell?.state?.boot?.tenant?.name||window.EdusentiaShell?.state?.boot?.tenant?.school_name||"Edusentia School",
         teacherName:assignment.teacher_name||"",
