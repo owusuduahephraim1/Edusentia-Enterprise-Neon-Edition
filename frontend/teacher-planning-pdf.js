@@ -7,6 +7,7 @@
   const LEFT=105,RIGHT=1135,TOP=104,BOTTOM=1620;
   const encoder=new TextEncoder();
   const plain=value=>String(value??"").replace(/\s+/g," ").trim();
+  const arrSafe=value=>Array.isArray(value)?value:[];
   const fit=value=>plain(value).slice(0,4500);
   // The Ghana three-phase worksheet is for Primary and JHS, irrespective of
   // whether the school is public or private. SHS and early years use the
@@ -390,77 +391,156 @@
       for(const item of lines){ctx.fillText(item,col.x+9,rowY);rowY+=23;}
       box(col.x,phaseTop+headH,col.w,phaseBottom-phaseTop-headH);
     });
-    // All three phases describe ONE lesson session. Keep their text in the
-    // first ruled band; the four bands below remain available for teacher notes.
-    // Dynamically size that first band using the longest phase (usually Main).
-    // Fixed 4-line bands used to split sentences across horizontal dividers.
-    const bodyTop=phaseTop+headH,totalBody=phaseBottom-bodyTop;
-    const minBlankRow=72,maxFirstRow=totalBody-(rowCount-1)*minBlankRow;
-    const insetTop=14,insetBottom=14;
-    const work=cols.slice(1).map(col=>({
-      col,label:col.label,raw:String(col.value??"").trim(),lines:[],needed:0
-    }));
-    let phaseSize=18,step=24;
-    for(;phaseSize>=15;phaseSize--){
-      step=phaseSize+6;
-      ctx.font=phaseSize+"px Arial, sans-serif";
-      for(const part of work){
-        part.lines=part.raw?lineWrap(ctx,part.raw,part.col.w-24):[];
-        part.needed=insetTop+part.lines.length*step+insetBottom;
+    if(multipleDays){
+      const bodyTop=phaseTop+headH,totalBody=phaseBottom-bodyTop;
+      const minNotes=72;
+      const teaching=weeklyDays.map((day,index)=>{
+        const activity=plain(day.phase2_main||c.phase2_main||c.activities);
+        const assess=plain(day.assessment||(index===0?c.assessment:""));
+        const main=activity+(assess&&!/\bassessment\s*:/i.test(activity)?
+          " Assessment: "+assess:"");
+        return {day,parts:[
+          plain(day.phase1_starter||c.phase1_starter||c.introduction),
+          main,
+          plain(day.phase3_plenary||c.phase3_plenary||c.reflection)
+        ],lines:[],height:0};
+      });
+      let font=18,lineStep=24,fits=false;
+      for(;font>=15;font--){
+        lineStep=font+6;ctx.font=font+"px Arial, sans-serif";
+        for(const row of teaching){
+          row.lines=row.parts.map((part,i)=>
+            part?lineWrap(ctx,part,cols[i+1].w-24):[]);
+          row.height=Math.max(102,...row.lines.map(lines=>28+lines.length*lineStep));
+        }
+        if(teaching.reduce((sum,row)=>sum+row.height,0)<=totalBody-minNotes){
+          fits=true;break;
+        }
       }
-      if(work.every(part=>part.needed<=maxFirstRow))break;
-    }
-    // If one phase is exceptionally long, print its complete text on the
-    // continuation page rather than compressing it to unreadable type.
-    if(phaseSize<15){
-      phaseSize=15;step=21;ctx.font=phaseSize+"px Arial, sans-serif";
-      for(const part of work){
-        part.lines=part.raw?lineWrap(ctx,part.raw,part.col.w-24):[];
-        part.needed=insetTop+part.lines.length*step+insetBottom;
+      if(!fits){
+        // One complete weekly document, split across PDF pages only when
+        // physical row space is insufficient at readable 15px text.
+        const firstPages=officialFormPages({plan:soloPlan(weeklyDays[0],
+          Number(plan._page_offset||0)),...args});
+        return [...firstPages,...officialFormPages({plan:soloPlan(weeklyDays[1],
+          Number(plan._page_offset||0)+firstPages.length),...args})];
       }
-    }
-    const firstRowHeight=Math.min(maxFirstRow,Math.max(138,
-      ...work.filter(part=>part.needed<=maxFirstRow).map(part=>part.needed)));
-    const blankRowHeight=(totalBody-firstRowHeight)/(rowCount-1);
-    const rowTop=row=>row===0?bodyTop:
-      bodyTop+firstRowHeight+(row-1)*blankRowHeight;
-    const rowHeight=row=>row===0?firstRowHeight:blankRowHeight;
-    const ruleGuide=(col,yy)=>{
-      ctx.beginPath();ctx.strokeStyle=rule;ctx.lineWidth=.65;
-      ctx.setLineDash?.([1.6,4]);ctx.moveTo(col.x+10,yy);
-      ctx.lineTo(col.x+col.w-10,yy);ctx.stroke();ctx.setLineDash?.([]);
-    };
-    // Row boundaries are consistent across Day, Starter, Main and Plenary.
-    for(let row=1;row<rowCount;row++)line(X,rowTop(row),R,rowTop(row),1.7);
-    paragraph("Day",plan.day_of_week,X+5,bodyTop+7,80,38,{max:18,padding:4});
-    for(const part of work){
-      const {col,label,raw,lines,needed}=part;
-      if(!raw){
-        for(let yy=bodyTop+35;yy<bodyTop+firstRowHeight-10;yy+=27)
-          ruleGuide(col,yy);
-      }else{
-        const tooLong=needed>firstRowHeight;
-        const printed=tooLong?["See continuation page"]:lines;
-        if(tooLong)overflow.push({label,text:raw});
-        ctx.save?.();ctx.beginPath?.();
-        ctx.rect?.(col.x+5,bodyTop+5,col.w-10,firstRowHeight-10);ctx.clip?.();
-        ctx.fillStyle=tooLong?"#365777":ink;
-        ctx.font=(tooLong?"700 16":phaseSize)+"px Arial, sans-serif";
-        printed.forEach((text,i)=>{
-          const y=bodyTop+insetTop+i*step;
-          ctx.fillText(text,col.x+12,y,col.w-24);
+      const totalUsed=teaching.reduce((sum,row)=>sum+row.height,0);
+      const blankHeight=(totalBody-totalUsed)/3;
+      const heights=[...teaching.map(row=>row.height),
+        blankHeight,blankHeight,blankHeight];
+      const tops=[bodyTop];
+      for(let i=0;i<heights.length;i++)tops.push(tops.at(-1)+heights[i]);
+      for(let i=1;i<heights.length;i++)line(X,tops[i],R,tops[i],1.7);
+      const guide=(col,y)=>{
+        ctx.beginPath();ctx.strokeStyle=rule;ctx.lineWidth=.65;
+        ctx.setLineDash?.([1.6,4]);ctx.moveTo(col.x+10,y);
+        ctx.lineTo(col.x+col.w-10,y);ctx.stroke();ctx.setLineDash?.([]);
+      };
+      for(let index=0;index<teaching.length;index++){
+        const {day,lines,height}=teaching[index],top=tops[index];
+        const dateString=datePart(day.lesson_date);
+        ctx.fillStyle=ink;ctx.font="16px Arial, sans-serif";
+        ctx.fillText(day.day_of_week,cols[0].x+8,top+14,cols[0].w-16);
+        ctx.fillText(dateString,cols[0].x+8,top+38,cols[0].w-16);
+        ctx.font="14px Arial, sans-serif";
+        arrSafe(day.periods).forEach((period,j)=>{
+          const periodText=[period.period_start,period.period_end]
+            .filter(Boolean).map(value=>plain(value).slice(0,5)).join("–");
+          if(periodText&&top+66+j*18<top+height-10)
+            ctx.fillText(periodText,cols[0].x+8,top+66+j*18,cols[0].w-16);
         });
-        ctx.restore?.();
-        // No dotted guide may run behind actual words or their descenders.
-        const occupiedBottom=bodyTop+insetTop+printed.length*step;
-        for(let yy=occupiedBottom+16;yy<bodyTop+firstRowHeight-10;yy+=27)
-          ruleGuide(col,yy);
+        lines.forEach((paragraphs,partIndex)=>{
+          const col=cols[partIndex+1],x=col.x+12;
+          ctx.save?.();ctx.beginPath?.();
+          ctx.rect?.(col.x+5,top+5,col.w-10,height-10);ctx.clip?.();
+          ctx.fillStyle=ink;ctx.font=font+"px Arial, sans-serif";
+          paragraphs.forEach((text,i)=>ctx.fillText(text,x,top+14+i*lineStep,col.w-24));
+          ctx.restore?.();
+          for(let yy=top+26+paragraphs.length*lineStep;yy<top+height-11;yy+=27)
+            guide(col,yy);
+        });
       }
-      // The four reserved note rows keep the original five-row template.
-      for(let row=1;row<rowCount;row++){
-        const top=rowTop(row),height=rowHeight(row);
-        for(let yy=top+32;yy<top+height-10;yy+=27)ruleGuide(col,yy);
+      // Retain three writable ruled rows when two weekdays share a page.
+      for(let index=2;index<5;index++){
+        const top=tops[index],height=heights[index];
+        for(const col of cols.slice(1))
+          for(let yy=top+24;yy<top+height-10;yy+=27)guide(col,yy);
       }
+    }else{
+      // All three phases describe ONE lesson session. Keep their text in the
+      // first ruled band; the four bands below remain available for teacher notes.
+      // Dynamically size that first band using the longest phase (usually Main).
+      // Fixed 4-line bands used to split sentences across horizontal dividers.
+      const bodyTop=phaseTop+headH,totalBody=phaseBottom-bodyTop;
+      const minBlankRow=72,maxFirstRow=totalBody-(rowCount-1)*minBlankRow;
+      const insetTop=14,insetBottom=14;
+      const work=cols.slice(1).map(col=>({
+        col,label:col.label,raw:String(col.value??"").trim(),lines:[],needed:0
+      }));
+      let phaseSize=18,step=24;
+      for(;phaseSize>=15;phaseSize--){
+        step=phaseSize+6;
+        ctx.font=phaseSize+"px Arial, sans-serif";
+        for(const part of work){
+          part.lines=part.raw?lineWrap(ctx,part.raw,part.col.w-24):[];
+          part.needed=insetTop+part.lines.length*step+insetBottom;
+        }
+        if(work.every(part=>part.needed<=maxFirstRow))break;
+      }
+      // If one phase is exceptionally long, print its complete text on the
+      // continuation page rather than compressing it to unreadable type.
+      if(phaseSize<15){
+        phaseSize=15;step=21;ctx.font=phaseSize+"px Arial, sans-serif";
+        for(const part of work){
+          part.lines=part.raw?lineWrap(ctx,part.raw,part.col.w-24):[];
+          part.needed=insetTop+part.lines.length*step+insetBottom;
+        }
+      }
+      const firstRowHeight=Math.min(maxFirstRow,Math.max(138,
+        ...work.filter(part=>part.needed<=maxFirstRow).map(part=>part.needed)));
+      const blankRowHeight=(totalBody-firstRowHeight)/(rowCount-1);
+      const rowTop=row=>row===0?bodyTop:
+        bodyTop+firstRowHeight+(row-1)*blankRowHeight;
+      const rowHeight=row=>row===0?firstRowHeight:blankRowHeight;
+      const ruleGuide=(col,yy)=>{
+        ctx.beginPath();ctx.strokeStyle=rule;ctx.lineWidth=.65;
+        ctx.setLineDash?.([1.6,4]);ctx.moveTo(col.x+10,yy);
+        ctx.lineTo(col.x+col.w-10,yy);ctx.stroke();ctx.setLineDash?.([]);
+      };
+      // Row boundaries are consistent across Day, Starter, Main and Plenary.
+      for(let row=1;row<rowCount;row++)line(X,rowTop(row),R,rowTop(row),1.7);
+      paragraph("Day",plan.day_of_week,X+5,bodyTop+7,80,38,{max:18,padding:4});
+      for(const part of work){
+        const {col,label,raw,lines,needed}=part;
+        if(!raw){
+          for(let yy=bodyTop+35;yy<bodyTop+firstRowHeight-10;yy+=27)
+            ruleGuide(col,yy);
+        }else{
+          const tooLong=needed>firstRowHeight;
+          const printed=tooLong?["See continuation page"]:lines;
+          if(tooLong)overflow.push({label,text:raw});
+          ctx.save?.();ctx.beginPath?.();
+          ctx.rect?.(col.x+5,bodyTop+5,col.w-10,firstRowHeight-10);ctx.clip?.();
+          ctx.fillStyle=tooLong?"#365777":ink;
+          ctx.font=(tooLong?"700 16":phaseSize)+"px Arial, sans-serif";
+          printed.forEach((text,i)=>{
+            const y=bodyTop+insetTop+i*step;
+            ctx.fillText(text,col.x+12,y,col.w-24);
+          });
+          ctx.restore?.();
+          // No dotted guide may run behind actual words or their descenders.
+          const occupiedBottom=bodyTop+insetTop+printed.length*step;
+          for(let yy=occupiedBottom+16;yy<bodyTop+firstRowHeight-10;yy+=27)
+            ruleGuide(col,yy);
+        }
+        // The four reserved note rows keep the original five-row template.
+        for(let row=1;row<rowCount;row++){
+          const top=rowTop(row),height=rowHeight(row);
+          for(let yy=top+32;yy<top+height-10;yy+=27)ruleGuide(col,yy);
+        }
+      }
+
     }
     ctx.fillStyle="#445363";ctx.font="14px Arial, sans-serif";
     ctx.fillText("EDUSENTIA  |  "+plain(teacherName||"TEACHER")+
