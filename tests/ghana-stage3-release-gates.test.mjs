@@ -99,7 +99,7 @@ test("Ghana authenticated staging can only deploy with a clean QA database and e
   assert.match(w,/feature\/ghana-wassce-2027-evidence-audit/);
   assert.match(w,/GHANA_STAGE3_QA_WRITE_CONFIRMATION/);
   const check=w.indexOf("node scripts/verify-teacher-staging-data.mjs");
-  const seeded=w.indexOf("psql \"$TENANT_URL\" -X -v ON_ERROR_STOP=1");
+  const seeded=w.indexOf("-f tests/fixtures/ghana-stage3-staging-qa-learner.sql");
   const deployed=w.indexOf("npx wrangler deploy --env staging --secrets-file");
   const livePilot=w.indexOf("run: node scripts/ghana-stage3-staging-authenticated-smoke.mjs");
   assert.ok(check>0&&seeded>check&&deployed>seeded&&livePilot>deployed);
