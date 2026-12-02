@@ -163,6 +163,64 @@ try{
       "Text must remain inside its vertical teaching phase: "+entry.text);
   }
 
+  const weekGeometry=await teacher.evaluate(async()=>{
+    const proto=CanvasRenderingContext2D.prototype;
+    const originals={moveTo:proto.moveTo,lineTo:proto.lineTo,
+      stroke:proto.stroke,fillText:proto.fillText};
+    const cuts=[],items=[];
+    proto.moveTo=function(x,y){this.__weekFrom={x,y};return originals.moveTo.apply(this,arguments);};
+    proto.lineTo=function(x,y){this.__weekTo={x,y};return originals.lineTo.apply(this,arguments);};
+    proto.stroke=function(){
+      if(this.__weekFrom?.x===70&&this.__weekTo?.x===1170&&
+         this.__weekFrom.y===this.__weekTo.y&&this.__weekFrom.y>1008&&this.__weekFrom.y<1660)
+        cuts.push(this.__weekFrom.y);
+      return originals.stroke.apply(this,arguments);
+    };
+    proto.fillText=function(value,x,y){
+      if(y>1008&&y<1660&&x>=70&&x<1170)
+        items.push({text:String(value),x,y,font:this.font});
+      return originals.fillText.apply(this,arguments);
+    };
+    try{
+      const days=[
+        {day_of_week:"Tuesday",lesson_date:"2026-09-08",
+          periods:[{period_start:"08:00",period_end:"08:45"}],
+          phase1_starter:"Recall familiar computing devices.",
+          phase2_main:"Show computer parts and explain their functions. Assessment: Match the components.",
+          phase3_plenary:"Summarise the key computer components."},
+        {day_of_week:"Wednesday",lesson_date:"2026-09-09",
+          periods:[{period_start:"09:00",period_end:"09:45"}],
+          phase1_starter:"Recall Tuesday's component lesson.",
+          phase2_main:"Practise identifying components in pairs. Assessment: Label the diagram.",
+          phase3_plenary:"Reflect on how computer components work together."}
+      ];
+      const pdf=await window.EdusentiaTeachingPDF.build({
+        schoolName:"Nipe International School",className:"Basic 3",
+        subjectName:"Computing (ICT)",yearName:"2026/2027",termName:"Term 1",
+        plan:{week_number:1,lesson_date:"2026-09-08",day_of_week:"Tuesday",
+          lesson_content:{topic:"Computer parts",strand:"Introduction to computing",
+            weekly_days:days}}
+      });
+      const raw=new TextDecoder("latin1").decode(await pdf.arrayBuffer());
+      return {cuts,items,pages:(raw.match(/\/Type \/Page \/Parent/g)||[]).length};
+    }finally{Object.assign(proto,originals);}
+  });
+  assert.equal(weekGeometry.pages,1,"Two ordinary teaching days should share one PDF page");
+  assert.equal(weekGeometry.cuts.length,4,"The weekly form retains its four ruled dividers");
+  const rules=weekGeometry.cuts.sort((a,b)=>a-b);
+  const rows=weekGeometry.items;
+  const tue=rows.find(x=>x.text==="Tuesday"),wed=rows.find(x=>x.text==="Wednesday");
+  assert.ok(tue&&wed&&tue.y<rules[0]&&wed.y>rules[0]&&wed.y<rules[1],
+    "Wednesday must appear in the next ruled row, not inside Tuesday's row");
+  for(const date of ["08/09/2026","09/09/2026"])
+    assert.ok(rows.some(item=>item.text===date),"Selected teaching date missing: "+date);
+  for(const item of rows.filter(i=>i.x>=200)){
+    const limit=item.y<rules[0]?rules[0]:item.y<rules[1]?rules[1]:null;
+    if(limit){
+      const size=Number(item.font.match(/(\d+)px/)?.[1]||18);
+      assert.ok(item.y+size<limit,"Teaching text crosses a ruled line: "+item.text);
+    }
+  }
   await teacher.locator('[data-library-tab="resources"]').click();
   assert.equal(await teacher.locator("#teacherResourceUpload").isVisible(),true);
   await teacher.locator('[data-library-tab="reports"]').click();
