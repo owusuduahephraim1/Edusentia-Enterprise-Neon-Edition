@@ -142,25 +142,19 @@ export async function handleGhanaStandards(
       evidenceKeys:EVIDENCE_KEYS,notice:"School readiness only, not regulatory approval or a live WAEC/NaSIA integration."});
   }
   if(request.method==="GET"&&path==="/api/ghana/readiness"){
+    // The certified school schema lives under public.* and has RLS-protected
+    // pupils/teachers; a restricted aggregate RPC avoids exposing their rows.
     const [rows]=await tenantTx<any[]>(sql,ctx,txn=>[
-      (txn as any).query("select "+
-      "(select count(*)::int from academics.classes where tenant_id=$1::uuid and active=true) classes,"+
-      "(select count(*)::int from academics.subjects where tenant_id=$1::uuid and active=true) subjects,"+
-      "(select count(*)::int from academics.academic_years where tenant_id=$1::uuid and is_active=true) active_years,"+
-      "(select count(*)::int from academics.terms where tenant_id=$1::uuid and is_active=true) active_terms,"+
-      "(select count(*)::int from academics.assessment_schemes where tenant_id=$1::uuid and active=true) assessment_schemes,"+
-      "(select count(*)::int from academics.grading_scales where tenant_id=$1::uuid and active=true) grading_scales,"+
-      "(select count(*)::int from academics.teachers where tenant_id=$1::uuid and active=true) teachers,"+
-      "(select count(*)::int from app.students where tenant_id=$1::uuid and archived_at is null) students",[ctx.tenantId])
+      txn`select public.ghana_operational_readiness_counts() as result`
     ]);
     const p:any=await read(sql,ctx);
-    return json({ok:true,metrics:rows?.[0]||{},configured:{
+    return json({ok:true,metrics:rows?.[0]?.result||{},configured:{
       hasSchoolProfile:p.ownership!=="unconfigured"&&p.levels?.length>0,
       curriculumBindings:p.curriculumBindings?.length||0,
       assessmentPolicies:p.assessmentPolicies?.length||0,
       evidenceDocumented:(p.evidence||[]).filter((x:any)=>x.status==="documented").length,
       evidenceTotal:EVIDENCE_KEYS.length
-    },notice:"Data-completeness indicators only, not official certification."});
+    },notice:"Counts reflect active nondeleted certified school records. Internal readiness only; not official certification."});
   }
   if(request.method==="GET"&&path==="/api/ghana/academic-alignment"){
     // Only current certified school academics; no individual student, staff,
