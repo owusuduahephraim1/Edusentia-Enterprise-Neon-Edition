@@ -163,6 +163,20 @@ try{
       "Text must remain inside its vertical teaching phase: "+entry.text);
   }
 
+  // Older records remain individually approvable but are presented under
+  // one expandable weekly summary rather than two top-level draft rows.
+  await teacher.evaluate(async()=>{
+    const p=window.TEST_DATA.plans[0];
+    window.TEST_DATA.plans.push({...structuredClone(p),id:"plan-2",
+      lesson_date:"2026-09-09",day_of_week:"Wednesday",session_index:1});
+    await window.TEST_VIEW.render();
+  });
+  await teacher.locator('[data-library-tab="weekly"]').click();
+  assert.equal(await teacher.locator('[data-lesson-pdf="plan-1"]:visible').count(),1,
+    "Legacy daily plans must show only one weekly PDF summary");
+  assert.equal(await teacher.locator('details summary:has-text("preserved daily records")').count(),1);
+  assert.equal(await teacher.locator('[data-lesson-edit]').count(),2,
+    "Both historical approval/edit actions remain available");
   await teacher.locator('[data-library-tab="resources"]').click();
   assert.equal(await teacher.locator("#teacherResourceUpload").isVisible(),true);
   await teacher.locator('[data-library-tab="reports"]').click();
