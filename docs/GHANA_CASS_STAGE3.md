@@ -151,3 +151,12 @@ Ghana's Data Protection Act, 2012 (Act 843), including sections 19, 22, 24 and 2
 - The school approval is an internal attestation. The school/controller must validate the lawful processing purpose, retention schedule, information notices, applicable transfers and disposal exceptions before enabling it. A disabled pilot is **not** a certificate of DPC compliance.
 
 Validation adds synthetic PostgreSQL tests proving a disabled pilot cannot write and a missing policy reference prevents evidence reads, browser tests proving the evidence panel remains inaccessible until activation, and default-off contract tests. This gate is not a substitute for the supervised independent Principal/Administrator MFA pilot before live release.
+
+
+### Stage 3G isolated Neon verification
+
+The updated privacy-activation guard was installed (idempotent replay of the production SQL migration) on **both** cloned NIS and WWM databases in the temporary validation branch, not production. Both passed the updated read-only postflight, including checking that the protected SQL functions still contain the school opt-in and policy-reference requirements.
+
+A separate rollback-only test in the cloned NIS database checked the complete sequence: disabled pilot denies evidence creation; enabled pilot without policy references denies reads; documented synthetic approval permits an Administrator to prepare evidence and a different Principal to review it; an attempted Principal submission is refused; the audit event count is three, while WAEC verification remains false. A read-only follow-up confirmed **zero synthetic students, users, evidence or event rows remained**, and the school activation remained off.
+
+The formal **blank** school privacy, MFA pilot and production go/no-go record is [GHANA_CASS_2027_RELEASE_APPROVAL.md](GHANA_CASS_2027_RELEASE_APPROVAL.md). No checklist boxes or approvals have been assumed completed. That document defines the remaining supervised and school-owned steps before a live merge or production activation.
