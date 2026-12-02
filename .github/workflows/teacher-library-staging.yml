@@ -140,6 +140,26 @@ jobs:
           fi
       - name: Refuse staging deployment containing cloned production school records
         run: node scripts/verify-teacher-staging-data.mjs
+      - name: Seed one synthetic school learner only after the inherited-data quarantine passes
+        if: github.event_name == 'pull_request' && github.head_ref == 'feature/ghana-wassce-2027-evidence-audit'
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The guard above has already proved the clean QA branch contains no
+          # inherited production or existing learner records. Never reorder.
+          TENANT_URL="$(node --input-type=module -e '
+            const u=new URL(process.env.TEACHER_STAGING_ADMIN_NEON_URL);
+            u.pathname="/"+process.env.TEACHER_STAGING_TENANT;
+            process.stdout.write(u.toString());
+          ')"
+          echo "::add-mask::$TENANT_URL"
+          psql "$TENANT_URL" -X -v ON_ERROR_STOP=1 \
+            -v qa_student="$GHANA_STAGE3_QA_STUDENT_ID" \
+            -v qa_tenant="$TEACHER_STAGING_QA_TENANT_CODE" \
+            -v qa_admin_email="$GHANA_STAGE3_QA_ADMIN_EMAIL" \
+            -v qa_principal_email="$GHANA_STAGE3_QA_PRINCIPAL_EMAIL" \
+            -f tests/fixtures/ghana-stage3-staging-qa-learner.sql >/dev/null
+          echo "Exactly one synthetic QA learner seeded after staging data quarantine."
       - name: Confirm isolated staging R2 bucket already exists (never auto-create a billable resource)
         shell: bash
         run: |
