@@ -87,3 +87,35 @@ test("release postflight refuses missing school CASS policy and management activ
   assert.match(post,/cassPilot/);
   assert.match(post,/begin transaction read only/);
 });
+
+
+test("Ghana authenticated staging can only deploy with a clean QA database and explicit opt-in",()=>{
+  const w=fs.readFileSync(".github/workflows/teacher-library-staging.yml","utf8");
+  const config=fs.readFileSync("scripts/verify-teacher-staging-config.mjs","utf8");
+  const guard=fs.readFileSync("scripts/verify-teacher-staging-data.mjs","utf8");
+  const seed=fs.readFileSync("tests/fixtures/ghana-stage3-staging-qa-learner.sql","utf8");
+  const app=fs.readFileSync("scripts/ghana-stage3-staging-authenticated-smoke.mjs","utf8");
+  assert.match(w,/vars\.GHANA_STAGE3_STAGING_PR_ENABLED == 'true'/);
+  assert.match(w,/feature\/ghana-wassce-2027-evidence-audit/);
+  assert.match(w,/GHANA_STAGE3_QA_WRITE_CONFIRMATION/);
+  const check=w.indexOf("node scripts/verify-teacher-staging-data.mjs");
+  const seeded=w.indexOf("psql \"$TENANT_URL\" -X -v ON_ERROR_STOP=1");
+  const deployed=w.indexOf("npx wrangler deploy --env staging --secrets-file");
+  const livePilot=w.indexOf("run: node scripts/ghana-stage3-staging-authenticated-smoke.mjs");
+  assert.ok(check>0&&seeded>check&&deployed>seeded&&livePilot>deployed);
+  assert.match(w,/verify-ghana-stage3-after-readonly\.sql/);
+  assert.match(seed,/current_database\(\) !~ '\^edusentia_qa_/);
+  assert.match(seed,/exists\(select 1 from public\.students\)/);
+  assert.match(seed,/exists\(select 1 from app\.students\)/);
+  assert.match(seed,/p\.mfa_required/);
+  assert.match(seed,/authn\.users/);
+  assert.match(seed,/insert into public\.students/);
+  assert.match(app,/QA_CODE/);
+  assert.match(app,/enableWrites!=="yes-qa-only"/);
+  assert.match(app,/\/api\/auth\/mfa\/complete/);
+  assert.match(app,/\/api\/ghana\/cass-evidence/);
+  assert.match(app,/waec_portal_verified/);
+  assert.match(config,/FORBIDDEN_HOSTS/);
+  assert.match(guard,/Inherited staging database was not provably empty/);
+  assert.doesNotMatch(w,/^\s+on:\s+push:/m);
+});
