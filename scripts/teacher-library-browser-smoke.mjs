@@ -58,6 +58,23 @@ async function initPage(browser,role,enabled,viewport={width:1280,height:900}){
         if(path==="/api/teaching-library/context")return {ok:true,result:data};
         window.TEST_ACTIONS.push({path,options});
         if(path.endsWith("/ai/draft"))return {result:{draft:{activities:"Compare numeral cards: "+options.body.focus,assessment:"Explain the value of each digit."}}};
+        if(path.endsWith("/action/schedule_update")){
+          const p=data.plans.find(x=>x.id===options.body.id);
+          if(p){p.lesson_content.daily_sessions=options.body.daily_sessions;
+            p.lesson_date=options.body.daily_sessions[0].lesson_date;p.version++;}
+          return {ok:true,result:{updated:true}};
+        }
+        if(path.endsWith("/action/plan_delete")){
+          data.plans=data.plans.filter(x=>x.id!==options.body.id);
+          return {ok:true,result:{deleted:true}};
+        }
+        if(path.endsWith("/delete/scheme")){
+          if(data.plans.some(x=>x.scheme_id===options.body.id))
+            return {ok:false,error:{message:"Scheme still has linked plans"}};
+          data.schemes=data.schemes.filter(x=>x.id!==options.body.id);
+          data.weeks=data.weeks.filter(x=>x.scheme_id!==options.body.id);
+          return {ok:true,result:{deleted:true}};
+        }
         return {ok:true,result:{}};
       }}),
       role:()=>window.TEST_ROLE,
@@ -217,6 +234,44 @@ try{
   assert.notEqual(batch[0].lesson_content.daily_sessions[0].phase2_main,
     batch[0].lesson_content.daily_sessions[1].phase2_main,
     "Each day should have distinct, editable main activities");
+  // Validate synthetic reschedule then permanent deletion through the UI.
+  await teacher.evaluate(async weekly=>{
+    window.TEST_DATA.plans=[{
+      id:"weekly-new",scheme_id:"scheme-1",teacher_profile_id:window.TEST_DATA.actor_id,
+      academic_year_id:"year-1",term_id:"term-1",class_id:"class-1",
+      subject_id:"subject-1",week_number:1,lesson_date:weekly.lesson_date,
+      day_of_week:weekly.day_of_week,session_index:1,status:"draft",version:1,
+      lesson_content:structuredClone(weekly.lesson_content)
+    }];
+    await window.TEST_VIEW.render();
+  },batch[0]);
+  await teacher.locator('[data-library-tab="weekly"]').click();
+  assert.equal(await teacher.locator('[data-lesson-reschedule="weekly-new"]:visible').count(),1);
+  await teacher.locator('[data-lesson-reschedule="weekly-new"]:visible').click();
+  const newSchedule=await teacher.evaluate(()=>{
+    const first=window.TEST_DATA.plans[0].lesson_content.daily_sessions[0].day_of_week;
+    const second=first==="Friday"?"Wednesday":"Friday";
+    document.querySelectorAll('[data-new-teaching-day]').forEach(x=>{
+      x.checked=x.dataset.newTeachingDay===first||x.dataset.newTeachingDay===second;
+    });
+    return {first,second};
+  });
+  await teacher.locator("#teacherLibrarySaveSchedule").click();
+  const scheduleAction=await teacher.evaluate(()=>
+    window.TEST_ACTIONS.findLast(x=>x.path.endsWith("/action/schedule_update")));
+  assert.ok(scheduleAction,"Teacher must use guarded schedule RPC");
+  assert.equal(scheduleAction.options.body.daily_sessions.length,2);
+  assert.ok(scheduleAction.options.body.daily_sessions.some(x=>x.day_of_week===newSchedule.second));
+  await teacher.locator('[data-library-tab="weekly"]').click();
+  assert.equal(await teacher.locator('[data-lesson-delete="weekly-new"]:visible').count(),1);
+  await teacher.locator('[data-lesson-delete="weekly-new"]:visible').click();
+  assert.equal(await teacher.evaluate(()=>window.TEST_DATA.plans.length),0);
+  assert.equal(await teacher.evaluate(()=>window.TEST_ACTIONS.some(x=>x.path.endsWith("/action/plan_delete"))),true);
+  await teacher.locator('[data-library-tab="schemes"]').click();
+  assert.equal(await teacher.locator('[data-scheme-delete="scheme-1"]:visible').count(),1);
+  await teacher.locator('[data-scheme-delete="scheme-1"]:visible').click();
+  assert.equal(await teacher.evaluate(()=>window.TEST_DATA.schemes.length),0);
+  assert.equal(await teacher.evaluate(()=>window.TEST_ACTIONS.some(x=>x.path.endsWith("/delete/scheme"))),true);
   await teacher.close();
 
   const principal=await initPage(browser,"principal",false);
