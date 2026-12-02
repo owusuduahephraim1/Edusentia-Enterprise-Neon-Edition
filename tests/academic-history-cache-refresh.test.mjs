@@ -22,7 +22,7 @@ test("school app loads versioned shell and Academic History modules instead of o
 test("service worker invalidates the old cache and fetches live scripts from the network",()=>{
   assert.ok(sw.includes('const CACHE = "edusentia-neon-v49-startup-blue"'));
   assert.ok(sw.includes('"./teacher-planning-library.js?v=20261202-scheme-autofill-v4"'));
-  assert.ok(sw.includes('"./teacher-planning-pdf.js?v=20261202-basic-jhs-fit-v4"'));
+  assert.ok(sw.includes('"./teacher-planning-pdf.js?v=20261202-phase-row-fit-v5"'));
   assert.ok(sw.includes('"./assets/vendor/pdfjs-3.11.174.min.js"'));
   assert.ok(sw.includes('"./assets/vendor/pdfjs-3.11.174.worker.min.js"'));
   assert.match(sw,/e\.request\.destination/);

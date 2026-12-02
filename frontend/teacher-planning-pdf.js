@@ -349,59 +349,78 @@
       for(const item of lines){ctx.fillText(item,col.x+9,rowY);rowY+=23;}
       box(col.x,phaseTop+headH,col.w,phaseBottom-phaseTop-headH);
     });
-    const rowHeight=(phaseBottom-phaseTop-headH)/rowCount;
-    // Preserve all five source-form bands, but reserve a clear writing area
-    // inside each band. No characters may touch internal borders or guide rules.
-    for(let i=1;i<rowCount;i++)line(X,phaseTop+headH+i*rowHeight,R,phaseTop+headH+i*rowHeight,1.7);
-    paragraph("Day",plan.day_of_week,X+5,phaseTop+headH+7,80,38,{max:18,padding:4});
-    const phase=(label,value,col)=>{
-      const raw=String(value??"").trim();
-      const max=col.w-22,step=24,pad=12,linesPerBand=4;
-      let size=18,lines=[];
-      if(raw){
-        for(;size>=15;size--){
-          ctx.font=size+"px Arial, sans-serif";
-          lines=lineWrap(ctx,raw,max);
-          if(lines.length<=rowCount*linesPerBand)break;
-        }
+    // All three phases describe ONE lesson session. Keep their text in the
+    // first ruled band; the four bands below remain available for teacher notes.
+    // Dynamically size that first band using the longest phase (usually Main).
+    // Fixed 4-line bands used to split sentences across horizontal dividers.
+    const bodyTop=phaseTop+headH,totalBody=phaseBottom-bodyTop;
+    const minBlankRow=72,maxFirstRow=totalBody-(rowCount-1)*minBlankRow;
+    const insetTop=14,insetBottom=14;
+    const work=cols.slice(1).map(col=>({
+      col,label:col.label,raw:String(col.value??"").trim(),lines:[],needed:0
+    }));
+    let phaseSize=18,step=24;
+    for(;phaseSize>=15;phaseSize--){
+      step=phaseSize+6;
+      ctx.font=phaseSize+"px Arial, sans-serif";
+      for(const part of work){
+        part.lines=part.raw?lineWrap(ctx,part.raw,part.col.w-24):[];
+        part.needed=insetTop+part.lines.length*step+insetBottom;
       }
-      const tooLong=raw&&size<15;
-      if(tooLong){
-        overflow.push({label,text:raw});
-        ctx.font="700 16px Arial, sans-serif";
-        ctx.fillStyle="#365777";
-        ctx.fillText("See continuation page",col.x+10,phaseTop+headH+pad,col.w-20);
-      }else if(raw){
-        ctx.fillStyle=ink;ctx.font=size+"px Arial, sans-serif";
-        lines.forEach((text,i)=>{
-          const band=Math.floor(i/linesPerBand),offset=i%linesPerBand;
-          const bandY=phaseTop+headH+band*rowHeight;
-          const y=bandY+pad+offset*step;
-          ctx.save?.();
-          ctx.beginPath?.();ctx.rect?.(col.x+4,bandY+4,col.w-8,rowHeight-8);ctx.clip?.();
-          ctx.fillText(text,col.x+11,y);
-          ctx.restore?.();
-        });
+      if(work.every(part=>part.needed<=maxFirstRow))break;
+    }
+    // If one phase is exceptionally long, print its complete text on the
+    // continuation page rather than compressing it to unreadable type.
+    if(phaseSize<15){
+      phaseSize=15;step=21;ctx.font=phaseSize+"px Arial, sans-serif";
+      for(const part of work){
+        part.lines=part.raw?lineWrap(ctx,part.raw,part.col.w-24):[];
+        part.needed=insetTop+part.lines.length*step+insetBottom;
       }
-      // Guides appear only on unused ruled lines, including partially filled
-      // rows. Occupied text remains on white paper without crossed-out letters.
-      for(let band=0;band<rowCount;band++){
-        const used=tooLong?(band===0?1:0):
-          Math.max(0,Math.min(linesPerBand,lines.length-band*linesPerBand));
-        const y0=phaseTop+headH+band*rowHeight;
-        for(let i=used;i<linesPerBand;i++){
-          const yy=y0+34+i*step;
-          if(yy>=y0+rowHeight-8)continue;
-          ctx.beginPath();ctx.strokeStyle=rule;ctx.lineWidth=.65;
-          ctx.setLineDash?.([1.6,4]);
-          ctx.moveTo(col.x+10,yy);ctx.lineTo(col.x+col.w-10,yy);ctx.stroke();
-          ctx.setLineDash?.([]);
-        }
-      }
+    }
+    const firstRowHeight=Math.min(maxFirstRow,Math.max(138,
+      ...work.filter(part=>part.needed<=maxFirstRow).map(part=>part.needed)));
+    const blankRowHeight=(totalBody-firstRowHeight)/(rowCount-1);
+    const rowTop=row=>row===0?bodyTop:
+      bodyTop+firstRowHeight+(row-1)*blankRowHeight;
+    const rowHeight=row=>row===0?firstRowHeight:blankRowHeight;
+    const ruleGuide=(col,yy)=>{
+      ctx.beginPath();ctx.strokeStyle=rule;ctx.lineWidth=.65;
+      ctx.setLineDash?.([1.6,4]);ctx.moveTo(col.x+10,yy);
+      ctx.lineTo(col.x+col.w-10,yy);ctx.stroke();ctx.setLineDash?.([]);
     };
-    phase("Phase 1: Starter",phase1,cols[1]);
-    phase("Phase 2: Main",phase2,cols[2]);
-    phase("Phase 3: Plenary / Reflections",phase3,cols[3]);
+    // Row boundaries are consistent across Day, Starter, Main and Plenary.
+    for(let row=1;row<rowCount;row++)line(X,rowTop(row),R,rowTop(row),1.7);
+    paragraph("Day",plan.day_of_week,X+5,bodyTop+7,80,38,{max:18,padding:4});
+    for(const part of work){
+      const {col,label,raw,lines,needed}=part;
+      if(!raw){
+        for(let yy=bodyTop+35;yy<bodyTop+firstRowHeight-10;yy+=27)
+          ruleGuide(col,yy);
+      }else{
+        const tooLong=needed>firstRowHeight;
+        const printed=tooLong?["See continuation page"]:lines;
+        if(tooLong)overflow.push({label,text:raw});
+        ctx.save?.();ctx.beginPath?.();
+        ctx.rect?.(col.x+5,bodyTop+5,col.w-10,firstRowHeight-10);ctx.clip?.();
+        ctx.fillStyle=tooLong?"#365777":ink;
+        ctx.font=(tooLong?"700 16":phaseSize)+"px Arial, sans-serif";
+        printed.forEach((text,i)=>{
+          const y=bodyTop+insetTop+i*step;
+          ctx.fillText(text,col.x+12,y,col.w-24);
+        });
+        ctx.restore?.();
+        // No dotted guide may run behind actual words or their descenders.
+        const occupiedBottom=bodyTop+insetTop+printed.length*step;
+        for(let yy=occupiedBottom+16;yy<bodyTop+firstRowHeight-10;yy+=27)
+          ruleGuide(col,yy);
+      }
+      // The four reserved note rows keep the original five-row template.
+      for(let row=1;row<rowCount;row++){
+        const top=rowTop(row),height=rowHeight(row);
+        for(let yy=top+32;yy<top+height-10;yy+=27)ruleGuide(col,yy);
+      }
+    }
     ctx.fillStyle="#445363";ctx.font="14px Arial, sans-serif";
     ctx.fillText("EDUSENTIA  |  "+plain(teacherName||"TEACHER")+
       "  |  "+plain(plan.status||"draft").toUpperCase(),X,1687);

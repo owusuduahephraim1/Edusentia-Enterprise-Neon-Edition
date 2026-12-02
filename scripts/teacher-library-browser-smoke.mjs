@@ -110,6 +110,59 @@ try{
   assert.ok(pdf.pageCount>=1,"At least one PDF page must be rendered");
   assert.equal(pdf.a4,true,"All pages use A4 media size");
   assert.equal(pdf.xref,true,"Document contains a PDF cross-reference table");
+
+  // Verify actual canvas drawing geometry against the NIS Phase 2 example.
+  // A text block must never continue into the next horizontal note row.
+  const phaseGeometry=await teacher.evaluate(async()=>{
+    const proto=CanvasRenderingContext2D.prototype;
+    const original={moveTo:proto.moveTo,lineTo:proto.lineTo,stroke:proto.stroke,fillText:proto.fillText};
+    const cuts=[],ink=[];
+    proto.moveTo=function(x,y){this.__lessonFrom={x,y};return original.moveTo.apply(this,arguments);};
+    proto.lineTo=function(x,y){this.__lessonTo={x,y};return original.lineTo.apply(this,arguments);};
+    proto.stroke=function(){
+      const a=this.__lessonFrom,b=this.__lessonTo;
+      if(a?.x===70&&b?.x===1170&&a.y===b.y&&a.y>1008&&a.y<1660)cuts.push(a.y);
+      return original.stroke.apply(this,arguments);
+    };
+    proto.fillText=function(value,x,y){
+      if(y>=1008&&y<1660&&x>=160&&x<1170){
+        ink.push({text:String(value),x,y,width:this.measureText(String(value)).width,
+          size:Number(this.font.match(/([0-9]+)px/)?.[1]||18)});
+      }
+      return original.fillText.apply(this,arguments);
+    };
+    try{
+      const result=await window.EdusentiaTeachingPDF.build({
+        schoolName:"Nipe International School",teacherName:"Teacher",
+        className:"Basic 3",subjectName:"Computing (ICT)",yearName:"2026/2027",termName:"Term 1",
+        plan:{lesson_date:"2026-09-14",day_of_week:"Monday",week_number:1,session_index:1,
+          lesson_content:{
+            strand:"Introduction to computing",
+            sub_strand:"Generation of computers and parts of a computer and other gadgets",
+            phase1_starter:"Ask learners what they already know about computer parts and gadgets. Introduce a familiar example and invite learners to explain what they notice.",
+            phase2_main:"Invite learners to share where they have seen computers. Display parts and let pairs label them. Discuss familiar gadgets and guide small groups to sort pictures by purpose. Invite learners to explain their choices and correct misconceptions. Assessment: Use a picture-based identification task and ask each learner to describe one computer part and one other gadget. Check explanations, not memorized labels alone. Inclusion: Adapt grouping, scaffolding and practice to learners' needs.",
+            phase3_plenary:"Invite learners to summarise the computer parts and other gadgets in their own words. Check understanding through one short response and identify areas to revisit."
+          }}
+      });
+      const text=new TextDecoder("latin1").decode(await result.arrayBuffer());
+      return {cuts,ink,pages:(text.match(/\/Type \/Page \/Parent/g)||[]).length};
+    }finally{
+      Object.assign(proto,original);
+    }
+  });
+  assert.equal(phaseGeometry.pages,1,"NIS classroom Phase 2 should fit on one PDF sheet");
+  assert.equal(phaseGeometry.cuts.length,4,"Keep four dividers and five writing rows");
+  const firstRule=Math.min(...phaseGeometry.cuts);
+  assert.ok(firstRule>1008+138,"Phase 2 should resize the first writing row");
+  assert.ok(phaseGeometry.ink.length>10,"All phase text should render in Chromium");
+  for(const entry of phaseGeometry.ink){
+    const right=entry.x<436?436:entry.x<892?892:1170;
+    assert.ok(entry.y>=1018&&entry.y+entry.size<=firstRule-10,
+      "Text must clear the first horizontal divider: "+entry.text);
+    assert.ok(entry.x+entry.width<=right-8,
+      "Text must remain inside its vertical teaching phase: "+entry.text);
+  }
+
   await teacher.locator('[data-library-tab="resources"]').click();
   assert.equal(await teacher.locator("#teacherResourceUpload").isVisible(),true);
   await teacher.locator('[data-library-tab="reports"]').click();
