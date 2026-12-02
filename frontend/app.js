@@ -212,6 +212,7 @@
     if(previous){clearTimeout(previous.fade);clearTimeout(previous.clear);}
     node.classList.remove("is-leaving");
     node.classList.add("eds-transient-feedback");
+    node.classList.toggle("hidden",!value);
     node.textContent=String(value||"");
     node.dataset.kind=kind;
     const current={fade:null,clear:null};
