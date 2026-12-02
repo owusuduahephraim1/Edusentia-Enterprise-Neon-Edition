@@ -26,6 +26,7 @@ on:
       - "scripts/update-isolated-operational-tenants.sh"
       - "scripts/verify-teacher-production-readiness.mjs"
       - "scripts/verify-teacher-production-backup-readiness.mjs"
+      - "scripts/verify-ghana-production-readiness.mjs"
       - ".github/workflows/deploy-worker.yml"
   workflow_dispatch:
 
@@ -159,6 +160,9 @@ jobs:
           # Fail closed on any unmigrated tenant before changing live Worker secrets or code.
           # This is read-only. It checks all isolated_ready schools, RLS and restricted RPC ACLs.
           NEON_PRODUCTION_MASTER_URL="$ADMIN_DATABASE_URL" node scripts/verify-teacher-production-readiness.mjs
+          # Stage 3 is an additive school upgrade; check every isolated school
+          # before any Worker code or secret binding is deployed.
+          NEON_PRODUCTION_MASTER_URL="$ADMIN_DATABASE_URL" node scripts/verify-ghana-production-readiness.mjs
 
           # Wrapper roles are created or revalidated by the controlled production bootstrap.
           # Runtime has ADMIN only on these password-bearing wrappers, never on the fixed service roles.
