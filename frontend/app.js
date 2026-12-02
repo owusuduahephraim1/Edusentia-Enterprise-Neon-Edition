@@ -226,6 +226,7 @@
         node.textContent="";
         node.dataset.kind="";
         node.classList.remove("is-leaving");
+        node.classList.add("hidden");
         flashTimers.delete(node);
       },420);
     },Math.max(1600,Number(duration)||4100));
