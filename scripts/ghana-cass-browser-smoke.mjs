@@ -218,7 +218,60 @@ try{
   assert.equal(await basicSchool.locator("#ghanaCassOpen").count(),0,
     "JHS-only schools do not see the SHS CASS register");
   await basicSchool.close();
-  console.log("Ghana CASS synthetic Chromium: protected UI, independent reviews, transfer corrections and XSS escape passed.");
+
+  // Exercise the actual Ghana Standards opt-in form in Chromium as well.
+  const ghanaPilot=await browser.newPage({viewport:{width:390,height:844}});
+  await ghanaPilot.setContent(html);
+  await ghanaPilot.evaluate(()=>{
+    const profile={schemaVersion:1,revision:0,ownership:"private",levels:["SHS"],
+      school:{},curriculumBindings:[],assessmentPolicies:[],evidence:[],
+      cassPilot:{enabled:false,policyReference:"",approvalReference:""}};
+    window.PILOT_TEST={role:"system_admin",profile,saves:[],view:null};
+    window.EdusentiaShell={
+      role:()=>window.PILOT_TEST.role,
+      state:{boot:{tenant:{settings:{ghana_standards:profile}}}},
+      registerView:view=>{window.PILOT_TEST.view=view;},
+      api:()=>({
+        ghanaProfile:async()=>({profile:structuredClone(window.PILOT_TEST.profile),
+          references:[],evidenceKeys:[]}),
+        ghanaReadiness:async()=>({metrics:{},configured:{}}),
+        ghanaExamReadiness:async()=>({rows:[]}),
+        ghanaAcademicAlignment:async()=>({subjects:[],schemes:[],notice:"certified academic records"}),
+        saveGhanaProfile:async(revision,next)=>{
+          window.PILOT_TEST.saves.push({revision,profile:structuredClone(next)});
+          window.PILOT_TEST.profile={...structuredClone(next),revision:revision+1};
+          return {profile:structuredClone(window.PILOT_TEST.profile)};
+        }
+      })
+    };
+  });
+  await ghanaPilot.addScriptTag({path:"frontend/ghana-standards.js"});
+  await ghanaPilot.evaluate(()=>window.PILOT_TEST.view.render());
+  await ghanaPilot.locator('input[name="cassPilotEnabled"]').waitFor();
+  assert.equal(await ghanaPilot.locator('input[name="cassPilotEnabled"]').isChecked(),false,
+    "SHS CASS must be off by default in the Ghana Standards configuration");
+  await ghanaPilot.locator('input[name="cassPilotEnabled"]').check();
+  await ghanaPilot.locator('input[name="cassPolicyReference"]').fill("QA-SCHOOL-PRIVACY-RETENTION-2027");
+  await ghanaPilot.locator('input[name="cassApprovalReference"]').fill("QA-SCHOOL-APPROVAL-MINUTES-2027");
+  await ghanaPilot.locator("#ghSave").click();
+  await ghanaPilot.waitForFunction(()=>window.PILOT_TEST.saves.length===1);
+  const saved=await ghanaPilot.evaluate(()=>window.PILOT_TEST.saves[0]);
+  assert.equal(saved.profile.cassPilot.enabled,true);
+  assert.equal(saved.profile.cassPilot.policyReference,"QA-SCHOOL-PRIVACY-RETENTION-2027");
+  assert.equal(saved.profile.cassPilot.approvalReference,"QA-SCHOOL-APPROVAL-MINUTES-2027");
+  assert.equal(saved.revision,0);
+  assert.equal(await ghanaPilot.locator('input[name="cassPilotEnabled"]').isChecked(),true);
+  await ghanaPilot.evaluate(async()=>{
+    window.PILOT_TEST.role="principal";
+    await window.PILOT_TEST.view.render();
+  });
+  assert.equal(await ghanaPilot.locator('input[name="cassPilotEnabled"]').isEnabled(),false,
+    "The Principal may inspect but cannot change the pilot activation");
+  assert.equal(await ghanaPilot.locator("#ghSave").count(),0,
+    "Only the School System Administrator may save the school privacy decision");
+  await ghanaPilot.close();
+
+  console.log("Ghana CASS synthetic Chromium: protected UI, default-off activation, policy references, independent reviews, transfer corrections and XSS escape passed.");
 }finally{
   await browser.close();
 }
