@@ -171,7 +171,7 @@ jobs:
           test "$(psql -XAt -d edusentia_qa_restore -c 'select count(*) from public.teaching_schemes')" = 2
           test "$(psql -XAt -d edusentia_qa_restore -c 'select count(*) from public.teaching_lesson_plans')" = 2
           test "$(psql -XAt -d edusentia_qa_restore -c 'select count(*) from public.teaching_lesson_events')" -ge 4
-          test "$(psql -XAt -d edusentia_qa_restore -c "select count(*) from app.schema_migrations where version like '00%_teacher_%'")" = 5
+          test "$(psql -XAt -d edusentia_qa_restore -c "select count(*) from app.schema_migrations where version like '00%_teacher_%'")" = 6
           echo "- Disposable PG17 backup/restore verified: migrations, RLS, restricted RPC grants, scheme, lesson and audit trail preserved" >> "$GITHUB_STEP_SUMMARY"
           rm -f "$ARCHIVE"
       - name: Verify independent new-school provisioning on a clean synthetic database
@@ -186,7 +186,8 @@ jobs:
             database/reference-compat/0090_teacher_planning_library_api.sql \
             database/reference-compat/0091_teacher_library_resources_ai_archive.sql \
             database/reference-compat/0092_teacher_library_permanent_file_deletion.sql \
-            database/reference-compat/0093_teacher_template_removal_requests.sql; do
+            database/reference-compat/0093_teacher_template_removal_requests.sql \
+            database/reference-compat/0098_teacher_library_schedule_and_deletion.sql; do
             psql -X -v ON_ERROR_STOP=1 -d edusentia_qa_newschool -f "$sql" >/dev/null
           done
           psql -X -v ON_ERROR_STOP=1 -d edusentia_qa_newschool \
@@ -194,4 +195,4 @@ jobs:
           test "$(psql -XAt -d edusentia_qa_newschool -c 'select count(*) from public.teaching_library_settings')" = 0
           test "$(psql -XAt -d edusentia_qa_newschool -c 'select count(*) from public.teaching_schemes')" = 0
           test "$(psql -XAt -d edusentia_qa_newschool -c 'select count(*) from public.teaching_lesson_plans')" = 0
-          echo "- Independent synthetic school schema provisioning: 5 SQL migrations, RLS and RPC grants installed, Teacher Library default OFF" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Independent synthetic school schema provisioning: 6 SQL migrations, RLS and RPC grants installed, Teacher Library default OFF" >> "$GITHUB_STEP_SUMMARY"
