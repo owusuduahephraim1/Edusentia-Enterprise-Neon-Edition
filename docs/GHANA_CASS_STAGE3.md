@@ -88,3 +88,18 @@ The Stage 3 release gate consists of two **read-only** SQL scripts:
 Both scripts are integrated into the disposable **PostgreSQL 17** CI job and cannot modify school data. A separate \`tests/fixtures/ghana-stage3-tenant-boundary-test.sql\` deliberately inserts a second **synthetic** tenant inside a rollback-only transaction and verifies that all three Stage 3 academic/CASS APIs fail closed. It then confirms the original one-school context is unchanged.
 
 For an eventual authorised, isolated nonproduction Neon school release, the correct order is **confirm backup and branch isolation, run preflight, review results, apply 0095 and 0096 on the nonproduction branch only, run postflight, perform real MFA/role/tenant browser tests, and obtain release approval**. None of those Neon database steps has been performed by this draft PR. Do not supply database passwords in chat or run the commands against production by default.
+
+
+## Stage 3E: On-demand school-entered evidence summary and safe review UX
+
+The existing authorised Student Academic History panel now includes a bounded, **read-only summary** of the 2027 evidence items already returned to school leadership. For each of **Form 1, Form 2 and Form 3**, it displays:
+
+- Number of ledger items entered for that form, regardless of status.
+- Number of ledger items submitted for independent Principal review.
+- Number of items marked \`school_reviewed\` whose local evidence condition is \`present\`.
+
+The same summary identifies the count of transfer or previous-school reference records and the count of **unverified school-entered portal claims**. **It does not calculate academic completeness**: there is no assumption about school terms, subjects, the number of CASS submissions required, portal verification, individual examination registration, or official eligibility. A missing ledger row cannot be interpreted as a missing student assessment. When the 150-row bounded response is truncated, the UI expressly warns that all counts cover the **displayed subset** only.
+
+A failed school review or correction now leaves the table visible, displays a non-destructive error, and re-enables the original action for retry. Cancelling a revision clears all prefilled form data, returns evidence condition to \`unverified\`, and restores the default evidence type. The column describing \`event_count\` is labeled **Audit events**, instead of incorrectly calling that count **Revisions**.
+
+The existing synthetic Chromium test now covers Form 1–3 counts, the difference between submitted and school-reviewed records, multi-form and truncated previews, a failed Principal review without clearing the table, and safe revision cancellation. These remain draft-branch/browser-only checks and cannot substitute for actual MFA and school isolation testing against a nonproduction Neon database.
