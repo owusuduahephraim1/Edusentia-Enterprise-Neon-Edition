@@ -503,10 +503,20 @@
     const ordered=[...slots].sort((a,b)=>String(a.lesson_date).localeCompare(String(b.lesson_date))||
       String(a.period_start||"").localeCompare(String(b.period_start||""))||
       a.session_index-b.session_index);
+    const daysByDate=new Map();
+    for(const slot of ordered){
+      const key=slot.lesson_date;
+      if(!daysByDate.has(key))daysByDate.set(key,{...slot,periods:[]});
+      if(slot.period_start&&slot.period_end)daysByDate.get(key).periods.push({
+        session_index:slot.session_index,period_start:slot.period_start,
+        period_end:slot.period_end
+      });
+    }
+    const grouped=[...daysByDate.values()];
     const base=planFromWeek(week,assignment);
     const topic=norm(base.topic||base.sub_strand||"the lesson topic");
-    const daily=ordered.map((slot,index)=>{
-      const prior=ordered[index-1]?.day_of_week;
+    const daily=grouped.map((slot,index)=>{
+      const prior=grouped[index-1]?.day_of_week;
       // First day introduces the confirmed scheme topic; later days continue
       // practice and assessment instead of repeating the introduction.
       const starter=index===0?base.phase1_starter:
@@ -522,7 +532,7 @@
       return {
         day_of_week:slot.day_of_week,lesson_date:slot.lesson_date,
         session_index:slot.session_index,period_start:slot.period_start,
-        period_end:slot.period_end,
+        period_end:slot.period_end,periods:slot.periods,
         phase1_starter:starter,
         phase2_main:main+(assessment?"\nAssessment: "+assessment:"")+
           (differentiation?"\nInclusion: "+differentiation:""),
@@ -1467,7 +1477,10 @@
         '<p class="help-text">Each selected date has independent Starter, Main and Plenary activities. Timetable dates and periods are read-only; edit each activity before saving the weekly plan.</p>'+
         arr(prepared.daily_sessions).map((day,index)=>'<section class="panel pad" data-daily-session="'+index+'">'+
           '<h5>'+esc(day.day_of_week)+" · "+esc(day.lesson_date)+
-            (day.period_start?' · '+esc(day.period_start.slice(0,5))+'–'+esc(day.period_end?.slice(0,5)||""):'')+'</h5>'+
+            (day.periods?.length?' · '+esc(day.periods.map(x=>
+              x.period_start.slice(0,5)+'–'+x.period_end.slice(0,5)).join(", ")):
+              (day.period_start?' · '+esc(day.period_start.slice(0,5))+'–'+
+                esc(day.period_end?.slice(0,5)||""):'')+'</h5>'+
           ["phase1_starter","phase2_main","phase3_plenary"].map(key=>
             '<label class="field"><span>'+esc(KEYS.find(x=>x[0]===key)?.[1]||key)+
             '</span><textarea rows="4" data-day-field="'+key+'">'+esc(day[key]||"")+'</textarea></label>').join("")+
