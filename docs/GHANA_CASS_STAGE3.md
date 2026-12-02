@@ -63,9 +63,9 @@ The WAEC 4 September 2026 notice requires three-year school candidate progressio
 ### Verification and production hold
 The independent `.github/workflows/ghana-cass-evidence-ci.yml` runs the **actual migration** against disposable PostgreSQL 17 with fake school and student IDs, checks migration replay and tests MFA, role segregation, school isolation, revision conflicts, correction reasons, event immutability and no WAEC eligibility claim. `npm test` also checks the code contracts.
 
-This is still a **draft development feature**. The existing Neon database connector does not currently have usable database-password authentication, so the SQL has **not** been applied to production or a real isolated school. Before release:
+This is still a **draft development feature**. The Neon connector can access school databases when explicitly given the school database name and its authorized login role. Migrations **0095 and 0096 have now been installed and replayed on the temporary nonproduction Neon branch only**, with read-only preflight, postflight, and no-session ACL tests passing. They have **not** been applied to either live school database, and no student academic records were read or changed. Before release:
 1. Confirm all tables, grants, pre-existing migrations and protected backups against the actual per-school Neon database.
-2. Run the same migration and tests on an isolated temporary school branch using synthetic learners; verify missing-year, archived student, school transfer and read-only licence scenarios.
+2. Complete an authenticated nonproduction school QA session with a distinct Administrator and Principal, including archived student, school transfer and read-only licence scenarios. The full role/action flow is already tested with synthetic PostgreSQL 17 and Chromium; the isolated Neon school clone has been validated at the SQL migration, metadata/ACL and unauthenticated-denial levels.
 3. Review tenant-level roles/MFA and the Data Protection Act 843 assessment for holding student evidence, actor IDs and immutable revision snapshots.
 4. Test the real browser interactions with both a School System Administrator and a distinct Principal, including corrections and multiple simultaneous edits.
 5. Obtain signed-off official specifications and authorization before designing any WAEC export or portal connection.
@@ -87,7 +87,7 @@ The Stage 3 release gate consists of two **read-only** SQL scripts:
 
 Both scripts are integrated into the disposable **PostgreSQL 17** CI job and cannot modify school data. A separate \`tests/fixtures/ghana-stage3-tenant-boundary-test.sql\` deliberately inserts a second **synthetic** tenant inside a rollback-only transaction and verifies that all three Stage 3 academic/CASS APIs fail closed. It then confirms the original one-school context is unchanged.
 
-For an eventual authorised, isolated nonproduction Neon school release, the correct order is **confirm backup and branch isolation, run preflight, review results, apply 0095 and 0096 on the nonproduction branch only, run postflight, perform real MFA/role/tenant browser tests, and obtain release approval**. None of those Neon database steps has been performed by this draft PR. Do not supply database passwords in chat or run the commands against production by default.
+For an eventual authorised, isolated nonproduction Neon school release, the correct order is **confirm backup and branch isolation, run preflight, review results, apply 0095 and 0096 on the nonproduction branch only, run postflight, perform real MFA/role/tenant browser tests, and obtain release approval**. The isolated Neon test-branch migration and read-only preflight/postflight are complete as described in Stage 3F. Actual production deployment, verified Principal/admin MFA browser sessions and privacy sign-off remain outstanding. Do not supply database passwords in chat or run the commands against production by default.
 
 
 ## Stage 3E: On-demand school-entered evidence summary and safe review UX
@@ -103,3 +103,30 @@ The same summary identifies the count of transfer or previous-school reference r
 A failed school review or correction now leaves the table visible, displays a non-destructive error, and re-enables the original action for retry. A **Refresh school evidence** control reloads latest revisions after another school officer has changed a record. Cancelling a revision clears all prefilled form data, returns evidence condition to \`unverified\`, and restores the default evidence type. The column describing \`event_count\` is labeled **Audit events**, instead of incorrectly calling that count **Revisions**.
 
 The existing synthetic Chromium test now covers Form 1–3 counts, the difference between submitted and school-reviewed records, multi-form and truncated previews, a failed Principal review without clearing the table, and safe revision cancellation. These remain draft-branch/browser-only checks and cannot substitute for actual MFA and school isolation testing against a nonproduction Neon database.
+
+
+## Stage 3F: Actual Neon branch rehearsal and production rollout safeguard (2 December 2026)
+
+**Target isolation:** Neon project \`calm-grass-25059501\`; temporary nondefault branch \`validation/ghana-stage3-release-20261202\` (\`br-twilight-butterfly-b5lr3il4\`), created from the current default branch \`main\`. It has a minimum-sized compute with rapid suspension and is configured to **expire automatically on 5 December 2026 at 03:00 UTC**. Its QA target was the copied \`edusentia_nis_000001\` school database. This is **not a production deployment**, and the application was never redirected to the temporary branch.
+
+The Neon SQL connector initially selected a no-login provisioning role. Supplying an exact \`database_name\` and an authorized \`role_name\` allowed read-only metadata checks on the genuine isolated school schema **without revealing a database password**. An apparent zero-row \`app.tenants\` response was traced to the existing RLS rule \`id = app.current_tenant_id()\`: an unscoped Worker session cannot see school rows. The maintenance role and a separately checked read-only scoped query confirmed exactly one tenant exists in the isolated school database. **Do not insert a second tenant or weaken this RLS policy to fix an unscoped query.**
+
+**Verified on the isolated Neon branch:**
+
+- The real database had its expected prior Ghana Stage 3 prerequisite (\`0094_ghana_multilevel_shs\`), academic schema, restricted Worker audit RPC and existing tenant identity.
+- The read-only \`verify-ghana-stage3-before-readonly.sql\` check passed.
+- The **production-identical SQL** for 0095 and 0096 applied transactionally to the isolated NIS branch, using all 24 actual top-level SQL statements. A second complete application also succeeded, demonstrating safe replay on real Neon PostgreSQL.
+- The read-only \`verify-ghana-stage3-after-readonly.sql\` check passed, confirming both migration versions, Worker-only RPC grants, school evidence tables with RLS enabled and a nonmodifiable event history trigger.
+- Using the nonowner school Worker login without a signed-in school context, the historical assessment read, CASS listing and CASS action all correctly returned authorization errors. The Worker login had **no direct SELECT or INSERT access** to the new school evidence tables or direct SELECT to the audit-event table, while protected RPC execution remained available.
+- PostgreSQL 17 synthetic role-split/correction/history checks, Chromium CASS interface checks, Teacher Library Chromium/A4 PDF checks and Worker quality tests remain mandatory CI gates.
+
+**Verified production backup policy without changing production:**
+
+- The control plane listed two isolated-ready active schools: NIS and WWM.
+- NIS had a current verified, encrypted full-school backup with a recorded passed restoration test according to the existing production backup SQL gate at verification time.
+- WWM did **not** have a comparable recent backup, but a full read-only inventory of all \`public\` tables passed the existing **strict onboarding-only exception**, including permitted bootstrap-record limits. Any new operational row or change beyond those limits disqualifies the exception.
+- The backup gate must be **rerun at actual deployment**; 72-hour backup validity is time-sensitive. Neither result authorizes unreviewed production deployment.
+
+**Enforced release ordering:** The operational installer now runs the read-only **preflight before 0095** on already provisioned school databases, applies 0095 then 0096, and runs the read-only **postflight afterward**. The deliberately empty \`edusentia_tenant_template\` is exempted **only from the one-tenant preflight** during provisioning; its post-migration security checks remain mandatory. The \`deploy-worker.yml\` production workflow additionally runs \`scripts/verify-ghana-production-readiness.mjs\` across **all active isolated school databases** after migrations and before any live Worker deployment. It reuses the existing verified production database identity and bounded backup/recovery checks and introduces no new credentials or optional paid platform dependency.
+
+**Still required for a live release:** supervised sign-in and MFA checks with independent real school administrators, principal approval and conflict handling on a controlled staging school; confirmation of local data retention and Ghana Data Protection Act obligations for audit snapshots; an approved rollout/rollback owner and a current backup/recovery gate at the exact release moment. Because these cannot be established by static tests or database metadata alone, PR #86 remains **draft, unmerged and undeployed**. No WAEC-approved electronic CASS portal integration or official candidate eligibility verification is claimed.
