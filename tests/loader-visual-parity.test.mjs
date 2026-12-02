@@ -58,11 +58,11 @@ test("one loading helper serves Teacher Library and all shell workspaces",()=>{
   assert.match(css,/\.eds-loading--page\{/);
   assert.match(css,/\.eds-loading-skeleton\{display:grid/);
   assert.match(index,/app\.js\?v=20261202-all-role-load-v2/);
-  assert.match(index,/teacher-planning-library\.js\?v=20261130-unified-loader/);
+  assert.match(index,/teacher-planning-library\.js\?v=20261202-scheme-autofill-v4/);
   assert.match(index,/teacher-planning-library\.css\?v=20261130-unified-loader/);
   assert.match(sw,/app\.js\?v=20261202-all-role-load-v2/);
   assert.match(index,/style\.css\?v=20261202-nursery-ui-v1/);
   assert.match(sw,/style\.css\?v=20261202-nursery-ui-v1/);
-  assert.match(sw,/teacher-planning-library\.js\?v=20261130-unified-loader/);
+  assert.match(sw,/teacher-planning-library\.js\?v=20261202-scheme-autofill-v4/);
   assert.match(sw,/teacher-planning-library\.css\?v=20261130-unified-loader/);
 });
