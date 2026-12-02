@@ -25,7 +25,6 @@ CREATE INDEX IF NOT EXISTS teaching_lesson_deletion_requests_tenant_status_idx
 CREATE INDEX IF NOT EXISTS teaching_lesson_deletion_requests_requester_idx
   ON public.teaching_lesson_deletion_requests (tenant_id,requester_profile_id,created_at DESC);
 ALTER TABLE public.teaching_lesson_deletion_requests ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.teaching_lesson_deletion_requests FORCE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE public.teaching_lesson_deletion_requests FROM PUBLIC;
 REVOKE ALL ON TABLE public.teaching_lesson_deletion_requests FROM edusentia_worker_runtime;
 
