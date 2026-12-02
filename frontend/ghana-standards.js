@@ -301,9 +301,12 @@ async function save(){
     const result=await api().saveGhanaProfile(profile.revision,profile);
     profile=result.profile;
     if(P.state?.boot?.tenant?.settings)P.state.boot.tenant.settings.ghana_standards=profile;
-    const latest=await api().ghanaReadiness();metrics=latest;
+    // A secondary counter refresh must never falsely report that a committed
+    // profile save failed. Revisit counters on the next navigation if offline.
+    const latest=await api().ghanaReadiness().catch(()=>null);
+    if(latest)metrics=latest;
     draw();msg("School standards saved successfully.","success");
-    P.notifyAction("School standards saved","Profile and readiness settings updated.","success");
+    P.notifyAction("School standards saved",latest?"Profile and readiness settings updated.":"Profile saved. Readiness counts will refresh when connected.","success");
   }catch(e){msg(e.message||"Could not save school configuration.","error")}
   finally{working=false;if(el("ghSave"))el("ghSave").disabled=false}
 }
