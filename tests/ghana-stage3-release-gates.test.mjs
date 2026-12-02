@@ -76,3 +76,14 @@ test("all Ghana school levels receive the official NaCCA 2026 regulatory referen
   assert.match(worker,/nacca\.gov\.gh\/ghanas-education-regulatory-bodies-national-council-for-curriculum-and-assessment-regulations-2026-l-i-2524/);
   assert.match(worker,/id:"nacca-regulations-2026"[^\n]+levels:\["KG","PRIMARY","JHS","SHS"\]/);
 });
+
+
+test("release postflight refuses missing school CASS policy and management activation guards",()=>{
+  const post=fs.readFileSync("database/reference-compat/verify-ghana-stage3-after-readonly.sql","utf8");
+  assert.match(post,/School CASS evidence pilot is not activated/);
+  assert.match(post,/pg_get_functiondef\(to_regprocedure\(item\)\)/);
+  assert.match(post,/policyReference/);
+  assert.match(post,/approvalReference/);
+  assert.match(post,/cassPilot/);
+  assert.match(post,/begin transaction read only/);
+});
