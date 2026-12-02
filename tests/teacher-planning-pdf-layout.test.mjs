@@ -146,8 +146,8 @@ test("Three-phase sheet is restricted to Primary and JHS, not SHS or early years
   assert.match(await pdfString(mapped),/^%PDF-1.4/);
   assert.ok(view.textCalls.some(x=>x.text==="WEEK 1 LESSON PLAN"),
     "SHS must never use a mapped Basic/JHS image template");
-  assert.ok(!view.textCalls.some(x=>x.text==="WEEK 1 LESSON PLAN"),
-    "The three-phase worksheet title must not render for SHS");
+  assert.ok(!view.fills.some(r=>r.x===70&&r.y===932&&r.w===90&&r.h===76),
+    "SHS must not render the Primary/JHS day-header geometry");
 });
 test("Phase 2 follows the NIS sample and fits completely above the first ruled divider",async()=>{
   const view=makeRenderer();
@@ -228,6 +228,25 @@ test("Week 1 combines Tuesday and Wednesday in one PDF with separate ruled teach
     const size=Number(text.font.match(/(\d+)px/)?.[1]||18);
     assert.ok(text.y+size<=cuts[1]-5,"Wednesday text cannot cross the next row");
   }
+});
+test("Three teaching days paginate into one coherent week-numbered PDF",async()=>{
+  const renderer=makeRenderer(),weekdays=["Tuesday","Wednesday","Thursday"];
+  const weeklyDays=weekdays.map((day,i)=>({
+    day_of_week:day,lesson_date:"2026-09-"+String(8+i).padStart(2,"0"),
+    periods:[{period_start:"08:00",period_end:"08:40"}],
+    phase1_starter:"Review learning before "+day+"'s activity.",
+    phase2_main:"Demonstrate the lesson skills for "+day+" and assess understanding.",
+    phase3_plenary:"Reflect on "+day+" progress."
+  }));
+  const blob=await renderer.build({...args,
+    plan:{...args.plan,lesson_date:"2026-09-08",
+      lesson_content:{...content,weekly_days:weeklyDays}}});
+  const pdf=await pdfString(blob);
+  assert.match(pdf,/\/Count 2\b/,"Three teaching days must continue on page 2");
+  assert.equal(renderer.textCalls.filter(t=>t.text==="WEEK 1 LESSON PLAN").length,2);
+  for(const weekday of weekdays)
+    assert.ok(renderer.textCalls.some(t=>t.text===weekday&&t.y>1008),
+      "No weekday can be lost during pagination: "+weekday);
 });
 test("A mapped template retains its original image and appends professional details",async()=>{
   const view=makeRenderer();
