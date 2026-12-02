@@ -290,10 +290,13 @@
   function formatDateTime(value){if(!value)return "—";const d=new Date(value);return Number.isNaN(d.valueOf())?escapeHtml(value):escapeHtml(new Intl.DateTimeFormat(undefined,{year:"numeric",month:"short",day:"2-digit",hour:"2-digit",minute:"2-digit"}).format(d));}
   function formatAmount(value){const n=Number(value||0);return Number.isFinite(n)?new Intl.NumberFormat(undefined,{minimumFractionDigits:2,maximumFractionDigits:2}).format(n):"0.00";}
   function empty(messageText){return `<div class="panel pad"><p class="muted">${escapeHtml(messageText)}</p></div>`;}
-  // Shared loading primitive: full workspace navigation uses the page skeleton;
-  // list/detail actions keep a compact, local status. Never block the application shell.
+  // A navigation-owned render is always a full workspace load, even when an
+  // older feature calls loading() without explicit options. In-page searches and
+  // actions keep their compact feedback after navigation finishes. The override
+  // remains available for genuinely local actions during an active navigation.
   function loading(label="Loading records",options={}){
-    const page=options?.layout==="page";
+    const page=options?.layout==="page"||
+      (!options?.layout&&byId("content")?.getAttribute("aria-busy")==="true");
     const cards=page?'<div class="eds-loading-skeleton" aria-hidden="true">'+
       Array.from({length:3},()=>'<div class="eds-loading-skeleton-card">'+
         '<span class="eds-loading-skeleton-line"></span>'.repeat(4)+'</div>').join("")+'</div>':"";
@@ -564,7 +567,15 @@
     scheduleExternalNavScan();
   }
 
+  let navigationRevision=0;
+  // Paint the genuine initial workspace skeleton before a cached view can
+  // replace it in the same frame. No fixed timer or synthetic progress.
+  function navigationPaint(){
+    if(document.visibilityState==="hidden")return Promise.resolve();
+    return new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+  }
   async function navigate(id){
+    const revision=++navigationRevision;
     const external=externalNavForCurrentSession(id);
     if(external){
       state.view=external.view;
@@ -587,13 +598,21 @@
     setBusy(true);
     showWorkspaceNavigationLoading(item.label,item.subtitle);
     let failed=false;
-    try{if(planUpgradeRequired(item))renderPlanUpgradeRequired(item);else await item.render();}
-    catch(error){failed=true;byId("content").innerHTML=pageError(error);setSync("error","Service issue");}
-    finally{
-      byId("content")?.setAttribute("aria-busy","false");
-      if(!failed)setSync(navigator.onLine?"online":"offline",navigator.onLine?"Connected":"Offline");
+    try{
+      await navigationPaint();
+      if(revision!==navigationRevision)return;
+      if(planUpgradeRequired(item))renderPlanUpgradeRequired(item);
+      else await item.render();
+    }catch(error){
+      if(revision!==navigationRevision)return;
+      failed=true;byId("content").innerHTML=pageError(error);setSync("error","Service issue");
+    }finally{
+      if(revision===navigationRevision){
+        byId("content")?.setAttribute("aria-busy","false");
+        if(!failed)setSync(navigator.onLine?"online":"offline",navigator.onLine?"Connected":"Offline");
+      }
     }
-    byId("content")?.focus({preventScroll:true});
+    if(revision===navigationRevision)byId("content")?.focus({preventScroll:true});
   }
 
   function registerView(item){

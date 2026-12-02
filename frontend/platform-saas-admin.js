@@ -104,15 +104,21 @@ async function boot(){
 }
 function platformWorkspaceLoading(view=state.view){
   const [title,subtitle]=titles[view]||titles.overview;
-  const card=()=>'<div class="pa-workspace-loading-card"><span></span><span></span><span></span><span></span></div>';
-  const rows=Array.from({length:4},()=>'<div class="pa-workspace-loading-row"><span></span><span></span><span></span></div>').join("");
-  return '<section class="pa-workspace-loading" role="status" aria-live="polite">'+
-    '<div class="pa-page-head"><div><h3>'+esc(title)+'</h3><p>'+esc(subtitle)+'</p></div></div>'+
-    '<div class="pa-workspace-loading-status"><span class="pa-workspace-loading-ring" aria-hidden="true"></span>'+
-    '<strong>Loading '+esc(title)+'</strong></div>'+
-    '<div class="pa-workspace-loading-grid" aria-hidden="true">'+card()+card()+card()+'</div>'+
-    '<div class="pa-workspace-loading-records" aria-hidden="true">'+rows+'</div>'+
-    '</section>';
+  // Match the complete school workspace layout: header, accessible spinner,
+  // three shimmer cards, and a table preview. Never simulate a progress value.
+  const card=()=>'<div class="eds-loading-skeleton-card">'+
+    '<span class="eds-loading-skeleton-line"></span>'.repeat(4)+'</div>';
+  const rows=Array.from({length:4},()=>'<div class="eds-loading-record">'+
+    '<span></span><span></span><span></span></div>').join("");
+  return '<div class="pa-page-head"><div><h3>'+esc(title)+'</h3><p>'+esc(subtitle)+'</p></div></div>'+
+    '<section class="pa-workspace-loading eds-loading eds-loading--page" role="status" aria-live="polite" aria-label="Loading '+esc(title)+'">'+
+    '<div class="eds-loading-heading"><span class="spinner small" aria-hidden="true"></span>'+
+      '<span>Loading '+esc(title)+'</span></div>'+
+    '<p class="eds-loading-description">Preparing the information for this workspace.</p>'+
+    '<div class="pa-workspace-loading-grid eds-loading-skeleton" aria-hidden="true">'+card()+card()+card()+'</div>'+
+    '<div class="eds-loading-records" aria-hidden="true">'+
+      '<div class="eds-loading-records-toolbar"><span></span><span></span></div>'+
+      rows+'</div></section>';
 }
 async function load(force=false){
   if(state.loading&&!force)return;state.loading=true;$("#paConnection").textContent="Refreshing control plane…";
@@ -144,7 +150,7 @@ function setView(view){
   // Every platform navigation section uses the shared skeleton, including cached views.
   // A requestAnimationFrame hands rendering back immediately; no artificial delay.
   if($("#paContent"))$("#paContent").innerHTML=platformWorkspaceLoading(view);
-  if(state.model)requestAnimationFrame(()=>{if(state.view===view)render();});
+  if(state.model)requestAnimationFrame(()=>requestAnimationFrame(()=>{if(state.view===view)render();}));
   if(view==="packages")loadPackages().catch(e=>status(e?.message||"Package service could not be loaded.","error"));
   if(view==="capacity"&&state.model)reconcileCapacitySnapshots().catch(e=>status(e?.message||"Capacity usage could not be refreshed.","error"));
   requestAnimationFrame(()=>{

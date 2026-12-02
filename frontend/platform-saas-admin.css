@@ -44,7 +44,7 @@ body.pa-page{margin:0;min-height:100vh;background:var(--pa-bg);color:var(--pa-in
 
 /* Platform Administrator: same navy/green workspace wait pattern as school roles.
    Only displayed while genuine control-plane data is being requested. */
-.pa-workspace-loading{padding:0;min-height:clamp(310px,54vh,570px);color:#153b70}
+.pa-workspace-loading.eds-loading--page{color:#284b75;min-height:clamp(315px,56vh,580px);padding:clamp(20px,2.7vw,29px)}
 .pa-workspace-loading-status{display:flex;gap:12px;align-items:center;margin:18px 0;padding:16px 20px;
  border:1px solid #dce7f3;border-radius:12px;background:#fff;font-size:13px}
 .pa-workspace-loading-ring{display:block;width:19px;height:19px;flex:none;

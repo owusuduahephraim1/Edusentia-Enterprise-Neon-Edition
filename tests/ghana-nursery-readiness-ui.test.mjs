@@ -54,7 +54,7 @@ test("every school and platform workspace uses page skeleton rather than plain l
   assert.match(shell,/beginExternalWorkspaceLoading\(external\.label\)/);
   assert.match(platform,/function platformWorkspaceLoading\(view=state.view\)/);
   assert.match(platform,/if\(\$\("#paContent"\)\)\$\("#paContent"\)\.innerHTML=platformWorkspaceLoading\(view\)/);
-  assert.match(platform,/requestAnimationFrame\(\(\)=>\{if\(state\.view===view\)render\(\);\}\)/);
+  assert.match(platform,/requestAnimationFrame\(\(\)=>requestAnimationFrame\(\(\)=>\{if\(state\.view===view\)render\(\);\}\)\)/);
 });
 test("success feedback fades away, while error text remains visible",()=>{
   const start=shell.indexOf("  const flashTimers=new WeakMap();");

@@ -15,6 +15,11 @@ test("all school navigation paths display the same inline content-area skeleton"
   assert.match(shell,/content\.innerHTML='<div class="page-head eds-loading-pagehead"/);
   assert.match(shell,/loading\("Loading "\+name,\{layout:"page"\}\)/);
   assert.match(shell,/showWorkspaceNavigationLoading\(item\.label,item\.subtitle\)/);
+  assert.ok(shell.includes('function navigationPaint(){'));
+  assert.ok(shell.includes('await navigationPaint();'));
+  assert.ok(shell.includes('if(revision!==navigationRevision)return;'));
+  assert.match(shell,/const revision=\+\+navigationRevision/);
+  assert.match(shell,/requestAnimationFrame\(\(\)=>requestAnimationFrame\(resolve\)\)/);
   assert.match(shell,/beginExternalWorkspaceLoading\(item\.label\)/);
   assert.match(shell,/beginExternalWorkspaceLoading\(external\.label\)/);
   assert.match(shell,/endExternalWorkspaceLoading\(\);\s*state\.view=item\.id/);
@@ -30,8 +35,8 @@ test("all school navigation paths display the same inline content-area skeleton"
   assert.match(css,/\.content\[aria-busy="true"\]::before/);
   assert.match(css,/@media\(prefers-reduced-motion:reduce\)/);
   assert.match(css,/animation:none!important/);
-  assert.match(index,/app\.js\?v=20261202-nursery-ui-v1/);
-  assert.match(worker,/app\.js\?v=20261202-nursery-ui-v1/);
+  assert.match(index,/app\.js\?v=20261202-all-role-load-v2/);
+  assert.match(worker,/app\.js\?v=20261202-all-role-load-v2/);
   assert.match(index,/class="loader-shell"/,"existing startup remains separate");
   assert.doesNotMatch(css.slice(css.indexOf("/* All school navigation"),css.indexOf("@media(max-width:850px)")),
     /edusentia-loading-workspace\.svg|loader-education-bg\.svg/,"workspaces must not reuse the startup image");
@@ -81,11 +86,31 @@ test("every registered role, extension, and standalone platform console uses the
   assert.match(staff,/window.EdusentiaShell\?\.loading\?\.\("Loading staff directory",\{layout:"page"\}\)/);
   assert.match(teacher,/loading\("Loading curriculum and planning records",\{layout:"page"\}\)/);
   assert.match(platform,/function platformWorkspaceLoading\(view=state.view\)/);
+  assert.match(platform,/class="pa-workspace-loading eds-loading eds-loading--page"/);
+  assert.match(platform,/class="eds-loading-records"/);
+  assert.match(platform,/class="eds-loading-skeleton-card"/);
+  assert.match(platformStyle,/\.pa-workspace-loading\.eds-loading--page\{/);
+  assert.match(platformHtml,/platform-saas-admin\.css\?v=platform-global-loader-v2/);
+
   assert.match(platformStyle,/\.pa-workspace-loading-grid\{display:grid/);
-  assert.match(platformHtml,/platform-saas-admin\.js\?v=platform-nursery-ui-v1/);
+  assert.match(platformHtml,/platform-saas-admin\.js\?v=platform-global-loader-v2/);
   assert.match(sw,/edusentia-neon-v49-startup-blue/);
+  assert.ok(sw.includes('./platform-saas-admin.js?v=platform-global-loader-v2'));
+  assert.ok(sw.includes('./platform-saas-admin.css?v=platform-global-loader-v2'));
   assert.match(sw,/\.\/style\.css\?v=20261202-nursery-ui-v1/);
 });
+test("enterprise ID cards inherit navigation-owned skeleton without bespoke loader changes",()=>{
+  const source=read("frontend/parity-enterprise-workspaces.js");
+  const idStart=source.indexOf("  async function renderIdCards(){");
+  const idEnd=source.indexOf("  async function renderInsights(){",idStart);
+  assert.ok(idStart>=0&&idEnd>idStart);
+  const idLoader=source.slice(idStart,idEnd);
+  assert.ok(idLoader.includes('loading("Loading ID card console")'));
+  const shell=read("frontend/app.js");
+  assert.ok(shell.includes('byId("content")?.getAttribute("aria-busy")==="true"'));
+  assert.ok(shell.includes('!options?.layout&&byId("content")'));
+});
+
 test("shared loading markup is readable, escaped, and has structural placeholders only for page states",()=>{
   const shell=read("frontend/app.js");
   const start=shell.indexOf('  function loading(label="Loading records",options={}){');
@@ -94,7 +119,10 @@ test("shared loading markup is readable, escaped, and has structural placeholder
   const source=shell.slice(start,end);
   const escapeHtml=value=>String(value??"").replace(/&/g,"&amp;")
     .replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
-  const create=vm.runInNewContext('(function(){'+source+'return loading;})()', {escapeHtml});
+  const content={busy:false,getAttribute:name=>name==="aria-busy"?(content.busy?"true":"false"):null};
+  const create=vm.runInNewContext('(function(){'+source+'return loading;})()', {
+    escapeHtml,byId:id=>id==="content"?content:null
+  });
 
   const page=create("Loading Teacher Library",{layout:"page"});
   const inline=create("Loading students");
@@ -106,6 +134,17 @@ test("shared loading markup is readable, escaped, and has structural placeholder
   assert.match(page,/Loading Teacher Library/);
   assert.doesNotMatch(inline,/eds-loading-records|eds-loading-skeleton/);
   assert.match(inline,/role="status"/);
+  // Every navigation, including legacy ID Card Management, inherits the
+  // complete three-card skeleton automatically while the workspace is busy.
+  content.busy=true;
+  const idCards=create("Loading ID card console");
+  assert.match(idCards,/eds-loading--page/);
+  assert.equal((idCards.match(/eds-loading-skeleton-card/g)||[]).length,3);
+  assert.equal((idCards.match(/eds-loading-record"/g)||[]).length,4);
+  const localAction=create("Searching ID cards",{layout:"inline"});
+  assert.doesNotMatch(localAction,/eds-loading-skeleton/);
+  content.busy=false;
+  assert.doesNotMatch(create("Loading ID card console"),/eds-loading-skeleton/);
   const unsafe=create('<img src=x onerror=alert(1)>');
   assert.doesNotMatch(unsafe,/<img/);
   assert.match(unsafe,/&lt;img/);
