@@ -130,6 +130,8 @@ test("Two teaching weekdays render in one Week 1 PDF, in consecutive dated rows"
   const c={...content,daily_sessions:[
     {day_of_week:"Tuesday",lesson_date:"2026-09-08",session_index:1,
       period_start:"08:00",period_end:"08:40",
+      periods:[{session_index:1,period_start:"08:00",period_end:"08:40"},
+        {session_index:2,period_start:"12:00",period_end:"12:40"}],
       phase1_starter:"Identify familiar computer gadgets and recall prior learning.",
       phase2_main:"Show pictures of computer parts. Name the parts and discuss their uses. Assess with short matching questions.",
       phase3_plenary:"Learners explain one part and its use."},
@@ -144,6 +146,8 @@ test("Two teaching weekdays render in one Week 1 PDF, in consecutive dated rows"
   assert.ok(pdf.includes("/Count 1"),"Two moderate lessons should be one A4 PDF page");
   const text=view.textCalls.map(x=>x.text).join(" ");
   assert.match(text,/WEEK 1 LESSON PLAN/);
+  assert.ok(text.includes("08:00-08:40")&&text.includes("12:00-12:40"),
+    "Both teaching periods of one day must appear in its row");
   for(const phrase of ["Tuesday","Wednesday","08/09/2026","09/09/2026",
       "Review Tuesday's work","guided practice","computer parts"]){
     assert.ok(text.includes(phrase),"Missing weekly day detail: "+phrase);
