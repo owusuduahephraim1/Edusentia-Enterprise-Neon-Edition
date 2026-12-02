@@ -19,12 +19,14 @@ export const OFFICIAL_REFERENCES=Object.freeze([
   {id:"nacca-regulations-2026",label:"NaCCA Education Regulatory Bodies Regulations 2026 (L.I. 2524)",url:"https://nacca.gov.gh/ghanas-education-regulatory-bodies-national-council-for-curriculum-and-assessment-regulations-2026-l-i-2524/",levels:["KG","PRIMARY","JHS","SHS"]},
   {id:"nasia",label:"NaSIA School Licensing and Inspection",url:"https://www.nasia.gov.gh/school-licensing/",levels:["KG","PRIMARY","JHS","SHS"]},
   {id:"ntc",label:"National Teaching Council and CPD",url:"https://ntc.gov.gh/mandate/",levels:["KG","PRIMARY","JHS","SHS"]},
-  {id:"data",label:"Ghana Data Protection Commission",url:"https://dataprotection.org.gh/",levels:["KG","PRIMARY","JHS","SHS"]}
+  {id:"data",label:"Ghana Data Protection Commission Compliance Guidance",url:"https://dpc.gov.gh/compliance/",levels:["KG","PRIMARY","JHS","SHS"]}
 ]);
 const DEFAULT_PROFILE=Object.freeze({
   schemaVersion:1,revision:0,ownership:"unconfigured",levels:[],
   school:{region:"",district:"",circuit:"",gesCode:"",emisCode:"",nasiaReference:"",waecCentreCode:""},
-  curriculumBindings:[],assessmentPolicies:[],evidence:[],updatedAt:null,updatedBy:null
+  curriculumBindings:[],assessmentPolicies:[],evidence:[],
+  cassPilot:{enabled:false,policyReference:"",approvalReference:""},
+  updatedAt:null,updatedBy:null
 });
 const obj=(x:unknown):Record<string,any>=>x&&typeof x==="object"&&!Array.isArray(x)?x as Record<string,any>:{};
 const str=(x:unknown,n=120)=>String(x??"").trim().slice(0,n);
@@ -55,6 +57,18 @@ function normalize(input:unknown,revision:number,userId:string){
   const b=Array.isArray(p.curriculumBindings)?p.curriculumBindings:[];
   const a=Array.isArray(p.assessmentPolicies)?p.assessmentPolicies:[];
   const e=Array.isArray(p.evidence)?p.evidence:[];
+  // Activation is school-specific, explicitly opt-in, and never a claim
+  // of statutory approval. No learner evidence is accepted by default.
+  const pilot=obj(p.cassPilot);
+  const cassPilot={
+    enabled:pilot.enabled===true,
+    policyReference:str(pilot.policyReference,120),
+    approvalReference:str(pilot.approvalReference,120)
+  };
+  if(cassPilot.enabled&&(
+      ownership==="unconfigured"||!levels.includes("SHS")
+      ||cassPilot.policyReference.length<12||cassPilot.approvalReference.length<12))
+    bad("SHS evidence activation requires a school privacy/retention policy and recorded approval reference (12 characters each)");
   if(b.length>100||a.length>32||e.length>EVIDENCE_KEYS.length)bad("Too many standards records");
   const curriculumBindings=b.map((v:any)=>{
     const r=obj(v),level=field(r.level,LEVELS,"curriculum level");
@@ -96,7 +110,7 @@ function normalize(input:unknown,revision:number,userId:string){
       circuit:str(school.circuit,110),gesCode:str(school.gesCode,70),
       emisCode:str(school.emisCode,70),nasiaReference:str(school.nasiaReference,90),
       waecCentreCode:str(school.waecCentreCode,75)},
-    curriculumBindings,assessmentPolicies,evidence,
+    curriculumBindings,assessmentPolicies,evidence,cassPilot,
     updatedAt:new Date().toISOString(),updatedBy:userId};
 }
 const original=(p:unknown)=>{
@@ -182,6 +196,11 @@ export async function handleGhanaStandards(
     // Strictly school-local, MFA-protected internal records. Never a WAEC interface.
     if(ctx.assuranceLevel<2)
       return error("mfa_required","Verified MFA is required for examination evidence",403,requestId);
+    const currentSchool:any=await read(sql,ctx);
+    if(currentSchool.cassPilot?.enabled!==true||
+       String(currentSchool.cassPilot.policyReference||"").trim().length<12||
+       String(currentSchool.cassPilot.approvalReference||"").trim().length<12)
+      return error("cass_not_activated","The school has not activated the 2027 evidence register with an approved privacy and retention policy",403,requestId);
     if(request.method==="GET"){
       const params=new URL(request.url).searchParams;
       const studentId=params.get("student_id")||"";
@@ -254,7 +273,8 @@ export async function handleGhanaStandards(
     await tenantTx<any[]>(sql,ctx,txn=>[
       (txn as any).query("select audit.record_auth_event($1::uuid,$2::uuid,$3,$4::jsonb)",
         [ctx.tenantId,ctx.userId,"ghana.standards.updated",JSON.stringify({
-          revision:profile.revision,ownership:profile.ownership,levels:profile.levels})])
+          revision:profile.revision,ownership:profile.ownership,levels:profile.levels,
+          cassPilotEnabled:profile.cassPilot.enabled})])
     ]);
     return json({ok:true,profile:updated[0].profile});
   }
