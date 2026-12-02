@@ -150,7 +150,7 @@ function setView(view){
   // Every platform navigation section uses the shared skeleton, including cached views.
   // A requestAnimationFrame hands rendering back immediately; no artificial delay.
   if($("#paContent"))$("#paContent").innerHTML=platformWorkspaceLoading(view);
-  if(state.model)requestAnimationFrame(()=>{if(state.view===view)render();});
+  if(state.model)requestAnimationFrame(()=>requestAnimationFrame(()=>{if(state.view===view)render();}));
   if(view==="packages")loadPackages().catch(e=>status(e?.message||"Package service could not be loaded.","error"));
   if(view==="capacity"&&state.model)reconcileCapacitySnapshots().catch(e=>status(e?.message||"Capacity usage could not be refreshed.","error"));
   requestAnimationFrame(()=>{
