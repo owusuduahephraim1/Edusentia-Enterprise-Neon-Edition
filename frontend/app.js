@@ -567,7 +567,15 @@
     scheduleExternalNavScan();
   }
 
+  let navigationRevision=0;
+  // Paint the genuine initial workspace skeleton before a cached view can
+  // replace it in the same frame. No fixed timer or synthetic progress.
+  function navigationPaint(){
+    if(document.visibilityState==="hidden")return Promise.resolve();
+    return new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+  }
   async function navigate(id){
+    const revision=++navigationRevision;
     const external=externalNavForCurrentSession(id);
     if(external){
       state.view=external.view;
@@ -590,13 +598,21 @@
     setBusy(true);
     showWorkspaceNavigationLoading(item.label,item.subtitle);
     let failed=false;
-    try{if(planUpgradeRequired(item))renderPlanUpgradeRequired(item);else await item.render();}
-    catch(error){failed=true;byId("content").innerHTML=pageError(error);setSync("error","Service issue");}
-    finally{
-      byId("content")?.setAttribute("aria-busy","false");
-      if(!failed)setSync(navigator.onLine?"online":"offline",navigator.onLine?"Connected":"Offline");
+    try{
+      await navigationPaint();
+      if(revision!==navigationRevision)return;
+      if(planUpgradeRequired(item))renderPlanUpgradeRequired(item);
+      else await item.render();
+    }catch(error){
+      if(revision!==navigationRevision)return;
+      failed=true;byId("content").innerHTML=pageError(error);setSync("error","Service issue");
+    }finally{
+      if(revision===navigationRevision){
+        byId("content")?.setAttribute("aria-busy","false");
+        if(!failed)setSync(navigator.onLine?"online":"offline",navigator.onLine?"Connected":"Offline");
+      }
     }
-    byId("content")?.focus({preventScroll:true});
+    if(revision===navigationRevision)byId("content")?.focus({preventScroll:true});
   }
 
   function registerView(item){
