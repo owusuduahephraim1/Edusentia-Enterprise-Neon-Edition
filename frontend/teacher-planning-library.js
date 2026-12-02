@@ -680,21 +680,55 @@
   }
   function plansHtml(rows){
     if(!rows.length)return empty("No lesson plans in this academic context.");
-    const labels=new Map(arr(state.context.assignments).map(a=>[a.class_id+"|"+a.subject_id,a.class_name+" • "+a.subject_name]));
-    return '<div class="table-wrap"><table><thead><tr><th>Date / Week</th><th>Class and subject</th><th>Topic</th><th>Status</th><th>Actions</th></tr></thead><tbody>'+
-      rows.map(p=>'<tr><td>'+esc(p.lesson_content?.daily_sessions?.length?
-        p.lesson_content.daily_sessions.map(d=>d.lesson_date).join(" · "):p.lesson_date)+
+    const labels=new Map(arr(state.context.assignments).map(a=>
+      [a.class_id+"|"+a.subject_id,a.class_name+" • "+a.subject_name]));
+    const actions=(p,withPdf=true)=>'<div class="button-row">'+
+      '<button type="button" class="button secondary small" data-lesson-edit="'+esc(p.id)+'">View / Edit</button>'+
+      (withPdf?'<button type="button" class="button secondary small" data-lesson-pdf="'+esc(p.id)+'">Weekly PDF</button>':"")+
+      (!roleReviewer()&&["draft","changes_requested"].includes(p.status)?
+        '<button type="button" class="button primary small" data-lesson-submit="'+esc(p.id)+'">Submit</button>':"")+
+      (roleReviewer()&&p.status==="submitted"?
+        '<button type="button" class="button primary small" data-lesson-review="'+esc(p.id)+'">Review</button>':"")+
+      (p.status==="approved"&&(roleReviewer()||p.teacher_profile_id===state.context.actor_id)?
+        '<button type="button" class="button secondary small" data-lesson-archive="'+esc(p.id)+'">Archive</button>':"")+
+      '</div>';
+    const classSubject=p=>esc(labels.get(p.class_id+"|"+p.subject_id)||p.class_id+" • "+p.subject_id);
+    const single=p=>'<tr><td>'+esc(p.lesson_content?.daily_sessions?.length?
+      p.lesson_content.daily_sessions.map(d=>d.lesson_date).join(" · "):p.lesson_date)+
       '<small>Week '+Number(p.week_number)+(p.lesson_content?.daily_sessions?.length?
         ', '+p.lesson_content.daily_sessions.length+' teaching sessions':', Session '+Number(p.session_index))+'</small></td>'+
-      '<td>'+esc(labels.get(p.class_id+"|"+p.subject_id)||p.class_id+" • "+p.subject_id)+'</td>'+
+      '<td>'+classSubject(p)+'</td>'+
       '<td>'+esc(p.lesson_content?.topic||"Lesson")+'</td><td><span class="status">'+esc(p.status)+'</span></td>'+
-      '<td><div class="button-row"><button type="button" class="button secondary small" data-lesson-edit="'+esc(p.id)+'">View / Edit</button>'+
-      '<button type="button" class="button secondary small" data-lesson-pdf="'+esc(p.id)+'">Weekly PDF</button>'+
-      (!roleReviewer()&&["draft","changes_requested"].includes(p.status)?'<button type="button" class="button primary small" data-lesson-submit="'+esc(p.id)+'">Submit</button>':'')+
-      (roleReviewer()&&p.status==="submitted"?'<button type="button" class="button primary small" data-lesson-review="'+esc(p.id)+'">Review</button>':'')+
-      (p.status==="approved"&&(roleReviewer()||p.teacher_profile_id===state.context.actor_id)?
-       '<button type="button" class="button secondary small" data-lesson-archive="'+esc(p.id)+'">Archive</button>':'')+
-      '</div></td></tr>').join("")+'</tbody></table></div>';
+      '<td>'+actions(p)+'</td></tr>';
+    const groups=new Map();
+    for(const plan of rows){
+      const key=[plan.scheme_id,plan.week_number,plan.class_id,plan.subject_id].join("|");
+      if(!groups.has(key))groups.set(key,[]);
+      groups.get(key).push(plan);
+    }
+    const tableRows=[...groups.values()].map(items=>{
+      if(items.length===1)return single(items[0]);
+      // Earlier releases stored each day as a separate record. Show one
+      // weekly entry, but keep the historical individual statuses and actions
+      // available in a disclosure. No approval or audit record is deleted.
+      const sorted=[...items].sort((a,b)=>String(a.lesson_date).localeCompare(String(b.lesson_date))||
+        Number(a.session_index)-Number(b.session_index)),first=sorted[0];
+      const dates=[...new Set(sorted.map(x=>x.lesson_date))];
+      return '<tr><td>'+esc(dates.join(" · "))+'<small>Week '+Number(first.week_number)+
+        ', '+sorted.length+' historical sessions</small></td>'+
+        '<td>'+classSubject(first)+'</td><td>'+esc(first.lesson_content?.topic||"Lesson")+'</td>'+
+        '<td><span class="status">Historical daily records</span></td>'+
+        '<td><button type="button" class="button secondary small" data-lesson-pdf="'+esc(first.id)+'">Weekly PDF</button></td></tr>'+
+        '<tr><td colspan="5"><details><summary>View '+sorted.length+
+          ' preserved daily records and their individual approvals</summary>'+
+          '<div class="table-wrap"><table><thead><tr><th>Date</th><th>Period</th><th>Status</th><th>Actions</th></tr></thead><tbody>'+
+          sorted.map(p=>'<tr><td>'+esc(p.day_of_week||"")+' '+esc(p.lesson_date)+'</td>'+
+            '<td>'+esc([p.period_start,p.period_end].filter(Boolean).join(" - "))+'</td>'+
+            '<td>'+esc(p.status)+'</td><td>'+actions(p,false)+'</td></tr>').join("")+
+          '</tbody></table></div></details></td></tr>';
+    }).join("");
+    return '<div class="table-wrap"><table><thead><tr><th>Date / Week</th><th>Class and subject</th><th>Topic</th><th>Status</th><th>Actions</th></tr></thead><tbody>'+
+      tableRows+'</tbody></table></div>';
   }
   function renderReviewerSections(){
     const pending=arr(state.context.plans).filter(p=>p.status==="submitted");
