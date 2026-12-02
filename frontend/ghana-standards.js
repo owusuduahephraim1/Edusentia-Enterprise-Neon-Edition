@@ -45,6 +45,17 @@ function profileTab(){
     '</div><fieldset class="gh-levels"><legend>Which school levels do you operate?</legend>'+
     LEVELS.map(x=>'<label class="gh-check"><input type="checkbox" name="levels" value="'+x[0]+'"'+((profile.levels||[]).includes(x[0])?' checked':'')+'> '+esc(x[1])+'</label>').join("")+
     '</fieldset>'+
+    '<section class="panel pad" aria-label="WASSCE 2027 evidence activation">'+
+    '<h5>WASSCE 2027 local evidence pilot</h5>'+
+    detail('Off by default. Before activation, the school must document a lawful processing and retention policy and its internal approval. This is not approval from WAEC or the Data Protection Commission.')+
+    '<label class="gh-check"><input type="checkbox" name="cassPilotEnabled"'+
+       (profile.cassPilot?.enabled===true?' checked':'')+'> Enable the school-only CASS evidence register for SHS leadership</label>'+
+    '<div class="form-grid">'+
+    formInput("cassPolicyReference","School privacy and retention policy reference",profile.cassPilot?.policyReference||"",
+      "At least 12 characters. Keep the approved policy in the school’s records.")+
+    formInput("cassApprovalReference","School management approval reference",profile.cassPilot?.approvalReference||"",
+      "At least 12 characters. Enter the decision or minute reference; this is self-attested.")+
+    '</div></section>'+
     detail('The Ghana profile does not overwrite existing class lists, grading schemes, fee records or school permissions. Public-sector billing restrictions require a separately approved policy rollout.')+
     '</section>';
 }
@@ -266,6 +277,11 @@ function collect(){
     profile.ownership=String(f.get("ownership")||"unconfigured");
     profile.levels=f.getAll("levels").map(String);
     profile.school=Object.fromEntries(["region","district","circuit","gesCode","emisCode","nasiaReference","waecCentreCode"].map(k=>[k,String(f.get(k)||"").trim()]));
+    profile.cassPilot={
+      enabled:f.has("cassPilotEnabled"),
+      policyReference:String(f.get("cassPolicyReference")||"").trim(),
+      approvalReference:String(f.get("cassApprovalReference")||"").trim()
+    };
   }
   if(tab==="evidence"){
     profile.evidence=[...el("ghForm").querySelectorAll("[data-evidence-key]")].map(row=>({
