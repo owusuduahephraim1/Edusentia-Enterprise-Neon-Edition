@@ -1427,6 +1427,15 @@
       (plan.review_notes?'<br>Reviewer comments: '+esc(plan.review_notes):"")+'</p>'+
       (autoFilled?'<p class="help-text">Missing fields have been prepared from your confirmed scheme as editable planning suggestions. Review the content, then select Save changes. Approved records are not modified automatically.</p>':"")+
       '<div class="teacher-library-lesson-fields">'+KEYS.map(([key])=>field(key,prepared[key]||"")).join("")+'</div>'+
+      (arr(prepared.daily_sessions).length?'<h4>Daily lesson sequence for Week '+Number(plan.week_number)+'</h4>'+
+        '<p class="help-text">Each selected date has independent Starter, Main and Plenary activities. Timetable dates and periods are read-only; edit each activity before saving the weekly plan.</p>'+
+        arr(prepared.daily_sessions).map((day,index)=>'<section class="panel pad" data-daily-session="'+index+'">'+
+          '<h5>'+esc(day.day_of_week)+" · "+esc(day.lesson_date)+
+            (day.period_start?' · '+esc(day.period_start.slice(0,5))+'–'+esc(day.period_end?.slice(0,5)||""):'')+'</h5>'+
+          ["phase1_starter","phase2_main","phase3_plenary"].map(key=>
+            '<label class="field"><span>'+esc(KEYS.find(x=>x[0]===key)?.[1]||key)+
+            '</span><textarea rows="4" data-day-field="'+key+'">'+esc(day[key]||"")+'</textarea></label>').join("")+
+          '</section>').join(""):"")+
       '<p class="form-message" id="teacherLibraryModalMessage" role="alert" hidden></p>';
     openDialog("Lesson plan",""+body,editable?
       '<button id="teacherLibraryCancelEdit" class="button ghost">Cancel</button>'+
@@ -1457,6 +1466,14 @@
     byId("teacherLibrarySavePlan").onclick=async()=>{
       const content={...plan.lesson_content};
       byId("modalBody").querySelectorAll("[data-plan-field]").forEach(node=>content[node.dataset.planField]=norm(node.value));
+      if(arr(content.daily_sessions).length){
+        content.daily_sessions=content.daily_sessions.map(day=>({...day}));
+        byId("modalBody").querySelectorAll("[data-daily-session]").forEach(section=>{
+          const index=Number(section.dataset.dailySession),day=content.daily_sessions[index];
+          if(!day)return;
+          section.querySelectorAll("[data-day-field]").forEach(node=>day[node.dataset.dayField]=norm(node.value));
+        });
+      }
       try{
         await action("plan_save",{
           scheme_id:plan.scheme_id,week_number:plan.week_number,lesson_date:plan.lesson_date,
