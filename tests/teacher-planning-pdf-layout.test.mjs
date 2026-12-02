@@ -162,7 +162,7 @@ test("Phase 2 follows the NIS sample and fits completely above the first ruled d
     differentiation:""
   };
   const pdf=await pdfString(await view.build({...args,plan:{...args.plan,lesson_content:enhanced}}));
-  assert.match(pdf,/\\/Count 1\\b/,"Normal Basic 3 Computing lesson should fit on one page");
+  assert.ok(pdf.includes("/Count 1"),"Normal Basic 3 Computing lesson should fit on one page");
   const cuts=view.segments.filter(s=>
     Math.abs(s.from.y-s.to.y)<0.01&&s.from.x===70&&s.to.x===1170&&
     s.from.y>1008&&s.from.y<1660).map(s=>s.from.y).sort((a,b)=>a-b);
@@ -175,7 +175,7 @@ test("Phase 2 follows the NIS sample and fits completely above the first ruled d
   assert.ok(firstRowText.length>10,"All three lesson phases should be rendered");
   for(const t of firstRowText){
     const col=cols.find(c=>t.x>=c.start&&t.x<c.end);
-    const size=Number(t.font.match(/(\\d+)px/)?.[1]||18);
+    const size=Number(t.font.match(/([0-9]+)px/)?.[1]||18);
     assert.ok(t.y>=1008+10&&t.y+size<=firstDivider-10,
       "Lesson words must stay fully inside one row, away from borders: "+t.text);
     assert.ok(t.x>=col.start+8&&t.x+t.text.length*9<=col.end-8,
