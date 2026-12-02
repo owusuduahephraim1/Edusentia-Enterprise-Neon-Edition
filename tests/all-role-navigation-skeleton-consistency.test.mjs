@@ -161,7 +161,10 @@ test("Platform Super Administrator renders a skeleton in every cached menu for o
   const dom={"#paContent":content,"#paPageTitle":{textContent:""},
     "#paPageSubtitle":{textContent:""}};
   const doc={querySelectorAll:()=>[]};
-  const titles=vm.runInNewContext("({overview:['Overview','Summary'],tenants:['Tenant Directory','Schools'],capacity:['Student Capacity','Quota'],licensing:['Licensing','Plans'],packages:['Packages','Assets']})");
+  const platformTitles=platform.match(/const titles=(\{[\s\S]*?\});/);
+  assert.ok(platformTitles,"The actual Platform menu inventory must be parsed");
+  const titles=vm.runInNewContext("("+platformTitles[1]+")");
+  assert.ok(Object.keys(titles).length>=9,"All Platform Super Administrator sections must be exercised");
   const state={view:"overview",model:{}},rendered=[];
   const context={state,titles,document:doc,sessionStorage:{setItem(){}},
     setMobileDrawer(){},requestAnimationFrame:fn=>queue.push(fn),
