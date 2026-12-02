@@ -115,13 +115,17 @@ jobs:
         run: |
           psql -X -v ON_ERROR_STOP=1 -f tests/fixtures/teacher-library-postgres-rpc-test.sql
           echo "### Teacher Library: real PostgreSQL synthetic integration" >> "$GITHUB_STEP_SUMMARY"
-          echo "- 5 production-identical Teacher Library SQL migrations installed against disposable PostgreSQL 17" >> "$GITHUB_STEP_SUMMARY"
+          echo "- 6 production-identical Teacher Library SQL migrations installed against disposable PostgreSQL 17" >> "$GITHUB_STEP_SUMMARY"
           echo "- Teacher and principal RPC authorization, verified scheme, lesson draft, approval, resource archive tested" >> "$GITHUB_STEP_SUMMARY"
           echo "- No live Neon, Cloudflare, TinyFish, student data, or stored credentials accessed" >> "$GITHUB_STEP_SUMMARY"
       - name: Verify permanent resource/template deletion permissions on disposable PostgreSQL 17
         run: |
           psql -X -v ON_ERROR_STOP=1 -f tests/fixtures/teacher-library-postgres-delete-test.sql
           echo "- Permanent removal ACLs, tenant isolation, archived resources, audit and linked-template refusal passed" >> "$GITHUB_STEP_SUMMARY"
+      - name: Verify weekly rescheduling and secure permanent scheme/plan deletion on disposable PostgreSQL
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -f tests/fixtures/teacher-library-postgres-weekly-deletion-test.sql
+          echo "- Tenant and owner authorization, approved plan leadership gate, week date validation, scheme R2 key and deletion audit passed" >> "$GITHUB_STEP_SUMMARY"
       - name: Verify teacher requests and principal-only deletion of school layouts
         run: |
           psql -X -v ON_ERROR_STOP=1 -f tests/fixtures/teacher-library-postgres-removal-request-test.sql
