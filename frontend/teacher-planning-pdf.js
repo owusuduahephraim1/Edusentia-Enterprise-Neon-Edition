@@ -394,7 +394,8 @@
           const rows=entries.slice(offset,offset+maxEntries).map(item=>{
             const wrapped=item.values.map((value,k)=>value?
               lineWrap(target,value,phaseColumns[k].w-24):[]);
-            return {item,wrapped,height:Math.max(82,48+item.periods.length*16,
+            return {item,wrapped,height:Math.max(82,
+              70+Math.max(0,item.periods.length-1)*16,
               30+Math.max(...wrapped.map(a=>a.length))* (size+6))};
           });
           for(let count=1;count<=rows.length;count++){
