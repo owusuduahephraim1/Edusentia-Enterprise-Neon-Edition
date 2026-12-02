@@ -8,6 +8,8 @@ on:
       - 'scripts/verify-teacher-staging-config.mjs'
       - 'scripts/verify-teacher-staging-data.mjs'
       - 'scripts/teacher-library-staging-authenticated-smoke.mjs'
+      - 'scripts/ghana-stage3-staging-authenticated-smoke.mjs'
+      - 'tests/ghana-stage3-staging-authenticated-smoke.test.mjs'
       - 'scripts/verify-teacher-staging-pages.mjs'
       - 'frontend/**'
       - 'database/reference-compat/**'
@@ -42,6 +44,10 @@ jobs:
           github.event.pull_request.head.repo.full_name == github.repository &&
           github.head_ref == 'feature/teacher-planning-library-20261128' &&
           vars.TEACHER_STAGING_PR_ENABLED == 'true')
+      || (github.event_name == 'pull_request' &&
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          github.head_ref == 'feature/ghana-wassce-2027-evidence-audit' &&
+          vars.GHANA_STAGE3_STAGING_PR_ENABLED == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: teacher-library-staging
@@ -57,6 +63,16 @@ jobs:
       # The approved QA host comes ONLY from GitHub configuration, never a
       # workflow input. A manual input may narrow it, but cannot override it.
       TEACHER_STAGING_EXPECTED_HOST: ${{ vars.TEACHER_STAGING_NEON_HOST }}
+      # Ghana pilot credentials must be SYNTHETIC and scoped to the same
+      # private, clean staging tenant. Never bind school production credentials.
+      GHANA_STAGE3_QA_ADMIN_EMAIL: ${{ secrets.GHANA_STAGE3_QA_ADMIN_EMAIL }}
+      GHANA_STAGE3_QA_ADMIN_PASSWORD: ${{ secrets.GHANA_STAGE3_QA_ADMIN_PASSWORD }}
+      GHANA_STAGE3_QA_ADMIN_TOTP_SECRET: ${{ secrets.GHANA_STAGE3_QA_ADMIN_TOTP_SECRET }}
+      GHANA_STAGE3_QA_PRINCIPAL_EMAIL: ${{ secrets.GHANA_STAGE3_QA_PRINCIPAL_EMAIL }}
+      GHANA_STAGE3_QA_PRINCIPAL_PASSWORD: ${{ secrets.GHANA_STAGE3_QA_PRINCIPAL_PASSWORD }}
+      GHANA_STAGE3_QA_PRINCIPAL_TOTP_SECRET: ${{ secrets.GHANA_STAGE3_QA_PRINCIPAL_TOTP_SECRET }}
+      GHANA_STAGE3_QA_STUDENT_ID: ${{ vars.GHANA_STAGE3_QA_STUDENT_ID }}
+      GHANA_STAGE3_QA_WRITE_CONFIRMATION: ${{ vars.GHANA_STAGE3_QA_WRITE_CONFIRMATION }}
       TEACHER_STAGING_REQUESTED_HOST: ${{ inputs.expected_neon_host || '' }}
       TEACHER_STAGING_TENANT: ${{ inputs.tenant_database || vars.TEACHER_STAGING_TENANT_DB || 'edusentia_qa_000001' }}
     steps:
@@ -79,6 +95,23 @@ jobs:
           for item in "$TEACHER_STAGING_QA_TEACHER_EMAIL" "$TEACHER_STAGING_QA_TEACHER_PASSWORD" "$TEACHER_STAGING_QA_TENANT_CODE"; do
             test -n "$item" || { echo "::error::Synthetic QA teacher account configuration is required before staging deployment"; exit 1; }
           done
+      - name: Require synthetic Ghana QA identities before any staging deployment
+        if: github.event_name == 'pull_request' && github.head_ref == 'feature/ghana-wassce-2027-evidence-audit'
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import {assertQaOnly} from "./scripts/ghana-stage3-staging-authenticated-smoke.mjs";
+          assertQaOnly({
+            tenantCode:process.env.TEACHER_STAGING_QA_TENANT_CODE,
+            studentId:process.env.GHANA_STAGE3_QA_STUDENT_ID,
+            adminEmail:process.env.GHANA_STAGE3_QA_ADMIN_EMAIL,
+            principalEmail:process.env.GHANA_STAGE3_QA_PRINCIPAL_EMAIL,
+            adminPassword:process.env.GHANA_STAGE3_QA_ADMIN_PASSWORD,
+            principalPassword:process.env.GHANA_STAGE3_QA_PRINCIPAL_PASSWORD,
+            enableWrites:process.env.GHANA_STAGE3_QA_WRITE_CONFIRMATION
+          });
+          console.log("Ghana QA staging: synthetic-only actors and explicit write gate verified.");
+          NODE
       - run: npm install --ignore-scripts
       - name: Verify Worker and staging-only Cloudflare bundle
         run: |
@@ -101,6 +134,10 @@ jobs:
           echo "::add-mask::$TENANT_URL"
           test "$(psql "$TENANT_URL" -XAtc 'select current_database()')" = "$TEACHER_STAGING_TENANT"
           psql "$TENANT_URL" -X -v ON_ERROR_STOP=1 -f database/reference-compat/verify-teacher-library-readonly.sql
+          if [ "${{ github.event_name }}" = "pull_request" ] &&
+             [ "${{ github.head_ref }}" = "feature/ghana-wassce-2027-evidence-audit" ]; then
+            psql "$TENANT_URL" -X -v ON_ERROR_STOP=1 -f database/reference-compat/verify-ghana-stage3-after-readonly.sql
+          fi
       - name: Refuse staging deployment containing cloned production school records
         run: node scripts/verify-teacher-staging-data.mjs
       - name: Confirm isolated staging R2 bucket already exists (never auto-create a billable resource)
@@ -210,6 +247,9 @@ jobs:
           NODE
       - name: Authenticated synthetic Teacher Library login, class/subject access and privilege smoke
         run: node scripts/teacher-library-staging-authenticated-smoke.mjs
+      - name: Authenticated synthetic Ghana CASS MFA and independent review smoke
+        if: github.event_name == 'pull_request' && github.head_ref == 'feature/ghana-wassce-2027-evidence-audit'
+        run: node scripts/ghana-stage3-staging-authenticated-smoke.mjs
       - name: Record staging verification
         run: |
           echo "### Teacher Library staging validation" >> "$GITHUB_STEP_SUMMARY"
