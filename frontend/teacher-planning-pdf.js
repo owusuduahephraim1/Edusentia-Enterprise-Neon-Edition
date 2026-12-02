@@ -328,7 +328,8 @@
           shortDate(days[days.length-1].lesson_date):
           days.map(d=>shortDate(d.lesson_date)).join(" | ")):printableDate(date)},
       {label:"PERIOD",x:X+486,w:308,value:multiDay?
-        (days.length>2?"See dated teaching rows":
+        (days.length>2||days.some(d=>Array.isArray(d.periods)&&d.periods.length>1)?
+          "See dated teaching rows":
           days.map(d=>[d.period_start,d.period_end].filter(Boolean)
             .map(v=>plain(v).slice(0,5)).join("-")).filter(Boolean).join(" | ")):
         [plan.period_start,plan.period_end]
@@ -374,8 +375,9 @@
       const entries=days.map((day,index)=>({
         label:day.day_of_week+" "+printableDate(day.lesson_date),
         index,date:day.lesson_date,day:day.day_of_week,
-        period:[day.period_start,day.period_end].filter(Boolean)
-          .map(x=>plain(x).slice(0,5)).join("-"),
+        periods:(Array.isArray(day.periods)&&day.periods.length?
+          day.periods:[day]).map(p=>[p.period_start,p.period_end].filter(Boolean)
+            .map(x=>plain(x).slice(0,5)).join("-")).filter(Boolean),
         values:[
           plain(day.phase1_starter||phase1),
           plain(day.phase2_main||phase2),
@@ -392,7 +394,8 @@
           const rows=entries.slice(offset,offset+maxEntries).map(item=>{
             const wrapped=item.values.map((value,k)=>value?
               lineWrap(target,value,phaseColumns[k].w-24):[]);
-            return {item,wrapped,height:Math.max(82,30+Math.max(...wrapped.map(a=>a.length))* (size+6))};
+            return {item,wrapped,height:Math.max(82,48+item.periods.length*16,
+              30+Math.max(...wrapped.map(a=>a.length))* (size+6))};
           });
           for(let count=1;count<=rows.length;count++){
             const used=rows.slice(0,count);
@@ -456,7 +459,10 @@
             target.fillText(item.day,X+7,y+10,78);
             target.font="12px Arial, sans-serif";
             target.fillText(shortDate(item.date),X+7,y+33,78);
-            if(item.period)target.fillText(item.period,X+7,y+53,78);
+            item.periods.forEach((period,i)=>{
+              if(y+53+i*16+12<y+height-5)
+                target.fillText(period,X+7,y+53+i*16,78);
+            });
             target.restore?.();
             phaseColumns.forEach((col,k)=>{
               const text=item.values[k],lines=wrapped[k];
