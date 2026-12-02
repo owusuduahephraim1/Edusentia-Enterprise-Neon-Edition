@@ -606,7 +606,11 @@
     // Unmapped and absent custom templates use the completed official built-in
     // form automatically. Individually mapped school templates remain optional.
     const basic=classLevel(className)==="basic";
-    if(basic&&(!templateBlob||!fieldBoxes||!Object.keys(fieldBoxes).length))
+    // Weekly Primary/JHS documents always use the built-in table, since a
+    // single-session image template cannot represent several dated day rows.
+    if(basic&&(Array.isArray(plan.lesson_content.daily_sessions)&&
+      plan.lesson_content.daily_sessions.length>1||
+      !templateBlob||!fieldBoxes||!Object.keys(fieldBoxes).length))
       return pdfFromJpegs(officialFormPages({plan,schoolName,teacherName,className,
         subjectName,termName,yearName}));
     // Ignore Basic/JHS image templates when exporting an SHS or early-years
@@ -797,6 +801,18 @@
     section("Starter / introduction",content.introduction);
     section("Learning activities",content.activities);
     section("Differentiation / inclusion",content.differentiation);
+    if(Array.isArray(content.daily_sessions)&&content.daily_sessions.length>1){
+      group("Daily teaching sequence, Week "+plain(plan.week_number));
+      for(const day of content.daily_sessions){
+        if(!day||!day.lesson_date)continue;
+        group(plain(day.day_of_week)+" | "+printableDate(day.lesson_date)+
+          (day.period_start?" | "+plain(day.period_start).slice(0,5)+
+            " - "+plain(day.period_end).slice(0,5):""));
+        section("Starter",day.phase1_starter);
+        section("Main learning and assessment",day.phase2_main);
+        section("Plenary / reflections",day.phase3_plenary);
+      }
+    }
     group("Assessment and follow-up");
     section("Assessment / evaluation",content.assessment);
     section("Reflection / follow-up",content.reflection);
