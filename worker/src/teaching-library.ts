@@ -6,7 +6,8 @@ import { error, json, readJson } from "./http";
 const ROLES = new Set(["system_admin","principal","class_teacher","subject_teacher"]);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const ACTIONS = new Set(["configure","weeks_save","plans_batch","plan_save","submit","review","export_log",
-  "ai_configure","resource_archive","plan_archive","plan_delete","schedule_update"]);
+  "ai_configure","resource_archive","plan_archive","plan_delete","schedule_update",
+  "plan_removal_request","plan_removal_cancel","plan_removal_resolve","plans_delete_group"]);
 const EXTRA_ACTIONS = new Set(["ai_configure","resource_archive","plan_archive"]);
 const RESOURCE_TYPES = new Set(["application/pdf","image/png","image/jpeg","text/plain"]);
 type Result = Record<string,any>;
@@ -28,6 +29,13 @@ async function callRecordManage(sql:Sql,ctx:SessionContext,action:string,
   payload:Record<string,unknown>):Promise<Result>{
   const [rows]=await tenantTx<any[]>(sql,ctx,txn=>[
     txn`select public.teaching_library_record_manage(${action},${JSON.stringify(payload)}::jsonb) result`
+  ]);
+  return ((rows[0] as any)?.result||{}) as Result;
+}
+async function callPlanRemoval(sql:Sql,ctx:SessionContext,action:string,
+  payload:Record<string,unknown>={}):Promise<Result>{
+  const [rows]=await tenantTx<any[]>(sql,ctx,txn=>[
+    txn`select public.teaching_library_plan_removal(${action},${JSON.stringify(payload)}::jsonb) result`
   ]);
   return ((rows[0] as any)?.result||{}) as Result;
 }
@@ -100,7 +108,8 @@ export async function handleTeachingLibrary(
     const base=await call(sql,ctx,"context");
     const extensions=await call(sql,ctx,"context",{},true);
     const removalRequests=await callTemplateRemoval(sql,ctx,"list");
-    return json({ok:true,result:{...base,...extensions,...removalRequests}});
+    const planDeletionRequests=await callPlanRemoval(sql,ctx,"list");
+    return json({ok:true,result:{...base,...extensions,...removalRequests,...planDeletionRequests}});
   }
   if(method==="POST"&&path==="/api/teaching-library/ai/draft"){
     if(ctx.role!=="class_teacher"&&ctx.role!=="subject_teacher")
@@ -163,6 +172,14 @@ export async function handleTeachingLibrary(
       return error("validation_error","A JSON object is required",422,requestId);
     if(action==="plan_delete"||action==="schedule_update")
       return json({ok:true,result:await callRecordManage(sql,ctx,action,payload)});
+    const planRemovalActions:Record<string,string>={
+      plan_removal_request:"request",
+      plan_removal_cancel:"cancel",
+      plan_removal_resolve:"resolve",
+      plans_delete_group:"delete_group"
+    };
+    if(Object.hasOwn(planRemovalActions,action))
+      return json({ok:true,result:await callPlanRemoval(sql,ctx,planRemovalActions[action],payload)});
     return json({ok:true,result:await call(sql,ctx,action,payload,EXTRA_ACTIONS.has(action))});
   }
 
