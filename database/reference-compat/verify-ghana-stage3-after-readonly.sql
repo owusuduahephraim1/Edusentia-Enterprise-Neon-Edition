@@ -45,6 +45,23 @@ begin
     end if;
   end loop;
 
+  -- Default-off, school-approved CASS collection must survive every rebuild.
+  -- Verify both protected entrypoints enforce the same policy/approval gate.
+  foreach item in array array[
+    'public.ghana_cass_evidence_list(uuid,integer)',
+    'public.ghana_cass_evidence_action(text,jsonb)'
+  ] loop
+    if to_regprocedure(item) is null or
+      position('cassPilot' in pg_get_functiondef(to_regprocedure(item)))=0 or
+      position('policyReference' in pg_get_functiondef(to_regprocedure(item)))=0 or
+      position('approvalReference' in pg_get_functiondef(to_regprocedure(item)))=0 or
+      position('School CASS evidence pilot is not activated' in
+        pg_get_functiondef(to_regprocedure(item)))=0 then
+      raise exception 'Stage 3 CASS school activation guard is missing: %',item
+        using errcode='42501';
+    end if;
+  end loop;
+
   foreach v_table in array array[
     'ghana_cass_evidence_items',
     'ghana_cass_evidence_events'
