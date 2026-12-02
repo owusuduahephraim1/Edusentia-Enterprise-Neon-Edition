@@ -740,7 +740,7 @@
       '<td>'+actions(p)+'</td></tr>';
     const groups=new Map();
     for(const plan of rows){
-      const key=[plan.scheme_id,plan.week_number,plan.class_id,plan.subject_id].join("|");
+      const key=[plan.scheme_id,plan.week_number,plan.class_id,plan.subject_id,plan.teacher_profile_id].join("|");
       if(!groups.has(key))groups.set(key,[]);
       groups.get(key).push(plan);
     }
@@ -776,12 +776,14 @@
     if(!roleReviewer())return "";
     const requests=arr(state.context?.plan_deletion_requests).filter(r=>r.status==="pending");
     if(!requests.length)return "";
+    const teacherNames=new Map(arr(state.context?.assignments).map(a=>
+      [a.teacher_profile_id,a.teacher_name||"Assigned teacher"]));
     return '<section class="panel pad"><h4>Lesson plan permanent-deletion requests</h4>'+
       '<p class="help-text">Teachers cannot delete approved records directly. Review each request and its record count before approving irreversible deletion.</p>'+
       '<div class="table-wrap"><table><thead><tr><th>Week / Scope</th><th>Teacher</th><th>Reason</th><th>Records</th><th>Decision</th></tr></thead><tbody>'+
       requests.map(r=>'<tr><td>Week '+Number(r.week_number)+' · '+
         esc(r.scope==="historical_group"?"Historical group":"Single lesson")+'</td>'+
-        '<td>'+esc(r.requester_profile_id)+'</td>'+
+        '<td>'+esc(teacherNames.get(r.requester_profile_id)||"Assigned teacher")+'</td>'+
         '<td>'+esc(r.reason||"")+'</td>'+
         '<td>'+arr(r.plan_ids).length+'</td>'+
         '<td><div class="button-row">'+
