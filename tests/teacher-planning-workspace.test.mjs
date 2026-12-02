@@ -35,7 +35,11 @@ test("AI drafting is explicitly enabled and does not persist suggestions without
   const worker=read("worker/src/teaching-library.ts");
   const migration=read("database/reference-compat/0091_teacher_library_resources_ai_archive.sql");
   assert.match(ui,/ai_enabled\?'<button id="teacherLibraryAIImprove"/);
-  assert.match(ui,/AI suggestions inserted in this editor only/);
+  // Both the legacy single-day and new weekly day-by-day editors insert
+  // AI suggestions locally; only the explicit Save action may persist them.
+  assert.match(ui,/AI suggestions inserted into this editor only/);
+  assert.match(ui,/Daily phase suggestions prepared in this editor only/);
+  assert.match(ui,/byId\("teacherLibrarySavePlan"\)\.onclick=async/);
   assert.match(ui,/ai_configure/);
   assert.match(worker,/if\(method==="POST"&&path==="\/api\/teaching-library\/ai\/draft"\)/);
   assert.match(worker,/env\.AI\.run/);

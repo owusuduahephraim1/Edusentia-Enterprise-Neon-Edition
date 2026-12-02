@@ -163,6 +163,23 @@ try{
       "Text must remain inside its vertical teaching phase: "+entry.text);
   }
 
+  // Older records remain individually approvable but are presented under
+  // one expandable weekly summary rather than two top-level draft rows.
+  await teacher.evaluate(async()=>{
+    const p=window.TEST_DATA.plans[0];
+    window.TEST_DATA.plans.push({...structuredClone(p),id:"plan-2",
+      lesson_date:"2026-09-09",day_of_week:"Wednesday",session_index:1});
+    await window.TEST_VIEW.render();
+  });
+  await teacher.locator('[data-library-tab="weekly"]').click();
+  assert.equal(await teacher.locator('[data-lesson-pdf="plan-1"]:visible').count(),1,
+    "Legacy daily plans must show only one weekly PDF summary");
+  const legacySummary=teacher.locator('details summary:has-text("preserved daily records"):visible');
+  assert.equal(await legacySummary.count(),1,
+    "Only the active weekly tab should show the legacy records summary");
+  await legacySummary.click();
+  assert.equal(await teacher.locator('details[open] [data-lesson-edit]:visible').count(),2,
+    "Both historical approval/edit actions remain accessible when expanded");
   await teacher.locator('[data-library-tab="resources"]').click();
   assert.equal(await teacher.locator("#teacherResourceUpload").isVisible(),true);
   await teacher.locator('[data-library-tab="reports"]').click();
@@ -170,7 +187,12 @@ try{
   const horizontalOverflow=await teacher.evaluate(()=>document.documentElement.scrollWidth-window.innerWidth);
   assert.ok(horizontalOverflow<80,"Mobile workspace must not produce significant horizontal overflow");
   // Exercise the complete weekly review with synthetic AI responses.
-  await teacher.evaluate(async()=>{window.TEST_DATA.ai_enabled=true;await window.TEST_VIEW.render();});
+  // Existing per-session historical records cannot be overwritten or silently
+  // combined. A fresh synthetic week demonstrates a single weekly draft.
+  await teacher.evaluate(async()=>{
+    window.TEST_DATA.plans=[];window.TEST_DATA.ai_enabled=true;
+    await window.TEST_VIEW.render();
+  });
   await teacher.locator('[data-library-tab="generator"]').click();
   assert.equal(await teacher.locator("#teacherLibraryGenerate").isVisible(),true,
     "Generator must remain visible with the additional Ghana curriculum panel");
@@ -183,13 +205,18 @@ try{
   await teacher.waitForFunction(()=>!document.getElementById("weekSave").disabled);
   assert.equal(await teacher.locator("#weekDrafts details").count(),2);
   assert.equal(await teacher.evaluate(()=>window.TEST_ACTIONS.some(a=>a.path.endsWith("/plans_batch"))),false);
-  await teacher.locator('#weekDrafts textarea[data-plan-field="assessment"]').first().fill("Explain 42 with four tens and two units.");
+  await teacher.locator('#weekDrafts textarea[data-session-field="phase2_main"]').first()
+    .fill("Explain 42 with four tens and two units.");
   await teacher.locator("#weekSave").click();
   const batch=await teacher.evaluate(()=>window.TEST_ACTIONS.find(a=>a.path.endsWith("/plans_batch")).options.body.plans);
-  assert.equal(batch.length,2);
-  assert.ok(batch.every(p=>p.create_only&&p.scheme_id==="scheme-1"));
-  assert.equal(batch[0].lesson_content.assessment,"Explain 42 with four tens and two units.");
-  assert.notEqual(batch[0].lesson_content.activities,batch[1].lesson_content.activities);
+  assert.equal(batch.length,1,"One class, subject and week means one stored draft");
+  assert.ok(batch[0].create_only&&batch[0].scheme_id==="scheme-1");
+  assert.equal(batch[0].lesson_content.daily_sessions.length,2);
+  assert.equal(batch[0].lesson_content.daily_sessions[0].phase2_main,
+    "Explain 42 with four tens and two units.");
+  assert.notEqual(batch[0].lesson_content.daily_sessions[0].phase2_main,
+    batch[0].lesson_content.daily_sessions[1].phase2_main,
+    "Each day should have distinct, editable main activities");
   await teacher.close();
 
   const principal=await initPage(browser,"principal",false);

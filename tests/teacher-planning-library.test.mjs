@@ -364,6 +364,52 @@ test("Week editor auto-fills only suggestions and requires explicit teacher save
   assert.match(code,/if\(confirmation\)confirmation\.checked=false/);
   assert.doesNotMatch(code,/api\/teaching-library\/ai\/draft.*suggestWeekDetails/);
 });
+test("one week generates one dated draft with consecutive, distinct teaching phases",()=>{
+  const {scheduleWeek,weeklyDraft}=loadUI();
+  const week={scheme_id:"scheme-one",week_number:1,teacher_confirmed:true,source_page:1,
+    curriculum:{topic:"Computer parts and other gadgets",strand:"Introduction to computing",
+      activities:"Identify computer parts and explain their functions in groups",
+      assessment:"Match the parts to the functions",objectives:"Identify four parts"}};
+  const schedule=scheduleWeek(1,["Tuesday","Wednesday"],
+    {start_date:"2026-09-08",end_date:"2026-09-25"},[],"ict");
+  assert.equal(schedule.length,2);
+  const plan=weeklyDraft(week,schedule,{subject_name:"Computing (ICT)"});
+  assert.equal(plan.week_number,1);
+  assert.equal(plan.lesson_date,"2026-09-08");
+  assert.equal(plan.create_only,true);
+  assert.equal(plan.lesson_content.daily_sessions.length,2);
+  const entries=plan.lesson_content.daily_sessions;
+  assert.deepEqual(Array.from(entries,x=>x.lesson_date),["2026-09-08","2026-09-09"]);
+  assert.deepEqual(Array.from(entries,x=>x.day_of_week),["Tuesday","Wednesday"]);
+  assert.match(entries[0].phase1_starter,/Computer parts and other gadgets/i);
+  assert.match(entries[1].phase1_starter,/Tuesday's work/i);
+  assert.match(entries[1].phase2_main,/guided examples/i);
+  assert.notEqual(entries[0].phase2_main,entries[1].phase2_main);
+  assert.ok(entries.every(day=>day.phase1_starter&&day.phase2_main&&day.phase3_plenary));
+  assert.equal(week.curriculum.daily_sessions,undefined,"Scheme is not changed");
+  assert.equal(plan.lesson_content.core_competencies.length>0,true);
+});
+test("weekly draft preserves multiple timetable periods while storing only one approval record",()=>{
+  const {weeklyDraft}=loadUI();
+  const week={scheme_id:"one",week_number:2,source_page:1,curriculum:{topic:"Fractions",
+    activities:"Fold paper strips to show halves",assessment:"Name one half"}};
+  const slots=[
+    {week_number:2,lesson_date:"2026-09-17",day_of_week:"Thursday",
+      period_start:"10:00",period_end:"10:40",session_index:2},
+    {week_number:2,lesson_date:"2026-09-15",day_of_week:"Tuesday",
+      period_start:"09:00",period_end:"09:40",session_index:1},
+    {week_number:2,lesson_date:"2026-09-17",day_of_week:"Thursday",
+      period_start:"08:00",period_end:"08:40",session_index:1}
+  ];
+  const plan=weeklyDraft(week,slots);
+  assert.equal(plan.lesson_date,"2026-09-15");
+  assert.deepEqual(Array.from(plan.lesson_content.daily_sessions,x=>x.period_start),
+    ["09:00","08:00"]);
+  assert.equal(plan.lesson_content.daily_sessions.length,2,
+    "Two selected weekdays create two rows even when Thursday has two periods");
+  assert.deepEqual(Array.from(plan.lesson_content.daily_sessions[1].periods,x=>x.period_start),
+    ["08:00","10:00"]);
+});
 test("Timetable date scheduler skips dates outside term and uses actual session periods",()=>{
   const {scheduleWeek}=loadUI();
   const term={start_date:"2026-09-01",end_date:"2026-09-18"};
