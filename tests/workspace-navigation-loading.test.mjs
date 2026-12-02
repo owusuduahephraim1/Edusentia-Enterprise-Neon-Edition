@@ -121,6 +121,7 @@ test("student and other extension navigation preserves active workspace DOM unti
   const context={
     document,MutationObserver:Observer,byId:id=>id==="content"?content:null,
     loading:name=>'<section role="status">'+name+'</section>',
+    escapeHtml:value=>String(value).replaceAll("<","&lt;"),
     setTimeout:()=>17,clearTimeout:()=>{}
   };
   const api=vm.runInNewContext('(function(){'+shell.slice(start,end)+
