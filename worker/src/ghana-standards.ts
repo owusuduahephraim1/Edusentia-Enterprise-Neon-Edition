@@ -16,6 +16,7 @@ export const OFFICIAL_REFERENCES=Object.freeze([
   {id:"shs",label:"NaCCA Secondary Education Curriculum",url:"https://nacca.gov.gh/secondary-education-curriculum/",levels:["SHS"]},
   {id:"combinations",label:"NaCCA SHS Subject Combination Guidelines",url:"https://nacca.gov.gh/subject-combination-guidelines-secondary-education/",levels:["SHS"]},
   {id:"cass",label:"WAEC 2026 Continuous Assessment Notice",url:"https://waecgh.org/2026/09/04/important-notice-2/",levels:["SHS"]},
+  {id:"nacca-regulations-2026",label:"NaCCA Education Regulatory Bodies Regulations 2026 (L.I. 2524)",url:"https://nacca.gov.gh/ghanas-education-regulatory-bodies-national-council-for-curriculum-and-assessment-regulations-2026-l-i-2524/",levels:["KG","PRIMARY","JHS","SHS"]},
   {id:"nasia",label:"NaSIA School Licensing and Inspection",url:"https://www.nasia.gov.gh/school-licensing/",levels:["KG","PRIMARY","JHS","SHS"]},
   {id:"ntc",label:"National Teaching Council and CPD",url:"https://ntc.gov.gh/mandate/",levels:["KG","PRIMARY","JHS","SHS"]},
   {id:"data",label:"Ghana Data Protection Commission",url:"https://dataprotection.org.gh/",levels:["KG","PRIMARY","JHS","SHS"]}
