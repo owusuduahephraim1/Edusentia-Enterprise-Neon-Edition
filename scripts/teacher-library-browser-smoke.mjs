@@ -34,7 +34,7 @@ const context={
       assessment:"Ask pupils to match number cards to values."
     }
   }],
-  templates:[],resources:[],events:[]
+  templates:[],resources:[],events:[],plan_deletion_requests:[]
 };
 async function initPage(browser,role,enabled,viewport={width:1280,height:900}){
   const page=await browser.newPage({viewport});
@@ -67,6 +67,30 @@ async function initPage(browser,role,enabled,viewport={width:1280,height:900}){
         if(path.endsWith("/action/plan_delete")){
           data.plans=data.plans.filter(x=>x.id!==options.body.id);
           return {ok:true,result:{deleted:true}};
+        }
+        if(path.endsWith("/action/plan_removal_request")){
+          const request={id:"request-1",requester_profile_id:data.actor_id,
+            plan_ids:options.body.plans.map(x=>x.id),week_number:1,
+            scope:options.body.scope,status:"pending",reason:options.body.reason};
+          data.plan_deletion_requests.push(request);
+          return {ok:true,result:{id:request.id,status:"pending",count:request.plan_ids.length}};
+        }
+        if(path.endsWith("/action/plans_delete_group")){
+          const ids=new Set(options.body.plans.map(x=>x.id));
+          data.plans=data.plans.filter(p=>!ids.has(p.id));
+          return {ok:true,result:{deleted:true,count:ids.size}};
+        }
+        if(path.endsWith("/action/plan_removal_resolve")){
+          const req=data.plan_deletion_requests.find(x=>x.id===options.body.id);
+          if(!req)return {ok:true,result:{status:"invalid"}};
+          if(options.body.decision==="approve"){
+            const ids=new Set(req.plan_ids);
+            data.plans=data.plans.filter(p=>!ids.has(p.id));
+            req.status="completed";
+            return {ok:true,result:{status:"completed",deleted:true,count:ids.size}};
+          }
+          req.status="rejected";
+          return {ok:true,result:{status:"rejected"}};
         }
         if(path.endsWith("/delete/scheme")){
           if(data.plans.some(x=>x.scheme_id===options.body.id))
@@ -272,6 +296,44 @@ try{
   await teacher.locator('[data-scheme-delete="scheme-1"]:visible').click();
   assert.equal(await teacher.evaluate(()=>window.TEST_DATA.schemes.length),0);
   assert.equal(await teacher.evaluate(()=>window.TEST_ACTIONS.some(x=>x.path.endsWith("/delete/scheme"))),true);
+  // Verify historical group deletion and teacher approved-plan request
+  // are distinct, human-confirmed flows. No live records are used.
+  await teacher.evaluate(async sample=>{
+    const d=window.TEST_DATA;
+    d.plan_deletion_requests=[];
+    d.plans=[
+      {...structuredClone(sample),id:"old-tue",version:1,status:"draft"},
+      {...structuredClone(sample),id:"old-wed",version:1,status:"draft",
+        lesson_date:"2026-09-09",day_of_week:"Wednesday"}
+    ];
+    await window.TEST_VIEW.render();
+  },context.plans[0]);
+  await teacher.locator('[data-library-tab="weekly"]').click();
+  assert.equal(await teacher.locator('[data-lesson-group-delete="old-tue"]:visible').count(),1,
+    "Historical weekly group must offer one permanent deletion control");
+  await teacher.locator('[data-lesson-group-delete="old-tue"]:visible').click();
+  assert.equal(await teacher.evaluate(()=>window.TEST_DATA.plans.length),0,
+    "Group deletion must remove both synthetic daily records");
+  const deletedGroup=await teacher.evaluate(()=>
+    window.TEST_ACTIONS.findLast(x=>x.path.endsWith("/action/plans_delete_group")));
+  assert.equal(deletedGroup.options.body.plans.length,2,
+    "Group deletion must submit all expected versions in one RPC");
+  await teacher.evaluate(async sample=>{
+    window.TEST_DATA.plans=[{...structuredClone(sample),id:"approved-one",version:3,status:"approved"}];
+    await window.TEST_VIEW.render();
+  },context.plans[0]);
+  await teacher.locator('[data-library-tab="weekly"]').click();
+  assert.equal(await teacher.locator('[data-lesson-delete="approved-one"]:visible').count(),0,
+    "A class teacher cannot directly delete an approved lesson");
+  await teacher.locator('[data-lesson-removal-request="approved-one"]:visible').click();
+  await teacher.locator("#teacherLibraryRemovalReason").fill("Duplicate approved lesson from earlier timetable");
+  await teacher.locator("#teacherLibraryRemovalSend").click();
+  const pendingDeletion=await teacher.evaluate(()=>
+    ({pending:window.TEST_DATA.plan_deletion_requests[0],
+      saved:window.TEST_DATA.plans.map(x=>x.id)}));
+  assert.equal(pendingDeletion.pending.status,"pending");
+  assert.deepEqual(pendingDeletion.saved,["approved-one"],
+    "Submitting a teacher request must not delete approved content");
   await teacher.close();
 
   const principal=await initPage(browser,"principal",false);
@@ -304,6 +366,25 @@ try{
   });
   assert.deepEqual(fieldMapResult.box,[100,200,800,100]);
   assert.ok(fieldMapResult.pages>=2,"Mapped form and complete lesson details are both exported");
+  await principal.evaluate(async({sample,pending})=>{
+    window.TEST_DATA.plans=[{...structuredClone(sample),id:"approved-one",version:3,status:"approved"}];
+    window.TEST_DATA.plan_deletion_requests=[pending];
+    await window.TEST_VIEW.render();
+  },{sample:context.plans[0],pending:{
+    id:"request-1",requester_profile_id:context.actor_id,plan_ids:["approved-one"],
+    week_number:1,scope:"single",status:"pending",
+    reason:"Duplicate approved lesson from earlier timetable"
+  }});
+  await principal.locator('[data-library-tab="review"]').click();
+  assert.equal(await principal.locator('[data-lesson-removal-approve="request-1"]:visible').count(),1,
+    "Principal review must display approved-plan deletion requests");
+  await principal.locator('[data-lesson-removal-approve="request-1"]:visible').click();
+  const approvedDeletion=await principal.evaluate(()=>({
+    count:window.TEST_DATA.plans.length,
+    result:window.TEST_DATA.plan_deletion_requests[0].status
+  }));
+  assert.equal(approvedDeletion.count,0);
+  assert.equal(approvedDeletion.result,"completed");
   await principal.close();
 
   // Pilot acceptance matrix: only synthetic school records; no live Worker calls.
