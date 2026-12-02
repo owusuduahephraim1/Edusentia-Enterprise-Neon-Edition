@@ -18,10 +18,10 @@ const html='<!doctype html><html><head><meta charset="utf-8"></head><body>'+
   '<dialog id="modal"><h3 id="modalTitle"></h3><div id="modalBody"></div>'+
   '<footer id="modalFooter"></footer></dialog></body></html>';
 const browser=await chromium.launch({headless:true});
-async function openHistory(role,levels=["SHS"],record=baseRecord){
+async function openHistory(role,levels=["SHS"],record=baseRecord,activated=true){
   const page=await browser.newPage({viewport:{width:390,height:844}});
   await page.setContent(html);
-  await page.evaluate(({role,levels,record,studentId})=>{
+  await page.evaluate(({role,levels,record,studentId,activated})=>{
     const esc=value=>String(value??"").replace(/[&<>"']/g,c=>({
       "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
     })[c]);
@@ -32,7 +32,9 @@ async function openHistory(role,levels=["SHS"],record=baseRecord){
     window.TEST_ROLE=role;
     window.EdusentiaPrompt=async()=>"School document reference corrected by principal.";
     window.EdusentiaShell={state:{boot:{tenant:{settings:{
-      ghana_standards:{schemaVersion:1,ownership:"private",levels}
+      ghana_standards:{schemaVersion:1,ownership:"private",levels,
+        cassPilot:{enabled:activated,policyReference:"QA-PRIVACY-RETENTION-POLICY-2027",
+          approvalReference:"QA-SCHOOL-MANAGEMENT-APPROVAL-2027"}}
     }}}}};
     window.EdusentiaParity={
       registerView:view=>window.TEST_VIEWS[view.id]=view,
@@ -93,7 +95,7 @@ async function openHistory(role,levels=["SHS"],record=baseRecord){
       downloadBlob:()=>{},
       sha256:async()=>"",
     };
-  },{role,levels,record,studentId:STUDENT});
+  },{role,levels,record,studentId:STUDENT,activated});
   await page.addScriptTag({path:"frontend/parity-enterprise-workspaces.js"});
   await page.evaluate(()=>window.TEST_VIEWS.history.render());
   await page.waitForSelector("#historyStudent");
@@ -203,6 +205,14 @@ try{
   assert.match(await multi.locator("#ghanaCassEvidenceResults").innerText(),
     /preview is incomplete. Counts below only describe displayed entries/);
   await multi.close();
+
+  const inactive=await openHistory("principal",["SHS"],baseRecord,false);
+  assert.equal(await inactive.locator("#ghanaCassOpen").count(),0,
+    "No local evidence actions are available before explicit school activation");
+  assert.match(await inactive.locator('section[aria-label="WASSCE 2027 school evidence activation"]').innerText(),
+    /Not activated.*privacy\/retention policy/,
+    "Leadership must see what is needed to activate the evidence register");
+  await inactive.close();
 
   const basicSchool=await openHistory("principal",["JHS"]);
   assert.equal(await basicSchool.locator("#ghanaCassOpen").count(),0,
