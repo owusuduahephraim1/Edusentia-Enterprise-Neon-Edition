@@ -2,7 +2,7 @@
 BEGIN;
 DO $checks$
 DECLARE
-  tenant_id constant uuid := '00000000-0000-4000-8000-000000000010';
+  v_tenant constant uuid := '00000000-0000-4000-8000-000000000010';
   outsider constant uuid := '00000000-0000-4000-8000-000000000099';
   teacher_id constant uuid := '00000000-0000-4000-8000-000000000020';
   principal_id constant uuid := '00000000-0000-4000-8000-000000000030';
@@ -28,12 +28,12 @@ BEGIN
       'public.teaching_lesson_deletion_requests','DELETE') THEN
     RAISE EXCEPTION 'Only the protected RPC may manage school deletion requests';
   END IF;
-  PERFORM app.set_request_context(tenant_id,teacher_id,'class_teacher',1::smallint);
+  PERFORM app.set_request_context(v_tenant,teacher_id,'class_teacher',1::smallint);
   response:=public.teaching_library_action('register_scheme',jsonb_build_object(
     'class_id',class_id,'subject_id',subject_id,
     'academic_year_id',year_id,'term_id',term_id,
     'filename','Approved deletion request QA.pdf',
-    'file_key','tenants/'||tenant_id||'/teaching-library/schemes/group-removal-qa.pdf',
+    'file_key','tenants/'||v_tenant||'/teaching-library/schemes/group-removal-qa.pdf',
     'checksum',repeat('f',64),'file_size',260));
   scheme_id:=(response->>'id')::uuid;
   PERFORM public.teaching_library_action('weeks_save',jsonb_build_object(
@@ -46,12 +46,12 @@ BEGIN
     jsonb_build_object('topic','QA approved lesson')));
   plan_a:=(response->>'id')::uuid;
   PERFORM public.teaching_library_action('submit',jsonb_build_object('id',plan_a));
-  PERFORM app.set_request_context(tenant_id,principal_id,'principal',2::smallint);
+  PERFORM app.set_request_context(v_tenant,principal_id,'principal',2::smallint);
   PERFORM public.teaching_library_action('review',jsonb_build_object(
     'id',plan_a,'decision','approved','note','QA acceptance'));
   SELECT version INTO plan_version FROM public.teaching_lesson_plans WHERE id=plan_a;
   versions:=jsonb_build_array(jsonb_build_object('id',plan_a,'expected_version',plan_version));
-  PERFORM app.set_request_context(tenant_id,teacher_id,'class_teacher',1::smallint);
+  PERFORM app.set_request_context(v_tenant,teacher_id,'class_teacher',1::smallint);
   BEGIN
     PERFORM public.teaching_library_plan_removal('delete_group',jsonb_build_object(
       'scope','single','plans',versions));
@@ -79,40 +79,40 @@ BEGIN
     PERFORM public.teaching_library_plan_removal('list','{}'::jsonb);
     RAISE EXCEPTION 'Cross-school deletion requests visible';
   EXCEPTION WHEN SQLSTATE '42501' THEN NULL; END;
-  PERFORM app.set_request_context(tenant_id,other_teacher,'class_teacher',1::smallint);
+  PERFORM app.set_request_context(v_tenant,other_teacher,'class_teacher',1::smallint);
   BEGIN
     PERFORM public.teaching_library_plan_removal('resolve',jsonb_build_object(
       'id',request_id,'decision','approve'));
     RAISE EXCEPTION 'Other teacher approved deletion';
   EXCEPTION WHEN SQLSTATE '42501' THEN NULL; END;
-  PERFORM app.set_request_context(tenant_id,teacher_id,'class_teacher',1::smallint);
+  PERFORM app.set_request_context(v_tenant,teacher_id,'class_teacher',1::smallint);
   response:=public.teaching_library_plan_removal('list','{}'::jsonb);
   IF jsonb_array_length(response->'plan_deletion_requests')<1 THEN
     RAISE EXCEPTION 'Teacher cannot see own pending deletion request';
   END IF;
-  PERFORM app.set_request_context(tenant_id,principal_id,'principal',2::smallint);
+  PERFORM app.set_request_context(v_tenant,principal_id,'principal',2::smallint);
   response:=public.teaching_library_plan_removal('resolve',jsonb_build_object(
     'id',request_id,'decision','reject','note','Keep approved lesson'));
   IF response->>'status'<>'rejected' OR NOT EXISTS(
     SELECT 1 FROM public.teaching_lesson_plans WHERE id=plan_a) THEN
     RAISE EXCEPTION 'Leadership rejection failed to preserve approved lesson';
   END IF;
-  PERFORM app.set_request_context(tenant_id,teacher_id,'class_teacher',1::smallint);
+  PERFORM app.set_request_context(v_tenant,teacher_id,'class_teacher',1::smallint);
   response:=public.teaching_library_plan_removal('request',jsonb_build_object(
     'scope','single','plans',versions,'reason','Approved duplicate should be removed'));
   request_id:=(response->>'id')::uuid;
-  PERFORM app.set_request_context(tenant_id,principal_id,'principal',2::smallint);
+  PERFORM app.set_request_context(v_tenant,principal_id,'principal',2::smallint);
   response:=public.teaching_library_plan_removal('resolve',jsonb_build_object(
     'id',request_id,'decision','approve'));
   IF response->>'status'<>'completed' OR response->>'deleted'<>'true' OR EXISTS(
     SELECT 1 FROM public.teaching_lesson_plans WHERE id=plan_a) OR
     (SELECT count(*) FROM public.teaching_library_deletion_audit
-      WHERE tenant_id=tenant_id AND item_id=plan_a AND item_kind='plan')<>1 THEN
+      WHERE tenant_id=v_tenant AND item_id=plan_a AND item_kind='plan')<>1 THEN
     RAISE EXCEPTION 'Leadership approved single deletion did not complete atomically';
   END IF;
 
   -- Two historic draft rows: one UI grouped deletion must remove both or none.
-  PERFORM app.set_request_context(tenant_id,teacher_id,'class_teacher',1::smallint);
+  PERFORM app.set_request_context(v_tenant,teacher_id,'class_teacher',1::smallint);
   response:=public.teaching_library_action('plan_save',jsonb_build_object(
     'scheme_id',scheme_id,'week_number',3,'session_index',1,
     'lesson_date','2026-09-21','lesson_content',jsonb_build_object('topic','QA Monday')));
