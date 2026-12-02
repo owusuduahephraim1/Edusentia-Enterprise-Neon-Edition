@@ -63,7 +63,7 @@ test("Official built-in A4 worksheet uses the complete five-row three-phase stru
   const school=view.textCalls.find(x=>x.text==="NIPE INTERNATIONAL SCHOOL");
   assert.ok(school,"Institutional identity must print");
   assert.equal(school.x,620);assert.equal(school.align,"center");
-  const title=view.textCalls.find(x=>x.text==="LESSON PLAN");
+  const title=view.textCalls.find(x=>x.text==="WEEK 1 LESSON PLAN");
   assert.ok(title,"The form's official title must print");
   assert.equal(title.x,620);assert.equal(title.align,"center");
   const ink=view.textCalls.map(x=>x.text);
@@ -125,6 +125,59 @@ test("Long lessons wrap, justify paragraphs and break pages without losing sourc
   assert.ok(view.textCalls.map(x=>x.text).join(" ").includes("To be completed by the teacher"),
     "Long-plan continuation must retain its complete reflection text");
 });
+test("Two teaching weekdays render in one Week 1 PDF, in consecutive dated rows",async()=>{
+  const view=makeRenderer();
+  const c={...content,daily_sessions:[
+    {day_of_week:"Tuesday",lesson_date:"2026-09-08",session_index:1,
+      period_start:"08:00",period_end:"08:40",
+      phase1_starter:"Identify familiar computer gadgets and recall prior learning.",
+      phase2_main:"Show pictures of computer parts. Name the parts and discuss their uses. Assess with short matching questions.",
+      phase3_plenary:"Learners explain one part and its use."},
+    {day_of_week:"Wednesday",lesson_date:"2026-09-09",session_index:1,
+      period_start:"09:00",period_end:"09:40",
+      phase1_starter:"Review Tuesday's work and ask learners to recall a computer part.",
+      phase2_main:"Continue with guided practice and demonstrate part functions. Assess with a short identification task.",
+      phase3_plenary:"Learners compare Tuesday's and Wednesday's examples."}
+  ]};
+  const pdf=await pdfString(await view.build({...args,plan:{...args.plan,
+    lesson_content:c,week_number:1,lesson_date:"2026-09-08",day_of_week:"Tuesday"}}));
+  assert.ok(pdf.includes("/Count 1"),"Two moderate lessons should be one A4 PDF page");
+  const text=view.textCalls.map(x=>x.text).join(" ");
+  assert.match(text,/WEEK 1 LESSON PLAN/);
+  for(const phrase of ["Tuesday","Wednesday","2026-09-08","2026-09-09",
+      "Review Tuesday's work","guided practice","computer parts"]){
+    assert.ok(text.includes(phrase),"Missing weekly day detail: "+phrase);
+  }
+  const rules=view.segments.filter(x=>Math.abs(x.from.y-x.to.y)<.01&&
+    x.from.x===70&&x.to.x===1170&&x.from.y>1008&&x.from.y<1660)
+    .map(x=>x.from.y).sort((x,y)=>x-y);
+  assert.equal(rules.length,4,"Five source-form ruled rows remain");
+  const first=rules[0],second=rules[1];
+  const tuesday=view.textCalls.find(x=>x.text==="Tuesday"&&x.y>=1008);
+  const wednesday=view.textCalls.find(x=>x.text==="Wednesday"&&x.y>=1008);
+  assert.ok(tuesday.y<first&&wednesday.y>first&&wednesday.y<second,
+    "Second day's phases must occupy the next ruled table row");
+  for(const item of view.textCalls.filter(x=>x.y>=1008&&x.y<1660&&x.x>=160&&x.x<1170)){
+    const bottom=item.y<first?first:item.y<second?second:1660;
+    const size=Number(item.font.match(/([0-9]+)px/)?.[1]||18);
+    assert.ok(item.y+size<=bottom-8,"Lesson text cannot cross a horizontal border: "+item.text);
+  }
+});
+test("Long weekly sequence continues in the same PDF instead of losing days",async()=>{
+  const view=makeRenderer();
+  const daily=["Monday","Tuesday","Wednesday","Thursday","Friday"].map((day,i)=>({
+    day_of_week:day,lesson_date:"2026-09-"+String(7+i).padStart(2,"0"),
+    session_index:1,phase1_starter:"Recall and explain the lesson concept. ".repeat(6),
+    phase2_main:"Demonstrate the confirmed lesson topic and practise applying it. ".repeat(8),
+    phase3_plenary:"Summarise today's learning and identify the next step."
+  }));
+  const pdf=await pdfString(await view.build({...args,
+    plan:{...args.plan,lesson_content:{...content,daily_sessions:daily}}}));
+  const pages=Number(pdf.match(/\\/Count (\\d+)/)?.[1]||0);
+  assert.ok(pages>=2,"Five-day plan may span A4 pages but remains one PDF");
+  const all=view.textCalls.map(x=>x.text).join(" ");
+  for(const day of daily)assert.ok(all.includes(day.day_of_week),day.day_of_week+" should remain in the PDF");
+});
 test("Three-phase sheet is restricted to Primary and JHS, not SHS or early years",async()=>{
   const view=makeRenderer();
   for(const [className,expected] of [
@@ -146,7 +199,7 @@ test("Three-phase sheet is restricted to Primary and JHS, not SHS or early years
   assert.match(await pdfString(mapped),/^%PDF-1.4/);
   assert.ok(view.textCalls.some(x=>x.text==="TEACHER'S LESSON PLAN"),
     "SHS must never use a mapped Basic/JHS image template");
-  assert.ok(!view.textCalls.some(x=>x.text==="LESSON PLAN"),
+  assert.ok(!view.textCalls.some(x=>x.text==="WEEK 1 LESSON PLAN"),
     "The three-phase worksheet title must not render for SHS");
 });
 test("Phase 2 follows the NIS sample and fits completely above the first ruled divider",async()=>{
