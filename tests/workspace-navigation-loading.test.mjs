@@ -95,6 +95,8 @@ test("every registered role, extension, and standalone platform console uses the
   assert.match(platformStyle,/\.pa-workspace-loading-grid\{display:grid/);
   assert.match(platformHtml,/platform-saas-admin\.js\?v=platform-global-loader-v2/);
   assert.match(sw,/edusentia-neon-v49-startup-blue/);
+  assert.ok(sw.includes('./platform-saas-admin.js?v=platform-global-loader-v2'));
+  assert.ok(sw.includes('./platform-saas-admin.css?v=platform-global-loader-v2'));
   assert.match(sw,/\.\/style\.css\?v=20261202-nursery-ui-v1/);
 });
 test("enterprise ID cards inherit navigation-owned skeleton without bespoke loader changes",()=>{
