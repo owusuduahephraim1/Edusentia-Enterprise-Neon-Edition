@@ -1368,9 +1368,10 @@
         progress.textContent="Review each teaching day, then save the single weekly draft.";
         prepare.hidden=true;
       }catch(e){progress.textContent=friendly(e)+". Retry preparation or save reviewed sessions below.";}
-      finally{prepare.disabled=false;save.disabled=!prepared.length;}
+      finally{prepare.disabled=false;save.disabled=prepared.length!==daily.length;}
     };
     save.onclick=async()=>{
+      if(prepared.length!==daily.length)return info("Prepare and review every selected teaching day before saving.","error");
       save.disabled=true;prepare.disabled=true;
       try{
         list.querySelectorAll("details").forEach((section,i)=>
