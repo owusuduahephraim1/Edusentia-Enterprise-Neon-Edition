@@ -101,7 +101,7 @@ test("Schema-only staging inspects every inherited database in a real-sized Edus
     run:()=>0}),/could not verify all inherited database names/);
   assert.throws(()=>verifyStagingData({adminUrl,tenantDatabase:tenant,
     listDatabases:()=>names,run:(url,sql)=>{
-      if(sql===EMPTY_INHERITED_DB_SQL&&url.pathname?.includes("000"))throw Error("cannot connect");
+      if(sql===EMPTY_INHERITED_DB_SQL&&new URL(url).pathname.includes("000"))throw Error("cannot connect");
       return 0;
     }}),/not provably empty/);
 });
