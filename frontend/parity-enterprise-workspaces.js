@@ -376,15 +376,23 @@
       const canReviewGhanaHistory=Boolean(selected)&&["system_admin","principal"].includes(role());
       const ghanaSchool=window.EdusentiaShell?.state?.boot?.tenant||{};
       const ghanaLevels=ghanaSchool.settings?.ghana_standards?.levels||[];
-      const canReviewGhanaCass=canReviewGhanaHistory&&
-        (ghanaSchool.institution_type==="senior_high"||
-        (Array.isArray(ghanaLevels)&&ghanaLevels.includes("SHS")));
+      const ghanaShsSchool=ghanaSchool.institution_type==="senior_high"||
+        (Array.isArray(ghanaLevels)&&ghanaLevels.includes("SHS"));
+      const cassPilot=ghanaSchool.settings?.ghana_standards?.cassPilot||{};
+      const canReviewGhanaCass=canReviewGhanaHistory&&ghanaShsSchool&&
+        cassPilot.enabled===true&&
+        String(cassPilot.policyReference||"").trim().length>=12&&
+        String(cassPilot.approvalReference||"").trim().length>=12;
       const ghanaCassPanel=canReviewGhanaCass?
         '<section class="panel pad" style="margin-top:18px" aria-label="WASSCE 2027 school evidence register">'+
         '<h3>WASSCE 2027 school evidence register</h3>'+
         '<p class="muted">School-controlled record of assessment evidence, transfer references, correction history and Principal review. It does not submit to WAEC.</p>'+
         '<button type="button" class="button secondary" id="ghanaCassOpen">Open school evidence register</button>'+
-        '<div id="ghanaCassEvidenceResults" role="region" aria-live="polite"></div></section>':"";
+        '<div id="ghanaCassEvidenceResults" role="region" aria-live="polite"></div></section>':
+        (canReviewGhanaHistory&&ghanaShsSchool?
+          '<section class="panel pad" style="margin-top:18px" aria-label="WASSCE 2027 school evidence activation">'+
+          '<h3>WASSCE 2027 school evidence register</h3>'+
+          '<p class="muted">Not activated. An MFA-authenticated School System Administrator must record the school privacy/retention policy and management approval reference in Ghana School Standards before any CASS evidence can be entered. This is not WAEC or regulator approval.</p></section>':"");
       const ghanaCandidatePanel=canReviewGhanaHistory?
         '<section class="panel pad" style="margin-top:18px" aria-label="Ghana local assessment evidence">'+
         '<h3>Ghana examination record review</h3>'+
