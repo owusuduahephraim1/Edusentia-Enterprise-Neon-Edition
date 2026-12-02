@@ -278,7 +278,7 @@
         }catch(error){
           const statusNode=byId("ghanaCassPanelStatus");
           if(statusNode){
-            statusNode.textContent="School evidence was not changed. "+friendly(error);
+            statusNode.textContent="The change could not be confirmed. Refresh school evidence before retrying. "+friendly(error);
             statusNode.hidden=false;
           }
           if(button)button.disabled=false;
