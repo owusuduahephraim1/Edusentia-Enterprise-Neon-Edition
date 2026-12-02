@@ -17,7 +17,7 @@ begin
  perform public.ghana_qa_assert((v_result->>'subjects')::int=1,'only active subjects');
  perform public.ghana_qa_assert((v_result->>'active_years')::int=1,'only active years');
  perform public.ghana_qa_assert((v_result->>'active_terms')::int=1,'only active terms');
- perform public.ghana_qa_assert(jsonb_object_length(v_result)=8,'8 public aggregate fields only');
+ perform public.ghana_qa_assert((select count(*) from jsonb_object_keys(v_result))=8,'8 public aggregate fields only');
 
  perform app.set_test_session(v_tenant,v_admin,'principal',2);
  perform public.ghana_qa_assert(public.ghana_operational_readiness_counts()=v_result,
