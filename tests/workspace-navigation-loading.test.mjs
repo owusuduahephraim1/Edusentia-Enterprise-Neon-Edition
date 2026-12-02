@@ -37,6 +37,24 @@ test("all school navigation paths display the same inline content-area skeleton"
     /edusentia-loading-workspace\.svg|loader-education-bg\.svg/,"workspaces must not reuse the startup image");
 });
 
+test("first navigation into school records retains the full-page skeleton until data arrives",()=>{
+  const shell=read("frontend/app.js");
+  for(const view of ["linked children","academic configuration","finance summary","Principal record"]){
+    assert.ok(shell.includes('loading("Loading '+view+'",{layout:"page"})'),view+" should use the shared page loader");
+  }
+  for(const [subject,loader] of [["Students","students"],["Teachers","teachers"]]){
+    assert.ok(shell.includes('${loading("Loading '+loader+'",{layout:"page"})}'),subject+" should render the page skeleton before data fetch");
+    assert.match(shell,new RegExp('box\\.innerHTML=loading\\("Loading '+loader+'",initial\\?\\{layout:"page"\\}:\\{\\}\\)'));
+  }
+  assert.match(shell,/async function loadStudents\\(q,initial=false\\)/);
+  assert.match(shell,/await loadStudents\\("",true\\)/);
+  assert.match(shell,/async function loadTeachers\\(initial=false\\)/);
+  assert.match(shell,/await loadTeachers\\(true\\)/);
+  // A filtered search still uses a local loader, not the full-page skeleton.
+  assert.match(shell,/loadStudents\\(byId\\("studentSearch"\\)\\.value\\.trim\\(\\)\\)/);
+  assert.match(shell,/loadTeachers\\(\\);/);
+});
+
 test("every registered role, extension, and standalone platform console uses the same content-first loading pattern",()=>{
   const shell=read("frontend/app.js");
   const teacher=read("frontend/teacher-planning-library.js");
