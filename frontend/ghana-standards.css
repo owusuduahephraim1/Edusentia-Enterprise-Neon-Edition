@@ -28,6 +28,10 @@
 .gh-resources{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px}
 .gh-resources a{display:flex;flex-direction:column;gap:8px;border:1px solid #d5e2ef;padding:14px;border-radius:11px;background:white;text-decoration:none}
 .gh-resources a:hover{border-color:#1b5db7}.gh-resources small{color:#5b7189}
-.gh-actions{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:14px 0 25px}
-#ghanaStatus{font-size:.9rem;color:#4e617b}#ghanaStatus[data-kind="error"]{color:#a52121}#ghanaStatus[data-kind="success"]{color:#14723d}
-@media(max-width:650px){.gh-intro,.gh-evidence-head,.gh-actions,.gh-record{flex-direction:column;align-items:stretch}.gh-evidence-head select{max-width:none}.gh-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.gh-tabs button{padding:11px 12px;font-size:.88rem}.gh-resources{grid-template-columns:1fr}}
+/* Keep the primary action in an independent top-right grid cell.
+   Feedback occupies a reserved row below it, so saving never moves the button. */
+.gh-actions{display:grid;grid-template-columns:minmax(0,1fr) max-content;grid-template-rows:auto minmax(1.4em,auto);align-items:start;gap:8px;padding:14px 0 25px}
+.gh-actions #ghSave{grid-column:2;grid-row:1;justify-self:end;white-space:nowrap}
+#ghanaStatus{grid-column:1 / -1;grid-row:2;min-width:0;min-height:1.4em;overflow-wrap:anywhere;font-size:.9rem;color:#4e617b}
+#ghanaStatus[data-kind="error"]{color:#a52121}#ghanaStatus[data-kind="success"]{color:#14723d}
+@media(max-width:650px){.gh-intro,.gh-evidence-head,.gh-record{flex-direction:column;align-items:stretch}.gh-evidence-head select{max-width:none}.gh-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.gh-tabs button{padding:11px 12px;font-size:.88rem}.gh-resources{grid-template-columns:1fr}}

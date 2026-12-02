@@ -648,7 +648,7 @@
   }
 
   async function renderChildren(){
-    byId("content").innerHTML='<section class="panel pad">'+loading("Loading linked children")+"</section>";
+    byId("content").innerHTML='<div class="page-head"><div><h3>My Children</h3><p>Published academic records for linked students.</p></div></div>'+loading("Loading linked children",{layout:"page"});
     const data=await certified("list_my_children_reports",{}),children=Array.isArray(data?.children)?data.children:[];
     byId("content").innerHTML=`
       <div class="page-head"><div><h3>My Children</h3><p>Published academic records for students linked to this Parent or Guardian account.</p></div></div>
@@ -768,7 +768,7 @@
   }
 
   async function renderAcademics(){
-    byId("content").innerHTML=`<div class="page-head"><div><h3>Academic configuration</h3><p>Certified academic calendar, curriculum and readiness controls.</p></div></div>${loading("Loading academic configuration")}`;
+    byId("content").innerHTML=`<div class="page-head"><div><h3>Academic configuration</h3><p>Certified academic calendar, curriculum and readiness controls.</p></div></div>${loading("Loading academic configuration",{layout:"page"})}`;
     const [config,calendar,readiness]=await Promise.all([
       certified("get_academic_configuration"),
       certified("get_academic_calendar_context"),
@@ -842,14 +842,14 @@
   async function renderStudents(){
     byId("content").innerHTML=`
       <div class="page-head"><div><h3>Students</h3><p>Search the active student directory.</p></div><div class="page-actions">${canCreateStudent()?'<button id="addStudentButton" class="button primary" type="button">Add student</button>':""}</div></div>
-      <section class="panel"><form id="studentSearchForm" class="toolbar"><label class="search"><span class="sr-only">Search students</span><input id="studentSearch" name="q" type="search" placeholder="Search name or student number" autocomplete="off"></label><button class="button secondary" type="submit">Search</button></form><div id="studentResults">${loading("Loading students")}</div></section>`;
+      <section class="panel"><form id="studentSearchForm" class="toolbar"><label class="search"><span class="sr-only">Search students</span><input id="studentSearch" name="q" type="search" placeholder="Search name or student number" autocomplete="off"></label><button class="button secondary" type="submit">Search</button></form><div id="studentResults">${loading("Loading students",{layout:"page"})}</div></section>`;
     byId("studentSearchForm")?.addEventListener("submit",event=>{event.preventDefault();loadStudents(byId("studentSearch").value.trim());});
     byId("addStudentButton")?.addEventListener("click",openStudentDialog);
-    await loadStudents("");
+    await loadStudents("",true);
   }
 
-  async function loadStudents(q){
-    const box=byId("studentResults");if(!box)return;box.innerHTML=loading("Loading students");
+  async function loadStudents(q,initial=false){
+    const box=byId("studentResults");if(!box)return;box.innerHTML=loading("Loading students",initial?{layout:"page"}:{});
     try{
       const result=await api().listStudents({q,limit:50,offset:0});
       const rows=Array.isArray(result.rows)?result.rows:[];
@@ -883,14 +883,14 @@
   async function renderTeachers(){
     byId("content").innerHTML=`
       <div class="page-head"><div><h3>Teachers</h3><p>Certified teacher records, roles, and assignment visibility.</p></div><div class="page-actions"><button id="addTeacherButton" class="button primary" type="button">Add teacher</button></div></div>
-      <section class="panel"><form id="teacherSearchForm" class="toolbar"><label class="search"><span class="sr-only">Search teachers</span><input id="teacherSearch" name="q" type="search" placeholder="Search name, staff number, email or phone"></label><select id="teacherStatus" aria-label="Employment status"><option value="">All statuses</option><option value="active">Active</option><option value="leave">Leave</option><option value="suspended">Suspended</option><option value="resigned">Resigned</option><option value="retired">Retired</option></select><button class="button secondary" type="submit">Search</button></form><div id="teacherResults">${loading("Loading teachers")}</div></section>`;
+      <section class="panel"><form id="teacherSearchForm" class="toolbar"><label class="search"><span class="sr-only">Search teachers</span><input id="teacherSearch" name="q" type="search" placeholder="Search name, staff number, email or phone"></label><select id="teacherStatus" aria-label="Employment status"><option value="">All statuses</option><option value="active">Active</option><option value="leave">Leave</option><option value="suspended">Suspended</option><option value="resigned">Resigned</option><option value="retired">Retired</option></select><button class="button secondary" type="submit">Search</button></form><div id="teacherResults">${loading("Loading teachers",{layout:"page"})}</div></section>`;
     byId("teacherSearchForm")?.addEventListener("submit",event=>{event.preventDefault();loadTeachers();});
     byId("addTeacherButton")?.addEventListener("click",()=>openTeacherDialog());
-    await loadTeachers();
+    await loadTeachers(true);
   }
 
-  async function loadTeachers(){
-    const box=byId("teacherResults");if(!box)return;box.innerHTML=loading("Loading teachers");
+  async function loadTeachers(initial=false){
+    const box=byId("teacherResults");if(!box)return;box.innerHTML=loading("Loading teachers",initial?{layout:"page"}:{});
     try{
       const result=await certified("list_teachers",{search_text:byId("teacherSearch")?.value?.trim()||"",status_filter:byId("teacherStatus")?.value||"",archive_filter:"active",page_number:1,page_size:100});
       const rows=Array.isArray(result?.rows)?result.rows:[];
@@ -918,7 +918,7 @@
   async function renderPrincipal(){
     byId("content").innerHTML=`
       <div class="page-head"><div><h3>Principal</h3><p>Certified Principal appointment and school leadership record.</p></div><div class="page-actions"><button id="addPrincipalButton" class="button primary" type="button">Add Principal record</button></div></div>
-      <section class="panel"><div id="principalResults">${loading("Loading Principal record")}</div></section>`;
+      <section class="panel"><div id="principalResults">${loading("Loading Principal record",{layout:"page"})}</div></section>`;
     byId("addPrincipalButton")?.addEventListener("click",openPrincipalDialog);
     const box=byId("principalResults");
     try{
@@ -946,7 +946,7 @@
   }
 
   async function renderFinance(){
-    byId("content").innerHTML='<div class="page-head"><div><h3>Finance</h3><p>Current fee and collection position.</p></div></div>'+loading("Loading finance summary");
+    byId("content").innerHTML='<div class="page-head"><div><h3>Finance</h3><p>Current fee and collection position.</p></div></div>'+loading("Loading finance summary",{layout:"page"});
     const summary=await api().listFinanceSummary();
     byId("content").innerHTML=`<div class="page-head"><div><h3>Finance</h3><p>Current fee and collection position.</p></div></div><section class="stat-grid"><article class="stat-card"><span class="stat-icon gold" aria-hidden="true">¤</span><div><span>Outstanding balance</span><strong>${formatAmount(summary.outstanding)}</strong></div></article><article class="stat-card"><span class="stat-icon green" aria-hidden="true">+</span><div><span>Received today</span><strong>${formatAmount(summary.received_today)}</strong></div></article><article class="stat-card"><span class="stat-icon purple" aria-hidden="true">!</span><div><span>Overdue invoices</span><strong>${escapeHtml(summary.overdue_invoices??0)}</strong></div></article></section><section class="panel pad"><h3>Finance workspace</h3><p class="muted">Detailed fee schedules, invoices, payments, receipts, holds, and guardian follow-up continue through the certified Worker RPC compatibility layer as their UI slices are ported.</p></section>`;
   }
