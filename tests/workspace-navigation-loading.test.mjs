@@ -14,12 +14,12 @@ test("all school navigation paths display the same inline content-area skeleton"
   assert.match(shell,/function showWorkspaceNavigationLoading\(label,subtitle=""\)/);
   assert.match(shell,/content\.innerHTML='<div class="page-head eds-loading-pagehead"/);
   assert.match(shell,/loading\("Loading "\+name,\{layout:"page"\}\)/);
-  assert.match(shell,/showWorkspaceNavigationLoading\\(item\\.label,item\\.subtitle\\)/);
+  assert.match(shell,/showWorkspaceNavigationLoading\(item\.label,item\.subtitle\)/);
   assert.ok(shell.includes('function navigationPaint(){'));
   assert.ok(shell.includes('await navigationPaint();'));
   assert.ok(shell.includes('if(revision!==navigationRevision)return;'));
-  assert.match(shell,/const revision=\\+\\+navigationRevision/);
-  assert.match(shell,/requestAnimationFrame\\(\\(\\)=>requestAnimationFrame\\(resolve\\)\\)/);
+  assert.match(shell,/const revision=\+\+navigationRevision/);
+  assert.match(shell,/requestAnimationFrame\(\(\)=>requestAnimationFrame\(resolve\)\)/);
   assert.match(shell,/beginExternalWorkspaceLoading\(item\.label\)/);
   assert.match(shell,/beginExternalWorkspaceLoading\(external\.label\)/);
   assert.match(shell,/endExternalWorkspaceLoading\(\);\s*state\.view=item\.id/);
