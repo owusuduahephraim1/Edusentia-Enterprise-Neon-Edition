@@ -426,13 +426,13 @@
     if(norm(c.core_competencies))return norm(c.core_competencies);
     const source=[topic,c.activities,activities,c.assessment].map(norm).join(" ").toLowerCase();
     const result=[];
-    if(/\b(?:group|pair|discuss|explain|present|share|collaborat|communicat)\b/.test(source))
+    if(/\b(?:group\w*|pair\w*|discuss\w*|explain\w*|present\w*|shar\w*|collaborat\w*|communicat\w*)\b/.test(source))
       result.push("Communication and Collaboration");
     if(/\b(?:compar|identif|investigat|analys|analyz|solv|match|reason|problem|classif)/.test(source))
       result.push("Critical Thinking and Problem Solving");
     if(/\b(?:design|creat|invent|draw|develop|compose|construct|model)/.test(source))
       result.push("Creativity and Innovation");
-    if(/\b(?:comput|digital|ict|internet|keyboard|software|technology|windows)\b/.test(source))
+    if(/\b(?:comput\w*|digital\w*|ict|internet|keyboard\w*|software|technolog\w*|windows)\b/.test(source))
       result.push("Digital Literacy");
     // A reviewable teaching suggestion, not a claimed NaCCA curriculum code.
     return result.slice(0,3).join("; ");
@@ -1095,7 +1095,7 @@
         };
       }
       if(roleReviewer()){
-        byId("teacherLibraryTemplateUpload").onclick=uploadTemplate;
+        if(byId("teacherLibraryTemplateUpload"))byId("teacherLibraryTemplateUpload").onclick=uploadTemplate;
         byId("teacherLibrarySettingsSave").onclick=async()=>{
           try{await action("configure",{enabled:byId("teacherLibraryEnabled").checked});await render();info("Teacher Library setting saved.","success");}
           catch(e){fail(e);}
@@ -1122,7 +1122,7 @@
       byId("teacherLibraryTemplate").onchange=e=>state.template=e.currentTarget.value;
       byId("teacherLibraryUpload").onclick=uploadScheme;
       byId("teacherLibraryReextract").onclick=reextractSavedScheme;
-      byId("teacherLibraryTemplateUpload").onclick=uploadTemplate;
+      if(byId("teacherLibraryTemplateUpload"))byId("teacherLibraryTemplateUpload").onclick=uploadTemplate;
       byId("teacherLibrarySaveWeek").onclick=saveWeek;
       byId("teacherLibraryGenerate").onclick=()=>generatePlans(false);
       const weekAI=byId("teacherLibraryWeekAI");
