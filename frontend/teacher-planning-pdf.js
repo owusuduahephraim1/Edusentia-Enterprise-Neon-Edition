@@ -322,9 +322,9 @@
       {label:"DAY",x:X,w:225,value:multiDay?
         [...new Set(days.map(d=>d.day_of_week))].join(", "):plan.day_of_week},
       {label:"DATE",x:X+225,w:261,value:multiDay?
-        (days.length>2?printableDate(days[0].lesson_date)+" – "+
-          printableDate(days[days.length-1].lesson_date):
-          days.map(d=>printableDate(d.lesson_date)).join(" | ")):printableDate(date)},
+        (days.length>2?shortDate(days[0].lesson_date)+"–"+
+          shortDate(days[days.length-1].lesson_date):
+          days.map(d=>shortDate(d.lesson_date)).join(" | ")):printableDate(date)},
       {label:"PERIOD",x:X+486,w:308,value:multiDay?
         (days.length>2?"See dated teaching rows":
           days.map(d=>[d.period_start,d.period_end].filter(Boolean)
