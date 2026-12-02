@@ -222,6 +222,8 @@ try{
   // Exercise the actual Ghana Standards opt-in form in Chromium as well.
   const ghanaPilot=await browser.newPage({viewport:{width:390,height:844}});
   await ghanaPilot.setContent(html);
+  await ghanaPilot.addStyleTag({content:'.hidden{display:none!important}#content{width:100%;box-sizing:border-box;padding:16px}button{cursor:pointer}'});
+  await ghanaPilot.addStyleTag({path:"frontend/ghana-standards.css"});
   await ghanaPilot.evaluate(()=>{
     const profile={schemaVersion:1,revision:0,ownership:"private",levels:["SHS"],
       school:{},curriculumBindings:[],assessmentPolicies:[],evidence:[],
@@ -258,6 +260,10 @@ try{
   await ghanaPilot.locator('input[name="cassPilotEnabled"]').check();
   await ghanaPilot.locator('input[name="cassPolicyReference"]').fill("QA-SCHOOL-PRIVACY-RETENTION-2027");
   await ghanaPilot.locator('input[name="cassApprovalReference"]').fill("QA-SCHOOL-APPROVAL-MINUTES-2027");
+  const actionGap=async()=>ghanaPilot.locator("#ghSave").evaluate(node=>
+    node.closest(".gh-actions").getBoundingClientRect().right-node.getBoundingClientRect().right);
+  const mobileGap=await actionGap();
+  assert.ok(Math.abs(mobileGap)<3,"Mobile Ghana save must be anchored to the right before saving");
   await ghanaPilot.locator("#ghSave").click();
   await ghanaPilot.waitForFunction(()=>window.PILOT_TEST.saves.length===1);
   const saved=await ghanaPilot.evaluate(()=>window.PILOT_TEST.saves[0]);
@@ -268,6 +274,18 @@ try{
   assert.equal(saved.profile.cassPilot.approvalReference,"QA-SCHOOL-APPROVAL-MINUTES-2027");
   assert.equal(saved.revision,0);
   assert.equal(await ghanaPilot.locator('input[name="cassPilotEnabled"]').isChecked(),true);
+  assert.ok(Math.abs((await actionGap())-mobileGap)<2,
+    "Mobile Ghana Save button must not move after save confirmation");
+  await ghanaPilot.evaluate(()=>document.querySelector("#ghanaStatus")?.classList.add("hidden"));
+  assert.ok(Math.abs((await actionGap())-mobileGap)<2,
+    "Mobile Ghana Save button must stay right when success feedback fades away");
+  await ghanaPilot.setViewportSize({width:1440,height:900});
+  const desktopGap=await actionGap();
+  assert.ok(Math.abs(desktopGap)<3,
+    "Desktop Ghana Save button must remain right-aligned with hidden success");
+  await ghanaPilot.evaluate(()=>document.querySelector("#ghanaStatus")?.classList.remove("hidden"));
+  assert.ok(Math.abs((await actionGap())-desktopGap)<2,
+    "Desktop Ghana Save button must not move when the status message reappears");
   await ghanaPilot.evaluate(async()=>{
     window.PILOT_TEST.role="principal";
     await window.PILOT_TEST.view.render();
