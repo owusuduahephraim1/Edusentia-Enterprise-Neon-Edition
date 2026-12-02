@@ -653,7 +653,7 @@
           titleY+=compact?31:35;
         }
         ctx.font=compact?'700 30px Arial, sans-serif':'700 34px Arial, sans-serif';ctx.fillStyle=colors.blue;
-        ctx.fillText("TEACHER'S LESSON PLAN",PAGE_W/2,titleY+(compact?4:8));
+        ctx.fillText("WEEK "+plain(plan.week_number||"?")+" LESSON PLAN",PAGE_W/2,titleY+(compact?4:8));
         ctx.font=compact?"17px Arial, sans-serif":"18px Arial, sans-serif";ctx.fillStyle=colors.muted;
         ctx.fillText([plain(yearName),plain(termName)].filter(Boolean).join("  |  "),
           PAGE_W/2,titleY+(compact?42:54));
@@ -665,7 +665,7 @@
         ctx.font='700 21px Arial, sans-serif';
         ctx.fillText(school.toUpperCase().slice(0,82),LEFT,85);
         ctx.fillStyle=colors.muted;ctx.font="18px Arial, sans-serif";
-        ctx.fillText("TEACHER'S LESSON PLAN  |  CONTINUED",LEFT,119);
+        ctx.fillText("WEEK "+plain(plan.week_number||"?")+" LESSON PLAN  |  CONTINUED",LEFT,119);
         ctx.fillStyle=colors.rule;ctx.fillRect(LEFT,153,RIGHT-LEFT,2);
         y=183;
       }
@@ -778,12 +778,26 @@
     section("Prior knowledge",content.prior_knowledge);
     section("Teaching and learning resources",content.resources);
     group("Teaching and learning process");
-    section("Starter / introduction",content.introduction);
-    section("Learning activities",content.activities);
-    section("Differentiation / inclusion",content.differentiation);
-    group("Assessment and follow-up");
-    section("Assessment / evaluation",content.assessment);
-    section("Reflection / follow-up",content.reflection);
+    const weekly=arrSafe(content.weekly_days).filter(d=>d?.lesson_date);
+    if(weekly.length){
+      weekly.forEach(day=>{
+        group(day.day_of_week+" / "+printableDate(day.lesson_date));
+        section("Phase 1: Starter",day.phase1_starter);
+        section("Phase 2: Main, including assessment",day.phase2_main);
+        section("Phase 3: Plenary / Reflections",day.phase3_plenary);
+        const periods=arrSafe(day.periods).map(p=>
+          [p.period_start,p.period_end].filter(Boolean).map(v=>plain(v).slice(0,5)).join("-"))
+          .filter(Boolean).join(", ");
+        section("Teaching periods",periods);
+      });
+    }else{
+      section("Starter / introduction",content.introduction);
+      section("Learning activities",content.activities);
+      section("Differentiation / inclusion",content.differentiation);
+      group("Assessment and follow-up");
+      section("Assessment / evaluation",content.assessment);
+      section("Reflection / follow-up",content.reflection);
+    }
     if(!plain(content.topic)&&plain(content.raw)){
       group("Scheme of learning source");
       section("Extracted source text",content.raw);
