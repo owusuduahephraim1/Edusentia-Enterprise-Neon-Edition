@@ -16,7 +16,8 @@ BEGIN
     '0091_teacher_library_resources_ai_archive',
     '0092_teacher_library_permanent_file_deletion',
     '0093_teacher_template_removal_requests',
-    '0098_teacher_library_schedule_and_deletion'
+    '0098_teacher_library_schedule_and_deletion',
+    '0099_teacher_lesson_approved_historical_removal'
   ] LOOP
     IF NOT EXISTS (SELECT 1 FROM app.schema_migrations m WHERE m.version=v_version) THEN
       RAISE EXCEPTION 'Teacher Library migration % is missing',v_version;
@@ -53,6 +54,14 @@ BEGIN
      NOT has_function_privilege('edusentia_worker_runtime',
        'public.teaching_template_removal_request(text,jsonb)','EXECUTE') THEN
     RAISE EXCEPTION 'Teacher Library Worker RPC grants are missing';
+  END IF;
+  IF NOT has_function_privilege('edusentia_worker_runtime',
+        'public.teaching_library_plan_removal(text,jsonb)','EXECUTE') THEN
+    RAISE EXCEPTION 'Teacher Library approved lesson removal RPC grant is missing';
+  END IF;
+  IF has_table_privilege('edusentia_worker_runtime',
+        'public.teaching_lesson_deletion_requests','DELETE') THEN
+    RAISE EXCEPTION 'Worker must never delete approved lesson requests directly';
   END IF;
   IF NOT has_function_privilege('edusentia_worker_runtime',
         'public.teaching_library_record_manage(text,jsonb)','EXECUTE') THEN
