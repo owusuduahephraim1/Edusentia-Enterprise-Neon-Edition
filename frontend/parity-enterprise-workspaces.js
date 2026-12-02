@@ -214,6 +214,25 @@
       const canSubmit=row=>isAdmin&&["draft","returned"].includes(row.review_state);
       const canReview=row=>role()==="principal"&&row.review_state==="submitted"&&row.evidence_status==="present"&&Boolean(row.reference_label);
       const canReturn=row=>role()==="principal"&&["submitted","school_reviewed"].includes(row.review_state);
+      // Counts describe only evidence entered into the school ledger. They
+      // must never be interpreted as a full WAEC CASS completeness assessment.
+      const formRows=[1,2,3].map(form=>{
+        const selected=rows.filter(row=>Number(row.form_level)===form);
+        const reviewed=selected.filter(row=>row.review_state==="school_reviewed"&&row.evidence_status==="present").length;
+        const submitted=selected.filter(row=>row.review_state==="submitted").length;
+        return '<tr><td>Form '+form+'</td><td>'+selected.length+'</td><td>'+submitted+
+          '</td><td>'+reviewed+'</td></tr>';
+      }).join("");
+      const transferCount=rows.filter(row=>["previous_school_cass","transfer_authorisation"].includes(row.evidence_kind)).length;
+      const portalClaimCount=rows.filter(row=>row.evidence_kind==="portal_claim").length;
+      const schoolSummary='<section class="panel pad" id="ghanaCassSchoolSummary" style="margin-top:12px">'+
+        '<h5>2027 school evidence recorded by form</h5>'+
+        '<p class="muted">These are counts of entered school records, not evidence that all required subjects or periods are complete. Zero means no entry is shown here, not that assessment records do not exist.</p>'+
+        '<div class="table-wrap"><table><thead><tr><th>SHS form</th><th>Entered</th><th>Submitted</th><th>School-reviewed and present</th></tr></thead><tbody>'+
+        formRows+'</tbody></table></div>'+
+        '<p class="muted">Transfer and previous-school references entered: '+transferCount+
+        '. School-entered portal claims: '+portalClaimCount+
+        '. Neither is independently verified with WAEC.</p></section>';
       const tr=rows.length?rows.map(row=>{
         const buttons=(canEdit(row)?'<button type="button" class="button ghost small" data-cass-edit="'+esc(row.id)+'">Edit</button>':'')+
           (canSubmit(row)?'<button type="button" class="button secondary small" data-cass-submit="'+esc(row.id)+'">Submit for review</button>':'')+
@@ -243,9 +262,11 @@
         '<button type="button" class="button ghost" id="ghanaCassCancel" hidden>Cancel editing</button></div>'+
         '<p id="ghanaCassEditorStatus" role="status" aria-live="polite"></p></section>':"";
       root.innerHTML='<p class="muted"><strong>WASSCE-SC 2027 only.</strong> This is an internal evidence and review ledger, not WAEC CASS portal confirmation, candidate registration or eligibility. No marks are stored here.</p>'+
-        (data.truncated?'<p class="muted">More than 150 evidence records exist. This preview is incomplete.</p>':'')+
+        '<p id="ghanaCassPanelStatus" role="alert" aria-live="assertive" hidden></p>'+
+        (data.truncated?'<p class="muted">More than 150 evidence records exist. This preview is incomplete. Counts below only describe displayed entries.</p>':'')+
+        schoolSummary+
         '<div class="table-wrap"><table><thead><tr><th>Form</th><th>Period</th><th>Subject</th><th>Evidence type</th>'+
-        '<th>Condition</th><th>School status</th><th>Reference</th><th>Revisions</th><th>Actions</th></tr></thead>'+
+        '<th>Condition</th><th>School status</th><th>Reference</th><th>Audit events</th><th>Actions</th></tr></thead>'+
         '<tbody>'+tr+'</tbody></table></div>'+form;
       const send=async(action,payload,button)=>{
         if(button)button.disabled=true;
@@ -253,8 +274,11 @@
           await api().ghanaCassEvidenceAction(action,payload);
           await renderGhanaCassEvidencePanel(studentId);
         }catch(error){
-          const statusNode=byId("ghanaCassEditorStatus")||byId("ghanaCassEvidenceResults");
-          if(statusNode)statusNode.textContent="School evidence was not changed. "+friendly(error);
+          const statusNode=byId("ghanaCassPanelStatus");
+          if(statusNode){
+            statusNode.textContent="School evidence was not changed. "+friendly(error);
+            statusNode.hidden=false;
+          }
           if(button)button.disabled=false;
         }
       };
@@ -265,6 +289,11 @@
         byId("ghanaCassFormTitle").textContent="Add local school evidence";
         for(const id of ["ghanaCassFormLevel","ghanaCassPeriodCode","ghanaCassSubjectCode","ghanaCassKind","ghanaCassSourceCode"])
           byId(id).disabled=false;
+        for(const [id,value] of Object.entries({
+          ghanaCassFormLevel:"1",ghanaCassPeriodCode:"",ghanaCassSubjectCode:"",
+          ghanaCassKind:"local_assessment",ghanaCassSourceCode:"",
+          ghanaCassStatus:"unverified",ghanaCassReference:"",ghanaCassNotes:""
+        }))byId(id).value=value;
         byId("ghanaCassCancel").hidden=true;
         byId("ghanaCassSave").textContent="Save school evidence";
         byId("ghanaCassEditorStatus").textContent="";
