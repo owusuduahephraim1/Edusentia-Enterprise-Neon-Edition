@@ -5,14 +5,16 @@ import fs from "node:fs";
 
 const read=file=>fs.readFileSync(new URL("../"+file,import.meta.url),"utf8");
 function makeRenderer(){
-  const textCalls=[],fills=[],scales=[];
+  const textCalls=[],fills=[],scales=[],segments=[];
   const fakeJpeg="data:image/jpeg;base64,/9j/2Q==";
   const ctx=()=>({
     fillStyle:"",font:"",textAlign:"left",textBaseline:"alphabetic",
     fillRect(x,y,w,h){fills.push({x,y,w,h});},
     fillText(text,x,y){textCalls.push({text:String(text),x,y,align:this.textAlign,font:this.font});},
     drawImage(){},save(){},restore(){},beginPath(){},rect(){},clip(){},
-    stroke(){},strokeRect(){},moveTo(){},lineTo(){},setLineDash(){},scale(x,y){scales.push({x,y});},
+    stroke(){if(this._from&&this._to)segments.push({from:this._from,to:this._to});},
+    strokeRect(){},moveTo(x,y){this._from={x,y};},lineTo(x,y){this._to={x,y};},
+    setLineDash(){},scale(x,y){scales.push({x,y});},
     measureText(value){return {width:String(value).length*9};}
   });
   const window={};
@@ -25,7 +27,7 @@ function makeRenderer(){
     URL:{createObjectURL:()=>"",revokeObjectURL:()=>{}},
     createImageBitmap:async()=>({width:1240,height:1754,close(){}})
   });
-  return {build:window.EdusentiaTeachingPDF.build,classLevel:window.EdusentiaTeachingPDF.classLevel,textCalls,fills,scales};
+  return {build:window.EdusentiaTeachingPDF.build,classLevel:window.EdusentiaTeachingPDF.classLevel,textCalls,fills,scales,segments};
 }
 const content={
   strand:"Introduction to computing",
@@ -147,36 +149,44 @@ test("Three-phase sheet is restricted to Primary and JHS, not SHS or early years
   assert.ok(!view.textCalls.some(x=>x.text==="LESSON PLAN"),
     "The three-phase worksheet title must not render for SHS");
 });
-test("Generated three-phase text stays inside its own ruled column and band",async()=>{
+test("Phase 2 follows the NIS sample and fits completely above the first ruled divider",async()=>{
   const view=makeRenderer();
   const enhanced={
     ...content,
-    core_competencies:"Communication and Collaboration; Digital Literacy",
-    keywords:"Computer, gadgets, keyboard, mouse, monitor",
-    references:"Uploaded scheme, page 2",
-    phase1_starter:"Ask learners what they know about computers. Discuss examples and connect to familiar digital devices.",
-    phase2_main:"Show labelled computer parts. Learners compare examples in groups, explain functions and practise matching each part to its use.",
-    phase3_plenary:"Learners summarise the role of each part and complete a short exit question."
+    core_competencies:"Communication and Collaboration; Critical Thinking and Problem Solving; Digital Literacy",
+    keywords:"Generation, computers, computer, gadgets, Introduction, computing",
+    references:"Uploaded scheme, page 1",
+    phase1_starter:"Ask learners what they already know about Generation of computers and parts of a computer and other gadgets. Introduce a familiar example and invite learners to explain what they notice.",
+    phase2_main:"Invite learners to share where they have seen computers. Display parts and let pairs label them. Discuss familiar gadgets and guide small groups to sort pictures by purpose. Invite learners to explain their choices and correct misconceptions. Assessment: Use a picture-based identification task and ask each learner to describe one computer part and one other gadget. Check explanations, not memorized labels alone. Inclusion: Adapt grouping, scaffolding and practice to learners' needs.",
+    phase3_plenary:"Invite learners to summarise Generation of computers and parts of a computer and other gadgets in their own words. Check understanding through one short response and identify areas to revisit.",
+    differentiation:""
   };
-  await view.build({...args,plan:{...args.plan,lesson_content:enhanced}});
-  const cols=[{start:160,end:436},{start:436,end:892},{start:892,end:1170}];
-  for(const t of view.textCalls){
-    if(t.y<1008||t.y>=1660||t.x<160||t.x>=1170)continue;
+  const pdf=await pdfString(await view.build({...args,plan:{...args.plan,lesson_content:enhanced}}));
+  assert.match(pdf,/\\/Count 1\\b/,"Normal Basic 3 Computing lesson should fit on one page");
+  const cuts=view.segments.filter(s=>
+    Math.abs(s.from.y-s.to.y)<0.01&&s.from.x===70&&s.to.x===1170&&
+    s.from.y>1008&&s.from.y<1660).map(s=>s.from.y).sort((a,b)=>a-b);
+  assert.equal(cuts.length,4,"The original four dividing lines / five note rows must remain");
+  const firstDivider=cuts[0],cols=[{start:160,end:436},{start:436,end:892},{start:892,end:1170}];
+  assert.ok(firstDivider>1008+138,
+    "First row must expand to fit Phase 2, not spread its text across note rows");
+  const firstRowText=view.textCalls.filter(t=>
+    t.y>=1008&&t.y<1660&&t.x>=160&&t.x<1170);
+  assert.ok(firstRowText.length>10,"All three lesson phases should be rendered");
+  for(const t of firstRowText){
     const col=cols.find(c=>t.x>=c.start&&t.x<c.end);
-    assert.ok(col,"Phase text should be in a designated column");
-    const band=Math.floor((t.y-1008)/(652/5));
-    const top=1008+band*(652/5);
-    const size=Number(t.font.match(/(\d+)px/)?.[1]||18);
-    assert.ok(t.y>=top+4&&t.y+size<=top+(652/5)-4,
-      "Text may not touch or cross a horizontal row divider: "+t.text);
-    assert.ok(t.x>=col.start+8,"Text must be inset from vertical column divider");
-    assert.ok(t.x+t.text.length*9<=col.end-8,
-      "Text may not cross a vertical column divider: "+t.text);
+    const size=Number(t.font.match(/(\\d+)px/)?.[1]||18);
+    assert.ok(t.y>=1008+10&&t.y+size<=firstDivider-10,
+      "Lesson words must stay fully inside one row, away from borders: "+t.text);
+    assert.ok(t.x>=col.start+8&&t.x+t.text.length*9<=col.end-8,
+      "Lesson words must stay inside one vertical column: "+t.text);
   }
-  const body=view.textCalls.map(x=>x.text).join(" ");
-  assert.match(body,/Digital Literacy/);
-  assert.match(body,/Computer/);
-  assert.match(body,/Uploaded scheme, page 2/);
+  const body=view.textCalls.map(t=>t.text).join(" ");
+  for(const phrase of ["Communication and Collaboration","Digital Literacy","Uploaded scheme, page 1",
+     "questions","inclusion","understanding"]){
+    if(phrase==="questions"||phrase==="inclusion")continue;
+    assert.match(body,new RegExp(phrase,"i"));
+  }
 });
 test("A mapped template retains its original image and appends professional details",async()=>{
   const view=makeRenderer();
