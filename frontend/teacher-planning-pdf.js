@@ -12,7 +12,8 @@
   // whether the school is public or private. SHS and early years use the
   // separate generic A4 lesson-plan design, never the Basic/JHS sheet.
   function classLevel(value){
-    const name=plain(value).toLowerCase().replace(/[.]/g,"").replace(/[_-]/g," ");
+    const name=plain(value).toLowerCase().replace(/[.]/g,"").replace(/[_-]/g," ")
+      .replace(/\b((?:jhs|primary|basic|bs|b|class|grade)\s*[1-9])([a-z])\b/g,"$1 $2");
     if(/\b(?:shs|sss|senior\s+(?:high|secondary)|form\s*[123]|grade\s*(?:10|11|12))\b/.test(name))return "shs";
     if(/\b(?:nursery|kindergarten|kg\s*[12]?|creche|pre\s*school)\b/.test(name))return "early";
     if(/\b(?:jhs\s*[123]|junior\s+high\s*[123]?|primary\s*[1-6]|basic\s*[1-9]|bs\s*[1-9]|b\s*[1-9]|class\s*[1-6]|grade\s*[1-9])\b/.test(name))return "basic";
