@@ -53,7 +53,8 @@ test("every school and platform workspace uses page skeleton rather than plain l
   assert.match(shell,/showWorkspaceNavigationLoading\(item\.label,item\.subtitle\)/);
   assert.match(shell,/beginExternalWorkspaceLoading\(external\.label\)/);
   assert.match(platform,/function platformWorkspaceLoading\(view=state.view\)/);
-  assert.match(platform,/if\(\$\("#paContent"\)\)\$\("#paContent"\)\.innerHTML=platformWorkspaceLoading\(view\)/);
+  assert.match(platform,/\$\("#paContent"\)\.innerHTML=platformWorkspaceLoading\(view\)/);
+  assert.match(platform,/\$\("#paContent"\)\.setAttribute\("aria-busy","true"\)/);
   assert.match(platform,/requestAnimationFrame\(\(\)=>requestAnimationFrame\(\(\)=>/);
   assert.match(platform,/platformNavPaintPending=false/);
 });
