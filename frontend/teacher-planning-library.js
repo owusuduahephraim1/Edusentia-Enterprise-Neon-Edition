@@ -693,6 +693,27 @@
       '</div>':empty("No custom template images yet. The built-in A4 layout is available."))+
       '</section>';
   }
+  // School approval is required when an assigned teacher asks to erase an
+  // already submitted, approved or archived lesson.
+  function pendingRemovalFor(plans){
+    const ids=new Set(plans.map(p=>p.id));
+    return arr(state.context?.plan_deletion_requests).find(r=>
+      r.status==="pending"&&arr(r.plan_ids).some(id=>ids.has(id)));
+  }
+  function pendingDeletionStatus(plans){
+    const pending=pendingRemovalFor(plans);
+    if(!pending)return "";
+    return '<span class="status">Deletion awaiting leadership</span>'+
+      (!roleReviewer()&&pending.requester_profile_id===state.context?.actor_id?
+        '<button type="button" class="button secondary small" data-lesson-removal-cancel="'+esc(pending.id)+'">Cancel request</button>':"");
+  }
+  function deletionSnapshot(plans){
+    return plans.map(p=>({id:p.id,expected_version:Number(p.version)}));
+  }
+  function planCanDelete(p){
+    return roleReviewer()||(["draft","changes_requested"].includes(p.status)&&
+      p.teacher_profile_id===state.context?.actor_id);
+  }
   function plansHtml(rows){
     if(!rows.length)return empty("No lesson plans in this academic context.");
     const labels=new Map(arr(state.context.assignments).map(a=>
@@ -709,8 +730,12 @@
       (!roleReviewer()&&["draft","changes_requested"].includes(p.status)&&
         Array.isArray(p.lesson_content?.daily_sessions)?
         '<button type="button" class="button secondary small" data-lesson-reschedule="'+esc(p.id)+'">Change teaching days</button>':"")+
-      ((roleReviewer()||["draft","changes_requested"].includes(p.status))?
-        '<button type="button" class="button secondary small" data-lesson-delete="'+esc(p.id)+'">Delete permanently</button>':"")+
+      (planCanDelete(p)?
+        '<button type="button" class="button secondary small" data-lesson-delete="'+esc(p.id)+'">Delete permanently</button>':
+        p.teacher_profile_id===state.context?.actor_id?
+          (pendingRemovalFor([p])?
+            pendingDeletionStatus([p]):
+            '<button type="button" class="button secondary small" data-lesson-removal-request="'+esc(p.id)+'">Request permanent deletion</button>'):"")+
       '</div>';
     const classSubject=p=>esc(labels.get(p.class_id+"|"+p.subject_id)||p.class_id+" • "+p.subject_id);
     const single=p=>'<tr><td>'+esc(p.lesson_content?.daily_sessions?.length?
@@ -722,7 +747,7 @@
       '<td>'+actions(p)+'</td></tr>';
     const groups=new Map();
     for(const plan of rows){
-      const key=[plan.scheme_id,plan.week_number,plan.class_id,plan.subject_id].join("|");
+      const key=[plan.scheme_id,plan.week_number,plan.class_id,plan.subject_id,plan.teacher_profile_id].join("|");
       if(!groups.has(key))groups.set(key,[]);
       groups.get(key).push(plan);
     }
@@ -738,7 +763,11 @@
         ', '+sorted.length+' historical sessions</small></td>'+
         '<td>'+classSubject(first)+'</td><td>'+esc(first.lesson_content?.topic||"Lesson")+'</td>'+
         '<td><span class="status">Historical daily records</span></td>'+
-        '<td><button type="button" class="button secondary small" data-lesson-pdf="'+esc(first.id)+'">Weekly PDF</button></td></tr>'+
+        '<td><div class="button-row"><button type="button" class="button secondary small" data-lesson-pdf="'+esc(first.id)+'">Weekly PDF</button>'+
+        (pendingRemovalFor(sorted)?
+          pendingDeletionStatus(sorted):
+          '<button type="button" class="button secondary small" data-lesson-group-delete="'+esc(first.id)+'">Delete group permanently</button>')+
+        '</div></td></tr>'+
         '<tr><td colspan="5"><details><summary>View '+sorted.length+
           ' preserved daily records and their individual approvals</summary>'+
           '<div class="table-wrap"><table><thead><tr><th>Date</th><th>Period</th><th>Status</th><th>Actions</th></tr></thead><tbody>'+
@@ -750,13 +779,34 @@
     return '<div class="table-wrap"><table><thead><tr><th>Date / Week</th><th>Class and subject</th><th>Topic</th><th>Status</th><th>Actions</th></tr></thead><tbody>'+
       tableRows+'</tbody></table></div>';
   }
+  function reviewerDeletionRequestsHtml(){
+    if(!roleReviewer())return "";
+    const requests=arr(state.context?.plan_deletion_requests).filter(r=>r.status==="pending");
+    if(!requests.length)return "";
+    const teacherNames=new Map(arr(state.context?.assignments).map(a=>
+      [a.teacher_profile_id,a.teacher_name||"Assigned teacher"]));
+    return '<section class="panel pad"><h4>Lesson plan permanent-deletion requests</h4>'+
+      '<p class="help-text">Teachers cannot delete approved records directly. Review each request and its record count before approving irreversible deletion.</p>'+
+      '<div class="table-wrap"><table><thead><tr><th>Week / Scope</th><th>Teacher</th><th>Reason</th><th>Records</th><th>Decision</th></tr></thead><tbody>'+
+      requests.map(r=>'<tr><td>Week '+Number(r.week_number)+' · '+
+        esc(r.scope==="historical_group"?"Historical group":"Single lesson")+'</td>'+
+        '<td>'+esc(teacherNames.get(r.requester_profile_id)||"Assigned teacher")+'</td>'+
+        '<td>'+esc(r.reason||"")+'</td>'+
+        '<td>'+arr(r.plan_ids).length+'</td>'+
+        '<td><div class="button-row">'+
+        '<button type="button" class="button primary small" data-lesson-removal-approve="'+esc(r.id)+'">Approve deletion</button>'+
+        '<button type="button" class="button secondary small" data-lesson-removal-reject="'+esc(r.id)+'">Reject</button>'+
+        '</div></td></tr>').join("")+
+      '</tbody></table></div></section>';
+  }
   function renderReviewerSections(){
     const pending=arr(state.context.plans).filter(p=>p.status==="submitted");
     return '<section class="panel pad"><h4>Teacher Library controls</h4><div class="button-row">'+
       '<label class="teacher-library-check"><input id="teacherLibraryEnabled" type="checkbox"'+(state.context.settings?.enabled?' checked':'')+
       '> Allow teachers to use their planning libraries</label><button class="button secondary" id="teacherLibrarySettingsSave">Save setting</button></div></section>'+
       '<section class="panel pad"><h4>Submitted lessons awaiting review</h4>'+plansHtml(pending)+'</section>'+
-      '<section class="panel pad"><h4>All lesson plans and records</h4>'+plansHtml(arr(state.context.plans))+'</section>';
+      '<section class="panel pad"><h4>All lesson plans and records</h4>'+plansHtml(arr(state.context.plans))+'</section>'+
+      reviewerDeletionRequestsHtml();
   }
 
   const SECTIONS_TEACHER=[
@@ -1102,6 +1152,114 @@
       await render();info("Saved lesson plan permanently removed. A minimal audit receipt is retained.","success");
     }catch(e){fail(e);}finally{button.disabled=false;}
   }
+  function historicalRecordsFor(id){
+    const first=selectedPlan(id);
+    if(!first)return [];
+    return selectedPlans().filter(p=>p.scheme_id===first.scheme_id&&
+      p.class_id===first.class_id&&p.subject_id===first.subject_id&&
+      p.teacher_profile_id===first.teacher_profile_id&&
+      Number(p.week_number)===Number(first.week_number))
+      .sort((a,b)=>String(a.lesson_date).localeCompare(String(b.lesson_date))||
+        Number(a.session_index)-Number(b.session_index));
+  }
+  async function requestPlanRemoval(plans,scope,button){
+    if(!plans.length)return info("Select at least one saved lesson.","error");
+    if(roleReviewer())return info("School leadership can remove verified records directly.","info");
+    if(plans.some(p=>p.teacher_profile_id!==state.context?.actor_id))
+      return info("You may request deletion of your own lesson records only.","error");
+    if(pendingRemovalFor(plans))return info("A deletion request is already awaiting school leadership.","info");
+    const count=plans.length,week=Number(plans[0].week_number);
+    openDialog("Request permanent lesson deletion",
+      '<p>Week '+week+': '+count+' saved lesson record'+(count===1?'':'s')+
+      ' will be permanently removed only if the Principal or School System Administrator approves. This request does not erase records.</p>'+
+      '<label class="field"><span>Reason for permanent deletion</span>'+
+      '<textarea id="teacherLibraryRemovalReason" rows="3" maxlength="500" placeholder="Explain why these saved records should be removed"></textarea></label>'+
+      '<p class="form-message" id="teacherLibraryRemovalMessage" role="alert" hidden></p>',
+      '<button type="button" class="button ghost" id="teacherLibraryRemovalCancel">Cancel</button>'+
+      '<button type="button" class="button primary" id="teacherLibraryRemovalSend">Submit for leadership approval</button>');
+    byId("teacherLibraryRemovalCancel").onclick=closeDialog;
+    byId("teacherLibraryRemovalSend").onclick=async()=>{
+      const reason=norm(byId("teacherLibraryRemovalReason").value);
+      const msg=byId("teacherLibraryRemovalMessage");
+      if(reason.length<5){msg.hidden=false;msg.textContent="Enter a short reason (at least 5 characters).";return;}
+      if(typeof window.EdusentiaConfirm!=="function"||
+         !await window.EdusentiaConfirm("Submit deletion request for "+count+
+            " Week "+week+" lesson record(s)? The records stay unchanged until school leadership approves."))return;
+      const submit=byId("teacherLibraryRemovalSend");submit.disabled=true;
+      try{
+        const out=await action("plan_removal_request",{
+          scope,plans:deletionSnapshot(plans),reason
+        });
+        if(out.status!=="pending")throw new Error("Deletion request was not recorded");
+        closeDialog();await render();
+        info("Permanent-deletion request sent to school leadership. The lesson records are still saved.","success");
+      }catch(e){msg.hidden=false;msg.textContent=friendly(e);}
+      finally{submit.disabled=false;}
+    };
+  }
+  async function deleteHistoricalGroup(id,button){
+    const rows=historicalRecordsFor(id);
+    if(rows.length<2)return info("The historical group is no longer available. Refresh the lesson list.","error");
+    if(pendingRemovalFor(rows))return info("A deletion request is already pending for this group.","info");
+    if(!roleReviewer()&&rows.some(p=>p.teacher_profile_id!==state.context?.actor_id))
+      return info("Only your own saved lessons may be requested for deletion.","error");
+    if(!roleReviewer()&&rows.some(p=>!planCanDelete(p)))
+      return requestPlanRemoval(rows,"historical_group",button);
+    if(typeof window.EdusentiaConfirm!=="function"||
+      !await window.EdusentiaConfirm("DELETE HISTORICAL WEEK "+rows[0].week_number+
+        " PERMANENTLY? All "+rows.length+" dated lesson records, including their individual review histories, will be erased. A minimal deletion audit receipt remains for each. This cannot be undone."))return;
+    if(roleReviewer()&&rows.some(p=>["approved","submitted","archived"].includes(p.status))&&
+      !await window.EdusentiaConfirm("LEADERSHIP CONFIRMATION: The "+rows.length+
+      " records include approved/submitted lesson history. Confirm their permanent removal?"))return;
+    button.disabled=true;
+    try{
+      const result=await action("plans_delete_group",{
+        scope:"historical_group",plans:deletionSnapshot(rows)
+      });
+      if(!result.deleted||Number(result.count)!==rows.length)
+        throw new Error("The complete historical group deletion was not confirmed");
+      await render();info("All "+rows.length+" historical lesson records permanently removed. Individual audit receipts were retained.","success");
+    }catch(e){fail(e);}finally{button.disabled=false;}
+  }
+  async function cancelPlanRemoval(id,button){
+    const request=arr(state.context?.plan_deletion_requests).find(r=>
+      r.id===id&&r.status==="pending");
+    if(!request||(!roleReviewer()&&request.requester_profile_id!==state.context?.actor_id))
+      return info("This request is no longer available to cancel.","error");
+    if(typeof window.EdusentiaConfirm!=="function"||
+      !await window.EdusentiaConfirm("Withdraw the permanent-deletion request? All lesson records will remain unchanged."))return;
+    button.disabled=true;
+    try{
+      const result=await action("plan_removal_cancel",{id});
+      if(result.status!=="cancelled")throw new Error("The deletion request cancellation was not confirmed");
+      await render();info("Deletion request withdrawn. All saved lesson records remain unchanged.","success");
+    }catch(e){fail(e);}finally{button.disabled=false;}
+  }
+  async function resolvePlanRemoval(id,decision,button){
+    if(!roleReviewer())return info("Leadership authorization is required.","error");
+    const request=arr(state.context?.plan_deletion_requests).find(r=>r.id===id&&r.status==="pending");
+    if(!request)return info("The deletion request is no longer pending. Refresh the list.","error");
+    const count=arr(request.plan_ids).length;
+    if(typeof window.EdusentiaConfirm!=="function"||
+       !await window.EdusentiaConfirm((decision==="approve"?
+       "LEADERSHIP APPROVAL: Permanently delete ":"Reject the deletion request for ")+
+       count+" record(s) from Week "+request.week_number+"? "+
+       (decision==="approve"?"All lesson content and approval records will be removed permanently.":"The records will remain unchanged.")))return;
+    if(decision==="approve"&&
+      !await window.EdusentiaConfirm("FINAL CONFIRMATION: Authorize irreversible deletion of "+
+        count+" lesson record(s)?"))return;
+    button.disabled=true;
+    try{
+      const out=await action("plan_removal_resolve",{id,decision});
+      if(decision==="approve"&&(!out.deleted||Number(out.count)!==count))
+        throw new Error("Deletion approval did not remove every requested record");
+      if(decision==="reject"&&out.status!=="rejected")
+        throw new Error("Request rejection was not confirmed");
+      await render();info(decision==="approve"?
+        "Deletion authorized. All requested lesson records removed with audit receipts.":
+        "Deletion request rejected. All lesson records preserved.","success");
+    }catch(e){fail(e);}finally{button.disabled=false;}
+  }
   async function deleteSavedScheme(id,button){
     const scheme=arr(state.context?.schemes).find(s=>s.id===id);
     if(!scheme)return info("Select a saved scheme first.","error");
@@ -1282,6 +1440,16 @@
       b.onclick=()=>deleteSavedPlan(b.dataset.lessonDelete,b));
     byId("content").querySelectorAll("[data-lesson-reschedule]").forEach(b=>
       b.onclick=()=>rescheduleSavedPlan(b.dataset.lessonReschedule));
+    byId("content").querySelectorAll("[data-lesson-removal-request]").forEach(b=>
+      b.onclick=()=>requestPlanRemoval([selectedPlan(b.dataset.lessonRemovalRequest)].filter(Boolean),"single",b));
+    byId("content").querySelectorAll("[data-lesson-group-delete]").forEach(b=>
+      b.onclick=()=>deleteHistoricalGroup(b.dataset.lessonGroupDelete,b));
+    byId("content").querySelectorAll("[data-lesson-removal-approve]").forEach(b=>
+      b.onclick=()=>resolvePlanRemoval(b.dataset.lessonRemovalApprove,"approve",b));
+    byId("content").querySelectorAll("[data-lesson-removal-reject]").forEach(b=>
+      b.onclick=()=>resolvePlanRemoval(b.dataset.lessonRemovalReject,"reject",b));
+    byId("content").querySelectorAll("[data-lesson-removal-cancel]").forEach(b=>
+      b.onclick=()=>cancelPlanRemoval(b.dataset.lessonRemovalCancel,b));
   }
   async function render(){
     byId("content").innerHTML=

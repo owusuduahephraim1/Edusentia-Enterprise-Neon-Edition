@@ -109,13 +109,14 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -f database/reference-compat/0092_teacher_library_permanent_file_deletion.sql
           psql -X -v ON_ERROR_STOP=1 -f database/reference-compat/0093_teacher_template_removal_requests.sql
           psql -X -v ON_ERROR_STOP=1 -f database/reference-compat/0098_teacher_library_schedule_and_deletion.sql
+          psql -X -v ON_ERROR_STOP=1 -f database/reference-compat/0099_teacher_lesson_approved_historical_removal.sql
       - name: Verify read-only production-style SQL schema, RLS and restricted Worker RPC grants
         run: psql -X -v ON_ERROR_STOP=1 -f database/reference-compat/verify-teacher-library-readonly.sql
       - name: Test leadership opt-in, assignment ACL, scheme, weekly plans and principal approval
         run: |
           psql -X -v ON_ERROR_STOP=1 -f tests/fixtures/teacher-library-postgres-rpc-test.sql
           echo "### Teacher Library: real PostgreSQL synthetic integration" >> "$GITHUB_STEP_SUMMARY"
-          echo "- 6 production-identical Teacher Library SQL migrations installed against disposable PostgreSQL 17" >> "$GITHUB_STEP_SUMMARY"
+          echo "- 7 production-identical Teacher Library SQL migrations installed against disposable PostgreSQL 17" >> "$GITHUB_STEP_SUMMARY"
           echo "- Teacher and principal RPC authorization, verified scheme, lesson draft, approval, resource archive tested" >> "$GITHUB_STEP_SUMMARY"
           echo "- No live Neon, Cloudflare, TinyFish, student data, or stored credentials accessed" >> "$GITHUB_STEP_SUMMARY"
       - name: Verify permanent resource/template deletion permissions on disposable PostgreSQL 17
@@ -126,6 +127,10 @@ jobs:
         run: |
           psql -X -v ON_ERROR_STOP=1 -f tests/fixtures/teacher-library-postgres-weekly-deletion-test.sql
           echo "- Tenant and owner authorization, approved plan leadership gate, week date validation, scheme R2 key and deletion audit passed" >> "$GITHUB_STEP_SUMMARY"
+      - name: Verify approved lesson removal requests and atomic historical group deletion on PostgreSQL
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -f tests/fixtures/teacher-library-postgres-approved-group-deletion-test.sql
+          echo "- Teacher approved-plan requests, principal review, atomic historical group deletion and tenant boundaries passed" >> "$GITHUB_STEP_SUMMARY"
       - name: Verify teacher requests and principal-only deletion of school layouts
         run: |
           psql -X -v ON_ERROR_STOP=1 -f tests/fixtures/teacher-library-postgres-removal-request-test.sql
@@ -171,7 +176,7 @@ jobs:
           test "$(psql -XAt -d edusentia_qa_restore -c 'select count(*) from public.teaching_schemes')" = 2
           test "$(psql -XAt -d edusentia_qa_restore -c 'select count(*) from public.teaching_lesson_plans')" = 2
           test "$(psql -XAt -d edusentia_qa_restore -c 'select count(*) from public.teaching_lesson_events')" -ge 4
-          test "$(psql -XAt -d edusentia_qa_restore -c "select count(*) from app.schema_migrations where version like '00%_teacher_%'")" = 6
+          test "$(psql -XAt -d edusentia_qa_restore -c "select count(*) from app.schema_migrations where version like '00%_teacher_%'")" = 7
           echo "- Disposable PG17 backup/restore verified: migrations, RLS, restricted RPC grants, scheme, lesson and audit trail preserved" >> "$GITHUB_STEP_SUMMARY"
           rm -f "$ARCHIVE"
       - name: Verify independent new-school provisioning on a clean synthetic database
@@ -187,7 +192,8 @@ jobs:
             database/reference-compat/0091_teacher_library_resources_ai_archive.sql \
             database/reference-compat/0092_teacher_library_permanent_file_deletion.sql \
             database/reference-compat/0093_teacher_template_removal_requests.sql \
-            database/reference-compat/0098_teacher_library_schedule_and_deletion.sql; do
+            database/reference-compat/0098_teacher_library_schedule_and_deletion.sql \
+            database/reference-compat/0099_teacher_lesson_approved_historical_removal.sql; do
             psql -X -v ON_ERROR_STOP=1 -d edusentia_qa_newschool -f "$sql" >/dev/null
           done
           psql -X -v ON_ERROR_STOP=1 -d edusentia_qa_newschool \
@@ -195,4 +201,4 @@ jobs:
           test "$(psql -XAt -d edusentia_qa_newschool -c 'select count(*) from public.teaching_library_settings')" = 0
           test "$(psql -XAt -d edusentia_qa_newschool -c 'select count(*) from public.teaching_schemes')" = 0
           test "$(psql -XAt -d edusentia_qa_newschool -c 'select count(*) from public.teaching_lesson_plans')" = 0
-          echo "- Independent synthetic school schema provisioning: 6 SQL migrations, RLS and RPC grants installed, Teacher Library default OFF" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Independent synthetic school schema provisioning: 7 SQL migrations, RLS and RPC grants installed, Teacher Library default OFF" >> "$GITHUB_STEP_SUMMARY"
