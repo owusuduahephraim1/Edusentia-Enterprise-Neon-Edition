@@ -150,7 +150,7 @@ Ghana's Data Protection Act, 2012 (Act 843), including sections 19, 22, 24 and 2
 - Existing evidence and audit records are not automatically deleted by deactivation. Deactivation prevents further access via the protected CASS interface; the school still needs a separate authorised data-subject request, retention and lawful disposal procedure. **Do not imply that the system already implements automated permanent retention expiry or deletion**, especially for append-only audit snapshots.
 - The school approval is an internal attestation. The school/controller must validate the lawful processing purpose, retention schedule, information notices, applicable transfers and disposal exceptions before enabling it. A disabled pilot is **not** a certificate of DPC compliance.
 
-Validation adds synthetic PostgreSQL tests proving a disabled pilot cannot write and a missing policy reference prevents evidence reads, browser tests proving the evidence panel remains inaccessible until activation, and default-off contract tests. This gate is not a substitute for the supervised independent Principal/Administrator MFA pilot before live release.
+Validation adds synthetic PostgreSQL tests proving a disabled pilot cannot write and a missing policy reference prevents evidence reads, browser tests proving the evidence panel remains inaccessible until activation, and default-off contract tests. This gate is not a substitute for supervised independent Principal/Administrator MFA acceptance before a live school's CASS register is activated. A dormant, default-off deployment can be approved separately without requiring another Neon branch or public staging environment.
 
 
 ### Stage 3G isolated Neon verification
