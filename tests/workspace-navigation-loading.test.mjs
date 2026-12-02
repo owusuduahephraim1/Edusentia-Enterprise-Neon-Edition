@@ -81,6 +81,12 @@ test("every registered role, extension, and standalone platform console uses the
   assert.match(staff,/window.EdusentiaShell\?\.loading\?\.\("Loading staff directory",\{layout:"page"\}\)/);
   assert.match(teacher,/loading\("Loading curriculum and planning records",\{layout:"page"\}\)/);
   assert.match(platform,/function platformWorkspaceLoading\(view=state.view\)/);
+  assert.match(platform,/class="pa-workspace-loading eds-loading eds-loading--page"/);
+  assert.match(platform,/class="eds-loading-records"/);
+  assert.match(platform,/class="eds-loading-skeleton-card"/);
+  assert.match(platformStyle,/\.pa-workspace-loading\.eds-loading--page\{/);
+  assert.match(platformHtml,/platform-saas-admin\.css\?v=platform-global-loader-v2/);
+
   assert.match(platformStyle,/\.pa-workspace-loading-grid\{display:grid/);
   assert.match(platformHtml,/platform-saas-admin\.js\?v=platform-global-loader-v2/);
   assert.match(sw,/edusentia-neon-v49-startup-blue/);
@@ -94,7 +100,10 @@ test("shared loading markup is readable, escaped, and has structural placeholder
   const source=shell.slice(start,end);
   const escapeHtml=value=>String(value??"").replace(/&/g,"&amp;")
     .replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
-  const create=vm.runInNewContext('(function(){'+source+'return loading;})()', {escapeHtml});
+  const content={busy:false,getAttribute:name=>name==="aria-busy"?(content.busy?"true":"false"):null};
+  const create=vm.runInNewContext('(function(){'+source+'return loading;})()', {
+    escapeHtml,byId:id=>id==="content"?content:null
+  });
 
   const page=create("Loading Teacher Library",{layout:"page"});
   const inline=create("Loading students");
@@ -106,6 +115,17 @@ test("shared loading markup is readable, escaped, and has structural placeholder
   assert.match(page,/Loading Teacher Library/);
   assert.doesNotMatch(inline,/eds-loading-records|eds-loading-skeleton/);
   assert.match(inline,/role="status"/);
+  // Every navigation, including legacy ID Card Management, inherits the
+  // complete three-card skeleton automatically while the workspace is busy.
+  content.busy=true;
+  const idCards=create("Loading ID card console");
+  assert.match(idCards,/eds-loading--page/);
+  assert.equal((idCards.match(/eds-loading-skeleton-card/g)||[]).length,3);
+  assert.equal((idCards.match(/eds-loading-record"/g)||[]).length,4);
+  const localAction=create("Searching ID cards",{layout:"inline"});
+  assert.doesNotMatch(localAction,/eds-loading-skeleton/);
+  content.busy=false;
+  assert.doesNotMatch(create("Loading ID card console"),/eds-loading-skeleton/);
   const unsafe=create('<img src=x onerror=alert(1)>');
   assert.doesNotMatch(unsafe,/<img/);
   assert.match(unsafe,/&lt;img/);
