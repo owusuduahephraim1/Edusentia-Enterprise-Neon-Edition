@@ -11,6 +11,9 @@ export const EMPTY_INHERITED_DB_SQL=`
 DO $teacher_qa_empty$
 DECLARE item record;has_data boolean;
 BEGIN
+  -- Disable RLS filtering for this connection. Non-bypass roles must fail,
+  -- not falsely report an empty copied school table due to hidden rows.
+  PERFORM set_config('row_security','off',true);
   FOR item IN
     SELECT n.nspname AS schema_name,c.relname AS table_name,c.relkind AS kind
     FROM pg_catalog.pg_class c
@@ -37,6 +40,11 @@ SELECT 0;`;
 
 // Only synthetic QA school databases can ever be attached to public staging.
 const validTenant=/^edusentia_qa_[0-9]{6}$/;
+// A copied-data scan must use a DBA audit connection that can see every row.
+// RLS-hidden counts are not proof of a synthetic-only staging database.
+export const QA_AUDITOR_ROLE_SQL=
+  "SELECT CASE WHEN EXISTS (SELECT 1 FROM pg_catalog.pg_roles "+
+  "WHERE rolname=current_user AND rolbypassrls) THEN 0 ELSE 1 END";
 export const guardChecks=[
   "unexpected_databases","nonqa_tenants","prior_registrations",
   "nonsynthetic_login_directory","pupil_records","legacy_pupil_records",
@@ -73,8 +81,16 @@ export function verifyStagingData({adminUrl,tenantDatabase,run=query,
     throw Error("Approved staging admin URL and tenant name required");
   const name=tenantDatabase;
   const tenantUrl=new URL(adminUrl);tenantUrl.pathname="/"+name;
+  // The configured QA maintenance role must bypass RLS for an authoritative
+  // data-absence scan; this check never grants additional privileges.
+  if(Number(run(adminUrl,QA_AUDITOR_ROLE_SQL))!==0)
+    throw Error("Staging data guard cannot inspect RLS-protected tables without an approved BYPASSRLS audit role");
   const extra=listDatabases(adminUrl,name);
-  if(!Array.isArray(extra)||extra.length>20||new Set(extra).size!==extra.length)
+  // The current production schema includes dozens of separately named school
+  // databases. An empty schema-only branch retains those names. Inspect every
+  // inherited database, up to a bounded 100, rather than rejecting by count.
+  // Unreadable, nonempty or foreign-data databases still fail closed.
+  if(!Array.isArray(extra)||extra.length>100||new Set(extra).size!==extra.length)
     throw Error("Staging could not verify all inherited database names");
   let nonemptyInherited=0;
   for(const database of extra){

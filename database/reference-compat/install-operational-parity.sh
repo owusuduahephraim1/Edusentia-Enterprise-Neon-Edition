@@ -120,6 +120,25 @@ reconcile_once_recorded "0091_teacher_library_resources_ai_archive" "$DIR/0091_t
 reconcile_once_recorded "0092_teacher_library_permanent_file_deletion" "$DIR/0092_teacher_library_permanent_file_deletion.sql"
 reconcile_once_recorded "0093_teacher_template_removal_requests" "$DIR/0093_teacher_template_removal_requests.sql"
 reconcile_once_recorded "0094_ghana_multilevel_shs" "$DIR/0094_ghana_multilevel_shs.sql"
+
+# A new-school template deliberately has no app.tenants record until provisioning.
+# Existing isolated schools MUST prove the one-school SQL boundary before either
+# personal-history or CASS migration is applied. Fail closed on query errors.
+GHANA_STAGE3_DATABASE="$(psql "$TARGET_DATABASE_URL" -XAt -v ON_ERROR_STOP=1 -c 'select current_database()')"
+if [ "$GHANA_STAGE3_DATABASE" = "edusentia_tenant_template" ]; then
+  echo "Ghana Stage 3: checking new-school template schema; tenant binding will be verified after provisioning."
+else
+  psql "$TARGET_DATABASE_URL" -X -v ON_ERROR_STOP=1 \
+    -f "$DIR/verify-ghana-stage3-before-readonly.sql" >/dev/null
+fi
+
+reconcile_once_recorded "0095_ghana_candidate_local_history" "$DIR/0095_ghana_candidate_local_history.sql"
+reconcile_once_recorded "0096_ghana_cass_evidence_register" "$DIR/0096_ghana_cass_evidence_register.sql"
+
+# Schema, row-level security and restricted grants are mandatory even for the
+# empty template. Do not expose the Worker before the post-migration check.
+psql "$TARGET_DATABASE_URL" -X -v ON_ERROR_STOP=1 \
+  -f "$DIR/verify-ghana-stage3-after-readonly.sql" >/dev/null
 # Fail closed if Teacher Library tenant migrations, RLS or restricted RPC grants are incomplete.
 psql "$TARGET_DATABASE_URL" -v ON_ERROR_STOP=1 -f "$DIR/verify-teacher-library-readonly.sql" >/dev/null
 

@@ -34,3 +34,13 @@ test("aggregate exam CSV disarms spreadsheet formula injection from school label
   assert.match(ui,/\?"'"\+raw:raw/);
   assert.match(ui,/replace\(\/"\/g,'""'\)/);
 });
+
+test("WASSCE 2027 and BECE leadership review guidance is level-scoped and clearly advisory",()=>{
+  assert.match(ui,/profile\.levels\?\.includes\("SHS"\)/);
+  assert.match(ui,/WASSCE-SC 2027: three-year CASS evidence review/);
+  assert.match(ui,/every applicable term or semester/);
+  assert.match(ui,/does not determine exam eligibility/);
+  assert.match(ui,/profile\.levels\?\.includes\("JHS"\)/);
+  assert.match(ui,/BECE: Junior High assessment preparation/);
+  assert.match(ui,/not a BECE eligibility check/);
+});

@@ -200,6 +200,167 @@
       notify("Official transcript PDF unavailable",friendly(error),"error");
     }finally{if(button)button.disabled=false;}
   }
+
+  async function renderGhanaCassEvidencePanel(studentId){
+    const root=byId("ghanaCassEvidenceResults");
+    if(!root||!studentId||String(local.history.studentId)!==String(studentId))return;
+    root.textContent="Loading restricted school CASS evidence…";
+    try{
+      const result=await api().ghanaCassEvidence(studentId,2027);
+      if(!byId("ghanaCassEvidenceResults")||String(local.history.studentId)!==String(studentId))return;
+      const data=obj(result?.result),rows=arr(data.records);
+      const isAdmin=role()==="system_admin";
+      const canEdit=row=>isAdmin&&["draft","returned"].includes(row.review_state);
+      const canSubmit=row=>isAdmin&&["draft","returned"].includes(row.review_state);
+      const canReview=row=>role()==="principal"&&row.review_state==="submitted"&&row.evidence_status==="present"&&Boolean(row.reference_label);
+      const canReturn=row=>role()==="principal"&&["submitted","school_reviewed"].includes(row.review_state);
+      // Counts describe only evidence entered into the school ledger. They
+      // must never be interpreted as a full WAEC CASS completeness assessment.
+      const formRows=[1,2,3].map(form=>{
+        const selected=rows.filter(row=>Number(row.form_level)===form);
+        const reviewed=selected.filter(row=>row.review_state==="school_reviewed"&&row.evidence_status==="present").length;
+        const submitted=selected.filter(row=>row.review_state==="submitted").length;
+        return '<tr><td>Form '+form+'</td><td>'+selected.length+'</td><td>'+submitted+
+          '</td><td>'+reviewed+'</td></tr>';
+      }).join("");
+      const transferCount=rows.filter(row=>["previous_school_cass","transfer_authorisation"].includes(row.evidence_kind)).length;
+      const portalClaimCount=rows.filter(row=>row.evidence_kind==="portal_claim").length;
+      const schoolSummary='<section class="panel pad" id="ghanaCassSchoolSummary" style="margin-top:12px">'+
+        '<h5>2027 school evidence recorded by form</h5>'+
+        '<p class="muted">These are counts of entered school records, not evidence that all required subjects or periods are complete. Zero means no entry is shown here, not that assessment records do not exist.</p>'+
+        '<div class="table-wrap"><table><thead><tr><th>SHS form</th><th>Entered</th><th>Submitted</th><th>School-reviewed and present</th></tr></thead><tbody>'+
+        formRows+'</tbody></table></div>'+
+        '<p class="muted">Transfer and previous-school references entered: '+transferCount+
+        '. School-entered portal claims: '+portalClaimCount+
+        '. Neither is independently verified with WAEC.</p></section>';
+      const tr=rows.length?rows.map(row=>{
+        const buttons=(canEdit(row)?'<button type="button" class="button ghost small" data-cass-edit="'+esc(row.id)+'">Edit</button>':'')+
+          (canSubmit(row)?'<button type="button" class="button secondary small" data-cass-submit="'+esc(row.id)+'">Submit for review</button>':'')+
+          (canReview(row)?'<button type="button" class="button primary small" data-cass-review="'+esc(row.id)+'">School review</button>':'')+
+          (canReturn(row)?'<button type="button" class="button ghost small" data-cass-return="'+esc(row.id)+'">Return for correction</button>':'');
+        return '<tr><td>'+esc(row.form_level)+'</td><td>'+esc(row.period_code)+'</td>'+
+          '<td>'+esc(row.subject_code)+'</td><td>'+esc(row.evidence_kind)+'</td>'+
+          '<td>'+esc(row.evidence_status)+'</td><td>'+esc(row.review_state)+'</td>'+
+          '<td>'+esc(row.reference_label||"Not entered")+'</td>'+
+          '<td>'+esc(row.event_count||0)+'</td><td><div class="table-actions">'+buttons+'</div></td></tr>';
+      }).join(""):'<tr><td colspan="9">No school CASS evidence has been entered for this student and cohort.</td></tr>';
+      const options=(items,defaultValue)=>items.map(item=>'<option value="'+esc(item)+'"'+(item===defaultValue?' selected':'')+'>'+esc(item.replaceAll("_"," "))+'</option>').join("");
+      const form=isAdmin?
+        '<section class="panel pad" style="margin-top:12px" id="ghanaCassEditor">'+
+        '<h5 id="ghanaCassFormTitle">Add local school evidence</h5>'+
+        '<p class="muted">Do not enter marks, health details, passwords, WAEC portal credentials or another learner’s information. Reference labels are school-entered, not independently authenticated.</p>'+
+        '<div class="form-grid">'+
+        '<label class="field"><span>SHS form</span><select id="ghanaCassFormLevel"><option value="1">Form 1</option><option value="2">Form 2</option><option value="3">Form 3</option></select></label>'+
+        '<label class="field"><span>School period code</span><input maxlength="32" id="ghanaCassPeriodCode" placeholder="F1S1"></label>'+
+        '<label class="field"><span>Subject code (ALL for transfer authorisation)</span><input maxlength="40" id="ghanaCassSubjectCode" placeholder="ENGLISH"></label>'+
+        '<label class="field"><span>Evidence type</span><select id="ghanaCassKind">'+options(["local_assessment","previous_school_cass","transfer_authorisation","portal_claim"],"local_assessment")+'</select></label>'+
+        '<label class="field"><span>Evidence condition</span><select id="ghanaCassStatus">'+options(["present","incomplete","missing","unverified"],"unverified")+'</select></label>'+
+        '<label class="field"><span>Previous school code, if applicable</span><input maxlength="40" id="ghanaCassSourceCode"></label>'+
+        '<label class="field"><span>Internal document reference</span><input maxlength="100" id="ghanaCassReference" placeholder="School record or receipt identifier"></label>'+
+        '<label class="field full"><span>School review notes</span><textarea id="ghanaCassNotes" maxlength="300" rows="2"></textarea></label>'+
+        '</div><div class="button-row"><button type="button" class="button secondary" id="ghanaCassSave">Save school evidence</button>'+
+        '<button type="button" class="button ghost" id="ghanaCassCancel" hidden>Cancel editing</button></div>'+
+        '<p id="ghanaCassEditorStatus" role="status" aria-live="polite"></p></section>':"";
+      root.innerHTML='<p class="muted"><strong>WASSCE-SC 2027 only.</strong> This is an internal evidence and review ledger, not WAEC CASS portal confirmation, candidate registration or eligibility. No marks are stored here.</p>'+
+        '<p id="ghanaCassPanelStatus" role="alert" aria-live="assertive" hidden></p>'+
+        '<button type="button" class="button ghost small" id="ghanaCassReload">Refresh school evidence</button>'+
+        (data.truncated?'<p class="muted">More than 150 evidence records exist. This preview is incomplete. Counts below only describe displayed entries.</p>':'')+
+        schoolSummary+
+        '<div class="table-wrap"><table><thead><tr><th>Form</th><th>Period</th><th>Subject</th><th>Evidence type</th>'+
+        '<th>Condition</th><th>School status</th><th>Reference</th><th>Audit events</th><th>Actions</th></tr></thead>'+
+        '<tbody>'+tr+'</tbody></table></div>'+form;
+      byId("ghanaCassReload")?.addEventListener("click",()=>renderGhanaCassEvidencePanel(studentId));
+      const send=async(action,payload,button)=>{
+        if(button)button.disabled=true;
+        try{
+          await api().ghanaCassEvidenceAction(action,payload);
+          await renderGhanaCassEvidencePanel(studentId);
+        }catch(error){
+          const statusNode=byId("ghanaCassPanelStatus");
+          if(statusNode){
+            statusNode.textContent="The change could not be confirmed. Refresh school evidence before retrying. "+friendly(error);
+            statusNode.hidden=false;
+          }
+          if(button)button.disabled=false;
+        }
+      };
+      let editRow=null;
+      const clearEdit=()=>{
+        editRow=null;
+        if(!isAdmin)return;
+        byId("ghanaCassFormTitle").textContent="Add local school evidence";
+        for(const id of ["ghanaCassFormLevel","ghanaCassPeriodCode","ghanaCassSubjectCode","ghanaCassKind","ghanaCassSourceCode"])
+          byId(id).disabled=false;
+        for(const [id,value] of Object.entries({
+          ghanaCassFormLevel:"1",ghanaCassPeriodCode:"",ghanaCassSubjectCode:"",
+          ghanaCassKind:"local_assessment",ghanaCassSourceCode:"",
+          ghanaCassStatus:"unverified",ghanaCassReference:"",ghanaCassNotes:""
+        }))byId(id).value=value;
+        byId("ghanaCassCancel").hidden=true;
+        byId("ghanaCassSave").textContent="Save school evidence";
+        byId("ghanaCassEditorStatus").textContent="";
+      };
+      byId("ghanaCassCancel")?.addEventListener("click",clearEdit);
+      root.querySelectorAll("[data-cass-edit]").forEach(button=>button.addEventListener("click",()=>{
+        const row=rows.find(v=>v.id===button.dataset.cassEdit);
+        if(!row)return;
+        editRow=row;
+        const values={
+          ghanaCassFormLevel:row.form_level,ghanaCassPeriodCode:row.period_code,
+          ghanaCassSubjectCode:row.subject_code,ghanaCassKind:row.evidence_kind,
+          ghanaCassSourceCode:row.source_school_code,ghanaCassStatus:row.evidence_status,
+          ghanaCassReference:row.reference_label,ghanaCassNotes:row.notes
+        };
+        for(const [id,value] of Object.entries(values))byId(id).value=String(value??"");
+        for(const id of ["ghanaCassFormLevel","ghanaCassPeriodCode","ghanaCassSubjectCode","ghanaCassKind"])
+          byId(id).disabled=true;
+        byId("ghanaCassFormTitle").textContent="Edit school evidence, revision "+row.revision;
+        byId("ghanaCassSave").textContent="Save revised evidence";
+        byId("ghanaCassCancel").hidden=false;
+        byId("ghanaCassEditorStatus").textContent="Corrections are recorded in the append-only history. A Principal must review again.";
+      }));
+      byId("ghanaCassSave")?.addEventListener("click",async event=>{
+        const data={
+          form_level:byId("ghanaCassFormLevel").value,
+          period_code:byId("ghanaCassPeriodCode").value.trim(),
+          subject_code:byId("ghanaCassSubjectCode").value.trim(),
+          evidence_kind:byId("ghanaCassKind").value,
+          evidence_status:byId("ghanaCassStatus").value,
+          source_school_code:byId("ghanaCassSourceCode").value.trim(),
+          reference_label:byId("ghanaCassReference").value.trim(),
+          notes:byId("ghanaCassNotes").value.trim()
+        };
+        let correctionReason="";
+        if(editRow){
+          if(typeof window.EdusentiaPrompt!=="function")return;
+          correctionReason=String(await window.EdusentiaPrompt("Explain why this school evidence is being revised (10 to 300 characters):")||"").trim();
+          if(correctionReason.length<10||correctionReason.length>300)return;
+        }
+        const payload=editRow?
+          {id:editRow.id,expected_revision:editRow.revision,data,reason:correctionReason}:
+          {student_id:studentId,exam_year:2027,data};
+        await send(editRow?"revise":"create",payload,event.currentTarget);
+      });
+      for(const action of ["submit","review","return"]){
+        root.querySelectorAll("[data-cass-"+action+"]").forEach(button=>button.addEventListener("click",async()=>{
+          const row=rows.find(v=>v.id===button.dataset["cass"+action.charAt(0).toUpperCase()+action.slice(1)]);
+          if(!row)return;
+          let reason="";
+          if(action==="return"){
+            if(typeof window.EdusentiaPrompt!=="function")return;
+            reason=String(await window.EdusentiaPrompt("Explain why the school evidence must be corrected (at least 10 characters):")||"").trim();
+            if(reason.length<10||reason.length>300)return;
+          }
+          await send(action,{id:row.id,expected_revision:row.revision,reason},button);
+        }));
+      }
+    }catch(error){
+      if(byId("ghanaCassEvidenceResults")&&String(local.history.studentId)===String(studentId))
+        byId("ghanaCassEvidenceResults").textContent=
+          "The school evidence register is unavailable, or additional authentication is required. "+friendly(error);
+    }
+  }
+
   async function renderHistory(){
     byId("content").innerHTML=sectionHead("Student Academic History","Cumulative records, lifecycle events, transcripts, and public verification")+loading("Loading student history");
     try{
@@ -212,13 +373,65 @@
       const currentIssuance=obj(data?.current_issuance),officialPdfAvailable=["system_admin","principal"].includes(role())&&currentIssuance.status==="valid"&&Boolean(currentIssuance.snapshot?.academic_records?.length)&&Boolean(currentIssuance.verification_token);
       const studentOptions='<option value="">Select student</option>'+students.map(row=>'<option value="'+esc(row.id)+'" '+(String(row.id)===String(selected)?"selected":"")+'>'+esc(row.full_name||"Student")+(row.admission_no?" • "+esc(row.admission_no):"")+'</option>').join("");
       const recordHtml=records.length?records.map(record=>'<article class="panel pad" style="margin-top:12px"><div class="section-title"><div><h4>'+esc((record.academic_year_name||"Academic year")+" • "+(record.term_name||"Term"))+'</h4><p>'+esc(record.class_name||"Class")+' • '+esc(record.report_number||"")+'</p></div><strong>'+Number(record.average||0).toFixed(1)+'%</strong></div>'+(arr(record.subjects).length?'<div class="table-wrap"><table><thead><tr><th>Subject</th><th>Score</th><th>Grade</th><th>Remark</th></tr></thead><tbody>'+arr(record.subjects).map(subject=>'<tr><td>'+esc(subject.subject_name||"Subject")+'</td><td>'+Number(subject.total_score||0).toFixed(1)+'</td><td>'+esc(subject.grade||"—")+'</td><td>'+esc(subject.remark||"")+'</td></tr>').join("")+'</tbody></table></div>':empty("No subject results recorded."))+'</article>').join(""):empty("No cumulative academic record");
+      const canReviewGhanaHistory=Boolean(selected)&&["system_admin","principal"].includes(role());
+      const ghanaSchool=window.EdusentiaShell?.state?.boot?.tenant||{};
+      const ghanaLevels=ghanaSchool.settings?.ghana_standards?.levels||[];
+      const ghanaShsSchool=ghanaSchool.institution_type==="senior_high"||
+        (Array.isArray(ghanaLevels)&&ghanaLevels.includes("SHS"));
+      const cassPilot=ghanaSchool.settings?.ghana_standards?.cassPilot||{};
+      const canReviewGhanaCass=canReviewGhanaHistory&&ghanaShsSchool&&
+        cassPilot.enabled===true&&
+        String(cassPilot.policyReference||"").trim().length>=12&&
+        String(cassPilot.approvalReference||"").trim().length>=12;
+      const ghanaCassPanel=canReviewGhanaCass?
+        '<section class="panel pad" style="margin-top:18px" aria-label="WASSCE 2027 school evidence register">'+
+        '<h3>WASSCE 2027 school evidence register</h3>'+
+        '<p class="muted">School-controlled record of assessment evidence, transfer references, correction history and Principal review. It does not submit to WAEC.</p>'+
+        '<button type="button" class="button secondary" id="ghanaCassOpen">Open school evidence register</button>'+
+        '<div id="ghanaCassEvidenceResults" role="region" aria-live="polite"></div></section>':
+        (canReviewGhanaHistory&&ghanaShsSchool?
+          '<section class="panel pad" style="margin-top:18px" aria-label="WASSCE 2027 school evidence activation">'+
+          '<h3>WASSCE 2027 school evidence register</h3>'+
+          '<p class="muted">Not activated. An MFA-authenticated School System Administrator must record the school privacy/retention policy and management approval reference in Ghana School Standards before any CASS evidence can be entered. This is not WAEC or regulator approval.</p></section>':"");
+      const ghanaCandidatePanel=canReviewGhanaHistory?
+        '<section class="panel pad" style="margin-top:18px" aria-label="Ghana local assessment evidence">'+
+        '<h3>Ghana examination record review</h3>'+
+        '<p class="muted">Review this learner’s local term and subject records. These are NOT WAEC-confirmed continuous assessment scores, portal submissions or an eligibility decision.</p>'+
+        '<button type="button" id="ghanaCandidateReview" class="button secondary">Review local assessment history</button>'+
+        '<div id="ghanaCandidateResult" role="status" aria-live="polite"></div></section>':"";
       const issuanceHtml=issuances.length?'<div class="table-wrap"><table><thead><tr><th>Issued</th><th>Purpose</th><th>Verification</th><th>Status</th><th></th></tr></thead><tbody>'+issuances.map(item=>'<tr><td>'+formatDateTime(item.issued_at)+'</td><td>'+esc(item.purpose||"Academic transcript")+'</td><td><code>'+esc(item.verification_token||"—")+'</code></td><td>'+status(item.revoked_at?"revoked":item.status||"valid")+'</td><td><div class="table-actions">'+(item.verification_token?'<button class="button ghost small" data-transcript-copy="'+esc(item.verification_token)+'">Copy token</button><button class="button secondary small" data-transcript-verification-link="'+esc(item.verification_token)+'">Copy verification link</button>':"")+(officialPdfAvailable&&String(item.id)===String(currentIssuance.id)?'<button class="button primary small" data-transcript-official-pdf="'+esc(item.id)+'" type="button">Download official PDF</button>':"")+(!item.revoked_at&&role()==="principal"?'<button class="button danger small" data-transcript-revoke="'+esc(item.id)+'">Revoke</button>':"")+'</div></td></tr>').join("")+'</tbody></table></div>':empty("No official transcript has been issued");
       byId("content").innerHTML=sectionHead("Student Academic History","Cumulative records, lifecycle events, transcripts, and public verification",selected?'<button id="issueTranscript" class="button primary" type="button">Issue transcript</button>':"")+
         '<section class="panel pad"><div class="form-grid"><label class="field"><span>Find student</span><input id="historySearch" type="search" value="'+esc(search)+'" placeholder="Search name or admission number"></label><label class="field"><span>Student</span><select id="historyStudent">'+studentOptions+'</select></label></div></section>'+
         (student.id?'<section class="panel pad" style="margin-top:18px"><div class="section-title"><h4>'+esc(student.full_name||"Student")+'</h4>'+status(student.status||"active")+'</div><div class="metric-row wrap"><div class="metric"><span>Admission number</span><strong>'+esc(student.admission_no||"—")+'</strong></div><div class="metric"><span>Academic periods</span><strong>'+records.length+'</strong></div><div class="metric"><span>Transcript issuances</span><strong>'+issuances.length+'</strong></div></div><div class="button-row" style="margin-top:15px"><button class="button ghost" id="enterpriseTranscriptPreview" type="button" '+(records.length?"":"disabled")+'>Preview transcript</button><button class="button outline" id="enterpriseTranscriptDownload" type="button" '+(records.length?"":"disabled")+'>Download transcript preview</button>'+(officialPdfAvailable?'<button class="button primary" id="enterpriseTranscriptOfficialDownload" type="button">Download official transcript PDF</button>':"")+'<button class="button secondary" id="enterpriseTranscriptCsv" type="button">Export CSV</button></div><div class="template-information" style="margin-top:12px"><span>Transcript rule: latest currently valid published report per term only. Draft, submitted, approved-only, withdrawn, revoked and superseded report versions are excluded.</span></div></section>':"")+
         '<section class="panel pad" style="margin-top:18px"><div class="section-title"><h4>Lifecycle</h4></div>'+(lifecycle.length?'<div class="timeline">'+lifecycle.map(item=>'<div class="timeline-item"><span class="timeline-dot"></span><div class="timeline-copy"><strong>'+esc(title(item.event_type||"Update"))+'</strong><small>'+formatDate(item.effective_date)+(item.reason?" • "+esc(item.reason):"")+'</small></div></div>').join("")+'</div>':'<p class="muted">No transfer, withdrawal, graduation, or reactivation event recorded.</p>')+'</section>'+
         '<section class="panel" style="margin-top:18px"><div class="panel-header"><div><h3>Published Academic Results</h3><p>Official transcript source • currently valid published results organized term by term</p></div></div><div class="panel-body">'+recordHtml+'</div></section>'+
+        ghanaCandidatePanel+
+        ghanaCassPanel+
         '<section class="panel" style="margin-top:18px"><div class="panel-header"><div><h3>Transcript issuances</h3><p>Only the latest valid issuance verifies as current. Permanent deletion remains restricted to the System Administrator.</p></div></div>'+issuanceHtml+'</section>';
+      byId("ghanaCassOpen")?.addEventListener("click",()=>renderGhanaCassEvidencePanel(selected));
+      byId("ghanaCandidateReview")?.addEventListener("click",async event=>{
+        const button=event.currentTarget,output=byId("ghanaCandidateResult");
+        if(!output)return;
+        button.disabled=true;
+        output.textContent="Checking restricted local assessment records…";
+        try{
+          const response=await api().ghanaCandidateLocalIndex(selected);
+          const index=obj(response?.index),rows=arr(index.records);
+          const table=rows.length?'<div class="table-wrap"><table><thead><tr>'+
+            '<th>Academic year</th><th>Term</th><th>Class</th><th>Subject</th>'+
+            '<th>Report</th><th>Assessment components</th></tr></thead><tbody>'+
+            rows.map(x=>'<tr><td>'+esc(x.academic_year||"")+'</td><td>'+esc(x.term_name||"")+'</td>'+
+              '<td>'+esc(x.class_name||"")+'</td><td>'+esc(x.subject_name||x.subject_code||"No subject result")+'</td>'+
+              '<td>'+esc(x.report_status||"")+'</td><td>'+esc(Number(x.assessment_components_recorded||0))+
+              ' / '+esc(Number(x.assessment_components_expected||0))+'</td></tr>').join("")+
+            '</tbody></table></div>':
+            '<p>No local term-report subject records were found for this learner. This does not establish whether WAEC has CASS records.</p>';
+          output.innerHTML='<p class="muted"><strong>Internal school evidence only.</strong> Individual reports and component counts do not prove WAEC portal uploads or BECE/WASSCE eligibility.</p>'+
+            (index.truncated?'<p class="muted">Only the first 200 local records are displayed. This review is incomplete.</p>':"")+table;
+        }catch(error){
+          output.textContent="The protected school history service is unavailable or further authentication is required. "+friendly(error);
+        }finally{button.disabled=false;}
+      });
       byId("historyStudent")?.addEventListener("change",()=>{local.history.studentId=byId("historyStudent").value;renderHistory();});
       let timer;byId("historySearch")?.addEventListener("input",()=>{clearTimeout(timer);timer=setTimeout(()=>{local.history.search=byId("historySearch").value.trim();local.history.studentId="";renderHistory();},250);});
       byId("enterpriseTranscriptPreview")?.addEventListener("click",()=>enterpriseTranscriptPreview(transcript));
