@@ -67,3 +67,12 @@ test("installer blocks schools before 0095 and verifies 0096 before Worker expos
   assert.match(installer,/app\.tenants/);
   assert.doesNotMatch(installer,/EDUSENTIA_SKIP_GHANA|GHANA_SKIP_PREFLIGHT/);
 });
+
+
+test("all Ghana school levels receive the official NaCCA 2026 regulatory reference",()=>{
+  const worker=fs.readFileSync("worker/src/ghana-standards.ts","utf8");
+  assert.match(worker,/nacca-regulations-2026/);
+  assert.match(worker,/Regulations 2026 \(L\.I\. 2524\)/);
+  assert.match(worker,/nacca\.gov\.gh\/ghanas-education-regulatory-bodies-national-council-for-curriculum-and-assessment-regulations-2026-l-i-2524/);
+  assert.match(worker,/id:"nacca-regulations-2026"[^\n]+levels:\["KG","PRIMARY","JHS","SHS"\]/);
+});
