@@ -1,0 +1,69 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import {
+  GHANA_STAGE3_VERIFIER,verifyGhanaProductionReadiness
+} from "../scripts/verify-ghana-production-readiness.mjs";
+
+const prod=fs.readFileSync(".github/workflows/deploy-worker.yml","utf8");
+const installer=fs.readFileSync("database/reference-compat/install-operational-parity.sh","utf8");
+const master="postgresql://edusentia_runtime:synthetic-ci-only@ep-green-night-b5ctawee.c-7.us-east-2.aws.neon.tech/edusentia";
+const dbs=["edusentia_nis_000001","edusentia_wwm_000003"];
+
+function mock(failDb=""){
+  const visits=[];
+  const run=(url,sql,isFile=false)=>{
+    const name=url.pathname.slice(1);
+    visits.push({name,sql,isFile});
+    if(sql.includes("current_database()"))return "1";
+    if(sql.includes("from platform.tenant_control"))
+      return "NIS-000001|"+dbs[0]+"\nWWM-000003|"+dbs[1];
+    if(isFile&&sql===GHANA_STAGE3_VERIFIER){
+      if(name===failDb)throw Error("Synthetic missing Stage 3 permission");
+      return "Read-only Stage 3 checks passed";
+    }
+    throw Error("Unexpected SQL from Ghana Stage 3 verifier");
+  };
+  return {run,visits};
+}
+
+test("Ghana Stage 3 production verifier checks every approved isolated school",()=>{
+  const q=mock();
+  const r=verifyGhanaProductionReadiness({bootstrapUrl:master,run:q.run});
+  assert.equal(r.checked,2);
+  assert.deepEqual(q.visits.filter(x=>x.isFile).map(x=>x.name),dbs);
+  assert.ok(q.visits.filter(x=>x.isFile).every(x=>x.sql===GHANA_STAGE3_VERIFIER));
+  assert.match(GHANA_STAGE3_VERIFIER,/stage3-after-readonly\.sql$/);
+});
+
+test("Stage 3 verifier fails closed if any active school lacks the migration or ACL",()=>{
+  const q=mock(dbs[1]);
+  assert.throws(()=>verifyGhanaProductionReadiness({bootstrapUrl:master,run:q.run}),
+    /Synthetic missing Stage 3 permission/);
+  assert.throws(()=>verifyGhanaProductionReadiness({bootstrapUrl:"",run:q.run}));
+});
+
+test("production migration gates run in the correct order, with no extra Worker deploy",()=>{
+  const backup=prod.indexOf("node scripts/verify-teacher-production-backup-readiness.mjs");
+  const install=prod.indexOf("bash scripts/update-isolated-operational-tenants.sh");
+  const teacher=prod.indexOf("node scripts/verify-teacher-production-readiness.mjs");
+  const ghana=prod.indexOf("node scripts/verify-ghana-production-readiness.mjs");
+  const deploy=prod.indexOf("npx wrangler deploy --experimental-provision=false --experimental-auto-create=false");
+  assert.ok(backup>=0&&backup<install&&install<teacher&&teacher<ghana&&ghana<deploy);
+  assert.match(prod,/scripts\/verify-ghana-production-readiness\.mjs/);
+  assert.doesNotMatch(prod,/npx wrangler secret put/);
+});
+
+test("installer blocks schools before 0095 and verifies 0096 before Worker exposure",()=>{
+  const before=installer.indexOf('verify-ghana-stage3-before-readonly.sql');
+  const m95=installer.indexOf('reconcile_once_recorded "0095_ghana_candidate_local_history"');
+  const m96=installer.indexOf('reconcile_once_recorded "0096_ghana_cass_evidence_register"');
+  const after=installer.indexOf('verify-ghana-stage3-after-readonly.sql');
+  const teacher=installer.indexOf('verify-teacher-library-readonly.sql');
+  assert.ok(before>0&&before<m95&&m95<m96&&m96<after&&after<teacher);
+  assert.match(installer,/GHANA_STAGE3_DATABASE.*select current_database/);
+  assert.match(installer,/if \[ "\$GHANA_STAGE3_DATABASE" = "edusentia_tenant_template" \]; then/);
+  assert.match(installer,/psql "\$TARGET_DATABASE_URL" -X -v ON_ERROR_STOP=1/);
+  assert.match(installer,/app\.tenants/);
+  assert.doesNotMatch(installer,/EDUSENTIA_SKIP_GHANA|GHANA_SKIP_PREFLIGHT/);
+});
