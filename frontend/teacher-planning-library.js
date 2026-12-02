@@ -700,6 +700,13 @@
     return arr(state.context?.plan_deletion_requests).find(r=>
       r.status==="pending"&&arr(r.plan_ids).some(id=>ids.has(id)));
   }
+  function pendingDeletionStatus(plans){
+    const pending=pendingRemovalFor(plans);
+    if(!pending)return "";
+    return '<span class="status">Deletion awaiting leadership</span>'+
+      (!roleReviewer()&&pending.requester_profile_id===state.context?.actor_id?
+        '<button type="button" class="button secondary small" data-lesson-removal-cancel="'+esc(pending.id)+'">Cancel request</button>':"");
+  }
   function deletionSnapshot(plans){
     return plans.map(p=>({id:p.id,expected_version:Number(p.version)}));
   }
@@ -727,7 +734,7 @@
         '<button type="button" class="button secondary small" data-lesson-delete="'+esc(p.id)+'">Delete permanently</button>':
         p.teacher_profile_id===state.context?.actor_id?
           (pendingRemovalFor([p])?
-            '<span class="status">Deletion awaiting leadership</span>':
+            pendingDeletionStatus([p]):
             '<button type="button" class="button secondary small" data-lesson-removal-request="'+esc(p.id)+'">Request permanent deletion</button>'):"")+
       '</div>';
     const classSubject=p=>esc(labels.get(p.class_id+"|"+p.subject_id)||p.class_id+" • "+p.subject_id);
@@ -758,7 +765,7 @@
         '<td><span class="status">Historical daily records</span></td>'+
         '<td><div class="button-row"><button type="button" class="button secondary small" data-lesson-pdf="'+esc(first.id)+'">Weekly PDF</button>'+
         (pendingRemovalFor(sorted)?
-          '<span class="status">Deletion awaiting leadership</span>':
+          pendingDeletionStatus(sorted):
           '<button type="button" class="button secondary small" data-lesson-group-delete="'+esc(first.id)+'">Delete group permanently</button>')+
         '</div></td></tr>'+
         '<tr><td colspan="5"><details><summary>View '+sorted.length+
@@ -1214,6 +1221,20 @@
       await render();info("All "+rows.length+" historical lesson records permanently removed. Individual audit receipts were retained.","success");
     }catch(e){fail(e);}finally{button.disabled=false;}
   }
+  async function cancelPlanRemoval(id,button){
+    const request=arr(state.context?.plan_deletion_requests).find(r=>
+      r.id===id&&r.status==="pending");
+    if(!request||(!roleReviewer()&&request.requester_profile_id!==state.context?.actor_id))
+      return info("This request is no longer available to cancel.","error");
+    if(typeof window.EdusentiaConfirm!=="function"||
+      !await window.EdusentiaConfirm("Withdraw the permanent-deletion request? All lesson records will remain unchanged."))return;
+    button.disabled=true;
+    try{
+      const result=await action("plan_removal_cancel",{id});
+      if(result.status!=="cancelled")throw new Error("The deletion request cancellation was not confirmed");
+      await render();info("Deletion request withdrawn. All saved lesson records remain unchanged.","success");
+    }catch(e){fail(e);}finally{button.disabled=false;}
+  }
   async function resolvePlanRemoval(id,decision,button){
     if(!roleReviewer())return info("Leadership authorization is required.","error");
     const request=arr(state.context?.plan_deletion_requests).find(r=>r.id===id&&r.status==="pending");
@@ -1427,6 +1448,8 @@
       b.onclick=()=>resolvePlanRemoval(b.dataset.lessonRemovalApprove,"approve",b));
     byId("content").querySelectorAll("[data-lesson-removal-reject]").forEach(b=>
       b.onclick=()=>resolvePlanRemoval(b.dataset.lessonRemovalReject,"reject",b));
+    byId("content").querySelectorAll("[data-lesson-removal-cancel]").forEach(b=>
+      b.onclick=()=>cancelPlanRemoval(b.dataset.lessonRemovalCancel,b));
   }
   async function render(){
     byId("content").innerHTML=
