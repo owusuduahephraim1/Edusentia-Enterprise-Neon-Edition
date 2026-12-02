@@ -495,6 +495,47 @@
     }
     return sessions;
   }
+  // One database record per confirmed class/subject/week. Individual teaching
+  // days are kept as structured, ordered sessions inside lesson_content, retaining
+  // dates, timetable periods and separately editable three-phase activities.
+  function weeklyDraft(week,slots,assignment={},templateId=null){
+    if(!slots?.length)return null;
+    const ordered=[...slots].sort((a,b)=>String(a.lesson_date).localeCompare(String(b.lesson_date))||
+      String(a.period_start||"").localeCompare(String(b.period_start||""))||
+      a.session_index-b.session_index);
+    const base=planFromWeek(week,assignment);
+    const topic=norm(base.topic||base.sub_strand||"the lesson topic");
+    const daily=ordered.map((slot,index)=>{
+      const prior=ordered[index-1]?.day_of_week;
+      // First day introduces the confirmed scheme topic; later days continue
+      // practice and assessment instead of repeating the introduction.
+      const starter=index===0?base.phase1_starter:
+        "Review "+prior+"'s work on "+topic+". Invite learners to recall one idea, identify any uncertainty, and connect it to today's practice.";
+      const main=index===0?base.phase2_main:
+        "Continue "+topic+" through guided examples and learner practice. "+norm(base.activities)+
+        " Ask learners to explain and apply the ideas introduced in earlier lessons.";
+      const assessment=norm(base.assessment);
+      const differentiation=norm(base.differentiation);
+      const plenary=index===0?base.phase3_plenary:
+        "Invite learners to explain what they can now do with "+topic+
+        ". Compare their responses with the previous session, check understanding and identify a next step.";
+      return {
+        day_of_week:slot.day_of_week,lesson_date:slot.lesson_date,
+        session_index:slot.session_index,period_start:slot.period_start,
+        period_end:slot.period_end,
+        phase1_starter:starter,
+        phase2_main:main+(assessment?"\nAssessment: "+assessment:"")+
+          (differentiation?"\nInclusion: "+differentiation:""),
+        phase3_plenary:plenary
+      };
+    });
+    const first=ordered[0];
+    return {scheme_id:week.scheme_id||null,week_number:first.week_number,
+      lesson_date:first.lesson_date,day_of_week:first.day_of_week,
+      session_index:first.session_index,period_start:first.period_start,
+      period_end:first.period_end,create_only:true,template_id:templateId,
+      lesson_content:{...base,daily_sessions:daily}};
+  }
   async function refreshTimetable(){
     state.timetable=[];
     if(!state.year||!state.classId||!state.subject||roleReviewer())return;
@@ -578,7 +619,7 @@
       opt(weeks,"week_number","week_number",state.selectedWeek,"Choose week")+'</select></label>'+
       '<label class="field"><span>Add / select week number</span><input type="number" id="teacherLibraryNewWeek" min="1" max="'+Number(state.context.settings?.max_generation_weeks||14)+'" value="'+state.selectedWeek+'"></label></div>'+
       '<div id="teacherLibraryWeekEditor"></div><div class="button-row"><button class="button primary" id="teacherLibrarySaveWeek"'+(!state.scheme?' disabled':'')+'>Save and confirm this week</button></div></section>'+
-      '<section class="panel pad"><div class="panel-header"><div><h4>3. Generate term lesson plans</h4><p>Individual sessions per scheduled teaching day and per class/subject.</p></div></div>'+
+      '<section class="panel pad"><div class="panel-header"><div><h4>3. Generate term lesson plans</h4><p>One weekly lesson-plan draft per class and subject. Each selected teaching day gets its own dated row and three phases in one PDF.</p></div></div>'+
       '<div class="grid four"><label class="field"><span>First week</span><input id="teacherLibraryFrom" type="number" min="1" max="20" value="'+firstWeek+'"></label>'+
       '<label class="field"><span>Final week</span><input id="teacherLibraryTo" type="number" min="1" max="20" value="'+finalWeek+'"></label>'+
       '<label class="field"><span>Teaching days per week</span><select id="teacherLibraryDayCount">'+
@@ -641,7 +682,10 @@
     if(!rows.length)return empty("No lesson plans in this academic context.");
     const labels=new Map(arr(state.context.assignments).map(a=>[a.class_id+"|"+a.subject_id,a.class_name+" • "+a.subject_name]));
     return '<div class="table-wrap"><table><thead><tr><th>Date / Week</th><th>Class and subject</th><th>Topic</th><th>Status</th><th>Actions</th></tr></thead><tbody>'+
-      rows.map(p=>'<tr><td>'+esc(p.lesson_date)+'<small>Week '+Number(p.week_number)+', Session '+Number(p.session_index)+'</small></td>'+
+      rows.map(p=>'<tr><td>'+esc(p.lesson_content?.daily_sessions?.length?
+        p.lesson_content.daily_sessions.map(d=>d.lesson_date).join(" · "):p.lesson_date)+
+      '<small>Week '+Number(p.week_number)+(p.lesson_content?.daily_sessions?.length?
+        ', '+p.lesson_content.daily_sessions.length+' teaching sessions':', Session '+Number(p.session_index))+'</small></td>'+
       '<td>'+esc(labels.get(p.class_id+"|"+p.subject_id)||p.class_id+" • "+p.subject_id)+'</td>'+
       '<td>'+esc(p.lesson_content?.topic||"Lesson")+'</td><td><span class="status">'+esc(p.status)+'</span></td>'+
       '<td><div class="button-row"><button type="button" class="button secondary small" data-lesson-edit="'+esc(p.id)+'">View / Edit</button>'+
@@ -1254,77 +1298,87 @@
     if(!state.days.size||state.days.size!==Number(byId("teacherLibraryDayCount")?.value))
       return info("The checked teaching weekdays must equal the selected number of teaching days.","error");
     if(useAI && from!==to)return info("Select the same first and final week for AI preparation.","error");
-    const weeks=selectedWeeks(),missing=[];
-    const all=[];
-    const term=currentTerm();
+    const weeks=selectedWeeks(),missing=[],all=[];
+    const term=currentTerm(),assignment=currentAssignment();
     for(let i=from;i<=to;i++){
       const week=weeks.find(w=>w.week_number===i);
       if(!week?.teacher_confirmed){missing.push(i);continue;}
-      for(const slot of scheduleWeek(i,[...state.days],term,state.timetable,state.subject)){
-        all.push({
-          scheme_id:state.scheme,...slot,create_only:true,
-          lesson_content:planFromWeek(week,currentAssignment()),
-          template_id:primaryJhsSelected()?(state.template||null):null
-        });
-      }
+      const slots=scheduleWeek(i,[...state.days],term,state.timetable,state.subject);
+      if(!slots.length)continue;
+      const weekly=weeklyDraft({...week,scheme_id:state.scheme},slots,assignment,
+        primaryJhsSelected()?(state.template||null):null);
+      if(weekly)all.push(weekly);
     }
     if(missing.length)return info("Confirm the uploaded curriculum for week(s): "+missing.join(", ")+".","error");
     if(!all.length)return info("There are no scheduled teaching days within the selected term.","error");
-    const pending=all.filter(slot=>!arr(state.context.plans).some(p=>
-      p.scheme_id===slot.scheme_id&&p.lesson_date===slot.lesson_date&&p.session_index===slot.session_index));
-    if(!pending.length)return info("Every scheduled session already has a draft.");
+    // Do not silently replace historical session drafts or approved records.
+    const existing=all.filter(plan=>arr(state.context.plans).some(p=>
+      p.scheme_id===plan.scheme_id&&Number(p.week_number)===Number(plan.week_number)));
+    if(existing.length)return info("Week(s) "+existing.map(p=>p.week_number).join(", ")+
+      " already have saved lesson records. Existing individual-day or approved plans are preserved. Export or review them before creating a new weekly draft.","warning");
+    const pending=all;
     const button=byId(useAI?"teacherLibraryWeekAI":"teacherLibraryGenerate");
     button.disabled=true;
     try{
       if(useAI){await reviewWeek(pending,all);return;}
       for(let start=0;start<pending.length;start+=70)await action("plans_batch",{plans:pending.slice(start,start+70)});
-      await render();info("Scheduled drafts are ready in Weekly Plans.","success");
+      await render();info("One combined draft per week is ready in Weekly Plans. All selected teaching days appear in chronological order.","success");
     }catch(e){fail(e);}
     finally{button.disabled=false;}
   }
   async function reviewWeek(pending,schedule){
-    openDialog("Review weekly AI drafts",
-      '<p>Generate one suggestion per missing session. Review the content before saving. Existing plans are preserved.</p><div id="weekDrafts"></div><p role="status" id="weekProgress"></p>',
-      '<button class="button ghost" id="weekCancel">Cancel</button><button class="button secondary" id="weekPrepare">Generate suggestions</button><button class="button primary" id="weekSave" disabled>Save reviewed drafts</button>');
+    // The AI reviews each day's teaching phases, but saves ONE weekly draft.
+    const plan=pending[0],daily=arr(plan?.lesson_content?.daily_sessions);
+    if(!daily.length)return info("Select scheduled teaching sessions first.","error");
+    openDialog("Review weekly AI lesson plan",
+      '<p>One weekly lesson-plan document. Review each teaching day separately before saving. Existing plans are preserved.</p><div id="weekDrafts"></div><p role="status" id="weekProgress"></p>',
+      '<button class="button ghost" id="weekCancel">Cancel</button><button class="button secondary" id="weekPrepare">Generate suggestions</button><button class="button primary" id="weekSave" disabled>Save reviewed weekly draft</button>');
     const dialog=byId("modal"),list=byId("weekDrafts"),progress=byId("weekProgress");
-    const prepare=byId("weekPrepare"),save=byId("weekSave");
-    const active=()=>dialog.open && byId("weekDrafts")===list;
-    const draftKeys=["prior_knowledge","introduction","activities","differentiation","assessment","resources","reflection"];
-    const prepared=[];
+    const prepare=byId("weekPrepare"),save=byId("weekSave"),prepared=[];
+    const active=()=>dialog.open&&byId("weekDrafts")===list;
     byId("weekCancel").onclick=closeDialog;
     prepare.onclick=async()=>{
       prepare.disabled=true;save.disabled=true;
       try{
-        for(let i=prepared.length;i<pending.length;i++){
-          const slot=pending[i],position=schedule.indexOf(slot)+1;
-          progress.textContent="Preparing session "+(i+1)+" of "+pending.length+"…";
-          const focus="Session "+position+" of "+schedule.length+" this week, "+slot.day_of_week+
-            " "+slot.lesson_date+", period "+slot.session_index+" "+(slot.period_start||"")+" "+(slot.period_end||"")+
-            ". Progress from introduction through practice to application across the week.";
+        for(let i=prepared.length;i<daily.length;i++){
+          const day=daily[i];
+          progress.textContent="Preparing "+day.day_of_week+" ("+(i+1)+" of "+daily.length+")…";
+          const focus="Day "+(i+1)+" of "+daily.length+" of Week "+plan.week_number+
+            ", "+day.day_of_week+" "+day.lesson_date+
+            ". Build on prior sessions without inventing curriculum codes.";
           const response=await api().request("/api/teaching-library/ai/draft",{method:"POST",
-            body:{scheme_id:slot.scheme_id,week_number:slot.week_number,focus}});
+            body:{scheme_id:plan.scheme_id,week_number:plan.week_number,focus}});
           if(!active())return;
-          const content={...slot.lesson_content};
-          for(const key of draftKeys)if(response.result.draft[key])content[key]=response.result.draft[key];
-          const section=document.createElement("details");
-          section.open=i===0;
-          section.innerHTML='<summary>'+esc(slot.lesson_date)+' · Period '+slot.session_index+' · '+esc(content.topic)+'</summary>'+
-            '<p>'+esc(content.indicators||content.objectives)+'</p>'+draftKeys.map(key=>field(key,content[key])).join("");
-          list.appendChild(section);prepared.push({...slot,lesson_content:content});
+          const draft=response?.result?.draft||{};
+          const reviewed={...day};
+          if(norm(draft.introduction))reviewed.phase1_starter=norm(draft.introduction);
+          if(norm(draft.activities))reviewed.phase2_main=norm(draft.activities)+
+            (norm(draft.assessment)?"\nAssessment: "+norm(draft.assessment):"")+
+            (norm(draft.differentiation)?"\nInclusion: "+norm(draft.differentiation):"");
+          if(norm(draft.reflection))reviewed.phase3_plenary=norm(draft.reflection);
+          const section=document.createElement("details");section.open=i===0;
+          section.innerHTML='<summary>'+esc(day.day_of_week+" "+day.lesson_date)+
+            ' · Session '+day.session_index+'</summary>'+
+            ["phase1_starter","phase2_main","phase3_plenary"].map(key=>
+              '<label class="field"><span>'+esc(KEYS.find(x=>x[0]===key)?.[1]||key)+
+              '</span><textarea data-session-field="'+key+'" rows="4">'+esc(reviewed[key]||"")+'</textarea></label>').join("");
+          list.appendChild(section);prepared.push(reviewed);
         }
-        progress.textContent="Review each session and save the drafts when ready.";
+        progress.textContent="Review each teaching day, then save the single weekly draft.";
         prepare.hidden=true;
-      }catch(e){progress.textContent=friendly(e)+". Retry remaining sessions or save the reviewed sessions below.";}
+      }catch(e){progress.textContent=friendly(e)+". Retry preparation or save reviewed sessions below.";}
       finally{prepare.disabled=false;save.disabled=!prepared.length;}
     };
     save.onclick=async()=>{
       save.disabled=true;prepare.disabled=true;
       try{
-        list.querySelectorAll("details").forEach((section,i)=>section.querySelectorAll("[data-plan-field]").forEach(node=>{
-          prepared[i].lesson_content[node.dataset.planField]=node.value.trim();
-        }));
-        await action("plans_batch",{plans:prepared});
-        closeDialog();await render();info("Reviewed sessions saved as drafts.","success");
+        list.querySelectorAll("details").forEach((section,i)=>
+          section.querySelectorAll("[data-session-field]").forEach(node=>{
+            prepared[i][node.dataset.sessionField]=norm(node.value);
+          }));
+        const content={...plan.lesson_content,daily_sessions:prepared};
+        await action("plans_batch",{plans:[{...plan,lesson_content:content}]});
+        closeDialog();await render();info("One reviewed weekly lesson-plan draft saved.","success");
       }catch(e){progress.textContent=friendly(e);save.disabled=false;prepare.disabled=false;}
     };
   }
@@ -1456,7 +1510,7 @@
       info("Lesson-plan PDF prepared for download.","success");
     }catch(e){fail(e);}
   }
-  window.EdusentiaTeachingLibrary=Object.freeze({textWeekParser,pageTextWithColumns,planFromWeek,scheduleWeek,selectedTeachingDays,suggestWeekDetails,planKeywords,planCompetencies,completedDraftContent});
+  window.EdusentiaTeachingLibrary=Object.freeze({textWeekParser,pageTextWithColumns,planFromWeek,scheduleWeek,weeklyDraft,selectedTeachingDays,suggestWeekDetails,planKeywords,planCompetencies,completedDraftContent});
   registerView({
     id:"teacher_library",label:"Teacher Library",icon:"▤",
     subtitle:"Schemes of learning, weekly lesson-plan generator and approvals",
