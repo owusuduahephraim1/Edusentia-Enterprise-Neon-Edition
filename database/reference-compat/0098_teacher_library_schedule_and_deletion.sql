@@ -32,6 +32,7 @@ DECLARE
   v_scheme public.teaching_schemes%rowtype;
   v_date date;
   v_first date;
+  v_prior_date date;
   v_first_day text;
   v_begin date;
   v_end date;
@@ -149,7 +150,7 @@ BEGIN
           USING errcode='22023';
       END IF;
       v_seen := array_append(v_seen,v_date);
-      IF v_first IS NOT NULL AND v_date<=v_first THEN
+      IF v_prior_date IS NOT NULL AND v_date<=v_prior_date THEN
         RAISE EXCEPTION 'Lesson dates must be in chronological order'
           USING errcode='22023';
       END IF;
@@ -166,6 +167,7 @@ BEGIN
             USING errcode='22023';
         END IF;
       END LOOP;
+      v_prior_date:=v_date;
       IF v_first IS NULL THEN
         v_first:=v_date;
         v_first_day:=v_day->>'day_of_week';
@@ -197,8 +199,8 @@ BEGIN
       (tenant_id,lesson_plan_id,actor_id,event_type,note)
     VALUES (v_tenant,v_id,v_actor,'schedule_changed',
       left('Teaching days updated from '||
-        coalesce((SELECT string_agg(x->>'lesson_date',', ' ORDER BY x->>'lesson_date')
-          FROM jsonb_array_elements(v_previous) x),'')||
+        coalesce((SELECT string_agg(j.item->>'lesson_date',', ' ORDER BY j.item->>'lesson_date')
+          FROM jsonb_array_elements(v_previous) AS j(item)),'')||
         ' to '||array_to_string(v_seen,', '),1000));
     RETURN jsonb_build_object('ok',true,'id',v_id,'version',v_expected,'updated',true);
   END IF;
