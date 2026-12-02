@@ -170,7 +170,12 @@ try{
   const horizontalOverflow=await teacher.evaluate(()=>document.documentElement.scrollWidth-window.innerWidth);
   assert.ok(horizontalOverflow<80,"Mobile workspace must not produce significant horizontal overflow");
   // Exercise the complete weekly review with synthetic AI responses.
-  await teacher.evaluate(async()=>{window.TEST_DATA.ai_enabled=true;await window.TEST_VIEW.render();});
+  // Existing per-session historical records cannot be overwritten or silently
+  // combined. A fresh synthetic week demonstrates a single weekly draft.
+  await teacher.evaluate(async()=>{
+    window.TEST_DATA.plans=[];window.TEST_DATA.ai_enabled=true;
+    await window.TEST_VIEW.render();
+  });
   await teacher.locator('[data-library-tab="generator"]').click();
   assert.equal(await teacher.locator("#teacherLibraryGenerate").isVisible(),true,
     "Generator must remain visible with the additional Ghana curriculum panel");
@@ -183,12 +188,15 @@ try{
   await teacher.waitForFunction(()=>!document.getElementById("weekSave").disabled);
   assert.equal(await teacher.locator("#weekDrafts details").count(),2);
   assert.equal(await teacher.evaluate(()=>window.TEST_ACTIONS.some(a=>a.path.endsWith("/plans_batch"))),false);
-  await teacher.locator('#weekDrafts textarea[data-plan-field="assessment"]').first().fill("Explain 42 with four tens and two units.");
+  await teacher.locator('#weekDrafts textarea[data-session-field="phase2_main"]').first()
+    .fill("Explain 42 with four tens and two units.");
   await teacher.locator("#weekSave").click();
   const batch=await teacher.evaluate(()=>window.TEST_ACTIONS.find(a=>a.path.endsWith("/plans_batch")).options.body.plans);
-  assert.equal(batch.length,2);
-  assert.ok(batch.every(p=>p.create_only&&p.scheme_id==="scheme-1"));
-  assert.equal(batch[0].lesson_content.assessment,"Explain 42 with four tens and two units.");
+  assert.equal(batch.length,1,"One class, subject and week means one stored draft");
+  assert.ok(batch[0].create_only&&batch[0].scheme_id==="scheme-1");
+  assert.equal(batch[0].lesson_content.daily_sessions.length,2);
+  assert.equal(batch[0].lesson_content.daily_sessions[0].phase2_main,
+    "Explain 42 with four tens and two units.");
   assert.notEqual(batch[0].lesson_content.activities,batch[1].lesson_content.activities);
   await teacher.close();
 
