@@ -144,7 +144,7 @@ test("Two teaching weekdays render in one Week 1 PDF, in consecutive dated rows"
   assert.ok(pdf.includes("/Count 1"),"Two moderate lessons should be one A4 PDF page");
   const text=view.textCalls.map(x=>x.text).join(" ");
   assert.match(text,/WEEK 1 LESSON PLAN/);
-  for(const phrase of ["Tuesday","Wednesday","2026-09-08","2026-09-09",
+  for(const phrase of ["Tuesday","Wednesday","08/09/2026","09/09/2026",
       "Review Tuesday's work","guided practice","computer parts"]){
     assert.ok(text.includes(phrase),"Missing weekly day detail: "+phrase);
   }
@@ -173,7 +173,7 @@ test("Long weekly sequence continues in the same PDF instead of losing days",asy
   }));
   const pdf=await pdfString(await view.build({...args,
     plan:{...args.plan,lesson_content:{...content,daily_sessions:daily}}}));
-  const pages=Number(pdf.match(/\\/Count (\\d+)/)?.[1]||0);
+  const pages=Number(pdf.match(/\/Count (\d+)/)?.[1]||0);
   assert.ok(pages>=2,"Five-day plan may span A4 pages but remains one PDF");
   const all=view.textCalls.map(x=>x.text).join(" ");
   for(const day of daily)assert.ok(all.includes(day.day_of_week),day.day_of_week+" should remain in the PDF");
