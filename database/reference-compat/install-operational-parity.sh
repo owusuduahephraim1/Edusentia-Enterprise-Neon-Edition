@@ -134,6 +134,7 @@ fi
 
 reconcile_once_recorded "0095_ghana_candidate_local_history" "$DIR/0095_ghana_candidate_local_history.sql"
 reconcile_once_recorded "0096_ghana_cass_evidence_register" "$DIR/0096_ghana_cass_evidence_register.sql"
+reconcile_once_recorded "0097_ghana_readiness_operational_metrics" "$DIR/0097_ghana_readiness_operational_metrics.sql"
 
 # Schema, row-level security and restricted grants are mandatory even for the
 # empty template. Do not expose the Worker before the post-migration check.

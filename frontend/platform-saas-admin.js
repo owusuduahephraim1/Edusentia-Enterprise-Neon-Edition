@@ -34,7 +34,25 @@ const titles={
   packages:["Package Distribution","Signed Neon tenant packages and Cloudflare R2 lifecycle"],
   health:["Platform Health","Release gate, tenant health and operational audit"]
 };
-function status(message="",kind=""){const n=$("#paStatus");if(!n)return;n.textContent=message;n.className=`pa-status ${kind}`.trim();n.classList.toggle("hidden",!message);}
+let paStatusFade=null,paStatusClear=null;
+function status(message="",kind=""){
+  const n=$("#paStatus");if(!n)return;
+  clearTimeout(paStatusFade);clearTimeout(paStatusClear);
+  n.className=`pa-status ${kind}`.trim();
+  n.textContent=message;
+  n.classList.toggle("hidden",!message);
+  if(message&&kind==="success"){
+    paStatusFade=setTimeout(()=>{
+      n.classList.add("is-leaving");
+      paStatusClear=setTimeout(()=>{
+        if(n.textContent!==message)return;
+        n.textContent="";
+        n.classList.add("hidden");
+        n.classList.remove("is-leaving");
+      },420);
+    },4100);
+  }
+}
 function authMessage(message=""){const n=$("#paMessage");if(n)n.textContent=message;}
 function mfaMessage(message=""){const n=$("#paMfaMessage");if(n)n.textContent=message;}
 function fmt(v){if(!v)return "—";const d=new Date(v);return Number.isNaN(d.getTime())?String(v):d.toLocaleString("en-GH",{year:"numeric",month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"});}
@@ -98,7 +116,7 @@ function platformWorkspaceLoading(view=state.view){
 }
 async function load(force=false){
   if(state.loading&&!force)return;state.loading=true;$("#paConnection").textContent="Refreshing control plane…";
-  if(!state.model&&$("#paContent"))$("#paContent").innerHTML=platformWorkspaceLoading();
+  if($("#paContent"))$("#paContent").innerHTML=platformWorkspaceLoading();
   try{state.model=await api().platformOverview();$("#paConnection").textContent="Control plane connected";render();}
   catch(e){$("#paConnection").textContent="Control plane unavailable";status(e?.message||"Could not load Platform Administration.","error");}
   finally{state.loading=false;}
@@ -123,8 +141,10 @@ function setView(view){
   setMobileDrawer(false);
   document.querySelectorAll(".pa-nav [data-view]").forEach(b=>b.classList.toggle("active",b.dataset.view===view));
   const [title,subtitle]=titles[view];$("#paPageTitle").textContent=title;$("#paPageSubtitle").textContent=subtitle;
-  if(!state.model&&$("#paContent"))$("#paContent").innerHTML=platformWorkspaceLoading(view);
-  else render();
+  // Every platform navigation section uses the shared skeleton, including cached views.
+  // A requestAnimationFrame hands rendering back immediately; no artificial delay.
+  if($("#paContent"))$("#paContent").innerHTML=platformWorkspaceLoading(view);
+  if(state.model)requestAnimationFrame(()=>{if(state.view===view)render();});
   if(view==="packages")loadPackages().catch(e=>status(e?.message||"Package service could not be loaded.","error"));
   if(view==="capacity"&&state.model)reconcileCapacitySnapshots().catch(e=>status(e?.message||"Capacity usage could not be refreshed.","error"));
   requestAnimationFrame(()=>{

@@ -231,6 +231,9 @@ try{
       role:()=>window.PILOT_TEST.role,
       state:{boot:{tenant:{settings:{ghana_standards:profile}}}},
       registerView:view=>{window.PILOT_TEST.view=view;},
+      loading:label=>'<section role="status">'+label+'</section>',
+      flashStatus:(node,message,kind)=>{node.textContent=message;node.dataset.kind=kind;},
+      notifyAction:()=>{}, 
       api:()=>({
         ghanaProfile:async()=>({profile:structuredClone(window.PILOT_TEST.profile),
           references:[],evidenceKeys:[]}),
@@ -250,6 +253,8 @@ try{
   await ghanaPilot.locator('input[name="cassPilotEnabled"]').waitFor();
   assert.equal(await ghanaPilot.locator('input[name="cassPilotEnabled"]').isChecked(),false,
     "SHS CASS must be off by default in the Ghana Standards configuration");
+  // Nursery is a separate level, not automatically conflated with KG.
+  await ghanaPilot.locator('input[name="levels"][value="NURSERY"]').check();
   await ghanaPilot.locator('input[name="cassPilotEnabled"]').check();
   await ghanaPilot.locator('input[name="cassPolicyReference"]').fill("QA-SCHOOL-PRIVACY-RETENTION-2027");
   await ghanaPilot.locator('input[name="cassApprovalReference"]').fill("QA-SCHOOL-APPROVAL-MINUTES-2027");
@@ -257,6 +262,8 @@ try{
   await ghanaPilot.waitForFunction(()=>window.PILOT_TEST.saves.length===1);
   const saved=await ghanaPilot.evaluate(()=>window.PILOT_TEST.saves[0]);
   assert.equal(saved.profile.cassPilot.enabled,true);
+  assert.ok(saved.profile.levels.includes("NURSERY"));
+  assert.ok(saved.profile.levels.includes("SHS"));
   assert.equal(saved.profile.cassPilot.policyReference,"QA-SCHOOL-PRIVACY-RETENTION-2027");
   assert.equal(saved.profile.cassPilot.approvalReference,"QA-SCHOOL-APPROVAL-MINUTES-2027");
   assert.equal(saved.revision,0);

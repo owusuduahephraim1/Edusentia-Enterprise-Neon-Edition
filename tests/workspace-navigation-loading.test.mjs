@@ -30,8 +30,8 @@ test("all school navigation paths display the same inline content-area skeleton"
   assert.match(css,/\.content\[aria-busy="true"\]::before/);
   assert.match(css,/@media\(prefers-reduced-motion:reduce\)/);
   assert.match(css,/animation:none!important/);
-  assert.match(index,/app\.js\?v=20261130-allroles-v1/);
-  assert.match(worker,/app\.js\?v=20261130-allroles-v1/);
+  assert.match(index,/app\.js\?v=20261202-nursery-ui-v1/);
+  assert.match(worker,/app\.js\?v=20261202-nursery-ui-v1/);
   assert.match(index,/class="loader-shell"/,"existing startup remains separate");
   assert.doesNotMatch(css.slice(css.indexOf("/* All school navigation"),css.indexOf("@media(max-width:850px)")),
     /edusentia-loading-workspace\.svg|loader-education-bg\.svg/,"workspaces must not reuse the startup image");
@@ -64,9 +64,9 @@ test("every registered role, extension, and standalone platform console uses the
   assert.match(teacher,/loading\("Loading curriculum and planning records",\{layout:"page"\}\)/);
   assert.match(platform,/function platformWorkspaceLoading\(view=state.view\)/);
   assert.match(platformStyle,/\.pa-workspace-loading-grid\{display:grid/);
-  assert.match(platformHtml,/platform-saas-admin\.js\?v=platform-allroles-v1/);
+  assert.match(platformHtml,/platform-saas-admin\.js\?v=platform-nursery-ui-v1/);
   assert.match(sw,/edusentia-neon-v49-startup-blue/);
-  assert.match(sw,/\.\/style\.css\?v=20261130-startup-blue-v1/);
+  assert.match(sw,/\.\/style\.css\?v=20261202-nursery-ui-v1/);
 });
 test("shared loading markup is readable, escaped, and has structural placeholders only for page states",()=>{
   const shell=read("frontend/app.js");

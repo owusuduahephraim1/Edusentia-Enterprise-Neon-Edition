@@ -3,14 +3,15 @@ import type { Sql } from "./db";
 import { tenantTx } from "./db";
 import { error, json, readJson } from "./http";
 
-const LEVELS=["KG","PRIMARY","JHS","SHS"] as const;
+const LEVELS=["NURSERY","KG","PRIMARY","JHS","SHS"] as const;
 const OWNERSHIP=["unconfigured","government","private"] as const;
 const EVIDENCE_STATES=["not_started","in_progress","review_needed","documented"] as const;
-const FRAMEWORKS:Record<string,string>={KG:"standards_based",PRIMARY:"standards_based",JHS:"common_core",SHS:"secondary"};
+const FRAMEWORKS:Record<string,string>={NURSERY:"school_early_childhood",KG:"standards_based",PRIMARY:"standards_based",JHS:"common_core",SHS:"secondary"};
 const EVIDENCE_KEYS=["nasia_licensing","school_governance","safeguarding","curriculum_planning",
   "assessment_quality","inspection_readiness","staff_licensing_cpd","learner_data_protection",
   "school_improvement","waec_candidate_readiness","school_finance_controls"];
 export const OFFICIAL_REFERENCES=Object.freeze([
+  {id:"nasia-preschool",label:"NaSIA preschool, crèche and nursery registration guidance",url:"https://www.nasia.gov.gh/faq/",levels:["NURSERY"]},
   {id:"sbc",label:"NaCCA KG and Primary Standards-Based Curriculum",url:"https://nacca.gov.gh/learning-areas-subjects/new-standards-based-curriculum-2019/",levels:["KG","PRIMARY"]},
   {id:"ccp",label:"NaCCA JHS Common Core Programme",url:"https://nacca.gov.gh/common-core-programme-ccp/",levels:["JHS"]},
   {id:"shs",label:"NaCCA Secondary Education Curriculum",url:"https://nacca.gov.gh/secondary-education-curriculum/",levels:["SHS"]},
@@ -19,7 +20,7 @@ export const OFFICIAL_REFERENCES=Object.freeze([
   {id:"nacca-regulations-2026",label:"NaCCA Education Regulatory Bodies Regulations 2026 (L.I. 2524)",url:"https://nacca.gov.gh/ghanas-education-regulatory-bodies-national-council-for-curriculum-and-assessment-regulations-2026-l-i-2524/",levels:["KG","PRIMARY","JHS","SHS"]},
   {id:"nasia",label:"NaSIA School Licensing and Inspection",url:"https://www.nasia.gov.gh/school-licensing/",levels:["KG","PRIMARY","JHS","SHS"]},
   {id:"ntc",label:"National Teaching Council and CPD",url:"https://ntc.gov.gh/mandate/",levels:["KG","PRIMARY","JHS","SHS"]},
-  {id:"data",label:"Ghana Data Protection Commission Compliance Guidance",url:"https://dpc.gov.gh/compliance/",levels:["KG","PRIMARY","JHS","SHS"]}
+  {id:"data",label:"Ghana Data Protection Commission Compliance Guidance",url:"https://dpc.gov.gh/compliance/",levels:["NURSERY","KG","PRIMARY","JHS","SHS"]}
 ]);
 const DEFAULT_PROFILE=Object.freeze({
   schemaVersion:1,revision:0,ownership:"unconfigured",levels:[],
@@ -51,7 +52,7 @@ function shortDate(x:unknown){
 function normalize(input:unknown,revision:number,userId:string){
   const p=obj(input),school=obj(p.school);
   const ownership=field(p.ownership||"unconfigured",OWNERSHIP,"school ownership");
-  if(!Array.isArray(p.levels)||p.levels.length>4)bad("Select supported school levels");
+  if(!Array.isArray(p.levels)||p.levels.length>LEVELS.length)bad("Select supported school levels");
   const levels=[...new Set(p.levels.map((v:unknown)=>field(v,LEVELS,"education level")))];
   if(ownership!=="unconfigured"&&!levels.length)bad("Select at least one education level");
   const b=Array.isArray(p.curriculumBindings)?p.curriculumBindings:[];
@@ -142,25 +143,19 @@ export async function handleGhanaStandards(
       evidenceKeys:EVIDENCE_KEYS,notice:"School readiness only, not regulatory approval or a live WAEC/NaSIA integration."});
   }
   if(request.method==="GET"&&path==="/api/ghana/readiness"){
+    // The certified school schema lives under public.* and has RLS-protected
+    // pupils/teachers; a restricted aggregate RPC avoids exposing their rows.
     const [rows]=await tenantTx<any[]>(sql,ctx,txn=>[
-      (txn as any).query("select "+
-      "(select count(*)::int from academics.classes where tenant_id=$1::uuid and active=true) classes,"+
-      "(select count(*)::int from academics.subjects where tenant_id=$1::uuid and active=true) subjects,"+
-      "(select count(*)::int from academics.academic_years where tenant_id=$1::uuid and is_active=true) active_years,"+
-      "(select count(*)::int from academics.terms where tenant_id=$1::uuid and is_active=true) active_terms,"+
-      "(select count(*)::int from academics.assessment_schemes where tenant_id=$1::uuid and active=true) assessment_schemes,"+
-      "(select count(*)::int from academics.grading_scales where tenant_id=$1::uuid and active=true) grading_scales,"+
-      "(select count(*)::int from academics.teachers where tenant_id=$1::uuid and active=true) teachers,"+
-      "(select count(*)::int from app.students where tenant_id=$1::uuid and archived_at is null) students",[ctx.tenantId])
+      txn`select public.ghana_operational_readiness_counts() as result`
     ]);
     const p:any=await read(sql,ctx);
-    return json({ok:true,metrics:rows?.[0]||{},configured:{
+    return json({ok:true,metrics:rows?.[0]?.result||{},configured:{
       hasSchoolProfile:p.ownership!=="unconfigured"&&p.levels?.length>0,
       curriculumBindings:p.curriculumBindings?.length||0,
       assessmentPolicies:p.assessmentPolicies?.length||0,
       evidenceDocumented:(p.evidence||[]).filter((x:any)=>x.status==="documented").length,
       evidenceTotal:EVIDENCE_KEYS.length
-    },notice:"Data-completeness indicators only, not official certification."});
+    },notice:"Counts reflect active nondeleted certified school records. Internal readiness only; not official certification."});
   }
   if(request.method==="GET"&&path==="/api/ghana/academic-alignment"){
     // Only current certified school academics; no individual student, staff,

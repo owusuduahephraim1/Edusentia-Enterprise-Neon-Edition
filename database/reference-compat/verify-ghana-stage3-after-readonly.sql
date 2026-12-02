@@ -14,7 +14,9 @@ begin
   if not exists(select 1 from app.schema_migrations
     where version='0095_ghana_candidate_local_history')
     or not exists(select 1 from app.schema_migrations
-    where version='0096_ghana_cass_evidence_register') then
+    where version='0096_ghana_cass_evidence_register')
+    or not exists(select 1 from app.schema_migrations
+      where version='0097_ghana_readiness_operational_metrics') then
     raise exception 'Stage 3 migration ledger incomplete'
       using errcode='P0001';
   end if;
@@ -44,6 +46,30 @@ begin
         using errcode='42501';
     end if;
   end loop;
+
+  -- Ghana Standard readiness must count certified public school rows only
+  -- through a restricted, leadership-checked and tenant-checked aggregate.
+  if to_regprocedure('public.ghana_operational_readiness_counts()') is null
+    or not has_function_privilege('edusentia_worker_runtime',
+      'public.ghana_operational_readiness_counts()','EXECUTE')
+    or not exists (
+      select 1 from pg_proc f
+      where f.oid=to_regprocedure('public.ghana_operational_readiness_counts()')::oid
+        and f.prosecdef
+        and position('app.current_tenant_id()' in pg_get_functiondef(f.oid))>0
+        and position('public.current_app_role()' in pg_get_functiondef(f.oid))>0
+        and position('public.students' in pg_get_functiondef(f.oid))>0
+        and position('public.teachers' in pg_get_functiondef(f.oid))>0
+    ) or exists (
+      select 1 from pg_proc f
+      cross join lateral pg_catalog.aclexplode(
+        coalesce(f.proacl,pg_catalog.acldefault('f',f.proowner))) g
+      where f.oid=to_regprocedure('public.ghana_operational_readiness_counts()')::oid
+        and g.grantee=0 and g.privilege_type='EXECUTE'
+    ) then
+    raise exception 'Ghana readiness aggregate must remain school-only, guarded, and Worker-RPC restricted'
+      using errcode='42501';
+  end if;
 
   -- Default-off, school-approved CASS collection must survive every rebuild.
   -- Verify both protected entrypoints enforce the same policy/approval gate.

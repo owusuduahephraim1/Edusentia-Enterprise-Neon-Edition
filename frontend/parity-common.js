@@ -22,7 +22,15 @@
     return `<option value="">${esc(blank)}</option>`+(rows||[]).map(row=>`<option value="${esc(row[valueKey]||"")}" ${String(row[valueKey]||"")===String(selected||"")?"selected":""}>${esc(row[labelKey]||row.name||"")}</option>`).join("");
   }
   function yesNo(value){return value?'<span class="status active">Yes</span>':'<span class="status inactive">No</span>';}
-  function showMessage(id,text,kind="error"){const el=byId(id);if(!el)return;el.textContent=text||"";el.classList.toggle("hidden",!text);el.dataset.kind=kind;}
+  function showMessage(id,text,kind="error"){
+    const el=byId(id);if(!el)return;
+    if(typeof window.EdusentiaShell?.flashStatus==="function"){
+      window.EdusentiaShell.flashStatus(el,text,kind);
+    }else{
+      el.textContent=text||"";el.dataset.kind=kind;
+      el.classList.toggle("hidden",!text);
+    }
+  }
   function downloadBlob(name,blob,preparedSave=null){
     // A prepared Windows Save As dialog is opened during the user's click
     // while the expensive PDF generation can safely finish afterwards.
