@@ -139,6 +139,10 @@ try{
     "Rejected Principal action remains retryable");
   assert.equal(await principal.locator('[data-cass-review]').count(),1,
     "The evidence table must remain intact when the API rejects a review");
+  await principal.locator("#ghanaCassReload").click();
+  await principal.waitForFunction(()=>window.TEST_DATA.calls.filter(c=>c.action==="list").length>=2);
+  assert.equal(await principal.locator('[data-cass-review]').count(),1,
+    "A Principal can refresh evidence after an independent correction conflict");
   await principal.locator('[data-cass-review]').click();
   await principal.waitForFunction(()=>window.TEST_DATA.calls.filter(c=>c.action==="review").length>=2);
   const review=await principal.evaluate(()=>window.TEST_DATA.calls.find(c=>c.action==="review"));
