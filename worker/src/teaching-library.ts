@@ -6,7 +6,7 @@ import { error, json, readJson } from "./http";
 const ROLES = new Set(["system_admin","principal","class_teacher","subject_teacher"]);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const ACTIONS = new Set(["configure","weeks_save","plans_batch","plan_save","submit","review","export_log",
-  "ai_configure","resource_archive","plan_archive"]);
+  "ai_configure","resource_archive","plan_archive","plan_delete","schedule_update"]);
 const EXTRA_ACTIONS = new Set(["ai_configure","resource_archive","plan_archive"]);
 const RESOURCE_TYPES = new Set(["application/pdf","image/png","image/jpeg","text/plain"]);
 type Result = Record<string,any>;
@@ -21,6 +21,13 @@ async function call(sql:Sql,ctx:SessionContext,action:string,payload:Record<stri
 async function callDelete(sql:Sql,ctx:SessionContext,phase:"authorize"|"finalize",payload:Record<string,unknown>):Promise<Result>{
   const [rows]=await tenantTx<any[]>(sql,ctx,txn=>[
     txn`select public.teaching_library_file_delete(${phase},${JSON.stringify(payload)}::jsonb) result`
+  ]);
+  return ((rows[0] as any)?.result||{}) as Result;
+}
+async function callRecordManage(sql:Sql,ctx:SessionContext,action:string,
+  payload:Record<string,unknown>):Promise<Result>{
+  const [rows]=await tenantTx<any[]>(sql,ctx,txn=>[
+    txn`select public.teaching_library_record_manage(${action},${JSON.stringify(payload)}::jsonb) result`
   ]);
   return ((rows[0] as any)?.result||{}) as Result;
 }
@@ -154,6 +161,8 @@ export async function handleTeachingLibrary(
     const payload=await readJson<Record<string,unknown>>(request);
     if(!payload||typeof payload!=="object"||Array.isArray(payload))
       return error("validation_error","A JSON object is required",422,requestId);
+    if(action==="plan_delete"||action==="schedule_update")
+      return json({ok:true,result:await callRecordManage(sql,ctx,action,payload)});
     return json({ok:true,result:await call(sql,ctx,action,payload,EXTRA_ACTIONS.has(action))});
   }
 
@@ -205,6 +214,38 @@ export async function handleTeachingLibrary(
         "The file was removed from storage but its library entry could not be cleared. Retry Delete permanently.",503,requestId);
     }
     return json({ok:true,result:{id,kind,deleted:true}});
+  }
+
+  // Scheme removal is two-stage: database authorizes the tenant/teacher and
+  // confirms no linked lesson exists; only then does the Worker delete the
+  // exact server-issued R2 key, verify absence, and finalize the SQL deletion.
+  if(method==="POST"&&path==="/api/teaching-library/delete/scheme"){
+    const payload=await readJson<{id?:string}>(request);
+    const id=String(payload?.id||"");
+    if(!payload||typeof payload!=="object"||Array.isArray(payload)||!checkId(id))
+      return error("validation_error","Select an uploaded scheme to delete",422,requestId);
+    const auth=await callRecordManage(sql,ctx,"scheme_authorize",{id});
+    const key=String(auth.key||"");
+    const scope="tenants/"+ctx.tenantId+"/teaching-library/schemes/";
+    if(!key.startsWith(scope))
+      return error("forbidden","Scheme belongs to a different school",403,requestId);
+    try{
+      await env.OBJECTS.delete(key);
+      if(await env.OBJECTS.head(key))
+        return error("storage_delete_failed",
+          "Scheme PDF remains in private storage; database record was preserved",503,requestId);
+    }catch(_){
+      return error("storage_delete_failed",
+        "Unable to delete the scheme PDF from R2; database record was preserved",503,requestId);
+    }
+    try{
+      const result=await callRecordManage(sql,ctx,"scheme_finalize",{id,expected_key:key});
+      if(!result.deleted)throw new Error("Scheme finalization was not confirmed");
+    }catch(_){
+      return error("metadata_delete_failed",
+        "PDF removed from R2, but scheme metadata still exists. Retry permanent deletion.",503,requestId);
+    }
+    return json({ok:true,result:{kind:"scheme",id,deleted:true}});
   }
 
   const mode=path.match(/^\/api\/teaching-library\/upload\/(scheme|template|resource)$/);
