@@ -88,6 +88,11 @@ img{max-width:100%}
 .eds-navigation-pending{position:absolute;inset:0;z-index:6;min-height:clamp(325px,65vh,720px);
  padding:24px;background:#f3f6fa;overflow:hidden}
 .eds-navigation-pending>.eds-loading--page{min-height:clamp(300px,54vh,565px)}
+/* External user-role menus preserve the module DOM and show the same loading
+   surface in a dedicated workspace sibling, even during synchronous rerenders.
+   The sticky header stays visible, and the skeleton paints before dismissal. */
+.workspace>.eds-navigation-pending{inset:80px 0 0;z-index:6}
+@media(max-width:820px){.workspace>.eds-navigation-pending{inset:72px 0 0}}
 @media(max-width:720px){.eds-navigation-pending{padding:15px}}
 @media(prefers-reduced-motion:reduce){.eds-navigation-pending *{animation:none!important}}
 /* Indeterminate route feedback only. No invented percentages or blocking overlay. */
@@ -190,7 +195,7 @@ textarea{min-height:92px;resize:vertical}
 #mainNav.nav-list{overflow-y:auto;overflow-x:hidden;scrollbar-width:none;-ms-overflow-style:none}
 #mainNav.nav-list::-webkit-scrollbar{display:none;width:0;height:0}
 
-.workspace{min-width:0}
+.workspace{min-width:0;position:relative}
 .topbar{height:80px;position:sticky;top:0;z-index:60;background:rgba(255,255,255,.92);backdrop-filter:blur(13px);border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 25px}
 .topbar-title{display:flex;align-items:center;gap:12px}
 .topbar-title h2{font-size:20px;margin:0;color:#132443}

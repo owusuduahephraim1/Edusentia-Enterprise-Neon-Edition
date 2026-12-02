@@ -134,8 +134,13 @@ async function reconcileCapacitySnapshots(){
     if(failed)status(`${failed} tenant capacity snapshot${failed===1?"":"s"} could not be refreshed.`,"error");
   }finally{state.capacitySyncing=false;}
 }
+// Show one real browser frame of the common skeleton on EVERY Platform
+// Super Administrator menu, even when the dashboard data were cached.
+let platformNavigationSequence=0,platformNavPaintPending=false;
 function setView(view){
   if(!titles[view])view="overview";
+  const sequence=++platformNavigationSequence;
+  platformNavPaintPending=true;
   state.view=view;
   try{sessionStorage.setItem("edusentia.platform.view.v1",view);}catch{}
   setMobileDrawer(false);
@@ -143,8 +148,17 @@ function setView(view){
   const [title,subtitle]=titles[view];$("#paPageTitle").textContent=title;$("#paPageSubtitle").textContent=subtitle;
   // Every platform navigation section uses the shared skeleton, including cached views.
   // A requestAnimationFrame hands rendering back immediately; no artificial delay.
-  if($("#paContent"))$("#paContent").innerHTML=platformWorkspaceLoading(view);
-  if(state.model)requestAnimationFrame(()=>{if(state.view===view)render();});
+  if($("#paContent")){
+    $("#paContent").innerHTML=platformWorkspaceLoading(view);
+    $("#paContent").setAttribute("aria-busy","true");
+  }
+  // Deferring cached rendering by a browser paint, not a timer, prevents
+  // Overview-only skeletons and keeps every role navigation visually equal.
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{
+    if(sequence!==platformNavigationSequence||state.view!==view)return;
+    platformNavPaintPending=false;
+    if(state.model)render();
+  }));
   if(view==="packages")loadPackages().catch(e=>status(e?.message||"Package service could not be loaded.","error"));
   if(view==="capacity"&&state.model)reconcileCapacitySnapshots().catch(e=>status(e?.message||"Capacity usage could not be refreshed.","error"));
   requestAnimationFrame(()=>{
@@ -163,7 +177,10 @@ function openModal(title,html){$("#paModalTitle").textContent=title;$("#paModalB
 function closeModal(){const d=$("#paModal");if(d?.open)d.close();if($("#paModalBody"))$("#paModalBody").innerHTML="";}
 async function copy(value){try{await navigator.clipboard.writeText(String(value||""));status("Copied to clipboard.","success");}catch{status("Clipboard access was unavailable. Select the value and copy it manually.","error");}}
 function render(){
-  const m=state.model;if(!m||!$("#paContent"))return;
+  // Renderers completing while a nav skeleton is about to paint must not
+  // replace it prematurely; the pending view paints its latest cached model.
+  const m=state.model;if(!m||!$("#paContent")||platformNavPaintPending)return;
+  $("#paContent").setAttribute("aria-busy","false");
   if(state.view==="overview")renderOverview(m);
   if(state.view==="registrations")renderRegistrations(m);
   if(state.view==="tenants")renderTenants(m);

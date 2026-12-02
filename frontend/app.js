@@ -331,22 +331,44 @@
   function beginExternalWorkspaceLoading(label){
     endExternalWorkspaceLoading();
     const content=byId("content");if(!content)return;
+    const name=String(label||"Workspace");
     const overlay=document.createElement("div");
     overlay.className="eds-navigation-pending";
-    overlay.innerHTML=loading("Loading "+String(label||"Workspace"),{layout:"page"});
-    content.appendChild(overlay);
+    overlay.innerHTML='<div class="page-head eds-loading-pagehead"><div><h3>'+
+      escapeHtml(name)+'</h3><p>Preparing your school workspace</p></div></div>'+
+      loading("Loading "+name,{layout:"page"});
+    // Legacy Student, Parent, Accounts and HR modules can overwrite #content
+    // synchronously. Keep the indicator as a sibling of #content so that
+    // their original click handlers and authorized DOM continue untouched.
+    const portal=content.parentElement?.classList?.contains("workspace")
+      ?content.parentElement:content;
+    portal.appendChild(overlay);
     content.setAttribute("aria-busy","true");
-    const pending={overlay,observer:null,timeout:null};
+    const pending={overlay,observer:null,timeout:null,rendered:false,painted:portal===content};
     externalLoading=pending;
+    const finishIfReady=()=>{
+      if(externalLoading===pending&&pending.rendered&&pending.painted)
+        endExternalWorkspaceLoading();
+    };
+    if(portal!==content){
+      requestAnimationFrame(()=>requestAnimationFrame(()=>{
+        if(externalLoading!==pending)return;
+        pending.painted=true;
+        finishIfReady();
+      }));
+    }
     pending.observer=new MutationObserver(mutations=>{
       if(externalLoading!==pending)return;
-      // Actual module render (including an initial loading placeholder) means
-      // the module has taken ownership. Do not leave a stale overlay in place.
-      if(mutations.some(m=>m.target!==overlay&&!overlay.contains(m.target)))
-        endExternalWorkspaceLoading();
+      // Respond to real module DOM replacement or a tab becoming visible,
+      // not to the skeleton's own markup or unrelated sidebar changes.
+      if(mutations.some(m=>m.target!==overlay&&!overlay.contains(m.target))){
+        pending.rendered=true;
+        finishIfReady();
+      }
     });
-    pending.observer.observe(content,{subtree:true,childList:true});
-    // A failed legacy renderer must never leave navigation inaccessible.
+    pending.observer.observe(content,{subtree:true,childList:true,characterData:true,
+      attributes:true,attributeFilter:["class","style","hidden","aria-hidden"]});
+    // A failed legacy renderer must never leave the navigation inaccessible.
     pending.timeout=setTimeout(()=>{
       if(externalLoading===pending)endExternalWorkspaceLoading();
     },12000);
@@ -564,7 +586,16 @@
     scheduleExternalNavScan();
   }
 
+  // Navigation is a real loading transition, even when a cached renderer
+  // could otherwise replace its skeleton before the browser paints one frame.
+  // Two animation frames avoid arbitrary timeouts, percentages, and animations
+  // that compete with user actions. A superseded navigation does not start.
+  let navigationSequence=0;
+  function afterNavigationPaint(){
+    return new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+  }
   async function navigate(id){
+    const sequence=++navigationSequence;
     const external=externalNavForCurrentSession(id);
     if(external){
       state.view=external.view;
@@ -586,14 +617,26 @@
     byId("sidebar")?.classList.remove("open");
     setBusy(true);
     showWorkspaceNavigationLoading(item.label,item.subtitle);
+    // Show one actual browser paint of the same full-page skeleton for
+    // every built-in school role and navigation item, including cached ones.
+    await afterNavigationPaint();
+    if(sequence!==navigationSequence||state.view!==item.id)return;
     let failed=false;
     try{if(planUpgradeRequired(item))renderPlanUpgradeRequired(item);else await item.render();}
-    catch(error){failed=true;byId("content").innerHTML=pageError(error);setSync("error","Service issue");}
-    finally{
-      byId("content")?.setAttribute("aria-busy","false");
-      if(!failed)setSync(navigator.onLine?"online":"offline",navigator.onLine?"Connected":"Offline");
+    catch(error){
+      failed=true;
+      if(sequence===navigationSequence){
+        byId("content").innerHTML=pageError(error);
+        setSync("error","Service issue");
+      }
     }
-    byId("content")?.focus({preventScroll:true});
+    finally{
+      if(sequence===navigationSequence){
+        byId("content")?.setAttribute("aria-busy","false");
+        if(!failed)setSync(navigator.onLine?"online":"offline",navigator.onLine?"Connected":"Offline");
+      }
+    }
+    if(sequence===navigationSequence)byId("content")?.focus({preventScroll:true});
   }
 
   function registerView(item){

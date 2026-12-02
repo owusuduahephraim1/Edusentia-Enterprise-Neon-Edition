@@ -7,7 +7,7 @@ const sw=fs.readFileSync("frontend/service-worker.js","utf8");
 const shell=fs.readFileSync("frontend/app.js","utf8");
 const workspace=fs.readFileSync("frontend/parity-enterprise-workspaces.js","utf8");
 const revision="20261126-history-nav2";
-  const appRevision="20261202-nursery-ui-v1";
+  const appRevision="20261202-allroles-load-v2";
 
 test("school app loads versioned shell and Academic History modules instead of old cached URLs",()=>{
   for(const name of ["parity-enterprise-workspaces.js","official-transcript-pdf.js"]){
@@ -20,7 +20,7 @@ test("school app loads versioned shell and Academic History modules instead of o
   assert.ok(!html.includes('src="parity-enterprise-workspaces.js"'));
 });
 test("service worker invalidates the old cache and fetches live scripts from the network",()=>{
-  assert.ok(sw.includes('const CACHE = "edusentia-neon-v49-startup-blue"'));
+  assert.ok(sw.includes('const CACHE = "edusentia-neon-v50-allroles-loading"'));
   assert.ok(sw.includes('"./teacher-planning-library.js?v=20261130-unified-loader"'));
   assert.ok(sw.includes('"./teacher-planning-pdf.js?v=20261129-v3"'));
   assert.ok(sw.includes('"./assets/vendor/pdfjs-3.11.174.min.js"'));
