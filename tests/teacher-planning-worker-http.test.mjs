@@ -302,3 +302,39 @@ test("Plan delete and schedule edit travel through restricted record RPC only",a
   }
   assert.deepEqual(app.queries.map(q=>q.op),["plan_delete","schedule_update"]);
 });
+
+
+test("Teacher deletion request and principal decision flow route only through restricted removal RPC",async()=>{
+  const payload={scope:"single",plans:[{id:ID,expected_version:3}],reason:"Duplicate approved scheme"};
+  const app=setup({request:({payload})=>({ok:true,status:"pending",id:ID,count:payload.plans.length}),
+    resolve:({payload})=>({ok:true,status:"completed",deleted:true,count:1,decision:payload.decision}),
+    delete_group:({payload})=>({ok:true,status:"completed",deleted:true,count:payload.plans.length}),
+    list:()=>({plan_deletion_requests:[{id:ID,status:"pending",plan_ids:[ID]}]})});
+  const send=await app.dispatch(new Request(fileUrl("action/plan_removal_request"),{
+    method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(payload)
+  }));
+  assert.equal(send.status,200);
+  assert.equal((await send.json()).result.status,"pending");
+  const approve=await app.dispatch(new Request(fileUrl("action/plan_removal_resolve"),{
+    method:"POST",headers:{"content-type":"application/json"},
+    body:JSON.stringify({id:ID,decision:"approve"})
+  }));
+  assert.equal((await approve.json()).result.deleted,true);
+  const group=await app.dispatch(new Request(fileUrl("action/plans_delete_group"),{
+    method:"POST",headers:{"content-type":"application/json"},
+    body:JSON.stringify({scope:"historical_group",plans:[
+      {id:ID,expected_version:1},
+      {id:"a95bea92-d4ab-4b2e-8066-9a67269efaaa",expected_version:1}
+    ]})
+  }));
+  assert.equal((await group.json()).result.count,2);
+  assert.deepEqual(app.queries.map(q=>q.op),["request","resolve","delete_group"]);
+});
+test("Teacher context includes school-filtered lesson deletion requests",async()=>{
+  const app=setup({context:()=>({settings:{enabled:true}}),
+    list:()=>({plan_deletion_requests:[{id:ID,status:"pending",plan_ids:[ID]}]})});
+  const out=await app.dispatch(new Request(fileUrl("context"),{method:"GET"}));
+  assert.equal(out.status,200);
+  assert.equal((await out.json()).result.plan_deletion_requests[0].status,"pending");
+  assert.deepEqual(app.queries.map(q=>q.op),["context","context","list","list"]);
+});
