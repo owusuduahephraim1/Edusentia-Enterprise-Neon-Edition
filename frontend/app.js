@@ -203,12 +203,46 @@
     scheduleExternalNavScan();
   }
   function friendly(error){return error?.message || "The requested operation could not be completed.";}
+  // Shared non-blocking confirmation. Success clears with a gentle fade;
+  // important errors remain available until the user acts or navigates.
+  const flashTimers=new WeakMap();
+  function flashStatus(node,value,kind="",duration=4100){
+    if(!node)return;
+    const previous=flashTimers.get(node);
+    if(previous){clearTimeout(previous.fade);clearTimeout(previous.clear);}
+    node.classList.remove("is-leaving");
+    node.classList.add("eds-transient-feedback");
+    node.textContent=String(value||"");
+    node.dataset.kind=kind;
+    const current={fade:null,clear:null};
+    flashTimers.set(node,current);
+    if(!value||kind==="error")return;
+    current.fade=setTimeout(()=>{
+      if(flashTimers.get(node)!==current)return;
+      node.classList.add("is-leaving");
+      current.clear=setTimeout(()=>{
+        if(flashTimers.get(node)!==current)return;
+        node.textContent="";
+        node.dataset.kind="";
+        node.classList.remove("is-leaving");
+        flashTimers.delete(node);
+      },420);
+    },Math.max(1600,Number(duration)||4100));
+  }
   function notifyAction(title,detail="",kind="success"){
     let root=byId("toastStack");
     if(!root){root=document.createElement("div");root.id="toastStack";root.className="toast-stack";root.setAttribute("role","status");root.setAttribute("aria-live","polite");document.body.appendChild(root);}
-    const node=document.createElement("div");node.className="toast "+(kind||"success");
-    node.innerHTML="<div><strong>"+escapeHtml(title||"Notice")+"</strong>"+(detail?"<span>"+escapeHtml(detail)+"</span>":"")+"</div>";
-    root.appendChild(node);setTimeout(()=>node.remove(),6500);return node;
+    const tone=["success","error","warning","info"].includes(kind)?kind:"info";
+    const symbol={success:"✓",error:"!",warning:"!",info:"i"}[tone];
+    const node=document.createElement("div");node.className="toast "+tone;
+    node.setAttribute("role",tone==="error"?"alert":"status");
+    node.innerHTML='<span class="toast-symbol" aria-hidden="true">'+symbol+'</span>'+
+      "<div><strong>"+escapeHtml(title||"Notice")+"</strong>"+(detail?"<span>"+escapeHtml(detail)+"</span>":"")+"</div>";
+    root.appendChild(node);
+    const timeout=tone==="error"?7400:4700;
+    setTimeout(()=>node.classList.add("is-leaving"),timeout);
+    setTimeout(()=>node.remove(),timeout+420);
+    return node;
   }
   function confirmAction(messageText,{title="Confirm action",confirmLabel="Continue",kind="danger"}={}){
     return new Promise(resolve=>{
@@ -586,7 +620,7 @@
   window.EdusentiaShell=Object.freeze({
     registerView,navigate,api,certified,role,state,escapeHtml,status,formatDate,formatDateTime,formatAmount,
     loading,empty,pageError,fullName,friendly,byId,featureEnabled,permissionEnabled,orderedNavItems,
-    confirmAction,promptAction,notifyAction,applyTenantBrandLogo,resolveTenantLogoSource,packageSchoolLogo
+    confirmAction,promptAction,notifyAction,flashStatus,applyTenantBrandLogo,resolveTenantLogoSource,packageSchoolLogo
   });
 
   async function renderStudentServices(){
