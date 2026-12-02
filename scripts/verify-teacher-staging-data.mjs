@@ -74,7 +74,11 @@ export function verifyStagingData({adminUrl,tenantDatabase,run=query,
   const name=tenantDatabase;
   const tenantUrl=new URL(adminUrl);tenantUrl.pathname="/"+name;
   const extra=listDatabases(adminUrl,name);
-  if(!Array.isArray(extra)||extra.length>20||new Set(extra).size!==extra.length)
+  // The current production schema includes dozens of separately named school
+  // databases. An empty schema-only branch retains those names. Inspect every
+  // inherited database, up to a bounded 100, rather than rejecting by count.
+  // Unreadable, nonempty or foreign-data databases still fail closed.
+  if(!Array.isArray(extra)||extra.length>100||new Set(extra).size!==extra.length)
     throw Error("Staging could not verify all inherited database names");
   let nonemptyInherited=0;
   for(const database of extra){
