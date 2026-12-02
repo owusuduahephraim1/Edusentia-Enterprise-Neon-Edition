@@ -1,5 +1,17 @@
 name: Teacher Library validation
 on:
+  # Validate the exact PR #93 source commit even when GitHub does not emit
+  # pull_request runs. This branch-only push event does not deploy.
+  push:
+    branches: ['feature/one-weekly-lesson-plan-multiday-20261202']
+    paths:
+      - 'frontend/**'
+      - 'worker/**'
+      - 'database/reference-compat/**'
+      - 'tests/**'
+      - 'scripts/**'
+      - '.github/workflows/worker-check.yml'
+      - '.github/workflows/teacher-planning-library-ci.yml'
   pull_request:
     paths:
       - 'frontend/**'
