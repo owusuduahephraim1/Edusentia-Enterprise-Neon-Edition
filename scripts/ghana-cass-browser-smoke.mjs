@@ -133,7 +133,7 @@ try{
   await principal.evaluate(()=>{window.TEST_DATA.failNext=true;});
   await principal.locator('[data-cass-review]').click();
   await principal.locator("#ghanaCassPanelStatus").waitFor({state:"visible"});
-  assert.match(await principal.locator("#ghanaCassPanelStatus").innerText(),/was not changed.*stale revision conflict/,
+  assert.match(await principal.locator("#ghanaCassPanelStatus").innerText(),/could not be confirmed.*Refresh school evidence.*stale revision conflict/,
     "A declined Principal action must explain the conflict");
   assert.equal(await principal.locator('[data-cass-review]').isEnabled(),true,
     "Rejected Principal action remains retryable");
