@@ -40,20 +40,26 @@ begin
     raise exception 'Stage 3 QA seed refused an unexpected tenant or pre-existing learner data';
   end if;
   select id into v_tenant from app.tenants where code=v_code;
-  select u.id into v_admin from authn.users u
-    join public.profiles p on p.id=u.id
-    join app.tenant_memberships m on m.user_id=u.id and m.tenant_id=v_tenant
-    where lower(u.email)=lower(v_email) and p.role::text='system_admin'
-      and m.role='system_admin' and p.mfa_required;
-  select u.id into v_principal from authn.users u
-    join public.profiles p on p.id=u.id
-    join app.tenant_memberships m on m.user_id=u.id and m.tenant_id=v_tenant
-    where lower(u.email)=lower(v_principal_email) and p.role::text='principal'
-      and m.role='principal' and p.mfa_required;
+  -- Authentication identity lookup is separate from RLS-protected profiles.
+  select id into v_admin from authn.users where lower(email)=lower(v_email);
+  select id into v_principal from authn.users where lower(email)=lower(v_principal_email);
   if v_admin is null or v_principal is null or v_admin=v_principal then
-    raise exception 'Stage 3 QA seed requires separate already-provisioned MFA Administrator and Principal';
+    raise exception 'Stage 3 QA seed requires separate synthetic QA Administrator and Principal';
   end if;
   perform app.set_request_context(v_tenant,v_admin,'system_admin',2::smallint);
+  if not exists(
+    select 1 from public.profiles p
+    join app.tenant_memberships m on m.user_id=p.id and m.tenant_id=v_tenant
+    where p.id=v_admin and p.role::text='system_admin'
+      and m.role='system_admin' and p.mfa_required
+  ) or not exists(
+    select 1 from public.profiles p
+    join app.tenant_memberships m on m.user_id=p.id and m.tenant_id=v_tenant
+    where p.id=v_principal and p.role::text='principal'
+      and m.role='principal' and p.mfa_required
+  ) then
+    raise exception 'Stage 3 QA seed requires separate MFA-enabled school leadership memberships';
+  end if;
   insert into public.students(id,admission_no,first_name,last_name,gender)
   values (v_student,'QA-CASS-STAGING-2027','Synthetic','Learner','Other');
   if (select count(*) from public.students where id=v_student)<>1 then
