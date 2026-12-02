@@ -2,7 +2,8 @@
 -- columns deliberately omitted by the minimal CASS fixture.
 alter table public.students add column status text not null default 'active';
 alter table public.classes add column active boolean not null default true;
-alter table public.subjects add column active boolean not null default true;
+alter table public.subjects add column active boolean not null default true,
+  add column deleted_at timestamptz;
 alter table public.assessment_schemes
   add column active boolean not null default true,
   add column deleted_at timestamptz;
