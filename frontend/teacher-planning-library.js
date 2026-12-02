@@ -595,7 +595,7 @@
       ' Dates outside '+esc(term.name||"the term")+' are skipped. Week 1 begins with the Monday of the term’s first calendar week.</p>'+
       '<div class="button-row"><button class="button primary" id="teacherLibraryGenerate"'+(!state.scheme?' disabled':'')+'>Generate lesson drafts</button>'+
       (state.context.ai_enabled?'<button class="button secondary" id="teacherLibraryWeekAI">Prepare week with AI</button>':'')+'</div></section>'+
-      (primaryJhsSelected()?templateLibrary():'')+
+      templateLibrary()+
       '<section class="panel pad"><div class="panel-header"><h4>5. My saved lesson plans</h4>'+
       '<label class="field teacher-library-plan-filter"><span>Show status</span><select id="teacherLibraryPlanStatus">'+
       '<option value="all">All lesson plans</option>'+
@@ -623,7 +623,7 @@
     return count?'<small>'+count+' teacher'+(count===1?' has':'s have')+' requested removal</small>':"";
   }
   function templateLibrary(){
-    return '<section class="panel pad"><h4>Lesson-plan template library</h4><p class="help-text">Upload an A4 JPG/PNG design (5 MB maximum). Position fields on the form before saving. Upload a new version to change its layout. The original layout file remains private in R2 until you choose Delete permanently.</p>'+
+    return '<section class="panel pad"><h4>Lesson-plan template library</h4><p class="help-text">This template library is available for management across assigned classes. The Ghana three-phase lesson form and mapped school image layouts are selectable only for Primary/JHS; SHS exports use a separate general A4 design. Upload an A4 JPG/PNG design (5 MB maximum). Position fields before saving. The original layout remains private in R2 until permanent deletion.</p>'+
       '<div class="grid two"><label class="field"><span>Template title</span><input id="teacherLibraryTemplateTitle" maxlength="120" placeholder="School official lesson-plan layout"></label>'+
       '<label class="field"><span>PNG or JPG image</span><input id="teacherLibraryTemplateImage" type="file" accept="image/png,image/jpeg,.png,.jpg,.jpeg"></label></div>'+
       '<div class="button-row"><button class="button secondary" id="teacherLibraryTemplateUpload">Prepare template</button></div>'+
