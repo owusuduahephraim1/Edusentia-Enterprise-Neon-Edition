@@ -11,6 +11,7 @@ const EVIDENCE_KEYS=["nasia_licensing","school_governance","safeguarding","curri
   "assessment_quality","inspection_readiness","staff_licensing_cpd","learner_data_protection",
   "school_improvement","waec_candidate_readiness","school_finance_controls"];
 export const OFFICIAL_REFERENCES=Object.freeze([
+  {id:"nasia-preschool",label:"NaSIA preschool, crèche and nursery registration guidance",url:"https://www.nasia.gov.gh/faq/",levels:["NURSERY"]},
   {id:"sbc",label:"NaCCA KG and Primary Standards-Based Curriculum",url:"https://nacca.gov.gh/learning-areas-subjects/new-standards-based-curriculum-2019/",levels:["KG","PRIMARY"]},
   {id:"ccp",label:"NaCCA JHS Common Core Programme",url:"https://nacca.gov.gh/common-core-programme-ccp/",levels:["JHS"]},
   {id:"shs",label:"NaCCA Secondary Education Curriculum",url:"https://nacca.gov.gh/secondary-education-curriculum/",levels:["SHS"]},
@@ -19,7 +20,7 @@ export const OFFICIAL_REFERENCES=Object.freeze([
   {id:"nacca-regulations-2026",label:"NaCCA Education Regulatory Bodies Regulations 2026 (L.I. 2524)",url:"https://nacca.gov.gh/ghanas-education-regulatory-bodies-national-council-for-curriculum-and-assessment-regulations-2026-l-i-2524/",levels:["KG","PRIMARY","JHS","SHS"]},
   {id:"nasia",label:"NaSIA School Licensing and Inspection",url:"https://www.nasia.gov.gh/school-licensing/",levels:["KG","PRIMARY","JHS","SHS"]},
   {id:"ntc",label:"National Teaching Council and CPD",url:"https://ntc.gov.gh/mandate/",levels:["KG","PRIMARY","JHS","SHS"]},
-  {id:"data",label:"Ghana Data Protection Commission Compliance Guidance",url:"https://dpc.gov.gh/compliance/",levels:["KG","PRIMARY","JHS","SHS"]}
+  {id:"data",label:"Ghana Data Protection Commission Compliance Guidance",url:"https://dpc.gov.gh/compliance/",levels:["NURSERY","KG","PRIMARY","JHS","SHS"]}
 ]);
 const DEFAULT_PROFILE=Object.freeze({
   schemaVersion:1,revision:0,ownership:"unconfigured",levels:[],
