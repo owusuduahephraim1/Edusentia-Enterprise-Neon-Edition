@@ -320,7 +320,9 @@
     ctx.fillText(weekEnding||"Not specified",X+198,243);
     const columns=[
       {label:"DAY",x:X,w:225,value:multiDay?
-        [...new Set(days.map(d=>d.day_of_week))].join(", "):plan.day_of_week},
+        (days.length>2?[...new Set(days.map(d=>d.day_of_week))].length+
+          " teaching days (see rows)":
+          [...new Set(days.map(d=>d.day_of_week))].join(", ")):plan.day_of_week},
       {label:"DATE",x:X+225,w:261,value:multiDay?
         (days.length>2?shortDate(days[0].lesson_date)+"–"+
           shortDate(days[days.length-1].lesson_date):
