@@ -9,7 +9,7 @@ Neon supports **Schema only** branches. The connected branch-creation action doe
 
 On the clean branch, provision the existing Edusentia control schema with only synthetic QA school records. Use one isolated QA school database "edusentia_qa_000001", QA tenant code beginning QA_, and separate synthetic Teacher, System Administrator and Principal accounts under example.test or example.invalid. Both leaders must require MFA. Enable SHS only in the synthetic school. Do not copy any existing learner, session, password, school name, photo, finance item or backup data. Apply 0089-0096 as applicable and pass both the existing Teacher Library and Ghana Stage 3 SQL postflight checks.
 
-**Security:** Schema-only branches may inherit dozens of empty database names and a connection-disabled tenant template. The staging guard now checks up to 100 named inherited databases, but **every nonempty, inaccessible or foreign-backed database still fails closed**. Do not relax this guard to deploy a public Worker. Resolve any uninspectable schema in an approved clean QA environment instead.
+**Security:** Schema-only branches may inherit dozens of empty database names and a connection-disabled tenant template. The staging guard now checks up to 100 named inherited databases. It also requires the QA maintenance identity to have PostgreSQL BYPASSRLS visibility and explicitly disables row-filtering during the scan, so hidden school rows cannot be mistaken for an empty database. **Every nonempty, inaccessible, RLS-hidden or foreign-backed database still fails closed**. Do not relax this guard to deploy a public Worker. Resolve any uninspectable schema in an approved clean QA environment instead.
 
 ## 2. Existing dedicated Cloudflare staging resources
 
