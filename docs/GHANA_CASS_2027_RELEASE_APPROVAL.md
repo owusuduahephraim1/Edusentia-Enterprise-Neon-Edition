@@ -2,7 +2,7 @@
 
 **Project:** Edusentia Enterprise Neon Edition  
 **Feature:** Internal WASSCE-SC 2027 school evidence register  
-**Status:** RELEASE HOLD until all applicable sign-offs are recorded. This is **not** a WAEC integration, portal acceptance, official CASS mark, or eligibility service.
+**Status:** Production deployment remains on hold pending explicit release authorization and up-to-date backup/security checks. The feature is **disabled by default** for every school. Additional Neon branches and dedicated staging deployment are **not required** for the proposed dormant release. Separate school privacy, retention and independent-MFA sign-offs remain mandatory **before activating any school's CASS register**. This is **not** a WAEC integration, portal acceptance, official CASS mark, or eligibility service.
 
 This document is a blank, owner-controlled approval record. It must **not** be auto-completed or represented as signed. It applies to each selected school separately, whether government or private.
 
@@ -38,9 +38,9 @@ Date: __________________________
 
 **Legal references:** Ghana Data Protection Act, 2012 (Act 843), including sections 19, 22, 24 and 28. Official Data Protection Commission guidance: https://dpc.gov.gh/compliance/ and https://dpc.gov.gh/self-assessment-compliance-tool/
 
-## 3. Independent role and MFA staging pilot
+## 3. Independent role and MFA acceptance before school activation
 
-All tests must be performed in an authorised staging or deliberately isolated pilot environment, using separate accounts for each role. Never share school passwords or MFA codes in the PR or ChatGPT.
+No additional Neon branch or Cloudflare staging deployment is required. Automated PostgreSQL, real Chromium and private Neon-clone tests have already passed but do not prove real MFA login. Before activating CASS at any live school, a responsible owner must supervise the distinct Administrator and Principal MFA workflow using approved, controlled test identities and non-sensitive evidence in an authorised environment. Do not involve real learners merely for QA, and do not enable CASS before privacy approval. Never share passwords, MFA seeds or codes in a PR or ChatGPT.
 
 - [ ] A System Administrator with a verified MFA session can save the Ghana Standards profile with a privacy policy reference and management approval reference.
 - [ ] The pilot is **disabled by default**. With no valid activation, neither the frontend nor the Worker nor either protected SQL CASS API permits evidence access.
@@ -59,7 +59,7 @@ Pilot Principal: __________________________
 Pilot environment: __________________________  
 Pilot date / outcome: __________________________
 
-## 4. Release controls and activation
+## 4. Production release controls (feature remains OFF until school sign-off)
 
 - [ ] Current encrypted full-school backups and successful restoration tests are checked again within the required time window. WWM's onboarding-only exception must be independently rechecked and fails if operational records appear.
 - [ ] Every active isolated school has passed read-only Stage 3 **preflight**, migration 0095/0096 on an approved target, and read-only **postflight**.
@@ -67,7 +67,7 @@ Pilot date / outcome: __________________________
 - [ ] Changes to the production Worker, Cloudflare Pages and Android six-hour automatic updates are reviewed for unrelated regressions.
 - [ ] The rollback owner and escalation channel are identified. The additive audit tables are **not** dropped or truncated as a casual rollback.
 - [ ] A responsible release owner explicitly authorises merging GitHub PR #86 into `main`, acknowledging that it triggers production deployment.
-- [ ] Only **after** production checks and school sign-off, an MFA-authenticated School System Administrator can opt in **that school** from Ghana School Standards with both verified internal references.
+- [ ] The deployed feature remains **off for every school** until the school has separately completed Sections 1–3. After documented internal policy and management approval and an independently checked MFA pilot, an MFA-authenticated School System Administrator can opt in **that school** from Ghana School Standards with both verified internal references.
 - [ ] The live Worker is health-checked, anonymous CASS endpoints are denied, role-specific data is verified without exposing student records in logs, and the initial school pilot is monitored.
 
 Release owner / explicit authorization: __________________________  
@@ -77,7 +77,8 @@ Rollback owner: __________________________
 
 ## 5. Go / no-go
 
-**GO** only after each mandatory applicable item is verified and signed by the relevant school and release owners.  
-**NO-GO** if any approval, live MFA test, privacy/retention decision, recovery test or production security check is missing.
+**GO for dormant deployment** only after the release owner explicitly authorises the merge, exact-commit CI is green, and the current production backup/recovery and security gates pass. Every CASS pilot must remain disabled. A new Neon branch and additional staging deployment are **not** release prerequisites.  
+**GO for a particular school's CASS activation** only after that school has signed its privacy/retention and management approvals and completed the real independent Administrator/Principal MFA acceptance checks in Sections 1–3.  
+**NO-GO** for deployment if release authorization, backup/recovery or production security gates are missing; **NO-GO** for activation if school privacy, retention, independent MFA or school approval is missing.
 
 This document is a readiness workflow, not a claim of GES, NaCCA, WAEC, NaSIA or Data Protection Commission approval.
