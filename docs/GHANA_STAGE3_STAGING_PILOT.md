@@ -1,50 +1,29 @@
-# Ghana Stage 3: Clean Synthetic-Only Staging Pilot
+# Ghana Stage 3: Optional QA Staging Instructions (Not Required for Release)
 
-Project: Edusentia Enterprise Neon Edition, draft PR #86.
-Status, 2 December 2026: **Not yet deployed to staging or production**. The staging Worker returned HTTP 404 and staging Pages was unreachable on the latest read-only probe. The existing Neon branch "validation/ghana-stage3-release-20261202" contains copied school records and is **not an approved public staging target**.
+**Decision recorded, 2 December 2026:** The project owner does **not** want to create a new Neon branch or provision another staging environment. **No new branch or staging deployment is required as a prerequisite to reviewing PR #86 or preparing a default-off production release.** Do not ask the owner to perform the former "Branches > New branch > Schema only" procedure.
 
-## 1. Prepare a clean QA branch, not a production clone
+## Completed verification that can be reused
 
-Neon supports **Schema only** branches. The connected branch-creation action does not expose that option. In Neon Console, open project "Edusentia-Enterprise-Neon-Edition" (project ID calm-grass-25059501), select Branches > New branch, choose the production root as source, and select **Schema only**, not Current data. Name it "staging/ghana-stage3-clean-qa", set short expiration and minimum compute, and check plan usage before creating it. No zero-cost guarantee is made.
+- Worker Quality Gate, real PostgreSQL 17 CASS integration and synthetic Chromium role/UI tests passed on the prior release candidate.
+- Both cloned school databases (NIS and WWM) passed preflight, additive migration replay and read-only postflight within the **existing private** Neon validation branch. The controlled Administrator/Principal SQL test was rollback-only, with zero remaining synthetic test rows.
+- The School System Administrator must explicitly opt in to CASS after documenting the school's privacy and retention policy and internal management approval.
+- Both protected SQL RPCs and the Worker require school activation and MFA. The default is **off**. The new feature does not certify WAEC CASS submission or examination eligibility.
+- Production still requires a current, verified backup/recovery gate and school migration security checks at the exact release commit and moment.
 
-On the clean branch, provision the existing Edusentia control schema with only synthetic QA school records. Use one isolated QA school database "edusentia_qa_000001", QA tenant code beginning QA_, and separate synthetic Teacher, System Administrator and Principal accounts under example.test or example.invalid. Both leaders must require MFA. Enable SHS only in the synthetic school. Do not copy any existing learner, session, password, school name, photo, finance item or backup data. Apply 0089-0096 as applicable and pass both the existing Teacher Library and Ghana Stage 3 SQL postflight checks.
+## What the project owner has declined
 
-**Security:** Schema-only branches may inherit dozens of empty database names and a connection-disabled tenant template. The staging guard now checks up to 100 named inherited databases. It also requires the QA maintenance identity to have PostgreSQL BYPASSRLS visibility and explicitly disables row-filtering during the scan, so hidden school rows cannot be mistaken for an empty database. **Every nonempty, inaccessible, RLS-hidden or foreign-backed database still fails closed**. Do not relax this guard to deploy a public Worker. Resolve any uninspectable schema in an approved clean QA environment instead.
+**Do not create another Neon branch or require the separate Cloudflare staging deployment** for the current release path. The optional QA automation remains gated off. It is not evidence of a completed deployed pilot, and its infrastructure must not be pointed at any cloned-data branch or real school database.
 
-## 2. Existing dedicated Cloudflare staging resources
+This decision does not waive security, privacy or release authorization. A real independent Administrator/Principal MFA acceptance test is still required **before any live school's CASS register is activated**, not as justification for falsely claiming it has already passed. It may be carried out as a tightly supervised, authorized production acceptance check with CASS remaining disabled for other schools, provided the school/controller approves the pilot and all backups, permissions and safeguards pass. Do not populate real learner evidence solely to test a system feature. Use an approved test school/account and controlled data where feasible.
 
-The gated workflow will verify, but NEVER auto-create:
-- Staging Worker: edusentia-enterprise-neon-api-staging.
-- Staging private R2 bucket: edusentia-teacher-library-staging.
-- Staging Pages project: edusentia-library-staging, branch teacher-library-staging.
-- Independent staging-only database credentials, session pepper and Turnstile test keys.
+## Minimal completion path without additional infrastructure
 
-The public endpoints were not live at the last check. A private database SQL rehearsal is not an authenticated web-application pilot.
+1. Keep PR #86 draft until a responsible owner reviews the change, its CI results, and the signed production release record.
+2. Confirm the production migration and Worker release pipeline still enforces current verified school backups, single-school database boundaries, role grants, append-only audit events, and the new default-off CASS activation guard.
+3. Obtain explicit authorization to merge and deploy the **dormant/default-off** feature. Merging to main invokes the live production workflow. Approval to discuss this plan is not authorization to merge.
+4. Complete a read-only production health/authorization smoke following deployment, without accessing learner details in CI logs. Ensure both schools' CASS pilots remain **disabled**.
+5. Before a school enables the CASS pilot, record its data protection and retention decisions, obtain the school's internal authorization, and complete the supervised real MFA Administrator/Principal acceptance check. Do not represent the school as GES, NaCCA, WAEC, NaSIA or Data Protection Commission certified by virtue of internal checklist completion.
 
-## 3. GitHub Environment, secrets and variables
+The prior synthetic-only QA workflow and automated tests can remain in the repository as an **optional future route**. Never turn on `GHANA_STAGE3_STAGING_PR_ENABLED` to work around missing independent clean staging infrastructure.
 
-In Settings > Environments > teacher-library-staging, save the staging-only encrypted secrets: TEACHER_STAGING_CF_API_TOKEN, TEACHER_STAGING_CF_ACCOUNT_ID, TEACHER_STAGING_WORKER_NEON_URL (restricted staging Worker login), TEACHER_STAGING_ADMIN_NEON_URL (staging maintenance role), TEACHER_STAGING_SESSION_PEPPER, TEACHER_STAGING_QA_TEACHER_EMAIL, TEACHER_STAGING_QA_TEACHER_PASSWORD, GHANA_STAGE3_QA_ADMIN_EMAIL, GHANA_STAGE3_QA_ADMIN_PASSWORD, GHANA_STAGE3_QA_PRINCIPAL_EMAIL, GHANA_STAGE3_QA_PRINCIPAL_PASSWORD, and (for already enrolled QA MFA) GHANA_STAGE3_QA_ADMIN_TOTP_SECRET and GHANA_STAGE3_QA_PRINCIPAL_TOTP_SECRET. Initial synthetic MFA enrollment can use its server-generated QA setup seed without printing it.
-
-Configure non-secret settings: TEACHER_STAGING_NEON_HOST (exact approved direct staging host, never production or a copied-data branch); TEACHER_STAGING_TENANT_DB=edusentia_qa_000001; TEACHER_STAGING_QA_TENANT_CODE (QA_ prefix); GHANA_STAGE3_QA_STUDENT_ID (unused synthetic UUID); GHANA_STAGE3_QA_WRITE_CONFIRMATION=yes-qa-only. Keep GHANA_STAGE3_STAGING_PR_ENABLED=false until all infrastructure and QA identity setup is complete. The explicit repository variable GHANA_STAGE3_STAGING_PR_ENABLED=true then permits the **same-repository Ghana PR staging run only**. Do not share credentials, MFA seeds or connection strings in the chat or PR.
-
-## 4. Gated one-time staging pilot
-
-The existing workflow .github/workflows/teacher-library-staging.yml runs in this order:
-
-1. Confirm isolated QA-only Neon credentials, exact host, separate R2 bucket, distinct session cookie, disabled cron jobs, and MFA-ready synthetic users.
-2. Run read-only Teacher Library and Ghana Stage 3 tenant SQL verifiers.
-3. **Quarantine check:** inspect all inherited database names and count school/user/student rows; fail if anything cannot be proved synthetic-only and empty as required.
-4. Only after the quarantine succeeds, seed ONE synthetic student in the QA school using tests/fixtures/ghana-stage3-staging-qa-learner.sql. The fixture fails unless the Administrator and Principal are distinct, MFA-enabled QA accounts and all learner tables were empty.
-5. Deploy only the staging Worker, then test staging HTTP health, identity and authentication; test only the dedicated R2 bucket; publish only the pre-existing staging Pages project.
-6. Run the authenticated teacher QA smoke and scripts/ghana-stage3-staging-authenticated-smoke.mjs. Ghana smoke completes actual login and TOTP MFA for distinct synthetic Administrator and Principal, tests default-off CASS, policy activation, prevented Principal writes, submission, independent review, stale revision rejection and non-certification of WAEC status.
-7. Logout QA sessions. No passwords, codes, cookies, learner data or evidence contents should appear in job logs.
-
-The QA evidence and append-only audit remain in the **synthetic-only staging database** for review; it is not automatically deleted by the smoke test. Repeat the pilot on a freshly provisioned clean QA branch. Expire the temporary branch through its configured TTL or an appropriately authorized QA disposal procedure.
-
-## 5. Go/no-go
-
-The staging pilot cannot be marked complete until the protected deployed environment and real two-officer MFA acceptance run PASS. Synthetic PostgreSQL, Chromium UI mocks and temporary Neon database SQL alone do not count as a complete pilot.
-
-After the pilot passes, retain the existing separate school data protection/retention sign-off and the explicit owner authorization to merge PR #86. The production workflow must rerun backup and tenant security gates before deploying, while each live school starts with CASS evidence collection disabled. This feature does NOT submit data to WAEC or determine official eligibility.
-
-Official reference: https://neon.com/docs/manage/branches (Schema only branch selection). See also docs/GHANA_CASS_2027_RELEASE_APPROVAL.md.
+See [GHANA_CASS_2027_RELEASE_APPROVAL.md](GHANA_CASS_2027_RELEASE_APPROVAL.md) for the release and separately controlled school activation sign-offs.
