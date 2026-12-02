@@ -100,3 +100,13 @@ test("platform messages and Ghana save use accessible reusable fade patterns",()
   assert.match(gh,/P\.notifyAction\("School standards saved"/);
   assert.match(read("frontend/parity-common.js"),/EdusentiaShell\.flashStatus\(el,text,kind\)/);
 });
+
+test("Ghana save action stays fixed at the right as success and error feedback changes",()=>{
+  const ghCss=read("frontend/ghana-standards.css");
+  assert.ok(ghCss.includes(".gh-actions{display:grid;grid-template-columns:minmax(0,1fr) max-content"));
+  assert.ok(ghCss.includes(".gh-actions #ghSave{grid-column:2;grid-row:1;justify-self:end"));
+  assert.ok(ghCss.includes("#ghanaStatus{grid-column:1 / -1;grid-row:2"));
+  assert.ok(ghCss.includes("min-height:1.4em"));
+  assert.match(gh,/id="ghanaStatus" role="status" aria-live="polite"/);
+  assert.match(gh,/id="ghSave">Save school standards/);
+});
