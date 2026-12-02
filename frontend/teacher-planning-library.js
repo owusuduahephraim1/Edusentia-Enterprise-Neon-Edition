@@ -1469,10 +1469,12 @@
     const autoFilled=editable&&["core_competencies","keywords","references",
       "phase1_starter","phase2_main","phase3_plenary"].some(key=>
         !norm(plan.lesson_content?.[key])&&norm(prepared[key]));
+    const globalFields=arr(prepared.daily_sessions).length?
+      KEYS.filter(([key])=>!["phase1_starter","phase2_main","phase3_plenary"].includes(key)):KEYS;
     const body='<p class="help-text">'+esc(plan.lesson_date)+" • Week "+Number(plan.week_number)+" • "+esc(plan.status)+
       (plan.review_notes?'<br>Reviewer comments: '+esc(plan.review_notes):"")+'</p>'+
       (autoFilled?'<p class="help-text">Missing fields have been prepared from your confirmed scheme as editable planning suggestions. Review the content, then select Save changes. Approved records are not modified automatically.</p>':"")+
-      '<div class="teacher-library-lesson-fields">'+KEYS.map(([key])=>field(key,prepared[key]||"")).join("")+'</div>'+
+      '<div class="teacher-library-lesson-fields">'+globalFields.map(([key])=>field(key,prepared[key]||"")).join("")+'</div>'+
       (arr(prepared.daily_sessions).length?'<h4>Daily lesson sequence for Week '+Number(plan.week_number)+'</h4>'+
         '<p class="help-text">Each selected date has independent Starter, Main and Plenary activities. Timetable dates and periods are read-only; edit each activity before saving the weekly plan.</p>'+
         arr(prepared.daily_sessions).map((day,index)=>'<section class="panel pad" data-daily-session="'+index+'">'+
@@ -1496,20 +1498,52 @@
     const aiButton=byId("teacherLibraryAIImprove");
     if(aiButton)aiButton.onclick=async()=>{
       const message=byId("teacherLibraryModalMessage");
+      const daily=arr(prepared.daily_sessions);
+      if(daily.length&&typeof window.EdusentiaConfirm==="function"&&
+        !await window.EdusentiaConfirm("Prepare new AI suggestions for all "+daily.length+
+          " teaching days? Current unsaved edits to their three phases will be replaced. You will still review and save the changes."))return;
       aiButton.disabled=true;message.hidden=false;
-      message.textContent="Generating suggestions from the confirmed scheme week ...";
+      message.textContent="Preparing suggestions from the confirmed scheme ...";
       try{
-        const response=await api().request("/api/teaching-library/ai/draft",{
-          method:"POST",body:{scheme_id:plan.scheme_id,week_number:plan.week_number}
-        });
-        const draft=response?.result?.draft||{};
-        for(const key of ["prior_knowledge","introduction","activities","differentiation","assessment","resources","reflection"]){
-          const node=byId("modalBody").querySelector('[data-plan-field="'+key+'"]');
-          if(node&&typeof draft[key]==="string"&&draft[key].trim())node.value=draft[key].trim();
+        if(daily.length){
+          for(let i=0;i<daily.length;i++){
+            const day=daily[i],section=byId("modalBody").querySelector(
+              '[data-daily-session="'+i+'"]');
+            message.textContent="Preparing "+day.day_of_week+" ("+(i+1)+" of "+daily.length+") ...";
+            const response=await api().request("/api/teaching-library/ai/draft",{
+              method:"POST",body:{scheme_id:plan.scheme_id,week_number:plan.week_number,
+                focus:"Day "+(i+1)+" of "+daily.length+", "+day.day_of_week+" "+
+                  day.lesson_date+". Continue the weekly learning sequence using only the confirmed scheme."}
+            });
+            if(!section)continue;
+            const draft=response?.result?.draft||{};
+            const suggestions={
+              phase1_starter:norm(draft.introduction),
+              phase2_main:norm(draft.activities)+
+                (norm(draft.assessment)?"\nAssessment: "+norm(draft.assessment):"")+
+                (norm(draft.differentiation)?"\nInclusion: "+norm(draft.differentiation):""),
+              phase3_plenary:norm(draft.reflection)
+            };
+            for(const [key,value] of Object.entries(suggestions)){
+              const node=section.querySelector('[data-day-field="'+key+'"]');
+              if(node&&norm(value))node.value=value;
+            }
+          }
+          message.textContent="Daily phase suggestions prepared in this editor only. Verify each day and select Save changes before they are stored.";
+        }else{
+          const response=await api().request("/api/teaching-library/ai/draft",{
+            method:"POST",body:{scheme_id:plan.scheme_id,week_number:plan.week_number}
+          });
+          const draft=response?.result?.draft||{};
+          for(const key of ["prior_knowledge","introduction","activities","differentiation","assessment","resources","reflection"]){
+            const node=byId("modalBody").querySelector('[data-plan-field="'+key+'"]');
+            if(node&&typeof draft[key]==="string"&&draft[key].trim())node.value=draft[key].trim();
+          }
+          message.textContent="AI suggestions inserted into this editor only. Review and adapt the content before saving. "+
+            (response?.result?.quota_used||"")+" of 20 daily requests used.";
         }
-        message.textContent="AI suggestions inserted in this editor only. Verify accuracy and adapt to your learners before saving. "+
-          (response?.result?.quota_used||"")+" of 20 daily requests used.";
-      }catch(e){message.textContent="AI drafting unavailable: "+friendly(e);}
+      }catch(e){message.textContent="AI drafting unavailable: "+friendly(e)+
+        ". Previously prepared text remains editable; review it before saving.";}
       finally{aiButton.disabled=false;}
     };
     byId("teacherLibrarySavePlan").onclick=async()=>{
