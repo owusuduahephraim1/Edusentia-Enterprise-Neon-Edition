@@ -194,6 +194,33 @@
   // raster image, manually map coordinates, or subscribe to an AI service.
   function officialFormPages({plan,schoolName,teacherName,className,subjectName,termName,yearName}){
     const c=plan.lesson_content||{},overflow=[];
+    const weeklyDays=Array.isArray(c.weekly_days)?c.weekly_days
+      .filter(d=>d&&d.lesson_date&&d.day_of_week)
+      .slice().sort((a,b)=>String(a.lesson_date).localeCompare(String(b.lesson_date))):[];
+    const args={schoolName,teacherName,className,subjectName,termName,yearName};
+    const soloPlan=(day,offset)=>{
+      const period=Array.isArray(day.periods)?day.periods[0]||{}:{};
+      const next={...c,...{
+        phase1_starter:day.phase1_starter||c.phase1_starter,
+        phase2_main:day.phase2_main||c.phase2_main,
+        phase3_plenary:day.phase3_plenary||c.phase3_plenary
+      },weekly_days:[]};
+      return {...plan,lesson_content:next,lesson_date:day.lesson_date,
+        day_of_week:day.day_of_week,period_start:period.period_start||null,
+        period_end:period.period_end||null,_page_offset:offset};
+    };
+    // Paginate complete teaching-day rows, never split a day across two
+    // horizontal bands. A single weekly draft may therefore span PDF pages.
+    if(weeklyDays.length>2){
+      const pages=[];
+      for(let i=0;i<weeklyDays.length;i+=2){
+        const part=weeklyDays.slice(i,i+2);
+        const nextPlan=part.length===1?soloPlan(part[0],pages.length):
+          {...plan,lesson_content:{...c,weekly_days:part},_page_offset:pages.length};
+        pages.push(...officialFormPages({plan:nextPlan,...args}));
+      }
+      return pages;
+    }
     const X=70,R=1170,W=R-X,ink="#171c23",pale="#f4f6f8",rule="#aab1b8";
     const sheets=[];
     const canvas=()=>{const el=document.createElement("canvas");
@@ -261,6 +288,11 @@
       }
     };
     const date=plain(plan.lesson_date);
+    const multipleDays=weeklyDays.length>1;
+    const datePart=value=>{
+      const m=String(value||"").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      return m?m[3]+"/"+m[2]+"/"+m[1]:String(value||"");
+    };
     const weekEnding=(()=>{
       const m=date.match(/^(\d{4})-(\d\d)-(\d\d)$/);if(!m)return "";
       const d=new Date(date+"T12:00:00Z");
@@ -293,7 +325,7 @@
     let schoolY=52;
     for(const label of schoolLines.slice(0,2)){ctx.fillText(label,PAGE_W/2,schoolY);schoolY+=29;}
     ctx.font="700 31px Arial, sans-serif";
-    ctx.fillText("LESSON PLAN",PAGE_W/2,120);
+    ctx.fillText("WEEK "+plain(plan.week_number||"?")+" LESSON PLAN",PAGE_W/2,120);
     ctx.textAlign="left";ctx.font="17px Arial, sans-serif";
     const sub="[ "+[plain(yearName),plain(termName)].filter(Boolean).join("  |  ")+" ]";
     ctx.fillStyle="#405060";ctx.textAlign="center";ctx.fillText(sub,PAGE_W/2,161);
@@ -312,10 +344,14 @@
     ctx.font="19px Arial, sans-serif";
     ctx.fillText(weekEnding||"Not specified",X+198,243);
     const columns=[
-      {label:"DAY",x:X,w:225,value:plan.day_of_week},
-      {label:"DATE",x:X+225,w:261,value:printableDate(date)},
-      {label:"PERIOD",x:X+486,w:308,value:[plan.period_start,plan.period_end]
-        .filter(Boolean).map(v=>plain(v).slice(0,5)).join(" - ")},
+      {label:"DAY",x:X,w:225,value:multipleDays?
+        weeklyDays.map(d=>d.day_of_week).join(", "):plan.day_of_week},
+      {label:"DATE",x:X+225,w:261,value:multipleDays?
+        weeklyDays.map(d=>datePart(d.lesson_date).slice(0,5)).join(", ")+
+        " / "+date.slice(0,4):printableDate(date)},
+      {label:"PERIOD",x:X+486,w:308,value:multipleDays?"See each teaching day":
+        [plan.period_start,plan.period_end].filter(Boolean)
+          .map(v=>plain(v).slice(0,5)).join(" - ")},
       {label:"LESSON",x:X+794,w:306,value:plan.session_index||plan.week_number}
     ];
     columns.forEach(col=>{
@@ -335,7 +371,12 @@
     field("T.L.R. (s)",c.resources,X,809,718,110,18);
     field("Ref:",refs,X+718,809,W-718,110,16);
     const phaseTop=932,headH=76,phaseBottom=1660,rowCount=5;
-    const cols=[
+    const cols=multipleDays?[
+      {x:X,w:130,label:"DAY",value:plan.day_of_week},
+      {x:X+130,w:270,label:"Phase 1: Starter\n(preparing the brain\nfor learning)",value:phase1},
+      {x:X+400,w:440,label:"Phase 2: Main (new learning\nincluding assessment)",value:phase2},
+      {x:X+840,w:260,label:"Phase 3:\nPlenary / Reflections",value:phase3}
+    ]:[
       {x:X,w:90,label:"DAY",value:plan.day_of_week},
       {x:X+90,w:276,label:"Phase 1: Starter\n(preparing the brain\nfor learning)",value:phase1},
       {x:X+366,w:456,label:"Phase 2: Main (new learning\nincluding assessment)",value:phase2},
@@ -424,13 +465,13 @@
     ctx.fillStyle="#445363";ctx.font="14px Arial, sans-serif";
     ctx.fillText("EDUSENTIA  |  "+plain(teacherName||"TEACHER")+
       "  |  "+plain(plan.status||"draft").toUpperCase(),X,1687);
-    ctx.textAlign="right";ctx.fillText("SCHEME PAGE  "+plain(plan.source_page||"—")+"  |  PAGE 1",R,1687);
+    ctx.textAlign="right";ctx.fillText("SCHEME PAGE  "+plain(plan.source_page||"—")+"  |  PAGE "+(1+Number(plan._page_offset||0)),R,1687);
     ctx.textAlign="left";
     sheets.push(imageBytes(first.el));
     // Never replace a long paragraph with silently truncated text.
     // Additional pages are printed only when a field exceeds its box.
     if(overflow.length){
-      let curr=null,cctx=null,cY=0,pageNum=1;
+      let curr=null,cctx=null,cY=0,pageNum=1+Number(plan._page_offset||0);
       const continuation=()=>{
         if(curr)sheets.push(imageBytes(curr));
         pageNum++;
@@ -438,7 +479,7 @@
         cctx.fillStyle=ink;cctx.textAlign="center";cctx.font="700 25px Arial, sans-serif";
         cctx.fillText(plain(schoolName||"EDUSENTIA SCHOOL").toUpperCase(),PAGE_W/2,75);
         cctx.font="700 28px Arial, sans-serif";
-        cctx.fillText("LESSON PLAN  |  CONTINUATION",PAGE_W/2,120);
+        cctx.fillText("WEEK "+plain(plan.week_number||"?")+" LESSON PLAN | CONTINUATION",PAGE_W/2,120);
         cctx.textAlign="left";cctx.fillStyle=ink;cctx.font="18px Arial, sans-serif";
         cctx.fillText([plain(className),plain(subjectName),"Week "+plain(plan.week_number)]
           .filter(Boolean).join("   |   "),X,177);
@@ -469,7 +510,7 @@
     // Unmapped and absent custom templates use the completed official built-in
     // form automatically. Individually mapped school templates remain optional.
     const basic=classLevel(className)==="basic";
-    if(basic&&(!templateBlob||!fieldBoxes||!Object.keys(fieldBoxes).length))
+    if(basic&&(Array.isArray(plan.lesson_content.weekly_days)&&plan.lesson_content.weekly_days.length>1||!templateBlob||!fieldBoxes||!Object.keys(fieldBoxes).length))
       return pdfFromJpegs(officialFormPages({plan,schoolName,teacherName,className,
         subjectName,termName,yearName}));
     // Ignore Basic/JHS image templates when exporting an SHS or early-years
