@@ -31,6 +31,9 @@
   const norm=v=>String(v??"").trim();
   const arr=v=>Array.isArray(v)?v:[];
   const roleReviewer=()=>["principal","system_admin"].includes(role());
+  const selectedClassName=()=>arr(state.context?.assignments)
+    .find(a=>a.class_id===state.classId)?.class_name||"";
+  const primaryJhsSelected=()=>window.EdusentiaTeachingPDF?.classLevel?.(selectedClassName())==="basic";
   const apiBase=()=>String(window.EDS_MASTER_CONFIG?.apiBaseUrl||"").replace(/\/+$/,"");
   const field=(key,value="")=>'<label class="field"><span>'+esc(KEYS.find(x=>x[0]===key)?.[1]||key)+'</span><textarea data-plan-field="'+esc(key)+'" rows="3">'+esc(value)+'</textarea></label>';
   const opt=(rows,id,label,value,placeholder="Select")=>'<option value="">'+esc(placeholder)+'</option>'+
@@ -67,6 +70,7 @@
     // The completed Edusentia three-phase form is the system default. A school
     // can explicitly select an uploaded layout without changing other schools.
     if(state.template&&!templates.some(t=>t.id===state.template))state.template="";
+    if(!primaryJhsSelected())state.template="";
     // A refreshed API result is a new object on every render. Re-load timetable
     // only when the teaching assignment changes; otherwise preserve the teacher\'s
     // explicitly selected weekdays while switching sections or saving records.
@@ -403,26 +407,72 @@
     draft.teacher_confirmed=!!byId("teacherLibraryWeekConfirmed")?.checked;
     state.weekDrafts.set(weekDraftKey(number),draft);
   }
-  function planFromWeek(week){
-    const c=week?.curriculum||{},topic=norm(c.topic||"the selected curriculum topic");
+  // Non-authoritative planning suggestions. Curriculum codes, confirmed
+  // standards and teacher-written text always take precedence over these.
+  function planKeywords(c){
+    const supplied=norm(c.keywords);if(supplied)return supplied;
+    const source=[c.topic,c.sub_strand,c.strand,c.raw].map(norm).filter(Boolean).join(" ");
+    const skip=new Set("about after again against along also among and are been before being between class content during from have including into lesson learners learning other part parts than that their them then there these this those through topic using were where which while with your".split(" "));
+    const terms=[],seen=new Set();
+    for(const match of source.matchAll(/[A-Za-z][A-Za-z'-]{2,}/g)){
+      const word=match[0],key=word.toLowerCase();
+      if(skip.has(key)||seen.has(key)||/^(?:week|strand|standard|indicator|page)$/.test(key))continue;
+      seen.add(key);terms.push(word);
+      if(terms.length===7)break;
+    }
+    return terms.join(", ");
+  }
+  function planCompetencies(c,activities,topic){
+    if(norm(c.core_competencies))return norm(c.core_competencies);
+    const source=[topic,c.activities,activities,c.assessment].map(norm).join(" ").toLowerCase();
+    const result=[];
+    if(/\b(?:group|pair|discuss|explain|present|share|collaborat|communicat)\b/.test(source))
+      result.push("Communication and Collaboration");
+    if(/\b(?:compar|identif|investigat|analys|analyz|solv|match|reason|problem|classif)/.test(source))
+      result.push("Critical Thinking and Problem Solving");
+    if(/\b(?:design|creat|invent|draw|develop|compose|construct|model)/.test(source))
+      result.push("Creativity and Innovation");
+    if(/\b(?:comput|digital|ict|internet|keyboard|software|technology|windows)\b/.test(source))
+      result.push("Digital Literacy");
+    // A reviewable teaching suggestion, not a claimed NaCCA curriculum code.
+    return result.slice(0,3).join("; ");
+  }
+  function planFromWeek(week,assignment={}){
+    const c=week?.curriculum||{},topic=norm(c.topic||c.sub_strand||"the selected curriculum topic");
+    const suggested=suggestWeekDetails(week,assignment);
+    const resources=norm(c.resources||suggested.resources);
+    const activities=norm(c.activities||suggested.activities||
+      "Use suitable examples from the confirmed scheme to explain and practise "+topic+".");
+    const assessment=norm(c.assessment||suggested.assessment||
+      "Use a short learner demonstration or question to check the confirmed learning objective.");
+    const objectives=norm(c.objectives||suggested.objectives||c.indicators);
+    const phase1=norm(c.phase1_starter||c.introduction||
+      (c.prior_knowledge?"Review prior learning: "+norm(c.prior_knowledge)+". ":
+      "Ask learners what they already know about "+topic+". ")+
+      "Introduce a familiar example and invite learners to explain what they notice.");
+    const phase2=norm(c.phase2_main||activities);
+    const phase3=norm(c.phase3_plenary||c.reflection||
+      "Invite learners to summarise "+topic+
+      " in their own words. Check understanding through one short response and identify areas to revisit.");
     return {
       strand:norm(c.strand),sub_strand:norm(c.sub_strand),topic,
-      objectives:norm(c.objectives||c.indicators),
-      indicators:norm(c.indicators),
-      // Additional official-form fields remain independently editable and are
-      // never invented as curriculum facts when absent from the uploaded scheme.
+      objectives,indicators:norm(c.indicators),
+      // Never invent a national curriculum standard or its official code.
       content_standard_code:norm(c.content_standard_code||c.content_standard),
-      performance_indicator:norm(c.performance_indicator||c.objectives||c.indicators),
-      core_competencies:norm(c.core_competencies),keywords:norm(c.keywords),
-      references:norm(c.references),phase1_starter:norm(c.phase1_starter),
-      phase2_main:norm(c.phase2_main),phase3_plenary:norm(c.phase3_plenary),
-      prior_knowledge:"",
-      resources:norm(c.resources),
-      introduction:"Connect prior learning to "+topic+". Verify suitable prior knowledge with the learners.",
-      activities:norm(c.activities||c.raw||"Review the uploaded scheme and develop appropriate classroom activities.").slice(0,3000),
-      differentiation:"Adapt grouping, scaffolding and practice to the class's learning needs.",
-      assessment:norm(c.assessment||"Check progress against the confirmed objectives or indicators from the scheme."),
-      reflection:"To be completed by the teacher after delivery.",
+      performance_indicator:norm(c.performance_indicator||c.objectives||suggested.objectives||c.indicators),
+      core_competencies:planCompetencies(c,activities,topic),
+      keywords:planKeywords(c),
+      references:norm(c.references||(week?.source_page?"Uploaded scheme, page "+week.source_page:"Uploaded scheme of learning")),
+      phase1_starter:phase1,phase2_main:phase2,phase3_plenary:phase3,
+      prior_knowledge:norm(c.prior_knowledge),
+      resources,
+      introduction:norm(c.introduction||phase1),
+      activities,
+      differentiation:norm(c.differentiation||
+        "Adapt grouping, scaffolding and practice to learners' needs."),
+      assessment,
+      reflection:norm(c.reflection||
+        "Teacher records learners' achievements and follow-up needs after delivery."),
       source_page:week.source_page
     };
   }
@@ -532,13 +582,18 @@
       '<label class="field"><span>Teaching days per week</span><select id="teacherLibraryDayCount">'+
       [1,2,3,4,5].map(n=>'<option value="'+n+'"'+(state.count===n?' selected':'')+'>'+n+' day'+(n===1?'':'s')+'</option>').join("")+'</select></label>'+
       '<label class="field"><span>PDF lesson layout</span><select id="teacherLibraryTemplate">'+
-      '<option value="">Edusentia official three-phase A4 (built-in)</option>'+arr(state.context.templates).map(t=>'<option value="'+esc(t.id)+'"'+(t.id===state.template?' selected':'')+'>'+esc(t.title)+'</option>').join("")+'</select></label></div>'+
+      (primaryJhsSelected()?'<option value="">Edusentia official three-phase A4 (built-in)</option>'+
+      arr(state.context.templates).map(t=>'<option value="'+esc(t.id)+'"'+(t.id===state.template?' selected':'')+'>'+esc(t.title)+'</option>').join(""):
+      '<option value="">Edusentia general / SHS A4 (built-in)</option>')+'</select></label></div>'+
+      '<p class="help-text">'+(primaryJhsSelected()?
+        'The three-phase Ghana primary/JHS form applies to public and private basic schools. Fields are editable planning suggestions based on the confirmed scheme.':
+        'Primary/JHS three-phase forms are excluded for SHS and other levels. This class uses a separate general A4 planning format.')+'</p>'+
       '<div class="teacher-library-day-grid" id="teacherLibraryDayGrid">'+daysHtml()+'</div>'+
       '<p class="help-text">'+(state.timetable.length?'Teaching days were preselected from your class timetable; use the checkboxes to adjust them.':'No matching timetable periods were found. Select the teaching weekdays manually.')+
       ' Dates outside '+esc(term.name||"the term")+' are skipped. Week 1 begins with the Monday of the term’s first calendar week.</p>'+
       '<div class="button-row"><button class="button primary" id="teacherLibraryGenerate"'+(!state.scheme?' disabled':'')+'>Generate lesson drafts</button>'+
       (state.context.ai_enabled?'<button class="button secondary" id="teacherLibraryWeekAI">Prepare week with AI</button>':'')+'</div></section>'+
-      templateLibrary()+
+      (primaryJhsSelected()?templateLibrary():'')+
       '<section class="panel pad"><div class="panel-header"><h4>5. My saved lesson plans</h4>'+
       '<label class="field teacher-library-plan-filter"><span>Show status</span><select id="teacherLibraryPlanStatus">'+
       '<option value="all">All lesson plans</option>'+
@@ -1206,7 +1261,8 @@
       for(const slot of scheduleWeek(i,[...state.days],term,state.timetable,state.subject)){
         all.push({
           scheme_id:state.scheme,...slot,create_only:true,
-          lesson_content:planFromWeek(week),template_id:state.template||null
+          lesson_content:planFromWeek(week,currentAssignment()),
+          template_id:primaryJhsSelected()?(state.template||null):null
         });
       }
     }
@@ -1353,7 +1409,8 @@
       const assignment=arr(state.context.assignments).find(a=>a.class_id===plan.class_id&&a.subject_id===plan.subject_id)||{};
       const year=arr(state.context.academic_years).find(y=>y.id===plan.academic_year_id);
       const term=arr(state.context.terms).find(t=>t.id===plan.term_id);
-      const template=plan.template_id;
+      const basicPdf=window.EdusentiaTeachingPDF?.classLevel?.(assignment.class_name)==="basic";
+      const template=basicPdf?plan.template_id:null;
       const templateBlob=template?await fetchAttachment("template",template):null;
       const blob=await window.EdusentiaTeachingPDF.build({
         plan,schoolName:window.EdusentiaShell?.state?.boot?.tenant?.name||window.EdusentiaShell?.state?.boot?.tenant?.school_name||"Edusentia School",
@@ -1366,7 +1423,7 @@
       info("Lesson-plan PDF prepared for download.","success");
     }catch(e){fail(e);}
   }
-  window.EdusentiaTeachingLibrary=Object.freeze({textWeekParser,pageTextWithColumns,planFromWeek,scheduleWeek,selectedTeachingDays,suggestWeekDetails});
+  window.EdusentiaTeachingLibrary=Object.freeze({textWeekParser,pageTextWithColumns,planFromWeek,scheduleWeek,selectedTeachingDays,suggestWeekDetails,planKeywords,planCompetencies});
   registerView({
     id:"teacher_library",label:"Teacher Library",icon:"▤",
     subtitle:"Schemes of learning, weekly lesson-plan generator and approvals",
