@@ -65,6 +65,6 @@ test("one loading helper serves Teacher Library and all shell workspaces",()=>{
   assert.match(sw,/style\.css\?v=20261202-nursery-ui-v1/);
   assert.match(sw,/teacher-planning-library\.js\?v=20261202-weekly-days-v6/);
   assert.match(sw,/teacher-planning-library\.css\?v=20261130-unified-loader/);
-  assert.match(index,/teacher-planning-pdf\\.js\\?v=20261202-weekly-days-v6/);
-  assert.match(sw,/teacher-planning-pdf\\.js\\?v=20261202-weekly-days-v6/);
+  assert.match(index,/teacher-planning-pdf\.js\?v=20261202-weekly-days-v6/);
+  assert.match(sw,/teacher-planning-pdf\.js\?v=20261202-weekly-days-v6/);
 });
