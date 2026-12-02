@@ -6,7 +6,7 @@ const api=()=>P.api();
 const el=id=>document.getElementById(id);
 const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const choices=(items,value)=>items.map(([k,label])=>'<option value="'+esc(k)+'"'+(value===k?' selected':'')+'>'+esc(label)+'</option>').join("");
-const LEVELS=[["KG","Kindergarten (KG 1–2)"],["PRIMARY","Primary (Basic 1–6)"],["JHS","Junior High (Basic 7–9)"],["SHS","Senior High (SHS 1–3)"]];
+const LEVELS=[["NURSERY","Nursery (1–2)"],["KG","Kindergarten (KG 1–2)"],["PRIMARY","Primary (Basic 1–6)"],["JHS","Junior High (Basic 7–9)"],["SHS","Senior High (SHS 1–3)"]];
 const STATUS=[["not_started","Not started"],["in_progress","In progress"],["review_needed","Needs review"],["documented","Evidence recorded"]];
 const TASKS={
  nasia_licensing:"NaSIA licensing and registration",
@@ -23,7 +23,7 @@ const TASKS={
 };
 let profile=null,reference=[],evidenceKeys=[],metrics=null,examReadiness=null,academicAlignment={subjects:[],schemes:[]},tab="school",working=false;
 const canWrite=()=>P.role()==="system_admin";
-const msg=(value,kind="")=>{const box=el("ghanaStatus");if(box){box.textContent=value;box.dataset.kind=kind}};
+const msg=(value,kind="")=>{const box=el("ghanaStatus");if(box)P.flashStatus(box,value,kind)};
 function formInput(name,label,value="",info=""){
   return '<label class="field"><span>'+esc(label)+'</span><input name="'+esc(name)+'" value="'+esc(value)+'" maxlength="120">'+(info?'<small>'+esc(info)+'</small>':'')+'</label>';
 }
@@ -223,7 +223,7 @@ function draw(){
   const content=el("content");if(!content||!profile)return;
   const nav=[["school","School setup"],["curriculum","Curriculum"],["assessment","Assessments"],["evidence","Inspection evidence"],["exams","Exam records"],["sources","Official sources"]];
   const stage=(profile.ownership!=="unconfigured"&&profile.levels?.length)?'School profile saved':'School profile incomplete';
-  content.innerHTML='<div class="page-head"><div><h3>Ghana School Standards</h3><p>One workspace for government and private schools, KG through SHS.</p></div></div>'+
+  content.innerHTML='<div class="page-head"><div><h3>Ghana School Standards</h3><p>One workspace for government and private schools, Nursery through SHS.</p></div></div>'+
     '<div class="gh-intro"><div><strong>'+esc(stage)+'</strong><p>School records are private to your institution. Leadership can review standards without accessing learner medical or personal records.</p></div>'+
     '<span class="gh-chip">'+esc(canWrite()?"System administrator":"Read-only school leadership")+'</span></div>'+
     stats()+notice()+
@@ -302,7 +302,8 @@ async function save(){
     profile=result.profile;
     if(P.state?.boot?.tenant?.settings)P.state.boot.tenant.settings.ghana_standards=profile;
     const latest=await api().ghanaReadiness();metrics=latest;
-    draw();msg("Saved successfully. Review and update the other sections as needed.","success");
+    draw();msg("School standards saved successfully.","success");
+    P.notifyAction("School standards saved","Profile and readiness settings updated.","success");
   }catch(e){msg(e.message||"Could not save school configuration.","error")}
   finally{working=false;if(el("ghSave"))el("ghSave").disabled=false}
 }
@@ -315,7 +316,7 @@ function exportJson(){
 }
 async function render(){
   const content=el("content");if(!content)return;
-  content.innerHTML='<div class="page-head"><div><h3>Ghana School Standards</h3><p>Preparing your school readiness workspace</p></div></div><section class="panel pad">Loading school configuration…</section>';
+  content.innerHTML='<div class="page-head"><div><h3>Ghana School Standards</h3><p>Preparing your school readiness workspace</p></div></div>'+ P.loading("Loading Ghana School Standards",{layout:"page"});
   try {
     const [result,readiness,exams,alignment]=await Promise.all([
       api().ghanaProfile(),api().ghanaReadiness(),
