@@ -12,7 +12,7 @@ function engine(){
 }
 test("Nipe Basic 1–6 uses the actual authenticated assigned A4 template, not default printed HTML",()=>{
  const html=read("frontend/index.html"),sw=read("frontend/service-worker.js"),reports=read("frontend/parity-reports.js");
- const revision="20261203-nipe-preview-v2";
+ const revision="20261203-pdfjs-recovery-v3";
  for(const file of ["parity-reports.js","official-report-card-template.js"]){
   assert.ok(html.includes(file+"?v="+revision),file+" must be served from new release");
   assert.ok(sw.includes("./"+file+"?v="+revision),file+" must be available in offline shell");
@@ -96,4 +96,23 @@ test("Failed Print / Save PDF requests retain a visible explanatory window",()=>
  assert.match(reports,/downloadBlob\(fileName,documentPdf,prepared\)/);
  assert.match(source,/const compact=all\.replace\(\/\[\^a-z0-9\]\/g,""\)/);
  assert.match(source,/nipeinternationalschool/);
+});
+
+
+test("Certified PDF.js initializes before the report template and can recover after a missing first load",()=>{
+ const html=read("frontend/index.html"),sw=read("frontend/service-worker.js");
+ const vendor='assets/vendor/pdfjs-3.11.174.min.js?v=20261203-pdfjs-recovery-v3';
+ assert(html.includes(vendor));
+ assert(html.indexOf(vendor)<html.indexOf('official-report-card-template.js?v=20261203-pdfjs-recovery-v3'));
+ assert(sw.includes('"./'+vendor+'"'));
+ assert.match(source,/function ensurePdfRenderer\(\)/);
+ assert.match(source,/return Promise\.resolve\(window\.pdfjsLib\)/);
+ assert.match(source,/source\.searchParams\.set\("recovery","1"\)/);
+ assert.match(source,/element\.onload=\(\)=>/);
+ assert.match(source,/element\.onerror=\(\)=>/);
+ assert.match(source,/await ensurePdfRenderer\(\)/);
+ assert.match(source,/You do not need to upload the report template again/);
+ assert(!sw.includes('r || caches.match("./index.html")'),
+   "JavaScript requests must never get the cached HTML shell");
+ assert.match(sw,/if\(e\.request\.mode==="navigate"\)return await caches\.match\("\.\/index\.html"\)\|\|Response\.error\(\)/);
 });
