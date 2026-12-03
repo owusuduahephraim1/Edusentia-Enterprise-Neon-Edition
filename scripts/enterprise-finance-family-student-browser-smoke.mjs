@@ -17,7 +17,7 @@ assert(studentRuntimeCss?.includes(".student-portal-metrics"),
 
 for(const file of ["finance-accounts.js?v=20261203-family-finance-v4",
   "enterprise-finance-family-student-v4.css?v=20261203-family-finance-v4",
-  "app.js?v=20261203-family-finance-v4"]){
+  "app.js?v=20261203-mobile-nav-v6"]){
   assert(index.includes(file),"Missing Phase 4 HTML reference: "+file);
   assert(sw.includes("./"+file),"Missing Phase 4 PWA entry: "+file);
 }

@@ -12,6 +12,7 @@ on:
       - 'scripts/enterprise-admin-detail-browser-smoke.mjs'
       - 'scripts/enterprise-finance-family-student-browser-smoke.mjs'
       - 'scripts/enterprise-accessibility-browser-smoke.mjs'
+      - 'scripts/enterprise-role-navigation-acceptance-v6.mjs'
       - 'scripts/verify-teacher-staging-config.mjs'
       - 'scripts/verify-teacher-staging-data.mjs'
       - '.github/workflows/teacher-library-staging.yml'
@@ -60,6 +61,16 @@ jobs:
         run: node scripts/enterprise-finance-family-student-browser-smoke.mjs
       - name: Verify Phase 5 Super Admin and school-role keyboard, feedback, and mobile behavior in Chromium
         run: node scripts/enterprise-accessibility-browser-smoke.mjs
+      - name: Verify Phase 6 role navigation, school and platform mobile drawer keyboard parity (27 Chromium scenarios)
+        run: node scripts/enterprise-role-navigation-acceptance-v6.mjs
+      - name: Save Phase 6 synthetic role navigation screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: enterprise-role-navigation-v6-mobile
+          path: artifacts/phase6-role-navigation/*.png
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Save Phase 5 cross-role accessibility screenshots
         if: always()
         uses: actions/upload-artifact@v4
