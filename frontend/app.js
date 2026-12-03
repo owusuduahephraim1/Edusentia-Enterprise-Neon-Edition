@@ -569,6 +569,19 @@
     button?.setAttribute("aria-expanded",active?"true":"false");
     button?.setAttribute("aria-label",active?"Close school navigation":"Open school navigation");
   }
+  // Older trusted finance and student portal modules still close the sidebar
+  // directly. Keep the button's accessible state correct for those closures too.
+  function observeSchoolMobileNav(){
+    const sidebar=byId("sidebar"),button=byId("menuButton");
+    if(!sidebar||!button)return;
+    const sync=()=>{
+      const active=sidebar.classList.contains("open")&&window.innerWidth<=820;
+      button.setAttribute("aria-expanded",active?"true":"false");
+      button.setAttribute("aria-label",active?"Close school navigation":"Open school navigation");
+    };
+    new MutationObserver(sync).observe(sidebar,{attributes:true,attributeFilter:["class"]});
+    sync();
+  }
   function renderNav(){
     const nav=byId("mainNav");
     const items=orderedNavItems();
@@ -1088,6 +1101,7 @@
     try{await api().logout();}
     finally{location.replace(target);}
   });
+  observeSchoolMobileNav();
   byId("menuButton")?.addEventListener("click",()=>setSchoolMobileNav(!byId("sidebar")?.classList.contains("open")));
   document.addEventListener("keydown",event=>{
     if(event.key!=="Escape"||!byId("sidebar")?.classList.contains("open"))return;
