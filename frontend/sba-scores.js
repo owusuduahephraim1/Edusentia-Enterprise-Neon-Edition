@@ -10,8 +10,15 @@
   const options=(rows,valueField,labelField,current)=>rows.map(r=>'<option value="'+esc(text(r[valueField]))+'"'+(text(r[valueField])===text(current)?' selected':'')+'>'+esc(text(r[labelField]))+'</option>').join("");
   const notify=(message,kind="info")=>{const el=byId("sbaMessage");if(el){el.textContent=message;el.dataset.kind=kind;el.hidden=false;}};
   const setContent=html=>{byId("content").innerHTML=html;};
-  const currentAssignments=()=>arr(state.context?.assignments);
-  const currentTermList=()=>arr(state.context?.terms).filter(t=>t.academic_year_id===state.year);
+  const approvedScopes=()=>arr(state.context?.scopes);
+  const allAssignments=()=>arr(state.context?.assignments);
+  const currentAssignments=()=>state.context?.enabled?
+    allAssignments().filter(a=>approvedScopes().some(scope=>
+      scope.term_id===state.term&&scope.class_id===a.class_id&&scope.subject_id===a.subject_id)):
+    allAssignments();
+  const currentTermList=()=>arr(state.context?.terms).filter(t=>
+    t.academic_year_id===state.year&&
+    (!state.context?.enabled||approvedScopes().some(scope=>scope.term_id===t.id)));
   const currentSubjects=()=>currentAssignments().filter(a=>a.class_id===state.classId);
   const required=()=>arr(state.roster?.components).filter(c=>c.required);
   const editable=()=>Boolean(state.roster?.writable)&&!["submitted","approved"].includes(state.roster?.submission?.status);
@@ -34,7 +41,22 @@
     }
     return window.EdusentiaConfirm(message);
   }
+  function alignApprovedScope(){
+    if(!state.context?.enabled)return;
+    const scopes=approvedScopes(),terms=arr(state.context?.terms);
+    if(!scopes.length){state.year="";state.term="";state.classId="";state.subject="";return;}
+    const chosen=scopes.find(sc=>sc.term_id===state.term&&sc.class_id===state.classId&&sc.subject_id===state.subject)||
+      scopes.find(sc=>sc.term_id===state.term&&sc.class_id===state.classId)||
+      scopes.find(sc=>sc.term_id===state.term)||
+      scopes.find(sc=>terms.some(t=>t.id===sc.term_id&&t.academic_year_id===state.year))||
+      scopes[0];
+    state.term=chosen.term_id;
+    state.year=terms.find(t=>t.id===chosen.term_id)?.academic_year_id||"";
+    state.classId=chosen.class_id;
+    state.subject=chosen.subject_id;
+  }
   function chooseDefaults(){
+    if(state.context?.enabled){alignApprovedScope();return;}
     const years=arr(state.context?.academic_years),terms=arr(state.context?.terms);
     if(!years.some(x=>x.id===state.year))
       state.year=(years.find(x=>x.is_active)||years[0]||{}).id||"";
@@ -50,8 +72,8 @@
     try{
       const response=await api().request("/api/sba/context");
       state.context=response?.result||{};
-      if(!state.context.enabled){renderDisabled();return;}
       chooseDefaults();
+      if(!state.context.enabled){renderDisabled();return;}
       if(!state.term||!state.classId||!state.subject){
         setContent('<div class="page-head"><div><h3>SBA Scores Entry</h3></div></div><section class="panel pad"><h4>No assigned score-entry scope</h4><p>Ask your School Administrator to set up an academic year, active term and subject assignment.</p></section>');
         return;
@@ -138,10 +160,17 @@
   async function changeScope(updates){
     if(unsaved()&&!await confirmChange("Unsaved marks will be discarded when you change class, subject or term. Continue?")){renderTable();return;}
     Object.assign(state,updates);
-    if("year" in updates){
-      const list=currentTermList();state.term=(list.find(x=>x.is_active)||list[0]||{}).id||"";
+    if(state.context?.enabled){
+      if("year" in updates)state.term="";
+      if("term" in updates){state.classId="";state.subject="";}
+      if("classId" in updates)state.subject="";
+      alignApprovedScope();
+    }else{
+      if("year" in updates){
+        const list=currentTermList();state.term=(list.find(x=>x.is_active)||list[0]||{}).id||"";
+      }
+      if("classId" in updates)state.subject=currentSubjects()[0]?.subject_id||"";
     }
-    if("classId" in updates)state.subject=currentSubjects()[0]?.subject_id||"";
     if(state.term&&state.classId&&state.subject)await loadRoster();
     else renderTable();
   }
