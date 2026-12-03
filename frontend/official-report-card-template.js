@@ -14,7 +14,8 @@
   const score=value=>validNumber(value)?Number(value).toFixed(1).replace(/\.0$/,""):"";
   function rangeForClass(name){
     const value=clean(name).toLowerCase();
-    const basic=value.match(/\b(?:basic|primary|grade|class|jhs)\s*([1-9])\b/);
+    if(/\bjhs\s*[1-3]\b/.test(value))return "basic_7_9";
+    const basic=value.match(/\b(?:basic|primary|grade|class)\s*([1-9])\b/);
     if(basic){const n=Number(basic[1]);return n<=6?"basic_1_6":"basic_7_9";}
     if(/\b(creche|cr[eè]che|nursery|kindergarten|kg\s*[12]|pre[- ]?school)\b/.test(value))return "early_years";
     return "";
