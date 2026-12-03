@@ -328,10 +328,25 @@ export async function verifyBackup(env:Env,sql:TenantSql,ctx:SessionContext,id:s
     }
     const inventory=await getInventory(sql,ctx,backup.id);let checkedBytes=0;
     if(inventory.length!==manifest.storage.objects.length)fail("Backup object inventory count mismatch","backup_inventory_failed",422);
-    for(const item of inventory){
-      const original=await decryptPayload(await readBackupBytes(env,ctx,item.backup_path),material.key);
-      if(original.byteLength!==Number(item.original_size)||await sha256Bytes(original)!==item.checksum)fail(`Storage checksum failed for ${item.source_bucket}/${item.source_path}`,"backup_storage_checksum_failed",422);
-      checkedBytes+=original.byteLength;
+    // Bound both concurrent R2 reads and decrypted bytes in flight. Sequential
+    // checks of many small files can exceed an HTTP request's useful lifetime;
+    // large objects must still run alone to protect Worker memory headroom.
+    const MAX_CONCURRENT_CHECKS=4,MAX_BATCH_ENCRYPTED_BYTES=12*1024*1024;
+    for(let offset=0;offset<inventory.length;){
+      const batch:StoredObject[]=[];let batchBytes=0;
+      while(offset<inventory.length&&batch.length<MAX_CONCURRENT_CHECKS){
+        const item=inventory[offset];
+        const size=Math.max(0,Number(item.encrypted_size||item.original_size||0));
+        if(batch.length&&batchBytes+size>MAX_BATCH_ENCRYPTED_BYTES)break;
+        batch.push(item);batchBytes+=size;offset++;
+      }
+      const verifiedBytes=await Promise.all(batch.map(async item=>{
+        const original=await decryptPayload(await readBackupBytes(env,ctx,item.backup_path),material.key);
+        if(original.byteLength!==Number(item.original_size)||await sha256Bytes(original)!==item.checksum)
+          fail(`Storage checksum failed for ${item.source_bucket}/${item.source_path}`,"backup_storage_checksum_failed",422);
+        return original.byteLength;
+      }));
+      checkedBytes+=verifiedBytes.reduce((total,bytes)=>total+bytes,0);
     }
     const notes=`Verification passed: ${checkedTables} table inventories, ${checkedRows} rows and ${inventory.length} R2 objects decrypted and checksum-verified.`;
     await tenantTx<any[]>(sql,ctx,txn=>[txn`select public.backup_worker_set_verification(${backup.id}::uuid,'passed',${notes})`]);
