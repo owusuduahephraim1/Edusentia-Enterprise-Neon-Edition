@@ -57,6 +57,8 @@ export async function handleSbaScores(request:Request,sql:Sql,ctx:SessionContext
     return error("forbidden","Only the School System Administrator may preview activation",403,requestId);
   if(action==="configure"&&payload.enabled===true&&!ID.test(String(payload.expected_scheme_id||"")))
     return error("invalid_scheme","Select the reviewed and approved assessment scheme",422,requestId);
+  if(action==="configure"&&payload.enabled===true&&!/^[0-9a-f]{32}$/.test(String(payload.expected_signature||"")))
+    return error("invalid_scheme","Review the exact current component weights before enabling",422,requestId);
   if(action==="save"){
     if(!ID.test(String(payload.enrollment_id||""))||!ID.test(String(payload.request_id||"")))
       return error("invalid_scope","Choose a learner and unique request identifier",422,requestId);
