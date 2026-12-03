@@ -7,12 +7,16 @@ const sw=fs.readFileSync("frontend/service-worker.js","utf8");
 const shell=fs.readFileSync("frontend/app.js","utf8");
 const workspace=fs.readFileSync("frontend/parity-enterprise-workspaces.js","utf8");
 const revision="20261126-history-nav2";
+const workspaceRevision="20261203-recovery-status-v3";
   const appRevision="20261202-all-role-load-v2";
 
 test("school app loads versioned shell and Academic History modules instead of old cached URLs",()=>{
-  for(const name of ["parity-enterprise-workspaces.js","official-transcript-pdf.js"]){
-    assert.ok(html.includes('src="'+name+'?v='+revision+'"'),name+" missing revision");
-    assert.ok(sw.includes('"./'+name+'?v='+revision+'"'),name+" missing from new PWA cache");
+  for(const [name,scriptRevision] of [
+    ["parity-enterprise-workspaces.js",workspaceRevision],
+    ["official-transcript-pdf.js",revision]
+  ]){
+    assert.ok(html.includes('src="'+name+'?v='+scriptRevision+'"'),name+" missing revision");
+    assert.ok(sw.includes('"./'+name+'?v='+scriptRevision+'"'),name+" missing from new PWA cache");
   }
   assert.ok(html.includes('src="app.js?v='+appRevision+'"'));
   assert.ok(sw.includes('"./app.js?v='+appRevision+'"'));
@@ -21,7 +25,7 @@ test("school app loads versioned shell and Academic History modules instead of o
 });
 test("service worker invalidates the old cache and fetches live scripts from the network",()=>{
   assert.ok(sw.includes('const CACHE = "edusentia-neon-v49-startup-blue"'));
-  assert.ok(sw.includes('"./teacher-planning-library.js?v=20261202-approved-removal-v8"'));
+  assert.ok(sw.includes('"./teacher-planning-library.js?v=20261203-approved-removal-v9"'));
   assert.ok(sw.includes('"./teacher-planning-pdf.js?v=20261202-weekly-days-v6"'));
   assert.ok(sw.includes('"./assets/vendor/pdfjs-3.11.174.min.js"'));
   assert.ok(sw.includes('"./assets/vendor/pdfjs-3.11.174.worker.min.js"'));
