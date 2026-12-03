@@ -10,6 +10,7 @@ on:
       - 'scripts/teacher-library-*.mjs'
       - 'scripts/enterprise-design-system-browser-smoke.mjs'
       - 'scripts/enterprise-admin-detail-browser-smoke.mjs'
+      - 'scripts/enterprise-finance-family-student-browser-smoke.mjs'
       - 'scripts/verify-teacher-staging-config.mjs'
       - 'scripts/verify-teacher-staging-data.mjs'
       - '.github/workflows/teacher-library-staging.yml'
@@ -54,6 +55,16 @@ jobs:
         run: node scripts/enterprise-design-system-browser-smoke.mjs
       - name: Verify administrator record filtering and academic configuration forms in Chromium
         run: node scripts/enterprise-admin-detail-browser-smoke.mjs
+      - name: Verify Accounts Office, Guardian and Student desktop/mobile usability in Chromium
+        run: node scripts/enterprise-finance-family-student-browser-smoke.mjs
+      - name: Save Phase 4 Finance/Family/Student role screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: enterprise-finance-family-student-v4-desktop-mobile
+          path: artifacts/finance-family-student/*.png
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Save synthetic administrator detail and mobile screenshots
         if: always()
         uses: actions/upload-artifact@v4
