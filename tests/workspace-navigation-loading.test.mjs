@@ -35,8 +35,8 @@ test("all school navigation paths display the same inline content-area skeleton"
   assert.match(css,/\.content\[aria-busy="true"\]::before/);
   assert.match(css,/@media\(prefers-reduced-motion:reduce\)/);
   assert.match(css,/animation:none!important/);
-  assert.match(index,/app\.js\?v=20261202-all-role-load-v2/);
-  assert.match(worker,/app\.js\?v=20261202-all-role-load-v2/);
+  assert.match(index,/app\.js\?v=20261203-academic-roles-v3/);
+  assert.match(worker,/app\.js\?v=20261203-academic-roles-v3/);
   assert.match(index,/class="loader-shell"/,"existing startup remains separate");
   assert.doesNotMatch(css.slice(css.indexOf("/* All school navigation"),css.indexOf("@media(max-width:850px)")),
     /edusentia-loading-workspace\.svg|loader-education-bg\.svg/,"workspaces must not reuse the startup image");
@@ -94,7 +94,7 @@ test("every registered role, extension, and standalone platform console uses the
 
   assert.match(platformStyle,/\.pa-workspace-loading-grid\{display:grid/);
   assert.match(platformHtml,/platform-saas-admin\.js\?v=platform-admin-tables-v2/);
-  assert.match(sw,/edusentia-neon-v51-admin-detail-v2/);
+  assert.match(sw,/edusentia-neon-v52-academic-roles-v3/);
   assert.ok(sw.includes('./platform-saas-admin.js?v=platform-admin-tables-v2'));
   assert.ok(sw.includes('./platform-saas-admin.css?v=platform-global-loader-v2'));
   assert.match(sw,/\.\/style\.css\?v=20261202-nursery-ui-v1/);

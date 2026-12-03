@@ -30,7 +30,7 @@ test("startup splash uses supplied gradient and original E with animated centere
   assert.match(css,/@media\(prefers-reduced-motion:reduce\)\{\.loader-spinner\{animation:none/);
   assert.doesNotMatch(css.slice(css.indexOf(".loader-screen{"),css.indexOf(".spinner{")),/backdrop-filter/);
   assert.ok(sw.includes("./assets/edusentia-startup-blue.avif"));
-  assert.ok(sw.includes('edusentia-neon-v51-admin-detail-v2'));
+  assert.ok(sw.includes('edusentia-neon-v52-academic-roles-v3'));
   assert.ok(fs.existsSync(image),"Bundled startup image must be locally available for offline PWA use");
   const binary=fs.readFileSync(image);
   assert.ok(binary.length>=3000&&binary.length<=20000,"Background must be lightweight");
@@ -57,13 +57,13 @@ test("one loading helper serves Teacher Library and all shell workspaces",()=>{
   assert.match(css,/\.eds-loading\{display:grid/);
   assert.match(css,/\.eds-loading--page\{/);
   assert.match(css,/\.eds-loading-skeleton\{display:grid/);
-  assert.match(index,/app\.js\?v=20261202-all-role-load-v2/);
-  assert.match(index,/teacher-planning-library\.js\?v=20261203-approved-removal-v9/);
+  assert.match(index,/app\.js\?v=20261203-academic-roles-v3/);
+  assert.match(index,/teacher-planning-library\.js\?v=20261203-academic-roles-v3/);
   assert.match(index,/teacher-planning-library\.css\?v=20261130-unified-loader/);
-  assert.match(sw,/app\.js\?v=20261202-all-role-load-v2/);
+  assert.match(sw,/app\.js\?v=20261203-academic-roles-v3/);
   assert.match(index,/style\.css\?v=20261202-nursery-ui-v1/);
   assert.match(sw,/style\.css\?v=20261202-nursery-ui-v1/);
-  assert.match(sw,/teacher-planning-library\.js\?v=20261203-approved-removal-v9/);
+  assert.match(sw,/teacher-planning-library\.js\?v=20261203-academic-roles-v3/);
   assert.match(sw,/teacher-planning-library\.css\?v=20261130-unified-loader/);
   assert.match(index,/teacher-planning-pdf\.js\?v=20261202-weekly-days-v6/);
   assert.match(sw,/teacher-planning-pdf\.js\?v=20261202-weekly-days-v6/);

@@ -826,7 +826,7 @@
     if(!sectionList().some(([id])=>id===state.section))state.section="overview";
     return '<nav class="teacher-workspace-tabs" aria-label="Teacher Library sections" role="tablist">'+
       sectionList().map(([id,title])=>'<button type="button" class="teacher-workspace-tab" data-library-tab="'+id+
-        '" role="tab" aria-selected="'+(state.section===id?'true':'false')+'">'+esc(title)+'</button>').join("")+'</nav>';
+        '" role="tab" aria-selected="'+(state.section===id?'true':'false')+'" tabindex="'+(state.section===id?'0':'-1')+'">'+esc(title)+'</button>').join("")+'</nav>';
   }
   function planSummary(rows){
     const statuses=["draft","submitted","changes_requested","approved","archived"];
@@ -984,6 +984,7 @@
     byId("content").querySelectorAll("[data-library-tab]").forEach(node=>{
       const selected=node.dataset.libraryTab===state.section;
       node.setAttribute("aria-selected",selected?"true":"false");
+      node.tabIndex=selected?0:-1;
       node.classList.toggle("is-active",selected);
     });
   }
@@ -1009,6 +1010,27 @@
     showWorkspaceSection();
     byId("content").querySelectorAll("[data-library-tab],[data-library-jump]").forEach(node=>
       node.onclick=()=>{state.section=node.dataset.libraryTab||node.dataset.libraryJump;render();});
+    // Keyboard-operable tablist for teachers and Principal reviewers. Navigation
+    // reuses the existing approved render path and never changes records.
+    byId("content").querySelectorAll(".teacher-workspace-tabs")[0]?.addEventListener?.("keydown",event=>{
+      const from=event.target.closest?.("[data-library-tab]");
+      const direction={"ArrowRight":1,"ArrowLeft":-1,"Home":"first","End":"last"}[event.key];
+      if(!from||direction===undefined)return;
+      const tabs=[...event.currentTarget.querySelectorAll("[data-library-tab]")];
+      const index=tabs.indexOf(from);
+      if(index<0||!tabs.length)return;
+      event.preventDefault();
+      const target=direction==="first"?tabs[0]:direction==="last"?tabs[tabs.length-1]:
+        tabs[(index+direction+tabs.length)%tabs.length];
+      const next=target.dataset.libraryTab;
+      if(!next)return;
+      state.section=next;
+      render().then(()=>{
+        const active=[...byId("content").querySelectorAll("[data-library-tab]")]
+          .find(tab=>tab.dataset.libraryTab===next);
+        active?.focus({preventScroll:true});
+      });
+    });
     byId("content").querySelectorAll("[data-resource-download]").forEach(node=>
       node.onclick=async()=>{try{
         const r=arr(state.context.resources).find(x=>x.id===node.dataset.resourceDownload);

@@ -8,13 +8,39 @@ test("Ghana standards and teacher planning assets use the same cache-busted URLs
   for(const asset of [
     "ghana-standards.js?v=20261202-nursery-ui-v1",
     "ghana-standards.css?v=20261202-nursery-ui-v1",
-    "teacher-planning-library.js?v=20261203-approved-removal-v9"
+    "teacher-planning-library.js?v=20261203-academic-roles-v3"
   ]) {
     assert.ok(html.includes(asset), "Missing app asset "+asset);
     assert.ok(sw.includes("./"+asset), "Missing offline shell asset "+asset);
   }
-  assert.match(sw,/edusentia-neon-v51-admin-detail-v2/);
+  assert.match(sw,/edusentia-neon-v52-academic-roles-v3/);
 });
+test("Phase 3 Principal/Teacher assets and review navigation remain pinned for offline use",()=>{
+  for(const asset of [
+    "app.js?v=20261203-academic-roles-v3",
+    "teacher-planning-library.js?v=20261203-academic-roles-v3",
+    "enterprise-academic-roles-v3.css?v=20261203-academic-roles-v3"
+  ]){
+    assert.ok(html.includes(asset),"Missing Phase 3 HTML asset "+asset);
+    assert.ok(sw.includes("./"+asset),"Missing Phase 3 offline asset "+asset);
+  }
+  const app=readFileSync("frontend/app.js","utf8");
+  const library=readFileSync("frontend/teacher-planning-library.js","utf8");
+  const css=readFileSync("frontend/enterprise-academic-roles-v3.css","utf8");
+  assert.match(app,/eds-principal-dashboard-head/);
+  assert.match(app,/eds-teacher-dashboard-head/);
+  assert.match(app,/data-dashboard-view="teacher_library"/);
+  assert.match(library,/role="tab" aria-selected=/);
+  assert.match(library,/tabindex=/);
+  assert.match(library,/ArrowRight/);
+  assert.match(library,/ArrowLeft/);
+  assert.match(library,/Home/);
+  assert.match(library,/End/);
+  assert.match(css,/teacher-library-welcome/);
+  assert.match(css,/signature-panel/);
+  assert.match(css,/@media print/);
+});
+
 test("principals can export aggregate readiness records without editing school standards",()=>{
   assert.match(ui,/if\(!canWrite\(\)\)content\.querySelectorAll/);
   assert.match(ui,/:not\(#ghExamExport\)/);
