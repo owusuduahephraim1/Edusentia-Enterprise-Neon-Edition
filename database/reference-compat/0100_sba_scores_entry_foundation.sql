@@ -312,6 +312,9 @@ BEGIN
       INTO v_row FROM public.subject_results sr WHERE sr.id=v_result;
     INSERT INTO public.sba_score_write_receipts(tenant_id,actor_id,request_id,request_hash,response)
       VALUES(v_tenant,v_actor,v_request,v_fingerprint,v_row);
+    -- Do not leak the elevated canonical-write marker to another statement in
+    -- a batch/transaction or in any stored procedure called later.
+    PERFORM set_config('app.sba_canonical_write','off',true);
     RETURN v_row;
   END IF;
 
@@ -419,6 +422,13 @@ RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
 SET search_path TO 'public','app','pg_catalog'
 AS $guard$
 BEGIN
+  IF (TG_OP='DELETE' OR (TG_OP='UPDATE' AND new.scheme_id IS DISTINCT FROM old.scheme_id))
+    AND EXISTS(SELECT 1 FROM public.sba_entry_settings cfg
+      WHERE cfg.tenant_id=app.current_tenant_id() AND cfg.enabled)
+    AND coalesce(current_setting('app.sba_canonical_write',true),'')<>'on' THEN
+    RAISE EXCEPTION 'Edit assessment schemes through the controlled SBA workflow'
+      USING errcode='42501';
+  END IF;
   IF (TG_OP='DELETE' OR (TG_OP='UPDATE' AND new.scheme_id IS DISTINCT FROM old.scheme_id))
     AND EXISTS(
       SELECT 1 FROM public.student_reports r
