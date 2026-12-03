@@ -1,0 +1,78 @@
+name: Recovery-only Cloudflare Worker hotfix (pinned, no database changes)
+# One-shot, narrowly scoped recovery performance repair. It runs from the
+# last successful production Worker source, never unreleased main features.
+on:
+  push:
+    branches: [hotfix/recovery-only-worker-20261203]
+    paths:
+      - ".github/workflows/recovery-only-worker-20261203.yml"
+permissions:
+  contents: read
+concurrency:
+  group: cloudflare-worker-production
+  cancel-in-progress: false
+jobs:
+  recovery-only:
+    if: github.ref == 'refs/heads/hotfix/recovery-only-worker-20261203'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Prove only the audited recovery file differs from successful production Worker
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASE=f745cf0187c0ebe01002ebf8660b37edbf8b581c
+          test "$(git merge-base "$BASE" HEAD)" = "$BASE"
+          changed="$(git diff --name-only "$BASE" HEAD | LC_ALL=C sort)"
+          expected="$(printf '%s\n' .github/workflows/recovery-only-worker-20261203.yml worker/src/backup-service.ts)"
+          test "$changed" = "$expected" || {
+            echo "::error::Hotfix contains unrelated changes. Refusing deployment."
+            exit 1
+          }
+          test "$(git hash-object worker/src/backup-service.ts)" = cc65e781140fe7a8324d6a7686868a71768b9854
+          git fetch origin main --quiet
+          test "$(git show origin/main:worker/src/backup-service.ts | git hash-object --stdin)" = cc65e781140fe7a8324d6a7686868a71768b9854
+          echo "Pinned production baseline and single approved source-file change verified."
+      - name: Run complete baseline Worker TypeScript, contract and security checks
+        run: |
+          set -euo pipefail
+          npm install --ignore-scripts
+          npm run check
+          npm test
+      - name: Verify existing Cloudflare Worker and R2 bindings before code-only deploy
+        working-directory: worker
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN"
+          test -n "$CLOUDFLARE_ACCOUNT_ID"
+          npx wrangler r2 bucket info edusentia-enterprise-neon --json >/dev/null
+          curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/edusentia-enterprise-neon-api/settings" \
+            -o "$RUNNER_TEMP/recovery-worker-settings.json"
+          node ../scripts/verify-worker-secret-bindings.mjs "$RUNNER_TEMP/recovery-worker-settings.json"
+          echo "Existing Worker secrets and R2 verified. No storage or database changes."
+      - name: Deploy isolated recovery-only Worker repair
+        working-directory: worker
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx wrangler deploy --experimental-provision=false --experimental-auto-create=false 2>&1 | tee "$RUNNER_TEMP/recovery-hotfix-deploy.log"
+          WORKER_URL="$(grep -Eo 'https://[^[:space:]]+\.workers\.dev' "$RUNNER_TEMP/recovery-hotfix-deploy.log" | tail -1)"
+          test -n "$WORKER_URL"
+          curl -fsS --retry 4 --retry-delay 2 "$WORKER_URL/api/health" -o "$RUNNER_TEMP/recovery-hotfix-health.json"
+          node -e 'const r=require(process.argv[1]);if(!r.ok||!r.database||!r.storage)process.exit(1)' "$RUNNER_TEMP/recovery-hotfix-health.json"
+          code="$(curl --silent --show-error --max-time 12 -o /dev/null -w '%{http_code}' "${WORKER_URL%/}/api/teaching-library/context")"
+          test "$code" = 401
+          echo "Recovery-only Worker code deployed and healthy. No 0099 SQL migration or new Pages UI published."
