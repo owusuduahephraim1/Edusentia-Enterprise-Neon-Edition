@@ -9,6 +9,14 @@
 .eds-enterprise-ui #content .finance-workspace{
   gap:clamp(14px,1.6vw,20px);
   min-width:0;
+  max-width:100%;
+  grid-template-columns:minmax(0,1fr);
+}
+.eds-enterprise-ui #content .finance-workspace>#financeTabBody,
+.eds-enterprise-ui #content .finance-workspace>#financeTabBody>.panel,
+.eds-enterprise-ui #content .finance-workspace>.grid{
+  min-width:0;
+  max-width:100%;
 }
 .eds-enterprise-ui #content .finance-workspace>.page-head{
   margin-bottom:0;
