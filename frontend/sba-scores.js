@@ -96,7 +96,7 @@
     const subjects=allAssignments().filter(a=>a.class_id===state.classId)
       .map(a=>({id:a.subject_id,name:a.subject_name}));
     const ready=Boolean(preview?.scheme_id)&&Number(preview?.conflicting_results||0)===0
-      &&Number(preview?.enrolled_learners||0)>0;
+      &&Number(preview?.locked_reports||0)===0&&Number(preview?.enrolled_learners||0)>0;
     const selectFields='<div class="sba-filter-row">'+
       '<label class="field"><span>Pilot academic year</span><select id="sbaPilotYear">'+options(years,"id","name",state.year)+'</select></label>'+
       '<label class="field"><span>Term</span><select id="sbaPilotTerm">'+options(terms,"id","name",state.term)+'</select></label>'+
@@ -104,13 +104,13 @@
       '<label class="field"><span>Subject</span><select id="sbaPilotSubject">'+options(subjects,"id","name",state.subject)+'</select></label></div>';
     const previewPanel=preview?'<div class="sba-policy"><strong>'+esc(preview.scheme_name||"Assessment scheme")+
       '</strong><span>'+esc(text(preview.enrolled_learners))+' enrolled learners · '+arr(preview.components).length+
-      ' assessment components · '+esc(text(preview.conflicting_results))+' historical scheme conflicts</span></div>'+
+      ' assessment components · '+esc(text(preview.conflicting_results))+' historical scheme conflicts · '+esc(text(preview.locked_reports||0))+' locked reports</span></div>'+
       '<div class="sba-components">'+arr(preview.components).map(c=>
         '<div class="sba-component"><span>'+esc(c.name)+'</span><strong>Out of '+esc(fmt(c.maximum_score))+
         '</strong><small>Weight '+esc(fmt(c.weight))+'%</small></div>').join("")+'</div>'+
       (arr(preview.components).length!==5?
         '<p class="muted">This is not the proposed five-component SBA layout. If the school approves that layout, configure a separate term/class/subject assessment scheme in Academic Configuration and review the pilot again. Existing marks must not be replaced.</p>':"")+
-      (ready?"":'<p role="alert">Activation is blocked until the selected class has enrolled learners and no conflicting historical scheme results.</p>'):
+      (ready?"":'<p role="alert">Activation is blocked if there are no learners, conflicting historical schemes, or submitted/approved/published report cards.</p>'):
       '<p class="muted">Review the existing assessment scheme and its recorded weights before enabling. Nothing is changed by a preview.</p>';
     setContent(header("School-specific assessment policy must be verified before entry can be enabled.")+
       '<section class="panel pad sba-disabled"><div class="sba-shield">◈</div><div><h4>'+(managing?'Add an approved pilot scope':'SBA Scores Entry is disabled for this school')+'</h4>'+
