@@ -1,0 +1,113 @@
+/*
+ * Edusentia Enterprise UI | Phase 5: shared accessibility polish
+ * Screen-only styles for authenticated school and platform workspaces.
+ * Presentation only: no authentication, permissions, payment, scoring,
+ * printing or navigation behavior changes. Preserve role-specific themes.
+ */
+
+/* Keyboard focus is visible on the workspace surface, including controls
+   rendered later by the existing authorized role and finance modules. */
+.eds-enterprise-ui #appShell :is(.content,.topbar) :is(
+  a[href],button:not(:disabled),[role="button"],[role="tab"],
+  input:not([type="hidden"]),select,textarea,[tabindex="0"]
+):focus-visible,
+.eds-enterprise-ui #paConsole :is(.pa-content,.pa-topbar) :is(
+  a[href],button:not(:disabled),[role="button"],[role="tab"],
+  input:not([type="hidden"]),select,textarea,[tabindex="0"]
+):focus-visible,
+.eds-enterprise-ui :is(.modal,.pa-modal):is([open],:modal) :is(
+  button:not(:disabled),input:not([type="hidden"]),select,textarea,a[href]
+):focus-visible {
+  outline:3px solid #176aca;
+  outline-offset:3px;
+  box-shadow:0 0 0 5px rgba(23,106,202,.13);
+}
+
+/* Respect the base warning/danger hues, while making message presentation
+   predictable across platform and school users. No automatic hiding is added:
+   existing successful-action timers and persistent error handling stay intact. */
+.eds-enterprise-ui #appShell :is(.form-message,.eds-transient-feedback),
+.eds-enterprise-ui #paConsole .pa-status {
+  overflow-wrap:anywhere;
+  line-height:1.5;
+}
+.eds-enterprise-ui #paConsole .pa-status {
+  border-radius:12px;
+  box-shadow:0 5px 17px rgba(24,66,113,.045);
+}
+.eds-enterprise-ui #paConsole .pa-status.success {
+  border-inline-start:4px solid #147552;
+}
+.eds-enterprise-ui #paConsole .pa-status.error {
+  border-inline-start:4px solid #a12939;
+}
+.eds-enterprise-ui #toastStack .toast {
+  max-width:100%;
+  overflow-wrap:anywhere;
+}
+.eds-enterprise-ui #toastStack .toast:focus-visible {
+  outline:3px solid #176aca;
+  outline-offset:3px;
+}
+
+/* Avoid lost inputs or clipped action labels on compact screens.
+   Dense record tables continue to scroll inside their own table regions. */
+.eds-enterprise-ui #appShell .content,
+.eds-enterprise-ui #paConsole .pa-content,
+.eds-enterprise-ui #appShell .content :is(.panel,.panel-body,.form-grid),
+.eds-enterprise-ui #paConsole .pa-content :is(.pa-panel,.pa-panel-body,.pa-grid) {
+  min-width:0;
+}
+.eds-enterprise-ui #appShell .content :is(input,select,textarea),
+.eds-enterprise-ui #paConsole .pa-content :is(input,select,textarea) {
+  max-width:100%;
+}
+.eds-enterprise-ui #appShell .content :is(.button:not(.small),.icon-button),
+.eds-enterprise-ui #paConsole .pa-content .pa-btn:not(.small) {
+  min-height:42px;
+}
+@media(max-width:600px) {
+  .eds-enterprise-ui #toastStack {
+    left:12px;
+    right:12px;
+    bottom:max(12px,env(safe-area-inset-bottom));
+    max-width:none;
+  }
+  .eds-enterprise-ui #toastStack .toast {
+    min-width:0;
+  }
+  .eds-enterprise-ui #appShell .content :is(.page-actions,.table-actions),
+  .eds-enterprise-ui #paConsole .pa-content :is(.pa-actions,.pa-modal-actions) {
+    max-width:100%;
+    flex-wrap:wrap;
+  }
+  .eds-enterprise-ui #paConsole .pa-content :is(.pa-info,.pa-error-card),
+  .eds-enterprise-ui #appShell .content :is(.verify-state,.form-message) {
+    overflow-wrap:anywhere;
+  }
+}
+@media(prefers-reduced-motion:reduce) {
+  .eds-enterprise-ui #appShell .content :is(a,button,input,select,textarea),
+  .eds-enterprise-ui #paConsole .pa-content :is(a,button,input,select,textarea),
+  .eds-enterprise-ui #paConsole .pa-status {
+    scroll-behavior:auto;
+    transition:none;
+  }
+}
+@media(forced-colors:active) {
+  .eds-enterprise-ui #appShell :is(.content,.topbar) :focus-visible,
+  .eds-enterprise-ui #paConsole :is(.pa-content,.pa-topbar) :focus-visible,
+  .eds-enterprise-ui :is(.modal,.pa-modal) :focus-visible {
+    outline:3px solid Highlight;
+    box-shadow:none;
+  }
+  .eds-enterprise-ui #paConsole .pa-status {
+    background:Canvas;
+    color:CanvasText;
+    border:1px solid CanvasText;
+  }
+}
+@media print {
+  /* Official document templates remain owned by existing print rules. */
+  .eds-enterprise-ui #toastStack {display:none}
+}
