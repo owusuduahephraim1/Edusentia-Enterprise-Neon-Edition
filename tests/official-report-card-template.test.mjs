@@ -6,7 +6,7 @@ import vm from "node:vm";
 const read=path=>fs.readFileSync(path,"utf8");
 const source=read("frontend/official-report-card-template.js");
 function engine(){
- const scope={window:{}};
+ const scope={window:{},URL};
  vm.runInNewContext(source,scope,{timeout:1000});
  return scope.window.EdusentiaReportTemplate;
 }
