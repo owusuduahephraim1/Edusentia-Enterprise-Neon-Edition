@@ -1,76 +1,59 @@
-name: Verify actual Cloudflare application PDF.js assets
+name: Verify Cloudflare application release assets
+# Phase 8: Guard the actual app.edusentia.com deployment rather than relying
+# on a GitHub Pages success for Cloudflare custom-domain asset availability.
 on:
   pull_request:
     paths:
-      - frontend/assets/vendor/pdfjs-3.11.174.min.js
-      - frontend/assets/vendor/pdfjs-3.11.174.worker.min.js
-      - frontend/official-report-card-template.js
-      - tests/cloudflare-app-pdfjs-release.test.mjs
-      - .github/workflows/verify-cloudflare-app-pdfjs.yml
+      - 'frontend/**'
+      - 'scripts/verify-enterprise-ui-release-assets.mjs'
+      - 'tests/enterprise-ui-release-assets.test.mjs'
+      - '.github/workflows/verify-cloudflare-app-pdfjs.yml'
   push:
     branches: [main]
     paths:
-      - frontend/assets/vendor/pdfjs-3.11.174.min.js
-      - frontend/assets/vendor/pdfjs-3.11.174.worker.min.js
-      - frontend/official-report-card-template.js
-      - tests/cloudflare-app-pdfjs-release.test.mjs
-      - .github/workflows/verify-cloudflare-app-pdfjs.yml
-permissions: {contents: read}
+      - 'frontend/**'
+      - 'scripts/verify-enterprise-ui-release-assets.mjs'
+      - 'tests/enterprise-ui-release-assets.test.mjs'
+      - '.github/workflows/verify-cloudflare-app-pdfjs.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
 jobs:
   verify-source:
     runs-on: ubuntu-latest
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: {node-version: "22"}
-      - name: Verify both certified vendor files in Cloudflare Git source
+        with:
+          node-version: "22"
+      - name: Verify school and Super Admin critical UI source assets and versions
+        run: node scripts/verify-enterprise-ui-release-assets.mjs --source
+      - name: Verify preserved certified PDF.js runtime assets (v=20261203-pdfjs-recovery-v3)
         shell: bash
         run: |
           set -euo pipefail
           cmp frontend/assets/vendor/pdfjs-3.11.174.min.js reference/certified-ui/assets/vendor/pdfjs-3.11.174.min.js
           echo "feabdf309770ed24bba31a5467836cdc8cf639c705af27d52b585b041bb8527b  frontend/assets/vendor/pdfjs-3.11.174.worker.min.js" | sha256sum --check --status
-          node --test tests/cloudflare-app-pdfjs-release.test.mjs
+          node --test tests/cloudflare-app-pdfjs-release.test.mjs tests/enterprise-ui-release-assets.test.mjs
   verify-live-cloudflare-app:
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     needs: [verify-source]
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
-      - name: Verify live app.edusentia.com serves JavaScript, not the SPA HTML fallback
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Verify https://app.edusentia.com school and platform assets against source SHA-256
         shell: bash
         run: |
           set -euo pipefail
-          base="https://app.edusentia.com"
-          expected_main="$(sha256sum frontend/assets/vendor/pdfjs-3.11.174.min.js | awk '{print $1}')"
-          expected_worker="$(sha256sum frontend/assets/vendor/pdfjs-3.11.174.worker.min.js | awk '{print $1}')"
-          ok=false
-          for attempt in $(seq 1 60); do
-            nonce="${GITHUB_SHA:0:12}-$attempt"
-            if curl -fsS --connect-timeout 8 --max-time 15 -H 'Cache-Control: no-cache' \
-                "$base/assets/vendor/pdfjs-3.11.174.min.js?v=20261203-pdfjs-recovery-v3&verify=$nonce" -o /tmp/live-pdfjs-library.js \
-              && curl -fsS --connect-timeout 8 --max-time 15 -H 'Cache-Control: no-cache' \
-                "$base/assets/vendor/pdfjs-3.11.174.worker.min.js?verify=$nonce" -o /tmp/live-pdfjs-worker.js \
-              && curl -fsS --connect-timeout 8 --max-time 15 -H 'Cache-Control: no-cache' \
-                "$base/index.html?verify=$nonce" -o /tmp/live-application-index.html; then
-              main_sha="$(sha256sum /tmp/live-pdfjs-library.js | awk '{print $1}')"
-              worker_sha="$(sha256sum /tmp/live-pdfjs-worker.js | awk '{print $1}')"
-              if [ "$main_sha" = "$expected_main" ] \
-                && [ "$worker_sha" = "$expected_worker" ] \
-                && grep -Fq '20261203-pdfjs-recovery-v3' /tmp/live-application-index.html; then
-                ok=true
-                break
-              fi
-            fi
-            sleep 10
-          done
-          test "$ok" = true || {
-            echo "::error::Live Cloudflare Pages app.edusentia.com is missing certified PDF.js library or worker, or serves HTML instead of JS. Do not declare this feature fixed.";
-            exit 1;
-          }
-          echo "Verified live app.edusentia.com serves exact SHA-256-certified PDF.js and worker and current report renderer."
-          echo "## Cloudflare application report PDF.js" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Custom application domain: https://app.edusentia.com" >> "$GITHUB_STEP_SUMMARY"
-          echo "- PDF.js library: **SHA-256 verified, byte-for-byte match**" >> "$GITHUB_STEP_SUMMARY"
-          echo "- PDF.js worker: **SHA-256 verified, byte-for-byte match**" >> "$GITHUB_STEP_SUMMARY"
-          echo "- SPA fallback: **not served instead of JavaScript**" >> "$GITHUB_STEP_SUMMARY"
+          node scripts/verify-enterprise-ui-release-assets.mjs --live --attempts=18
+          {
+            echo "## Enterprise cross-host release verification"
+            echo "- Target: https://app.edusentia.com"
+            echo "- School UI, Super Admin UI and PDF.js: **verified directly on live host**"
+            echo "- Missing JavaScript/CSS or dashboard HTML fallbacks: **not detected**"
+          } >> "$GITHUB_STEP_SUMMARY"
