@@ -140,6 +140,7 @@ try{
     await button.click();
     if(width===390) await page.screenshot({path:"artifacts/phase6-role-navigation/"+entry.role+"-mobile.png",fullPage:false});
     await page.setViewportSize({width:1366,height:820});
+    await page.waitForFunction(selector=>document.querySelector(selector)?.getAttribute("aria-expanded")==="false",entry.kind==="school"?"#menuButton":"#paMobileMenuButton",{timeout:3500});
     assert.equal(await button.getAttribute("aria-expanded"),"false","Resize closes mobile drawer");
    }else{
     assert(!(await button.isVisible()),"Mobile menu hidden on wide desktop");
