@@ -7,6 +7,7 @@ const ROLES=new Set(["system_admin","principal","class_teacher","subject_teacher
 const ACTIONS=new Map([
   ["/api/sba/context","context"],
   ["/api/sba/roster","roster"],
+  ["/api/sba/preview-scope","preview_scope"],
   ["/api/sba/save","save"],
   ["/api/sba/submit","submit"],
   ["/api/sba/review","review"],
@@ -19,7 +20,7 @@ const ID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{1
 export async function handleSbaScores(request:Request,sql:Sql,ctx:SessionContext,requestId:string):Promise<Response|null>{
   const url=new URL(request.url),action=ACTIONS.get(url.pathname);
   if(!action)return null;
-  const expectedMethod=(action==="context"||action==="roster")?"GET":"POST";
+  const expectedMethod=(action==="context"||action==="roster"||action==="preview_scope")?"GET":"POST";
   if(request.method!==expectedMethod)return error("method_not_allowed","Use "+expectedMethod+" for this operation",405,requestId);
   if(!ROLES.has(ctx.role))return error("forbidden","SBA Scores Entry is limited to academic school staff",403,requestId);
   if((action==="configure"||action==="review")&&!["system_admin","principal"].includes(ctx.role))
@@ -30,7 +31,7 @@ export async function handleSbaScores(request:Request,sql:Sql,ctx:SessionContext
     return error("forbidden","An assigned teacher must enter or submit scores",403,requestId);
 
   let payload:Record<string,unknown>={};
-  if(action==="roster"){
+  if(action==="roster"||action==="preview_scope"){
     payload={
       term_id:url.searchParams.get("term_id"),
       class_id:url.searchParams.get("class_id"),
@@ -45,13 +46,17 @@ export async function handleSbaScores(request:Request,sql:Sql,ctx:SessionContext
       return error("invalid_payload","A JSON object is required",422,requestId);
     payload=parsed as Record<string,unknown>;
     if(JSON.stringify(payload).length>maxBytes)
-      return error("payload_too_large","SBA requests are limited to 16 KB",413,requestId);
+      return error("payload_too_large","SBA request exceeds its size limit",413,requestId);
   }
-  if(["save","submit","review","roster"].includes(action)){
+  if(["save","submit","review","roster","preview_scope"].includes(action)||(action==="configure"&&payload.enabled===true)){
     for(const key of ["class_id","subject_id","term_id"]){
       if(!ID.test(String(payload[key]||"")))return error("invalid_scope","Select valid class, subject and term IDs",422,requestId);
     }
   }
+  if(action==="preview_scope"&&ctx.role!=="system_admin")
+    return error("forbidden","Only the School System Administrator may preview activation",403,requestId);
+  if(action==="configure"&&payload.enabled===true&&!ID.test(String(payload.expected_scheme_id||"")))
+    return error("invalid_scheme","Select the reviewed and approved assessment scheme",422,requestId);
   if(action==="save"){
     if(!ID.test(String(payload.enrollment_id||""))||!ID.test(String(payload.request_id||"")))
       return error("invalid_scope","Choose a learner and unique request identifier",422,requestId);
