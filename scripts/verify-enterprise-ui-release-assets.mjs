@@ -72,6 +72,7 @@ function manifest(){
 }
 function classify(bytes,expected){
   if(bytes.length===0)return "empty response";
+  if(expected==="HTML")return null; // Application shell and platform login are legitimately HTML.
   const prefix=bytes.subarray(0,500).toString("utf8").toLowerCase().trimStart();
   if(prefix.startsWith("<!doctype")||prefix.startsWith("<html")||prefix.includes("<title>edusentia"))
     return "HTML fallback received instead of "+expected;
