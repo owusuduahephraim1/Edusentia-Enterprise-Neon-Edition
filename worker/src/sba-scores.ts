@@ -1,7 +1,7 @@
 import type { SessionContext } from "./types";
 import type { Sql } from "./db";
 import { tenantTx } from "./db";
-import { error, json, readJson } from "./http";
+import { error, json } from "./http";
 
 const ROLES=new Set(["system_admin","principal","class_teacher","subject_teacher"]);
 const ACTIONS=new Map([
@@ -16,6 +16,37 @@ const ACTIONS=new Map([
   ["/api/sba/import/commit","import_commit"]
 ]);
 const ID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+/** Reject oversized chunked and dishonest uploads before JSON parsing.
+ * The SBA CSV import accepts at most 96 KiB of JSON and cannot buffer an
+ * arbitrarily large untrusted request body in the Worker. */
+async function parseBoundedBody(request:Request,maximum:number):Promise<unknown>{
+  if(!String(request.headers.get("content-type")||"").toLowerCase().includes("application/json"))
+    throw new Error("invalid_content_type");
+  if(!request.body)throw new Error("invalid_payload");
+  const reader=request.body.getReader();
+  const chunks:Uint8Array[]=[];
+  let count=0;
+  try{
+    while(true){
+      const part=await reader.read();
+      if(part.done)break;
+      const bytes=part.value;
+      if(!bytes?.byteLength)continue;
+      count+=bytes.byteLength;
+      if(count>maximum){
+        await reader.cancel("SBA request size exceeded").catch(()=>{});
+        throw new Error("payload_too_large");
+      }
+      chunks.push(bytes);
+    }
+  }finally{reader.releaseLock();}
+  const result=new Uint8Array(count);
+  let offset=0;
+  for(const chunk of chunks){result.set(chunk,offset);offset+=chunk.byteLength;}
+  try{return JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(result));}
+  catch{throw new Error("invalid_payload");}
+}
 
 export async function handleSbaScores(request:Request,sql:Sql,ctx:SessionContext,requestId:string):Promise<Response|null>{
   const url=new URL(request.url),action=ACTIONS.get(url.pathname);
@@ -41,12 +72,17 @@ export async function handleSbaScores(request:Request,sql:Sql,ctx:SessionContext
     const length=Number(request.headers.get("content-length")||0);
     const maxBytes=action==="import_validate"?98304:16384;
     if(length>maxBytes)return error("payload_too_large","SBA request exceeds its size limit",413,requestId);
-    const parsed=await readJson<unknown>(request);
+    let parsed:unknown;
+    try{parsed=await parseBoundedBody(request,maxBytes);}
+    catch(cause:any){
+      const code=String(cause?.message||"invalid_payload");
+      if(code==="payload_too_large")
+        return error("payload_too_large","SBA request exceeds its size limit",413,requestId);
+      return error("invalid_payload","Provide a valid JSON SBA request",422,requestId);
+    }
     if(!parsed||typeof parsed!=="object"||Array.isArray(parsed))
       return error("invalid_payload","A JSON object is required",422,requestId);
     payload=parsed as Record<string,unknown>;
-    if(JSON.stringify(payload).length>maxBytes)
-      return error("payload_too_large","SBA request exceeds its size limit",413,requestId);
   }
   if(["save","submit","review","roster","preview_scope"].includes(action)||(action==="configure"&&payload.enabled===true)){
     for(const key of ["class_id","subject_id","term_id"]){
