@@ -73,7 +73,6 @@ export async function handleSbaScores(request:Request,sql:Sql,ctx:SessionContext
   const importAction=action.startsWith("import_");
   if(importAction&&!["class_teacher","subject_teacher"].includes(ctx.role))
     return error("forbidden","Only assigned teachers may import marks",403,requestId);
-  const rpcName=importAction?"sba_import":"sba_workspace";
   const dbAction=importAction?action.slice("import_".length):action;
   const [rows]=await tenantTx<any[]>(sql,ctx,txn=>[
     importAction
