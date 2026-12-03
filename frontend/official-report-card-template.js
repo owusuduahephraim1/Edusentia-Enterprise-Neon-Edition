@@ -66,6 +66,22 @@
     ctx.fillText(words,px,y+h/2,Math.max(1,w-3));
     ctx.restore();
   }
+  // Draw into empty score cells without repainting the school's watermark,
+  // column boundaries or horizontal table rules on the uploaded PDF.
+  function drawCellText(ctx,x,y,w,h,value,opts={}){
+    const words=clean(value);if(!words)return;
+    ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();
+    ctx.fillStyle=opts.color||"#17233b";
+    ctx.textAlign="center";ctx.textBaseline="middle";
+    const min=opts.min||7;let size=opts.size||9.4;
+    do{
+      ctx.font=size+"px Georgia, 'Times New Roman', serif";
+      if(ctx.measureText(words).width<=w-4||size<=min)break;
+      size-=.35;
+    }while(size>min);
+    ctx.fillText(words,x+w/2,y+h/2,w-4);
+    ctx.restore();
+  }
   function cover(ctx,x,y,w,h,color="#ffffff"){ctx.fillStyle=color;ctx.fillRect(x,y,w,h);}
   function wrapped(ctx,x,y,w,height,value,opts={}){
     const content=clean(value);cover(ctx,x,y,w,height,opts.bg||"#ffffff");
@@ -104,19 +120,20 @@
     const positions=new Map((Array.isArray(subjectPositions)?subjectPositions:[]).map(row=>[String(row.subject_id),row]));
     const items=canonicalSubjectRows(editor.subjects);
     for(let i=0;i<items.length;i++){
-      const current=items[i],s=current.record,top=190.9+i*18.05;
-      if(i===9)text(ctx,19,top+1,131,16,current.name,{size:9.2,min:6.7});
+      // Real horizontal boundaries measured from the approved A4 PDF, in PDF points.
+      const lines=[190.70,209.78,228.02,245.90,263.69,281.93,299.69,318.05,335.81,354.05,373.25];
+      const current=items[i],s=current.record,top=lines[i]+1.8,height=lines[i+1]-lines[i]-3.6;
+      if(i===9)drawCellText(ctx,20,top,129,height,current.name,{size:9.2,min:6.7});
       if(!s?.result_id)continue; // No fabricated zero or failing grade for unrecorded work.
       const parts=classExam(s),rank=positions.get(String(s.subject_id));
       const cells=[
-        [153,84,parts.classScore],[240,86,parts.examScore],
-        [328.5,45,score(s.total_score)],[376.2,41,clean(s.grade)],
-        [420.6,64,Number(rank?.position)>0?String(rank.position):""],
-        [488,87,clean(s.remark)]
+        [154.8,82.7,parts.classScore],[240.4,84.4,parts.examScore],
+        [327.5,45.5,score(s.total_score)],[375.8,42.2,clean(s.grade)],
+        [420.5,60.5,Number(rank?.position)>0?String(rank.position):""],
+        [483.5,92.3,clean(s.remark)]
       ];
       cells.forEach(([x,width,value],j)=>{
-        if(!value)return;
-        text(ctx,x,top+1,width,16,value,{align:"center",size:j===5?8.1:9.5,min:j===5?6.8:7.0});
+        drawCellText(ctx,x,top,width,height,value,{size:j===5?8.1:9.5,min:j===5?6.8:7.0});
       });
     }
     return items;
