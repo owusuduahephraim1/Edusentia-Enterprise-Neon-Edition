@@ -8,6 +8,13 @@ import {chromium} from "playwright";
 const root=path.resolve("frontend"),read=f=>readFileSync(path.join(root,f),"utf8");
 const index=read("index.html"),sw=read("service-worker.js"),finance=read("finance-accounts.js");
 const css=read("enterprise-finance-family-student-v4.css"),app=read("app.js");
+const studentSource=read("tenant-student-portal-v2.js");
+const studentStyleMarker="style.textContent = "+String.fromCharCode(96);
+const studentRuntimeCss=studentSource.split(studentStyleMarker)[1]
+  ?.split(String.fromCharCode(96)+";")[0];
+assert(studentRuntimeCss?.includes(".student-portal-metrics"),
+  "QA requires real student portal runtime CSS, not a visually incomplete synthetic mock");
+
 for(const file of ["finance-accounts.js?v=20261203-family-finance-v4",
   "enterprise-finance-family-student-v4.css?v=20261203-family-finance-v4",
   "app.js?v=20261203-family-finance-v4"]){
@@ -80,6 +87,10 @@ try{
   const page=await browser.newPage({viewport:{width,height:width===390?844:900}});
   const errors=[];page.on("pageerror",e=>errors.push(e.message));
   await page.goto(base+"/?view="+type,{waitUntil:"networkidle"});
+  if(type==="student"){
+    // Production student portal injects this stylesheet after the main shell.
+    await page.addStyleTag({content:studentRuntimeCss});
+  }
   if(type==="accounts"){
     await page.evaluate(()=>{
       const calls=[];window.TEST_READ_CALLS=calls;
@@ -127,6 +138,9 @@ try{
     assert.equal(await page.locator(".student-portal-action").count(),6);
     assert.equal(await page.locator(".student-portal-metric").count(),4);
     assert.equal(await page.locator(".student-portal-result-card").count(),1);
+    const metricTextFit=await page.locator(".student-portal-metric").evaluateAll(
+      cards=>cards.every(card=>card.scrollWidth<=card.clientWidth+3));
+    assert.equal(metricTextFit,true,"Student metric text must stay within each card");
   }
   if(type==="children")assert.equal(await page.locator("#childrenGrid>.panel").count(),2);
   if(type==="guardian")assert.equal(await page.locator(".eds-family-dashboard-head").count(),1);
