@@ -83,3 +83,17 @@ test("No schema, score mutation or storage upload was introduced for report prev
  assert.match(reports,/get_report_editor/);
  assert.match(reports,/reportStudentPhotoDataUrl/,"Unassigned designs retain their historical built-in behavior");
 });
+
+test("Failed Print / Save PDF requests retain a visible explanatory window",()=>{
+ const reports=read("frontend/parity-reports.js");
+ assert.match(reports,/function reportPreviewWindow\(popup\)/);
+ assert.match(reports,/function showReportPreviewProblem\(popup,message\)/);
+ assert.match(reports,/showReportPreviewProblem\(popup,reason\)/);
+ assert.match(reports,/window\.EdusentiaNotify\?\.\("Report PDF not generated"/);
+ assert.doesNotMatch(reports,/popup\.close\(\)/);
+ assert.doesNotMatch(reports,/popup\.location\.replace\(previewUrl\)/);
+ assert.match(reports,/frame\.src=previewUrl;frame\.hidden=false/);
+ assert.match(reports,/downloadBlob\(fileName,documentPdf,prepared\)/);
+ assert.match(source,/const compact=all\.replace\(\/\[\^a-z0-9\]\/g,""\)/);
+ assert.match(source,/nipeinternationalschool/);
+});
