@@ -67,6 +67,13 @@ BEGIN
   IF (SELECT weighted_score FROM public.assessment_score_entries WHERE component_id=one)<>8 THEN
     RAISE EXCEPTION 'Incorrect weighted mark';
   END IF;
+  -- A legacy report editor or forged API must not touch canonical marks,
+  -- even while the SBA submission is still a draft.
+  blocked:=false;
+  BEGIN UPDATE public.assessment_score_entries SET raw_score=12 WHERE component_id=one;
+    EXCEPTION WHEN OTHERS THEN blocked:=true;
+  END;
+  IF NOT blocked THEN RAISE EXCEPTION 'Legacy report score mutation must be blocked while SBA enabled'; END IF;
   response:=public.sba_workspace('save',p1);
   IF (response->>'report_version')::int<>2 OR (SELECT count(*) FROM public.assessment_score_entries)<>1 THEN
     RAISE EXCEPTION 'Idempotent retry must not change result';
