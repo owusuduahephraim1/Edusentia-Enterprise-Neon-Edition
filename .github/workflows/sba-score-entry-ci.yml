@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - "database/reference-compat/0100_sba_scores_entry_foundation.sql"
+      - "database/reference-compat/0101_sba_csv_import.sql"
       - "tests/fixtures/sba-postgres-*.sql"
       - "tests/sba-scores-entry.test.mjs"
       - ".github/workflows/sba-score-entry-ci.yml"
@@ -51,6 +52,7 @@ jobs:
         run: |
           set -euo pipefail
           psql -X -v ON_ERROR_STOP=1 -f database/reference-compat/0100_sba_scores_entry_foundation.sql >/dev/null
+          psql -X -v ON_ERROR_STOP=1 -f database/reference-compat/0101_sba_csv_import.sql >/dev/null
           test "$(psql -XAt -c 'select count(*) from public.sba_entry_settings')" = "0"
           test "$(psql -XAt -c "select has_function_privilege('edusentia_worker_runtime','public.sba_workspace(text,jsonb)','EXECUTE')")" = "t"
           test "$(psql -XAt -c "select has_table_privilege('edusentia_worker_runtime','public.assessment_score_entries','SELECT')")" = "f"
