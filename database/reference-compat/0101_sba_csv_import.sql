@@ -34,6 +34,7 @@ DECLARE
   v_subject uuid:=public.safe_uuid(p_payload->>'subject_id');
   v_year uuid;
   v_scheme uuid;
+  v_signature text;
   v_rows jsonb;
   v_item jsonb;
   v_marks jsonb;
@@ -96,9 +97,13 @@ BEGIN
       FROM public.assessment_components c WHERE c.scheme_id=v_scheme)-100)>0.01 THEN
     RAISE EXCEPTION 'A valid assessment scheme is required' USING errcode='22023';
   END IF;
+  SELECT md5(coalesce(jsonb_agg(
+    jsonb_build_array(c.id,c.code::text,c.maximum_score,c.weight,c.required)
+    ORDER BY c.display_order,c.id)::text,'[]')) INTO v_signature
+  FROM public.assessment_components c WHERE c.scheme_id=v_scheme;
   IF NOT EXISTS(SELECT 1 FROM public.sba_entry_scopes sc WHERE sc.tenant_id=v_tenant
     AND sc.term_id=v_term AND sc.class_id=v_class AND sc.subject_id=v_subject
-    AND sc.scheme_id=v_scheme) THEN
+    AND sc.scheme_id=v_scheme AND sc.component_signature=v_signature) THEN
     RAISE EXCEPTION 'CSV import is not authorized for this specific pilot scope'
       USING errcode='42501';
   END IF;
