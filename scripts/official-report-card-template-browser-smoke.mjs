@@ -125,6 +125,12 @@ try{
  const official=await render("published");
  assert(official.size>12000);
  await page.locator("#reportPreview").screenshot({path:"artifacts/nipe-report-template/nipe-synthetic-published.png"});
+ // With the renderer unavailable and the recovery asset blocked, report the
+ // missing *application library* rather than implying the school PDF is absent.
+ await page.evaluate(()=>{window.pdfjsLib=undefined});
+ await page.route(url=>url.pathname.endsWith("/pdfjs-3.11.174.min.js")&&url.searchParams.has("recovery"),route=>route.abort("failed"));
+ await assert.rejects(()=>render("draft"),/could not load its built-in PDF renderer/i);
+ await page.unrouteAll();
  const failure=await page.evaluate(async key=>{
   const input={report:{id:"22222222-2222-4222-8222-222222222222",status:"draft"},student:{class_name:"Basic 3"},subjects:[]};
   try{
