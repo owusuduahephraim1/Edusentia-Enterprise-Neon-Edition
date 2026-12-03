@@ -68,7 +68,7 @@ export async function handleSbaScores(request:Request,sql:Sql,ctx:SessionContext
       return error("version_required","Refresh and provide the report version before saving",422,requestId);
   }
   const [rows]=await tenantTx<any[]>(sql,ctx,txn=>[
-    txn\`select public.sba_workspace(\${action},\${JSON.stringify(payload)}::jsonb) result\`
+    txn`select public.sba_workspace(${action},${JSON.stringify(payload)}::jsonb) result`
   ]);
   return json({ok:true,result:(rows[0] as any)?.result||{}});
 }
