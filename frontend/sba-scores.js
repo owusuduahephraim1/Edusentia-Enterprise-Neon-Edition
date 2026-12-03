@@ -115,7 +115,7 @@
     const parsed=rowValues(rowEl),components=arr(state.roster.components);
     const count=components.filter(c=>c.required&&Object.hasOwn(parsed.values,c.id)).length;
     const complete=count===required().length&&required().length>0;
-    const total=complete?components.reduce((sum,c)=>sum+(parsed.values[c.id]??0)/Number(c.maximum_score)*Number(c.weight),0):null;
+    const total=complete?Math.round(components.reduce((sum,c)=>sum+Math.floor(((parsed.values[c.id]??0)/Number(c.maximum_score)*Number(c.weight))*100+0.500000001)/100,0)*100)/100:null;
     const dirty=formInputs(rowEl).some(el=>el.value.trim()!==el.dataset.rawOriginal);
     return {...parsed,complete,total,dirty};
   }
@@ -381,7 +381,7 @@
   window.EdusentiaSbaScores=Object.freeze({preview:(components,values)=>{
     const required=arr(components).filter(c=>c.required);
     if(required.some(c=>!Object.hasOwn(values,c.id)))return {complete:false,total:null};
-    return {complete:true,total:Math.round(arr(components).reduce((sum,c)=>sum+Number(values[c.id]||0)/Number(c.maximum_score)*Number(c.weight),0)*100)/100};
+    return {complete:true,total:Math.round(arr(components).reduce((sum,c)=>sum+Math.floor((Number(values[c.id]||0)/Number(c.maximum_score)*Number(c.weight))*100+0.500000001)/100,0)*100)/100};
   }});
   registerView({id:"sba_scores",label:"SBA Scores Entry",icon:"▤",
     subtitle:"Classroom assessment and examination scores",
