@@ -19,7 +19,7 @@ DECLARE
   req1 uuid:='00000000-0000-4000-8000-000000000201';
   req2 uuid:='00000000-0000-4000-8000-000000000202';
   req3 uuid:='00000000-0000-4000-8000-000000000203';
-  p1 jsonb; response jsonb; blocked boolean;
+  p1 jsonb; response jsonb; v_import jsonb; blocked boolean;
 BEGIN
   PERFORM app.set_request_context(tenant,teacher,'subject_teacher',1::smallint);
   response:=public.sba_workspace('context','{}');
@@ -112,14 +112,29 @@ BEGIN
   END;
   IF NOT blocked THEN RAISE EXCEPTION 'Unfinished roster must block submission'; END IF;
 
-  response:=public.sba_workspace('save',scope||jsonb_build_object('enrollment_id',secondid,
-       'expected_version',0,'request_id',req3,'components',jsonb_build_array(
-        jsonb_build_object('component_id',one,'raw_score',10),
-        jsonb_build_object('component_id',two,'raw_score',10),
-        jsonb_build_object('component_id',three,'raw_score',20),
-        jsonb_build_object('component_id',four,'raw_score',10),
-        jsonb_build_object('component_id',exam,'raw_score',80))));
-  IF (response->>'saved')::boolean IS DISTINCT FROM true THEN RAISE EXCEPTION 'Second learner was not saved'; END IF;
+  -- Invalid CSV is read-only and yields usable row-level errors.
+  v_import:=public.sba_import('validate',scope||jsonb_build_object('rows',jsonb_build_array(
+    jsonb_build_object('admission_no','QA-002','marks',jsonb_build_object('TEST1',22)))));
+  IF v_import->>'valid'<>'false' OR jsonb_array_length(v_import->'errors')<1 THEN
+    RAISE EXCEPTION 'CSV validation must reject over-maximum scores';
+  END IF;
+  IF (SELECT count(*) FROM public.student_reports)<>1 THEN
+    RAISE EXCEPTION 'CSV dry-run wrote a report';
+  END IF;
+  v_import:=public.sba_import('validate',scope||jsonb_build_object('rows',jsonb_build_array(
+    jsonb_build_object('admission_no','QA-002','marks',jsonb_build_object(
+      'TEST1',10,'TEST2',10,'GROUP',20,'PROJECT',10,'EXAM',80)))));
+  IF v_import->>'valid'<>'true' OR (v_import->>'row_count')::int<>1 THEN
+    RAISE EXCEPTION 'Correct CSV should validate before saving';
+  END IF;
+  response:=public.sba_import('commit',jsonb_build_object(
+      'preview_id',v_import->>'preview_id','digest',v_import->>'digest'));
+  IF (response->>'imported')::int<>1 THEN RAISE EXCEPTION 'Second learner was not imported'; END IF;
+  response:=public.sba_import('commit',jsonb_build_object(
+      'preview_id',v_import->>'preview_id','digest',v_import->>'digest'));
+  IF (response->>'imported')::int<>1 OR (SELECT count(*) FROM public.assessment_score_entries)<>10 THEN
+    RAISE EXCEPTION 'CSV commit retry must not duplicate marks';
+  END IF;
   response:=public.sba_workspace('submit',scope);
   IF (response->>'submitted')::boolean IS DISTINCT FROM true OR (response->>'students')::int<>2 THEN
     RAISE EXCEPTION 'Complete class submission failed';
