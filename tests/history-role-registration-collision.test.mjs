@@ -54,7 +54,7 @@ test("teacher module still registers scoped read-only history and primary module
 });
 
 test("fresh production app shell URL carries the role collision correction",()=>{
-  assert.match(html,/src="app\.js\?v=20261202-all-role-load-v2"/);
-  assert.match(worker,/\.\/app\.js\?v=20261202-all-role-load-v2/);
+  assert.match(html,/src="app\.js\?v=20261203-academic-roles-v3"/);
+  assert.match(worker,/\.\/app\.js\?v=20261203-academic-roles-v3/);
   assert.match(shell,/teacherHistoryRenderer\(\):schoolHistoryRenderer\(\)/);
 });
