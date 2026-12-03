@@ -25,6 +25,9 @@
   box-shadow:0 12px 28px rgba(9,45,96,.16);
   scroll-margin-top:calc(var(--eds-sticky-topbar-height,80px) + 16px);
 }
+.eds-enterprise-ui #paContent .pa-page-head {
+  z-index:12; /* The platform topbar itself uses z-index:15. */
+}
 .eds-enterprise-ui #content .page-head:focus-within,
 .eds-enterprise-ui #paContent .pa-page-head:focus-within {
   box-shadow:0 12px 28px rgba(9,45,96,.17),0 0 0 2px rgba(125,206,249,.4);
