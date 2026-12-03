@@ -18,7 +18,7 @@ test("Nipe Basic 1–6 uses the actual authenticated assigned A4 template, not d
   assert.ok(sw.includes("./"+file+"?v="+revision),file+" must be available in offline shell");
  }
  assert.match(reports,/assigned\.generate\(current,\{api:api\(\),certified,school:/);
- assert.match(reports,/popup\.location\.replace\(previewUrl\)/);
+ assert.match(reports,/frame\.src=previewUrl;frame\.hidden=false/);
  assert.match(source,/list_report_card_templates/);
  assert.match(source,/deps\.api\.downloadFile\(item\.storage_path\)/);
  assert.match(source,/pdfjs\.getDocument/);
