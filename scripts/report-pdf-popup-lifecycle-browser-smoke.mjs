@@ -27,7 +27,8 @@ const client=[
   'return new Blob(["%PDF-1.4\\n1 0 obj << >> endobj\\n%%EOF"],{type:"application/pdf"});',
   '}};',
   'await openPrintableReport({report:{id:"22222222-2222-4222-8222-222222222222"}});',
-  '};'
+  '};',
+  'document.getElementById("open").onclick=()=>window.qaOpenReport(window.__nextMode||"error");'
 ].join("\n");
 const pageHtml='<!doctype html><html><head><title>Report popup lifecycle test</title></head><body>'+
   '<button id="open" type="button">Open report preview</button><script>'+
@@ -43,7 +44,8 @@ try{
  const errors=[];page.on("pageerror",e=>errors.push(String(e)));
  await page.goto("http://127.0.0.1:"+server.address().port);
  let pending=page.waitForEvent("popup");
- await page.evaluate(()=>window.qaOpenReport("error"));
+ await page.evaluate(()=>{window.__nextMode="error"});
+ await page.locator("#open").click();
  let popup=await pending;
  await popup.locator("#reportPreviewMessage").waitFor();
  assert(!popup.isClosed(),"A failed report must leave its error page open");
@@ -57,7 +59,8 @@ try{
  assert.match(notify.at(-1).message,/unavailable/);
  await popup.close();
  pending=page.waitForEvent("popup");
- await page.evaluate(()=>window.qaOpenReport("ok"));
+ await page.evaluate(()=>{window.__nextMode="ok"});
+ await page.locator("#open").click();
  popup=await pending;
  await popup.locator("#reportPreviewSave").waitFor({state:"visible"});
  assert(!popup.isClosed(),"Successful PDF viewer must remain open");
