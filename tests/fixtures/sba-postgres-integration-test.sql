@@ -21,7 +21,7 @@ DECLARE
   req3 uuid:='00000000-0000-4000-8000-000000000203';
   p1 jsonb; response jsonb; blocked boolean;
 BEGIN
-  PERFORM app.set_request_context(tenant,teacher,'subject_teacher',1);
+  PERFORM app.set_request_context(tenant,teacher,'subject_teacher',1::smallint);
   response:=public.sba_workspace('context','{}');
   IF response->>'enabled'<>'false' THEN RAISE EXCEPTION 'SBA must be disabled by default'; END IF;
   blocked:=false;
@@ -30,24 +30,24 @@ BEGIN
   END;
   IF NOT blocked THEN RAISE EXCEPTION 'Disabled SBA roster must be private'; END IF;
 
-  PERFORM app.set_request_context(tenant,principal,'system_admin',1);
+  PERFORM app.set_request_context(tenant,principal,'system_admin',1::smallint);
   blocked:=false;
   BEGIN PERFORM public.sba_workspace('configure',jsonb_build_object('enabled',true,'policy_note','QA policy test for a synthetic school'));
     EXCEPTION WHEN OTHERS THEN blocked:=true;
   END;
   IF NOT blocked THEN RAISE EXCEPTION 'MFA gate is missing'; END IF;
 
-  PERFORM app.set_request_context(tenant,principal,'system_admin',2);
+  PERFORM app.set_request_context(tenant,principal,'system_admin',2::smallint);
   response:=public.sba_workspace('configure',jsonb_build_object('enabled',true,'policy_note','Approved synthetic-only QA 50:50 policy'));
   IF response->>'enabled'<>'true' THEN RAISE EXCEPTION 'Explicit setting failed'; END IF;
-  PERFORM app.set_request_context(tenant,otherteacher,'subject_teacher',1);
+  PERFORM app.set_request_context(tenant,otherteacher,'subject_teacher',1::smallint);
   blocked:=false;
   BEGIN PERFORM public.sba_workspace('roster',scope);
     EXCEPTION WHEN OTHERS THEN blocked:=true;
   END;
   IF NOT blocked THEN RAISE EXCEPTION 'Unassigned teacher accessed class roster'; END IF;
 
-  PERFORM app.set_request_context(tenant,teacher,'subject_teacher',1);
+  PERFORM app.set_request_context(tenant,teacher,'subject_teacher',1::smallint);
   response:=public.sba_workspace('roster',scope);
   IF jsonb_array_length(response->'rows')<>2 THEN RAISE EXCEPTION 'Expected two synthetic learners'; END IF;
   IF (response->'rows'->0->>'complete')::boolean THEN RAISE EXCEPTION 'Empty scores cannot be complete'; END IF;
@@ -123,7 +123,7 @@ BEGIN
   END;
   IF NOT blocked THEN RAISE EXCEPTION 'Submitted scores were modified via legacy route'; END IF;
 
-  PERFORM app.set_request_context(tenant,principal,'principal',1);
+  PERFORM app.set_request_context(tenant,principal,'principal',1::smallint);
   response:=public.sba_workspace('review',scope||jsonb_build_object('decision','approved',
        'expected_version',1,'review_note','Checked against the synthetic register'));
   IF response->>'status'<>'approved' THEN RAISE EXCEPTION 'Principal review failed'; END IF;
