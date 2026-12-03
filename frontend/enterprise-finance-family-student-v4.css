@@ -1,0 +1,584 @@
+/*
+ * Edusentia Enterprise UI | Phase 4
+ * Accounts Office, Parent/Guardian and Student presentation.
+ * Authenticated view-only styling. Ledger, RPC, payment/hold, published-result,
+ * audit, receipt-print and grade-lock semantics are unchanged.
+ */
+
+/* Finance and Accounts Office operational hierarchy */
+.eds-enterprise-ui #content .finance-workspace{
+  gap:clamp(14px,1.6vw,20px);
+  min-width:0;
+}
+.eds-enterprise-ui #content .finance-workspace>.page-head{
+  margin-bottom:0;
+}
+.eds-enterprise-ui #content .finance-tabs{
+  display:flex;
+  align-items:center;
+  gap:7px;
+  padding:8px;
+  margin:0;
+  max-width:100%;
+  border:1px solid #d9e7f5;
+  border-radius:15px;
+  background:linear-gradient(145deg,#f4f8fd,#eaf2fb);
+  box-shadow:0 3px 15px rgba(21,58,102,.05);
+  overscroll-behavior-x:contain;
+  scroll-padding-inline:12px;
+}
+.eds-enterprise-ui #content .finance-tab{
+  min-height:44px;
+  padding:10px 15px;
+  border-radius:11px;
+  border:1px solid transparent;
+  background:transparent;
+  color:#3b5878;
+  font-size:12px;
+  font-weight:800;
+  transition:background 170ms ease,border-color 170ms ease,color 170ms ease;
+}
+.eds-enterprise-ui #content .finance-tab:hover{
+  background:#e0edfc;
+  border-color:#c5daf1;
+  color:#124d8a;
+}
+.eds-enterprise-ui #content .finance-tab.active,
+.eds-enterprise-ui #content .finance-tab[aria-selected="true"]{
+  color:#fff;
+  background:linear-gradient(120deg,#0b3880,#136bbd);
+  border-color:#11549a;
+  box-shadow:0 5px 14px rgba(8,63,140,.19);
+}
+.eds-enterprise-ui #content .finance-tab:focus-visible{
+  outline:3px solid #efb957;
+  outline-offset:2px;
+}
+.eds-enterprise-ui #content .finance-filterbar{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:end;
+  gap:12px;
+  padding:clamp(13px,1.8vw,19px);
+  border:1px solid #d9e6f4;
+  border-radius:14px;
+  background:linear-gradient(145deg,#f7fbff,#fff);
+  box-shadow:0 5px 18px rgba(22,59,107,.04);
+}
+.eds-enterprise-ui #content .finance-filterbar label{
+  flex:1 1 165px;
+  min-width:0;
+  max-width:100%;
+  color:#3b5a78;
+  font-size:12px;
+  font-weight:750;
+}
+.eds-enterprise-ui #content .finance-filterbar label>span{
+  color:#3d5673;
+}
+.eds-enterprise-ui #content .finance-filterbar select{
+  min-width:0;
+  min-height:43px;
+  border:1px solid #cbdced;
+  border-radius:10px;
+  background:#fff;
+  color:#183c64;
+}
+.eds-enterprise-ui #content .finance-filterbar .button{
+  min-height:43px;
+  min-width:93px;
+  background:#e8f2ff;
+  color:#124f94;
+}
+.eds-enterprise-ui #content .finance-metrics{
+  gap:clamp(9px,1.25vw,14px);
+}
+.eds-enterprise-ui #content .finance-metric{
+  background:linear-gradient(145deg,#fff 20%,#f6fbff 100%);
+  border:1px solid #dbe7f4;
+  border-radius:15px;
+  padding:clamp(14px,1.6vw,20px);
+  box-shadow:0 5px 18px rgba(19,56,101,.04);
+}
+.eds-enterprise-ui #content .finance-metric span{
+  font-size:11px;
+  letter-spacing:.035em;
+  line-height:1.45;
+  color:#54708a;
+}
+.eds-enterprise-ui #content .finance-metric strong{
+  color:#104278;
+  font-size:clamp(18px,1.75vw,25px);
+  line-height:1.25;
+  font-variant-numeric:tabular-nums;
+}
+.eds-enterprise-ui #content .finance-workspace .panel{
+  min-width:0;
+  border:1px solid #dce8f4;
+  border-radius:15px;
+  overflow:hidden;
+  background:#fff;
+}
+.eds-enterprise-ui #content .finance-workspace .panel-header{
+  gap:12px;
+  padding:clamp(14px,1.5vw,19px);
+  background:linear-gradient(125deg,#fbfdff,#f5f9fe);
+  border-bottom:1px solid #e4ecf6;
+}
+.eds-enterprise-ui #content .finance-workspace .panel-header h3,
+.eds-enterprise-ui #content .finance-statement-head h3{
+  color:#163f72;
+  font-size:clamp(15px,1.3vw,18px);
+  font-weight:850;
+  line-height:1.3;
+}
+.eds-enterprise-ui #content .finance-workspace .panel-header p{
+  color:#688098;
+  line-height:1.55;
+  font-size:12px;
+}
+.eds-enterprise-ui #content .finance-table-scroll{
+  max-width:100%;
+  border-top:1px solid #e5eef7;
+  border-radius:0 0 13px 13px;
+  scrollbar-width:thin;
+  scrollbar-color:#a5bdd8 transparent;
+}
+.eds-enterprise-ui #content .finance-table-scroll:focus-visible{
+  outline:2px solid #105ed2;
+  outline-offset:-3px;
+}
+.eds-enterprise-ui #content .finance-table-scroll th{
+  background:#eff5fc;
+  color:#395d7b;
+  font-size:11px;
+  line-height:1.45;
+  padding:13px;
+  letter-spacing:.035em;
+}
+.eds-enterprise-ui #content .finance-table-scroll td{
+  padding:12px 13px;
+  color:#2d4561;
+  font-size:12px;
+  line-height:1.5;
+}
+.eds-enterprise-ui #content .finance-table-scroll tbody tr:nth-child(even) td{
+  background:#fbfdff;
+}
+.eds-enterprise-ui #content .finance-table-scroll tbody tr:hover td{
+  background:#f2f7fd;
+}
+.eds-enterprise-ui #content .finance-table-scroll .table-actions{
+  display:flex;
+  gap:7px;
+  align-items:center;
+  flex-wrap:wrap;
+}
+.eds-enterprise-ui #content .finance-table-scroll .button.small{
+  min-height:35px;
+  padding:7px 10px;
+  font-size:11px;
+  border-radius:9px;
+}
+.eds-enterprise-ui #content .finance-callouts>div,
+.eds-enterprise-ui #content .finance-comments>div,
+.eds-enterprise-ui #content .finance-readonly-grid>div{
+  border:1px solid #dce8f5;
+  border-radius:12px;
+  background:#f6faff;
+}
+.eds-enterprise-ui #content .finance-callouts strong{
+  color:#174c80;
+}
+.eds-enterprise-ui #content .finance-hold-banner{
+  background:#fff8f5;
+  border:1px solid #e8b9ae;
+  color:#8d3b2d;
+  border-radius:12px;
+  line-height:1.5;
+}
+.eds-enterprise-ui #content .finance-hold-banner strong{
+  color:#89372b;
+}
+/* Secure payment/reversal dialogs: only visual refinements, never altered
+   confirmation or ledger operations. */
+.eds-enterprise-ui .finance-modal .modal-frame{
+  border:1px solid #dae7f4;
+  border-radius:17px;
+  box-shadow:0 24px 72px rgba(13,39,87,.26);
+}
+.eds-enterprise-ui .finance-modal .modal-body{
+  padding:clamp(15px,2vw,23px);
+}
+.eds-enterprise-ui .finance-modal .finance-form{
+  gap:clamp(11px,1.5vw,16px);
+}
+.eds-enterprise-ui .finance-modal .finance-form label{
+  min-width:0;
+  font-size:12px;
+  font-weight:800;
+  color:#315476;
+}
+.eds-enterprise-ui .finance-modal .finance-form :is(input,select,textarea){
+  min-height:42px;
+  border:1px solid #cadbec;
+  border-radius:10px;
+  background:#fff;
+  color:#1b3a60;
+}
+.eds-enterprise-ui .finance-modal .finance-form :is(input,select,textarea):focus-visible{
+  outline:2px solid #105ed2;
+  outline-offset:2px;
+}
+.eds-enterprise-ui .finance-modal .finance-form .button-row{
+  display:flex;
+  flex-wrap:wrap;
+  gap:10px;
+  padding-top:14px;
+  border-top:1px solid #e7eff7;
+}
+.eds-enterprise-ui .finance-modal .finance-readonly-grid strong{
+  color:#164b7f;
+  font-variant-numeric:tabular-nums;
+}
+
+/* Parent/Guardian read-only dashboard, child summaries and reporting. */
+.eds-enterprise-ui #content:has(> .eds-family-dashboard-head) .stat-grid{
+  gap:clamp(10px,1.3vw,15px);
+}
+.eds-enterprise-ui #content:has(> .eds-family-dashboard-head) .stat-card{
+  min-width:0;
+  border:1px solid #dbe8f4;
+  border-radius:15px;
+  background:linear-gradient(150deg,#fff,#f4f9ff);
+}
+.eds-enterprise-ui #content:has(> .eds-family-dashboard-head) .stat-card strong{
+  color:#154879;
+  font-size:clamp(20px,2vw,29px);
+  font-variant-numeric:tabular-nums;
+}
+.eds-enterprise-ui #content:has(> .eds-family-dashboard-head) .panel{
+  min-width:0;
+  border-color:#dce8f5;
+  border-radius:15px;
+  overflow:hidden;
+}
+.eds-enterprise-ui #content:has(> .eds-family-dashboard-head) .bar-item label{
+  color:#395874;
+}
+.eds-enterprise-ui #content:has(> .eds-family-children-head) #childrenGrid{
+  gap:clamp(13px,1.6vw,19px);
+}
+.eds-enterprise-ui #content:has(> .eds-family-children-head) #childrenGrid>.panel{
+  min-width:0;
+  background:#fff;
+  border:1px solid #d8e7f5;
+  border-radius:15px;
+  box-shadow:0 8px 22px rgba(22,62,111,.045);
+  overflow:hidden;
+}
+.eds-enterprise-ui #content:has(> .eds-family-children-head) #childrenGrid .panel-header{
+  background:linear-gradient(120deg,#f3f9ff,#fff);
+  border-bottom:1px solid #dfebf7;
+}
+.eds-enterprise-ui #content:has(> .eds-family-children-head) #childrenGrid .panel-header strong{
+  color:#153d6b;
+  font-size:14px;
+}
+.eds-enterprise-ui #content:has(> .eds-family-children-head) #childrenGrid .diff-row{
+  gap:12px;
+  padding:13px 0;
+  border-bottom:1px solid #edf2f8;
+}
+.eds-enterprise-ui #content:has(> .eds-family-children-head) #childrenGrid .diff-row:last-child{
+  border-bottom:0;
+}
+.eds-enterprise-ui #content:has(> .eds-family-children-head) #childrenGrid .diff-row .button{
+  min-height:40px;
+  border-radius:10px;
+}
+
+/* Student's self-service dashboard, weekly timetable, results and profile.
+   v2 student portal may inject its own CSS, so use safely-scoped specificity. */
+.eds-enterprise-ui #content .student-portal-workspace{
+  gap:clamp(14px,1.7vw,21px);
+  min-width:0;
+}
+.eds-enterprise-ui #content .student-portal-hero{
+  border:1px solid #cadff2;
+  border-radius:18px;
+  background:linear-gradient(115deg,#eef6ff,#fff 65%,#edf9f6);
+  box-shadow:0 10px 24px rgba(23,66,113,.055);
+}
+.eds-enterprise-ui #content .student-portal-avatar{
+  background:linear-gradient(145deg,#0a3b86,#1070bd);
+  border:2px solid #fff;
+  box-shadow:0 8px 22px rgba(17,68,141,.2);
+}
+.eds-enterprise-ui #content .student-portal-hero-copy h3{
+  color:#143e73;
+  font-size:clamp(18px,1.75vw,24px);
+  line-height:1.3;
+  overflow-wrap:anywhere;
+}
+.eds-enterprise-ui #content .student-portal-chip{
+  background:#fff;
+  border:1px solid #d3e3f2;
+  color:#355879;
+  font-size:11px;
+}
+.eds-enterprise-ui #content .student-portal-metrics{
+  gap:clamp(10px,1.4vw,15px);
+}
+.eds-enterprise-ui #content .student-portal-metric{
+  min-width:0;
+  border:1px solid #dce8f5;
+  border-radius:15px;
+  background:linear-gradient(160deg,#fff,#f7fbff);
+  box-shadow:0 5px 18px rgba(18,62,111,.045);
+}
+.eds-enterprise-ui #content .student-portal-metric span{
+  color:#53708b;
+  font-size:11px;
+  line-height:1.45;
+}
+.eds-enterprise-ui #content .student-portal-metric strong{
+  color:#164977;
+  font-size:clamp(19px,1.85vw,25px);
+  overflow-wrap:anywhere;
+  font-variant-numeric:tabular-nums;
+}
+.eds-enterprise-ui #content .student-portal-panel,
+.eds-enterprise-ui #content .student-portal-profile-card{
+  min-width:0;
+  border:1px solid #dce8f5;
+  border-radius:15px;
+  background:#fff;
+  box-shadow:0 5px 19px rgba(15,56,104,.04);
+}
+.eds-enterprise-ui #content .student-portal-panel-head{
+  border-bottom:1px solid #e3edf7;
+  background:linear-gradient(120deg,#f7faff,#fff);
+  padding:clamp(12px,1.6vw,18px);
+}
+.eds-enterprise-ui #content .student-portal-panel-head h4,
+.eds-enterprise-ui #content .student-portal-profile-card h4{
+  color:#174374;
+  font-size:clamp(13px,1.25vw,16px);
+  font-weight:850;
+}
+.eds-enterprise-ui #content .student-portal-panel-head p{
+  color:#607a93;
+  line-height:1.5;
+}
+.eds-enterprise-ui #content .student-portal-action{
+  border:1px solid #dce9f7;
+  border-radius:12px;
+  background:linear-gradient(145deg,#f7faff,#fff);
+  min-height:73px;
+  padding:clamp(12px,1.2vw,16px);
+  transition:background 180ms ease,border-color 180ms ease,transform 180ms ease;
+}
+.eds-enterprise-ui #content .student-portal-action:hover{
+  background:#eaf3ff;
+  border-color:#9fc8e9;
+  transform:translateY(-1px);
+}
+.eds-enterprise-ui #content .student-portal-action:focus-visible{
+  outline:3px solid #0f64bd;
+  outline-offset:3px;
+}
+.eds-enterprise-ui #content .student-portal-action strong{
+  color:#1d4778;
+  font-size:12px;
+  line-height:1.4;
+}
+.eds-enterprise-ui #content .student-portal-result-card{
+  border:1px solid #dbe8f5;
+  border-radius:13px;
+  background:#fbfdff;
+  gap:12px;
+}
+.eds-enterprise-ui #content .student-portal-result-card h4{
+  color:#1d446b;
+  line-height:1.4;
+}
+.eds-enterprise-ui #content .student-portal-result-score strong{
+  color:#15508a;
+  font-variant-numeric:tabular-nums;
+}
+.eds-enterprise-ui #content .student-portal-table-scroll{
+  max-width:100%;
+  overflow:auto;
+  scrollbar-width:thin;
+}
+.eds-enterprise-ui #content .student-portal-table-scroll th{
+  background:#eef5fd;
+  color:#3b5f7e;
+  padding:12px;
+}
+.eds-enterprise-ui #content .student-portal-table-scroll td{
+  color:#2d4867;
+  padding:12px;
+}
+.eds-enterprise-ui #content .student-portal-attendance-card,
+.eds-enterprise-ui #content .student-portal-day,
+.eds-enterprise-ui #content .student-portal-notification{
+  border:1px solid #dce7f4;
+  border-radius:13px;
+  background:#fff;
+}
+.eds-enterprise-ui #content .student-portal-notification.unread{
+  background:#f2f8ff;
+  border-color:#add0ee;
+}
+.eds-enterprise-ui #content .student-portal-profile-card .student-portal-detail{
+  color:#2b4a68;
+  line-height:1.5;
+}
+.eds-enterprise-ui #content .student-portal-banner{
+  background:#fff8eb;
+  border:1px solid #efd5a5;
+  color:#70511e;
+}
+.eds-enterprise-ui #content .student-portal-banner span{
+  color:#745b32;
+}
+
+/* Existing developer-managed ledgers must scroll INSIDE their components.
+   Receipt layouts are generated by a separate printHtml window and unaffected. */
+@media(max-width:760px){
+  .eds-enterprise-ui #content .finance-tabs{
+    border-radius:12px;
+    padding:6px;
+  }
+  .eds-enterprise-ui #content .finance-filterbar{
+    display:grid;
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    align-items:stretch;
+    gap:10px;
+  }
+  .eds-enterprise-ui #content .finance-filterbar label{
+    width:100%;
+    min-width:0;
+  }
+  .eds-enterprise-ui #content .finance-filterbar .button{
+    width:100%;
+    align-self:end;
+  }
+  .eds-enterprise-ui #content .finance-workspace .panel-header .button-row{
+    display:flex;
+    flex-wrap:wrap;
+    overflow:visible;
+    gap:8px;
+  }
+  .eds-enterprise-ui #content .finance-workspace .panel-header .button-row>.button{
+    flex:1 1 120px;
+    white-space:normal;
+    min-height:41px;
+  }
+  .eds-enterprise-ui #content .finance-table-scroll{
+    overflow-x:auto;
+    overscroll-behavior-x:contain;
+  }
+  .eds-enterprise-ui #content .finance-workspace .table-actions{
+    flex-wrap:wrap;
+  }
+  .eds-enterprise-ui #content .student-portal-grid,
+  .eds-enterprise-ui #content .student-portal-profile-grid{
+    grid-template-columns:minmax(0,1fr);
+  }
+}
+@media(max-width:520px){
+  .eds-enterprise-ui #content .finance-filterbar{
+    grid-template-columns:1fr;
+  }
+  .eds-enterprise-ui #content .finance-metrics:not(.compact){
+    grid-template-columns:repeat(2,minmax(0,1fr));
+  }
+  .eds-enterprise-ui #content .finance-metrics.compact{
+    grid-template-columns:1fr;
+  }
+  .eds-enterprise-ui #content .finance-metric{
+    padding:13px;
+  }
+  .eds-enterprise-ui #content .finance-metric strong{
+    font-size:18px;
+  }
+  .eds-enterprise-ui .finance-modal .finance-form,
+  .eds-enterprise-ui .finance-modal .finance-readonly-grid{
+    grid-template-columns:minmax(0,1fr);
+  }
+  .eds-enterprise-ui .finance-modal .finance-form .full{
+    grid-column:auto;
+  }
+  .eds-enterprise-ui #content .student-portal-hero{
+    grid-template-columns:minmax(0,1fr);
+    padding:15px;
+  }
+  .eds-enterprise-ui #content .student-portal-period{
+    grid-column:1;
+  }
+  .eds-enterprise-ui #content .student-portal-actions{
+    grid-template-columns:repeat(2,minmax(0,1fr));
+  }
+  .eds-enterprise-ui #content .student-portal-metrics{
+    grid-template-columns:repeat(2,minmax(0,1fr));
+  }
+  .eds-enterprise-ui #content .student-portal-attendance-cards{
+    grid-template-columns:repeat(2,minmax(0,1fr));
+  }
+  .eds-enterprise-ui #content .student-portal-result-card{
+    grid-template-columns:minmax(0,1fr) auto;
+  }
+  .eds-enterprise-ui #content .student-portal-result-score{
+    text-align:right;
+  }
+  .eds-enterprise-ui #content:has(> .eds-family-children-head) #childrenGrid .diff-row{
+    flex-wrap:wrap;
+  }
+}
+@media(max-width:350px){
+  .eds-enterprise-ui #content .finance-metrics:not(.compact),
+  .eds-enterprise-ui #content .student-portal-actions,
+  .eds-enterprise-ui #content .student-portal-metrics,
+  .eds-enterprise-ui #content .student-portal-attendance-cards{
+    grid-template-columns:minmax(0,1fr);
+  }
+}
+@media(prefers-reduced-motion:reduce){
+  .eds-enterprise-ui #content .finance-tab,
+  .eds-enterprise-ui #content .student-portal-action{
+    transition:none;
+    transform:none;
+  }
+}
+@media(forced-colors:active){
+  .eds-enterprise-ui #content .finance-tab.active,
+  .eds-enterprise-ui #content .finance-tab[aria-selected="true"]{
+    background:Highlight;
+    color:HighlightText;
+  }
+  .eds-enterprise-ui #content .student-portal-hero,
+  .eds-enterprise-ui #content .student-portal-panel{
+    background:Canvas;
+    color:CanvasText;
+    border:1px solid CanvasText;
+  }
+}
+@media print{
+  .eds-enterprise-ui #content .finance-tabs,
+  .eds-enterprise-ui #content .finance-filterbar,
+  .eds-enterprise-ui #content .student-portal-action{
+    display:none;
+  }
+  .eds-enterprise-ui #content .finance-workspace .panel,
+  .eds-enterprise-ui #content .student-portal-panel{
+    box-shadow:none;
+    border:1px solid #d7d7d7;
+  }
+  .eds-enterprise-ui #content .finance-table-scroll{
+    max-height:none;
+    overflow:visible;
+  }
+}
