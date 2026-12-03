@@ -137,6 +137,20 @@ try{
 
   const teacher=await initPage(browser,"class_teacher",true,{width:390,height:844});
   assert.equal(await teacher.locator('[data-library-tab="overview"]').count(),1);
+  // Actual Teacher Library keyboard navigation, not a simulated tab widget.
+  await teacher.locator('[data-library-tab="overview"]').focus();
+  await teacher.keyboard.press("ArrowRight");
+  await teacher.locator('[data-library-tab="schemes"][aria-selected="true"]').waitFor();
+  assert.equal(await teacher.locator('[data-library-tab="schemes"]').evaluate(n=>document.activeElement===n),true,
+    "ArrowRight must move keyboard focus to the newly rendered section");
+  await teacher.keyboard.press("End");
+  await teacher.locator('[data-library-tab="reports"][aria-selected="true"]').waitFor();
+  assert.equal(await teacher.locator('[data-library-tab="reports"]').evaluate(n=>document.activeElement===n),true);
+  await teacher.keyboard.press("Home");
+  await teacher.locator('[data-library-tab="overview"][aria-selected="true"]').waitFor();
+  assert.equal(await teacher.locator('[data-library-tab="overview"]').evaluate(n=>n.tabIndex),0,
+    "Only the selected tab should be in ordinary keyboard order");
+  assert.equal(await teacher.locator('[data-library-tab="reports"]').evaluate(n=>n.tabIndex),-1);
   await teacher.locator('[data-library-tab="schemes"]').click();
   assert.equal(await teacher.locator("#teacherLibraryUpload").isVisible(),true);
   await teacher.locator('[data-library-tab="weekly"]').click();
