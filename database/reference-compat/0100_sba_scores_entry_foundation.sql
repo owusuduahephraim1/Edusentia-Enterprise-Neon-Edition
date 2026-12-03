@@ -164,6 +164,48 @@ BEGIN
     IF p_payload->>'enabled'='true' AND length(btrim(coalesce(p_payload->>'policy_note','')))<15 THEN
       RAISE EXCEPTION 'Record the approved assessment policy and class scope before enabling' USING errcode='22023';
     END IF;
+    IF p_payload->>'enabled'='true' THEN
+      v_scope_term:=public.safe_uuid(p_payload->>'term_id');
+      v_scope_class:=public.safe_uuid(p_payload->>'class_id');
+      v_scope_subject:=public.safe_uuid(p_payload->>'subject_id');
+      v_approved_scheme:=public.safe_uuid(p_payload->>'expected_scheme_id');
+      IF v_scope_term IS NULL OR v_scope_class IS NULL OR v_scope_subject IS NULL
+         OR v_approved_scheme IS NULL THEN
+        RAISE EXCEPTION 'Select a pilot term, class, subject and reviewed assessment scheme'
+          USING errcode='22023';
+      END IF;
+      SELECT academic_year_id INTO v_scope_year FROM public.terms
+        WHERE id=v_scope_term AND deleted_at IS NULL;
+      IF v_scope_year IS NULL OR NOT EXISTS(
+        SELECT 1 FROM public.class_subjects cs JOIN public.classes c ON c.id=cs.class_id
+        JOIN public.subjects sb ON sb.id=cs.subject_id
+        WHERE cs.class_id=v_scope_class AND cs.subject_id=v_scope_subject AND cs.active
+          AND c.active AND c.deleted_at IS NULL AND sb.active AND sb.deleted_at IS NULL
+      ) THEN
+        RAISE EXCEPTION 'Pilot assignment or term is unavailable' USING errcode='22023';
+      END IF;
+      v_scheme:=public.resolve_assessment_scheme(v_scope_class,v_scope_subject,v_scope_year,v_scope_term);
+      IF v_scheme IS NULL OR v_scheme<>v_approved_scheme
+        OR (SELECT count(*) FROM public.assessment_components WHERE scheme_id=v_scheme)<2
+        OR abs((SELECT coalesce(sum(weight),0) FROM public.assessment_components WHERE scheme_id=v_scheme)-100)>0.01 THEN
+        RAISE EXCEPTION 'The approved assessment scheme has changed or is incomplete. Review again.'
+          USING errcode='40001';
+      END IF;
+      SELECT count(*)::integer INTO v_conflicts
+      FROM public.enrollments e
+      JOIN public.student_reports r ON r.enrollment_id=e.id AND r.term_id=v_scope_term AND r.deleted_at IS NULL
+      JOIN public.subject_results sr ON sr.report_id=r.id AND sr.subject_id=v_scope_subject
+      WHERE e.class_id=v_scope_class AND e.academic_year_id=v_scope_year
+        AND sr.scheme_id<>v_scheme;
+      IF v_conflicts>0 THEN
+        RAISE EXCEPTION 'The pilot contains % existing results under another scheme. Historical marks are unchanged.',v_conflicts
+          USING errcode='55000';
+      END IF;
+      INSERT INTO public.sba_entry_scopes(tenant_id,term_id,class_id,subject_id,scheme_id,approved_by)
+      VALUES(v_tenant,v_scope_term,v_scope_class,v_scope_subject,v_scheme,v_actor)
+      ON CONFLICT(tenant_id,term_id,class_id,subject_id) DO UPDATE SET
+        scheme_id=EXCLUDED.scheme_id,approved_by=EXCLUDED.approved_by,approved_at=now();
+    END IF;
     INSERT INTO public.sba_entry_settings(tenant_id,enabled,policy_confirmed_by,policy_note,updated_by,updated_at)
     VALUES(v_tenant,(p_payload->>'enabled')::boolean,
       CASE WHEN p_payload->>'enabled'='true' THEN v_actor ELSE NULL END,
@@ -171,10 +213,23 @@ BEGIN
     ON CONFLICT(tenant_id) DO UPDATE SET
       enabled=EXCLUDED.enabled,policy_confirmed_by=EXCLUDED.policy_confirmed_by,
       policy_note=EXCLUDED.policy_note,updated_by=EXCLUDED.updated_by,updated_at=now();
-    RETURN jsonb_build_object('enabled',(p_payload->>'enabled')::boolean);
+    RETURN jsonb_build_object('enabled',(p_payload->>'enabled')::boolean,
+      'scope',CASE WHEN p_payload->>'enabled'='true' THEN
+          jsonb_build_object('term_id',v_scope_term,'class_id',v_scope_class,
+                             'subject_id',v_scope_subject,'scheme_id',v_approved_scheme)
+          ELSE NULL END);
   END IF;
 
-  IF NOT v_enabled THEN RAISE EXCEPTION 'SBA Scores Entry is not enabled for this school' USING errcode='42501'; END IF;
+  IF p_action NOT IN ('preview_scope','roster','save','submit','review') THEN
+    RAISE EXCEPTION 'Unknown SBA workspace action' USING errcode='22023';
+  END IF;
+  IF p_action='preview_scope' AND v_role<>'system_admin' THEN
+    RAISE EXCEPTION 'Only the School System Administrator may preview pilot activation'
+      USING errcode='42501';
+  END IF;
+  IF NOT v_enabled AND p_action<>'preview_scope' THEN
+    RAISE EXCEPTION 'SBA Scores Entry is not enabled for this school' USING errcode='42501';
+  END IF;
   v_term:=public.safe_uuid(p_payload->>'term_id');
   v_class:=public.safe_uuid(p_payload->>'class_id');
   v_subject:=public.safe_uuid(p_payload->>'subject_id');
