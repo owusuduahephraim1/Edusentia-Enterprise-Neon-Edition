@@ -38,5 +38,28 @@ CSV imports are restricted to the authorized scope, 1–80 learners per batch, s
 5. **Protected release**: Only after the above conditions, review/merge PR #99 via protected GitHub workflow, deploy with SBA default OFF, install migrations on template and approved tenants with verification and rollback planning; do not add costly services.
 6. **Limited NIS teacher/Principal UAT**: Explicitly enable one signed-off NIS scope after checking published scheme. Enter test marks for designated non-sensitive test learners, compare the canonical Report Card and PDF, and exercise teacher review corrections. Expand scope only after acceptance.
 
+## Verified first NIS pilot scheme (3 December 2026, 11:42 UTC)
+The system owner explicitly approved the first pilot scope **Basic 3 / Computing (ICT) / Term 1, 2026/2027**, after approving pilot release. A guarded, additive single-statement transaction was executed against only `edusentia_nis_000001` using the maintenance role and the existing passed full encrypted backup/recovery gate. The transaction created the active, scope-specific scheme:
+
+- Name: `NIS Basic 3 Computing (ICT) SBA 50:50 Pilot - Term 1 2026/2027`
+- Scheme id: `4609e4b5-fdfa-4e52-a04b-b421cf7059c9`
+- Components: TEST1 (20 maximum; 10%), TEST2 (20; 10%), GROUP (40; 20%), PROJECT (20; 10%), EXAM (100; 50%)
+- Exact scope: year `accc7c8d-6402-40b6-84c8-e534e0e4dbd0`; term `76b04d5e-175d-40ef-90b3-9f55c8c4d0e6`; class `20f45304-8b2e-407d-91fe-eb3a7f660fa4`; subject `76951cf8-63d6-4b05-93d5-8d4746d6ca19`
+- Verified enrolled learner count at configuration: 6
+- The old global `Standard 50/70` scheme remains unchanged, with two 50% components.
+- `resolve_assessment_scheme` returns the new scheme for this exact pilot scope.
+- **No student results, component scores or report cards were inserted, altered or deleted.**
+- **No `sba_entry_scopes` entry or `sba_entry_settings.enabled=true` exists.** MFA-controlled activation must still be completed by the authenticated School System Administrator inside the app.
+- Audit triggers recorded the reason for the one new scheme and five components.
+- The exact guarded SQL is preserved at `database/pilots/nis-000001-basic3-computing-term1-2026-27.sql`; this is a one-time recorded script, **not** wired to generic tenant upgrades and must not be rerun.
+
+### Operational activation (no bypass)
+1. Sign in as NIS **School System Administrator**, with required MFA assurance.
+2. Open **SBA Scores Entry** in the academic navigation.
+3. Select **2026/2027 → Term 1 → Basic 3 → Computing (ICT)**.
+4. Choose **Review current assessment scheme**. Confirm all five expected components, maxima and weights, six enrolled learners, zero conflicting results and zero locked reports.
+5. Record school policy approval in the provided note, then choose **Approve selected pilot scope**. Only the selected NIS term/class/subject is enabled.
+6. Use assigned Subject Teacher access for careful end-to-end UAT with non-sensitive or designated test records; Principal reviews and Report Cards must agree. Preserve other classes/subjects and production historical marks.
+
 ## Current disposition
-No data-changing action has been performed on the live NIS assessment tables. No school or public-school compliance ratio is silently changed. This PR is **draft** and must not be treated as deployed, released or ready for student use until the gates above have explicit evidence.
+Code and school-specific 50:50 scheme are deployed/configured, but **score-entry activation is not yet completed**. The NIS School System Administrator must provide MFA-backed authorization in the app. Do not impersonate school administrators or insert approval rows manually. WWM and all other school scopes remain unactivated.
