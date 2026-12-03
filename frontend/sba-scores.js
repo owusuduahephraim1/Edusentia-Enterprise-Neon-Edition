@@ -161,7 +161,7 @@
       const button=byId("sbaEnable");button.disabled=true;
       try{
         const saved=await call("configure",{...scope(),enabled:true,
-          expected_scheme_id:preview.scheme_id,policy_note:note});
+          expected_scheme_id:preview.scheme_id,expected_signature:preview.component_signature,policy_note:note});
         if(window.EdusentiaShell?.state?.boot){
           window.EdusentiaShell.state.boot.sba_entry_enabled=true;
           window.EdusentiaShell.state.boot.sba_entry_scopes=
