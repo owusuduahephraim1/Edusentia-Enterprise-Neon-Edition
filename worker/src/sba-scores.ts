@@ -1,0 +1,74 @@
+import type { SessionContext } from "./types";
+import type { Sql } from "./db";
+import { tenantTx } from "./db";
+import { error, json, readJson } from "./http";
+
+const ROLES=new Set(["system_admin","principal","class_teacher","subject_teacher"]);
+const ACTIONS=new Map([
+  ["/api/sba/context","context"],
+  ["/api/sba/roster","roster"],
+  ["/api/sba/save","save"],
+  ["/api/sba/submit","submit"],
+  ["/api/sba/review","review"],
+  ["/api/sba/configure","configure"]
+]);
+const ID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+export async function handleSbaScores(request:Request,sql:Sql,ctx:SessionContext,requestId:string):Promise<Response|null>{
+  const url=new URL(request.url),action=ACTIONS.get(url.pathname);
+  if(!action)return null;
+  const expectedMethod=(action==="context"||action==="roster")?"GET":"POST";
+  if(request.method!==expectedMethod)return error("method_not_allowed","Use "+expectedMethod+" for this operation",405,requestId);
+  if(!ROLES.has(ctx.role))return error("forbidden","SBA Scores Entry is limited to academic school staff",403,requestId);
+  if((action==="configure"||action==="review")&&!["system_admin","principal"].includes(ctx.role))
+    return error("forbidden","School leadership is required",403,requestId);
+  if(action==="configure"&&(ctx.role!=="system_admin"||ctx.assuranceLevel<2))
+    return error("mfa_required","School System Administrator MFA is required to configure SBA Entry",403,requestId);
+  if((action==="save"||action==="submit")&&!["class_teacher","subject_teacher"].includes(ctx.role))
+    return error("forbidden","An assigned teacher must enter or submit scores",403,requestId);
+
+  let payload:Record<string,unknown>={};
+  if(action==="roster"){
+    payload={
+      term_id:url.searchParams.get("term_id"),
+      class_id:url.searchParams.get("class_id"),
+      subject_id:url.searchParams.get("subject_id")
+    };
+  }else if(request.method==="POST"){
+    const length=Number(request.headers.get("content-length")||0);
+    if(length>16384)return error("payload_too_large","SBA requests are limited to 16 KB",413,requestId);
+    const parsed=await readJson<unknown>(request);
+    if(!parsed||typeof parsed!=="object"||Array.isArray(parsed))
+      return error("invalid_payload","A JSON object is required",422,requestId);
+    payload=parsed as Record<string,unknown>;
+    if(JSON.stringify(payload).length>16384)
+      return error("payload_too_large","SBA requests are limited to 16 KB",413,requestId);
+  }
+  if(["save","submit","review","roster"].includes(action)){
+    for(const key of ["class_id","subject_id","term_id"]){
+      if(!ID.test(String(payload[key]||"")))return error("invalid_scope","Select valid class, subject and term IDs",422,requestId);
+    }
+  }
+  if(action==="save"){
+    if(!ID.test(String(payload.enrollment_id||""))||!ID.test(String(payload.request_id||"")))
+      return error("invalid_scope","Choose a learner and unique request identifier",422,requestId);
+    const items=payload.components;
+    if(!Array.isArray(items)||items.length<1||items.length>20)
+      return error("invalid_components","Provide one to twenty component updates",422,requestId);
+    const seen=new Set<string>();
+    for(const item of items){
+      const id=String(item?.component_id||"");
+      if(!ID.test(id)||seen.has(id))return error("invalid_components","Component identifiers must be valid and unique",422,requestId);
+      seen.add(id);
+      if(typeof item?.raw_score!=="number"||!Number.isFinite(item.raw_score)||item.raw_score<0||
+        Math.round(item.raw_score*100)!==item.raw_score*100)
+        return error("invalid_score","Use a non-negative mark with no more than two decimal places",422,requestId);
+    }
+    if(!Number.isInteger(payload.expected_version)||Number(payload.expected_version)<0)
+      return error("version_required","Refresh and provide the report version before saving",422,requestId);
+  }
+  const [rows]=await tenantTx<any[]>(sql,ctx,txn=>[
+    txn\`select public.sba_workspace(\${action},\${JSON.stringify(payload)}::jsonb) result\`
+  ]);
+  return json({ok:true,result:(rows[0] as any)?.result||{}});
+}
