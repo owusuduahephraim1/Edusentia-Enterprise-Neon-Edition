@@ -41,7 +41,7 @@ async function initPage(browser,role,enabled,viewport={width:1280,height:900}){
   await page.setContent('<!doctype html><html><head><meta charset="utf-8">'+
     '<style>body{font-family:Arial;margin:16px;} .panel.pad{padding:12px;margin:8px 0;border:1px solid #ddd;}'+
     '.form-message[hidden]{display:none;} .field{display:block;margin:9px;} .field select,.field input,.field textarea{display:block;max-width:100%;}</style>'+
-    '</head><body><main id="content"></main>'+
+    '</head><body class="eds-enterprise-ui"><div id="appShell"><main id="content"></main></div>'+
     '<dialog id="modal"><h3 id="modalTitle"></h3><p id="modalSubtitle"></p><div id="modalBody"></div>'+
     '<footer id="modalFooter"></footer></dialog></body></html>');
   await page.evaluate(({role,enabled,context})=>{
@@ -122,6 +122,8 @@ async function initPage(browser,role,enabled,viewport={width:1280,height:900}){
     };
   },{role,enabled,context});
   await page.addStyleTag({path:"frontend/teacher-planning-library.css"});
+  await page.addStyleTag({path:"frontend/enterprise-design-system.css"});
+  await page.addStyleTag({path:"frontend/enterprise-academic-roles-v3.css"});
   await page.addScriptTag({path:"frontend/teacher-planning-pdf.js"});
   await page.addScriptTag({path:"frontend/teacher-planning-library.js"});
   await page.evaluate(()=>window.TEST_VIEW.render());
