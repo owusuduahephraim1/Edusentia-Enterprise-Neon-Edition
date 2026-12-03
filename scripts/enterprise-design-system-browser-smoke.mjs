@@ -174,8 +174,13 @@ try{
   if(c.name==="teacher"){
     await page.emulateMedia({reducedMotion:"reduce"});
     const transition=await page.locator(".nav-item.active").evaluate(el=>getComputedStyle(el).transitionDuration);
-    assert(["0s","0s, 0s, 0s"].includes(transition)||transition.split(",").every(n=>n.trim()==="0s"),
-      "Reduced motion must disable navigation animations, got "+transition);
+    // Chromium may report a near-zero 1e-05s transition after reduced-motion
+    // styles; treat <= 1ms as effectively disabled.
+    assert(transition.split(",").every(n=>{
+      const value=n.trim();
+      return value.endsWith("ms")?Number.parseFloat(value)<=1:
+        value.endsWith("s")&&Number.parseFloat(value)<=0.001;
+    }),"Reduced motion must disable navigation animations, got "+transition);
   }
   console.log("PASS "+c.name+" "+result.viewport+"px, original mark loaded, no document overflow");
   await page.close();
