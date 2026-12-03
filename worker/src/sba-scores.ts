@@ -61,10 +61,10 @@ export async function handleSbaScores(request:Request,sql:Sql,ctx:SessionContext
       if(!ID.test(id)||seen.has(id))return error("invalid_components","Component identifiers must be valid and unique",422,requestId);
       seen.add(id);
       if(typeof item?.raw_score!=="number"||!Number.isFinite(item.raw_score)||item.raw_score<0||
-        Math.round(item.raw_score*100)!==item.raw_score*100)
+        Math.abs(item.raw_score*100-Math.round(item.raw_score*100))>1e-6)
         return error("invalid_score","Use a non-negative mark with no more than two decimal places",422,requestId);
     }
-    if(!Number.isInteger(payload.expected_version)||Number(payload.expected_version)<0)
+    if(typeof payload.expected_version!=="number"||!Number.isInteger(payload.expected_version)||payload.expected_version<0)
       return error("version_required","Refresh and provide the report version before saving",422,requestId);
   }
   const [rows]=await tenantTx<any[]>(sql,ctx,txn=>[
