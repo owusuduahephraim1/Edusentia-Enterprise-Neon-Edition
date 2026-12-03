@@ -372,6 +372,65 @@ BEGIN
   RAISE EXCEPTION 'Unrecognized SBA workspace action' USING errcode='22023';
 END
 $sba$;
+-- Guard the canonical mark rows even when an older Report Card path is used.
+-- A submitted or approved SBA batch is locked across *all* score writers.
+CREATE OR REPLACE FUNCTION public.sba_protect_submitted_components()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
+SET search_path TO 'public','app','pg_catalog'
+AS $guard$
+DECLARE
+  v_result uuid;
+BEGIN
+  v_result:=CASE WHEN TG_OP='DELETE' THEN old.subject_result_id ELSE new.subject_result_id END;
+  IF EXISTS (
+    SELECT 1 FROM public.subject_results sr
+    JOIN public.student_reports r ON r.id=sr.report_id
+    JOIN public.enrollments e ON e.id=r.enrollment_id
+    JOIN public.sba_score_submissions sub ON sub.term_id=r.term_id
+      AND sub.class_id=e.class_id AND sub.subject_id=sr.subject_id
+      AND sub.tenant_id=app.current_tenant_id() AND sub.status IN ('submitted','approved')
+    WHERE sr.id=v_result
+  ) THEN
+    RAISE EXCEPTION 'These SBA scores have been submitted and cannot be modified until returned'
+      USING errcode='55000';
+  END IF;
+  RETURN CASE WHEN TG_OP='DELETE' THEN old ELSE new END;
+END
+$guard$;
+DROP TRIGGER IF EXISTS sba_protect_submitted_components ON public.assessment_score_entries;
+CREATE TRIGGER sba_protect_submitted_components
+  BEFORE INSERT OR UPDATE OR DELETE ON public.assessment_score_entries
+  FOR EACH ROW EXECUTE FUNCTION public.sba_protect_submitted_components();
+REVOKE ALL ON FUNCTION public.sba_protect_submitted_components() FROM PUBLIC;
+
+-- The report save RPC may otherwise swap the scheme in a subject result while
+-- retaining component IDs. Reject that for a submitted or approved SBA batch.
+CREATE OR REPLACE FUNCTION public.sba_protect_submitted_scheme()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
+SET search_path TO 'public','app','pg_catalog'
+AS $guard$
+BEGIN
+  IF (TG_OP='DELETE' OR (TG_OP='UPDATE' AND new.scheme_id IS DISTINCT FROM old.scheme_id))
+    AND EXISTS(
+      SELECT 1 FROM public.student_reports r
+      JOIN public.enrollments e ON e.id=r.enrollment_id
+      JOIN public.sba_score_submissions sub ON sub.term_id=r.term_id AND sub.class_id=e.class_id
+       AND sub.subject_id=old.subject_id AND sub.tenant_id=app.current_tenant_id()
+       AND sub.status IN ('submitted','approved')
+      WHERE r.id=old.report_id
+    ) THEN
+    RAISE EXCEPTION 'Submitted SBA subject schemes cannot be replaced'
+      USING errcode='55000';
+  END IF;
+  RETURN CASE WHEN TG_OP='DELETE' THEN old ELSE new END;
+END
+$guard$;
+DROP TRIGGER IF EXISTS sba_protect_submitted_scheme ON public.subject_results;
+CREATE TRIGGER sba_protect_submitted_scheme
+  BEFORE UPDATE OR DELETE ON public.subject_results
+  FOR EACH ROW EXECUTE FUNCTION public.sba_protect_submitted_scheme();
+REVOKE ALL ON FUNCTION public.sba_protect_submitted_scheme() FROM PUBLIC;
+
 REVOKE ALL ON FUNCTION public.sba_workspace(text,jsonb) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.sba_workspace(text,jsonb) TO edusentia_worker_runtime;
 COMMIT;
