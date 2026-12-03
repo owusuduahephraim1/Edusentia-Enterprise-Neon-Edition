@@ -193,7 +193,7 @@
          event.defaultPrevented)return;
       const item=registerExternalNavButton(button);if(!item)return;
       state.view=item.view;
-      byId("sidebar")?.classList.remove("open");
+      setSchoolMobileNav(false);
       nav.querySelectorAll(".nav-item").forEach(node=>{node.classList.remove("active");node.setAttribute("aria-current","false");});
       button.classList.add("active");button.setAttribute("aria-current","page");
       // Preserve the module's existing DOM and show the same loading surface.
@@ -560,6 +560,15 @@
     setTimeout(()=>byId("requiredPassword")?.focus(),0);
   }
 
+  // Keep the school mobile drawer and its accessible state synchronized for
+  // every tenant role, including externally registered school workspaces.
+  function setSchoolMobileNav(open=false){
+    const sidebar=byId("sidebar"),button=byId("menuButton");
+    const active=Boolean(open)&&window.innerWidth<=820;
+    sidebar?.classList.toggle("open",active);
+    button?.setAttribute("aria-expanded",active?"true":"false");
+    button?.setAttribute("aria-label",active?"Close school navigation":"Open school navigation");
+  }
   function renderNav(){
     const nav=byId("mainNav");
     const items=orderedNavItems();
@@ -582,7 +591,7 @@
     if(external){
       state.view=external.view;
       beginExternalWorkspaceLoading(external.label);
-      byId("sidebar")?.classList.remove("open");
+      setSchoolMobileNav(false);
       const selector=`[data-edusentia-external-view="${CSS.escape(external.view)}"]`;
       const live=byId("mainNav")?.querySelector(selector)||external.button;
       if(live){externalNavReplay=true;try{live.click();}finally{externalNavReplay=false;}}
@@ -596,7 +605,7 @@
     byId("pageTitle").textContent=item.label;
     byId("pageSubtitle").textContent=item.subtitle;
     byId("mainNav")?.querySelectorAll(".nav-item").forEach(button=>{const active=button.dataset.view===item.id;button.classList.toggle("active",active);button.setAttribute("aria-current",active?"page":"false");});
-    byId("sidebar")?.classList.remove("open");
+    setSchoolMobileNav(false);
     setBusy(true);
     showWorkspaceNavigationLoading(item.label,item.subtitle);
     let failed=false;
@@ -1079,7 +1088,15 @@
     try{await api().logout();}
     finally{location.replace(target);}
   });
-  byId("menuButton")?.addEventListener("click",()=>byId("sidebar")?.classList.toggle("open"));
+  byId("menuButton")?.addEventListener("click",()=>setSchoolMobileNav(!byId("sidebar")?.classList.contains("open")));
+  document.addEventListener("keydown",event=>{
+    if(event.key!=="Escape"||!byId("sidebar")?.classList.contains("open"))return;
+    setSchoolMobileNav(false);
+    byId("menuButton")?.focus();
+  });
+  window.addEventListener("resize",()=>{
+    if(window.innerWidth>820)setSchoolMobileNav(false);
+  },{passive:true});
   byId("refreshButton")?.addEventListener("click",()=>navigate(state.view));
   byId("notificationButton")?.addEventListener("click",()=>navigate("notifications"));
   byId("modalClose")?.addEventListener("click",()=>byId("modal")?.close());
