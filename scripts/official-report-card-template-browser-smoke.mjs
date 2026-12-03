@@ -59,6 +59,16 @@ try{
  const page=await browser.newPage({viewport:{width:1420,height:1080},deviceScaleFactor:1});
  const errors=[];page.on("pageerror",e=>errors.push(String(e)));
  await page.goto(base,{waitUntil:"networkidle"});
+ // Reproduce the reported real-user condition: the initial PDF.js global
+ // is absent even though the uploaded school template is still assigned.
+ assert.equal(await page.evaluate(()=>typeof window.pdfjsLib?.getDocument),"function");
+ await page.evaluate(()=>{window.pdfjsLib=undefined});
+ assert.equal(await page.evaluate(()=>Boolean(window.pdfjsLib)),false);
+ const recoveryRequests=[];
+ page.on("request",request=>{
+  if(request.url().includes("pdfjs-3.11.174.min.js")&&request.url().includes("recovery=1"))
+    recoveryRequests.push(request.url());
+ });
  async function render(status){
   return page.evaluate(async({status,key,token})=>{
    const student={full_name:"Synthetic Learner",admission_no:"NIS-TEST-001",class_name:"Basic 3",
@@ -107,6 +117,8 @@ try{
   },{status,key,token:TOKEN});
  }
  const draft=await render("draft");
+ assert(recoveryRequests.length>=1,"Missing PDF.js global must trigger same-origin on-demand recovery");
+ assert(recoveryRequests.every(u=>u.startsWith(base)),"Vendor JS must never load from an external CDN");
  assert(draft.size>12000&&draft.pages===1);
  assert(Math.abs(draft.width-595.32)<.5&&Math.abs(draft.height-841.92)<.5);
  await page.locator("#reportPreview").screenshot({path:"artifacts/nipe-report-template/nipe-synthetic-draft.png"});
