@@ -14,6 +14,21 @@ CREATE TABLE IF NOT EXISTS public.sba_entry_settings(
 ALTER TABLE public.sba_entry_settings ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.sba_entry_settings FROM PUBLIC, edusentia_worker_runtime;
 
+-- Additive, explicitly approved pilot scopes. Never transfer ownership of all school marks.
+CREATE TABLE IF NOT EXISTS public.sba_entry_scopes(
+ tenant_id uuid NOT NULL,
+ term_id uuid NOT NULL REFERENCES public.terms(id),
+ class_id uuid NOT NULL REFERENCES public.classes(id),
+ subject_id uuid NOT NULL REFERENCES public.subjects(id),
+ scheme_id uuid NOT NULL REFERENCES public.assessment_schemes(id),
+ approved_by uuid NOT NULL,
+ approved_at timestamptz NOT NULL DEFAULT now(),
+ PRIMARY KEY(tenant_id,term_id,class_id,subject_id)
+);
+ALTER TABLE public.sba_entry_scopes ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.sba_entry_scopes FROM PUBLIC, edusentia_worker_runtime;
+
+
 CREATE TABLE IF NOT EXISTS public.sba_score_submissions(
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   tenant_id uuid NOT NULL,
@@ -68,6 +83,12 @@ DECLARE
   v_enrollment uuid;
   v_scheme uuid;
   v_scheme_existing uuid;
+  v_approved_scheme uuid;
+  v_conflicts integer;
+  v_scope_term uuid;
+  v_scope_class uuid;
+  v_scope_subject uuid;
+  v_scope_year uuid;
   v_report uuid;
   v_result uuid;
   v_version integer;
@@ -111,15 +132,25 @@ BEGIN
         FROM public.academic_years y WHERE y.deleted_at IS NULL),'[]'::jsonb),
       'terms',coalesce((SELECT jsonb_agg(jsonb_build_object('id',t.id,'academic_year_id',t.academic_year_id,'name',t.name,'is_active',t.is_active) ORDER BY t.start_date DESC)
         FROM public.terms t WHERE t.deleted_at IS NULL),'[]'::jsonb),
-      'assignments',CASE WHEN v_enabled THEN coalesce((SELECT jsonb_agg(q.data ORDER BY q.class_name,q.subject_name)
+      'scopes',CASE WHEN v_enabled THEN coalesce((SELECT jsonb_agg(jsonb_build_object(
+         'term_id',sc.term_id,'class_id',sc.class_id,'subject_id',sc.subject_id,'scheme_id',sc.scheme_id))
+         FROM public.sba_entry_scopes sc WHERE sc.tenant_id=v_tenant
+         AND (v_leader OR public.can_score_class_subject_scope(sc.class_id,sc.subject_id,sc.term_id))
+       ),'[]'::jsonb) ELSE '[]'::jsonb END,
+      'assignments',CASE WHEN v_enabled OR v_role='system_admin' THEN coalesce((SELECT jsonb_agg(q.data ORDER BY q.class_name,q.subject_name)
         FROM (SELECT c.name::text class_name,s.name::text subject_name,
            jsonb_build_object('class_id',c.id,'class_name',c.name,'subject_id',s.id,'subject_name',s.name) data
           FROM public.class_subjects cs
           JOIN public.classes c ON c.id=cs.class_id
           JOIN public.subjects s ON s.id=cs.subject_id
           WHERE cs.active AND c.active AND c.deleted_at IS NULL AND s.active AND s.deleted_at IS NULL
-            AND (v_leader OR public.is_official_subject_teacher_for_class(c.id,s.id,v_actor)
-             OR public.is_official_class_teacher_for_class(c.id,v_actor))
+            AND (v_leader OR EXISTS(
+               SELECT 1 FROM public.sba_entry_scopes sc
+               WHERE sc.tenant_id=v_tenant AND sc.class_id=c.id AND sc.subject_id=s.id
+                 AND public.can_score_class_subject_scope(sc.class_id,sc.subject_id,sc.term_id)))
+             AND (v_role='system_admin' OR EXISTS(
+               SELECT 1 FROM public.sba_entry_scopes sc
+               WHERE sc.tenant_id=v_tenant AND sc.class_id=c.id AND sc.subject_id=s.id))
         ) q),'[]'::jsonb) ELSE '[]'::jsonb END
     );
   END IF;
