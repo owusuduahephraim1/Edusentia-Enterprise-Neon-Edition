@@ -87,6 +87,7 @@ DECLARE
   v_approved_scheme uuid;
   v_signature text;
   v_conflicts integer;
+  v_locked_reports integer;
   v_scope_term uuid;
   v_scope_class uuid;
   v_scope_subject uuid;
@@ -208,6 +209,15 @@ BEGIN
         RAISE EXCEPTION 'The pilot contains % existing results under another scheme. Historical marks are unchanged.',v_conflicts
           USING errcode='55000';
       END IF;
+      SELECT count(*)::integer INTO v_locked_reports FROM public.enrollments e
+      JOIN public.student_reports r ON r.enrollment_id=e.id AND r.term_id=v_scope_term
+        AND r.deleted_at IS NULL
+      WHERE e.class_id=v_scope_class AND e.academic_year_id=v_scope_year
+        AND r.status::text NOT IN ('draft','returned');
+      IF v_locked_reports>0 THEN
+        RAISE EXCEPTION 'The pilot already contains % submitted, approved or published report cards. No records were changed.',v_locked_reports
+          USING errcode='55000';
+      END IF;
       INSERT INTO public.sba_entry_scopes(
         tenant_id,term_id,class_id,subject_id,scheme_id,component_signature,approved_by)
       VALUES(v_tenant,v_scope_term,v_scope_class,v_scope_subject,v_scheme,v_signature,v_actor)
@@ -280,6 +290,11 @@ BEGIN
          JOIN public.students st ON st.id=e.student_id WHERE
          e.class_id=v_class AND e.academic_year_id=v_year AND e.active AND e.deleted_at IS NULL
          AND st.deleted_at IS NULL AND st.status::text='active'),
+      'locked_reports',(SELECT count(*) FROM public.enrollments e
+         JOIN public.student_reports r ON r.enrollment_id=e.id AND r.term_id=v_term
+           AND r.deleted_at IS NULL
+         WHERE e.class_id=v_class AND e.academic_year_id=v_year
+           AND r.status::text NOT IN ('draft','returned')),
       'conflicting_results',(SELECT count(*) FROM public.enrollments e
          JOIN public.student_reports r ON r.enrollment_id=e.id AND r.term_id=v_term AND r.deleted_at IS NULL
          JOIN public.subject_results sr ON sr.report_id=r.id AND sr.subject_id=v_subject
