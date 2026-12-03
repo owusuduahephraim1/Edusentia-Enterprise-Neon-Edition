@@ -20,6 +20,7 @@ DECLARE
   req2 uuid:='00000000-0000-4000-8000-000000000202';
   req3 uuid:='00000000-0000-4000-8000-000000000203';
   p1 jsonb; response jsonb; v_import jsonb; blocked boolean;
+  v_report uuid;v_result uuid;
 BEGIN
   PERFORM app.set_request_context(tenant,teacher,'subject_teacher',1::smallint);
   response:=public.sba_workspace('context','{}');
@@ -38,8 +39,26 @@ BEGIN
   IF NOT blocked THEN RAISE EXCEPTION 'MFA gate is missing'; END IF;
 
   PERFORM app.set_request_context(tenant,principal,'system_admin',2::smallint);
-  response:=public.sba_workspace('configure',jsonb_build_object('enabled',true,'policy_note','Approved synthetic-only QA 50:50 policy'));
+  response:=public.sba_workspace('preview_scope',scope);
+  IF response->>'scheme_name'<>'QA 50:50 Scheme'
+      OR jsonb_array_length(response->'components')<>5
+      OR (SELECT count(*) FROM public.sba_entry_settings)<>0 THEN
+    RAISE EXCEPTION 'Scope preview should be correct and must not write';
+  END IF;
+  response:=public.sba_workspace('configure',scope||jsonb_build_object(
+    'enabled',true,'expected_scheme_id','00000000-0000-4000-8000-000000000110',
+    'policy_note','Approved synthetic-only QA 50:50 pilot policy'));
   IF response->>'enabled'<>'true' THEN RAISE EXCEPTION 'Explicit setting failed'; END IF;
+  IF (SELECT count(*) FROM public.sba_entry_scopes WHERE tenant_id=tenant)<>1 THEN
+    RAISE EXCEPTION 'Only one explicitly selected pilot scope should be enabled';
+  END IF;
+  blocked:=false;
+  BEGIN PERFORM public.sba_workspace('roster',jsonb_build_object(
+      'term_id',termid,'class_id','00000000-0000-4000-8000-000000000051',
+      'subject_id','00000000-0000-4000-8000-000000000061'));
+    EXCEPTION WHEN OTHERS THEN blocked:=true;
+  END;
+  IF NOT blocked THEN RAISE EXCEPTION 'Unapproved class and subject must remain outside SBA'; END IF;
   PERFORM app.set_request_context(tenant,otherteacher,'subject_teacher',1::smallint);
   blocked:=false;
   BEGIN PERFORM public.sba_workspace('roster',scope);
@@ -154,6 +173,26 @@ BEGIN
   END IF;
   IF has_table_privilege('edusentia_worker_runtime','public.sba_score_submissions','select') THEN
     RAISE EXCEPTION 'Worker role must not read SBA metadata directly';
+  END IF;
+  -- The legacy report-card score pathway remains writable for an unapproved
+  -- subject, even when this school has an SBA pilot enabled elsewhere.
+  INSERT INTO public.students(id,first_name,last_name,admission_no)
+    VALUES('00000000-0000-4000-8000-000000000093','Synthetic','Outside Pilot','QA-003');
+  INSERT INTO public.enrollments(id,student_id,academic_year_id,class_id)
+    VALUES('00000000-0000-4000-8000-000000000103',
+      '00000000-0000-4000-8000-000000000093',
+      '00000000-0000-4000-8000-000000000070',
+      '00000000-0000-4000-8000-000000000051');
+  INSERT INTO public.student_reports(enrollment_id,term_id)
+    VALUES('00000000-0000-4000-8000-000000000103',termid) RETURNING id INTO v_report;
+  INSERT INTO public.subject_results(report_id,subject_id,scheme_id)
+    VALUES(v_report,'00000000-0000-4000-8000-000000000061','00000000-0000-4000-8000-000000000110')
+    RETURNING id INTO v_result;
+  INSERT INTO public.assessment_score_entries(subject_result_id,component_id,raw_score)
+    VALUES(v_result,one,7);
+  IF NOT EXISTS(SELECT 1 FROM public.assessment_score_entries
+      WHERE subject_result_id=v_result AND component_id=one AND raw_score=7) THEN
+    RAISE EXCEPTION 'Legacy score writes outside the approved pilot must continue to work';
   END IF;
   RAISE NOTICE 'SBA synthetic integration passed: school off by default, MFA, assignments, missing vs zero, weights, idempotency, submit lock, principal review';
 END
