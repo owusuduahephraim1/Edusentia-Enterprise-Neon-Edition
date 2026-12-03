@@ -14,6 +14,7 @@ on:
       - 'scripts/enterprise-accessibility-browser-smoke.mjs'
       - 'scripts/enterprise-role-navigation-acceptance-v6.mjs'
       - 'scripts/official-report-card-template-browser-smoke.mjs'
+      - 'scripts/report-pdf-popup-lifecycle-browser-smoke.mjs'
       - 'scripts/verify-teacher-staging-config.mjs'
       - 'scripts/verify-teacher-staging-data.mjs'
       - '.github/workflows/teacher-library-staging.yml'
