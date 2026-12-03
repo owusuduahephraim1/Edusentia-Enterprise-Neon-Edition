@@ -13,11 +13,11 @@ test("Ghana standards and teacher planning assets use the same cache-busted URLs
     assert.ok(html.includes(asset), "Missing app asset "+asset);
     assert.ok(sw.includes("./"+asset), "Missing offline shell asset "+asset);
   }
-  assert.match(sw,/edusentia-neon-v52-academic-roles-v3/);
+  assert.match(sw,/edusentia-neon-v53-family-finance-v4/);
 });
 test("Phase 3 Principal/Teacher assets and review navigation remain pinned for offline use",()=>{
   for(const asset of [
-    "app.js?v=20261203-academic-roles-v3",
+    "app.js?v=20261203-family-finance-v4",
     "teacher-planning-library.js?v=20261203-academic-roles-v3",
     "enterprise-academic-roles-v3.css?v=20261203-academic-roles-v3"
   ]){
@@ -38,6 +38,30 @@ test("Phase 3 Principal/Teacher assets and review navigation remain pinned for o
   assert.match(library,/End/);
   assert.match(css,/teacher-library-welcome/);
   assert.match(css,/signature-panel/);
+  assert.match(css,/@media print/);
+});
+
+test("Phase 4 Finance, Guardian and Student assets share the same versioned offline shell",()=>{
+  for(const asset of [
+    "app.js?v=20261203-family-finance-v4",
+    "finance-accounts.js?v=20261203-family-finance-v4",
+    "enterprise-finance-family-student-v4.css?v=20261203-family-finance-v4"
+  ]){
+    assert.ok(html.includes(asset),"Missing Phase 4 HTML asset "+asset);
+    assert.ok(sw.includes("./"+asset),"Missing Phase 4 cache asset "+asset);
+  }
+  const finance=readFileSync("frontend/finance-accounts.js","utf8");
+  const css=readFileSync("frontend/enterprise-finance-family-student-v4.css","utf8");
+  const app=readFileSync("frontend/app.js","utf8");
+  assert.match(finance,/role="tablist" aria-label="Accounts Office sections"/);
+  assert.match(finance,/role="tabpanel"/);
+  assert.match(finance,/ArrowRight/);
+  assert.match(finance,/ArrowLeft/);
+  assert.match(finance,/aria-selected/);
+  assert.match(app,/eds-family-dashboard-head/);
+  assert.match(app,/eds-family-children-head/);
+  assert.match(css,/student-portal-panel/);
+  assert.match(css,/finance-hold-banner/);
   assert.match(css,/@media print/);
 });
 
