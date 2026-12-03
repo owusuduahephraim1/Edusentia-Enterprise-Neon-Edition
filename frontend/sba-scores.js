@@ -2,7 +2,7 @@
   "use strict";
   const P=window.EdusentiaParity;if(!P)return;
   const {registerView,api,role,esc,byId,loading,pageError,downloadBlob}=P;
-  const state={context:null,roster:null,year:"",term:"",classId:"",subject:"",statusFilter:"all",search:"",busy:false};
+  const state={context:null,roster:null,year:"",term:"",classId:"",subject:"",statusFilter:"all",search:"",busy:false,activationPreview:null,policyNote:""};
   const arr=value=>Array.isArray(value)?value:[];
   const text=value=>String(value??"");
   const scope=()=>({term_id:state.term,class_id:state.classId,subject_id:state.subject});
@@ -88,26 +88,93 @@
   }
   function renderDisabled(){
     const admin=role()==="system_admin";
-    setContent(header("Assessment entry is protected until the school approves its scoring policy.")+
-      '<section class="panel pad sba-disabled"><div class="sba-shield">◈</div><div><h4>SBA Scores Entry is not enabled for this school</h4>'+
-      '<p>The existing Report Cards remain available. This workspace will use the same marks and grading engine once the authorized school assessment policy is confirmed.</p>'+
-      (admin?'<label class="field"><span>School-approved assessment policy and scope</span><textarea id="sbaPolicyNote" rows="3" maxlength="600" placeholder="For example: approved 50:50 model for selected Basic classes in Term 1, authorised by school leadership."></textarea></label>'+
-      '<button class="button primary" id="sbaEnable" type="button">Enable for this school</button>':'<p class="muted">Please contact your School System Administrator.</p>')+
+    const preview=state.activationPreview;
+    const years=arr(state.context?.academic_years),terms=currentTermList();
+    const classes=[...new Map(allAssignments().map(a=>
+      [a.class_id,{id:a.class_id,name:a.class_name}])).values()];
+    const subjects=allAssignments().filter(a=>a.class_id===state.classId)
+      .map(a=>({id:a.subject_id,name:a.subject_name}));
+    const ready=Boolean(preview?.scheme_id)&&Number(preview?.conflicting_results||0)===0
+      &&Number(preview?.enrolled_learners||0)>0;
+    const selectFields='<div class="sba-filter-row">'+
+      '<label class="field"><span>Pilot academic year</span><select id="sbaPilotYear">'+options(years,"id","name",state.year)+'</select></label>'+
+      '<label class="field"><span>Term</span><select id="sbaPilotTerm">'+options(terms,"id","name",state.term)+'</select></label>'+
+      '<label class="field"><span>Assigned class</span><select id="sbaPilotClass">'+options(classes,"id","name",state.classId)+'</select></label>'+
+      '<label class="field"><span>Subject</span><select id="sbaPilotSubject">'+options(subjects,"id","name",state.subject)+'</select></label></div>';
+    const previewPanel=preview?'<div class="sba-policy"><strong>'+esc(preview.scheme_name||"Assessment scheme")+
+      '</strong><span>'+esc(text(preview.enrolled_learners))+' enrolled learners · '+arr(preview.components).length+
+      ' assessment components · '+esc(text(preview.conflicting_results))+' historical scheme conflicts</span></div>'+
+      '<div class="sba-components">'+arr(preview.components).map(c=>
+        '<div class="sba-component"><span>'+esc(c.name)+'</span><strong>Out of '+esc(fmt(c.maximum_score))+
+        '</strong><small>Weight '+esc(fmt(c.weight))+'%</small></div>').join("")+'</div>'+
+      (arr(preview.components).length!==5?
+        '<p class="muted">This is not the proposed five-component SBA layout. If the school approves that layout, configure a separate term/class/subject assessment scheme in Academic Configuration and review the pilot again. Existing marks must not be replaced.</p>':"")+
+      (ready?"":'<p role="alert">Activation is blocked until the selected class has enrolled learners and no conflicting historical scheme results.</p>'):
+      '<p class="muted">Review the existing assessment scheme and its recorded weights before enabling. Nothing is changed by a preview.</p>';
+    setContent(header("School-specific assessment policy must be verified before entry can be enabled.")+
+      '<section class="panel pad sba-disabled"><div class="sba-shield">◈</div><div><h4>SBA Scores Entry is disabled for this school</h4>'+
+      '<p>Existing Report Cards and historical results remain unchanged. The school administrator may enable a single approved term, class and subject as a controlled pilot.</p>'+
+      (admin?selectFields+'<div class="button-row"><button class="button secondary" type="button" id="sbaPilotPreview">Review current assessment scheme</button></div>'+
+      '<div id="sbaPilotPreviewDetail">'+previewPanel+'</div>'+
+      '<label class="field"><span>Recorded school approval and assessment policy</span><textarea id="sbaPolicyNote" rows="3" maxlength="600" placeholder="State the authorised term, class, subject, assessment structure and approving school leader.">'+esc(state.policyNote)+'</textarea></label>'+
+      '<button class="button primary" id="sbaEnable" type="button"'+(ready?'':' disabled')+'>Enable only this pilot scope</button>':
+      '<p class="muted">Please contact your School System Administrator to request an approved SBA pilot.</p>')+
       '</div></section><p id="sbaMessage" class="form-message hidden" role="status"></p>');
+    if(!admin)return;
+    const rerender=(changes)=>{
+      state.policyNote=byId("sbaPolicyNote")?.value||"";
+      state.activationPreview=null;
+      Object.assign(state,changes);
+      chooseDefaults();
+      renderDisabled();
+    };
+    byId("sbaPolicyNote").oninput=e=>{state.policyNote=e.target.value;};
+    byId("sbaPilotYear").onchange=e=>{
+      const year=e.target.value,term=arr(state.context?.terms).find(t=>t.academic_year_id===year&&t.is_active)||
+        arr(state.context?.terms).find(t=>t.academic_year_id===year);
+      rerender({year,term:term?.id||""});
+    };
+    byId("sbaPilotTerm").onchange=e=>rerender({term:e.target.value});
+    byId("sbaPilotClass").onchange=e=>{
+      const classId=e.target.value;
+      rerender({classId,subject:allAssignments().find(a=>a.class_id===classId)?.subject_id||""});
+    };
+    byId("sbaPilotSubject").onchange=e=>rerender({subject:e.target.value});
+    byId("sbaPilotPreview").onclick=async()=>{
+      const button=byId("sbaPilotPreview");
+      if(!state.year||!state.term||!state.classId||!state.subject)
+        return notify("Select academic year, term, class and subject first.","error");
+      button.disabled=true;
+      try{
+        const data=await api().request("/api/sba/preview-scope?"+new URLSearchParams(scope()).toString());
+        state.policyNote=byId("sbaPolicyNote")?.value||"";
+        state.activationPreview=data?.result||null;
+        renderDisabled();
+      }catch(e){notify(P.friendly(e),"error");}
+      finally{if(button.isConnected)button.disabled=false;}
+    };
     byId("sbaEnable")?.addEventListener("click",async()=>{
-      const note=byId("sbaPolicyNote")?.value?.trim()||"";
-      if(note.length<15)return notify("Record the school-approved scheme and applicable class/term first.","error");
-      if(!await confirmChange("Enable SBA Scores Entry for this school under the documented assessment policy?"))return;
+      const note=(byId("sbaPolicyNote")?.value||"").trim();
+      if(note.length<15)return notify("Record a specific, school-approved pilot policy before enabling.","error");
+      if(!ready||!preview?.scheme_id)return notify("A verified scope preview is required.","error");
+      if(!await confirmChange("Enable SBA Entry ONLY for the selected term, class, subject and reviewed scheme?"))return;
       const button=byId("sbaEnable");button.disabled=true;
       try{
-        await call("configure",{enabled:true,policy_note:note});
-        if(window.EdusentiaShell?.state?.boot)window.EdusentiaShell.state.boot.sba_entry_enabled=true;
-        notify("SBA Scores Entry enabled. Refreshing authorized assignments.","success");
+        const saved=await call("configure",{...scope(),enabled:true,
+          expected_scheme_id:preview.scheme_id,policy_note:note});
+        if(window.EdusentiaShell?.state?.boot){
+          window.EdusentiaShell.state.boot.sba_entry_enabled=true;
+          window.EdusentiaShell.state.boot.sba_entry_scopes=
+            [...arr(window.EdusentiaShell.state.boot.sba_entry_scopes),saved.scope].filter(Boolean);
+        }
+        state.activationPreview=null;
         await renderSba();
+        notify("Only the reviewed pilot assessment scope was enabled.","success");
       }catch(e){notify(P.friendly(e),"error");}
       finally{if(button.isConnected)button.disabled=false;}
     });
   }
+
   async function loadRoster(){
     setContent(header("Preparing your assigned class and subject marks.")+loading("Loading enrolled learners and assessments"));
     const query=new URLSearchParams(scope()).toString();
