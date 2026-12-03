@@ -50,6 +50,16 @@ jobs:
         run: node scripts/sba-scores-browser-smoke.mjs
       - name: Verify unified Super Admin, school admin and all school-role UI surfaces in Chromium
         run: node scripts/enterprise-design-system-browser-smoke.mjs
+      - name: Verify administrator record filtering and academic configuration forms in Chromium
+        run: node scripts/enterprise-admin-detail-browser-smoke.mjs
+      - name: Save synthetic administrator detail and mobile screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: enterprise-admin-detail-v2-desktop-mobile
+          path: artifacts/admin-detail/*.png
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Save synthetic administration UI screenshots for reviewers
         if: always()
         uses: actions/upload-artifact@v4
