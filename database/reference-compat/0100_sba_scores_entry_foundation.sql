@@ -497,6 +497,12 @@ AS $guard$
 DECLARE
   v_result uuid;
 BEGIN
+  IF TG_OP='UPDATE' AND (
+      new.subject_result_id IS DISTINCT FROM old.subject_result_id
+      OR new.component_id IS DISTINCT FROM old.component_id) THEN
+    RAISE EXCEPTION 'Reassigning an existing SBA score component is prohibited'
+      USING errcode='42501';
+  END IF;
   v_result:=CASE WHEN TG_OP='DELETE' THEN old.subject_result_id ELSE new.subject_result_id END;
   -- When SBA is enabled, the legacy full report-save method must not replace
   -- canonical component marks. This guard applies even to draft scores.
@@ -541,6 +547,12 @@ RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
 SET search_path TO 'public','app','pg_catalog'
 AS $guard$
 BEGIN
+  IF TG_OP='UPDATE' AND (
+       new.report_id IS DISTINCT FROM old.report_id OR
+       new.subject_id IS DISTINCT FROM old.subject_id) THEN
+    RAISE EXCEPTION 'An existing subject result cannot be reassigned to another report or subject'
+      USING errcode='42501';
+  END IF;
   IF (TG_OP='DELETE' OR (TG_OP='UPDATE' AND new.scheme_id IS DISTINCT FROM old.scheme_id))
     AND EXISTS(
       SELECT 1 FROM public.sba_entry_settings cfg
