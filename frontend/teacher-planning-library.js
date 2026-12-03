@@ -1012,7 +1012,7 @@
       node.onclick=()=>{state.section=node.dataset.libraryTab||node.dataset.libraryJump;render();});
     // Keyboard-operable tablist for teachers and Principal reviewers. Navigation
     // reuses the existing approved render path and never changes records.
-    byId("content").querySelector(".teacher-workspace-tabs")?.addEventListener("keydown",event=>{
+    byId("content").querySelectorAll(".teacher-workspace-tabs")[0]?.addEventListener?.("keydown",event=>{
       const from=event.target.closest?.("[data-library-tab]");
       const direction={"ArrowRight":1,"ArrowLeft":-1,"Home":"first","End":"last"}[event.key];
       if(!from||direction===undefined)return;
