@@ -53,6 +53,35 @@ BEGIN
   IF (SELECT count(*) FROM public.sba_entry_scopes WHERE tenant_id=tenant)<>1 THEN
     RAISE EXCEPTION 'Only one explicitly selected pilot scope should be enabled';
   END IF;
+  UPDATE public.assessment_components SET weight=weight+1 WHERE id=one;
+  UPDATE public.assessment_components SET weight=weight-1 WHERE id=two;
+  blocked:=false;
+  BEGIN PERFORM public.sba_workspace('roster',scope);
+    EXCEPTION WHEN OTHERS THEN blocked:=true;
+  END;
+  IF NOT blocked THEN
+    RAISE EXCEPTION 'Changing two weights while preserving 100 must invalidate scope approval';
+  END IF;
+  UPDATE public.assessment_components SET weight=weight-1 WHERE id=one;
+  UPDATE public.assessment_components SET weight=weight+1 WHERE id=two;
+  -- A second tenant in this synthetic database has no approved scope.
+  INSERT INTO app.tenants(id,code,name)
+    VALUES('00000000-0000-4000-8000-000000000011','QA_OTHER','Synthetic Other School');
+  PERFORM app.set_request_context('00000000-0000-4000-8000-000000000011',
+     teacher,'subject_teacher',1::smallint);
+  response:=public.sba_workspace('context','{}'::jsonb);
+  IF response->>'enabled'<>'false' THEN
+    RAISE EXCEPTION 'A separate tenant must not inherit another school SBA settings';
+  END IF;
+  blocked:=false;
+  BEGIN PERFORM public.sba_workspace('roster',scope);
+    EXCEPTION WHEN OTHERS THEN blocked:=true;
+  END;
+  IF NOT blocked THEN
+    RAISE EXCEPTION 'A separate tenant must not access the NIS pilot roster';
+  END IF;
+  PERFORM app.set_request_context(tenant,principal,'system_admin',2::smallint);
+
   blocked:=false;
   BEGIN PERFORM public.sba_workspace('roster',jsonb_build_object(
       'term_id',termid,'class_id','00000000-0000-4000-8000-000000000051',
@@ -164,6 +193,11 @@ BEGIN
     EXCEPTION WHEN OTHERS THEN blocked:=true;
   END;
   IF NOT blocked THEN RAISE EXCEPTION 'Submitted scores were modified via legacy route'; END IF;
+  blocked:=false;
+  BEGIN UPDATE public.assessment_score_entries SET component_id=two WHERE component_id=one;
+    EXCEPTION WHEN OTHERS THEN blocked:=true;
+  END;
+  IF NOT blocked THEN RAISE EXCEPTION 'A score component cannot be reassigned'; END IF;
 
   PERFORM app.set_request_context(tenant,principal,'principal',1::smallint);
   response:=public.sba_workspace('review',scope||jsonb_build_object('decision','approved',
