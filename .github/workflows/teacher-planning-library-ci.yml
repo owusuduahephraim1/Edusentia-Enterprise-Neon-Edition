@@ -11,6 +11,7 @@ on:
       - 'scripts/enterprise-design-system-browser-smoke.mjs'
       - 'scripts/enterprise-admin-detail-browser-smoke.mjs'
       - 'scripts/enterprise-finance-family-student-browser-smoke.mjs'
+      - 'scripts/enterprise-accessibility-browser-smoke.mjs'
       - 'scripts/verify-teacher-staging-config.mjs'
       - 'scripts/verify-teacher-staging-data.mjs'
       - '.github/workflows/teacher-library-staging.yml'
@@ -57,6 +58,16 @@ jobs:
         run: node scripts/enterprise-admin-detail-browser-smoke.mjs
       - name: Verify Accounts Office, Guardian and Student desktop/mobile usability in Chromium
         run: node scripts/enterprise-finance-family-student-browser-smoke.mjs
+      - name: Verify Phase 5 Super Admin and school-role keyboard, feedback, and mobile behavior in Chromium
+        run: node scripts/enterprise-accessibility-browser-smoke.mjs
+      - name: Save Phase 5 cross-role accessibility screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: enterprise-accessibility-v5-desktop-mobile
+          path: artifacts/cross-role-v5/*.png
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Save Phase 4 Finance/Family/Student role screenshots
         if: always()
         uses: actions/upload-artifact@v4
