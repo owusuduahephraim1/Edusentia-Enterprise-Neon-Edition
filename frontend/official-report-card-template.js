@@ -257,6 +257,50 @@
     append("trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n"+at+"\n%%EOF\n");
     return new Blob(chunks,{type:"application/pdf"});
   }
+  const PDFJS_REVISON="20261203-pdfjs-recovery-v3";
+  const PDFJS_ASSET="assets/vendor/pdfjs-3.11.174.min.js";
+  let pdfRendererLoading=null;
+  function isReadyRenderer(candidate){
+    return Boolean(candidate&&typeof candidate.getDocument==="function"&&candidate.GlobalWorkerOptions);
+  }
+  // The app may start with an older offline shell or a transiently failed
+  // vendor-script request. Recover by loading the certified same-origin PDF.js
+  // build on demand instead of asking the school to re-upload its report.
+  function ensurePdfRenderer(){
+    if(isReadyRenderer(window.pdfjsLib))return Promise.resolve(window.pdfjsLib);
+    if(pdfRendererLoading)return pdfRendererLoading;
+    pdfRendererLoading=new Promise((resolve,reject)=>{
+      const source=new URL(PDFJS_ASSET,document.baseURI);
+      source.searchParams.set("v",PDFJS_REVISON);
+      source.searchParams.set("recovery","1");
+      const element=document.createElement("script");
+      element.src=source.toString();element.async=true;
+      element.dataset.edusentiaPdfRenderer="recovery";
+      let completed=false;
+      const done=error=>{
+        if(completed)return;
+        completed=true;
+        clearTimeout(timeout);
+        element.onload=null;element.onerror=null;
+        if(error){element.remove();reject(error);}
+        else resolve(window.pdfjsLib);
+      };
+      const timeout=setTimeout(()=>done(new Error(
+        "The built-in PDF renderer did not finish loading. Check the internet connection and try Print / Save PDF again. The school template has not been changed."
+      )),15000);
+      element.onload=()=>{
+        if(isReadyRenderer(window.pdfjsLib))done();
+        else done(new Error(
+          "The PDF renderer file responded but did not initialize. The app may be serving an outdated offline HTML page in place of JavaScript. Close and reopen Edusentia, then try again. Your uploaded report template is preserved."
+        ));
+      };
+      element.onerror=()=>done(new Error(
+        "Edusentia could not load its built-in PDF renderer from the application website. Check connectivity or the app's offline assets, then try again. You do not need to upload the report template again."
+      ));
+      document.head.appendChild(element);
+    }).finally(()=>{pdfRendererLoading=null;});
+    return pdfRendererLoading;
+  }
   async function generate(editor,deps){
     const report=editor?.report||{},student=editor?.student||{},school=deps?.school||{};
     const range=rangeForClass(student.class_name);
@@ -273,8 +317,7 @@
       throw new Error("The selected "+range.replaceAll("_"," ")+" report-card design is DOCX. Convert it to A4 PDF and replace the assigned design in School Settings to preserve the exact formatting.");
     if(!/^tenants\/[0-9a-f-]{36}\/report-card-templates\/(early_years|basic_1_6|basic_7_9)\//i.test(String(item.storage_path||"")))
       throw new Error("The uploaded report design has an invalid protected storage path.");
-    if(!window.pdfjsLib)throw new Error("The built-in PDF renderer is unavailable. Reload the app and try again.");
-    const pdfjs=window.pdfjsLib;
+    const pdfjs=await ensurePdfRenderer();
     pdfjs.GlobalWorkerOptions.workerSrc=new URL("assets/vendor/pdfjs-3.11.174.worker.min.js",document.baseURI).href;
     const template=await deps.api.downloadFile(item.storage_path);
     const documentTask=pdfjs.getDocument({data:new Uint8Array(await template.arrayBuffer()),useSystemFonts:true});
