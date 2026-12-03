@@ -15,7 +15,7 @@ assert.match(read("tenant-institution-academics-v1.js"),/institution-table-scrol
 assert.match(platformHtml,/enterprise-admin-detail\.css\?v=20261203-admin-detail-v2/);
 assert.match(schoolHtml,/enterprise-admin-detail\.css\?v=20261203-admin-detail-v2/);
 assert.match(platformHtml,/platform-saas-admin\.js\?v=platform-admin-tables-v2/);
-assert.match(sw,/edusentia-neon-v52-academic-roles-v3/);
+assert.match(sw,/edusentia-neon-v53-family-finance-v4/);
 assert.match(sw,/enterprise-admin-detail\.css\?v=20261203-admin-detail-v2/);
 assert(!css.includes("!important"),"V2 CSS must not use destructive global priority overrides");
 assert.equal((platformJs.match(/wire\(\);boot\(\);/g)||[]).length,1,"Expected one protected bootstrap anchor");
@@ -26,7 +26,7 @@ const platformStyles=["style.css","platform-saas-admin.css","platform-r40-mobile
  "enterprise-admin-detail.css"];
 const tenantStyles=["style.css","r37-final-ui.css","registration-form.css","neon-edition.css",
  "finance-enterprise.css","teacher-planning-library.css","ghana-standards.css",
- "sba-scores.css","enterprise-design-system.css","enterprise-admin-detail.css","enterprise-academic-roles-v3.css"];
+ "sba-scores.css","enterprise-design-system.css","enterprise-admin-detail.css","enterprise-academic-roles-v3.css","enterprise-finance-family-student-v4.css"];
 function links(arr){return arr.map(p=>'<link rel="stylesheet" href="/asset/'+p+'">').join("");}
 function platformPage(){return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'+links(platformStyles)+'</head>'+
 '<body class="eds-enterprise-ui pa-page"><div id="paConsole" class="pa-app">'+
