@@ -151,3 +151,29 @@ test("routine production deploy preserves previously provisioned backup encrypti
   assert.doesNotMatch(workflow,/npx wrangler secret put/);
   assert.doesNotMatch(workflow,/ensure_worker_secret BACKUP_/);
 });
+
+
+test("recovery verification batches R2 checks within a memory budget without weakening checksums",()=>{
+  const worker=read("worker/src/backup-service.ts");
+  const verify=worker.slice(worker.indexOf("export async function verifyBackup("),worker.indexOf("function b64url("));
+  assert.match(verify,/MAX_CONCURRENT_CHECKS=4,MAX_BATCH_ENCRYPTED_BYTES=12\*1024\*1024/);
+  assert.match(verify,/batch\.length<MAX_CONCURRENT_CHECKS/);
+  assert.match(verify,/batchBytes\+size>MAX_BATCH_ENCRYPTED_BYTES/);
+  assert.match(verify,/Promise\.all\(batch\.map\(async item=>/);
+  assert.match(verify,/original\.byteLength!==Number\(item\.original_size\)/);
+  assert.match(verify,/sha256Bytes\(original\)!==item\.checksum/);
+  assert.match(verify,/checkedBytes\+=verifiedBytes\.reduce/);
+  assert.match(verify,/backup_worker_set_verification\(/);
+  assert.match(verify,/'passed',\$\{notes\}/);
+});
+
+test("recovery interface verifies server result and distinguishes interrupted requests from confirmed failures",()=>{
+  const ui=read("frontend/parity-enterprise-workspaces.js");
+  assert.match(ui,/result\?\.recovery_status!=="passed"/);
+  assert.match(ui,/get_recovery_console/);
+  assert.match(ui,/latest\?\.status==="processing"/);
+  assert.match(ui,/latest\?\.status==="failed"/);
+  assert.match(ui,/latest\?\.status==="passed"/);
+  assert.match(ui,/Recovery status unknown/);
+  assert.match(ui,/Refresh Backup & Restore and check Recovery history/);
+});
