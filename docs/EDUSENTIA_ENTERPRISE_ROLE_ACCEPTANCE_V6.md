@@ -14,6 +14,7 @@ Unlike the Super Admin's mobile menu, the school-side `#menuButton` only toggled
 - `aria-controls="sidebar"`, initial `aria-expanded="false"` and an explicit *Open school navigation* label.
 - One `setSchoolMobileNav(open)` function to synchronize the drawer, expanded state, and *Open/Close school navigation* label at mobile/tablet widths.
 - The same closing function on normal view changes, externally registered role views, Escape, and a breakpoint resize.
+- A lightweight class observer also synchronizes ARIA when existing Finance and Student Portal modules directly close the sidebar. Their workflow and finance code remain unchanged.
 - Keyboard focus restoration to the trigger after Escape.
 
 This is navigation presentation only, using the *existing* permitted navigation IDs and role gating. No new role route or permission is introduced.
