@@ -10,6 +10,8 @@ test("Phase 6 school mobile drawer exposes and maintains accessible state",()=>{
  assert.match(app,/button\?\.setAttribute\("aria-expanded",active\?"true":"false"\)/);
  assert.match(app,/button\?\.setAttribute\("aria-label",active\?"Close school navigation":"Open school navigation"\)/);
  assert.match(app,/addEventListener\("click",\(\)=>setSchoolMobileNav\(!byId\("sidebar"\)\?\.classList\.contains\("open"\)\)\)/);
+ assert.match(app,/function observeSchoolMobileNav\(\)/);
+ assert.match(app,/new MutationObserver\(sync\)\.observe\(sidebar,\{attributes:true,attributeFilter:\["class"\]\}\)/);
  assert.match(app,/event\.key!=="Escape"/);
  assert.match(app,/byId\("menuButton"\)\?\.focus\(\)/);
  assert.match(app,/if\(window\.innerWidth>820\)setSchoolMobileNav\(false\)/);
