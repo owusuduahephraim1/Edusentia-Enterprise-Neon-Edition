@@ -257,7 +257,7 @@
     append("trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n"+at+"\n%%EOF\n");
     return new Blob(chunks,{type:"application/pdf"});
   }
-  const PDFJS_REVISON="20261203-pdfjs-recovery-v3";
+  const PDFJS_REVISION="20261203-pdfjs-recovery-v3";
   const PDFJS_ASSET="assets/vendor/pdfjs-3.11.174.min.js";
   let pdfRendererLoading=null;
   function isReadyRenderer(candidate){
@@ -271,7 +271,7 @@
     if(pdfRendererLoading)return pdfRendererLoading;
     pdfRendererLoading=new Promise((resolve,reject)=>{
       const source=new URL(PDFJS_ASSET,document.baseURI);
-      source.searchParams.set("v",PDFJS_REVISON);
+      source.searchParams.set("v",PDFJS_REVISION);
       source.searchParams.set("recovery","1");
       const element=document.createElement("script");
       element.src=source.toString();element.async=true;
