@@ -9,7 +9,7 @@ test("Teacher Library loads a same-origin PDF.js worker, not an external runtime
   assert.match(ui,/pdfjs\.GlobalWorkerOptions\.workerSrc=new URL\("assets\/vendor\/pdfjs-3\.11\.174\.worker\.min\.js",document\.baseURI\)\.href/);
   assert.doesNotMatch(ui,/https:\/\/cdnjs\.cloudflare\.com\/ajax\/libs\/pdf\.js/);
   const sw=read("frontend/service-worker.js");
-  assert.match(sw,/edusentia-neon-v51-admin-detail-v2/);
+  assert.match(sw,/edusentia-neon-v52-academic-roles-v3/);
   assert.ok(sw.includes('"./assets/vendor/pdfjs-3.11.174.worker.min.js"'));
 });
 
