@@ -2,7 +2,7 @@
   "use strict";
   const P=window.EdusentiaParity;if(!P)return;
   const {registerView,api,role,esc,byId,loading,pageError,downloadBlob}=P;
-  const state={context:null,roster:null,year:"",term:"",classId:"",subject:"",statusFilter:"all",search:"",busy:false,activationPreview:null,policyNote:""};
+  const state={context:null,roster:null,year:"",term:"",classId:"",subject:"",statusFilter:"all",search:"",busy:false,activationPreview:null,policyNote:"",manageScopes:false};
   const arr=value=>Array.isArray(value)?value:[];
   const text=value=>String(value??"");
   const scope=()=>({term_id:state.term,class_id:state.classId,subject_id:state.subject});
@@ -18,7 +18,7 @@
     allAssignments();
   const currentTermList=()=>arr(state.context?.terms).filter(t=>
     t.academic_year_id===state.year&&
-    (!state.context?.enabled||approvedScopes().some(scope=>scope.term_id===t.id)));
+    (!state.context?.enabled||state.manageScopes||approvedScopes().some(scope=>scope.term_id===t.id)));
   const currentSubjects=()=>currentAssignments().filter(a=>a.class_id===state.classId);
   const required=()=>arr(state.roster?.components).filter(c=>c.required);
   const editable=()=>Boolean(state.roster?.writable)&&!["submitted","approved"].includes(state.roster?.submission?.status);
@@ -56,7 +56,7 @@
     state.subject=chosen.subject_id;
   }
   function chooseDefaults(){
-    if(state.context?.enabled){alignApprovedScope();return;}
+    if(state.context?.enabled&&!state.manageScopes){alignApprovedScope();return;}
     const years=arr(state.context?.academic_years),terms=arr(state.context?.terms);
     if(!years.some(x=>x.id===state.year))
       state.year=(years.find(x=>x.is_active)||years[0]||{}).id||"";
@@ -73,7 +73,7 @@
       const response=await api().request("/api/sba/context");
       state.context=response?.result||{};
       chooseDefaults();
-      if(!state.context.enabled){renderDisabled();return;}
+      if(!state.context.enabled||state.manageScopes){renderDisabled();return;}
       if(!state.term||!state.classId||!state.subject){
         setContent('<div class="page-head"><div><h3>SBA Scores Entry</h3></div></div><section class="panel pad"><h4>No assigned score-entry scope</h4><p>Ask your School Administrator to set up an academic year, active term and subject assignment.</p></section>');
         return;
@@ -88,6 +88,7 @@
   }
   function renderDisabled(){
     const admin=role()==="system_admin";
+    const managing=Boolean(state.context?.enabled&&state.manageScopes);
     const preview=state.activationPreview;
     const years=arr(state.context?.academic_years),terms=currentTermList();
     const classes=[...new Map(allAssignments().map(a=>
@@ -112,12 +113,13 @@
       (ready?"":'<p role="alert">Activation is blocked until the selected class has enrolled learners and no conflicting historical scheme results.</p>'):
       '<p class="muted">Review the existing assessment scheme and its recorded weights before enabling. Nothing is changed by a preview.</p>';
     setContent(header("School-specific assessment policy must be verified before entry can be enabled.")+
-      '<section class="panel pad sba-disabled"><div class="sba-shield">◈</div><div><h4>SBA Scores Entry is disabled for this school</h4>'+
-      '<p>Existing Report Cards and historical results remain unchanged. The school administrator may enable a single approved term, class and subject as a controlled pilot.</p>'+
+      '<section class="panel pad sba-disabled"><div class="sba-shield">◈</div><div><h4>'+(managing?'Add an approved pilot scope':'SBA Scores Entry is disabled for this school')+'</h4>'+
+      '<p>Existing Report Cards and historical results remain unchanged. Each pilot scope is individually approved for one term, class, subject and exact scheme.</p>'+
       (admin?selectFields+'<div class="button-row"><button class="button secondary" type="button" id="sbaPilotPreview">Review current assessment scheme</button></div>'+
       '<div id="sbaPilotPreviewDetail">'+previewPanel+'</div>'+
       '<label class="field"><span>Recorded school approval and assessment policy</span><textarea id="sbaPolicyNote" rows="3" maxlength="600" placeholder="State the authorised term, class, subject, assessment structure and approving school leader.">'+esc(state.policyNote)+'</textarea></label>'+
-      '<button class="button primary" id="sbaEnable" type="button"'+(ready?'':' disabled')+'>Enable only this pilot scope</button>':
+      '<button class="button primary" id="sbaEnable" type="button"'+(ready?'':' disabled')+'>Approve selected pilot scope</button>'+ 
+      (managing?'<button class="button ghost" id="sbaCancelScope" type="button">Back to score register</button>':''):
       '<p class="muted">Please contact your School System Administrator to request an approved SBA pilot.</p>')+
       '</div></section><p id="sbaMessage" class="form-message hidden" role="status"></p>');
     if(!admin)return;
@@ -129,6 +131,7 @@
       renderDisabled();
     };
     byId("sbaPolicyNote").oninput=e=>{state.policyNote=e.target.value;};
+    byId("sbaCancelScope")?.addEventListener("click",()=>{state.manageScopes=false;state.activationPreview=null;renderSba();});
     byId("sbaPilotYear").onchange=e=>{
       const year=e.target.value,term=arr(state.context?.terms).find(t=>t.academic_year_id===year&&t.is_active)||
         arr(state.context?.terms).find(t=>t.academic_year_id===year);
@@ -167,7 +170,7 @@
           window.EdusentiaShell.state.boot.sba_entry_scopes=
             [...arr(window.EdusentiaShell.state.boot.sba_entry_scopes),saved.scope].filter(Boolean);
         }
-        state.activationPreview=null;
+        state.activationPreview=null;state.manageScopes=false;
         await renderSba();
         notify("Only the reviewed pilot assessment scope was enabled.","success");
       }catch(e){notify(P.friendly(e),"error");}
@@ -294,7 +297,7 @@
       '<div class="sba-footer-actions"><button id="sbaSaveAll" class="button primary" '+(!writable?"disabled":"")+'>Save changed rows</button>'+
       (writable?'<button id="sbaSubmit" class="button secondary" '+(!allReady?"disabled":"")+'>Submit for review</button>':"")+
       (isLeader()&&submission.status==="submitted"?'<button id="sbaReturn" class="button secondary">Request changes</button><button id="sbaApprove" class="button primary">Approve scores</button>':"")+
-      (role()==="system_admin"?'<button id="sbaDisable" class="button ghost">Disable SBA Entry</button>':"")+
+      (role()==="system_admin"?'<button id="sbaAddScope" class="button secondary">Add pilot scope</button><button id="sbaDisable" class="button ghost">Disable SBA Entry</button>':"")+
       '</div></div></section><p id="sbaMessage" class="form-message hidden" role="status"></p>';
     setContent(headerContent);
     byId("sbaYear").onchange=e=>changeScope({year:e.target.value});
@@ -313,6 +316,11 @@
     byId("sbaApprove")?.addEventListener("click",()=>review("approved"));
     byId("sbaReturn")?.addEventListener("click",()=>review("changes_requested"));
     byId("sbaDisable")?.addEventListener("click",disable);
+    byId("sbaAddScope")?.addEventListener("click",async()=>{
+      if(unsaved()&&!await confirmChange("Unsaved marks will be discarded when opening pilot management. Continue?"))return;
+      state.manageScopes=true;state.activationPreview=null;state.policyNote="";
+      renderDisabled();
+    });
     byId("sbaGrid").querySelectorAll("[data-sba-component]").forEach(input=>{
       input.addEventListener("input",()=>{refreshRow(input.closest("tr"));filterTable();});
     });
