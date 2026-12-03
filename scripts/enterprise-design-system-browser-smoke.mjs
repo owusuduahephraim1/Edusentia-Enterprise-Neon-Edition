@@ -17,7 +17,7 @@ assert.match(platformHtml,/<body class="pa-page eds-enterprise-ui">/);
 assert.match(schoolHtml,new RegExp("enterprise-design-system\\.css\\?v="+version));
 assert.match(platformHtml,new RegExp("enterprise-design-system\\.css\\?v="+version));
 assert.match(sw,new RegExp("enterprise-design-system\\.css\\?v="+version));
-assert.match(sw,/edusentia-neon-v52-academic-roles-v3/);
+assert.match(sw,/edusentia-neon-v53-family-finance-v4/);
 assert(schoolHtml.indexOf("sba-scores.css")<schoolHtml.indexOf("enterprise-design-system.css"));
 assert(platformHtml.indexOf("platform-r40-v9-list-resilience.css")<platformHtml.indexOf("enterprise-design-system.css"));
 assert(existsSync(path.join(dir,"assets/edusentia-mark.svg")));
@@ -27,12 +27,12 @@ assert(!/!important/.test(css),"The overlay must not require global !important o
 const schoolStyles=[
  "style.css","r37-final-ui.css","registration-form.css","neon-edition.css",
  "finance-enterprise.css","teacher-planning-library.css","ghana-standards.css",
- "sba-scores.css","enterprise-design-system.css","enterprise-admin-detail.css","enterprise-academic-roles-v3.css"
+ "sba-scores.css","enterprise-design-system.css","enterprise-admin-detail.css","enterprise-academic-roles-v3.css","enterprise-finance-family-student-v4.css"
 ];
 const platformStyles=[
  "style.css","platform-saas-admin.css","platform-r40-mobile.css",
  "workspace-canvas.css","r40-v9.css","platform-r40-v9-mfa-resilience.css",
- "platform-r40-v9-list-resilience.css","enterprise-design-system.css","enterprise-admin-detail.css","enterprise-academic-roles-v3.css"
+ "platform-r40-v9-list-resilience.css","enterprise-design-system.css","enterprise-admin-detail.css","enterprise-academic-roles-v3.css","enterprise-finance-family-student-v4.css"
 ];
 const escape=v=>String(v).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 function links(styles){return styles.map(f=>'<link rel="stylesheet" href="/asset/'+f+'">').join("\n");}
