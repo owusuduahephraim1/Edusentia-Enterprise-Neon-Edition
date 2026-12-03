@@ -13,6 +13,9 @@ on:
       - 'scripts/enterprise-finance-family-student-browser-smoke.mjs'
       - 'scripts/enterprise-accessibility-browser-smoke.mjs'
       - 'scripts/enterprise-role-navigation-acceptance-v6.mjs'
+      - 'scripts/enterprise-sticky-headers-v7-browser-smoke.mjs'
+      - 'frontend/enterprise-sticky-headers-v7.css'
+      - 'frontend/enterprise-sticky-headers-v7.js'
       - 'scripts/official-report-card-template-browser-smoke.mjs'
       - 'scripts/report-pdf-popup-lifecycle-browser-smoke.mjs'
       - 'scripts/verify-teacher-staging-config.mjs'
@@ -77,6 +80,16 @@ jobs:
         with:
           name: nipe-report-template-a4-synthetic-qa
           path: artifacts/nipe-report-template/*.png
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Verify Phase 7 sticky blue E-logo page headers on all role viewports
+        run: node scripts/enterprise-sticky-headers-v7-browser-smoke.mjs
+      - name: Save Phase 7 synthetic sticky header screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: enterprise-sticky-headers-v7-mobile
+          path: artifacts/sticky-headers-v7/*.png
           if-no-files-found: ignore
           retention-days: 7
       - name: Save Phase 6 synthetic role navigation screenshots
