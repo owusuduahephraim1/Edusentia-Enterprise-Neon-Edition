@@ -338,7 +338,7 @@ export async function route(request:Request,env:Env,requestId:string):Promise<Re
     return json({ok:true,tenant:updated[0]||null});
   }
   if(method==="GET"&&p==="/api/bootstrap"){
-    const [tenant,metrics,licenseRows,permissionRows,certifiedBootstrapRows]=await tenantTx<any[]>(sql,ctx,txn=>[
+    const [tenant,metrics,licenseRows,permissionRows,certifiedBootstrapRows,sbaSettingsRows]=await tenantTx<any[]>(sql,ctx,txn=>[
       txn`select t.id,t.code,t.name,t.institution_type,coalesce(t.settings,'{}'::jsonb) settings
         from app.tenants t
         where t.id=${ctx.tenantId}::uuid`,
@@ -360,7 +360,8 @@ export async function route(request:Request,env:Env,requestId:string):Promise<Re
         order by tl.updated_at desc limit 1`,
       txn`select coalesce(jsonb_object_agg(permission_code,true),'{}'::jsonb) permissions
         from app.role_permissions where role=${ctx.role}`,
-      txn`select public.get_bootstrap_data() result`
+      txn`select public.get_bootstrap_data() result`,
+      txn`select coalesce((select enabled from public.sba_entry_settings where tenant_id=${ctx.tenantId}::uuid),false) enabled`
     ]);
     // Expose certified blueprint permission aliases while retaining Neon-native dotted permissions.\n    // Blueprint System Administrator permission inheritance is intentional and regression-tested.\n    // School-logo parity is reconciled during every isolated-tenant upgrade.\n    // Class-scoped student admission numbering is reconciled through 0049x.\n    // Permanent audit reset parity is reconciled through 0049y.
     const certifiedBootstrap=((certifiedBootstrapRows[0] as any)?.result||{}) as any;
@@ -397,6 +398,7 @@ export async function route(request:Request,env:Env,requestId:string):Promise<Re
       subjects:Array.isArray(certifiedBootstrap?.subjects)?certifiedBootstrap.subjects:[],
       permissions,
       license,
+      sba_entry_enabled:(sbaSettingsRows[0] as any)?.enabled===true,
       capabilities:{role:ctx.role,assuranceLevel:ctx.assuranceLevel}
     });
   }
