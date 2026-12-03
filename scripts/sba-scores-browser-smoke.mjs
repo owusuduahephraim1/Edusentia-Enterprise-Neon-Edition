@@ -51,6 +51,9 @@ async function makePage(browser,role,enabled,viewport){
     window.TEST_ROLE=role;window.TEST_CONTEXT=context;window.TEST_ROSTER=scoreRoster;
     window.TEST_CALLS=[];window.TEST_VIEW=null;
     window.EdusentiaConfirm=async()=>true;
+    // about:blank test pages can lack secure-context randomUUID; real Edusentia uses HTTPS.
+    if(typeof window.crypto.randomUUID!=="function")
+      Object.defineProperty(window.crypto,"randomUUID",{configurable:true,value:()=>ids.year.replace(/0070$/,"0501")});
     window.EdusentiaShell={state:{boot:{sba_entry_enabled:enabled,sba_entry_scopes:context.scopes}}};
     const esc=v=>String(v??"").replaceAll("&","&amp;").replaceAll("<","&lt;")
       .replaceAll(">","&gt;").replaceAll('"',"&quot;").replaceAll("'","&#39;");
@@ -130,8 +133,10 @@ try{
   assert.equal(await desk.page.locator("#sbaGrid input[data-sba-component]").count(),10);
   assert.equal(await desk.page.locator("#sbaGrid tbody tr").first().locator("[data-sba-total]").innerText(),"Incomplete");
   await desk.page.locator("#sbaGrid tbody tr").first().locator("input[data-sba-component]").first().fill("16");
+  assert(await desk.page.locator("#sbaGrid tbody tr").first().locator("[data-sba-save]").isEnabled(),
+    "Changed test mark must enable the row save button");
   await desk.page.locator("#sbaGrid tbody tr").first().locator("[data-sba-save]").click();
-  await desk.page.waitForFunction(()=>window.TEST_CALLS.some(c=>c.path==="/api/sba/save"));
+  await desk.page.waitForFunction(()=>window.TEST_CALLS.some(c=>c.path==="/api/sba/save"),null,{timeout:6000});
   const saved=await desk.page.evaluate(()=>window.TEST_CALLS.find(c=>c.path==="/api/sba/save"));
   assert.equal(saved.payload.components.length,1,"Only one edited component should be submitted");
   assert.equal(saved.payload.components[0].raw_score,16);
