@@ -278,6 +278,7 @@ BEGIN
       END IF;
     END IF;
     PERFORM set_config('app.report_write','on',true);
+    PERFORM set_config('app.sba_canonical_write','on',true);
     PERFORM set_config('app.change_reason',coalesce(nullif(v_reason,''),'SBA scores entry'),true);
     FOR v_component IN SELECT value FROM jsonb_array_elements(v_components) LOOP
       IF jsonb_typeof(v_component)<>'object' OR
@@ -382,6 +383,14 @@ DECLARE
   v_result uuid;
 BEGIN
   v_result:=CASE WHEN TG_OP='DELETE' THEN old.subject_result_id ELSE new.subject_result_id END;
+  -- When SBA is enabled, the legacy full report-save method must not replace
+  -- canonical component marks. This guard applies even to draft scores.
+  IF EXISTS(SELECT 1 FROM public.sba_entry_settings cfg
+      WHERE cfg.tenant_id=app.current_tenant_id() AND cfg.enabled)
+    AND coalesce(current_setting('app.sba_canonical_write',true),'')<>'on' THEN
+    RAISE EXCEPTION 'Enter subject assessment marks through SBA Scores Entry'
+      USING errcode='42501';
+  END IF;
   IF EXISTS (
     SELECT 1 FROM public.subject_results sr
     JOIN public.student_reports r ON r.id=sr.report_id
