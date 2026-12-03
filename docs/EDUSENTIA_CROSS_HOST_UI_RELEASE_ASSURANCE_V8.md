@@ -9,7 +9,7 @@ The Phase 7 sticky E-logo identity header is working in the user's authenticated
 
 During this stability review we rechecked the existing `.github/workflows/verify-cloudflare-app-pdfjs.yml` workflow for the previous PDF.js repair. Its **live custom-domain job failed** on its first deployment, despite successful repository checks and later end-user confirmation that PDF printing works. The job reported only a combined missing-library/HTML error after numerous retries, without disclosing whether the failed condition was an HTTP response, a binary SHA mismatch, or an old HTML application shell. This obscures the distinction between release delivery and a possibly restricted GitHub Actions vantage point.
 
-The application's school interface and Platform Super Admin both depend on many other versioned CSS and JS files. The previous workflow checked only PDF.js and would not automatically catch missing files from future UI releases.
+The application's school interface and Platform Super Admin both depend on many other versioned CSS and JS files. The first Phase 8 source check also discovered that `frontend/platform-saas-admin.html` included the Phase 7 sticky banner **CSS** but omitted `enterprise-sticky-headers-v7.js`, so responsive topbar-height measurement was not active for Super Admin. This exact missing script reference has been added without changing workspace business logic. The previous workflow checked only PDF.js and would not automatically catch missing files from future UI releases.
 
 ## Implementation
 
@@ -23,7 +23,7 @@ The verifier is `scripts/verify-enterprise-ui-release-assets.mjs`. Use `node scr
 
 ## Safety boundaries and interpretation
 
-This update changes **only a verification script, CI workflow and Node contract tests**. No UI styling, route behavior, grade calculations, Principal signatures, approved reports, finance ledger, user roles, authentication, database schema, R2 content or existing school records are changed. There is no requirement for users to sign in again, re-upload report templates or reinstall applications.
+This update changes a verification script, CI workflow and Node contract tests, **plus one missing script reference in the Super Admin HTML shell**. It reuses the existing Phase 7 sizing code and does not change UI styling, route behavior, grade calculations, Principal signatures, approved reports, finance ledger, user roles, authentication, database schema, R2 content or existing school records. There is no requirement for users to sign in again, re-upload report templates or reinstall applications.
 
 A successful source check is **not** equivalent to a successful custom-domain check. A failed remote check must be investigated: the production host might have mismatched content, or requests from GitHub Actions might be affected by Cloudflare bot/IP restrictions or response transformations. Any such case must be explicitly distinguished before labeling the live production release verified.
 
