@@ -1,0 +1,412 @@
+/*
+ * Edusentia Enterprise Interface System | 2026-12-03 / phase 1
+ * Official E mark, SBA-inspired hierarchy, readable tables and polished controls.
+ * Presentation only. No database, navigation, permission, scoring, PDF or auth changes.
+ * One system used by the Platform Super Administrator and every school user.
+ * Existing CSS remains authoritative for document/PDF templates and specialized UI.
+ */
+body.eds-enterprise-ui {
+  --eds-ui-navy:#072863;
+  --eds-ui-blue:#105ed2;
+  --eds-ui-teal:#00a777;
+  --eds-ui-ink:#183252;
+  --eds-ui-muted:#60738b;
+  --eds-ui-border:#dbe6f3;
+  --eds-ui-surface:#fff;
+  --eds-ui-soft:#f6f9fe;
+  --eds-ui-card-radius:16px;
+  --eds-ui-shell-radius:18px;
+  --eds-ui-shadow:0 8px 27px rgba(16,53,105,.055);
+  --eds-ui-shadow-hover:0 14px 30px rgba(16,53,105,.09);
+  --eds-ui-focus:0 0 0 3px rgba(16,94,210,.22);
+  --eds-ui-motion:180ms ease;
+  color-scheme:light;
+}
+
+/* The same visual vocabulary spans the separate platform control plane and
+   school workspaces, without selectors that affect login or public web pages. */
+.eds-enterprise-ui :is(#appShell,#paConsole) {
+  font-feature-settings:"tnum" 1;
+  -webkit-font-smoothing:antialiased;
+}
+.eds-enterprise-ui :is(#appShell .workspace,#paConsole .pa-workspace) {
+  min-width:0;
+}
+.eds-enterprise-ui :is(#appShell .content,#paConsole .pa-content) {
+  max-width:1720px;
+  min-width:0;
+  padding:clamp(14px,2vw,27px);
+}
+
+/* Preserve tenant school logos and Super Admin E mark in their original
+   sidebar positions. Refine the navigation affordance instead of rerouting it. */
+.eds-enterprise-ui #appShell .sidebar,
+.eds-enterprise-ui #paConsole .pa-sidebar {
+  background:linear-gradient(169deg,#061c4c 0%,#09316d 55%,#0b4786 100%);
+  box-shadow:7px 0 25px rgba(6,31,71,.12);
+}
+.eds-enterprise-ui #appShell .nav-item,
+.eds-enterprise-ui #paConsole .pa-nav button {
+  min-height:45px;
+  border-radius:10px;
+  transition:background var(--eds-ui-motion),border-color var(--eds-ui-motion),color var(--eds-ui-motion),box-shadow var(--eds-ui-motion);
+}
+.eds-enterprise-ui #appShell .nav-item:hover,
+.eds-enterprise-ui #paConsole .pa-nav button:hover {
+  transform:none;
+  background:rgba(255,255,255,.11);
+  border-color:rgba(255,255,255,.1);
+}
+.eds-enterprise-ui #appShell .nav-item.active,
+.eds-enterprise-ui #paConsole .pa-nav button.active {
+  transform:none;
+  background:linear-gradient(105deg,rgba(255,255,255,.23),rgba(34,122,220,.26));
+  border-color:rgba(255,255,255,.20);
+  box-shadow:inset 3px 0 #71d7b8,0 5px 14px rgba(1,20,53,.13);
+}
+.eds-enterprise-ui #appShell .nav-item.active .nav-icon,
+.eds-enterprise-ui #paConsole .pa-nav button.active .pa-nav-icon {
+  background:#e9f7f1;
+  color:#094d49;
+}
+.eds-enterprise-ui #appShell .nav-item:focus-visible,
+.eds-enterprise-ui #paConsole .pa-nav button:focus-visible {
+  outline:3px solid #a3e8d0;
+  outline-offset:1px;
+}
+.eds-enterprise-ui #appShell .topbar,
+.eds-enterprise-ui #paConsole .pa-topbar {
+  border-bottom:1px solid #dce7f3;
+  box-shadow:0 3px 16px rgba(19,54,105,.04);
+  background:rgba(255,255,255,.96);
+}
+.eds-enterprise-ui #appShell .topbar-title h2,
+.eds-enterprise-ui #paConsole .pa-title h2 {
+  color:var(--eds-ui-ink);
+  font-weight:850;
+  letter-spacing:-.025em;
+}
+
+/* SBA-derived page identity. Reuses actual E logo as an independent asset,
+   with no copied or distorted tenant school marks. */
+.eds-enterprise-ui #content .page-head,
+.eds-enterprise-ui #paContent .pa-page-head {
+  position:relative;
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:clamp(12px,1.8vw,20px);
+  margin:0 0 19px;
+  min-height:106px;
+  padding:clamp(16px,2.1vw,24px);
+  overflow:hidden;
+  border:1px solid #244e88;
+  border-radius:var(--eds-ui-shell-radius);
+  background:linear-gradient(115deg,#07265e 0%,#104383 62%,#135989 100%);
+  box-shadow:0 12px 28px rgba(9,45,96,.12);
+  isolation:isolate;
+}
+.eds-enterprise-ui #content .page-head::before,
+.eds-enterprise-ui #paContent .pa-page-head::before {
+  content:"";
+  flex:0 0 53px;
+  height:53px;
+  width:53px;
+  border-radius:13px;
+  background:#fff url("assets/edusentia-mark.svg") center / 41px 41px no-repeat;
+  box-shadow:0 7px 18px rgba(2,25,60,.2);
+}
+.eds-enterprise-ui #content .page-head > div:first-child,
+.eds-enterprise-ui #paContent .pa-page-head > div:first-child {
+  flex:1 1 230px;
+  min-width:0;
+}
+.eds-enterprise-ui #content .page-head h3,
+.eds-enterprise-ui #paContent .pa-page-head h3 {
+  color:#fff;
+  margin:0;
+  font-size:clamp(19px,1.8vw,24px);
+  line-height:1.25;
+  letter-spacing:-.025em;
+  font-weight:850;
+  text-wrap:balance;
+}
+.eds-enterprise-ui #content .page-head p,
+.eds-enterprise-ui #paContent .pa-page-head p {
+  margin:5px 0 0;
+  color:#d5e8f7;
+  font-size:clamp(12px,.9vw,13px);
+  line-height:1.55;
+  max-width:870px;
+}
+.eds-enterprise-ui #content .page-head .page-actions,
+.eds-enterprise-ui #paContent .pa-page-head .pa-actions {
+  display:flex;
+  flex:0 1 auto;
+  flex-wrap:wrap;
+  gap:8px;
+  align-items:center;
+  margin-left:auto;
+}
+.eds-enterprise-ui #content .page-head .button.primary,
+.eds-enterprise-ui #paContent .pa-page-head .pa-primary {
+  background:#fff;
+  color:#0d448a;
+  box-shadow:0 7px 17px rgba(1,21,57,.11);
+}
+.eds-enterprise-ui #content .page-head .button.secondary,
+.eds-enterprise-ui #paContent .pa-page-head .pa-btn.secondary {
+  background:rgba(255,255,255,.14);
+  border:1px solid rgba(226,242,255,.38);
+  color:#fff;
+}
+
+/* Component cards: compact, aligned, legible, using the SBA register hierarchy. */
+.eds-enterprise-ui #appShell :is(.panel,.stat-card),
+.eds-enterprise-ui #paConsole :is(.pa-panel,.pa-stat,.pa-plan) {
+  border:1px solid var(--eds-ui-border);
+  border-radius:var(--eds-ui-card-radius);
+  background-color:var(--eds-ui-surface);
+  box-shadow:var(--eds-ui-shadow);
+  transition:border-color var(--eds-ui-motion),box-shadow var(--eds-ui-motion);
+}
+.eds-enterprise-ui #appShell :is(.panel,.stat-card):hover,
+.eds-enterprise-ui #paConsole :is(.pa-panel,.pa-stat,.pa-plan):hover {
+  border-color:#c9dbef;
+  box-shadow:var(--eds-ui-shadow-hover);
+}
+/* Keep the elegant SBA cells' own design and all PDF/document previews intact. */
+.eds-enterprise-ui #appShell :is(.stat-card,.sba-metric) strong,
+.eds-enterprise-ui #paConsole .pa-stat strong {
+  color:#103765;
+  font-variant-numeric:tabular-nums;
+  letter-spacing:-.025em;
+}
+.eds-enterprise-ui #appShell .stat-grid,
+.eds-enterprise-ui #paConsole .pa-stat-grid {
+  gap:clamp(10px,1.2vw,16px);
+}
+.eds-enterprise-ui #appShell .stat-card,
+.eds-enterprise-ui #paConsole .pa-stat {
+  min-height:107px;
+  padding:clamp(14px,1.5vw,20px);
+  align-items:center;
+}
+.eds-enterprise-ui #appShell .stat-card .stat-icon,
+.eds-enterprise-ui #paConsole .pa-stat-icon {
+  flex:0 0 45px;
+  width:45px;
+  height:45px;
+  display:grid;
+  place-items:center;
+  border-radius:12px;
+}
+.eds-enterprise-ui #appShell .panel-header,
+.eds-enterprise-ui #paConsole .pa-panel-head {
+  background:linear-gradient(180deg,#fff,#fafdff);
+  border-bottom:1px solid #e6edf6;
+  gap:12px;
+}
+.eds-enterprise-ui #appShell .panel-header :is(h3,h4),
+.eds-enterprise-ui #paConsole .pa-panel-head h4 {
+  color:#153b65;
+  line-height:1.35;
+  letter-spacing:-.012em;
+  font-weight:800;
+}
+.eds-enterprise-ui #appShell :is(.panel-body,.panel.pad),
+.eds-enterprise-ui #paConsole .pa-panel-body {
+  line-height:1.55;
+}
+.eds-enterprise-ui #appShell .empty,
+.eds-enterprise-ui #paConsole .pa-empty {
+  color:var(--eds-ui-muted);
+  line-height:1.6;
+}
+.eds-enterprise-ui #appShell .empty strong {color:#204469}
+
+/* Structured, comfortable inputs, with consistent focus and validation.
+   Exclude check/radio/file/range and the SBA raw-score cells from broad sizing. */
+.eds-enterprise-ui #appShell .field > span,
+.eds-enterprise-ui #paConsole .pa-field > span {
+  color:#355474;
+  font-weight:750;
+  font-size:12px;
+}
+.eds-enterprise-ui #appShell :is(.form-stack,.form-grid) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]),select,textarea),
+.eds-enterprise-ui #paConsole .pa-field :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]),select,textarea) {
+  border-color:#d3e0ed;
+  border-radius:10px;
+  background:#fff;
+  min-height:43px;
+}
+.eds-enterprise-ui #appShell :is(input:not([type="checkbox"]):not([type="radio"]),select,textarea):focus-visible,
+.eds-enterprise-ui #paConsole :is(input:not([type="checkbox"]):not([type="radio"]),select,textarea):focus-visible,
+.eds-enterprise-ui #appShell :is(.button,.icon-button):focus-visible,
+.eds-enterprise-ui #paConsole :is(.pa-btn,.pa-primary):focus-visible {
+  outline:2px solid #1e74c6;
+  outline-offset:2px;
+  box-shadow:var(--eds-ui-focus);
+}
+.eds-enterprise-ui #appShell :is(.button,.icon-button),
+.eds-enterprise-ui #paConsole :is(.pa-btn,.pa-primary) {
+  border-radius:10px;
+  transition:background var(--eds-ui-motion),box-shadow var(--eds-ui-motion),border-color var(--eds-ui-motion);
+}
+.eds-enterprise-ui #appShell .button:hover,
+.eds-enterprise-ui #paConsole :is(.pa-btn,.pa-primary):hover {
+  transform:none;
+  filter:brightness(1.03);
+}
+.eds-enterprise-ui #appShell :is(.button,.icon-button):disabled,
+.eds-enterprise-ui #paConsole :is(.pa-btn,.pa-primary):disabled {
+  transform:none;
+  box-shadow:none;
+}
+
+/* Dense administrative tables: one reading rhythm, no forced sticky headers
+   in document previews, nested controls, finance reports or PDF canvases. */
+.eds-enterprise-ui #appShell .table-wrap,
+.eds-enterprise-ui #paConsole .pa-table-wrap {
+  max-width:100%;
+  overflow-x:auto;
+  overscroll-behavior-x:contain;
+  scrollbar-color:#b8c9db transparent;
+  scrollbar-width:thin;
+}
+.eds-enterprise-ui #appShell .table-wrap > table,
+.eds-enterprise-ui #paConsole .pa-table {
+  border-collapse:separate;
+  border-spacing:0;
+  min-width:max-content;
+}
+.eds-enterprise-ui #appShell .table-wrap > table th,
+.eds-enterprise-ui #paConsole .pa-table th {
+  background:#f1f6fd;
+  color:#345779;
+  font-size:11px;
+  font-weight:800;
+  letter-spacing:.028em;
+  line-height:1.45;
+  border-bottom:1px solid #dbe6f3;
+}
+.eds-enterprise-ui #appShell .table-wrap > table td,
+.eds-enterprise-ui #paConsole .pa-table td {
+  color:#29435e;
+  font-size:12.5px;
+  line-height:1.52;
+  border-bottom:1px solid #ecf1f7;
+}
+.eds-enterprise-ui #appShell .table-wrap > table tbody tr:hover,
+.eds-enterprise-ui #paConsole .pa-table tbody tr:hover {
+  background:#f8fbff;
+}
+.eds-enterprise-ui #appShell .table-wrap > table :is(th,td),
+.eds-enterprise-ui #paConsole .pa-table :is(th,td) {
+  padding:clamp(10px,1vw,13px) 13px;
+}
+.eds-enterprise-ui #paConsole .pa-event,
+.eds-enterprise-ui #appShell .managed-card-list > article {
+  border:1px solid #e1eaf4;
+  border-radius:11px;
+  background:#fafdff;
+}
+
+/* Responsive composition. Keep menus, fixed modals, role privileges and table
+   overflow behaviors owned by each existing module. */
+@media(max-width:1050px){
+  .eds-enterprise-ui #content .page-head,
+  .eds-enterprise-ui #paContent .pa-page-head {
+    align-items:flex-start;
+  }
+  .eds-enterprise-ui #content .page-head .page-actions,
+  .eds-enterprise-ui #paContent .pa-page-head .pa-actions {
+    flex:1 1 100%;
+    margin-left:0;
+  }
+}
+@media(max-width:650px){
+  .eds-enterprise-ui #appShell .content,
+  .eds-enterprise-ui #paConsole .pa-content {
+    padding:12px;
+  }
+  .eds-enterprise-ui #content .page-head,
+  .eds-enterprise-ui #paContent .pa-page-head {
+    flex-direction:row;
+    min-height:0;
+    gap:11px;
+    padding:16px;
+    border-radius:14px;
+    align-items:center;
+  }
+  .eds-enterprise-ui #content .page-head::before,
+  .eds-enterprise-ui #paContent .pa-page-head::before {
+    flex:0 0 39px;
+    width:39px;
+    height:39px;
+    border-radius:10px;
+    background-size:31px 31px;
+  }
+  .eds-enterprise-ui #content .page-head h3,
+  .eds-enterprise-ui #paContent .pa-page-head h3 {
+    font-size:18px;
+  }
+  .eds-enterprise-ui #content .page-head .page-actions,
+  .eds-enterprise-ui #paContent .pa-page-head .pa-actions {
+    width:100%;
+    gap:7px;
+  }
+  .eds-enterprise-ui #content .page-head .page-actions > *,
+  .eds-enterprise-ui #paContent .pa-page-head .pa-actions > * {
+    max-width:100%;
+  }
+  .eds-enterprise-ui #appShell .stat-card,
+  .eds-enterprise-ui #paConsole .pa-stat {
+    min-height:95px;
+    padding:12px;
+  }
+  .eds-enterprise-ui #appShell .stat-card .stat-icon,
+  .eds-enterprise-ui #paConsole .pa-stat-icon{
+    flex-basis:38px;width:38px;height:38px;border-radius:10px;
+  }
+  .eds-enterprise-ui #appShell .panel,
+  .eds-enterprise-ui #paConsole .pa-panel {
+    box-shadow:0 3px 13px rgba(19,50,94,.045);
+  }
+}
+@media(prefers-reduced-motion:reduce){
+  .eds-enterprise-ui #appShell :is(.panel,.stat-card,.button,.icon-button,.nav-item),
+  .eds-enterprise-ui #paConsole :is(.pa-panel,.pa-stat,.pa-btn,.pa-primary,.pa-nav button){
+    transition:none;
+    animation:none;
+  }
+}
+@media(forced-colors:active){
+  .eds-enterprise-ui #content .page-head,
+  .eds-enterprise-ui #paContent .pa-page-head {background:Canvas;color:CanvasText;border-color:CanvasText}
+  .eds-enterprise-ui #content .page-head :is(h3,p),
+  .eds-enterprise-ui #paContent .pa-page-head :is(h3,p){color:CanvasText}
+  .eds-enterprise-ui #content .page-head::before,
+  .eds-enterprise-ui #paContent .pa-page-head::before {background:transparent;border:1px solid CanvasText}
+}
+@media print{
+  /* Screen-only interface treatment. Reports and official documents keep
+     their existing print-specific formatting. */
+  .eds-enterprise-ui #content .page-head,
+  .eds-enterprise-ui #paContent .pa-page-head {
+    min-height:0;
+    padding:0;
+    background:none;
+    color:#111;
+    border:0;
+    box-shadow:none;
+  }
+  .eds-enterprise-ui #content .page-head::before,
+  .eds-enterprise-ui #paContent .pa-page-head::before {display:none}
+  .eds-enterprise-ui #content .page-head :is(h3,p),
+  .eds-enterprise-ui #paContent .pa-page-head :is(h3,p){color:#111}
+  .eds-enterprise-ui #appShell :is(.panel,.stat-card),
+  .eds-enterprise-ui #paConsole :is(.pa-panel,.pa-stat){
+    box-shadow:none;
+  }
+}
