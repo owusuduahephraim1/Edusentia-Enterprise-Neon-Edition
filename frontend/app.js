@@ -100,8 +100,10 @@
     if(["class_teacher","subject_teacher"].includes(role())){
       // Place this teaching feature directly after My Subjects, as proposed.
       const index=order.indexOf("my_subjects");
-      order=index<0?[...order,"teacher_library","sba_scores"]:
-        [...order.slice(0,index+1),"teacher_library","sba_scores",...order.slice(index+1)];
+      order=index<0?[...order,"teacher_library"]:
+        [...order.slice(0,index+1),"teacher_library",...order.slice(index+1)];
+      const sbaIndex=order.indexOf("teacher_library");
+      order=[...order.slice(0,sbaIndex+1),"sba_scores",...order.slice(sbaIndex+1)];
     }else if(["system_admin","principal"].includes(role())){
       order=[...order,"teacher_library","sba_scores"];
     }
