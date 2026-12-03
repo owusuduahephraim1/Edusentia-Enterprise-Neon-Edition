@@ -385,7 +385,9 @@
 }
 @media print{
   /* Administrative controls do not bleed into printable reports. */
-  .eds-enterprise-ui #paConsole .pa-table-tools{display:none}
+  .eds-enterprise-ui #paConsole .pa-table-tools,
+  .eds-enterprise-ui #paConsole .pa-table-scroll-hint,
+  .eds-enterprise-ui #appShell #content .institution-table-scroll-hint{display:none}
   .eds-enterprise-ui #paConsole .pa-table-shell{border:0;box-shadow:none}
   .eds-enterprise-ui #appShell #content .institution-inline-form{
     background:#fff;
