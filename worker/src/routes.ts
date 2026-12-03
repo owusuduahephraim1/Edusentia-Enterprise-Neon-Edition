@@ -16,6 +16,7 @@ import { cancelRestore, executeRestore, handleRestoreTransfer, prepareRestore } 
 import { handlePublicIdCardVerification } from "./public-id-verification";
 import { handlePublicDocumentVerification } from "./public-document-verification";
 import { handleTeachingLibrary } from "./teaching-library";
+import { handleSbaScores } from "./sba-scores";
 import { handleGhanaStandards } from "./ghana-standards";
 
 // Authentication and authorization routes fail closed before tenant data access. Users, Reports, and Operations include the 0061 Neon production parity repairs.
@@ -155,6 +156,8 @@ export async function route(request:Request,env:Env,requestId:string):Promise<Re
   if(ghanaResponse)return ghanaResponse;
   const teachingLibraryResponse=await handleTeachingLibrary(request,env,sql,ctx,requestId);
   if(teachingLibraryResponse)return teachingLibraryResponse;
+  const sbaResponse=await handleSbaScores(request,sql,ctx,requestId);
+  if(sbaResponse)return sbaResponse;
   if(method==="POST"&&p==="/api/compat/functions/tenant-auth-recovery"){
     const body=await readJson<Record<string,unknown>>(request);
     return json(await handleTenantAuthRecovery(env,sql,ctx,body));
