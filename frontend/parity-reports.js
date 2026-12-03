@@ -66,6 +66,16 @@
     try{
       const reportId=editor?.report?.id;
       const current=reportId?await certified("get_report_editor",{target_report_id:reportId,target_enrollment_id:null,target_term_id:null}):editor;
+      const assigned=window.EdusentiaReportTemplate;
+      if(assigned?.generate){
+        const documentPdf=await assigned.generate(current,{api:api(),certified,school:window.EdusentiaShell?.state?.boot?.tenant||{}});
+        if(documentPdf){
+          const previewUrl=URL.createObjectURL(documentPdf);
+          popup.location.replace(previewUrl);
+          setTimeout(()=>URL.revokeObjectURL(previewUrl),5*60*1000);
+          return;
+        }
+      }
       const photoData=await reportStudentPhotoDataUrl(current?.student||{});
       popup.document.open();popup.document.write(printableReportHtml(current,photoData));popup.document.close();
     }catch(error){
