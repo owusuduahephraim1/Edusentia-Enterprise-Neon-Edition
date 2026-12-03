@@ -11,6 +11,7 @@ const platformJs=read("platform-saas-admin.js");
 const platformHtml=read("platform-saas-admin.html"),schoolHtml=read("index.html");
 const sw=read("service-worker.js"),css=read("enterprise-admin-detail.css");
 assert.match(platformJs,/function filterPlatformTable\(event\)/);
+assert.match(read("tenant-institution-academics-v1.js"),/institution-table-scroll-hint/);
 assert.match(platformHtml,/enterprise-admin-detail\.css\?v=20261203-admin-detail-v2/);
 assert.match(schoolHtml,/enterprise-admin-detail\.css\?v=20261203-admin-detail-v2/);
 assert.match(platformHtml,/platform-saas-admin\.js\?v=platform-admin-tables-v2/);
@@ -44,7 +45,7 @@ function schoolPage(){return '<!doctype html><html lang="en"><head><meta charset
 '<div class="institution-academic-stack"><section class="panel pad institution-academic-panel"><div class="section-title"><div><h4>Programme Levels</h4><p class="help-text">Maintain authorized Senior High School programme levels, subjects and mapping.</p></div></div>'+
 '<form class="institution-inline-form form-stack"><h5>Add academic level</h5><div class="form-grid"><label class="field"><span>Programme</span><select><option>General Science</option></select></label><label class="field"><span>Level name</span><input value="SHS 1"></label></div>'+
 '<div class="button-row"><button type="button" class="button primary small">Add level</button></div></form>'+
-'<div class="table-wrap"><table><thead><tr><th>Programme</th><th>Code</th><th>Level</th><th>Order</th><th>Action</th></tr></thead><tbody><tr><td>General Science</td><td>SCI</td><td>SHS 1</td><td>1</td><td class="row-actions"><button class="button ghost small">Review</button></td></tr></tbody></table></div></section></div>'+
+'<div class="table-wrap"><table><thead><tr><th>Programme</th><th>Code</th><th>Level</th><th>Order</th><th>Action</th></tr></thead><tbody><tr><td>General Science</td><td>SCI</td><td>SHS 1</td><td>1</td><td class="row-actions"><button class="button ghost small">Review</button></td></tr></tbody></table></div><p class="institution-table-scroll-hint">Swipe or scroll horizontally to view additional columns and actions.</p></section></div>'+
 '</main></section></div></body></html>';}
 const server=http.createServer((req,res)=>{
  const url=new URL(req.url||"/","http://localhost");
@@ -85,6 +86,8 @@ try{
       root.addEventListener("input",window.__EDS_PLATFORM_TABLE_TEST__.filterPlatformTable);
       root.addEventListener("click",e=>{const b=e.target.closest("[data-action]");if(b)window.__lastClicked=b.dataset.id;});
     });
+    const hint=page.locator(".pa-table-scroll-hint");
+    assert.equal(await hint.isVisible(),target.width===390,"Mobile platform table scroll guidance visibility");
     const search=page.locator("[data-pa-table-query]");
     assert.equal(await search.count(),1,"Large platform table must have a search control");
     assert.equal(await page.locator(".pa-table tbody > tr:not([hidden])").count(),5);
@@ -128,6 +131,8 @@ try{
     assert(parseFloat(result.radius)>=12,"School academic form must have professional geometry");
     assert(parseFloat(result.panel)>=12,"School academic panel must have consistent geometry");
     assert(result.tableScrollable,"School academic table needs contained scrolling");
+    assert.equal(await page.locator(".institution-table-scroll-hint").isVisible(),
+      target.width===390,"Mobile school academic table scroll guidance visibility");
     if(target.width===390)assert(Math.abs(result.fieldX[0]-result.fieldX[1])<2,"Mobile school academic fields must stack");
   }
   const overflow=await page.evaluate(()=>({width:document.documentElement.scrollWidth,viewport:innerWidth}));
