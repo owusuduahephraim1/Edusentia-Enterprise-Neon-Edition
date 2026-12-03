@@ -5,7 +5,7 @@ const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 const api=()=>window.EdusentiaApi;
 const packageApi=()=>window.EdusentiaPlatformApi;
 const cfg=window.EDS_MASTER_CONFIG||{};
-const state={view:"overview",model:null,session:null,mfaChallenge:"",pendingSession:null,turnstileToken:"",turnstileId:null,loading:false,capacitySyncing:false,packageModel:{templates:[],artifacts:[],reconciliation:[],signing_keys:[],signing_configured:false,signing_bootstrap_available:false}};
+const state={view:"overview",model:null,session:null,tableFilters:Object.create(null),mfaChallenge:"",pendingSession:null,turnstileToken:"",turnstileId:null,loading:false,capacitySyncing:false,packageModel:{templates:[],artifacts:[],reconciliation:[],signing_keys:[],signing_configured:false,signing_bootstrap_available:false}};
 function setMobileDrawer(open=false){
   const drawer=$("#paPlatformSidebar")||$(".pa-sidebar"),backdrop=$("#paMobileDrawerBackdrop"),button=$("#paMobileMenuButton"),active=Boolean(open);
   if(active){
@@ -167,8 +167,9 @@ let paTableFilterSerial=0;
 // scope; does not issue additional queries or alter action button handlers.
 function table(headers,rows){
   const id="paTableSearch"+(++paTableFilterSerial),total=rows.length,searchable=total>=4;
-  const controls=searchable?`<div class="pa-table-tools"><label class="pa-table-search-label" for="${id}"><span>Find a record</span><input id="${id}" type="search" data-pa-table-query placeholder="Search visible records" autocomplete="off" aria-label="Search current table records"></label><span class="pa-table-count" data-pa-table-count role="status" aria-live="polite">Showing ${total} of ${total} records</span></div>`:"";
-  return `<section class="pa-table-shell" data-pa-table-shell>${controls}<div class="pa-table-wrap" role="region" tabindex="0" aria-label="Scroll to inspect records"><table class="pa-table"><thead><tr>${headers.map(h=>`<th scope="col">${esc(h)}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table></div>${searchable?'<p class="pa-table-no-matches" data-pa-table-no-matches hidden>No matching records. Clear the search to view all records.</p>':""}</section>`;
+  const key=state.view+"|"+headers.join("|"),remembered=String(state.tableFilters[key]||"");
+  const controls=searchable?`<div class="pa-table-tools"><label class="pa-table-search-label" for="${id}"><span>Find a record</span><input id="${id}" type="search" data-pa-table-query maxlength="120" value="${esc(remembered)}" placeholder="Search visible records" autocomplete="off" aria-label="Search current table records"></label><span class="pa-table-count" data-pa-table-count role="status" aria-live="polite">Showing ${total} of ${total} records</span></div>`:"";
+  return `<section class="pa-table-shell" data-pa-table-shell data-pa-table-key="${esc(key)}">${controls}<div class="pa-table-wrap" role="region" tabindex="0" aria-label="Scroll to inspect records"><table class="pa-table"><thead><tr>${headers.map(h=>`<th scope="col">${esc(h)}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table></div>${searchable?'<p class="pa-table-no-matches" data-pa-table-no-matches hidden>No matching records. Clear the search to view all records.</p>':""}</section>`;
 }
 function filterPlatformTable(event){
   const input=event.target?.closest?.("input[data-pa-table-query]");
@@ -176,6 +177,8 @@ function filterPlatformTable(event){
   const shell=input.closest("[data-pa-table-shell]");
   if(!shell)return;
   const all=Array.from(shell.querySelectorAll(".pa-table tbody > tr"));
+  const key=shell.dataset.paTableKey;
+  if(key)state.tableFilters[key]=input.value.slice(0,120);
   const query=input.value.trim().toLocaleLowerCase();
   let count=0;
   for(const row of all){
@@ -187,6 +190,17 @@ function filterPlatformTable(event){
   if(label)label.textContent=`Showing ${count} of ${all.length} records`;
   const empty=shell.querySelector("[data-pa-table-no-matches]");
   if(empty)empty.hidden=count!==0;
+}
+// Preserve filters through background control-plane refreshes without persisting
+// administrator queries to session storage, logs or server-side APIs.
+function restorePlatformTableFilters(){
+  $("#paContent")?.querySelectorAll("input[data-pa-table-query]").forEach(input=>{
+    const key=input.closest("[data-pa-table-shell]")?.dataset.paTableKey;
+    const remembered=key?state.tableFilters[key]:"";
+    if(!remembered)return;
+    input.value=remembered;
+    filterPlatformTable({target:input});
+  });
 }
 function tenantById(id){return state.model?.tenants?.find(t=>String(t.tenant_id)===String(id));}
 function registrationById(id){return state.model?.registrations?.find(r=>String(r.id)===String(id));}
@@ -205,6 +219,7 @@ function render(){
   if(state.view==="plans")renderPlans(m);
   if(state.view==="packages")renderPackages(m);
   if(state.view==="health")renderHealth(m);
+  restorePlatformTableFilters();
 }
 async function digestFile(file){const d=new Uint8Array(await crypto.subtle.digest("SHA-256",await file.arrayBuffer()));return Array.from(d,b=>b.toString(16).padStart(2,"0")).join("");}
 function packageActionButton(label,action,id="",kind="secondary"){return `<button class="pa-btn ${kind} small" type="button" data-action="${esc(action)}"${id?` data-id="${esc(id)}"`:""}>${esc(label)}</button>`;}
@@ -230,6 +245,7 @@ function renderPackages(m){
   </div>
   <section class="pa-panel" style="margin-top:17px"><header class="pa-panel-head"><h4>Generate tenant package</h4></header><div class="pa-panel-body">${tenants.length?table(["Tenant","School","Plan","Status","Action"],tenants):empty("No tenants are available for package generation.")}</div></section>
   <section class="pa-panel" style="margin-top:17px"><header class="pa-panel-head"><h4>Generated packages</h4></header><div class="pa-panel-body">${artifacts.length?table(["Tenant","Artifact","Status","SHA-256","Signing key","Generated","Downloads","Actions"],artifacts):empty("No generated tenant packages yet.")}</div></section>`;
+  restorePlatformTableFilters();
 }
 async function loadPackages(){state.packageModel=await packageApi().packageStatus();if(state.view==="packages")renderPackages(state.model||{tenants:[]});}
 function renderOverview(m){
@@ -471,7 +487,11 @@ function wire(){
     setView(button.dataset.view);
   });
   $("#paContent")?.addEventListener("click",action);$("#paContent")?.addEventListener("input",filterPlatformTable);$("#paModal")?.addEventListener("click",action);$("#paModal")?.addEventListener("close",()=>$("#paModalBody").innerHTML="");
-  window.setInterval(()=>{if(state.session&&!document.hidden&&["capacity","tenants"].includes(state.view))load();},30000);
+  window.setInterval(()=>{
+    // A focused search should not be destroyed by the periodic refresh.
+    if(state.session&&!document.hidden&&["capacity","tenants"].includes(state.view)&&
+       !document.activeElement?.matches?.("input[data-pa-table-query]"))load();
+  },30000);
   document.addEventListener("visibilitychange",()=>{if(!state.session||document.hidden)return;if(state.view==="capacity")reconcileCapacitySnapshots().catch(()=>{});else if(state.view==="tenants")load(true);});
 }
 wire();boot();
