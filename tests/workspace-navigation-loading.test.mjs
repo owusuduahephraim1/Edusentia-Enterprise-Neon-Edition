@@ -94,7 +94,7 @@ test("every registered role, extension, and standalone platform console uses the
 
   assert.match(platformStyle,/\.pa-workspace-loading-grid\{display:grid/);
   assert.match(platformHtml,/platform-saas-admin\.js\?v=platform-admin-tables-v2/);
-  assert.match(sw,/edusentia-neon-v52-academic-roles-v3/);
+  assert.match(sw,/edusentia-neon-v53-family-finance-v4/);
   assert.ok(sw.includes('./platform-saas-admin.js?v=platform-admin-tables-v2'));
   assert.ok(sw.includes('./platform-saas-admin.css?v=platform-global-loader-v2'));
   assert.match(sw,/\.\/style\.css\?v=20261202-nursery-ui-v1/);
