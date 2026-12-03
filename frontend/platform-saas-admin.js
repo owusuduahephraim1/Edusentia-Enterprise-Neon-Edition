@@ -161,7 +161,33 @@ function setView(view){
 }
 function pageHead(title,subtitle,actions=""){return `<div class="pa-page-head"><div><h3>${esc(title)}</h3><p>${esc(subtitle)}</p></div><div class="pa-actions">${actions}</div></div>`;}
 function empty(text){return `<div class="pa-empty">${esc(text)}</div>`;}
-function table(headers,rows){return `<div class="pa-table-wrap"><table class="pa-table"><thead><tr>${headers.map(h=>`<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table></div>`;}
+let paTableFilterSerial=0;
+// Non-destructive client-side search for sizeable Super Admin record tables.
+// Filters rows already returned under the current authenticated/authorized
+// scope; does not issue additional queries or alter action button handlers.
+function table(headers,rows){
+  const id="paTableSearch"+(++paTableFilterSerial),total=rows.length,searchable=total>=4;
+  const controls=searchable?`<div class="pa-table-tools"><label class="pa-table-search-label" for="${id}"><span>Find a record</span><input id="${id}" type="search" data-pa-table-query placeholder="Search visible records" autocomplete="off" aria-label="Search current table records"></label><span class="pa-table-count" data-pa-table-count role="status" aria-live="polite">Showing ${total} of ${total} records</span></div>`:"";
+  return `<section class="pa-table-shell" data-pa-table-shell>${controls}<div class="pa-table-wrap" role="region" tabindex="0" aria-label="Scroll to inspect records"><table class="pa-table"><thead><tr>${headers.map(h=>`<th scope="col">${esc(h)}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table></div>${searchable?'<p class="pa-table-no-matches" data-pa-table-no-matches hidden>No matching records. Clear the search to view all records.</p>':""}</section>`;
+}
+function filterPlatformTable(event){
+  const input=event.target?.closest?.("input[data-pa-table-query]");
+  if(!input)return;
+  const shell=input.closest("[data-pa-table-shell]");
+  if(!shell)return;
+  const all=Array.from(shell.querySelectorAll(".pa-table tbody > tr"));
+  const query=input.value.trim().toLocaleLowerCase();
+  let count=0;
+  for(const row of all){
+    const show=!query||String(row.textContent||"").toLocaleLowerCase().includes(query);
+    row.hidden=!show;
+    if(show)count++;
+  }
+  const label=shell.querySelector("[data-pa-table-count]");
+  if(label)label.textContent=`Showing ${count} of ${all.length} records`;
+  const empty=shell.querySelector("[data-pa-table-no-matches]");
+  if(empty)empty.hidden=count!==0;
+}
 function tenantById(id){return state.model?.tenants?.find(t=>String(t.tenant_id)===String(id));}
 function registrationById(id){return state.model?.registrations?.find(r=>String(r.id)===String(id));}
 function planByCode(code){return state.model?.plans?.find(p=>String(p.code)===String(code));}
@@ -444,7 +470,7 @@ function wire(){
     event.preventDefault();
     setView(button.dataset.view);
   });
-  $("#paContent")?.addEventListener("click",action);$("#paModal")?.addEventListener("click",action);$("#paModal")?.addEventListener("close",()=>$("#paModalBody").innerHTML="");
+  $("#paContent")?.addEventListener("click",action);$("#paContent")?.addEventListener("input",filterPlatformTable);$("#paModal")?.addEventListener("click",action);$("#paModal")?.addEventListener("close",()=>$("#paModalBody").innerHTML="");
   window.setInterval(()=>{if(state.session&&!document.hidden&&["capacity","tenants"].includes(state.view))load();},30000);
   document.addEventListener("visibilitychange",()=>{if(!state.session||document.hidden)return;if(state.view==="capacity")reconcileCapacitySnapshots().catch(()=>{});else if(state.view==="tenants")load(true);});
 }
