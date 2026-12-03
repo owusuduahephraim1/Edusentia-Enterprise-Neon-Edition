@@ -8,6 +8,8 @@ on:
       - 'docs/teacher-library-*.md'
       - 'tests/**'
       - 'scripts/teacher-library-*.mjs'
+      - 'scripts/enterprise-design-system-browser-smoke.mjs'
+      - 'scripts/enterprise-admin-detail-browser-smoke.mjs'
       - 'scripts/verify-teacher-staging-config.mjs'
       - 'scripts/verify-teacher-staging-data.mjs'
       - '.github/workflows/teacher-library-staging.yml'
