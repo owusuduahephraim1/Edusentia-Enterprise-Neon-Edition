@@ -47,7 +47,7 @@ try{
  await page.evaluate(()=>{window.__nextMode="error"});
  await page.locator("#open").click();
  let popup=await pending;
- await popup.locator("#reportPreviewMessage").waitFor();
+ await popup.getByText("This report could not be prepared.",{exact:false}).waitFor({state:"visible",timeout:10000});
  assert(!popup.isClosed(),"A failed report must leave its error page open");
  const explanation=await popup.locator("#reportPreviewMessage").innerText();
  assert.match(explanation,/This report could not be prepared/);
