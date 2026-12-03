@@ -59,28 +59,106 @@
       <footer class="footer"><span>Status: ${esc(String(report.status||"draft").replaceAll("_"," "))}</span><span>Generated from the current protected school record</span></footer>
       </main></article></body></html>`;
   }
+  function reportPreviewWindow(popup){
+    // Create a persistent report viewer before awaiting protected APIs. A
+    // failed template/R2/PDF request must never close the only error display.
+    popup.document.open();
+    popup.document.write(`<!doctype html><html lang="en"><head><meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      <title>Edusentia | Terminal Report</title>
+      <style>
+        *{box-sizing:border-box}
+        html,body{margin:0;min-height:100%;font:14px Arial,sans-serif;color:#152b49;background:#f3f6fb}
+        header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding:15px 20px;background:#173d78;color:#fff}
+        h1{font-size:18px;margin:0}header small{display:block;font-size:12px;opacity:.86;margin-top:4px}
+        .actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+        button{padding:10px 14px;border-radius:8px;border:1px solid #ccdaeb;background:#fff;color:#173d78;font-weight:700;cursor:pointer}
+        button:focus-visible{outline:3px solid #ffbe42;outline-offset:2px}
+        button:disabled{opacity:.6;cursor:wait}
+        #reportPreviewMessage{margin:20px auto;padding:16px 18px;max-width:850px;background:#fff;border:1px solid #c9d7e9;border-radius:10px;line-height:1.5;white-space:pre-wrap}
+        #reportPreviewMessage[data-kind="error"]{border-left:5px solid #b91c1c;color:#8b1b1b}
+        #reportPreviewMessage[data-kind="success"]{border-left:5px solid #0a8a6e}
+        #reportPdfFrame{display:block;margin:0 auto 24px;width:min(99%,880px);height:calc(100vh - 142px);min-height:560px;background:#fff;border:1px solid #c9d7e9}
+        [hidden]{display:none!important}
+        @media print{header,#reportPreviewMessage{display:none}#reportPdfFrame{margin:0;border:0;width:100%;height:100vh}}
+      </style></head><body>
+      <header><div><h1>Student Terminal Report</h1><small>Protected school PDF preview</small></div>
+        <div class="actions"><button id="reportPreviewSave" type="button" hidden>Save PDF</button>
+        <button id="reportPreviewPrint" type="button" hidden>Print</button></div></header>
+      <p id="reportPreviewMessage" role="status" aria-live="polite">Preparing the latest report and the assigned school template…</p>
+      <iframe id="reportPdfFrame" title="Generated student terminal report PDF" hidden></iframe>
+      </body></html>`);
+    popup.document.close();
+  }
+  function showReportPreviewProblem(popup,message){
+    if(!popup||popup.closed)return;
+    try{
+      const node=popup.document.getElementById("reportPreviewMessage");
+      if(node){
+        node.hidden=false;
+        node.dataset.kind="error";
+        node.textContent="This report could not be prepared.\n\n"+message+
+          "\n\nReturn to the Report Cards workspace. If the school's A4 report-card design is missing, the System Administrator can check School Settings → Uploaded Report Card Designs → Basic 1 to Basic 6.";
+      }else{
+        popup.document.body.textContent="Report preview error: "+message;
+      }
+      popup.focus();
+    }catch(_){/* The main-window error notice remains available. */}
+  }
   async function openPrintableReport(editor){
     const popup=window.open("","_blank");
     if(!popup){window.EdusentiaNotify?.("Report preview blocked","Allow pop-ups for this school workspace and try again.","warning");return;}
-    popup.document.write("<!doctype html><title>Preparing report</title><p style='font:16px Arial;padding:30px'>Preparing the latest report and protected student photograph…</p>");
+    reportPreviewWindow(popup);
     try{
       const reportId=editor?.report?.id;
       const current=reportId?await certified("get_report_editor",{target_report_id:reportId,target_enrollment_id:null,target_term_id:null}):editor;
+      if(popup.closed)return;
       const assigned=window.EdusentiaReportTemplate;
       if(assigned?.generate){
         const documentPdf=await assigned.generate(current,{api:api(),certified,school:window.EdusentiaShell?.state?.boot?.tenant||{}});
+        if(popup.closed)return;
         if(documentPdf){
+          if(documentPdf.type!=="application/pdf"||!documentPdf.size)throw new Error("The generated report PDF is invalid.");
+          // Keep this viewer on a stable same-origin page instead of navigating
+          // the new window to a blob URL. Native-app popups can close on blob
+          // navigation, and closing the window hides genuine renderer errors.
           const previewUrl=URL.createObjectURL(documentPdf);
-          popup.location.replace(previewUrl);
-          setTimeout(()=>URL.revokeObjectURL(previewUrl),5*60*1000);
+          const doc=popup.document,frame=doc.getElementById("reportPdfFrame"),
+            save=doc.getElementById("reportPreviewSave"),print=doc.getElementById("reportPreviewPrint"),
+            status=doc.getElementById("reportPreviewMessage");
+          if(!frame||!save||!print||!status)throw new Error("The report PDF viewer could not be initialized.");
+          const fileName=safeName(current?.report?.report_number||current?.student?.admission_no||"terminal-report")+".pdf";
+          frame.src=previewUrl;frame.hidden=false;
+          save.hidden=false;print.hidden=false;status.hidden=true;
+          save.onclick=async()=>{
+            save.disabled=true;
+            try{
+              const prepared=window.EdusentiaNativeDownloads?.prepareSave?.(fileName,"application/pdf");
+              const result=await downloadBlob(fileName,documentPdf,prepared);
+              if(result?.cancelled){status.textContent="Save cancelled. The report preview is still available.";status.dataset.kind="error";status.hidden=false;}
+              else if(result?.saved===false)throw new Error(result.message||"The PDF was not saved.");
+              else {status.textContent="Report PDF saved or download started.";status.dataset.kind="success";status.hidden=false;}
+            }catch(error){status.textContent="Could not save PDF: "+friendly(error);status.dataset.kind="error";status.hidden=false;}
+            finally{save.disabled=false;}
+          };
+          print.onclick=()=>{
+            try{frame.contentWindow?.focus();frame.contentWindow?.print();}
+            catch(_){status.textContent="Use the PDF viewer's Print control, or save the PDF and print it from your device.";status.dataset.kind="error";status.hidden=false;}
+          };
+          popup.addEventListener("pagehide",()=>URL.revokeObjectURL(previewUrl),{once:true});
           return;
         }
       }
+      // Existing built-in layout remains unchanged for class ranges without
+      // an uploaded design (Nipe Basic 1–6 refuses silent fallback upstream).
       const photoData=await reportStudentPhotoDataUrl(current?.student||{});
+      if(popup.closed)return;
       popup.document.open();popup.document.write(printableReportHtml(current,photoData));popup.document.close();
     }catch(error){
-      popup.close();
-      showMessage("reportEditorMessage",friendly(error));
+      const reason=friendly(error);
+      showReportPreviewProblem(popup,reason);
+      window.EdusentiaNotify?.("Report PDF not generated",reason,"error");
+      showMessage("reportEditorMessage",reason);
     }
   }
 

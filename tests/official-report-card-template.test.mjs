@@ -12,13 +12,13 @@ function engine(){
 }
 test("Nipe Basic 1–6 uses the actual authenticated assigned A4 template, not default printed HTML",()=>{
  const html=read("frontend/index.html"),sw=read("frontend/service-worker.js"),reports=read("frontend/parity-reports.js");
- const revision="20261203-nipe-report-v1";
+ const revision="20261203-nipe-preview-v2";
  for(const file of ["parity-reports.js","official-report-card-template.js"]){
   assert.ok(html.includes(file+"?v="+revision),file+" must be served from new release");
   assert.ok(sw.includes("./"+file+"?v="+revision),file+" must be available in offline shell");
  }
  assert.match(reports,/assigned\.generate\(current,\{api:api\(\),certified,school:/);
- assert.match(reports,/popup\.location\.replace\(previewUrl\)/);
+ assert.match(reports,/frame\.src=previewUrl;frame\.hidden=false/);
  assert.match(source,/list_report_card_templates/);
  assert.match(source,/deps\.api\.downloadFile\(item\.storage_path\)/);
  assert.match(source,/pdfjs\.getDocument/);
@@ -82,4 +82,18 @@ test("No schema, score mutation or storage upload was introduced for report prev
  const reports=read("frontend/parity-reports.js");
  assert.match(reports,/get_report_editor/);
  assert.match(reports,/reportStudentPhotoDataUrl/,"Unassigned designs retain their historical built-in behavior");
+});
+
+test("Failed Print / Save PDF requests retain a visible explanatory window",()=>{
+ const reports=read("frontend/parity-reports.js");
+ assert.match(reports,/function reportPreviewWindow\(popup\)/);
+ assert.match(reports,/function showReportPreviewProblem\(popup,message\)/);
+ assert.match(reports,/showReportPreviewProblem\(popup,reason\)/);
+ assert.match(reports,/window\.EdusentiaNotify\?\.\("Report PDF not generated"/);
+ assert.doesNotMatch(reports,/popup\.close\(\)/);
+ assert.doesNotMatch(reports,/popup\.location\.replace\(previewUrl\)/);
+ assert.match(reports,/frame\.src=previewUrl;frame\.hidden=false/);
+ assert.match(reports,/downloadBlob\(fileName,documentPdf,prepared\)/);
+ assert.match(source,/const compact=all\.replace\(\/\[\^a-z0-9\]\/g,""\)/);
+ assert.match(source,/nipeinternationalschool/);
 });

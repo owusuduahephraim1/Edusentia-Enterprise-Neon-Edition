@@ -286,9 +286,13 @@
       if(Math.abs(viewport.width/SCALE-WIDTH)>3||Math.abs(viewport.height/SCALE-HEIGHT)>3)
         throw new Error("The assigned report-card PDF must be A4 portrait, not a resized or landscape page.");
       const content=await page.getTextContent();
+      // PDF.js can split words between text items and insert irregular spacing
+      // or punctuation, although the visible approved PDF is unchanged.
+      // Match normalized anchors instead of exact concatenated text fragments.
       const all=(content.items||[]).map(entry=>entry.str||"").join(" ").toLowerCase();
+      const compact=all.replace(/[^a-z0-9]/g,"");
       const compatible=range==="basic_1_6"&&
-        ["nipe international school","student terminal report","class score","exams score","grading scale","how to read your report"].every(value=>all.includes(value));
+        ["nipeinternationalschool","studentterminalreport","classscore","examsscore","gradingscale","howtoreadyourreport"].every(value=>compact.includes(value));
       if(!compatible)throw new Error("The uploaded report design does not match the approved Nipe Basic 1–6 field positions. It has NOT been silently replaced with a different layout. Upload the supplied Nipe A4 PDF in School Settings or request a mapping for this other design.");
       if(!/nipe international school/i.test(clean(school.name)))
         throw new Error("The uploaded Nipe artwork must not be used for a different school. Ask the school administrator to upload that school's own report template.");
