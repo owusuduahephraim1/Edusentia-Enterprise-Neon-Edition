@@ -254,6 +254,32 @@ BEGIN
     RAISE EXCEPTION 'Assessment component weights must total 100' USING errcode='22023';
   END IF;
 
+  IF p_action='preview_scope' THEN
+    RETURN jsonb_build_object(
+      'term_id',v_term,'class_id',v_class,'subject_id',v_subject,
+      'scheme_id',v_scheme,
+      'scheme_name',(SELECT name FROM public.assessment_schemes WHERE id=v_scheme),
+      'components',coalesce((SELECT jsonb_agg(jsonb_build_object(
+         'name',name,'code',code,'maximum_score',maximum_score,
+         'weight',weight,'required',required) ORDER BY display_order)
+         FROM public.assessment_components WHERE scheme_id=v_scheme),'[]'::jsonb),
+      'enrolled_learners',(SELECT count(*) FROM public.enrollments e
+         JOIN public.students st ON st.id=e.student_id WHERE
+         e.class_id=v_class AND e.academic_year_id=v_year AND e.active AND e.deleted_at IS NULL
+         AND st.deleted_at IS NULL AND st.status::text='active'),
+      'conflicting_results',(SELECT count(*) FROM public.enrollments e
+         JOIN public.student_reports r ON r.enrollment_id=e.id AND r.term_id=v_term AND r.deleted_at IS NULL
+         JOIN public.subject_results sr ON sr.report_id=r.id AND sr.subject_id=v_subject
+         WHERE e.class_id=v_class AND e.academic_year_id=v_year AND sr.scheme_id<>v_scheme)
+    );
+  END IF;
+  IF NOT EXISTS(SELECT 1 FROM public.sba_entry_scopes sc
+    WHERE sc.tenant_id=v_tenant AND sc.term_id=v_term AND sc.class_id=v_class
+      AND sc.subject_id=v_subject AND sc.scheme_id=v_scheme) THEN
+    RAISE EXCEPTION 'This term, class and subject have not been approved for SBA pilot entry'
+      USING errcode='42501';
+  END IF;
+
   IF p_action='roster' THEN
     RETURN jsonb_build_object(
       'enabled',true,'class_id',v_class,'subject_id',v_subject,'term_id',v_term,'scheme_id',v_scheme,
@@ -474,8 +500,15 @@ BEGIN
   v_result:=CASE WHEN TG_OP='DELETE' THEN old.subject_result_id ELSE new.subject_result_id END;
   -- When SBA is enabled, the legacy full report-save method must not replace
   -- canonical component marks. This guard applies even to draft scores.
-  IF EXISTS(SELECT 1 FROM public.sba_entry_settings cfg
-      WHERE cfg.tenant_id=app.current_tenant_id() AND cfg.enabled)
+  IF EXISTS (
+    SELECT 1 FROM public.sba_entry_settings cfg
+    JOIN public.subject_results sr ON sr.id=v_result
+    JOIN public.student_reports r ON r.id=sr.report_id
+    JOIN public.enrollments e ON e.id=r.enrollment_id
+    JOIN public.sba_entry_scopes sc ON sc.tenant_id=cfg.tenant_id
+      AND sc.term_id=r.term_id AND sc.class_id=e.class_id AND sc.subject_id=sr.subject_id
+    WHERE cfg.tenant_id=app.current_tenant_id() AND cfg.enabled
+  )
     AND coalesce(current_setting('app.sba_canonical_write',true),'')<>'on' THEN
     RAISE EXCEPTION 'Enter subject assessment marks through SBA Scores Entry'
       USING errcode='42501';
@@ -509,8 +542,14 @@ SET search_path TO 'public','app','pg_catalog'
 AS $guard$
 BEGIN
   IF (TG_OP='DELETE' OR (TG_OP='UPDATE' AND new.scheme_id IS DISTINCT FROM old.scheme_id))
-    AND EXISTS(SELECT 1 FROM public.sba_entry_settings cfg
-      WHERE cfg.tenant_id=app.current_tenant_id() AND cfg.enabled)
+    AND EXISTS(
+      SELECT 1 FROM public.sba_entry_settings cfg
+      JOIN public.student_reports r ON r.id=old.report_id
+      JOIN public.enrollments e ON e.id=r.enrollment_id
+      JOIN public.sba_entry_scopes sc ON sc.tenant_id=cfg.tenant_id
+        AND sc.term_id=r.term_id AND sc.class_id=e.class_id AND sc.subject_id=old.subject_id
+      WHERE cfg.tenant_id=app.current_tenant_id() AND cfg.enabled
+    )
     AND coalesce(current_setting('app.sba_canonical_write',true),'')<>'on' THEN
     RAISE EXCEPTION 'Edit assessment schemes through the controlled SBA workflow'
       USING errcode='42501';
