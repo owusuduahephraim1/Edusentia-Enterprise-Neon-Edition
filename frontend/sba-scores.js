@@ -28,8 +28,11 @@
     return result?.result||{};
   }
   async function confirmChange(message){
-    if(typeof window.EdusentiaConfirm==="function")return window.EdusentiaConfirm(message);
-    return window.confirm(message);
+    if(typeof window.EdusentiaConfirm!=="function"){
+      notify("A safe confirmation dialog is unavailable. Refresh before continuing.","error");
+      return false;
+    }
+    return window.EdusentiaConfirm(message);
   }
   function chooseDefaults(){
     const years=arr(state.context?.academic_years),terms=arr(state.context?.terms);
@@ -268,12 +271,22 @@
     catch(e){notify(P.friendly(e),"error");}
   }
   async function review(decision){
-    const note=window.prompt(decision==="approved"?"Optional review note:":"Explain the corrections required:")||"";
-    if(decision==="changes_requested"&&!note.trim())return notify("Provide a review reason.","error");
-    if(!await confirmChange((decision==="approved"?"Approve":"Return")+" this class-subject submission?"))return;
-    try{await call("review",{...scope(),decision,review_note:note,expected_version:Number(state.roster.submission?.version||0)});
-      await loadRoster();notify("Review decision recorded.","success");
-    }catch(e){notify(P.friendly(e),"error");}
+    P.openModal(decision==="approved"?"Approve SBA Scores":"Request SBA Corrections",
+      "Review this class and subject submission before recording your decision.",
+      '<label class="field"><span>Review note</span><textarea id="sbaReviewNote" maxlength="600" rows="4" placeholder="Add guidance or a reason for the teacher"></textarea></label><p id="sbaReviewMessage" class="form-message hidden" role="alert"></p>',
+      '<button class="button ghost" id="sbaCancelReview" type="button">Cancel</button><button class="button primary" id="sbaApplyReview" type="button">Record decision</button>');
+    byId("sbaCancelReview").onclick=P.closeModal;
+    byId("sbaApplyReview").onclick=async()=>{
+      const note=(byId("sbaReviewNote")?.value||"").trim(),button=byId("sbaApplyReview");
+      if(decision==="changes_requested"&&!note){P.showMessage("sbaReviewMessage","Explain what the teacher should correct.");return;}
+      if(!await confirmChange((decision==="approved"?"Approve":"Return")+" these scores for the selected class and subject?"))return;
+      button.disabled=true;
+      try{
+        await call("review",{...scope(),decision,review_note:note,expected_version:Number(state.roster.submission?.version||0)});
+        P.closeModal();await loadRoster();notify("Review decision recorded.","success");
+      }catch(e){P.showMessage("sbaReviewMessage",P.friendly(e));}
+      finally{if(button.isConnected)button.disabled=false;}
+    };
   }
   async function disable(){
     if(!await confirmChange("Disable the SBA Scores Entry workspace for this school? Saved marks remain unchanged."))return;
