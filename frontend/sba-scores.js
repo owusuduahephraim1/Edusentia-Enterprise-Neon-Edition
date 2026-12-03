@@ -1,0 +1,309 @@
+(() => {
+  "use strict";
+  const P=window.EdusentiaParity;if(!P)return;
+  const {registerView,api,role,esc,byId,loading,pageError,downloadBlob}=P;
+  const state={context:null,roster:null,year:"",term:"",classId:"",subject:"",statusFilter:"all",search:"",busy:false};
+  const arr=value=>Array.isArray(value)?value:[];
+  const text=value=>String(value??"");
+  const scope=()=>({term_id:state.term,class_id:state.classId,subject_id:state.subject});
+  const isLeader=()=>["principal","system_admin"].includes(role());
+  const options=(rows,valueField,labelField,current)=>rows.map(r=>'<option value="'+esc(text(r[valueField]))+'"'+(text(r[valueField])===text(current)?' selected':'')+'>'+esc(text(r[labelField]))+'</option>').join("");
+  const notify=(message,kind="info")=>{const el=byId("sbaMessage");if(el){el.textContent=message;el.dataset.kind=kind;el.hidden=false;}};
+  const setContent=html=>{byId("content").innerHTML=html;};
+  const currentAssignments=()=>arr(state.context?.assignments);
+  const currentTermList=()=>arr(state.context?.terms).filter(t=>t.academic_year_id===state.year);
+  const currentSubjects=()=>currentAssignments().filter(a=>a.class_id===state.classId);
+  const required=()=>arr(state.roster?.components).filter(c=>c.required);
+  const editable=()=>Boolean(state.roster?.writable)&&!["submitted","approved"].includes(state.roster?.submission?.status);
+  const canScore=row=>editable()&&["draft","returned"].includes(row.report_status)&&!row.scheme_conflict;
+  const formInputs=rowElement=>Array.from(rowElement.querySelectorAll("[data-sba-component]"));
+  const rowById=id=>arr(state.roster?.rows).find(r=>r.enrollment_id===id);
+  const fmt=n=>Number(n).toLocaleString("en-GH",{maximumFractionDigits:2});
+  function escapeCsv(value){
+    const source=text(value),safe=/^[=+@\-\t\r]/.test(source)?"'"+source:source;
+    return '"'+safe.replace(/"/g,'""')+'"';
+  }
+  async function call(action,payload){
+    const result=await api().request("/api/sba/"+action,{method:"POST",body:payload});
+    return result?.result||{};
+  }
+  async function confirmChange(message){
+    if(typeof window.EdusentiaConfirm==="function")return window.EdusentiaConfirm(message);
+    return window.confirm(message);
+  }
+  function chooseDefaults(){
+    const years=arr(state.context?.academic_years),terms=arr(state.context?.terms);
+    if(!years.some(x=>x.id===state.year))
+      state.year=(years.find(x=>x.is_active)||years[0]||{}).id||"";
+    if(!terms.some(x=>x.id===state.term&&x.academic_year_id===state.year))
+      state.term=(terms.find(x=>x.is_active&&x.academic_year_id===state.year)||terms.find(x=>x.academic_year_id===state.year)||{}).id||"";
+    const assignments=currentAssignments();
+    if(!assignments.some(x=>x.class_id===state.classId))state.classId=assignments[0]?.class_id||"";
+    if(!assignments.some(x=>x.class_id===state.classId&&x.subject_id===state.subject))
+      state.subject=assignments.find(x=>x.class_id===state.classId)?.subject_id||"";
+  }
+  async function renderSba(){
+    setContent('<div class="page-head"><div><h3>SBA Scores Entry</h3><p>Validated classroom assessment and examination marks</p></div></div>'+loading("Loading SBA Scores Entry"));
+    try{
+      const response=await api().request("/api/sba/context");
+      state.context=response?.result||{};
+      if(!state.context.enabled){renderDisabled();return;}
+      chooseDefaults();
+      if(!state.term||!state.classId||!state.subject){
+        setContent('<div class="page-head"><div><h3>SBA Scores Entry</h3></div></div><section class="panel pad"><h4>No assigned score-entry scope</h4><p>Ask your School Administrator to set up an academic year, active term and subject assignment.</p></section>');
+        return;
+      }
+      await loadRoster();
+    }catch(e){setContent(pageError(e));}
+  }
+  function header(subtitle){
+    return '<section class="sba-banner"><div class="sba-mark"><img src="assets/edusentia-mark.svg" alt="Edusentia E logo"></div>'+
+      '<div><span class="sba-eyebrow">EDUSENTIA • ACADEMIC ASSESSMENT</span><h3>SBA Scores Entry</h3><p>'+esc(subtitle)+'</p></div>'+
+      '<span class="sba-banner-tag">Secure school workspace</span></section>';
+  }
+  function renderDisabled(){
+    const admin=role()==="system_admin";
+    setContent(header("Assessment entry is protected until the school approves its scoring policy.")+
+      '<section class="panel pad sba-disabled"><div class="sba-shield">◈</div><div><h4>SBA Scores Entry is not enabled for this school</h4>'+
+      '<p>The existing Report Cards remain available. This workspace will use the same marks and grading engine once the authorized school assessment policy is confirmed.</p>'+
+      (admin?'<label class="field"><span>School-approved assessment policy and scope</span><textarea id="sbaPolicyNote" rows="3" maxlength="600" placeholder="For example: approved 50:50 model for selected Basic classes in Term 1, authorised by school leadership."></textarea></label>'+
+      '<button class="button primary" id="sbaEnable" type="button">Enable for this school</button>':'<p class="muted">Please contact your School System Administrator.</p>')+
+      '</div></section><p id="sbaMessage" class="form-message hidden" role="status"></p>');
+    byId("sbaEnable")?.addEventListener("click",async()=>{
+      const note=byId("sbaPolicyNote")?.value?.trim()||"";
+      if(note.length<15)return notify("Record the school-approved scheme and applicable class/term first.","error");
+      if(!await confirmChange("Enable SBA Scores Entry for this school under the documented assessment policy?"))return;
+      const button=byId("sbaEnable");button.disabled=true;
+      try{
+        await call("configure",{enabled:true,policy_note:note});
+        if(window.EdusentiaShell?.state?.boot)window.EdusentiaShell.state.boot.sba_entry_enabled=true;
+        notify("SBA Scores Entry enabled. Refreshing authorized assignments.","success");
+        await renderSba();
+      }catch(e){notify(P.friendly(e),"error");}
+      finally{if(button.isConnected)button.disabled=false;}
+    });
+  }
+  async function loadRoster(){
+    setContent(header("Preparing your assigned class and subject marks.")+loading("Loading enrolled learners and assessments"));
+    const query=new URLSearchParams(scope()).toString();
+    const response=await api().request("/api/sba/roster?"+query);
+    state.roster=response?.result||{};
+    renderTable();
+  }
+  const rowInput=(r,c)=>{
+    const v=r.raw_scores?.[c.id],value=(v===null||v===undefined)?"":text(v);
+    return '<label class="sba-cell-label"><span class="sr-only">'+esc(r.student_name)+" · "+esc(c.name)+'</span>'+
+      '<input data-sba-component="'+esc(c.id)+'" data-raw-original="'+esc(value)+'" aria-label="'+esc(r.student_name+", "+c.name+", maximum "+fmt(c.maximum_score))+
+      '" type="number" min="0" max="'+esc(text(c.maximum_score))+'" step="0.01" inputmode="decimal" placeholder="—" value="'+esc(value)+'"'+(canScore(r)?"":" disabled")+'></label>';
+  };
+  function rowValues(rowEl){
+    const values={},errors=[];
+    for(const input of formInputs(rowEl)){
+      const id=input.dataset.sbaComponent,raw=input.value.trim();
+      if(raw===""){if(input.dataset.rawOriginal!=="")errors.push("Previously saved scores cannot be cleared here.");continue;}
+      const number=Number(raw),max=Number(input.max);
+      if(!Number.isFinite(number)||number<0||number>max||Math.round(number*100)!==number*100)
+        errors.push("A component is outside its allowed 0–"+fmt(max)+" range.");
+      else values[id]=number;
+    }
+    return {values,errors};
+  }
+  function assessmentPreview(rowEl,r){
+    const parsed=rowValues(rowEl),components=arr(state.roster.components);
+    const count=components.filter(c=>c.required&&Object.hasOwn(parsed.values,c.id)).length;
+    const complete=count===required().length&&required().length>0;
+    const total=complete?components.reduce((sum,c)=>sum+(parsed.values[c.id]??0)/Number(c.maximum_score)*Number(c.weight),0):null;
+    const dirty=formInputs(rowEl).some(el=>el.value.trim()!==el.dataset.rawOriginal);
+    return {...parsed,complete,total,dirty};
+  }
+  function refreshRow(rowEl){
+    const r=rowById(rowEl.dataset.enrollment),summary=assessmentPreview(rowEl,r);
+    const total=rowEl.querySelector("[data-sba-total]");
+    const status=rowEl.querySelector("[data-sba-progress]");
+    const button=rowEl.querySelector("[data-sba-save]");
+    if(total)total.textContent=summary.complete?fmt(summary.total)+"%":"Incomplete";
+    if(status)status.textContent=summary.errors.length?"Check entries":summary.dirty?"Unsaved changes":summary.complete?"Complete":"Missing marks";
+    rowEl.classList.toggle("is-dirty",summary.dirty);
+    rowEl.classList.toggle("is-invalid",summary.errors.length>0);
+    if(button)button.disabled=!canScore(r)||!summary.dirty||Boolean(summary.errors.length)||state.busy;
+    return summary;
+  }
+  function unsaved(){
+    return Array.from(byId("sbaGrid")?.querySelectorAll("tbody tr[data-enrollment]")||[])
+      .some(row=>assessmentPreview(row,rowById(row.dataset.enrollment)).dirty);
+  }
+  async function changeScope(updates){
+    if(unsaved()&&!await confirmChange("Unsaved marks will be discarded when you change class, subject or term. Continue?")){renderTable();return;}
+    Object.assign(state,updates);
+    if("year" in updates){
+      const list=currentTermList();state.term=(list.find(x=>x.is_active)||list[0]||{}).id||"";
+    }
+    if("classId" in updates)state.subject=currentSubjects()[0]?.subject_id||"";
+    if(state.term&&state.classId&&state.subject)await loadRoster();
+    else renderTable();
+  }
+  function renderTable(){
+    const years=arr(state.context.academic_years),terms=currentTermList(),classes=[...new Map(currentAssignments().map(a=>[a.class_id,{id:a.class_id,name:a.class_name}])).values()];
+    const subjects=currentSubjects().map(a=>({id:a.subject_id,name:a.subject_name}));
+    const components=arr(state.roster.components),rows=arr(state.roster.rows);
+    const submission=state.roster.submission||{},reviewed=["approved","submitted"].includes(submission.status);
+    const writable=editable(),allReady=rows.length>0&&rows.every(r=>{
+      const values=r.raw_scores||{};return required().every(c=>Object.hasOwn(values,c.id));
+    });
+    const completed=rows.filter(r=>required().every(c=>Object.hasOwn(r.raw_scores||{},c.id))).length;
+    let cards=[
+      ["Enrolled learners",rows.length,"Roster for selected class"],
+      ["Completed",completed,"All required components saved"],
+      ["Missing",rows.length-completed,"Learners awaiting entries"],
+      ["Assessment scheme",state.roster.scheme?.name||"Not configured","Weights are school configured"]
+    ];
+    let headerContent=header("Enter each raw mark once. The existing Report Card engine calculates the official total.");
+    headerContent+='<section class="panel pad sba-filters"><div class="sba-filter-row">'+
+      '<label class="field"><span>Academic year</span><select id="sbaYear">'+options(years,"id","name",state.year)+'</select></label>'+
+      '<label class="field"><span>Term</span><select id="sbaTerm">'+options(terms,"id","name",state.term)+'</select></label>'+
+      '<label class="field"><span>Assigned class</span><select id="sbaClass">'+options(classes,"id","name",state.classId)+'</select></label>'+
+      '<label class="field"><span>Subject</span><select id="sbaSubject">'+options(subjects,"id","name",state.subject)+'</select></label></div>'+
+      '<div class="sba-policy"><strong>'+esc(state.roster.scheme?.name||"Assessment scheme")+'</strong>'+
+      '<span>All marks use the school-approved component maximums and weights. Blank is missing, not zero.</span></div></section>';
+    headerContent+='<div class="sba-metrics">'+cards.map(([label,value,detail])=>
+      '<section class="sba-metric"><span>'+esc(text(label))+'</span><strong>'+esc(text(value))+'</strong><small>'+esc(detail)+'</small></section>'
+    ).join("")+'</div>';
+    headerContent+='<div class="sba-components">'+components.map(c=>
+      '<div class="sba-component"><span>'+esc(c.name)+'</span><strong>'+esc(fmt(c.maximum_score))+' marks</strong><small>Weight '+esc(fmt(c.weight))+'%</small></div>'
+    ).join("")+'</div>';
+    const stateLabel=reviewed?"Entry temporarily locked ("+submission.status+")":!state.roster.writable?"Read-only: term closed, restricted role, or assessment deadline reached":submission.status==="changes_requested"?"Correction requested: "+text(submission.review_note):"Entry window open";
+    const rowHtml=rows.map((r,i)=>{
+      const inputs=components.map(c=>'<td>'+rowInput(r,c)+'</td>').join("");
+      return '<tr data-enrollment="'+esc(r.enrollment_id)+'" data-index="'+i+'">'+
+        '<th scope="row"><span class="sba-learner">'+esc(r.student_name)+'</span><small>'+esc(r.admission_no||"")+'</small></th>'+
+        inputs+'<td class="sba-final" data-sba-total>'+(r.complete?esc(fmt(r.total_score||0))+"%":"Incomplete")+'</td>'+
+        '<td>'+esc(r.grade||"—")+'</td><td><span data-sba-progress>'+(r.complete?"Complete":"Missing marks")+'</span></td>'+
+        '<td><button class="button secondary small" data-sba-save="'+esc(r.enrollment_id)+'" type="button" disabled>Save</button></td></tr>';
+    }).join("");
+    headerContent+='<section class="panel sba-grid-panel"><div class="sba-grid-toolbar"><div><h4>Score entry register</h4><p>'+esc(stateLabel)+'</p></div>'+
+      '<div class="sba-grid-actions"><input id="sbaSearch" aria-label="Find learner" placeholder="Search learner" value="'+esc(state.search)+'">'+
+      '<select id="sbaFilter" aria-label="Filter learners"><option value="all">All learners</option><option value="missing">Missing marks</option><option value="ready">Complete</option></select>'+
+      '<button class="button secondary" id="sbaExport" type="button">Export CSV template</button>'+
+      '<button class="button secondary" id="sbaRefresh" type="button">Refresh</button></div></div>'+
+      '<div class="sba-table-scroll" id="sbaGrid"><table><thead><tr><th scope="col">Learner</th>'+
+      components.map(c=>'<th scope="col"><span>'+esc(c.code)+'</span><small>Out of '+esc(fmt(c.maximum_score))+'</small></th>').join("")+
+      '<th scope="col">Total</th><th scope="col">Grade</th><th scope="col">Entry state</th><th scope="col">Action</th></tr></thead>'+
+      '<tbody>'+rowHtml+'</tbody></table></div>'+
+      '<div class="sba-bottom"><div><span class="sba-footnote">Raw scores are preserved as entered. Weighted values are calculated on the server.</span></div>'+
+      '<div class="sba-footer-actions"><button id="sbaSaveAll" class="button primary" '+(!writable?"disabled":"")+'>Save changed rows</button>'+
+      (writable?'<button id="sbaSubmit" class="button secondary" '+(!allReady?"disabled":"")+'>Submit for review</button>':"")+
+      (isLeader()&&submission.status==="submitted"?'<button id="sbaReturn" class="button secondary">Request changes</button><button id="sbaApprove" class="button primary">Approve scores</button>':"")+
+      (role()==="system_admin"?'<button id="sbaDisable" class="button ghost">Disable SBA Entry</button>':"")+
+      '</div></div></section><p id="sbaMessage" class="form-message hidden" role="status"></p>';
+    setContent(headerContent);
+    byId("sbaYear").onchange=e=>changeScope({year:e.target.value});
+    byId("sbaTerm").onchange=e=>changeScope({term:e.target.value});
+    byId("sbaClass").onchange=e=>changeScope({classId:e.target.value});
+    byId("sbaSubject").onchange=e=>changeScope({subject:e.target.value});
+    byId("sbaRefresh").onclick=async()=>{if(unsaved()&&!await confirmChange("Discard your unsaved changes and refresh?"))return;await loadRoster();};
+    byId("sbaSearch").oninput=e=>{state.search=e.target.value;filterTable();};
+    byId("sbaFilter").value=state.statusFilter;
+    byId("sbaFilter").onchange=e=>{state.statusFilter=e.target.value;filterTable();};
+    byId("sbaExport").onclick=exportTemplate;
+    byId("sbaSaveAll")?.addEventListener("click",saveAll);
+    byId("sbaSubmit")?.addEventListener("click",submit);
+    byId("sbaApprove")?.addEventListener("click",()=>review("approved"));
+    byId("sbaReturn")?.addEventListener("click",()=>review("changes_requested"));
+    byId("sbaDisable")?.addEventListener("click",disable);
+    byId("sbaGrid").querySelectorAll("[data-sba-component]").forEach(input=>{
+      input.addEventListener("input",()=>{refreshRow(input.closest("tr"));filterTable();});
+    });
+    byId("sbaGrid").querySelectorAll("[data-sba-save]").forEach(button=>{
+      button.onclick=()=>saveRow(button.closest("tr"));
+    });
+    filterTable();
+  }
+  function filterTable(){
+    const find=state.search.toLowerCase().trim(),mode=state.statusFilter;
+    for(const tr of Array.from(byId("sbaGrid")?.querySelectorAll("tbody tr[data-enrollment]")||[])){
+      const row=rowById(tr.dataset.enrollment),result=refreshRow(tr);
+      tr.hidden=!(text(row.student_name).toLowerCase().includes(find)||text(row.admission_no).toLowerCase().includes(find))||
+        (mode==="missing"&&result.complete)||(mode==="ready"&&!result.complete);
+    }
+  }
+  async function saveRow(tr){
+    const row=rowById(tr.dataset.enrollment),preview=refreshRow(tr);
+    if(!canScore(row)||!preview.dirty||state.busy)return;
+    if(preview.errors.length)return notify(preview.errors[0],"error");
+    const changes=formInputs(tr).filter(x=>x.value.trim()!==x.dataset.rawOriginal).map(x=>({
+      component_id:x.dataset.sbaComponent,raw_score:Number(x.value.trim())
+    }));
+    if(changes.some(x=>!Number.isFinite(x.raw_score)))return notify("Missing and invalid marks cannot be saved.","error");
+    if(!changes.length)return;
+    state.busy=true;tr.querySelector("[data-sba-save]").disabled=true;
+    try{
+      const result=await call("save",{...scope(),enrollment_id:row.enrollment_id,expected_version:Number(row.report_version||0),
+        request_id:crypto.randomUUID(),components:changes,reason:"Teacher SBA Scores Entry"});
+      if(!result.saved)throw new Error("The database did not confirm this save.");
+      row.report_version=result.report_version;
+      row.report_id=result.report_id;
+      row.total_score=result.total_score;
+      row.grade=result.grade;
+      row.raw_scores=row.raw_scores||{};
+      for(const change of changes)row.raw_scores[change.component_id]=change.raw_score;
+      for(const input of formInputs(tr))input.dataset.rawOriginal=input.value.trim();
+      const grade=tr.querySelector("td:nth-last-child(3)");if(grade)grade.textContent=result.grade||"—";
+      notify("Saved "+row.student_name+" successfully. Report Cards use these same marks.","success");
+    }catch(e){notify(P.friendly(e),"error");}
+    finally{state.busy=false;refreshRow(tr);filterTable();}
+  }
+  async function saveAll(){
+    const rows=Array.from(byId("sbaGrid")?.querySelectorAll("tbody tr[data-enrollment]")||[]);
+    for(const row of rows){
+      if(assessmentPreview(row,rowById(row.dataset.enrollment)).dirty){
+        await saveRow(row);
+        if(assessmentPreview(row,rowById(row.dataset.enrollment)).dirty)break;
+      }
+    }
+  }
+  async function submit(){
+    if(unsaved())return notify("Save all edited rows before submitting.","error");
+    if(!await confirmChange("Submit all completed marks for this class and subject for Principal review?"))return;
+    try{await call("submit",scope());await loadRoster();notify("Scores submitted for review.","success");}
+    catch(e){notify(P.friendly(e),"error");}
+  }
+  async function review(decision){
+    const note=window.prompt(decision==="approved"?"Optional review note:":"Explain the corrections required:")||"";
+    if(decision==="changes_requested"&&!note.trim())return notify("Provide a review reason.","error");
+    if(!await confirmChange((decision==="approved"?"Approve":"Return")+" this class-subject submission?"))return;
+    try{await call("review",{...scope(),decision,review_note:note,expected_version:Number(state.roster.submission?.version||0)});
+      await loadRoster();notify("Review decision recorded.","success");
+    }catch(e){notify(P.friendly(e),"error");}
+  }
+  async function disable(){
+    if(!await confirmChange("Disable the SBA Scores Entry workspace for this school? Saved marks remain unchanged."))return;
+    try{
+      await call("configure",{enabled:false,policy_note:"Feature temporarily disabled by school administrator"});
+      if(window.EdusentiaShell?.state?.boot)window.EdusentiaShell.state.boot.sba_entry_enabled=false;
+      await renderSba();
+    }catch(e){notify(P.friendly(e),"error");}
+  }
+  async function exportTemplate(){
+    const components=arr(state.roster?.components),codes=components.map(c=>c.code);
+    const header=["academic_year","term","class","subject","admission_number",...codes];
+    const y=arr(state.context?.academic_years).find(x=>x.id===state.year)?.name||"";
+    const t=arr(state.context?.terms).find(x=>x.id===state.term)?.name||"";
+    const a=currentAssignments().find(x=>x.class_id===state.classId&&x.subject_id===state.subject)||{};
+    const rows=arr(state.roster?.rows).map(r=>[y,t,a.class_name,a.subject_name,r.admission_no,...codes.map(code=>{
+      const c=components.find(x=>x.code===code);return r.raw_scores?.[c.id]??"";
+    })]);
+    const csv=[header,...rows].map(row=>row.map(escapeCsv).join(",")).join("\r\n");
+    await downloadBlob("SBA-"+text(a.class_name).replace(/\W+/g,"-")+"-"+text(a.subject_name).replace(/\W+/g,"-")+".csv",new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8"}));
+    notify("Authorized class score template downloaded. Keep student data private.","success");
+  }
+  window.EdusentiaSbaScores=Object.freeze({preview:(components,values)=>{
+    const required=arr(components).filter(c=>c.required);
+    if(required.some(c=>!Object.hasOwn(values,c.id)))return {complete:false,total:null};
+    return {complete:true,total:Math.round(arr(components).reduce((sum,c)=>sum+Number(values[c.id]||0)/Number(c.maximum_score)*Number(c.weight),0)*100)/100};
+  }});
+  registerView({id:"sba_scores",label:"SBA Scores Entry",icon:"▤",
+    subtitle:"Classroom assessment and examination scores",
+    roles:["system_admin","principal","class_teacher","subject_teacher"],
+    when:boot=>boot?.sba_entry_enabled===true||role()==="system_admin",
+    render:renderSba});
+})();
