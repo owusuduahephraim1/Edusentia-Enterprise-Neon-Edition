@@ -1,0 +1,66 @@
+name: SBA Scores Entry synthetic PostgreSQL integration
+on:
+  pull_request:
+    paths:
+      - "database/reference-compat/0100_sba_scores_entry_foundation.sql"
+      - "database/reference-compat/0101_sba_csv_import.sql"
+      - "tests/fixtures/sba-postgres-*.sql"
+      - "tests/sba-scores-entry.test.mjs"
+      - ".github/workflows/sba-score-entry-ci.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  sba-postgres:
+    name: SBA canonical-score and permission safety (disposable PG17)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: qa_owner
+          POSTGRES_PASSWORD: synthetic_only
+          POSTGRES_DB: sba_qa
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U qa_owner -d sba_qa"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 12
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: "5432"
+      PGUSER: qa_owner
+      PGPASSWORD: synthetic_only
+      PGDATABASE: sba_qa
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ensure PostgreSQL client
+        run: |
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq postgresql-client
+          fi
+      - name: Build synthetic-only reference fixtures
+        run: |
+          set -euo pipefail
+          psql -X -v ON_ERROR_STOP=1 -f tests/fixtures/teacher-library-postgres-base.sql >/dev/null
+          psql -X -v ON_ERROR_STOP=1 -f tests/fixtures/sba-postgres-base.sql >/dev/null
+      - name: Apply exact additive SBA migration and check default-off ACLs
+        run: |
+          set -euo pipefail
+          psql -X -v ON_ERROR_STOP=1 -f database/reference-compat/0100_sba_scores_entry_foundation.sql >/dev/null
+          psql -X -v ON_ERROR_STOP=1 -f database/reference-compat/0101_sba_csv_import.sql >/dev/null
+          test "$(psql -XAt -c 'select count(*) from public.sba_entry_settings')" = "0"
+          test "$(psql -XAt -c "select has_function_privilege('edusentia_worker_runtime','public.sba_workspace(text,jsonb)','EXECUTE')")" = "t"
+          test "$(psql -XAt -c "select has_table_privilege('edusentia_worker_runtime','public.assessment_score_entries','SELECT')")" = "f"
+      - name: Verify synthetic teacher marks, report versions and leadership review
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -f tests/fixtures/sba-postgres-integration-test.sql
+          echo "### SBA: real PostgreSQL 17 synthetic verification passed" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Scoped per-school feature flag disabled by default" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Explicit raw marks, 50:50 weights, idempotent retry and optimistic report versions" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Assigned-teacher access, submitted-score immutability, Principal review" >> "$GITHUB_STEP_SUMMARY"
+          echo "- No production Neon or school records accessed" >> "$GITHUB_STEP_SUMMARY"

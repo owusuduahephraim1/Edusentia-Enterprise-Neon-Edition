@@ -46,6 +46,8 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Run real Chromium Teacher Library and A4 PDF smoke
         run: node scripts/teacher-library-browser-smoke.mjs
+      - name: Run real Chromium SBA desktop and mobile flows (synthetic, no live accounts)
+        run: node scripts/sba-scores-browser-smoke.mjs
       - name: Verify local certified PDF.js worker is bundled with a pinned SHA-256
         run: |
           node scripts/stage-teacher-pdfjs.mjs --with-worker

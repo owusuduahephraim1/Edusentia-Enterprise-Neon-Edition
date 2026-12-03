@@ -102,8 +102,10 @@
       const index=order.indexOf("my_subjects");
       order=index<0?[...order,"teacher_library"]:
         [...order.slice(0,index+1),"teacher_library",...order.slice(index+1)];
+      const sbaIndex=order.indexOf("teacher_library");
+      order=[...order.slice(0,sbaIndex+1),"sba_scores",...order.slice(sbaIndex+1)];
     }else if(["system_admin","principal"].includes(role())){
-      order=[...order,"teacher_library"];
+      order=[...order,"teacher_library","sba_scores"];
     }
     if(["system_admin","principal"].includes(role())){
       // Ghana readiness is additive; preserve legacy school-calendar and role parity order.

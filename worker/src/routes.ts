@@ -16,6 +16,7 @@ import { cancelRestore, executeRestore, handleRestoreTransfer, prepareRestore } 
 import { handlePublicIdCardVerification } from "./public-id-verification";
 import { handlePublicDocumentVerification } from "./public-document-verification";
 import { handleTeachingLibrary } from "./teaching-library";
+import { handleSbaScores } from "./sba-scores";
 import { handleGhanaStandards } from "./ghana-standards";
 
 // Authentication and authorization routes fail closed before tenant data access. Users, Reports, and Operations include the 0061 Neon production parity repairs.
@@ -155,6 +156,8 @@ export async function route(request:Request,env:Env,requestId:string):Promise<Re
   if(ghanaResponse)return ghanaResponse;
   const teachingLibraryResponse=await handleTeachingLibrary(request,env,sql,ctx,requestId);
   if(teachingLibraryResponse)return teachingLibraryResponse;
+  const sbaResponse=await handleSbaScores(request,sql,ctx,requestId);
+  if(sbaResponse)return sbaResponse;
   if(method==="POST"&&p==="/api/compat/functions/tenant-auth-recovery"){
     const body=await readJson<Record<string,unknown>>(request);
     return json(await handleTenantAuthRecovery(env,sql,ctx,body));
@@ -335,7 +338,8 @@ export async function route(request:Request,env:Env,requestId:string):Promise<Re
     return json({ok:true,tenant:updated[0]||null});
   }
   if(method==="GET"&&p==="/api/bootstrap"){
-    const [tenant,metrics,licenseRows,permissionRows,certifiedBootstrapRows]=await tenantTx<any[]>(sql,ctx,txn=>[
+    const sbaAcademicRole=["system_admin","principal","class_teacher","subject_teacher"].includes(ctx.role);
+    const [tenant,metrics,licenseRows,permissionRows,certifiedBootstrapRows,sbaSettingsRows]=await tenantTx<any[]>(sql,ctx,txn=>[
       txn`select t.id,t.code,t.name,t.institution_type,coalesce(t.settings,'{}'::jsonb) settings
         from app.tenants t
         where t.id=${ctx.tenantId}::uuid`,
@@ -357,7 +361,9 @@ export async function route(request:Request,env:Env,requestId:string):Promise<Re
         order by tl.updated_at desc limit 1`,
       txn`select coalesce(jsonb_object_agg(permission_code,true),'{}'::jsonb) permissions
         from app.role_permissions where role=${ctx.role}`,
-      txn`select public.get_bootstrap_data() result`
+      txn`select public.get_bootstrap_data() result`,
+      sbaAcademicRole?txn`select public.sba_workspace('context','{}'::jsonb) result`:
+        txn`select '{"enabled":false,"scopes":[]}'::jsonb result`
     ]);
     // Expose certified blueprint permission aliases while retaining Neon-native dotted permissions.\n    // Blueprint System Administrator permission inheritance is intentional and regression-tested.\n    // School-logo parity is reconciled during every isolated-tenant upgrade.\n    // Class-scoped student admission numbering is reconciled through 0049x.\n    // Permanent audit reset parity is reconciled through 0049y.
     const certifiedBootstrap=((certifiedBootstrapRows[0] as any)?.result||{}) as any;
@@ -394,6 +400,10 @@ export async function route(request:Request,env:Env,requestId:string):Promise<Re
       subjects:Array.isArray(certifiedBootstrap?.subjects)?certifiedBootstrap.subjects:[],
       permissions,
       license,
+      // Invoke the restricted definer RPC, not REVOKE-protected tables directly.
+      sba_entry_enabled:(sbaSettingsRows[0] as any)?.result?.enabled===true,
+      sba_entry_scopes:Array.isArray((sbaSettingsRows[0] as any)?.result?.scopes)?
+        (sbaSettingsRows[0] as any).result.scopes:[],
       capabilities:{role:ctx.role,assuranceLevel:ctx.assuranceLevel}
     });
   }
