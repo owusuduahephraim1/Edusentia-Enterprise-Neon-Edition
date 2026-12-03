@@ -1,0 +1,138 @@
+-- Synthetic test of canonical score writes. Never run against live school data.
+DO $test$
+DECLARE
+  tenant constant uuid:='00000000-0000-4000-8000-000000000010';
+  teacher constant uuid:='00000000-0000-4000-8000-000000000020';
+  principal constant uuid:='00000000-0000-4000-8000-000000000030';
+  otherteacher constant uuid:='00000000-0000-4000-8000-000000000040';
+  classid constant uuid:='00000000-0000-4000-8000-000000000050';
+  subjectid constant uuid:='00000000-0000-4000-8000-000000000060';
+  termid constant uuid:='00000000-0000-4000-8000-000000000080';
+  firstid constant uuid:='00000000-0000-4000-8000-000000000101';
+  secondid constant uuid:='00000000-0000-4000-8000-000000000102';
+  one constant uuid:='00000000-0000-4000-8000-000000000111';
+  two constant uuid:='00000000-0000-4000-8000-000000000112';
+  three constant uuid:='00000000-0000-4000-8000-000000000113';
+  four constant uuid:='00000000-0000-4000-8000-000000000114';
+  exam constant uuid:='00000000-0000-4000-8000-000000000115';
+  scope jsonb :=jsonb_build_object('term_id',termid,'class_id',classid,'subject_id',subjectid);
+  req1 uuid:='00000000-0000-4000-8000-000000000201';
+  req2 uuid:='00000000-0000-4000-8000-000000000202';
+  req3 uuid:='00000000-0000-4000-8000-000000000203';
+  p1 jsonb; response jsonb; blocked boolean;
+BEGIN
+  PERFORM app.set_request_context(tenant,teacher,'subject_teacher',1);
+  response:=public.sba_workspace('context','{}');
+  IF response->>'enabled'<>'false' THEN RAISE EXCEPTION 'SBA must be disabled by default'; END IF;
+  blocked:=false;
+  BEGIN PERFORM public.sba_workspace('roster',scope);
+    EXCEPTION WHEN OTHERS THEN blocked:=true;
+  END;
+  IF NOT blocked THEN RAISE EXCEPTION 'Disabled SBA roster must be private'; END IF;
+
+  PERFORM app.set_request_context(tenant,principal,'system_admin',1);
+  blocked:=false;
+  BEGIN PERFORM public.sba_workspace('configure',jsonb_build_object('enabled',true,'policy_note','QA policy test for a synthetic school'));
+    EXCEPTION WHEN OTHERS THEN blocked:=true;
+  END;
+  IF NOT blocked THEN RAISE EXCEPTION 'MFA gate is missing'; END IF;
+
+  PERFORM app.set_request_context(tenant,principal,'system_admin',2);
+  response:=public.sba_workspace('configure',jsonb_build_object('enabled',true,'policy_note','Approved synthetic-only QA 50:50 policy'));
+  IF response->>'enabled'<>'true' THEN RAISE EXCEPTION 'Explicit setting failed'; END IF;
+  PERFORM app.set_request_context(tenant,otherteacher,'subject_teacher',1);
+  blocked:=false;
+  BEGIN PERFORM public.sba_workspace('roster',scope);
+    EXCEPTION WHEN OTHERS THEN blocked:=true;
+  END;
+  IF NOT blocked THEN RAISE EXCEPTION 'Unassigned teacher accessed class roster'; END IF;
+
+  PERFORM app.set_request_context(tenant,teacher,'subject_teacher',1);
+  response:=public.sba_workspace('roster',scope);
+  IF jsonb_array_length(response->'rows')<>2 THEN RAISE EXCEPTION 'Expected two synthetic learners'; END IF;
+  IF (response->'rows'->0->>'complete')::boolean THEN RAISE EXCEPTION 'Empty scores cannot be complete'; END IF;
+
+  p1:=scope||jsonb_build_object('enrollment_id',firstid,'expected_version',0,'request_id',req1,
+       'components',jsonb_build_array(jsonb_build_object('component_id',one,'raw_score',16)));
+  response:=public.sba_workspace('save',p1);
+  IF NOT (response->>'saved')::boolean OR (response->>'report_version')::int<>2 THEN
+    RAISE EXCEPTION 'Canonical report initialization or score write failed';
+  END IF;
+  IF (SELECT count(*) FROM public.assessment_score_entries)<>1 THEN
+    RAISE EXCEPTION 'Partial SBA save created missing components as zero';
+  END IF;
+  IF (SELECT raw_score FROM public.assessment_score_entries WHERE component_id=one)<>16 THEN
+    RAISE EXCEPTION 'Incorrect raw mark';
+  END IF;
+  IF (SELECT weighted_score FROM public.assessment_score_entries WHERE component_id=one)<>8 THEN
+    RAISE EXCEPTION 'Incorrect weighted mark';
+  END IF;
+  response:=public.sba_workspace('save',p1);
+  IF (response->>'report_version')::int<>2 OR (SELECT count(*) FROM public.assessment_score_entries)<>1 THEN
+    RAISE EXCEPTION 'Idempotent retry must not change result';
+  END IF;
+
+  blocked:=false;
+  BEGIN PERFORM public.sba_workspace('save',p1||jsonb_build_object('components',
+        jsonb_build_array(jsonb_build_object('component_id',one,'raw_score',18))));
+    EXCEPTION WHEN OTHERS THEN blocked:=true;
+  END;
+  IF NOT blocked THEN RAISE EXCEPTION 'Idempotency request reused with different mark'; END IF;
+  blocked:=false;
+  BEGIN PERFORM public.sba_workspace('save',scope||jsonb_build_object('enrollment_id',firstid,
+       'expected_version',2,'request_id',req2,
+       'components',jsonb_build_array(jsonb_build_object('component_id',one,'raw_score',21))));
+    EXCEPTION WHEN OTHERS THEN blocked:=true;
+  END;
+  IF NOT blocked THEN RAISE EXCEPTION '21/20 must be rejected'; END IF;
+
+  response:=public.sba_workspace('save',scope||jsonb_build_object('enrollment_id',firstid,
+       'expected_version',2,'request_id',req2,
+       'components',jsonb_build_array(
+        jsonb_build_object('component_id',two,'raw_score',18),
+        jsonb_build_object('component_id',three,'raw_score',33),
+        jsonb_build_object('component_id',four,'raw_score',14),
+        jsonb_build_object('component_id',exam,'raw_score',76))));
+  IF (response->>'total_score')::numeric<>78.50 THEN
+    RAISE EXCEPTION '50:50 canonical total is wrong: %',response->>'total_score';
+  END IF;
+  IF (SELECT count(*) FROM public.assessment_score_entries)<>5 THEN
+    RAISE EXCEPTION 'Partial update lost previous component';
+  END IF;
+  blocked:=false;
+  BEGIN PERFORM public.sba_workspace('submit',scope);
+    EXCEPTION WHEN OTHERS THEN blocked:=true;
+  END;
+  IF NOT blocked THEN RAISE EXCEPTION 'Unfinished roster must block submission'; END IF;
+
+  response:=public.sba_workspace('save',scope||jsonb_build_object('enrollment_id',secondid,
+       'expected_version',0,'request_id',req3,'components',jsonb_build_array(
+        jsonb_build_object('component_id',one,'raw_score',10),
+        jsonb_build_object('component_id',two,'raw_score',10),
+        jsonb_build_object('component_id',three,'raw_score',20),
+        jsonb_build_object('component_id',four,'raw_score',10),
+        jsonb_build_object('component_id',exam,'raw_score',80))));
+  IF (response->>'saved')::boolean IS DISTINCT FROM true THEN RAISE EXCEPTION 'Second learner was not saved'; END IF;
+  response:=public.sba_workspace('submit',scope);
+  IF (response->>'submitted')::boolean IS DISTINCT FROM true OR (response->>'students')::int<>2 THEN
+    RAISE EXCEPTION 'Complete class submission failed';
+  END IF;
+  blocked:=false;
+  BEGIN UPDATE public.assessment_score_entries SET raw_score=17 WHERE component_id=one;
+    EXCEPTION WHEN OTHERS THEN blocked:=true;
+  END;
+  IF NOT blocked THEN RAISE EXCEPTION 'Submitted scores were modified via legacy route'; END IF;
+
+  PERFORM app.set_request_context(tenant,principal,'principal',1);
+  response:=public.sba_workspace('review',scope||jsonb_build_object('decision','approved',
+       'expected_version',1,'review_note','Checked against the synthetic register'));
+  IF response->>'status'<>'approved' THEN RAISE EXCEPTION 'Principal review failed'; END IF;
+  IF EXISTS(SELECT 1 FROM public.student_reports WHERE status<>'draft') THEN
+    RAISE EXCEPTION 'SBA approval must not publish the report card';
+  END IF;
+  IF has_table_privilege('edusentia_worker_runtime','public.sba_score_submissions','select') THEN
+    RAISE EXCEPTION 'Worker role must not read SBA metadata directly';
+  END IF;
+  RAISE NOTICE 'SBA synthetic integration passed: school off by default, MFA, assignments, missing vs zero, weights, idempotency, submit lock, principal review';
+END
+$test$;
