@@ -100,7 +100,10 @@ test("Student Parent Guardian and Accounts Office extension navigation is shell-
   assert.match(app,/const EXTERNAL_NAV_VIEW_PREFIX="extension:"/);
   assert.match(app,/function installExternalNavigationController\(\)/);
   assert.match(app,/\.nav-item:not\(\[data-view\]\)/);
-  assert.match(app,/byId\("sidebar"\)\?\.classList\.remove\("open"\)/);
+  assert.match(app,/function setSchoolMobileNav\(open=false\)/);
+  assert.match(app,/function observeSchoolMobileNav\(\)/);
+  assert.match(app,/new MutationObserver\(sync\)\.observe\(sidebar/);
+  assert.match(app,/setSchoolMobileNav\(false\)/);
   assert.match(app,/querySelectorAll\("\.nav-item"\)\.forEach\(button=>\{const active=button\.dataset\.view===item\.id/);
   assert.match(app,/externalNavForCurrentSession\(id\)/);
   assert.match(app,/Parent and Guardian Dashboard/);
