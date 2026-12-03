@@ -18,7 +18,7 @@ assert.match(sw,/edusentia-neon-v51-admin-detail-v2/);
 assert.match(sw,/enterprise-admin-detail\.css\?v=20261203-admin-detail-v2/);
 assert(!css.includes("!important"),"V2 CSS must not use destructive global priority overrides");
 assert.equal((platformJs.match(/wire\(\);boot\(\);/g)||[]).length,1,"Expected one protected bootstrap anchor");
-const safeScript=platformJs.replace("wire();boot();","window.__EDS_PLATFORM_TABLE_TEST__={table,filterPlatformTable};");
+const safeScript=platformJs.replace("wire();boot();","window.__EDS_PLATFORM_TABLE_TEST__={table,filterPlatformTable,restorePlatformTableFilters};");
 const platformStyles=["style.css","platform-saas-admin.css","platform-r40-mobile.css",
  "workspace-canvas.css","r40-v9.css","platform-r40-v9-mfa-resilience.css",
  "platform-r40-v9-list-resilience.css","enterprise-design-system.css",
@@ -79,6 +79,7 @@ try{
          "Tema Secondary School","Accra Learning Centre"];
       const rows=data.map((name,i)=>'<tr><td>'+name+'</td><td>QA-00'+(i+1)+'</td><td><span class="pa-badge active">Active</span></td><td><button type="button" class="pa-btn small secondary" data-action="inspect" data-id="'+i+'">Inspect</button></td></tr>');
       const root=document.querySelector("#records");
+      window.__ADMIN_TABLE_HEADERS=headers;window.__ADMIN_TABLE_ROWS=rows;
       root.innerHTML=window.__EDS_PLATFORM_TABLE_TEST__.table(headers,rows);
       const input=root.querySelector("[data-pa-table-query]");
       root.addEventListener("input",window.__EDS_PLATFORM_TABLE_TEST__.filterPlatformTable);
@@ -90,6 +91,16 @@ try{
     await search.fill("cape coast");
     assert.equal(await page.locator(".pa-table tbody > tr:not([hidden])").count(),1,"Find record must filter locally");
     assert.match(await page.locator("[data-pa-table-count]").textContent(),/Showing 1 of 5/);
+    // The control plane refreshes periodically. A search must be restored
+    // without sending its text to any backend or losing existing row actions.
+    await page.evaluate(()=>{
+      document.querySelector("#records").innerHTML=
+        window.__EDS_PLATFORM_TABLE_TEST__.table(window.__ADMIN_TABLE_HEADERS,window.__ADMIN_TABLE_ROWS);
+      window.__EDS_PLATFORM_TABLE_TEST__.restorePlatformTableFilters();
+    });
+    assert.equal(await page.locator("[data-pa-table-query]").inputValue(),"cape coast");
+    assert.equal(await page.locator(".pa-table tbody > tr:not([hidden])").count(),1,
+      "Search must remain active across a safe client-side table rerender");
     await page.locator(".pa-table tbody > tr:not([hidden]) [data-action=inspect]").click();
     assert.equal(await page.evaluate(()=>window.__lastClicked),"2","Filtering must preserve delegated actions");
     await search.fill("unknown district");
