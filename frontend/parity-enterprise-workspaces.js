@@ -1001,8 +1001,40 @@
   }
   async function recoveryTestAction(id,button){
     button.disabled=true;const previous=button.textContent;button.textContent="Testing…";
-    try{await api().scheduledBackup("recovery_test",{backup_id:id});notify("Recovery test passed","The backup was reconstructed and checksum-verified without changing live school data.");await renderBackup();}
-    catch(e){notify("Recovery test failed",friendly(e),"error");button.disabled=false;button.textContent=previous;}
+    try{
+      const result=await api().scheduledBackup("recovery_test",{backup_id:id});
+      if(result?.recovery_status!=="passed")
+        throw new Error("The recovery test has not confirmed a successful checksum-verified result.");
+      notify("Recovery test passed","The backup was reconstructed and checksum-verified without changing live school data.");
+      await renderBackup();
+    }catch(e){
+      const message=friendly(e);
+      // A network disconnect does not prove the server-side recovery test failed.
+      // Read the actual authorized school recovery history before reporting failure.
+      if(/failed to fetch|networkerror|network request failed|load failed/i.test(message)){
+        try{
+          const recovery=await certified("get_recovery_console",{});
+          const latest=arr(recovery?.tests).find(test=>String(test.backup_export_id)===String(id));
+          if(latest?.status==="passed"){
+            notify("Recovery test passed","The school recovery history confirms successful verification.","success");
+            await renderBackup();return;
+          }
+          if(latest?.status==="processing"){
+            notify("Recovery status pending","The browser connection was interrupted. The server recorded a processing attempt, not a completed recovery test. Check Recovery history before trying again.","warning");
+            await renderBackup();return;
+          }
+          if(latest?.status==="failed"){
+            notify("Recovery test failed",String(latest.error_message||"The server recorded a failed recovery test."),"error");
+            await renderBackup();return;
+          }
+        }catch{}
+        notify("Recovery status unknown","The connection was lost. Refresh Backup & Restore and check Recovery history before starting another test.","warning");
+      }else{
+        notify("Recovery test failed",message,"error");
+      }
+    }finally{
+      if(button.isConnected){button.disabled=false;button.textContent=previous;}
+    }
   }
   async function deleteFailedBackupAction(id,button){
     if(!id||!button)return;
