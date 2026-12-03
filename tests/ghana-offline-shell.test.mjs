@@ -17,7 +17,7 @@ test("Ghana standards and teacher planning assets use the same cache-busted URLs
 });
 test("Phase 3 Principal/Teacher assets and review navigation remain pinned for offline use",()=>{
   for(const asset of [
-    "app.js?v=20261203-family-finance-v4",
+    "app.js?v=20261203-mobile-nav-v6",
     "teacher-planning-library.js?v=20261203-academic-roles-v3",
     "enterprise-academic-roles-v3.css?v=20261203-academic-roles-v3"
   ]){
@@ -43,7 +43,7 @@ test("Phase 3 Principal/Teacher assets and review navigation remain pinned for o
 
 test("Phase 4 Finance, Guardian and Student assets share the same versioned offline shell",()=>{
   for(const asset of [
-    "app.js?v=20261203-family-finance-v4",
+    "app.js?v=20261203-mobile-nav-v6",
     "finance-accounts.js?v=20261203-family-finance-v4",
     "enterprise-finance-family-student-v4.css?v=20261203-family-finance-v4"
   ]){
