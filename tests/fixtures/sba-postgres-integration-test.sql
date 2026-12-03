@@ -47,6 +47,7 @@ BEGIN
   END IF;
   response:=public.sba_workspace('configure',scope||jsonb_build_object(
     'enabled',true,'expected_scheme_id','00000000-0000-4000-8000-000000000110',
+    'expected_signature',response->>'component_signature',
     'policy_note','Approved synthetic-only QA 50:50 pilot policy'));
   IF response->>'enabled'<>'true' THEN RAISE EXCEPTION 'Explicit setting failed'; END IF;
   IF (SELECT count(*) FROM public.sba_entry_scopes WHERE tenant_id=tenant)<>1 THEN
