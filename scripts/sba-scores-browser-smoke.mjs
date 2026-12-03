@@ -44,7 +44,7 @@ async function makePage(browser,role,enabled,viewport){
     '</head><body><main id="content"></main>'+
     '<dialog id="modal"><h3 id="modalTitle"></h3><p id="modalSubtitle"></p>'+
     '<div id="modalBody"></div><footer id="modalFooter"></footer></dialog></body></html>');
-  await page.evaluate(({role,enabled,base,roster,ids})=>{
+  await page.evaluate(({role,enabled,base,roster,ids,components})=>{
     const context=structuredClone(base);context.enabled=enabled;context.role=role;
     if(!enabled)context.scopes=[];
     const scoreRoster=structuredClone(roster);
@@ -113,7 +113,7 @@ async function makePage(browser,role,enabled,viewport){
       },
       closeModal:()=>document.getElementById("modal").close()
     };
-  },{role,enabled,base,roster,ids});
+  },{role,enabled,base,roster,ids,components});
   await page.addStyleTag({path:cssPath});
   await page.addScriptTag({path:scriptPath});
   await page.evaluate(async()=>await window.TEST_VIEW.render());
