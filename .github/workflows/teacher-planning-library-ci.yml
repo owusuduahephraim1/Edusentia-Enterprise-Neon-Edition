@@ -13,6 +13,7 @@ on:
       - 'scripts/enterprise-finance-family-student-browser-smoke.mjs'
       - 'scripts/enterprise-accessibility-browser-smoke.mjs'
       - 'scripts/enterprise-role-navigation-acceptance-v6.mjs'
+      - 'scripts/official-report-card-template-browser-smoke.mjs'
       - 'scripts/verify-teacher-staging-config.mjs'
       - 'scripts/verify-teacher-staging-data.mjs'
       - '.github/workflows/teacher-library-staging.yml'
@@ -63,6 +64,16 @@ jobs:
         run: node scripts/enterprise-accessibility-browser-smoke.mjs
       - name: Verify Phase 6 role navigation, school and platform mobile drawer keyboard parity (27 Chromium scenarios)
         run: node scripts/enterprise-role-navigation-acceptance-v6.mjs
+      - name: Render assigned Nipe A4 report PDF, draft and publication with real Chromium
+        run: node scripts/official-report-card-template-browser-smoke.mjs
+      - name: Save synthetic report-card PDF screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nipe-report-template-a4-synthetic-qa
+          path: artifacts/nipe-report-template/*.png
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Save Phase 6 synthetic role navigation screenshots
         if: always()
         uses: actions/upload-artifact@v4
