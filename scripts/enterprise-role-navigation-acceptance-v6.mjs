@@ -39,8 +39,9 @@ assert(!roleMap.accountant.includes("students")&&!roleMap.accounts_office.includ
 assert(roleMap.class_teacher.includes("my_subjects")&&roleMap.subject_teacher.includes("my_subjects"));
 
 const schoolDrawer=app.match(/  function setSchoolMobileNav\(open=false\)\{[\s\S]*?\n  \}/)?.[0];
+const schoolObserver=app.match(/  function observeSchoolMobileNav\(\)\{[\s\S]*?\n  \}/)?.[0];
 const platformDrawer=platformJs.match(/function setMobileDrawer\(open=false\)\{[\s\S]*?\n\}/)?.[0];
-assert(schoolDrawer&&platformDrawer,"Both production drawer functions must be inspectable");
+assert(schoolDrawer&&schoolObserver&&platformDrawer,"Both production drawer functions must be inspectable");
 const schoolStyles=["style.css","r37-final-ui.css","registration-form.css","neon-edition.css","finance-enterprise.css",
  "teacher-planning-library.css","ghana-standards.css","sba-scores.css","enterprise-design-system.css",
  "enterprise-admin-detail.css","enterprise-academic-roles-v3.css","enterprise-finance-family-student-v4.css","enterprise-accessibility-v5.css"];
@@ -60,8 +61,8 @@ function pageHtml(kind,role){
  const js=platform?
   'const $=(s,r=document)=>r.querySelector(s);'+platformDrawer+
   ';window.qaSetDrawer=setMobileDrawer;$("#paMobileMenuButton").addEventListener("click",()=>setMobileDrawer(!$("#paPlatformSidebar").classList.contains("pa-drawer-open")));':
-  'const byId=id=>document.getElementById(id);'+schoolDrawer+
-  ';window.qaSetDrawer=setSchoolMobileNav;byId("menuButton").addEventListener("click",()=>setSchoolMobileNav(!byId("sidebar").classList.contains("open")));';
+  'const byId=id=>document.getElementById(id);'+schoolDrawer+schoolObserver+
+  ';window.qaSetDrawer=setSchoolMobileNav;observeSchoolMobileNav();byId("menuButton").addEventListener("click",()=>setSchoolMobileNav(!byId("sidebar").classList.contains("open")));';
  const listeners='document.addEventListener("keydown",event=>{if(event.key!=="Escape")return;'+
   (platform?'if(document.querySelector("#paPlatformSidebar").classList.contains("pa-drawer-open")){qaSetDrawer(false);document.querySelector("#paMobileMenuButton").focus();}':
   'if(document.getElementById("sidebar").classList.contains("open")){qaSetDrawer(false);document.getElementById("menuButton").focus();}')+
@@ -120,6 +121,12 @@ try{
     assert.equal(await button.getAttribute("aria-expanded"),"true");
     assert(await drawer.evaluate((el,cls)=>el.classList.contains(cls),cssOpen));
     assert.match(await button.getAttribute("aria-label"),/Close/);
+    if(entry.kind==="school"){
+     await page.evaluate(()=>document.getElementById("sidebar").classList.remove("open"));
+     await page.waitForFunction(()=>document.getElementById("menuButton").getAttribute("aria-expanded")==="false");
+     await button.click();
+     assert.equal(await button.getAttribute("aria-expanded"),"true","Legacy direct sidebar closure must re-open consistently");
+    }
     const first=page.locator("[data-view]").first();
     await first.click();
     assert.equal(await button.getAttribute("aria-expanded"),"false");
