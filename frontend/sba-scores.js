@@ -187,6 +187,8 @@
       '<div class="sba-grid-actions"><input id="sbaSearch" aria-label="Find learner" placeholder="Search learner" value="'+esc(state.search)+'">'+
       '<select id="sbaFilter" aria-label="Filter learners"><option value="all">All learners</option><option value="missing">Missing marks</option><option value="ready">Complete</option></select>'+
       '<button class="button secondary" id="sbaExport" type="button">Export CSV template</button>'+
+      '<button class="button secondary" id="sbaImport" type="button"'+(editable()?'':' disabled')+'>Import CSV scores</button>'+
+      '<input id="sbaImportFile" type="file" accept=".csv,text/csv" hidden aria-label="Choose SBA CSV file">'+
       '<button class="button secondary" id="sbaRefresh" type="button">Refresh</button></div></div>'+
       '<div class="sba-table-scroll" id="sbaGrid"><table><thead><tr><th scope="col">Learner</th>'+
       components.map(c=>'<th scope="col"><span>'+esc(c.code)+'</span><small>Out of '+esc(fmt(c.maximum_score))+'</small></th>').join("")+
@@ -208,6 +210,8 @@
     byId("sbaFilter").value=state.statusFilter;
     byId("sbaFilter").onchange=e=>{state.statusFilter=e.target.value;filterTable();};
     byId("sbaExport").onclick=exportTemplate;
+    byId("sbaImport").onclick=()=>byId("sbaImportFile").click();
+    byId("sbaImportFile").onchange=importCsv;
     byId("sbaSaveAll")?.addEventListener("click",saveAll);
     byId("sbaSubmit")?.addEventListener("click",submit);
     byId("sbaApprove")?.addEventListener("click",()=>review("approved"));
@@ -294,6 +298,71 @@
       await call("configure",{enabled:false,policy_note:"Feature temporarily disabled by school administrator"});
       if(window.EdusentiaShell?.state?.boot)window.EdusentiaShell.state.boot.sba_entry_enabled=false;
       await renderSba();
+    }catch(e){notify(P.friendly(e),"error");}
+  }
+  async function importCsv(event){
+    const file=event.target.files?.[0];event.target.value="";
+    if(!file||!editable())return;
+    if(file.size<10||file.size>96*1024)return notify("Choose a CSV file smaller than 96 KB.","error");
+    if(unsaved())return notify("Save your edited rows before importing a CSV file.","error");
+    try{
+      const parsed=P.csvParse(await file.text());
+      if(!parsed.length||parsed.length>80)return notify("Import 1 to 80 learners per CSV file.","error");
+      const years=arr(state.context.academic_years),terms=arr(state.context.terms);
+      const yearName=years.find(y=>y.id===state.year)?.name||"";
+      const termName=terms.find(t=>t.id===state.term)?.name||"";
+      const assignment=currentAssignments().find(a=>a.class_id===state.classId&&a.subject_id===state.subject)||{};
+      const codes=arr(state.roster.components).map(c=>String(c.code).toLowerCase());
+      const allowed=new Set(["academic_year","term","class","subject","admission_number",...codes]);
+      const errors=[];
+      const rows=parsed.map((row,index)=>{
+        for(const key of Object.keys(row)){
+          if(!allowed.has(key))errors.push("Row "+(index+2)+": unknown column "+key);
+        }
+        if(row.academic_year!==yearName||row.term!==termName||
+          row.class!==assignment.class_name||row.subject!==assignment.subject_name)
+          errors.push("Row "+(index+2)+": academic year, term, class or subject differs from your selection");
+        const marks={};
+        for(const code of codes){
+          const raw=String(row[code]??"").trim();
+          if(raw==="")continue;
+          if(!/^\d+(?:\.\d{1,2})?$/.test(raw)){
+            errors.push("Row "+(index+2)+": "+code+" must be a number with up to 2 decimal places");
+          }else marks[code]=Number(raw);
+        }
+        return {admission_no:row.admission_number||"",marks};
+      });
+      if(errors.length){notify(errors.slice(0,3).join(" | ")+(errors.length>3?" and more.":""),"error");return;}
+      const preview=await call("import/validate",{...scope(),rows});
+      const issues=arr(preview.errors);
+      if(!preview.valid){
+        P.openModal("SBA CSV validation issues","No marks were saved. Correct the file and try again.",
+          '<section class="panel pad"><h4>'+issues.length+' issue(s) detected</h4>'+
+          '<ul>'+issues.slice(0,35).map(item=>'<li>Row '+esc(item.row)+': '+esc(item.error)+'</li>').join("")+'</ul></section>',
+          '<button id="sbaImportClose" class="button secondary" type="button">Close</button>');
+        byId("sbaImportClose").onclick=P.closeModal;
+        return;
+      }
+      P.openModal("Review SBA CSV import","All entries were checked by the school database and are ready to save.",
+        '<section class="panel pad"><h4>Validated import</h4><p><strong>'+esc(preview.row_count)+
+        ' learners</strong> for '+esc(assignment.class_name)+' · '+esc(assignment.subject_name)+'</p>'+
+        '<p class="muted">Only supplied numeric marks will change. Omitted marks remain missing; existing other component scores are preserved. Commit is atomic, so a stale report blocks the entire import.</p>'+
+        '<p id="sbaImportMessage" class="form-message hidden" role="alert"></p></section>',
+        '<button id="sbaImportCancel" class="button ghost" type="button">Cancel</button>'+
+        '<button id="sbaImportCommit" class="button primary" type="button">Save all validated marks</button>');
+      byId("sbaImportCancel").onclick=P.closeModal;
+      byId("sbaImportCommit").onclick=async()=>{
+        if(!await confirmChange("Save "+preview.row_count+" validated learners' marks?"))return;
+        const button=byId("sbaImportCommit");button.disabled=true;
+        try{
+          const saved=await call("import/commit",{preview_id:preview.preview_id,digest:preview.digest});
+          if(!Number.isInteger(Number(saved.imported))||Number(saved.imported)!==Number(preview.row_count))
+            throw new Error("The database did not confirm the complete import");
+          P.closeModal();await loadRoster();
+          notify(saved.imported+" learners' marks imported successfully into Report Cards.","success");
+        }catch(e){P.showMessage("sbaImportMessage",P.friendly(e));}
+        finally{if(button.isConnected)button.disabled=false;}
+      };
     }catch(e){notify(P.friendly(e),"error");}
   }
   async function exportTemplate(){
