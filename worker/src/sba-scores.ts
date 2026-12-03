@@ -10,7 +10,9 @@ const ACTIONS=new Map([
   ["/api/sba/save","save"],
   ["/api/sba/submit","submit"],
   ["/api/sba/review","review"],
-  ["/api/sba/configure","configure"]
+  ["/api/sba/configure","configure"],
+  ["/api/sba/import/validate","import_validate"],
+  ["/api/sba/import/commit","import_commit"]
 ]);
 const ID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -36,12 +38,13 @@ export async function handleSbaScores(request:Request,sql:Sql,ctx:SessionContext
     };
   }else if(request.method==="POST"){
     const length=Number(request.headers.get("content-length")||0);
-    if(length>16384)return error("payload_too_large","SBA requests are limited to 16 KB",413,requestId);
+    const maxBytes=action==="import_validate"?98304:16384;
+    if(length>maxBytes)return error("payload_too_large","SBA request exceeds its size limit",413,requestId);
     const parsed=await readJson<unknown>(request);
     if(!parsed||typeof parsed!=="object"||Array.isArray(parsed))
       return error("invalid_payload","A JSON object is required",422,requestId);
     payload=parsed as Record<string,unknown>;
-    if(JSON.stringify(payload).length>16384)
+    if(JSON.stringify(payload).length>maxBytes)
       return error("payload_too_large","SBA requests are limited to 16 KB",413,requestId);
   }
   if(["save","submit","review","roster"].includes(action)){
@@ -67,8 +70,15 @@ export async function handleSbaScores(request:Request,sql:Sql,ctx:SessionContext
     if(typeof payload.expected_version!=="number"||!Number.isInteger(payload.expected_version)||payload.expected_version<0)
       return error("version_required","Refresh and provide the report version before saving",422,requestId);
   }
+  const importAction=action.startsWith("import_");
+  if(importAction&&!["class_teacher","subject_teacher"].includes(ctx.role))
+    return error("forbidden","Only assigned teachers may import marks",403,requestId);
+  const rpcName=importAction?"sba_import":"sba_workspace";
+  const dbAction=importAction?action.slice("import_".length):action;
   const [rows]=await tenantTx<any[]>(sql,ctx,txn=>[
-    txn`select public.sba_workspace(${action},${JSON.stringify(payload)}::jsonb) result`
+    importAction
+      ?txn`select public.sba_import(${dbAction},${JSON.stringify(payload)}::jsonb) result`
+      :txn`select public.sba_workspace(${dbAction},${JSON.stringify(payload)}::jsonb) result`
   ]);
   return json({ok:true,result:(rows[0] as any)?.result||{}});
 }
