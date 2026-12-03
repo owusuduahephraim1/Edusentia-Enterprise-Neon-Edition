@@ -96,6 +96,12 @@ BEGIN
       FROM public.assessment_components c WHERE c.scheme_id=v_scheme)-100)>0.01 THEN
     RAISE EXCEPTION 'A valid assessment scheme is required' USING errcode='22023';
   END IF;
+  IF NOT EXISTS(SELECT 1 FROM public.sba_entry_scopes sc WHERE sc.tenant_id=v_tenant
+    AND sc.term_id=v_term AND sc.class_id=v_class AND sc.subject_id=v_subject
+    AND sc.scheme_id=v_scheme) THEN
+    RAISE EXCEPTION 'CSV import is not authorized for this specific pilot scope'
+      USING errcode='42501';
+  END IF;
   IF EXISTS(SELECT 1 FROM public.sba_score_submissions su
       WHERE su.tenant_id=v_tenant AND su.class_id=v_class
         AND su.subject_id=v_subject AND su.term_id=v_term
