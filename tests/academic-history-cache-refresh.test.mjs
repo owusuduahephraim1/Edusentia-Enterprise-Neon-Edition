@@ -8,7 +8,7 @@ const shell=fs.readFileSync("frontend/app.js","utf8");
 const workspace=fs.readFileSync("frontend/parity-enterprise-workspaces.js","utf8");
 const revision="20261126-history-nav2";
 const workspaceRevision="20261203-recovery-status-v3";
-  const appRevision="20261202-all-role-load-v2";
+  const appRevision="20261203-academic-roles-v3";
 
 test("school app loads versioned shell and Academic History modules instead of old cached URLs",()=>{
   for(const [name,scriptRevision] of [
