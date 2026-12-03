@@ -48,6 +48,7 @@ function schoolPreview(role){
   student:"Student Academic Dashboard"
  };
  const title=titleByRole[role];
+ const roleBanner=role==="principal"?" eds-principal-dashboard-head":(["class_teacher","subject_teacher"].includes(role)?" eds-teacher-dashboard-head":"");
  const labels=role==="accountant"?["Invoices","Collections","Outstanding","Receipts"]:
   role==="parent_guardian"?["My Children","Published Reports","Notifications","Attendance"]:
   role==="student"?["My Results","My Subjects","My Attendance","Messages"]:
@@ -61,7 +62,7 @@ function schoolPreview(role){
  '<nav id="mainNav" class="nav-list" aria-label="Primary">'+nav.map((n,i)=>'<button type="button" class="nav-item'+(i===0?' active':'')+'" aria-current="'+(i===0?'page':'false')+'"><span class="nav-icon">'+["▦","◎","▤","◇","◆"][i]+'</span><span class="nav-label">'+n+'</span></button>').join("")+'</nav>'+
  '<div class="sidebar-foot"><div class="profile-chip"><span class="avatar">E</span><div class="profile-copy"><strong>Synthetic Staff</strong><small>'+escape(role.replaceAll("_"," "))+'</small></div></div></div></aside>'+
  '<section class="workspace"><header class="topbar"><div class="topbar-title"><button class="icon-button mobile" aria-label="Open menu">☰</button><div><h2>Dashboard</h2><p>Academic operations workspace</p></div></div><div class="topbar-actions"><button class="icon-button" aria-label="Notifications">◆</button><span class="sync-pill online"><span class="sync-dot"></span>Connected</span></div></header>'+
- '<main id="content" class="content"><div class="page-head"><div><h3>'+title+'</h3><p>Nipe International School · Academic performance and approved operations</p></div><div class="page-actions"><button class="button secondary">Students</button><button class="button primary">Review Reports</button></div></div>'+
+ '<main id="content" class="content"><div class="page-head'+roleBanner+'"><div><h3>'+title+'</h3><p>Nipe International School · Academic performance and approved operations</p></div><div class="page-actions"><button class="button secondary">Students</button><button class="button primary">Review Reports</button></div></div>'+
  '<section class="stat-grid">'+metrics+'</section><div class="grid two">'+
  '<section class="panel"><div class="panel-header"><div><h3>Academic Operations</h3><p>Current term</p></div></div><div class="panel-body"><div class="form-grid"><label class="field"><span>Academic term</span><select><option>Term 1</option></select></label><label class="field"><span>Class</span><input value="Basic 3"></label></div></div></section>'+
  '<section class="panel"><div class="panel-header"><div><h3>Recent Reports</h3><p>Authorized records only</p></div></div><div class="table-wrap"><table><thead><tr>'+["Student","Class","Subject","SBA","Exam","Total","Status"].map(h=>'<th>'+h+'</th>').join("")+'</tr></thead><tbody><tr>'+["Synthetic Learner","Basic 3","Computing","40.5","38","78.5","Draft"].map(v=>'<td>'+v+'</td>').join("")+'</tr></tbody></table></div></section></div>'+
@@ -109,6 +110,9 @@ try{
   {name:"school-admin",path:"/?role=system_admin",width:1366,height:900},
   {name:"principal",path:"/?role=principal",width:1366,height:900},
   {name:"teacher",path:"/?role=class_teacher",width:1366,height:900},
+  {name:"principal-mobile",path:"/?role=principal",width:390,height:844},
+  {name:"class-teacher-mobile",path:"/?role=class_teacher",width:390,height:844},
+  {name:"subject-teacher-mobile",path:"/?role=subject_teacher",width:390,height:844},
   {name:"accounts",path:"/?role=accountant",width:390,height:844},
   {name:"guardian",path:"/?role=parent_guardian",width:390,height:844},
   {name:"student",path:"/?role=student",width:390,height:844},
@@ -161,6 +165,15 @@ try{
   assert(result.scrollWidth<=result.viewport+3,c.name+" page must not overflow: "+JSON.stringify(result));
   assert(result.tableScrollWidth>=result.tableViewportWidth-2,c.name+" table width must be handled");
   assert.equal(missing.length,0,"Design CSS not reachable");
+  if(["principal","principal-mobile","teacher","class-teacher-mobile","subject-teacher-mobile"].includes(c.name)){
+    const expected=c.name.startsWith("principal")?"eds-principal-dashboard-head":"eds-teacher-dashboard-head";
+    assert.equal(await page.locator("#content .page-head."+expected).count(),1,
+      "Role dashboard identity class must be explicit");
+    const cardBackground=await page.locator("#content .stat-card").first().evaluate(
+      el=>getComputedStyle(el).backgroundImage);
+    assert.match(cardBackground,/linear-gradient/,
+      "Phase 3 role-specific summary card treatment should be applied");
+  }
   if(c.name==="platform-admin-mobile"){
     const readable=await page.locator(".pa-connection").evaluate(el=>{
       const css=getComputedStyle(el);
@@ -194,7 +207,7 @@ try{
   await page.close();
  }
  assert.deepEqual(errors,[],"Page errors in synthetic UI");
- console.log("PASS enterprise design system in 9 role/viewport scenarios");
+ console.log("PASS enterprise design system in 12 role/viewport scenarios");
 }finally{
  await browser.close();
  await new Promise(resolve=>server.close(resolve));
