@@ -311,7 +311,29 @@
   border:1px solid #e5eef7;
   border-radius:12px;
 }
-@media(max-width:720px){
+/* Wide data tables retain their original action cells. On touch screens,
+   explain the intentional horizontal scrolling instead of hiding controls. */
+.eds-enterprise-ui #paConsole .pa-table-scroll-hint,
+.eds-enterprise-ui #appShell #content .institution-table-scroll-hint{
+  display:none;
+  margin:0;
+  padding:8px 12px 9px;
+  color:#466886;
+  font-size:11px;
+  line-height:1.5;
+  background:#f5f9fe;
+  border-top:1px solid #e2ebf6;
+}
+.eds-enterprise-ui #appShell #content .institution-table-scroll-hint{
+  margin-top:0;
+  border:1px solid #e1eaf4;
+  border-radius:0 0 10px 10px;
+}
+@media(max-width:720px){ 
+  .eds-enterprise-ui #paConsole .pa-table-scroll-hint,
+  .eds-enterprise-ui #appShell #content .institution-table-scroll-hint{
+    display:block;
+  }
   .eds-enterprise-ui #appShell #content .institution-academic-panel,
   .eds-enterprise-ui #appShell #content .institution-inline-form{
     padding:14px;
