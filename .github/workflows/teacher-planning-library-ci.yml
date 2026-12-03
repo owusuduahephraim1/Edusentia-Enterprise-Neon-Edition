@@ -48,6 +48,16 @@ jobs:
         run: node scripts/teacher-library-browser-smoke.mjs
       - name: Run real Chromium SBA desktop and mobile flows (synthetic, no live accounts)
         run: node scripts/sba-scores-browser-smoke.mjs
+      - name: Verify unified Super Admin, school admin and all school-role UI surfaces in Chromium
+        run: node scripts/enterprise-design-system-browser-smoke.mjs
+      - name: Save synthetic administration UI screenshots for reviewers
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: enterprise-ui-v1-desktop-mobile
+          path: artifacts/design-system/*.png
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Verify local certified PDF.js worker is bundled with a pinned SHA-256
         run: |
           node scripts/stage-teacher-pdfjs.mjs --with-worker
