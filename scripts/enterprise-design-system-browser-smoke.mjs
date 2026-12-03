@@ -161,6 +161,14 @@ try{
   assert(result.scrollWidth<=result.viewport+3,c.name+" page must not overflow: "+JSON.stringify(result));
   assert(result.tableScrollWidth>=result.tableViewportWidth-2,c.name+" table width must be handled");
   assert.equal(missing.length,0,"Design CSS not reachable");
+  if(c.name==="platform-admin-mobile"){
+    const readable=await page.locator(".pa-connection").evaluate(el=>{
+      const css=getComputedStyle(el);
+      return {whiteSpace:css.whiteSpace,text:el.textContent.trim()};
+    });
+    assert.equal(readable.whiteSpace,"normal","Mobile control-plane connection text must wrap instead of truncating");
+    assert.equal(readable.text,"Control plane connected");
+  }
   if(["school-admin","school-admin-mobile","platform-admin","platform-admin-mobile"].includes(c.name))
     await page.screenshot({path:path.join(folder,c.name+".png"),fullPage:true});
   if(c.name==="school-admin"){
