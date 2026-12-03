@@ -47,11 +47,12 @@
     return m?m[3]+"/"+m[2]+"/"+m[1]:"";
   }
   function text(ctx,x,y,w,h,value,opts={}){
-    const words=clean(value);if(!words)return;
+    const words=clean(value);
     const size=Number(opts.size||10),min=Number(opts.min||6.4);
     const color=opts.color||"#17233b",align=opts.align||"left",bold=Boolean(opts.bold);
     const family=opts.family||"Georgia, 'Times New Roman', serif";
     ctx.fillStyle=opts.bg||"#ffffff";ctx.fillRect(x,y,w,h);
+    if(!words)return; // Erase placeholder dots and sample values even when the real value is blank.
     ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();
     ctx.fillStyle=color;ctx.textAlign=align;ctx.textBaseline="middle";
     let f=size;
@@ -245,7 +246,11 @@
     const active=await deps.certified("list_report_card_templates",{});
     const list=Array.isArray(active)?active:active?.rows||[];
     const item=list.find(row=>row?.active!==false&&row.range_key===range);
-    if(!item)return null; // No uploaded file: use the existing built-in report layout.
+    if(!item){
+      if(range==="basic_1_6"&&/nipe international school/i.test(clean(school.name)))
+        throw new Error("The Nipe Basic 1–6 report-card PDF is not assigned in protected storage. Go to School Settings → Uploaded Report Card Designs, select Basic 1 to Basic 6, and upload the supplied PDF. The system will not silently substitute another design.");
+      return null;
+    }
     if(item.mime_type!=="application/pdf")
       throw new Error("The selected "+range.replaceAll("_"," ")+" report-card design is DOCX. Convert it to A4 PDF and replace the assigned design in School Settings to preserve the exact formatting.");
     if(!/^tenants\/[0-9a-f-]{36}\/report-card-templates\/(early_years|basic_1_6|basic_7_9)\//i.test(String(item.storage_path||"")))
