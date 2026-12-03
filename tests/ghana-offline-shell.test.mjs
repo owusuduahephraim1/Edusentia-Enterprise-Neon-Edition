@@ -13,7 +13,7 @@ test("Ghana standards and teacher planning assets use the same cache-busted URLs
     assert.ok(html.includes(asset), "Missing app asset "+asset);
     assert.ok(sw.includes("./"+asset), "Missing offline shell asset "+asset);
   }
-  assert.match(sw,/edusentia-neon-v49-startup-blue/);
+  assert.match(sw,/edusentia-neon-v50-enterprise-ui-v1/);
 });
 test("principals can export aggregate readiness records without editing school standards",()=>{
   assert.match(ui,/if\(!canWrite\(\)\)content\.querySelectorAll/);
