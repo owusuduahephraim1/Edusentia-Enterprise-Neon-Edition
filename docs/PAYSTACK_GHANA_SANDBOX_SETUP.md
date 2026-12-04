@@ -80,6 +80,6 @@ Required GitHub staging environment variables are also absent:
 
 When those values and a clean synthetic QA school have been provisioned, the already-present Teacher Library staging workflow can be authorized for this Paystack PR using the dedicated repository variable **PAYSTACK_STAGING_PR_ENABLED=true**. The variable defaults to absent/false, so no Worker deployment is allowed now. The workflow will still verify clean data, exact Neon host, distinct Worker and R2 resources, dedicated Pages project, and restricted credentials before deploying.
 
-The Paystack Test Mode callback URL can now point to the verified **payment-return.html** page. Do not enter or activate the Test Mode webhook URL until the staging Worker exists and its signed webhook endpoint is reachable and properly configured.
+The Pages bootstrap workflow completed successfully. It now requires the separate GitHub variable **PAYSTACK_STAGING_PAGES_PR_ENABLED=true** before any later automatic republish; leaving that variable unset prevents additional unattended Pages writes. The Paystack Test Mode callback URL can now point to the verified **payment-return.html** page. Do not enter or activate the Test Mode webhook URL until the staging Worker exists and its signed webhook endpoint is reachable and properly configured.
 
 Even after the Worker is deployed, billing must remain disabled while separate Paystack test keys, webhook signing secret, QA administrator MFA, and end-to-end webhook/code-redemption tests are completed.
