@@ -1,3 +1,4 @@
+# Owner-confirmed protected Paystack test credentials and opt-in for one read-only API credential verification; no checkout.
 name: Paystack QA test merchant credentials (read-only, owner opt-in)
 on:
   pull_request:
