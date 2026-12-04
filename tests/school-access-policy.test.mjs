@@ -146,3 +146,15 @@ test("new applicant emails are preserved only after approval, while legacy tenan
  assert.match(migration,/'starter',true,'pending_activation'/);
  assert.doesNotMatch(migration,/update platform\.tenant_control set requires_paid_activation=true/);
 });
+
+test("legacy School User Management cannot bypass the pending-licence gate",()=>{
+  const routes=fs.readFileSync("worker/src/routes.ts","utf8");
+  const gate=routes.indexOf('if(env.SCHOOL_ACCESS_GATE_ENABLED==="true"&&!allowOwnRequiredPasswordChange)');
+  const legacy=routes.indexOf("return json(await handleLegacyIdentityFunction(");
+  assert.ok(gate>0&&legacy>gate,"The licence gate must execute before any legacy account management.");
+  assert.match(routes,/const allowOwnRequiredPasswordChange=Boolean\(passwordChangeRequired&&/);
+  assert.match(routes,/legacyIdentity\?\.\[1\]==="admin-user-management"/);
+  assert.match(routes,/String\(identityBody\?\.action\|\|""\)==="complete_own_required_password_change"/);
+  assert.match(routes,/if\(passwordChangeRequired&&!allowOwnRequiredPasswordChange/);
+  assert.match(routes,/if\(method==="POST"&&legacyIdentity\)\{\s*return json\(await handleLegacyIdentityFunction/);
+});
