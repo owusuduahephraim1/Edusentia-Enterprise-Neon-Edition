@@ -63,7 +63,7 @@ export function restrictedRouteAllowed(method:string,path:string,role:string,acc
 }
 
 export async function schoolAccessForTenantId(env:Env,tenantId:string):Promise<SchoolAccessDecision>{
-  if(!/^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(tenantId))return decideSchoolAccess(null);
+  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(tenantId))return decideSchoolAccess(null);
   const master=db(env);
   // An old or unrelated payment is never proof of the currently active
   // licence. Match the completed order to the exact redeemed authorization,
