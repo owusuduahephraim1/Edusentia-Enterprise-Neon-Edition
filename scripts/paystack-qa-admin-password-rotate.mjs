@@ -18,9 +18,11 @@ if(!["postgres:","postgresql:"].includes(url.protocol)||
    !["require","verify-full"].includes(url.searchParams.get("sslmode")))
    throw Error("Refusing rotation outside isolated QA Neon project");
 const next=String(process.env.PAYSTACK_QA_ADMIN_PASSWORD||"");
-if(next.length<24||next.length>128||!/[A-Z]/.test(next)||!/[a-z]/.test(next)||
-   !/[0-9]/.test(next)||!/[^A-Za-z0-9]/.test(next)||/password|example|123456/i.test(next))
-  throw Error("Provide a NEW, 24-128 character random QA Administrator password in protected GitHub secret");
+// NIST SP 800-63B-4 permits an 8-character password when mandatory MFA is
+// enforced. Count Unicode code points, not UTF-16 code units, for length.
+if(Array.from(next).length<8||Array.from(next).length>128||
+   /password|example|123456/i.test(next))
+  throw Error("Provide a NEW, unique 8-128 character QA Administrator password with mandatory MFA in the protected GitHub secret");
 if(process.env.PAYSTACK_QA_IDENTITIES_PR_ENABLED==="true")
   throw Error("Original identity provisioning must be disabled before rotation");
 const master=neon(value),tenantUrl=new URL(value);tenantUrl.pathname="/"+DB;

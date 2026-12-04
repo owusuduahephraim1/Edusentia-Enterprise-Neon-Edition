@@ -33,7 +33,7 @@ test("QA password rotation refuses another host, wrong role, any real school or 
   assert.match(script,/Number\(t\.pupils\)!==0/);
 });
 test("QA rotation requires a new password and revokes pending sessions and stale MFA",()=>{
-  assert.match(script,/next\.length<24/);
+  assert.match(script,/Array\.from\(next\)\.length<8/);
   assert.match(script,/timingSafeEqual\(candidate,/);
   assert.match(script,/set revoked_at=coalesce\(revoked_at,now\(\)\)/);
   assert.match(script,/set used_at=coalesce\(used_at,now\(\)\)/);
