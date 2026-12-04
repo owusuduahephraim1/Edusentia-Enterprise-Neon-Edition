@@ -15,5 +15,6 @@ jobs:
         with: {node-version: 22}
       - run: npm install --ignore-scripts
       - run: node --check scripts/paystack-sandbox-provider-acceptance.mjs
+      - run: bash -n scripts/paystack-qa-tenant-bootstrap.sh
       - run: npm run check
       - run: npm test
