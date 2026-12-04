@@ -313,7 +313,10 @@ function billingGhs(minor){return new Intl.NumberFormat("en-GH",{style:"currency
 async function renderBillingConsole(){
   const shell=$("#paBillingPanel");if(!shell)return;
   try{
-    const billing=await api().platformBillingOverview();
+    const [billing,reconciliation]=await Promise.all([
+      api().platformBillingOverview(),
+      api().platformBillingReconciliation().catch(()=>null)
+    ]);
     if(state.view!=="licensing"||!$("#paBillingPanel"))return;
     state.billing=billing;
     const prices=Array.isArray(billing.prices)?billing.prices:[],addOns=Array.isArray(billing.addOns)?billing.addOns:[],orders=Array.isArray(billing.orders)?billing.orders:[],
@@ -332,6 +335,20 @@ async function renderBillingConsole(){
         <td>${esc(billingGhs(o.amount_minor))}</td><td>${badge(o.status)}</td><td>${fmt(o.verified_at||o.created_at)}</td>
         <td>${canApprove?`<button class="pa-btn secondary small" type="button" data-action="billing-authorize" data-order="${esc(o.id)}">Approve &amp; issue code</button>`:canReissue?`<button class="pa-btn secondary small" type="button" data-action="billing-reissue" data-order="${esc(o.id)}">Replace unused code</button>`:canReconcile?`<button class="pa-btn secondary small" type="button" data-action="billing-reconcile" data-order="${esc(o.id)}">Recheck provider</button>`:esc(o.activation_status||"—")}</td></tr>`;
     });
+    const report=reconciliation?.report||null;
+    const alerts=Array.isArray(report?.issues)?report.issues:[];
+    const reconciliationPanel=`<section class="pa-panel" style="margin-top:16px" aria-label="Billing ledger reconciliation">
+      <header class="pa-panel-head"><div><h4>Billing reconciliation and exceptions</h4>
+      <small>Internal order and licence audit only; these totals do not establish Paystack or bank settlement.</small></div></header>
+      <div class="pa-panel-body">
+      ${report?`<div class="pa-metric-grid">
+        <div class="pa-metric"><span>Recorded verified payment value</span><strong>${esc(billingGhs(report.confirmedRecordedMinor))}</strong></div>
+        <div class="pa-metric"><span>Unconfirmed purchase value</span><strong>${esc(billingGhs(report.unconfirmedRecordedMinor))}</strong></div>
+        <div class="pa-metric"><span>Audit exceptions</span><strong>${Number(report.exceptionCount||0)}</strong></div></div>
+        <p class="muted">Last ${Number(report.sampledOrders||0)} orders examined, including ${Number(report.criticalCount||0)} critical inconsistencies. Complete the provider settlement review separately.</p>
+        ${alerts.length?table(["Purchase reference","Review level","Issues"],alerts.slice(0,25).map(item=>`<tr><td><code>${esc(item.reference)}</code></td><td>${badge(item.severity)}</td><td>${esc((item.codes||[]).join(", ").replaceAll("_"," "))}</td></tr>`)):'<div class="pa-info success"><strong>No internal ledger inconsistencies found in the reviewed records.</strong><span>This does not constitute bank or gateway reconciliation.</span></div>'}`:
+        '<p class="muted">The protected reconciliation report is not yet available in this deployment.</p>'}
+      </div></section>`;
     const addonRows=addOns.map(a=>`<tr><td><strong>${esc(a.name)}</strong><br><small>${esc(a.description)}</small></td>
       <td>${esc(billingGhs(a.amount_minor))}</td><td>${a.fulfilment_ready?badge(a.enabled?"active":"disabled"):'<span class="pa-badge">Not yet available</span>'}</td>
       <td><button class="pa-btn secondary small" type="button" data-action="billing-addon" data-addon="${esc(a.code)}">Configure proposal</button></td></tr>`);
@@ -340,7 +357,7 @@ async function renderBillingConsole(){
       <section class="pa-panel" style="margin-top:16px"><header class="pa-panel-head"><div><h4>Authorized GHS subscription prices</h4><small>Prices are not live until explicitly enabled here and the Paystack merchant secrets are configured.</small></div></header>
       <div class="pa-panel-body">${table(["Plan","Licence duration","Price","Availability","Action"],pricesHtml)}</div></section>
       <section class="pa-panel" style="margin-top:16px"><header class="pa-panel-head"><div><h4>Optional upgrades (not for sale)</h4><small>Proposed prices can be adjusted. Storage and SMS purchases stay disabled until verified provider, quota, fulfilment, accounting and release controls are installed.</small></div></header>
-        <div class="pa-panel-body">${addonRows.length?table(["Optional upgrade","Proposed GHS price","Sales availability","Action"],addonRows):empty("No optional upgrades configured.")}</div></section>`;
+        <div class="pa-panel-body">${addonRows.length?table(["Optional upgrade","Proposed GHS price","Sales availability","Action"],addonRows):empty("No optional upgrades configured.")}</div></section>${reconciliationPanel}`;
   }catch(e){
     if($("#paBillingPanel"))$("#paBillingPanel").innerHTML=`<section class="pa-panel"><div class="pa-panel-body"><strong>Subscription purchasing is not yet installed.</strong><p>${esc(e?.message||"Unable to load the billing register.")}</p></div></section>`;
   }
