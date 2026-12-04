@@ -37,6 +37,10 @@ test "$(psql "$QA_TENANT_URL" -XAtc "select count(*) from authn.users")" = "0"
 test "$(psql "$QA_TENANT_URL" -XAtc "select count(*) from app.students")" = "0"
 test "$(psql "$QA_TENANT_URL" -XAtc "select count(*) from app.schema_migrations where version='0016_mfa_login_challenges'")" = "1"
 
+# Earlier certified stages were completed on the first attempt. Never replay
+# the non-idempotent compatibility SQL once its last checkpoint is recorded.
+COMPAT_ALREADY_INSTALLED="$(psql "$QA_TENANT_URL" -XAtc "select count(*) from app.schema_migrations where version='0048n_backup_maintenance_helpers'")"
+if [ "$COMPAT_ALREADY_INSTALLED" = "0" ]; then
 # The next block comes directly from the certified tenant-template/install.sh.
 psql "$QA_TENANT_URL" -v ON_ERROR_STOP=1 -f database/tenant-template/0020_tenant_runtime_parity.sql
 bash database/reference-compat/install-core.sh
@@ -81,6 +85,54 @@ psql "$TARGET_DATABASE_URL" -v ON_ERROR_STOP=1 -f database/reference-compat/0048
 psql "$TARGET_DATABASE_URL" -v ON_ERROR_STOP=1 -f database/reference-compat/0048l_backup_worker_api.sql
 psql "$TARGET_DATABASE_URL" -v ON_ERROR_STOP=1 -f database/reference-compat/0048m_restore_worker_helpers.sql
 psql "$TARGET_DATABASE_URL" -v ON_ERROR_STOP=1 -f database/reference-compat/0048n_backup_maintenance_helpers.sql
+fi
+
+# Certified Stage 3 operations require exactly one school and the narrowly
+# scoped audit RPC grant. This is an intentionally SYNTHETIC and QA-only school.
+# No student, guardian, real administrator, or production record is imported.
+psql "$QA_TENANT_URL" -X -v ON_ERROR_STOP=1 <<'QA_SQL'
+begin;
+do $qa_tenant_guard$
+begin
+  if (select count(*) from app.tenants
+      where id<>'10000000-0000-4000-8000-000000000001'::uuid)>0 then
+    raise exception 'Refusing non-synthetic tenants in Paystack QA database';
+  end if;
+  if (select count(*) from authn.users)>0 or
+     (select count(*) from app.students)>0 then
+    raise exception 'Refusing QA bootstrap containing identity or student data';
+  end if;
+end
+$qa_tenant_guard$;
+insert into app.tenants(id,code,name,status,institution_type,settings)
+values (
+  '10000000-0000-4000-8000-000000000001',
+  'QA_EDUSENTIA_BILLING',
+  'Edusentia Synthetic Billing QA School',
+  'provisioning',
+  'basic_jhs',
+  '{"synthetic":true,"qa":true,"payment_collection":false}'::jsonb
+)
+on conflict (id) do nothing;
+grant execute on function audit.record_auth_event(uuid,uuid,text,jsonb)
+to edusentia_worker_runtime;
+do $qa_tenant_postcheck$
+begin
+  if (select count(*) from app.tenants)<>1 or
+     (select count(*) from app.tenants where code='QA_EDUSENTIA_BILLING'
+        and settings->>'synthetic'='true')<>1 then
+    raise exception 'QA school tenant isolation check failed';
+  end if;
+  if not has_function_privilege('edusentia_worker_runtime',
+      'audit.record_auth_event(uuid,uuid,text,jsonb)','EXECUTE') then
+    raise exception 'QA audit event permission missing';
+  end if;
+end
+$qa_tenant_postcheck$;
+commit;
+QA_SQL
+
+# Retains the normal Stage 3 single-school, privacy, RLS and audit checks.
 TARGET_DATABASE_URL="$QA_TENANT_URL" bash database/reference-compat/install-operational-parity.sh
 psql "$QA_TENANT_URL" -v ON_ERROR_STOP=1 -f database/tenant-template/runtime-role.sql
 
