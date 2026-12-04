@@ -6,6 +6,7 @@ on:
       - '.github/workflows/paystack-staging-readiness.yml'
       - 'scripts/paystack-staging-readiness.mjs'
       - 'scripts/paystack-cloudflare-readiness.mjs'
+      - 'scripts/paystack-staging-connections-check.mjs'
 permissions:
   contents: read
 jobs:
@@ -34,5 +35,13 @@ jobs:
           node-version: "22"
       - name: Inspect only configuration presence and separate database host guards
         run: node scripts/paystack-staging-readiness.mjs
+      - name: Install PostgreSQL client for safe read-only connection checks
+        run: |
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq postgresql-client
+          fi
+      - name: Verify both restricted Neon QA connections without exposing credentials
+        run: node scripts/paystack-staging-connections-check.mjs
       - name: Read-only Cloudflare staging Pages, Worker and R2 inventory
         run: node scripts/paystack-cloudflare-readiness.mjs
