@@ -1,6 +1,15 @@
 # Edusentia commercial subscription release tracker
 Updated 2026-12-04. This is an **incomplete protected development branch**, not permission to collect real funds.
 
+## Upgrade Plan add-on catalogue read-only permission fix, December 4, 2026
+
+- Owner's screenshot confirmed first successful MFA-gated navigation to restricted **Upgrade Plan**; existing school modules correctly remain locked. The screen also exposed `permission denied for table billing_addon_prices` and rendered the school and expiry values without adequate visual separation.
+- Root cause: the master-only `0025i_platform_billing_addons.sql` created `platform.billing_addon_prices` but did not grant `SELECT` to the authenticated `edusentia_worker_runtime` database role. The catalog endpoint queries this table together with licensed plan prices and order history. **The QA master Neon branch alone** now has the least-privilege `SELECT` grant from migration `0025k_platform_billing_addon_catalog_read.sql`; the migration is committed to PR #115 but **has not been applied to production**.
+- Independent QA read-back using the actual `edusentia_worker_login` role retrieved six disabled subscription price rows and two disabled add-ons (additional storage 5 GB, 100 SMS). `INSERT`, `UPDATE`, and `DELETE` remain **denied** on the add-on price table. No add-on is sale-ready and no billing orders exist.
+- The read-only PR staging readiness workflow now requires exactly these least-privilege grants and disabled add-on flags. This guards against future accidental omissions.
+- **Prepared, not yet deployed to staging Pages:** the restricted screen displays School and Licence expiry as separate responsive metadata tiles, showing **Pending activation** until an expiry exists. The catalog UI handles future backend failures without displaying SQL internals and offers a nonpayment **Try again** button. The protected staging Pages workflow applies a QA-only cache revision and verifies published app, billing JS, CSS, and service worker. It remains gated by `PAYSTACK_STAGING_PAGES_PR_ENABLED=true`, which must be explicitly re-enabled for a further rollout.
+- Live Paystack checkout and add-on fulfilment remain disabled. Any future Super Admin mutation of proposed add-on prices requires a separate privileged and audited implementation review; the school-facing catalog fix intentionally grants no such privilege.
+
 ## QA MFA recovery button released to staging, December 4, 2026
 
 - **Deployment verified:** protected nonproduction Pages-only Actions run [#47436823717](https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/47436823717) finished successfully. Dedicated staging `edusentia-library-staging.pages.dev` published the recovery confirmation fix in `app.js` and a staging-only PWA cache refresh. Live verification of the published HTML, JS, cache revision, staging API isolation and payment-return page **all passed**.
