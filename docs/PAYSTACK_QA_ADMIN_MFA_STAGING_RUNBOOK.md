@@ -1,5 +1,13 @@
 # Edusentia protected QA Administrator: staging MFA and subscription gate
 
+## Password-security recovery completed, December 4, 2026
+
+- **Confirmed:** synthetic-only Administrator password rotation succeeded in [protected QA Actions run #47432809826](https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/47432809826).
+- Per NIST SP 800-63B-4, the QA rotation accepts **at least 8 characters only because privileged Administrator MFA is mandatory**; passwords with MFA-independent access still require a stronger policy. The new value was verified different from the disclosed previous secret, hashed with scrypt and stored for the existing QA Administrator; no Teacher or billing order was created.
+- Independent Neon read-back confirmed exactly one QA login route and Administrator, zero active sessions, unused MFA challenges, pending MFA factors, Teacher records, pupils and billing orders. Licence remains `pending_activation`.
+- **Immediate action:** owner must reset `PAYSTACK_QA_ADMIN_ROTATE_PR_ENABLED=false`. Keep `PAYSTACK_QA_IDENTITIES_PR_ENABLED=false`. To deploy the separately tested QA login-code fix, temporarily opt into `PAYSTACK_STAGING_API_PR_ENABLED=true`, verify the staging-only Worker run, then return it to `false`. The correction is committed but **has not yet been deployed**.
+- Do not use the screenshot-exposed password; use only the new GitHub-protected credential for the staging sign-in after deploying the code fix.
+
 ## Security update: December 4, 2026, QA sign-in defect and credential disclosure
 
 The first isolated QA Administrator sign-in displayed **"An internal error occurred"** before MFA setup. Neon read-back showed one unverified MFA factor and zero challenges/sessions. The defect was traced to `worker/src/tenant-db.ts`: `routedToken` and `tokenTenantCode` recognized only `ABC-123456` production-format school codes, not the exact synthetic `QA_EDUSENTIA_BILLING` code. PR #115 now accepts **only that specific QA exception**, retaining standard production school validation and database-backed authorization. The correction **has not yet been redeployed**, because the latest staging deployment workflow was skipped when the repository opt-in flag was off.
