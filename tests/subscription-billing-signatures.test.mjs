@@ -16,14 +16,18 @@ const actual=source.slice(from,to)
   .replace("secret:string,message:string,digestHex:string","secret,message,digestHex")
   .replace("env:Env,body:string,headers:Headers","env,body,headers")
   .replace("digestHex.match(/../g)!","digestHex.match(/../g)");
-const sandbox={TextEncoder,crypto:webcrypto,Headers,Date,URL,Uint8Array,Number,String,Boolean,Math};
+// Freeze only the extracted verifier's clock. A moving real clock causes
+// the exact 301-second boundary to drift across test execution seconds.
+const fixedNow=Date.now();
+class FixedDate extends Date {static now(){return fixedNow;}}
+const sandbox={TextEncoder,crypto:webcrypto,Headers,Date:FixedDate,URL,Uint8Array,Number,String,Boolean,Math};
 const context=vm.createContext(sandbox);
 vm.runInContext(actual+"\nthis.testSignatureValid=signatureValid;",context,{filename:"subscription-billing-signature.js"});
 const check=context.testSignatureValid;
 const raw=JSON.stringify({event:"charge.success",data:{reference:"EDS-11111111-1111-4111-8111-111111111111"}});
 const secret="whsec_test_fixture_only_not_a_real_secret",legacy="sk_test_fixture_only_not_a_real_secret",keyId="whk_synthetic123";
 const digest=(key,payload)=>createHmac("sha512",key).update(payload).digest("hex");
-const recent=Math.floor(Date.now()/1000);
+const recent=Math.floor(fixedNow/1000);
 const modern=(timestamp=recent,message=raw,token=secret)=>new Headers({
   "Paystack-Signature":"t="+timestamp+",v1="+keyId+":"+digest(token,String(timestamp)+"."+message)
 });
