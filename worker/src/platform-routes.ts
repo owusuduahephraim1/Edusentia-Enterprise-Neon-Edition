@@ -12,6 +12,7 @@ import { deleteIsolatedTenant } from "./deletion";
 import { inspectTenantRelease } from "./tenant-release";
 import { handlePlatformPackageAction, handlePlatformPackageTransfer } from "./platform-package-service";
 import { handleBillingWebhook, handlePlatformBilling } from "./subscription-billing";
+import { handleApplicantOnboarding } from "./applicant-onboarding";
 
 async function authed(request:Request,env:Env){
   const ctx=await authenticatePlatform(request,env);
@@ -68,6 +69,7 @@ export async function platformRoute(request:Request,env:Env,requestId:string):Pr
   const url=new URL(request.url),p=url.pathname,method=request.method.toUpperCase(),sql=db(env);
   const billingWebhook=await handleBillingWebhook(request,env,sql,requestId);if(billingWebhook)return billingWebhook;
   const packageTransfer=await handlePlatformPackageTransfer(request,env);if(packageTransfer)return packageTransfer;
+  const applicant=await handleApplicantOnboarding(request,env,sql,requestId);if(applicant)return applicant;
 
   if(method==="POST"&&p==="/api/public/school-registration"){
     const b=await readJson<any>(request);
@@ -222,7 +224,16 @@ export async function platformRoute(request:Request,env:Env,requestId:string):Pr
     return json((rows[0] as any)?.result||{ok:true});
   }
   id=uuidPath(p,/^\/api\/platform\/registrations\/([0-9a-f-]{36})\/approve$/i);
-  if(method==="POST"&&id){const rows=await sql`select platform.approve_registration(${id}::uuid,${ctx.userId}::uuid) result`;return json((rows[0] as any)?.result||{ok:true});}
+  if(method==="POST"&&id){
+    if(env.SCHOOL_APPLICANT_LOGIN_ENABLED==="true"){
+      const verified=await sql`select 1 as ok from platform.registration_applicant_accounts
+        where registration_id=${id}::uuid and verified_at is not null
+          and password_hash is not null and password_salt is not null limit 1`;
+      if(!verified[0])return error("applicant_not_verified","School approval requires the applicant's verified email and password setup",409,requestId);
+    }
+    const rows=await sql`select platform.approve_registration(${id}::uuid,${ctx.userId}::uuid) result`;
+    return json((rows[0] as any)?.result||{ok:true});
+  }
   id=uuidPath(p,/^\/api\/platform\/registrations\/([0-9a-f-]{36})\/deny$/i);
   if(method==="POST"&&id){const b=await readJson<any>(request),rows=await sql`select platform.deny_registration(${id}::uuid,${ctx.userId}::uuid,${String(b.reason||"")}) result`;return json((rows[0] as any)?.result||{ok:true});}
 
