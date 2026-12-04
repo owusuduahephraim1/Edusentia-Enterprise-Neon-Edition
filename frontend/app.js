@@ -16,7 +16,7 @@
   }
   const turnstileSiteKey = String(window.EDS_MASTER_CONFIG?.turnstileSiteKey || "").trim();
   const platformMode = new URLSearchParams(location.search).get("platform")==="1";
-  const state = {session:null, boot:null, view:"dashboard", loginSchool:null, authScope:platformMode?"platform":"tenant", brandLogoUrl:"", initialDashboardBootstrap:false};
+  const state = {session:null, boot:null, access:null, view:"dashboard", loginSchool:null, authScope:platformMode?"platform":"tenant", brandLogoUrl:"", initialDashboardBootstrap:false};
   let turnstileToken = "", turnstileWidgetId = null, mfaChallenge = "", pendingSession = null, pendingScope = state.authScope;
   let registrationToken = "", registrationWidgetId = null, recoveryTurnstileToken = "", recoveryWidgetId = null;
 
@@ -466,8 +466,77 @@
     }
   }
 
+  function restrictedAccessMessage(){
+    switch(state.access?.reason){
+      case "expired":return "Your school's subscription has expired. Renew the licence and activate the approved code to restore operational access.";
+      case "awaiting_activation":return "Your school licence is awaiting activation. Select a plan, complete the authorized payment and enter the one-time code approved by the Platform Super Administrator.";
+      case "not_started":return "Your authorized school licence is not yet within its permitted academic coverage dates.";
+      case "suspended":return "School operations have been suspended. Contact the Platform Super Administrator for a review.";
+      case "not_approved":return "Your school requires Platform Super Administrator approval before operational access can be granted.";
+      default:return "Operational access is unavailable. Contact the Platform Super Administrator for assistance.";
+    }
+  }
+
+  function renderRestrictedWorkspace(){
+    const isAdmin=role()==="system_admin";
+    const heading=isAdmin?"Upgrade Plan":"School Access Restricted";
+    byId("pageTitle").textContent=heading;
+    byId("pageSubtitle").textContent="Your records are preserved while school access is restricted";
+    const expiry=state.access?.expiresAt?new Date(state.access.expiresAt):null;
+    const expiryText=expiry&&!Number.isNaN(expiry.getTime())?new Intl.DateTimeFormat("en-GH",{dateStyle:"medium",timeZone:"Africa/Accra"}).format(expiry):"Not available";
+    byId("content").innerHTML=`<div class="page-head"><div><h3>${escapeHtml(heading)}</h3><p>Registration, licence and account controls are verified separately.</p></div></div>
+      <section class="panel pad eds-restricted-notice" role="status" aria-live="polite">
+        <div class="license-banner warning"><div><strong>School operations are temporarily restricted</strong>
+        <span>${escapeHtml(restrictedAccessMessage())}</span></div></div>
+        <div class="detail-list"><div class="detail-row"><span>School</span><strong>${escapeHtml(state.session?.membership?.tenantName||"Registered school")}</strong></div>
+        <div class="detail-row"><span>Licence expiry</span><strong>${escapeHtml(expiryText)}</strong></div></div>
+        <p class="muted">All school records remain intact. Access to teaching, assessment, finance, reports and administration is unavailable until the school is approved and has an active licence. Contact the Platform Super Administrator if approval is pending or access remains restricted after activation.</p>
+      </section>
+      ${isAdmin?`<div id="edusentiaBillingMount" aria-live="polite"></div>
+        ${state.access?.canActivate?`<section class="panel pad"><div class="section-title"><h4>Activate your authorized school plan</h4></div>
+        <form id="restrictedLicenseForm" class="form-stack"><label class="field"><span>One-time activation code</span><input name="code" autocomplete="off" maxlength="40" required></label>
+        <div class="button-row"><button class="button primary" type="submit">Verify and activate</button></div>
+        <p id="restrictedLicenseMessage" role="status" aria-live="polite"></p></form></section>`:""}`:""}
+      <section class="panel pad"><p class="muted">Sign out using the Log out control in the school sidebar. Other navigation items are intentionally unavailable.</p></section>`;
+    if(isAdmin){
+      window.EdusentiaBilling?.mount(byId("edusentiaBillingMount"));
+      byId("restrictedLicenseForm")?.addEventListener("submit",async event=>{
+        event.preventDefault();
+        const form=event.currentTarget,button=form.querySelector('button[type="submit"]'),notice=byId("restrictedLicenseMessage");
+        button.disabled=true;notice.textContent="Verifying your authorized activation code…";
+        try{
+          const code=String(new FormData(form).get("code")||"").trim();
+          await api().activateLicense(code);
+          notice.textContent="Activation recorded. Checking your school access…";
+          location.reload();
+        }catch(error){notice.textContent=friendly(error);button.disabled=false;}
+      });
+    }
+  }
+
+  function enterRestricted(session){
+    const userName=session.user?.displayName||session.user?.email||"School administrator";
+    byId("userName").textContent=userName;
+    byId("userRole").textContent=session.membership?.roleLabel||session.membership?.role||"Member";
+    byId("userAvatar").textContent=String(userName).trim().charAt(0).toUpperCase()||"E";
+    byId("brandName").textContent=session.membership?.tenantName||"Edusentia Enterprise";
+    document.body.classList.add("eds-school-access-restricted");
+    byId("notificationButton")?.classList.add("hidden");
+    byId("refreshButton")?.classList.add("hidden");
+    show("appShell");
+    setSync(navigator.onLine?"online":"offline",navigator.onLine?"Connected":"Offline");
+    renderNav();
+    renderRestrictedWorkspace();
+  }
+
   async function enter(session){
     state.session=session;
+    state.access=session?.access||null;
+    if(state.access?.mode==="restricted"){
+      enterRestricted(session);
+      return;
+    }
+    document.body.classList.remove("eds-school-access-restricted");
     state.boot=await api().bootstrap();
     // The initial bootstrap includes dashboard data. A user-initiated revisit
     // still fetches fresh statistics instead of treating these as cached.
@@ -585,6 +654,18 @@
   function renderNav(){
     const nav=byId("mainNav");
     const items=orderedNavItems();
+    if(state.access?.mode==="restricted"){
+      const allowed=role()==="system_admin"?"plan_upgrade":"";
+      nav.innerHTML=items.map(item=>{
+        const active=item.id===allowed;
+        return `<button class="nav-item ${active?"":"eds-nav-locked"}" type="button" data-view="${escapeHtml(item.id)}" ${active?"":"disabled aria-disabled=\"true\""} title="${active?"Review school subscription":"Locked until the school is approved and its licence is active"}"><span class="nav-icon" aria-hidden="true">${item.icon}</span><span class="nav-label">${escapeHtml(navLabel(item))}${active?"":'<small class="nav-upgrade-badge">Access restricted</small>'}</span><span class="nav-active-dot" aria-hidden="true"></span></button>`;
+      }).join("");
+      if(allowed&&!items.some(item=>item.id===allowed)){
+        nav.insertAdjacentHTML("beforeend",'<button class="nav-item" type="button" data-view="plan_upgrade"><span class="nav-icon" aria-hidden="true">◇</span><span class="nav-label">Upgrade Plan</span></button>');
+      }
+      nav.querySelector('[data-view="plan_upgrade"]')?.addEventListener("click",()=>navigate("plan_upgrade"));
+      return;
+    }
     nav.innerHTML=items.map(item=>`<button class="nav-item ${planUpgradeRequired(item)?"upgrade-required":""}" type="button" data-view="${item.id}" title="${escapeHtml(item.subtitle||item.label)}${planUpgradeRequired(item)?" • Plan upgrade required":""}"><span class="nav-icon" aria-hidden="true">${item.icon}</span><span class="nav-label">${escapeHtml(navLabel(item))}${planUpgradeRequired(item)?'<small class="nav-upgrade-badge">Plan upgrade required</small>':""}</span><span class="nav-active-dot" aria-hidden="true"></span></button>`).join("");
     nav.querySelectorAll("[data-view]").forEach(button=>button.addEventListener("click",()=>navigate(button.dataset.view)));
     installExternalNavigationController();
@@ -599,6 +680,11 @@
     return new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
   }
   async function navigate(id){
+    if(state.access?.mode==="restricted"){
+      state.view=role()==="system_admin"?"plan_upgrade":"restricted";
+      renderRestrictedWorkspace();
+      return;
+    }
     const revision=++navigationRevision;
     const external=externalNavForCurrentSession(id);
     if(external){
