@@ -8,7 +8,7 @@
 - Region: AWS US East 2, PostgreSQL 17, autoscaling 0.25 CU minimum/maximum and auto-suspend after 300 seconds.
 - Master database: **edusentia**, 31 verified migrations through \`0025g_platform_subscription_billing\`.
 - Synthetic school database: **edusentia_qa_000001**, initial 15 migrations and tenant runtime parity \`0020\` installed. The full certified reference/operational tenant compatibility install is still **pending**.
-- Master: zero school tenants, platform administrators, auth users and billing orders. All six GHS term/year prices are configured with \`enabled=false\`.
+- **Current isolated QA master:** 33 migrations, one pending synthetic school registry, zero authenticated users, login routes or billing orders. All six plan prices and two proposed add-ons remain disabled.
 - QA tenant: exactly **one labeled synthetic school** (`QA_EDUSENTIA_BILLING`), zero users, students, pupil records and profiles; verified against Neon after the certified installation.
 - Restricted service login: \`edusentia_worker_login\`, separately password-managed by Neon, never use the owner role as the Worker.
 - Read-only QA auditor: \`edusentia_qa_auditor\`, password-managed by Neon; no write access and BYPASSRLS strictly within the clean QA project, for data-absence audits. The existing separate staging host/role checks are unchanged.
@@ -98,3 +98,7 @@ The dedicated staging Pages project, R2 bucket, and Worker now exist. All billin
 - The staging Worker has **BILLING_CHECKOUT_ENABLED=false**, **PAYSTACK_MODE=disabled**, **PAYSTACK_LIVE_APPROVED=false**, no production crons, and no live Paystack credentials. It can provide basic unauthenticated API verification only at this stage.
 - A subsequent change made future Worker deploys opt-in via `PAYSTACK_STAGING_API_PR_ENABLED=true`; default unset/false blocks redeployment on unrelated PR changes.
 - **Still required:** synthetic QA teacher and administrator identities, protected test-mode Paystack Worker keys and a signed webhook, and end-to-end paid licensing acceptance. Never enable production payments based on this staging-only health check.
+
+
+## Updated synthetic-only QA account gate
+The master now has one synthetic `QA_EDUSENTIA_BILLING` registry entry in `provisioning` status. No real school records, logins or payment orders were added. A protected *one-time* admin/teacher provisioner is prepared but not run; see `docs/EDUSENTIA_SUBSCRIPTION_RELEASE_TRACKER.md` for the required distinct QA passwords, MFA, opt-in variable and remaining account testing.
