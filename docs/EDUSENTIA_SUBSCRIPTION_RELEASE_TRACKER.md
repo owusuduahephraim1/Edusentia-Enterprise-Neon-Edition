@@ -1,6 +1,16 @@
 # Edusentia commercial subscription release tracker
 Updated 2026-12-04. This is an **incomplete protected development branch**, not permission to collect real funds.
 
+## QA MFA recovery-button fix prepared, December 4, 2026
+
+- The owner successfully completed the synthetic Administrator's **MFA enrollment**. A read-only Neon count confirmed **one verified TOTP factor, one active AAL2 session, eight hashed single-use recovery codes and zero Teachers**.
+- The owner reported that **"I saved these codes" did nothing** and the code box became empty. Root cause in `frontend/app.js`: the button erased `pendingSession` and `recoveryCodes` *before* awaiting `enter(result)`. The MFA completion response does not include `access`, so `enter` incorrectly attempted `GET /api/bootstrap` for a school with `pending_activation` and received a 403. The rejected promise had no `catch`, leaving the recovery screen stuck with no visible codes.
+- **Fixed in PR #115, not yet deployed to staging Pages:** after MFA, the frontend retrieves `GET /api/session`, validates MFA assurance level 2 and receives the actual licence-access decision before entering the tenant workspace. When access is restricted, it renders **Upgrade Plan**, not forbidden academic bootstrap. The acknowledgment button handles errors, remains retryable, and preserves recovery-code text and pending state until navigation succeeds. The no-new-codes MFA sign-in path uses the same verified-session flow.
+- The isolated **Pages-only** workflow `.github/workflows/paystack-staging-pages-bootstrap.yml` now applies the new `app.js` asset and PWA cache revision **only within the dedicated staging build**, leaving production shell asset versions intact. It also checks published HTML, JavaScript and service-worker code from the staging origin. The workflow is protected by `PAYSTACK_STAGING_PAGES_PR_ENABLED=true`, currently not authorized in this conversation. The owner must temporarily enable it before a workflow-only PR trigger, then reset it to false.
+- **Automated Worker Quality Gate passed: 715 tests, 712 passed, three TODO, zero failures.** Actual browser click-through after staging Pages rollout remains outstanding.
+- Eight recovery-code hashes exist, but the original plaintext codes cannot be retrieved. If the owner did not save them before they were cleared, a separate, MFA-verified recovery-code *replacement* feature will be needed. Do not disclose a TOTP secret or reuse the original codes.
+- No production merge, staging Worker redeploy, licence activation, Teacher creation or payment processing occurred during the frontend correction.
+
 ## QA login-code fix deployed to staging, December 4, 2026
 
 - **Protected staging deployment run [#47433567076](https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/47433567076) completed successfully.** Worker now accepts the exact approved synthetic tenant code `QA_EDUSENTIA_BILLING` for MFA and routed session tokens, preserving standard `ABC-123456` school codes.
