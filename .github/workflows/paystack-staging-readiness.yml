@@ -51,5 +51,24 @@ jobs:
         run: node scripts/verify-teacher-staging-data.mjs
       - name: Verify the one MFA School Administrator and pending licence
         run: node scripts/paystack-qa-admin-staging-identity-check.mjs
+      - name: Verify QA add-on catalogue is readable but never writable by the Worker
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The QA auditor is read-only. This step cannot change prices or licences.
+          policy="$(psql "$TEACHER_STAGING_ADMIN_NEON_URL" -XqAt -v ON_ERROR_STOP=1 -F '|' -c "
+            select
+              has_table_privilege('edusentia_worker_login','platform.billing_addon_prices','select'),
+              has_table_privilege('edusentia_worker_login','platform.billing_addon_prices','insert'),
+              has_table_privilege('edusentia_worker_login','platform.billing_addon_prices','update'),
+              has_table_privilege('edusentia_worker_login','platform.billing_addon_prices','delete'),
+              (select count(*)=2 from platform.billing_addon_prices),
+              (select count(*)=0 from platform.billing_addon_prices where enabled or fulfilment_ready)
+          ")"
+          if [ "$policy" != "t|f|f|f|t|t" ]; then
+            echo "::error::Synthetic QA add-on catalogue must be readable by Worker but not writable or sale-enabled."
+            exit 1
+          fi
+          echo "PASS: QA add-on catalogue least-privilege read-only access; both add-ons unavailable for sale."
       - name: Read-only Cloudflare staging Pages, Worker and R2 inventory
         run: node scripts/paystack-cloudflare-readiness.mjs
