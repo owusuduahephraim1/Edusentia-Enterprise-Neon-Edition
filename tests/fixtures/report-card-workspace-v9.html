@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="/asset/style.css">
+<link rel="stylesheet" href="/asset/enterprise-design-system.css">
+<link rel="stylesheet" href="/asset/enterprise-academic-roles-v3.css">
+<link rel="stylesheet" href="/asset/enterprise-accessibility-v5.css">
+<link rel="stylesheet" href="/asset/report-card-workspace-menu-v9.css">
+<title>Edusentia Synthetic Report Card Popup QA</title>
+</head>
+<body class="eds-enterprise-ui">
+<div id="appShell" class="app-shell">
+  <aside class="sidebar">School navigation</aside>
+  <section class="workspace">
+    <header class="topbar"><div class="topbar-title"><h2>Report Cards</h2></div></header>
+    <main id="content" class="content"></main>
+  </section>
+</div>
+<script>
+window.EdusentiaShell={state:{boot:{sba_entry_enabled:true,sba_entry_scopes:[
+ {term_id:"term1",class_id:"class1",subject_id:"s1"}]}}};
+window.qaSaves=[];
+window.qaTransitions=[];
+window.qaAllowClose=false;
+window.qaToasts=[];
+window.EdusentiaConfirm=async()=>window.qaAllowClose;
+window.EdusentiaNotify=(...args)=>window.qaToasts.push(args);
+window.qaEditor={
+ report:{id:"report1",report_number:"SCH-2026-TEST-001",enrollment_id:"enroll1",
+   term_id:"term1",version:1,status:"draft",days_school_opened:60,days_present:59,
+   attitude:"",conduct:"",interest:"",teacher_comment:"A promising learner.",head_comment:""},
+ student:{full_name:"Synthetic Learner",first_name:"Synthetic",admission_no:"NIS-TEST-001",
+   class_name:"Basic 3",class_id:"class1",term_name:"Term 1"},
+ can_edit:true,can_edit_fields:true,can_edit_teacher_comment:true,
+ can_edit_principal_comment:false,allowed_transitions:["submitted"],
+ workflow:[],publications:[],
+ subjects:[
+  {subject_id:"s1",scheme_id:"scheme1",result_id:"result1",subject_name:"Computing (ICT)",
+    subject_code:"CI0181",total_score:45.5,grade:"8",can_score:true,
+    components:[{component_id:"c1",code:"TEST1",raw_score:20,maximum_score:20}]},
+  {subject_id:"s2",scheme_id:"scheme2",result_id:null,subject_name:"Mathematics",
+    subject_code:"MAT",total_score:0,grade:"",can_score:false,
+    components:[{component_id:"c2",code:"CA",raw_score:0,maximum_score:50}]}
+ ]
+};
+const escapeHtml=s=>String(s??"").replace(/[&<>"']/g,c=>({
+ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+})[c]);
+const copy=o=>JSON.parse(JSON.stringify(o));
+window.EdusentiaParity={
+ registerView:view=>{window.qaReportView=view},
+ api:()=>({}),certifiedAllRows:async()=>[],
+ certified:async(name,params)=>{
+  if(name==="list_report_cards_v6")return {total:1,rows:[{
+    id:"report1",student_name:"Synthetic Learner",report_number:"SCH-2026-TEST-001",
+    class_name:"Basic 3",term_name:"Term 1",average:45.5,status:window.qaEditor.report.status,
+    updated_at:"2026-12-04T10:00:00Z"}]};
+  if(name==="get_report_editor")return copy(window.qaEditor);
+  if(name==="save_report_card"){
+    window.qaSaves.push(params);
+    window.qaEditor.report.teacher_comment=params.payload.fields.teacher_comment;
+    window.qaEditor.report.attitude=params.payload.fields.attitude;
+    window.qaEditor.report.version++;
+    return copy(window.qaEditor);
+  }
+  if(name==="transition_report_status"){
+    window.qaTransitions.push(params);
+    window.qaEditor.report.status=params.target_status;
+    window.qaEditor.report.version++;
+    return copy(window.qaEditor);
+  }
+  throw Error("Unexpected protected RPC: "+name);
+ },
+ role:()=> "class_teacher",
+ currentRole:()=> "class_teacher",
+ isSystemAdmin:()=>false,
+ esc:escapeHtml,status:val=>'<span class="chip">'+escapeHtml(val)+'</span>',
+ formatDate:()=> "04 Dec 2026",formatDateTime:()=> "04 Dec 2026",
+ formatAmount:val=>String(val),
+ loading:name=>'<p role="status">'+escapeHtml(name)+'</p>',
+ empty:name=>'<p class="muted">'+escapeHtml(name)+'</p>',
+ pageError:error=>'<p role="alert">'+escapeHtml(error?.message||String(error))+'</p>',
+ byId:id=>document.getElementById(id),
+ friendly:error=>error?.message||String(error),
+ modal:()=>document.getElementById("modal"),
+ openModal:()=>{},closeModal:()=>{},
+ formValues:form=>Object.fromEntries(new FormData(form).entries()),
+ optionRows:()=>"",yesNo:()=>"",showMessage:(id,message)=>{
+  const node=document.getElementById(id);
+  if(node){node.textContent=message;node.classList.remove("hidden")}
+ },
+ downloadBlob:async()=>({saved:true}),
+ safeName:value=>String(value).replace(/[^a-z0-9]+/gi,"-"),
+ sha256:async()=>"",csvParse:()=>[],
+ academicConfig:async()=>({
+  terms:[{id:"term1",name:"Term 1",is_active:true}],
+  classes:[{id:"class1",name:"Basic 3"}],
+  subjects:[],academic_years:[]})
+};
+</script>
+<script src="/asset/report-card-workspace-menu-v9.js"></script>
+<script src="/asset/parity-reports.js"></script>
+</body></html>
