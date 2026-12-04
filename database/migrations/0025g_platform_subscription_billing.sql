@@ -97,11 +97,74 @@ begin
 end;
 $$;
 
+-- Replaces an unredeemed paid-plan code without charging the school again.
+-- All actions occur in one PostgreSQL transaction; the old code is revoked
+-- before the fresh code is issued. Activated or in-flight codes are immutable.
+create or replace function platform.reissue_paid_order_authorization(
+  p_order_id uuid,
+  p_actor uuid,
+  p_code_hash text,
+  p_code_hint text,
+  p_reason text
+) returns jsonb language plpgsql security invoker as $
+declare o platform.billing_orders%rowtype;
+        previous_code platform.plan_authorizations%rowtype;
+        issued jsonb;
+        new_auth_id uuid;
+begin
+  if length(trim(coalesce(p_reason,'')))<10 then
+    raise exception 'reissue_reason_at_least_ten_characters_required' using errcode='22023';
+  end if;
+  select * into o from platform.billing_orders where id=p_order_id for update;
+  if not found then raise exception 'billing_order_not_found' using errcode='P0002'; end if;
+  if o.status<>'activation_issued' or o.verified_at is null or o.authorization_id is null then
+    raise exception 'only_verified_unredeemed_paid_orders_can_reissue' using errcode='55000';
+  end if;
+  select * into previous_code from platform.plan_authorizations
+    where id=o.authorization_id and tenant_id=o.tenant_id for update;
+  if not found or previous_code.status not in('issued','expired') then
+    raise exception 'already_used_revoked_or_claimed_codes_cannot_be_reissued' using errcode='55000';
+  end if;
+  if (select count(*) from platform.billing_events
+      where order_id=o.id and event_type='authorization_reissued'
+      and created_at>now()-interval '24 hours')>=3 then
+    raise exception 'code_reissue_limit_reached' using errcode='55000';
+  end if;
+  if previous_code.status='issued' then
+    perform platform.revoke_plan_authorization(
+      previous_code.id,o.tenant_id,p_actor,'Paid order code replacement: '||p_reason
+    );
+  end if;
+  select platform.issue_plan_authorization(
+    o.tenant_id,p_actor,o.plan_code,o.period_type,
+    previous_code.license_period_label,previous_code.license_starts_at,
+    previous_code.license_expires_at,previous_code.license_grace_days,
+    p_code_hash,p_code_hint,now()+interval '72 hours',p_reason
+  ) into issued;
+  select id into new_auth_id from platform.plan_authorizations
+    where code_hash=p_code_hash and tenant_id=o.tenant_id;
+  if new_auth_id is null then raise exception 'replacement_authorization_not_recorded'; end if;
+  update platform.billing_orders set authorization_id=new_auth_id,
+    authorized_by=p_actor,authorized_at=now(),updated_at=now()
+    where id=o.id;
+  insert into platform.billing_events(order_id,event_type,details)
+    values(o.id,'authorization_reissued',jsonb_build_object(
+      'previous_authorization_id',previous_code.id,
+      'new_authorization_id',new_auth_id,
+      'actor_id',p_actor,'reason',left(p_reason,300)
+    ));
+  return jsonb_build_object('ok',true,'orderId',o.id,
+    'authorizationId',new_auth_id,'codeHint',p_code_hint);
+end;
+$;
+
 grant select,insert,update on platform.billing_prices,platform.billing_orders
   to edusentia_worker_runtime;
 grant select,insert on platform.billing_events to edusentia_worker_runtime;
 grant usage,select on all sequences in schema platform to edusentia_worker_runtime;
 grant execute on function platform.issue_paid_order_authorization(uuid,uuid,text,text,text,timestamptz,timestamptz,integer,text)
+  to edusentia_worker_runtime;
+grant execute on function platform.reissue_paid_order_authorization(uuid,uuid,text,text,text)
   to edusentia_worker_runtime;
 
 insert into app.schema_migrations(version)
