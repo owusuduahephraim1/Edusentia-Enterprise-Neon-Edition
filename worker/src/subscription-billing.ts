@@ -271,5 +271,16 @@ export async function handlePlatformBilling(request:Request,env:Env,sql:any,ctx:
     ) result`;
     return json({...(rows[0] as any)?.result,authorizationCode:code});
   }
+  const replacement=path.match(/^\/api\/platform\/billing\/orders\/([0-9a-f-]{36})\/reissue$/i);
+  if(method==="POST"&&replacement){
+    const b=await readJson<any>(request),reason=clean(b.reason,300);
+    if(reason.length<10)return error("reissue_reason_required","Explain why this paid licence code needs replacing (minimum 10 characters)",422,requestId);
+    const code=authorizationCode();
+    const hash=await sha256Hex("edusentia:licence-authorization:v1:"+code+":"+env.SESSION_PEPPER);
+    const rows=await sql`select platform.reissue_paid_order_authorization(
+      ${replacement[1]}::uuid,${ctx.userId}::uuid,${hash},${code.slice(-4)},${reason}
+    ) result`;
+    return json({...(rows[0] as any)?.result,authorizationCode:code});
+  }
   return error("not_found","Billing administration endpoint was not found",404,requestId);
 }
