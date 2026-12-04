@@ -144,26 +144,30 @@ export async function route(request:Request,env:Env,requestId:string):Promise<Re
   const ctx=await authed(request,env),sql=tenantDb(env,ctx.databaseName),master=db(env);
   const passwordChangeRequired=await requiredPasswordChange(sql,ctx);
   const legacyIdentity=p.match(/^\/api\/compat\/functions\/(admin-user-management|directory-user-management)$/);
-  if(method==="POST"&&legacyIdentity){
-    const body=await readJson<any>(request);
-    const requiredChangeAction=legacyIdentity[1]==="admin-user-management"&&String(body?.action||"")==="complete_own_required_password_change";
-    if(passwordChangeRequired&&!requiredChangeAction){
-      return error("password_change_required","Replace the temporary password before continuing",428,requestId);
-    }
-    return json(await handleLegacyIdentityFunction(legacyIdentity[1],env,sql,ctx,body));
-  }
-  if(passwordChangeRequired&&!(method==="GET"&&p==="/api/bootstrap")){
+  const identityBody=method==="POST"&&legacyIdentity?await readJson<any>(request):null;
+  // A user who must replace their initial password must be allowed to do so
+  // even when the school has not yet redeemed its paid licence. This does
+  // not grant access to any other identity-management operation.
+  const allowOwnRequiredPasswordChange=Boolean(passwordChangeRequired&&
+    method==="POST"&&legacyIdentity?.[1]==="admin-user-management"&&
+    String(identityBody?.action||"")==="complete_own_required_password_change");
+  if(passwordChangeRequired&&!allowOwnRequiredPasswordChange&&!(method==="GET"&&p==="/api/bootstrap")){
     return error("password_change_required","Replace the temporary password before continuing",428,requestId);
   }
-  // This must run before any business RPC, direct upload, or extension handler.
-  // Keep OFF until applicant setup, licence/payment and menu E2E gates are tested.
-  if(env.SCHOOL_ACCESS_GATE_ENABLED==="true"){
+  // Evaluate the licence gate BEFORE handling legacy identity functions.
+  // Without this ordering, user management could bypass the paid activation
+  // restriction despite the normal business-RPC gate below it.
+  // Remains disabled by default in production until the release gates pass.
+  if(env.SCHOOL_ACCESS_GATE_ENABLED==="true"&&!allowOwnRequiredPasswordChange){
     const access=await schoolAccessForSession(env,ctx);
     if(!restrictedRouteAllowed(method,p,ctx.role,access)){
       return error("school_access_restricted",
         "School operations are restricted. An approved administrator can review or renew the licence in Upgrade Plan.",
         403,requestId);
     }
+  }
+  if(method==="POST"&&legacyIdentity){
+    return json(await handleLegacyIdentityFunction(legacyIdentity[1],env,sql,ctx,identityBody));
   }
   const billingResponse=await handleSchoolBilling(request,env,master,ctx,requestId);
   if(billingResponse)return billingResponse;
