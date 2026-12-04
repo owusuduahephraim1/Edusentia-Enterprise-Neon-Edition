@@ -83,8 +83,13 @@ if(Number(data.user_count)===0){
     values(${ADMIN_ID}::uuid,${admin.digest},${admin.salt})`,
   tenant`insert into app.tenant_memberships(tenant_id,user_id,role,status,mfa_required) values
     (${TENANT_ID}::uuid,${ADMIN_ID}::uuid,'system_admin','active',true)`,
-  tenant`insert into public.profiles(id,full_name,role,mfa_required) values
-    (${ADMIN_ID}::uuid,'QA Administrator','system_admin',true)`,
+  // The authn.users AFTER INSERT trigger automatically creates public.profiles.
+  // Update its generated row in the same transaction; inserting it again
+  // violates profiles_pkey and rolls back the entire QA bootstrap.
+  tenant`update public.profiles
+    set full_name='QA Administrator',role='system_admin'::public.app_role,
+        mfa_required=true,updated_at=now()
+    where id=${ADMIN_ID}::uuid`,
   tenant`insert into public.academic_years(id,name,start_date,end_date,is_active)
     values(${YEAR_ID}::uuid,'2026/2027','2026-09-01','2027-07-31',true)`,
   tenant`insert into public.terms(id,academic_year_id,name,sequence,start_date,end_date,is_active)
@@ -124,6 +129,9 @@ const [result]=await tenant`select (select count(*)::int from authn.users) users
   (select count(*)::int from public.user_class_access) assignments,
   (select count(*)::int from app.students) students,
   (select count(*)::int from authn.password_credentials) credentials,
+  (select count(*)::int from public.profiles
+     where id=${ADMIN_ID}::uuid and role='system_admin'::public.app_role
+       and mfa_required=true and active=true) verified_admin_profiles,
   (select count(*)::int from public.teachers) teacher_records,
   (select count(*)::int from app.tenant_memberships
     where role='system_admin' and mfa_required=true and status='active') mfa_admins,
@@ -131,7 +139,8 @@ const [result]=await tenant`select (select count(*)::int from authn.users) users
 if(Number(result.users)!==1||Number(result.memberships)!==1||
   Number(result.classes)!==1||Number(result.subjects)!==1||Number(result.assignments)!==0||
   Number(result.students)!==0||Number(result.credentials)!==1||
-  Number(result.mfa_admins)!==1||Number(result.teacher_records)!==0||
+  Number(result.verified_admin_profiles)!==1||Number(result.mfa_admins)!==1||
+  Number(result.teacher_records)!==0||
   Number(result.class_assignments)!==0)
   throw Error("Synthetic QA identity read-back was not consistent");
 const [routes]=await master`select count(*)::int as qa_routes from platform.login_directory
