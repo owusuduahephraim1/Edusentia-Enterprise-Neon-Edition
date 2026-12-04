@@ -1,0 +1,215 @@
+// School subscription checkout, master control plane only.
+// Never unlock a school licence from browser callbacks or payment notifications.
+import type { Env, SessionContext, PlatformSessionContext } from "./types";
+import { json, error, readJson } from "./http";
+import { sha256Hex } from "./crypto";
+
+const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const REF=/^EDS-[0-9a-f-]{36}$/i;
+const PERIODS=new Set(["academic_term","academic_year"]);
+const PLANS=new Set(["starter","professional","enterprise"]);
+const fail=(message:string,code="billing_validation_error",status=422)=>Object.assign(new Error(message),{code,status});
+const clean=(value:unknown,max=300)=>String(value??"").trim().slice(0,max);
+const isReady=(env:Env)=>env.BILLING_CHECKOUT_ENABLED==="true"&&Boolean(env.PAYSTACK_SECRET_KEY&&env.PAYSTACK_WEBHOOK_SECRET);
+
+function emailFor(ctx:SessionContext){const e=clean(ctx.email,254).toLowerCase();if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e))throw fail("Your administrator email address must be valid before checkout");return e;}
+function requireSchoolMfa(ctx:SessionContext){if(ctx.role!=="system_admin")throw fail("Only the School System Administrator can purchase plans","forbidden",403);if(ctx.assuranceLevel<2)throw fail("Verify MFA before creating or verifying a payment","mfa_required",403);}
+
+async function paystack(env:Env,path:string,options?:RequestInit){
+  if(!env.PAYSTACK_SECRET_KEY)throw fail("Payment provider is not configured","billing_not_configured",503);
+  const result=await fetch("https://api.paystack.co"+path,{
+    ...options,
+    headers:{authorization:"Bearer "+env.PAYSTACK_SECRET_KEY,accept:"application/json",...(options?.body?{"content-type":"application/json"}:{})},
+    redirect:"error"
+  });
+  const payload:any=await result.json().catch(()=>({}));
+  if(!result.ok||payload?.status!==true)throw fail("The payment provider could not complete this operation","payment_provider_unavailable",502);
+  return payload.data;
+}
+
+async function confirmPaidOrder(env:Env,sql:any,reference:string){
+  if(!REF.test(reference))throw fail("Invalid payment reference");
+  const rows=await sql`select id,reference,amount_minor,currency,status from platform.billing_orders
+    where reference=${reference} limit 1`;
+  const o=rows[0] as any;
+  if(!o)throw fail("Payment order was not found","order_not_found",404);
+  if(["paid_awaiting_approval","activation_issued","active"].includes(o.status))return o;
+  if(!["initiating","pending_payment"].includes(o.status))throw fail("Payment order cannot be verified in its current state","invalid_order_state",409);
+  const verification:any=await paystack(env,"/transaction/verify/"+encodeURIComponent(reference));
+  if(String(verification?.status)!=="success")return o;
+  if(verification.reference!==reference||Number(verification.amount)!==Number(o.amount_minor)||String(verification.currency).toUpperCase()!=="GHS"){
+    await sql`insert into platform.billing_events(order_id,event_type,details)
+      values(${o.id}::uuid,'payment_mismatch',${JSON.stringify({reference,providerStatus:verification.status})}::jsonb)`;
+    throw fail("Verified payment details did not match the authorized order","payment_mismatch",409);
+  }
+  const updated=await sql`update platform.billing_orders set status='paid_awaiting_approval',
+    verified_at=now(),provider_transaction_id=${String(verification.id||"")},
+    provider_summary=${JSON.stringify({channel:clean(verification.channel,50),paidAt:clean(verification.paid_at,90)})}::jsonb,
+    updated_at=now()
+    where id=${o.id}::uuid and status in ('initiating','pending_payment')
+    returning id,status,verified_at`;
+  if(updated.length){
+    await sql`insert into platform.billing_events(order_id,event_type,details)
+      values(${o.id}::uuid,'payment_verified',${JSON.stringify({reference,amountMinor:Number(o.amount_minor),currency:"GHS"})}::jsonb)`;
+  }
+  return (await sql`select id,reference,status,verified_at from platform.billing_orders where id=${o.id}::uuid`)[0];
+}
+
+async function signatureValid(secret:string,body:string,supplied:string){
+  if(!/^[a-f0-9]{128}$/i.test(supplied))return false;
+  const bytes=new Uint8Array(supplied.match(/../g)!.map(pair=>parseInt(pair,16)));
+  const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(secret),{name:"HMAC",hash:"SHA-512"},false,["verify"]);
+  return crypto.subtle.verify("HMAC",key,bytes,new TextEncoder().encode(body));
+}
+
+export async function handleBillingWebhook(request:Request,env:Env,sql:any,requestId:string):Promise<Response|null>{
+  if(new URL(request.url).pathname!=="/api/billing/paystack/webhook")return null;
+  if(request.method!=="POST")return error("method_not_allowed","POST required",405,requestId);
+  if(!env.PAYSTACK_WEBHOOK_SECRET||!env.PAYSTACK_SECRET_KEY)return error("billing_not_configured","Payment provider is not configured",503,requestId);
+  const raw=await request.text();
+  if(raw.length>100_000)return error("payload_too_large","Webhook is too large",413,requestId);
+  if(!await signatureValid(env.PAYSTACK_WEBHOOK_SECRET,raw,request.headers.get("x-paystack-signature")||""))
+    return error("invalid_signature","Webhook authorization failed",403,requestId);
+  const event:any=JSON.parse(raw);
+  if(event?.event!=="charge.success")return json({ok:true,ignored:true});
+  const reference=clean(event?.data?.reference,120);
+  if(!REF.test(reference))return json({ok:true,ignored:true});
+  // Signature is necessary but not sufficient. Verify amount, currency and
+  // final status against Paystack server-side before recording a paid order.
+  await confirmPaidOrder(env,sql,reference);
+  return json({ok:true});
+}
+
+export async function handleSchoolBilling(request:Request,env:Env,sql:any,ctx:SessionContext,requestId:string):Promise<Response|null>{
+  const url=new URL(request.url),p=url.pathname,method=request.method;
+  if(!p.startsWith("/api/billing/")||p==="/api/billing/paystack/webhook")return null;
+  if(ctx.role!=="system_admin")return error("forbidden","School administrator access is required",403,requestId);
+
+  if(method==="GET"&&p==="/api/billing/catalog"){
+    const prices=await sql`select p.plan_code,lp.name as plan_name,p.period_type,p.amount_minor,p.currency,p.enabled
+      from platform.billing_prices p join platform.license_plans lp on lp.code=p.plan_code
+      where lp.active=true order by lp.sort_order,p.period_type`;
+    const orders=await sql`select o.id,o.reference,o.plan_code,o.period_type,o.amount_minor,o.currency,o.status,
+      o.created_at,o.verified_at,a.status as activation_status
+      from platform.billing_orders o
+      left join platform.plan_authorizations a on a.id=o.authorization_id
+      where o.tenant_id=${ctx.tenantId}::uuid order by o.created_at desc limit 15`;
+    return json({ok:true,checkoutReady:isReady(env),prices,orders});
+  }
+
+  if(method==="POST"&&p==="/api/billing/checkout"){
+    requireSchoolMfa(ctx);
+    if(!isReady(env))return error("billing_not_configured","Online checkout is not enabled by the platform",503,requestId);
+    const b=await readJson<any>(request);
+    const planCode=clean(b.planCode,32).toLowerCase(),periodType=clean(b.periodType,32),requestKey=clean(b.requestKey,64);
+    if(!PLANS.has(planCode)||!PERIODS.has(periodType)||!UUID.test(requestKey))
+      return error("invalid_purchase_selection","Choose a valid plan, period and purchase request",422,requestId);
+    const quoted=await sql`select p.amount_minor,p.currency from platform.billing_prices p
+      join platform.license_plans lp on lp.code=p.plan_code
+      where p.plan_code=${planCode} and p.period_type=${periodType}
+      and p.enabled=true and lp.active=true limit 1`;
+    if(!quoted[0])return error("price_not_authorized","This plan and licence period cannot currently be purchased",409,requestId);
+    const amount=Number((quoted[0] as any).amount_minor),contact=emailFor(ctx);
+    const old=await sql`select * from platform.billing_orders
+      where tenant_id=${ctx.tenantId}::uuid and request_key=${requestKey}::uuid limit 1`;
+    if(old[0]){
+      const o=old[0] as any;
+      if(o.plan_code!==planCode||o.period_type!==periodType)
+        return error("idempotency_conflict","This purchase request already belongs to a different plan",409,requestId);
+      return json({ok:true,orderId:o.id,reference:o.reference,status:o.status,
+        checkoutUrl:o.status==="pending_payment"?o.checkout_url:""});
+    }
+    const count=await sql`select count(*)::integer as n from platform.billing_orders
+      where tenant_id=${ctx.tenantId}::uuid and created_at>now()-interval '1 hour'`;
+    if(Number((count[0] as any)?.n||0)>=6)return error("checkout_limit","Too many checkout requests. Try again later.",429,requestId);
+    const reference="EDS-"+crypto.randomUUID();
+    const inserted=await sql`insert into platform.billing_orders
+      (tenant_id,requested_by,request_key,reference,plan_code,period_type,amount_minor,currency,contact_email)
+      values (${ctx.tenantId}::uuid,${ctx.userId}::uuid,${requestKey}::uuid,
+        ${reference},${planCode},${periodType},${amount},'GHS',${contact})
+      on conflict (tenant_id,request_key) do nothing returning id`;
+    if(!inserted[0])return error("checkout_conflict","This checkout request is already being prepared. Refresh your purchase status.",409,requestId);
+    const id=String((inserted[0] as any).id);
+    try{
+      const data:any=await paystack(env,"/transaction/initialize",{method:"POST",body:JSON.stringify({
+        email:contact,amount,currency:"GHS",reference,
+        metadata:{edusentia_order_id:id,edusentia_tenant_id:ctx.tenantId,license_period_type:periodType,plan_code:planCode}
+      })});
+      const target=new URL(String(data?.authorization_url||""));
+      if(target.protocol!=="https:"||target.hostname!=="checkout.paystack.com")
+        throw fail("Payment provider returned an invalid checkout URL","payment_provider_unavailable",502);
+      await sql`update platform.billing_orders set checkout_url=${target.toString()},
+        status='pending_payment',updated_at=now() where id=${id}::uuid and status='initiating'`;
+      await sql`insert into platform.billing_events(order_id,event_type) values(${id}::uuid,'checkout_initialized')`;
+      return json({ok:true,orderId:id,reference,checkoutUrl:target.toString(),status:"pending_payment"},201);
+    }catch(e){
+      await sql`update platform.billing_orders set status='failed',updated_at=now()
+        where id=${id}::uuid and status='initiating'`;
+      throw e;
+    }
+  }
+
+  if(method==="POST"&&p==="/api/billing/verify"){
+    requireSchoolMfa(ctx);
+    const b=await readJson<any>(request),reference=clean(b.reference,120);
+    if(!REF.test(reference))return error("invalid_reference","Enter a valid payment reference",422,requestId);
+    const owned=await sql`select 1 from platform.billing_orders where reference=${reference} and tenant_id=${ctx.tenantId}::uuid`;
+    if(!owned.length)return error("order_not_found","Payment order was not found",404,requestId);
+    const order=await confirmPaidOrder(env,sql,reference);
+    return json({ok:true,order});
+  }
+  return error("not_found","Billing endpoint was not found",404,requestId);
+}
+
+function authorizationCode(){
+  const alphabet="ABCDEFGHJKLMNPQRSTUVWXYZ23456789",bytes=new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  const s=Array.from(bytes,b=>alphabet[b%alphabet.length]).join("");
+  return "EDU-"+[s.slice(0,4),s.slice(4,8),s.slice(8,12),s.slice(12,16)].join("-");
+}
+
+export async function handlePlatformBilling(request:Request,env:Env,sql:any,ctx:PlatformSessionContext,requestId:string):Promise<Response|null>{
+  const path=new URL(request.url).pathname,method=request.method;
+  if(!path.startsWith("/api/platform/billing/"))return null;
+  if(method==="GET"&&path==="/api/platform/billing/overview"){
+    const [prices,orders]=await Promise.all([
+      sql`select p.*,lp.name as plan_name from platform.billing_prices p
+        join platform.license_plans lp on lp.code=p.plan_code order by lp.sort_order,p.period_type`,
+      sql`select o.id,o.tenant_id,t.school_name,t.tenant_code,o.reference,o.plan_code,o.period_type,
+        o.amount_minor,o.currency,o.status,o.created_at,o.verified_at,o.authorized_at,
+        a.status as activation_status from platform.billing_orders o
+        left join platform.tenant_control t on t.tenant_id=o.tenant_id
+        left join platform.plan_authorizations a on a.id=o.authorization_id
+        order by o.created_at desc limit 200`
+    ]);
+    return json({ok:true,checkoutReady:isReady(env),prices,orders});
+  }
+  if(method==="POST"&&path==="/api/platform/billing/prices"){
+    const b=await readJson<any>(request),plan=clean(b.planCode,32),period=clean(b.periodType,32),amount=Number(b.amountMinor),enabled=b.enabled===true;
+    if(!PLANS.has(plan)||!PERIODS.has(period)||!Number.isSafeInteger(amount)||amount<100)
+      return error("invalid_price","Select a valid plan, period and GHS price (minimum GH₵1)",422,requestId);
+    const rows=await sql`insert into platform.billing_prices(plan_code,period_type,amount_minor,currency,enabled,updated_by)
+      values(${plan},${period},${amount},'GHS',${enabled},${ctx.userId}::uuid)
+      on conflict (plan_code,period_type) do update set
+      amount_minor=excluded.amount_minor,enabled=excluded.enabled,updated_by=excluded.updated_by,updated_at=now()
+      returning plan_code,period_type,amount_minor,currency,enabled`;
+    await sql`insert into platform.admin_audit_events(actor_user_id,action,target_type,target_id,details)
+      values(${ctx.userId}::uuid,'platform.billing.price_updated','billing_price',${plan+":"+period},${JSON.stringify({amount,enabled})}::jsonb)`;
+    return json({ok:true,price:rows[0]});
+  }
+  const match=path.match(/^\/api\/platform\/billing\/orders\/([0-9a-f-]{36})\/authorize$/i);
+  if(method==="POST"&&match){
+    const orderId=match[1],b=await readJson<any>(request);
+    const label=clean(b.periodLabel,100),reason=clean(b.reason,500),start=new Date(String(b.startsAt||"")),end=new Date(String(b.expiresAt||"")),grace=Number(b.graceDays??14);
+    if(!label||!Number.isFinite(start.getTime())||!Number.isFinite(end.getTime())||end<=start||!Number.isInteger(grace)||grace<0||grace>90||reason.length<5)
+      return error("invalid_licence_period","Enter an authorized academic period, dates and reason",422,requestId);
+    const code=authorizationCode(),hash=await sha256Hex("edusentia:licence-authorization:v1:"+code+":"+env.SESSION_PEPPER);
+    const rows=await sql`select platform.issue_paid_order_authorization(
+      ${orderId}::uuid,${ctx.userId}::uuid,${hash},${code.slice(-4)},${label},
+      ${start.toISOString()}::timestamptz,${end.toISOString()}::timestamptz,
+      ${grace}::integer,${reason}
+    ) result`;
+    return json({...(rows[0] as any)?.result,authorizationCode:code});
+  }
+  return error("not_found","Billing administration endpoint was not found",404,requestId);
+}
