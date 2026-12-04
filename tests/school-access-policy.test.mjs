@@ -88,10 +88,46 @@ test("only the approved school system administrator may purchase, verify, view l
     assert.equal(restrictedRouteAllowed("POST","/api/license/activate",role,a),false);
   }
 });
-test("feature switch remains disabled in production and staging pending approval",()=>{
+test("production commercial gate stays OFF, synthetic-only staging gate must fail closed",()=>{
   const cfg=JSON.parse(fs.readFileSync("worker/wrangler.jsonc","utf8"));
-  assert.notEqual(cfg.vars.SCHOOL_ACCESS_GATE_ENABLED,"true");
-  assert.notEqual(cfg.env.staging.vars.SCHOOL_ACCESS_GATE_ENABLED,"true");
+  assert.equal(cfg.vars.SCHOOL_ACCESS_GATE_ENABLED,"false");
+  assert.equal(cfg.env.staging.vars.SCHOOL_ACCESS_GATE_ENABLED,"true");
+  assert.equal(cfg.vars.BILLING_CHECKOUT_ENABLED,"false");
+  assert.equal(cfg.env.staging.vars.BILLING_CHECKOUT_ENABLED,"false");
+  assert.equal(cfg.env.staging.vars.PAYSTACK_MODE,"disabled");
+  assert.equal(cfg.env.staging.vars.PAYSTACK_LIVE_APPROVED,"false");
+});
+test("synthetic school may enroll in MFA before paid activation but cannot manage users or academic operations",()=>{
+  // Matches the isolated Neon QA control record after protected admin bootstrap.
+  const pending=decideSchoolAccess({
+    status:"active",database_state:"isolated_ready",
+    license_status:"pending_activation",requires_paid_activation:true,
+    paid_activation_active:false,plan_code:"starter",
+    license_started_at:null,license_expires_at:null
+  },now);
+  assert.equal(pending.mode,"restricted");
+  assert.equal(pending.reason,"awaiting_activation");
+  for(const denied of [
+    ["POST","/api/compat/functions/admin-user-management"],
+    ["POST","/api/compat/functions/directory-user-management"],
+    ["POST","/api/compat/rpc/school_records_save"],
+    ["GET","/api/bootstrap"],
+    ["POST","/api/sba-scores/record"],
+    ["POST","/api/teaching-library/upload/scheme"]
+  ])assert.equal(restrictedRouteAllowed(denied[0],denied[1],"system_admin",pending),false,denied[1]);
+  for(const allowed of [
+    ["GET","/api/billing/catalog"],
+    ["GET","/api/license/status"],
+    ["POST","/api/license/activate"]
+  ])assert.equal(restrictedRouteAllowed(allowed[0],allowed[1],"system_admin",pending),true,allowed[1]);
+  assert.equal(restrictedRouteAllowed("POST","/api/compat/functions/admin-user-management","class_teacher",pending),false);
+  // Login, MFA, session and logout routes are processed prior to this authenticated
+  // school business API gate and remain accessible when a licence is pending.
+  const routes=fs.readFileSync("worker/src/routes.ts","utf8");
+  assert.match(routes,/completeMfa\(env,/);
+  assert.match(routes,/const ctx=await authed\(request,env\)/);
+  assert.ok(routes.indexOf("completeMfa(env,") < routes.indexOf("const ctx=await authed(request,env)"));
+  assert.match(routes,/restrictedRouteAllowed\(method,p,ctx.role,access\)/);
 });
 
 test("signed backup and restore transfer paths also re-check school access",()=>{
