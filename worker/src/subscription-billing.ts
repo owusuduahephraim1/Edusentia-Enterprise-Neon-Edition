@@ -271,6 +271,14 @@ export async function handlePlatformBilling(request:Request,env:Env,sql:any,ctx:
     ) result`;
     return json({...(rows[0] as any)?.result,authorizationCode:code});
   }
+  const reconcile=path.match(/^\/api\/platform\/billing\/orders\/([0-9a-f-]{36})\/reconcile$/i);
+  if(method==="POST"&&reconcile){
+    const rows=await sql`select reference from platform.billing_orders
+      where id=${reconcile[1]}::uuid limit 1`;
+    if(!rows[0])return error("order_not_found","Payment order was not found",404,requestId);
+    const order=await confirmPaidOrder(env,sql,String((rows[0] as any).reference));
+    return json({ok:true,order});
+  }
   const replacement=path.match(/^\/api\/platform\/billing\/orders\/([0-9a-f-]{36})\/reissue$/i);
   if(method==="POST"&&replacement){
     const b=await readJson<any>(request),reason=clean(b.reason,300);
