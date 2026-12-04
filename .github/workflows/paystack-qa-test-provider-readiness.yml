@@ -1,3 +1,4 @@
+# Owner-confirmed corrected protected Paystack test webhook signing secret; read-only provider retry, checkout remains disabled.
 # Owner-confirmed protected Paystack test credentials and opt-in for one read-only API credential verification; no checkout.
 name: Paystack QA test merchant credentials (read-only, owner opt-in)
 on:
