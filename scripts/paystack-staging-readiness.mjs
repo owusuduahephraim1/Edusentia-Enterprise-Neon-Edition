@@ -53,8 +53,8 @@ const summary=[
   "The staged Cloudflare service, Paystack signing secret and separate test merchant credentials must also be verified.",
   ""
 ];
-console.log("Staging preflight: missing secret NAMES="+missingSecrets.length+
-  ", missing variable NAMES="+missingVars.length+
+console.log("Staging preflight: missing secret NAMES=["+missingSecrets.join(", ")+"]"+
+  ", missing variable NAMES=["+missingVars.join(", ")+"]"+
   ", isolation="+isolation+". No secret values printed.");
 if(process.env.GITHUB_STEP_SUMMARY)
   fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,summary.join("\n")+"\n");
