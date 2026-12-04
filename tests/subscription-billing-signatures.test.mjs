@@ -6,15 +6,19 @@ import fs from "node:fs";
 import vm from "node:vm";
 import {createHmac,webcrypto} from "node:crypto";
 import {TextEncoder} from "node:util";
-import ts from "typescript";
-
+// Evaluate the two real Worker verification functions without importing the
+// Worker runtime or depending on TypeScript's evolving module enums.
 const source=fs.readFileSync("worker/src/subscription-billing.ts","utf8");
-const compiled=ts.transpileModule(source,{
-  compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,strict:true}
-}).outputText;
-const sandbox={exports:{},require:()=>({}),TextEncoder,crypto:webcrypto,Headers,Date,URL,Uint8Array,Number,String,Boolean,Math};
+const from=source.indexOf("async function verifyHmac(");
+const to=source.indexOf("export async function handleBillingWebhook(",from);
+assert.ok(from>=0&&to>from,"Webhook signature functions must exist");
+const actual=source.slice(from,to)
+  .replace("secret:string,message:string,digestHex:string","secret,message,digestHex")
+  .replace("env:Env,body:string,headers:Headers","env,body,headers")
+  .replace("digestHex.match(/../g)!","digestHex.match(/../g)");
+const sandbox={TextEncoder,crypto:webcrypto,Headers,Date,URL,Uint8Array,Number,String,Boolean,Math};
 const context=vm.createContext(sandbox);
-vm.runInContext(compiled+"\nthis.testSignatureValid=signatureValid;",context,{filename:"subscription-billing.js"});
+vm.runInContext(actual+"\nthis.testSignatureValid=signatureValid;",context,{filename:"subscription-billing-signature.js"});
 const check=context.testSignatureValid;
 const raw=JSON.stringify({event:"charge.success",data:{reference:"EDS-11111111-1111-4111-8111-111111111111"}});
 const secret="whsec_test_fixture_only_not_a_real_secret",legacy="sk_test_fixture_only_not_a_real_secret",keyId="whk_synthetic123";
