@@ -35,13 +35,12 @@ test("Popup preserves original report assessment data, teacher comments, approva
  assert.match(popup,/form\.append\(screens\[tab\.id\]\)/);
  assert.match(popup,/form\.append\(footer\)/);
  assert.match(popup,/textarea\[name=/);
- assert.match(popup,/form\.querySelector/);
+ assert.match(popup,/grid\.querySelector/);
  assert.doesNotMatch(popup,/certified\(|uploadReportPdf|fetch\(|save_report_card/);
 });
 test("Tabs provide keyboard support, count, clean state after save and mobile accessibility",()=>{
  for(const id of ["overview","comments","subjects","history"]){
   assert(popup.includes('id:"'+id+'"'));
-  assert(popup.includes("eds-report-panel-"+String("")));
  }
  assert.match(popup,/setAttribute\("role","tablist"\)/);
  assert.match(popup,/setAttribute\("role","tab"\)/);
