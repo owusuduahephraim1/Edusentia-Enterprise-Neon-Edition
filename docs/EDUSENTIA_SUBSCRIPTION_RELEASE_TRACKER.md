@@ -1,6 +1,14 @@
 # Edusentia commercial subscription release tracker
 Updated 2026-12-04. This is an **incomplete protected development branch**, not permission to collect real funds.
 
+## Synthetic QA Platform Super Admin provisioned successfully, December 4, 2026
+
+- Owner confirmed protected `PAYSTACK_QA_PLATFORM_ADMIN_PASSWORD` was set and explicitly opted into `PAYSTACK_QA_PLATFORM_ADMIN_PR_ENABLED=true`. One-time protected [GitHub Actions bootstrap #47444838937](https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/47444838937) **passed**.
+- **Independent QA master Neon read-back**: exactly one platform user, one active `platform_super_admin` with mandatory MFA, one hashed password record, **zero enrolled MFA factors/sessions, zero billing orders, zero plan authorizations**, and the synthetic school's licence still `pending_activation`. The isolated school database remains unchanged: one MFA-enrolled School System Administrator, zero Teachers or students.
+- The synthetic QA Platform Super Admin sign-in email is `qa.platform.admin@example.test`, and the **staging-only platform administration login** is `https://edusentia-library-staging.pages.dev/platform-saas-admin.html`. The owner must use the newly set private GitHub-environment password and complete TOTP first enrollment in an authenticator app. Save recovery codes privately; never show them in screenshots or chat.
+- **Immediate owner action**: reset repository variable `PAYSTACK_QA_PLATFORM_ADMIN_PR_ENABLED=false` now that the one-time bootstrap completed. Keep `PAYSTACK_QA_IDENTITIES_PR_ENABLED=false`, `PAYSTACK_QA_ADMIN_ROTATE_PR_ENABLED=false` and all checkout/production flags disabled.
+- Platform MFA enrollment and an authenticated approval session are **not verified yet**. Signed sandbox webhook delivery, a provider-confirmed payment, Platform Super Admin approval, one-time activation code redemption and the School Administrator's subsequent creation of a QA Teacher remain separate, unfinished gates. Do not enable operational payments or merge/deploy production based only on this bootstrap.
+
 ## Completed browser scrolling QA; next protected financial-authorization gate (2026-12-04)
 
 - **Owner-confirmed**: `PAYSTACK_STAGING_PAGES_PR_ENABLED=false`, and the restricted Upgrade Plan now scrolls correctly in the actual staging browser. The protected deployment [#47442656795](https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/47442656795) and the Worker Quality Gate both passed. The old section below describing this as pending is historical.
