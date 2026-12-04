@@ -1,3 +1,4 @@
+# One-time owner-approved isolated staging rollout for nonsticky Upgrade Plan banner, no checkout or production changes.
 # Owner confirmed protected staging Pages opt-in for Upgrade Plan catalog and layout release; QA-only publish.
 # Owner-authorized one-time isolated staging Pages MFA recovery UI rollout; production and billing remain untouched.
 name: Edusentia staging Pages bootstrap (nonproduction, no database)
