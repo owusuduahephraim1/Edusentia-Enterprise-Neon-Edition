@@ -3,9 +3,11 @@
 import {fileURLToPath} from "node:url";
 import {readFileSync} from "node:fs";
 
-// The TEST API key and webhook signing secret are independent credentials.
-// Testing a GET request must not be blocked by an unrelated webhook setting.
-// Invalid or missing whsec_ is *reported*, never accepted as webhook-ready.
+// Paystack supports two webhook signature modes. The deprecated, documented
+// X-Paystack-Signature uses the existing sk_test_ key for raw-body HMAC-SHA512.
+// The newer Paystack-Signature uses a separate whsec_ key. In QA, a missing
+// whsec_ must never be treated as a webhook authorization, nor block a
+// read-only authenticated API-key check. Real signed delivery is a later gate.
 export function validateQaTestProviderSecrets(secret,signingSecret,config){
   const key=String(secret||"");
   const sign=String(signingSecret||"");
@@ -20,8 +22,11 @@ export function validateQaTestProviderSecrets(secret,signingSecret,config){
     config.vars?.BILLING_CHECKOUT_ENABLED!=="false"||
     config.vars?.PAYSTACK_MODE!=="disabled")
     throw Error("QA provider verification must not enable staging or production checkout");
-  return {testKeyFormatValid:true,
-    webhookSigningSecretFormatValid:/^whsec_[A-Za-z0-9_-]{8,}$/.test(sign) && sign!==key};
+  return {
+    testKeyFormatValid:true,
+    legacySignatureEligible:true,
+    webhookSigningSecretFormatValid:/^whsec_[A-Za-z0-9_-]{8,}$/.test(sign) && sign!==key
+  };
 }
 export async function verifyQaTestProvider({
   secret,signingSecret,fetchFn=fetch,config
@@ -38,8 +43,11 @@ export async function verifyQaTestProvider({
   const payload=await response.json().catch(()=>null);
   if(payload?.status!==true||!Array.isArray(payload?.data))
     throw Error("Paystack sandbox returned an unexpected read-only transaction list");
-  return {ok:true,mode:"test",checkoutEnabled:false,providerQuery:"read-only",
-    webhookSigningSecretFormatValid:credentials.webhookSigningSecretFormatValid};
+  return {
+    ok:true,mode:"test",checkoutEnabled:false,providerQuery:"read-only",
+    legacySignatureEligible:credentials.legacySignatureEligible,
+    webhookSigningSecretFormatValid:credentials.webhookSigningSecretFormatValid
+  };
 }
 if(process.argv[1]&&fileURLToPath(import.meta.url)===process.argv[1]){
   const result=await verifyQaTestProvider({
@@ -48,16 +56,20 @@ if(process.argv[1]&&fileURLToPath(import.meta.url)===process.argv[1]){
     config:JSON.parse(readFileSync("worker/wrangler.jsonc","utf8"))
   });
   console.log("PASS: Paystack TEST API key authenticated using a read-only GET; checkout and production unchanged.");
+  console.log("ELIGIBLE: legacy X-Paystack-Signature method can use the verified sk_test_ key; an actual signed webhook has NOT been received or verified.");
   if(result.webhookSigningSecretFormatValid){
-    console.log("PASS: separate TEST webhook signing secret passes local format validation; actual signed webhook delivery remains unverified.");
+    console.log("AVAILABLE: separate whsec_ TEST signing secret passes local format validation only.");
   }else{
-    console.log("BLOCKED: separate TEST webhook signing secret is missing or fails local whsec_ format validation. No webhook acceptance, checkout or licence activation is authorized.");
+    console.log("UNAVAILABLE: new Paystack-Signature whsec_ method is not configured. Legacy verification remains supported; actual webhook delivery, checkout and licence activation remain unverified.");
   }
   if(process.env.GITHUB_STEP_SUMMARY){
     const {appendFileSync}=await import("node:fs");
     const status=result.webhookSigningSecretFormatValid?
-      "Test webhook signing secret passes format only; signed callback delivery remains unverified.":
-      "Test webhook signing secret is not format-ready. Signed webhook acceptance and checkout are blocked.";
-    appendFileSync(process.env.GITHUB_STEP_SUMMARY,"### Paystack QA provider credential preflight\n\nRead-only test-mode API authentication passed; "+status+" No transaction created, no checkout or Worker deployed.\n");
+      "Modern whsec_ format is available (not verified through delivery).":
+      "Modern whsec_ is unavailable; use documented legacy X-Paystack-Signature HMAC-SHA512 with sk_test_ for later signed-delivery QA.";
+    appendFileSync(process.env.GITHUB_STEP_SUMMARY,
+      "### Paystack QA provider credential preflight\n\nRead-only TEST API authentication passed. "+
+      "Legacy signature mechanism eligible, actual signed delivery NOT tested. "+status+
+      " No payment transaction, checkout or Worker deployment occurred.\n");
   }
 }
