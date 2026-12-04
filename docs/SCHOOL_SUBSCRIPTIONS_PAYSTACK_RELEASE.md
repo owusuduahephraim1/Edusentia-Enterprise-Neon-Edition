@@ -6,6 +6,8 @@
 - The secured Cloudflare Worker initializes Paystack hosted checkout with an explicit callback URL restricted to the requesting approved Edusentia application origin (GitHub Pages path, Cloudflare Pages, or app.edusentia.com). The `payment-return.html` page hides the callback reference from the URL and verifies provider status using the school administrator's authenticated session; the redirect itself **never proves payment**. Card/Mobile Money options depend on merchant-enabled Ghana channels.
 - A signed Paystack webhook (modern timestamped `Paystack-Signature` with dashboard `whsec_` secret, or the deprecated `X-Paystack-Signature` authenticated with the API secret key) and an authenticated manual verification path confirm reference, amount, currency and provider-success status. Payment status never directly toggles tenant features.
 - Verified purchases await MFA-backed Platform Super Admin approval and a one-time licence code. Activation uses the existing protected School System Administrator endpoint.
+- The checkout recovery process is intentionally conservative. If the provider initialization response is lost, the original school order reference remains in `initiating` status and can be verified again with Paystack; the school is not encouraged to pay twice. The Super Admin billing register includes **Recheck provider** for pending or ambiguous orders.
+- A verified paid purchase with an unused activation code may be replaced using the **Replace unused code** control. The old code is revoked and a replacement issued in one database transaction, with a required reason and no new charge. Reissue is restricted to three replacements per order per rolling 24 hours and blocked if the code has been claimed, used or deliberately revoked.
 - School and platform consoles show purchase history, authorizations, pricing and relevant status.
 
 ## Production enablement gates (all required)
@@ -27,6 +29,8 @@
 - No real charge occurs unless the merchant keys, checkout switch, authorized price and MFA school admin are all present.
 - Webhook signatures prove sender authenticity. A successful Paystack provider verification, matching server-priced amount, currency and reference, proves the payment outcome.
 - Paid does not mean entitled. The plan stays unchanged until the paid-order approval code is redeemed by the school.
+- Payment provider timeouts are ambiguous. Preserve and reconcile the original reference instead of marking an unconfirmed request as terminally failed. If Paystack cannot locate a reference, investigate and reconcile before requesting any second payment.
+- **Code recovery is never a payment operation.** A replacement invalidates the unused authorization, keeps the original approved school plan, term/year and coverage dates, and creates an audit event. Claimed or used codes cannot be replaced through this flow.
 - Existing Enterprise and Professional accounts cannot purchase a lower-tier plan with this checkout.
 - Additional independent feature add-ons, recurring Ghana Mobile Money deductions, automated SMS/WhatsApp delivery, automatic refunds and tax invoices are **not yet implemented**. Do not advertise them as available.
 - A passing typecheck alone is insufficient for production authorization: the protected SQL migration, approval workflow, provider sandbox acceptance, Cloudflare deployment and real calendar verification are separate release requirements.
