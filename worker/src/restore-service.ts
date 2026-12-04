@@ -1,3 +1,4 @@
+import { schoolAccessForTenantId } from "./school-access";
 import JSZip from "jszip";
 import type { Env, SessionContext } from "./types";
 import type { TenantSql } from "./tenant-db";
@@ -97,6 +98,10 @@ export async function handleRestoreTransfer(request:Request,env:Env){
   if(request.method!=="PUT")return new Response("Method not allowed",{status:405});
   const payload=await verifyTransfer(env,url.searchParams.get("token")||"");
   if(!payload||payload.op!=="restore-upload")return new Response("Invalid or expired restore transfer",{status:403,headers:{"cache-control":"no-store"}});
+  if(env.SCHOOL_ACCESS_GATE_ENABLED==="true"){
+    const access=await schoolAccessForTenantId(env,String(payload.tenantId||""));
+    if(access.mode!=="full")return new Response("School access restricted",{status:403,headers:{"cache-control":"no-store"}});
+  }
   const key=String(payload.key||""),tenantId=String(payload.tenantId||""),expected=Number(payload.size||0);
   if(!key.startsWith(`tenants/${tenantId}/system-backups/${RESTORE_PREFIX}/`)||expected<1||expected>MAX_UPLOAD)return new Response("Invalid restore scope",{status:403});
   const type=String(request.headers.get("content-type")||"").split(";")[0].trim().toLowerCase();
