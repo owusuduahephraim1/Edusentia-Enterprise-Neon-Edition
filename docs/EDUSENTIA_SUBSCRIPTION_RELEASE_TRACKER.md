@@ -41,3 +41,14 @@ Updated 2026-12-04. This is an **incomplete protected development branch**, not 
 5. Verify calendar dates, security/permission cases, live browser experience on mobile and desktop, production backups, and a separate explicit deployment approval.
 
 Review: https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/pull/115
+
+## 6. Verified applicant login foundation (QA-only, 2026-12-04)
+
+- Committed opt-in applicant identity routes, restricted applicant cookie/session, secure one-time email verification and password creation, preapproval status interface, verification resend, and one-time hash transfer to the approved tenant administrator. **Unset `SCHOOL_APPLICANT_LOGIN_ENABLED` defaults to disabled; production stays unchanged.**
+- Added `database/migrations/0025j_registration_applicant_identity.sql`. Disposable PostgreSQL 17 acceptance workflow **PASSED** on PR #115. Applied this additive migration to **isolated Neon synthetic QA master only**, then read back one migration marker, empty applicant table, zero billing orders, zero authenticated users, exactly one synthetic tenant registry.
+- Verified Worker Quality Gate and staging readiness passed on the implementation branch. A typecheck, SQL smoke or isolated migration is **not proof of email delivery or new-registrant login E2E**.
+- **Blocked** until protected synthetic QA credentials are supplied: two distinct `PAYSTACK_QA_ADMIN_PASSWORD` and `PAYSTACK_QA_TEACHER_PASSWORD` secrets under GitHub environment `paystack-qa-bootstrap`. Then explicitly toggle `PAYSTACK_QA_IDENTITIES_PR_ENABLED=true` for the one-time workflow, inspect authenticated QA and MFA, and set it back to `false`.
+- For staging teacher tests, set `TEACHER_STAGING_QA_TEACHER_EMAIL=qa.teacher@example.test`, corresponding `TEACHER_STAGING_QA_TEACHER_PASSWORD`, and unique 32+-character `TEACHER_STAGING_SESSION_PEPPER` in environment `teacher-library-staging`. Do not paste values in chat, issues, Pages JavaScript or commits.
+- **Blocked** pending verified Resend sender and Worker secret configuration: `RESEND_API_KEY`, `EMAIL_FROM`, and correctly configured SPF/DKIM/bounce handling for test mail. Do not enable applicant routes, send real registration mail, or merge until all required staging proof passes.
+- Still required: registration email delivery, expired/replayed link and duplicate signup tests; applicant login and lockout; one-time tenant credential handoff with mandatory MFA; denied/suspended application paths; password reset and recovery; role separation; and paid licence activation acceptance.
+- Feature flag `SCHOOL_ACCESS_GATE_ENABLED` remains `false` on production and staging; do not enable the applicant feature commercially while the protected paid-access policy is disabled.
