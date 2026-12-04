@@ -1,0 +1,54 @@
+// Exercises the actual Worker signature checker with synthetic payloads.
+// No merchant credentials, external requests, Neon or school data.
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import vm from "node:vm";
+import {createHmac,webcrypto} from "node:crypto";
+import {TextEncoder} from "node:util";
+import ts from "typescript";
+
+const source=fs.readFileSync("worker/src/subscription-billing.ts","utf8");
+const compiled=ts.transpileModule(source,{
+  compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,strict:true}
+}).outputText;
+const sandbox={exports:{},require:()=>({}),TextEncoder,crypto:webcrypto,Headers,Date,URL,Uint8Array,Number,String,Boolean,Math};
+const context=vm.createContext(sandbox);
+vm.runInContext(compiled+"\nthis.testSignatureValid=signatureValid;",context,{filename:"subscription-billing.js"});
+const check=context.testSignatureValid;
+const raw=JSON.stringify({event:"charge.success",data:{reference:"EDS-11111111-1111-4111-8111-111111111111"}});
+const secret="whsec_test_fixture_only_not_a_real_secret",legacy="sk_test_fixture_only_not_a_real_secret",keyId="whk_synthetic123";
+const digest=(key,payload)=>createHmac("sha512",key).update(payload).digest("hex");
+const recent=Math.floor(Date.now()/1000);
+const modern=(timestamp=recent,message=raw,token=secret)=>new Headers({
+  "Paystack-Signature":"t="+timestamp+",v1="+keyId+":"+digest(token,String(timestamp)+"."+message)
+});
+const env={PAYSTACK_WEBHOOK_SECRET:secret,PAYSTACK_SECRET_KEY:legacy};
+
+test("Paystack modern timestamped HMAC SHA512 accepts the unchanged raw event body",async()=>{
+  assert.equal(await check(env,raw,modern()),true);
+});
+test("Timestamped signing rejects changed event data and signatures older than 300 seconds",async()=>{
+  assert.equal(await check(env,raw+" ",modern()),false);
+  assert.equal(await check(env,raw,modern(recent-301)),false);
+  assert.equal(await check(env,raw,modern(recent+301)),false);
+});
+test("Modern signing supports multiple rotation signatures, rejects modified key identifiers",async()=>{
+  const valid=digest(secret,String(recent)+"."+raw);
+  const fields="t="+recent+",v1=whk_rotation1:"+"0".repeat(128)+",v1="+keyId+":"+valid;
+  assert.equal(await check(env,raw,new Headers({"Paystack-Signature":fields})),true);
+  assert.equal(await check(env,raw,new Headers({"Paystack-Signature":"t="+recent+",v1=invalid:"+valid})),false);
+  assert.equal(await check(env,raw,new Headers({"Paystack-Signature":"t="+recent+",v1="+keyId+":"+"0".repeat(128)})),false);
+});
+test("A bad modern signature cannot bypass validation using a valid deprecated header",async()=>{
+  const headers=new Headers({
+    "Paystack-Signature":"t="+recent+",v1="+keyId+":"+"0".repeat(128),
+    "X-Paystack-Signature":digest(legacy,raw)
+  });
+  assert.equal(await check(env,raw,headers),false);
+});
+test("Deprecated legacy HMAC SHA512 uses API secret, never webhook signing secret",async()=>{
+  assert.equal(await check(env,raw,new Headers({"X-Paystack-Signature":digest(legacy,raw)})),true);
+  assert.equal(await check(env,raw,new Headers({"X-Paystack-Signature":digest(secret,raw)})),false);
+  assert.equal(await check(env,raw,new Headers()),false);
+});
