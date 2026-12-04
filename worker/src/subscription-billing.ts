@@ -55,7 +55,7 @@ async function confirmPaidOrder(env:Env,sql:any,reference:string){
   const o=rows[0] as any;
   if(!o)throw fail("Payment order was not found","order_not_found",404);
   if(["paid_awaiting_approval","activation_issued","active"].includes(o.status))return o;
-  if(!["initiating","pending_payment"].includes(o.status))throw fail("Payment order cannot be verified in its current state","invalid_order_state",409);
+  if(!["initiating","pending_payment","failed"].includes(o.status))throw fail("Payment order cannot be verified in its current state","invalid_order_state",409);
   const verification:any=await paystack(env,"/transaction/verify/"+encodeURIComponent(reference));
   if(String(verification?.status)!=="success")return o;
   if(verification.reference!==reference||Number(verification.amount)!==Number(o.amount_minor)||String(verification.currency).toUpperCase()!=="GHS"){
@@ -67,7 +67,7 @@ async function confirmPaidOrder(env:Env,sql:any,reference:string){
     verified_at=now(),provider_transaction_id=${String(verification.id||"")},
     provider_summary=${JSON.stringify({channel:clean(verification.channel,50),paidAt:clean(verification.paid_at,90)})}::jsonb,
     updated_at=now()
-    where id=${o.id}::uuid and status in ('initiating','pending_payment')
+    where id=${o.id}::uuid and status in ('initiating','pending_payment','failed')
     returning id,status,verified_at`;
   if(updated.length){
     await sql`insert into platform.billing_events(order_id,event_type,details)
@@ -168,7 +168,8 @@ export async function handleSchoolBilling(request:Request,env:Env,sql:any,ctx:Se
       if(o.plan_code!==planCode||o.period_type!==periodType)
         return error("idempotency_conflict","This purchase request already belongs to a different plan",409,requestId);
       return json({ok:true,orderId:o.id,reference:o.reference,status:o.status,
-        checkoutUrl:o.status==="pending_payment"?o.checkout_url:""});
+        checkoutUrl:o.status==="pending_payment"?o.checkout_url:"",
+        requiresVerification:o.status==="initiating"||o.status==="failed"});
     }
     const count=await sql`select count(*)::integer as n from platform.billing_orders
       where tenant_id=${ctx.tenantId}::uuid and created_at>now()-interval '1 hour'`;
@@ -196,9 +197,14 @@ export async function handleSchoolBilling(request:Request,env:Env,sql:any,ctx:Se
       await sql`insert into platform.billing_events(order_id,event_type) values(${id}::uuid,'checkout_initialized')`;
       return json({ok:true,orderId:id,reference,checkoutUrl:target.toString(),status:"pending_payment"},201);
     }catch(e){
-      // If the provider accepted the transaction, keep it recoverable by webhook.
-      if(!providerInitialized)await sql`update platform.billing_orders set status='failed',updated_at=now()
-        where id=${id}::uuid and status='initiating'`;
+      // Network errors are ambiguous: Paystack might have initialized a
+      // charge before the response was lost. Preserve the original reference
+      // for independent server verification and webhook reconciliation.
+      // Never mark an uncertain payment terminal or retry with a new reference.
+      try{await sql`insert into platform.billing_events(order_id,event_type,details)
+        values(${id}::uuid,'checkout_initialization_uncertain',
+          ${JSON.stringify({providerInitialized})}::jsonb)`;}
+      catch{console.warn(JSON.stringify({event:"billing_checkout_recovery_audit_deferred",orderId:id}));}
       throw e;
     }
   }
