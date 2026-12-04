@@ -169,6 +169,7 @@
     platformOverview:()=>request("/api/platform/overview"),
     platformBillingOverview:()=>request("/api/platform/billing/overview"),
     platformSetBillingPrice:(payload)=>post("/api/platform/billing/prices",payload),
+    platformSetBillingAddOn:(payload)=>post("/api/platform/billing/addons",payload),
     platformAuthorizeBillingOrder:(orderId,payload)=>post(`/api/platform/billing/orders/${encodeURIComponent(orderId)}/authorize`,payload),
     platformReissueBillingOrder:(orderId,payload)=>post(`/api/platform/billing/orders/${encodeURIComponent(orderId)}/reissue`,payload),
     platformReconcileBillingOrder:(orderId)=>post(`/api/platform/billing/orders/${encodeURIComponent(orderId)}/reconcile`,{}),
