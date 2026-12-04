@@ -26,6 +26,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - name: Check protected QA bootstrap secret is available
+        run: |
+          if [ -z "${PAYSTACK_QA_OWNER_DATABASE_URL:-}" ]; then
+            echo "::error::PAYSTACK_QA_OWNER_DATABASE_URL is missing from the paystack-qa-bootstrap environment."
+            exit 1
+          fi
+          echo "QA owner credential is present in the protected environment; value is not displayed."
       - name: Validate isolated tenant bootstrap script
         run: bash -n scripts/paystack-qa-tenant-bootstrap.sh
       - name: Install Postgres client
