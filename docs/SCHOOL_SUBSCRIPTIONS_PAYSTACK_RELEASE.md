@@ -18,7 +18,7 @@
 7. Verify synthetic checkout end-to-end, including duplicate webhook delivery, delayed webhooks, client retry, incorrect amount/reference, failed or abandoned payments, purchased-plan downgrade denial, plan activation, two-tenant isolation and code replay rejection.
 8. Confirm academic calendar coverage dates at approval. Licence period dates do not automatically follow the paid term/year until the Platform Super Admin validates them in the authorization form.
 9. Establish payment refund/dispute policy, receipts, refund processing and accounting reconciliation before public billing launch.
-10. Connect an approved, licensed WhatsApp Business messaging provider and/or SMS gateway, verify school contact permissions and template policies, then add a tested outbound message dispatcher. **Messaging delivery is currently manual**; secure codes are shown only once to the Super Admin and must be conveyed via a verified channel.
+10. Connect an approved, licensed WhatsApp Business messaging provider and/or SMS gateway, verify school contact permissions and template policies, then add a tested outbound message dispatcher. **Messaging delivery is currently manual**. The Super Admin console offers supervised WhatsApp and SMS composer links with a required verified E.164 recipient, but the administrator must actually send from the messaging app. Automatic SMS/WhatsApp dispatch is not present.
 
 ## Boundaries
 - No real charge occurs unless the merchant keys, checkout switch, authorized price and MFA school admin are all present.
