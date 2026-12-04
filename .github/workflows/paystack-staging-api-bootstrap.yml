@@ -50,12 +50,14 @@ jobs:
           const cfg=JSON.parse(fs.readFileSync('worker/wrangler.jsonc','utf8'));
           const stage=cfg.env?.staging;
           if(!stage || stage.vars?.BILLING_CHECKOUT_ENABLED !== 'false' ||
+             stage.vars?.SCHOOL_ACCESS_GATE_ENABLED !== 'true' ||
+             cfg.vars?.SCHOOL_ACCESS_GATE_ENABLED !== 'false' ||
              stage.vars?.PAYSTACK_MODE !== 'disabled' ||
              stage.vars?.PAYSTACK_LIVE_APPROVED !== 'false' ||
              stage.triggers?.crons?.length ||
              stage.r2_buckets?.find(x=>x.binding==='OBJECTS')?.bucket_name !== 'edusentia-teacher-library-staging' ||
              cfg.r2_buckets?.find(x=>x.binding==='OBJECTS')?.bucket_name === 'edusentia-teacher-library-staging')
-            throw Error('Refusing staging deployment without verified disabled checkout and isolated storage');
+            throw Error('Refusing staging deployment without isolated storage, enabled licence access restrictions and disabled checkout');
           console.log('Staging-only Worker, R2 and disabled Paystack controls verified.');
           NODE
       - name: Install Node dependencies and PostgreSQL client
