@@ -325,10 +325,11 @@ async function renderBillingConsole(){
     });
     const rows=orders.map(o=>{
       const canApprove=o.status==="paid_awaiting_approval";
+      const canReissue=o.status==="activation_issued"&&["issued","expired"].includes(String(o.activation_status||""));
       return `<tr><td><strong>${esc(o.school_name||"School")}</strong><br><code>${esc(o.tenant_code||"")}</code></td>
         <td>${esc(o.reference)}</td><td>${esc(o.plan_code)}<br><small>${o.period_type==="academic_term"?"Academic Term":"Academic Year"}</small></td>
         <td>${esc(billingGhs(o.amount_minor))}</td><td>${badge(o.status)}</td><td>${fmt(o.verified_at||o.created_at)}</td>
-        <td>${canApprove?`<button class="pa-btn secondary small" type="button" data-action="billing-authorize" data-order="${esc(o.id)}">Approve &amp; issue code</button>`:esc(o.activation_status||"—")}</td></tr>`;
+        <td>${canApprove?`<button class="pa-btn secondary small" type="button" data-action="billing-authorize" data-order="${esc(o.id)}">Approve &amp; issue code</button>`:canReissue?`<button class="pa-btn secondary small" type="button" data-action="billing-reissue" data-order="${esc(o.id)}">Replace unused code</button>`:esc(o.activation_status||"—")}</td></tr>`;
     });
     shell.innerHTML=`<section class="pa-panel"><header class="pa-panel-head"><div><h4>Verified subscription purchases</h4><small>Payment verification precedes manual authorization. SMS and WhatsApp delivery require a connected messaging provider.</small></div><span class="pa-billing-state">${billing.checkoutReady?"Merchant checkout configured":"Checkout currently disabled"}</span></header>
       <div class="pa-panel-body">${rows.length?table(["School","Reference","Plan","Amount","Payment status","Updated","Action"],rows):empty("No subscription purchases have been recorded.")}</div></section>
@@ -355,6 +356,33 @@ function openBillingPrice(plan,period){
     catch(err){status(err.message||String(err),"error");}finally{b.disabled=false;}
   };
 }
+function showPaidAuthorizationCode(result,o){
+      openModal("Paid licence authorization issued",`<div class="pa-info success"><strong>Approved and generated</strong><span>Copy this secure code now. Edusentia stores only its hash. The buttons below open messaging applications for supervised delivery; they do not automatically send.</span></div>
+        <label class="pa-field"><span>One-time licence code</span><div class="pa-copy-field"><input id="paPaidGeneratedCode" readonly value="${esc(result.authorizationCode||"")}"><button id="paCopyPaidCode" type="button" class="pa-btn secondary">Copy code</button></div></label>
+        <label class="pa-field"><span>Verified school recipient telephone (international format)</span><input id="paPaidRecipientPhone" type="tel" autocomplete="off" placeholder="+233XXXXXXXXX"></label>
+        <div class="pa-actions"><button id="paPaidWhatsApp" class="pa-btn secondary" type="button">Open WhatsApp</button><button id="paPaidSms" class="pa-btn secondary" type="button">Open SMS</button></div>
+        <div class="pa-info warning"><strong>Recipient verification required</strong><span>Verify the school's authorized administrator and telephone number before opening a messaging application. The message is not sent until you approve it in the selected application.</span></div>
+        <div class="pa-modal-actions"><button class="pa-btn ghost" data-modal-close type="button">Done</button></div>`);
+      $("#paCopyPaidCode").onclick=()=>copy(result.authorizationCode||"");
+      const openPaidMessage=channel=>{
+        const phone=String($("#paPaidRecipientPhone")?.value||"").trim().replace(/[\s()-]/g,"");
+        if(!/^\+[1-9]\d{7,14}$/.test(phone)){status("Enter the school's verified telephone in international format, for example +233XXXXXXXXX.","error");return;}
+        if(!confirm("Confirm that "+phone+" belongs to the authorized school administrator before sharing the single-use licence code."))return;
+        const message="Edusentia school licence approval for "+String(o.school_name||"your school")+
+          ". Plan: "+String(o.plan_code)+". Purchase reference: "+String(o.reference)+
+          ". Your one-time activation code: "+String(result.authorizationCode||"")+
+          ". Use Upgrade Plan > Activate or renew within 72 hours. Do not share this code with others.";
+        const link=channel==="whatsapp"
+          ?"https://wa.me/"+phone.slice(1)+"?text="+encodeURIComponent(message)
+          :"sms:"+phone+"?body="+encodeURIComponent(message);
+        const anchor=document.createElement("a");anchor.href=link;anchor.target="_blank";anchor.rel="noopener noreferrer";
+        document.body.appendChild(anchor);anchor.click();anchor.remove();
+      };
+      $("#paPaidWhatsApp").onclick=()=>openPaidMessage("whatsapp");
+      $("#paPaidSms").onclick=()=>openPaidMessage("sms");
+
+}
+
 function openBillingApproval(orderId){
   const o=state.billing?.orders?.find(o=>String(o.id)===String(orderId));
   if(!o||o.status!=="paid_awaiting_approval")return status("This order is not available for approval.","error");
@@ -382,31 +410,43 @@ function openBillingApproval(orderId){
         expiresAt:new Date(String(v.expiresAt)+"T23:59:59.999Z").toISOString(),
         graceDays:Number(v.graceDays),reason:String(v.reason||"")
       });
-      openModal("Paid licence authorization issued",`<div class="pa-info success"><strong>Approved and generated</strong><span>Copy this secure code now. Edusentia stores only its hash. The buttons below open messaging applications for supervised delivery; they do not automatically send.</span></div>
-        <label class="pa-field"><span>One-time licence code</span><div class="pa-copy-field"><input id="paPaidGeneratedCode" readonly value="${esc(result.authorizationCode||"")}"><button id="paCopyPaidCode" type="button" class="pa-btn secondary">Copy code</button></div></label>
-        <label class="pa-field"><span>Verified school recipient telephone (international format)</span><input id="paPaidRecipientPhone" type="tel" autocomplete="off" placeholder="+233XXXXXXXXX"></label>
-        <div class="pa-actions"><button id="paPaidWhatsApp" class="pa-btn secondary" type="button">Open WhatsApp</button><button id="paPaidSms" class="pa-btn secondary" type="button">Open SMS</button></div>
-        <div class="pa-info warning"><strong>Recipient verification required</strong><span>Verify the school's authorized administrator and telephone number before opening a messaging application. The message is not sent until you approve it in the selected application.</span></div>
-        <div class="pa-modal-actions"><button class="pa-btn ghost" data-modal-close type="button">Done</button></div>`);
-      $("#paCopyPaidCode").onclick=()=>copy(result.authorizationCode||"");
-      const openPaidMessage=channel=>{
-        const phone=String($("#paPaidRecipientPhone")?.value||"").trim().replace(/[\s()-]/g,"");
-        if(!/^\+[1-9]\d{7,14}$/.test(phone)){status("Enter the school's verified telephone in international format, for example +233XXXXXXXXX.","error");return;}
-        if(!confirm("Confirm that "+phone+" belongs to the authorized school administrator before sharing the single-use licence code."))return;
-        const message="Edusentia school licence approval for "+String(o.school_name||"your school")+
-          ". Plan: "+String(o.plan_code)+". Purchase reference: "+String(o.reference)+
-          ". Your one-time activation code: "+String(result.authorizationCode||"")+
-          ". Use Upgrade Plan > Activate or renew within 72 hours. Do not share this code with others.";
-        const link=channel==="whatsapp"
-          ?"https://wa.me/"+phone.slice(1)+"?text="+encodeURIComponent(message)
-          :"sms:"+phone+"?body="+encodeURIComponent(message);
-        const anchor=document.createElement("a");anchor.href=link;anchor.target="_blank";anchor.rel="noopener noreferrer";
-        document.body.appendChild(anchor);anchor.click();anchor.remove();
-      };
-      $("#paPaidWhatsApp").onclick=()=>openPaidMessage("whatsapp");
-      $("#paPaidSms").onclick=()=>openPaidMessage("sms");
+      showPaidAuthorizationCode(result,o);
       await load(true);
     }catch(err){status(err?.message||String(err),"error");b.disabled=false;}
+  };
+}
+
+function openBillingReissue(orderId){
+  const o=state.billing?.orders?.find(x=>String(x.id)===String(orderId));
+  if(!o||o.status!=="activation_issued"||!["issued","expired"].includes(o.activation_status))
+    return status("Only unused activation codes for verified paid orders can be replaced.","error");
+  openModal("Replace unused paid licence code",`<div class="pa-modal-summary">
+      <strong>${esc(o.school_name||"School")} · ${esc(o.plan_code)}</strong>
+      <span>Purchase ${esc(o.reference)} · ${esc(billingGhs(o.amount_minor))}</span>
+    </div>
+    <div class="pa-info warning"><strong>This invalidates the previous unused code.</strong>
+      <span>No additional payment is collected. The replacement preserves the approved plan and academic coverage dates. An activation already claimed or completed cannot be replaced.</span></div>
+    <form class="pa-form" id="paPaidReissueForm">
+      <label class="pa-field"><span>Reason for replacing the code</span>
+        <textarea name="reason" minlength="10" maxlength="300" required placeholder="Example: Original code expired before school administrator redeemed it"></textarea></label>
+      <div class="pa-modal-actions"><button class="pa-btn ghost" type="button" data-modal-close>Cancel</button>
+        <button class="pa-primary" type="submit">Revoke old code and issue replacement</button></div>
+    </form>`);
+  $("#paPaidReissueForm").onsubmit=async e=>{
+    e.preventDefault();
+    const form=e.currentTarget,button=form.querySelector('[type="submit"]');
+    const reason=String(new FormData(form).get("reason")||"").trim();
+    if(reason.length<10)return status("Please provide at least 10 characters explaining why replacement is required.","error");
+    if(!confirm("Replace the unused licence code for "+String(o.school_name||"this school")+"? The previous code will no longer work."))return;
+    button.disabled=true;
+    try{
+      const result=await api().platformReissueBillingOrder(o.id,{reason});
+      showPaidAuthorizationCode(result,o);
+      await load(true);
+    }catch(err){
+      status(err?.message||String(err),"error");
+      button.disabled=false;
+    }
   };
 }
 
@@ -548,6 +588,7 @@ async function action(event){
   if(action==="license"&&t){openLicense(t);return;}
   if(action==="billing-price"){openBillingPrice(b.dataset.plan,b.dataset.period);return;}
   if(action==="billing-authorize"){openBillingApproval(b.dataset.order);return;}
+  if(action==="billing-reissue"){openBillingReissue(b.dataset.order);return;}
   if(action==="setup"&&t){openSetup(t);return;}
   if(action==="recovery"&&t){openRecovery(t,b.dataset.request);return;}
   if(action==="delete-tenant"&&t){openDelete(t);return;}
