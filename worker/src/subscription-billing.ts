@@ -144,8 +144,15 @@ export async function handleBillingWebhook(request:Request,env:Env,sql:any,reque
   if(raw.length>100_000)return error("payload_too_large","Webhook is too large",413,requestId);
   if(!await signatureValid(env,raw,request.headers))
     return error("invalid_signature","Webhook authorization failed",403,requestId);
-  const event:any=JSON.parse(raw);
-  if(event?.event!=="charge.success")return json({ok:true,ignored:true});
+  // Paystack's signature authenticates the raw bytes; it does not guarantee
+  // well-formed JSON. Fail closed with a client error rather than a generic
+  // Worker exception, and never reach provider verification for bad payloads.
+  let event:any;
+  try{event=JSON.parse(raw);}
+  catch{return error("invalid_webhook_payload","Webhook payload must be valid JSON",400,requestId);}
+  if(!event||typeof event!=="object"||Array.isArray(event))
+    return error("invalid_webhook_payload","Webhook payload must be a JSON object",400,requestId);
+  if(event.event!=="charge.success")return json({ok:true,ignored:true});
   const reference=clean(event?.data?.reference,120);
   if(!REF.test(reference))return json({ok:true,ignored:true});
   // Signature is necessary but not sufficient. Verify amount, currency and
