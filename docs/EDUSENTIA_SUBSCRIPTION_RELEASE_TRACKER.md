@@ -1,6 +1,14 @@
 # Edusentia commercial subscription release tracker
 Updated 2026-12-04. This is an **incomplete protected development branch**, not permission to collect real funds.
 
+## QA MFA recovery button released to staging, December 4, 2026
+
+- **Deployment verified:** protected nonproduction Pages-only Actions run [#47436823717](https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/47436823717) finished successfully. Dedicated staging `edusentia-library-staging.pages.dev` published the recovery confirmation fix in `app.js` and a staging-only PWA cache refresh. Live verification of the published HTML, JS, cache revision, staging API isolation and payment-return page **all passed**.
+- The fixed `I saved these codes` handler now obtains the authoritative `/api/session` entitlement after MFA, enters the licence-restricted Upgrade Plan without requesting a forbidden academic bootstrap, and displays errors without discarding recovery codes if navigation fails. Automated frontend regression and Worker Quality Gate were passing before deployment.
+- **Postdeployment isolated Neon read-back:** one synthetic Administrator, one verified authenticator, two unrevoked nonexpired AAL2 sessions, eight unused hashed recovery codes, zero Teachers or students and zero billing orders. School licence remains `pending_activation`.
+- **Required immediately:** owner resets `PAYSTACK_STAGING_PAGES_PR_ENABLED=false` after this one-time staging rollout. The deployment did not touch staging Worker, production Pages/Worker or payment configuration. Actual owner browser click-through has not yet been observed, so independently verify Upgrade Plan after a hard refresh; an existing session may restore it automatically.
+- If the first recovery screen was cleared before the owner actually saved the codes, the original plaintext cannot be recovered from their hashes. MFA recovery-code replacement must use an explicitly authenticated procedure later. Do not share codes, TOTP seeds, passwords or private browser data in chat.
+
 ## QA MFA recovery-button fix prepared, December 4, 2026
 
 - The owner successfully completed the synthetic Administrator's **MFA enrollment**. A read-only Neon count confirmed **one verified TOTP factor, one active AAL2 session, eight hashed single-use recovery codes and zero Teachers**.
