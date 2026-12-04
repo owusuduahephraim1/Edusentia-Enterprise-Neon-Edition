@@ -85,4 +85,7 @@ export async function schoolAccessForTenantId(env:Env,tenantId:string):Promise<S
       from platform.tenant_control tc where tc.tenant_id=${tenantId}::uuid limit 1`;
   return decideSchoolAccess((result[0] as Control)||null);
 }
-\nexport async function schoolAccessForSession(env:Env,ctx:SessionContext):Promise<SchoolAccessDecision>{\n  return schoolAccessForTenantId(env,ctx.tenantId);\n}\n
+
+export async function schoolAccessForSession(env:Env,ctx:SessionContext):Promise<SchoolAccessDecision>{
+  return schoolAccessForTenantId(env,ctx.tenantId);
+}
