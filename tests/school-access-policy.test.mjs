@@ -44,6 +44,16 @@ test("unapproved, suspended, unprovisioned and missing tenants cannot access dat
   }
   assert.equal(decideSchoolAccess(null,now).mode,"restricted");
 });
+test("newly registered schools cannot bypass paid activation through an auto-issued Starter licence",()=>{
+  const unpaid=decision({requires_paid_activation:true,paid_activation_active:false});
+  assert.equal(unpaid.mode,"restricted");
+  assert.equal(unpaid.reason,"awaiting_activation");
+  assert.equal(unpaid.canPurchase,true);
+  const paid=decision({requires_paid_activation:true,paid_activation_active:true});
+  assert.equal(paid.mode,"full");
+  // Legacy licences are preserved until a separate authorized migration.
+  assert.equal(decision({requires_paid_activation:false,paid_activation_active:false}).mode,"full");
+});
 test("expired, missing, future and unactivated licences restrict every school role",()=>{
   for(const patch of [
     {license_expires_at:"2026-12-04T19:00:00Z"},
