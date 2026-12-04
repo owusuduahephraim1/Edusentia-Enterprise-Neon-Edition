@@ -10,7 +10,16 @@ const PERIODS=new Set(["academic_term","academic_year"]);
 const PLANS=new Set(["starter","professional","enterprise"]);
 const fail=(message:string,code="billing_validation_error",status=422)=>Object.assign(new Error(message),{code,status});
 const clean=(value:unknown,max=300)=>String(value??"").trim().slice(0,max);
-const isReady=(env:Env)=>env.BILLING_CHECKOUT_ENABLED==="true"&&Boolean(env.PAYSTACK_SECRET_KEY&&env.PAYSTACK_WEBHOOK_SECRET);
+// All collection modes fail closed. Live payment acceptance additionally needs
+// an explicit approval flag, independent of the checkout feature flag.
+const isReady=(env:Env)=>{
+  const mode=String(env.PAYSTACK_MODE||"disabled");
+  const key=String(env.PAYSTACK_SECRET_KEY||"");
+  const providerReady=String(env.PAYSTACK_WEBHOOK_SECRET||"").startsWith("whsec_");
+  const modeReady=(mode==="test"&&key.startsWith("sk_test_"))||
+    (mode==="live"&&key.startsWith("sk_live_")&&env.PAYSTACK_LIVE_APPROVED==="true");
+  return env.BILLING_CHECKOUT_ENABLED==="true"&&providerReady&&modeReady;
+};
 function paymentCallbackUrl(env:Env,request:Request){
   // Redirect destinations must be exact approved application origins, never
   // user-supplied URLs or Paystack metadata.
@@ -131,7 +140,7 @@ export async function handleSchoolBilling(request:Request,env:Env,sql:any,ctx:Se
       from platform.billing_orders o
       left join platform.plan_authorizations a on a.id=o.authorization_id
       where o.tenant_id=${ctx.tenantId}::uuid order by o.created_at desc limit 15`;
-    return json({ok:true,checkoutReady:isReady(env),currentPlanCode:String((currentRows[0] as any)?.plan_code||''),prices,orders});
+    return json({ok:true,checkoutReady:isReady(env),paymentMode:isReady(env)?env.PAYSTACK_MODE:"disabled",currentPlanCode:String((currentRows[0] as any)?.plan_code||''),prices,orders});
   }
 
   if(method==="POST"&&p==="/api/billing/checkout"){
@@ -227,7 +236,7 @@ export async function handlePlatformBilling(request:Request,env:Env,sql:any,ctx:
         left join platform.plan_authorizations a on a.id=o.authorization_id
         order by o.created_at desc limit 200`
     ]);
-    return json({ok:true,checkoutReady:isReady(env),prices,orders});
+    return json({ok:true,checkoutReady:isReady(env),paymentMode:isReady(env)?env.PAYSTACK_MODE:"disabled",prices,orders});
   }
   if(method==="POST"&&path==="/api/platform/billing/prices"){
     const b=await readJson<any>(request),plan=clean(b.planCode,32),period=clean(b.periodType,32),amount=Number(b.amountMinor),enabled=b.enabled===true;
