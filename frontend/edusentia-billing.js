@@ -78,7 +78,13 @@
     if(!target)return;
     target.innerHTML='<section class="panel pad"><p class="muted" role="status">Loading authorized school subscription options…</p></section>';
     try{const data=await window.EdusentiaApi.billingCatalog();state.busy=false;render(target,data,message);}
-    catch(e){target.innerHTML='<section class="panel pad"><h4>Subscription purchasing</h4><p class="muted">Payment options are currently unavailable. Existing licences remain valid.</p><p role="alert">'+esc(e?.message||"Could not load subscription options.")+'</p></section>';}
+    catch(e){
+      // Catalog infrastructure failures are not school-facing error messages.
+      // Never expose SQL table names or database permissions in the UI.
+      state.busy=false;
+      target.innerHTML='<section class="panel pad eds-billing-shell"><h4>Subscription options temporarily unavailable</h4><p class="muted" role="alert">We could not load the school plan catalogue. No payment has been started and your current licence is unchanged.</p><button class="button secondary" type="button" id="edsBillingCatalogRetry">Try again</button></section>';
+      target.querySelector("#edsBillingCatalogRetry")?.addEventListener("click",()=>{void mount(target);});
+    }
   }
   window.EdusentiaBilling=Object.freeze({mount});
 })();
