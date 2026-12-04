@@ -163,12 +163,14 @@ export async function handleSchoolBilling(request:Request,env:Env,sql:any,ctx:Se
       from platform.billing_prices p join platform.license_plans lp on lp.code=p.plan_code
       where lp.active=true order by lp.sort_order,p.period_type`;
     const currentRows=await sql`select plan_code from platform.tenant_control where tenant_id=${ctx.tenantId}::uuid limit 1`;
+    const addOns=await sql`select code,name,description,amount_minor,currency,enabled,fulfilment_ready
+      from platform.billing_addon_prices order by code`;
     const orders=await sql`select o.id,o.reference,o.plan_code,o.period_type,o.amount_minor,o.currency,o.status,
       o.created_at,o.verified_at,a.status as activation_status
       from platform.billing_orders o
       left join platform.plan_authorizations a on a.id=o.authorization_id
       where o.tenant_id=${ctx.tenantId}::uuid order by o.created_at desc limit 15`;
-    return json({ok:true,checkoutReady:isReady(env),paymentMode:isReady(env)?env.PAYSTACK_MODE:"disabled",currentPlanCode:String((currentRows[0] as any)?.plan_code||''),prices,orders});
+    return json({ok:true,checkoutReady:isReady(env),paymentMode:isReady(env)?env.PAYSTACK_MODE:"disabled",currentPlanCode:String((currentRows[0] as any)?.plan_code||''),prices,addOns,orders});
   }
 
   if(method==="POST"&&p==="/api/billing/checkout"){
@@ -260,7 +262,7 @@ export async function handlePlatformBilling(request:Request,env:Env,sql:any,ctx:
   const path=new URL(request.url).pathname,method=request.method;
   if(!path.startsWith("/api/platform/billing/"))return null;
   if(method==="GET"&&path==="/api/platform/billing/overview"){
-    const [prices,orders]=await Promise.all([
+    const [prices,orders,addOns]=await Promise.all([
       sql`select p.*,lp.name as plan_name from platform.billing_prices p
         join platform.license_plans lp on lp.code=p.plan_code order by lp.sort_order,p.period_type`,
       sql`select o.id,o.tenant_id,t.school_name,t.tenant_code,o.reference,o.plan_code,o.period_type,
@@ -268,9 +270,11 @@ export async function handlePlatformBilling(request:Request,env:Env,sql:any,ctx:
         a.status as activation_status from platform.billing_orders o
         left join platform.tenant_control t on t.tenant_id=o.tenant_id
         left join platform.plan_authorizations a on a.id=o.authorization_id
-        order by o.created_at desc limit 200`
+        order by o.created_at desc limit 200`,
+      sql`select code,name,description,amount_minor,currency,enabled,fulfilment_ready,updated_at
+        from platform.billing_addon_prices order by code`
     ]);
-    return json({ok:true,checkoutReady:isReady(env),paymentMode:isReady(env)?env.PAYSTACK_MODE:"disabled",prices,orders});
+    return json({ok:true,checkoutReady:isReady(env),paymentMode:isReady(env)?env.PAYSTACK_MODE:"disabled",prices,addOns,orders});
   }
   if(method==="POST"&&path==="/api/platform/billing/prices"){
     const b=await readJson<any>(request),plan=clean(b.planCode,32),period=clean(b.periodType,32),amount=Number(b.amountMinor),enabled=b.enabled===true;
@@ -284,6 +288,23 @@ export async function handlePlatformBilling(request:Request,env:Env,sql:any,ctx:
     await sql`insert into platform.admin_audit_events(actor_user_id,action,target_type,target_id,details)
       values(${ctx.userId}::uuid,'platform.billing.price_updated','billing_price',${plan+":"+period},${JSON.stringify({amount,enabled})}::jsonb)`;
     return json({ok:true,price:rows[0]});
+  }
+  // Pricing changes do not enable a feature without a verified fulfilment service.
+  if(method==="POST"&&path==="/api/platform/billing/addons"){
+    const b=await readJson<any>(request),code=clean(b.code,40),amount=Number(b.amountMinor),enabled=b.enabled===true;
+    if(!["storage_5gb","sms_100"].includes(code)||!Number.isSafeInteger(amount)||amount<100||amount>100_000_000)
+      return error("invalid_addon_price","Select a configured add-on and a valid GHS amount",422,requestId);
+    const existing=await sql`select fulfilment_ready from platform.billing_addon_prices where code=${code} limit 1`;
+    if(!existing.length)return error("addon_not_found","Add-on was not configured",404,requestId);
+    if(enabled&&(existing[0] as any).fulfilment_ready!==true)
+      return error("addon_fulfilment_unavailable","Storage or messaging fulfilment must be verified before add-on sales can be enabled",409,requestId);
+    const updated=await sql`update platform.billing_addon_prices
+       set amount_minor=${amount},enabled=${enabled},updated_by=${ctx.userId}::uuid,updated_at=now()
+       where code=${code} returning code,name,amount_minor,currency,enabled,fulfilment_ready`;
+    await sql`insert into platform.admin_audit_events(actor_user_id,action,target_type,target_id,details)
+       values(${ctx.userId}::uuid,'platform.billing.addon_price_updated','billing_addon',${code},
+       ${JSON.stringify({amount,enabled})}::jsonb)`;
+    return json({ok:true,addOn:updated[0]});
   }
   const match=path.match(/^\/api\/platform\/billing\/orders\/([0-9a-f-]{36})\/authorize$/i);
   if(method==="POST"&&match){
