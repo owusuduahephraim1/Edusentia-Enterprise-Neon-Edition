@@ -70,13 +70,13 @@
   async function requestClose(dialog=ensure(),force=false){
     if(!dialog?.open)return false;
     if(!force&&dialog.dataset.dirty==="true"){
-      const confirm=window.EdusentiaConfirm;
-      if(typeof confirm!=="function"){
+      const askToDiscard=window.EdusentiaConfirm;
+      if(typeof askToDiscard!=="function"){
         window.EdusentiaNotify?.("Confirmation unavailable",
           "The school's protected confirmation dialog is unavailable. Save the report and try again.","error");
         return false;
       }
-      const approved=await confirm("You have unsaved report-card changes. Close this workspace without saving?");
+      const approved=await askToDiscard("You have unsaved report-card changes. Close this workspace without saving?");
       if(!approved)return false;
     }
     dialog.dataset.dirty="false";
