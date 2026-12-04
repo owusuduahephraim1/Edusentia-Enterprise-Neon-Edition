@@ -1,3 +1,4 @@
+# One-time owner opt-in for stage-only API rollout; billing stays disabled; QA tenant remains pending activation.
 name: Paystack isolated staging API bootstrap (checkout disabled)
 on:
   pull_request:
