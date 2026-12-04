@@ -1193,9 +1193,11 @@
         '</section>'+
         '<section class="panel pad"><p class="muted"><strong>Reserved features:</strong> Advanced Analytics and External Integrations remain disabled in all plans until those modules are separately implemented and approved.</p></section>';
       byId("content").innerHTML=sectionHead("Upgrade Plan","Compare commercial tiers, then renew or activate an authorized Edusentia plan")+
-        metrics({plan:plan.name||plan.code||"Current plan",status:snapshot.computed_status||snapshot.status||licence?.status||"active",expires_at:snapshot.expires_at||licence?.expiresAt||"—"})+
+        metrics({plan:plan.name||plan.code||"Current plan",status:snapshot.computed_status||snapshot.status||licence?.status||"active",expires_at:formatDateTime(snapshot.expires_at||licence?.expiresAt)||"—"})+
         plans+
+        '<div id="edusentiaBillingMount" aria-live="polite"></div>'+
         '<section class="panel pad"><div class="section-title"><h4>Activate or renew</h4></div><form id="planUpgradeForm" class="form-stack"><label class="field"><span>Activation code</span><input name="code" autocomplete="off" maxlength="512" required></label><p class="muted">Use only a one-time code issued for this school workspace.</p><p id="planUpgradeMessage" class="form-message hidden" role="alert"></p><div class="button-row"><button class="button primary" type="submit">Verify and activate</button></div></form></section>';
+      window.EdusentiaBilling?.mount(byId("edusentiaBillingMount"));
       byId("planUpgradeForm")?.addEventListener("submit",async event=>{
         event.preventDefault();const form=event.currentTarget,button=form.querySelector('button[type="submit"]'),msg=byId("planUpgradeMessage"),code=String(new FormData(form).get("code")||"").trim();
         button.disabled=true;msg.classList.add("hidden");
