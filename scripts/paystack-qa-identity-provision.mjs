@@ -32,16 +32,31 @@ const [scope]=await master`select current_user as role_name,current_database() a
      and tenant_id=${TENANT_ID}::uuid and requires_paid_activation=true
      and database_name='edusentia_qa_000001' and status in ('provisioning','active')) as qa_tenants,
   (select count(*)::int from platform.tenant_control where tenant_code<>'QA_EDUSENTIA_BILLING') as other_tenants,
-  (select count(*)::int from platform.billing_orders) as orders`;
+  (select count(*)::int from platform.billing_orders) as orders,
+  (select count(*)::int from authn.users) as master_users,
+  (select count(*)::int from platform.login_directory where email_normalized not in
+    ('qa.admin@example.test','qa.teacher@example.test')) as unrelated_login_routes`;
 const [data]=await tenant`select current_database() as db,
  (select count(*)::int from app.tenants where id=${TENANT_ID}::uuid and code=${TENANT_CODE}
  and settings->>'synthetic'='true') as qa_tenants,
  (select count(*)::int from authn.users where email not in('qa.admin@example.test','qa.teacher@example.test')) as other_users,
  (select count(*)::int from app.students) as students,
  (select count(*)::int from public.students) as public_students,
- (select count(*)::int from authn.users) as user_count`;
+ (select count(*)::int from authn.users) as user_count,
+ (select count(*)::int from public.profiles) as profiles,
+ (select count(*)::int from public.teachers) as teachers,
+ (select count(*)::int from public.classes) as classes,
+ (select count(*)::int from public.subjects) as subjects,
+ (select count(*)::int from public.academic_years) as academic_years,
+ (select count(*)::int from public.terms) as terms,
+ (select count(*)::int from public.class_subjects) as class_subjects,
+ (select count(*)::int from public.user_class_access) as class_access,
+ (select count(*)::int from app.tenant_licenses) as licenses,
+ (select count(*)::int from authn.password_credentials) as credentials`;
 if(scope.role_name!=="edusentia_owner"||scope.db!=="edusentia"||Number(scope.qa_tenants)!==1||
-  Number(scope.other_tenants)!==0||Number(scope.orders)!==0||data.db!=="edusentia_qa_000001"||
+  Number(scope.other_tenants)!==0||Number(scope.orders)!==0||
+  Number(scope.master_users)!==0||Number(scope.unrelated_login_routes)!==0||
+  data.db==="edusentia_qa_000001"===false||
   Number(data.qa_tenants)!==1||Number(data.other_users)!==0||
   Number(data.students)!==0||Number(data.public_students)!==0)
   throw Error("Synthetic-only QA identity preflight failed; no changes applied");
@@ -51,7 +66,12 @@ async function hash(password){
  return {salt:bytesToHex(salt),digest:bytesToHex(await scryptAsync(utf8ToBytes(password),salt,
    {N:32768,r:8,p:1,dkLen:32,maxmem:40*1024*1024}))};
 }
+// A clean QA bootstrap must not overwrite orphaned academic records or credentials.
 if(Number(data.user_count)===0){
+ if([data.profiles,data.teachers,data.classes,data.subjects,data.academic_years,
+   data.terms,data.class_subjects,data.class_access,data.licenses,data.credentials]
+   .some(value=>Number(value)!==0))
+   throw Error("Unexpected pre-existing synthetic tenant records; refusing credential bootstrap");
  const [admin,teacher]=await Promise.all([hash(adminPassword),hash(teacherPassword)]);
  await tenant.transaction([
   tenant`update app.tenants set status='active',updated_at=now()
@@ -113,10 +133,21 @@ const [result]=await tenant`select (select count(*)::int from authn.users) users
   (select count(*)::int from public.classes) classes,
   (select count(*)::int from public.subjects) subjects,
   (select count(*)::int from public.user_class_access) assignments,
-  (select count(*)::int from app.students) students`;
+  (select count(*)::int from app.students) students,
+  (select count(*)::int from authn.password_credentials) credentials,
+  (select count(*)::int from app.tenant_memberships
+    where role='system_admin' and mfa_required=true and status='active') mfa_admins,
+  (select count(*)::int from public.class_subjects where teacher_id=${TEACHER_ID}::uuid) teacher_assignments`;
 if(Number(result.users)!==2||Number(result.memberships)!==2||
   Number(result.classes)!==1||Number(result.subjects)!==1||Number(result.assignments)!==1||
-  Number(result.students)!==0)
+  Number(result.students)!==0||Number(result.credentials)!==2||
+  Number(result.mfa_admins)!==1||Number(result.teacher_assignments)!==1)
   throw Error("Synthetic QA identity read-back was not consistent");
-console.log("PASS: exact QA master and tenant; two synthetic logins, mandatory admin MFA, one class/subject assignment, zero students.");
+const [routes]=await master`select count(*)::int as qa_routes from platform.login_directory
+  where active=true and tenant_id=${TENANT_ID}::uuid and tenant_code=${TENANT_CODE}
+    and database_name='edusentia_qa_000001' and email_normalized
+      in ('qa.admin@example.test','qa.teacher@example.test')`;
+if(Number(routes.qa_routes)!==2)
+ throw Error("The two synthetic login-directory routes were not verified");
+console.log("PASS: exact QA master and tenant; two routed synthetic logins, mandatory admin MFA, one class/subject assignment, zero students.");
 console.log("Payment collection and paid licence redemption remain disabled. No credentials were printed.");
