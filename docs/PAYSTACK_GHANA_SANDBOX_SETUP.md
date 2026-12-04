@@ -54,3 +54,32 @@ Official references:
 - https://paystack.com/docs/v2/gh/payments/online/quickstart
 - https://paystack.com/docs/v2/gh/developer-tools/integration/webhooks
 - https://paystack.com/docs/v2/developer-tools/integration/api-keys
+
+
+## Cloudflare Pages staging and database blockers, updated 2026-12-04
+A protected GitHub staging bootstrap created the exact **edusentia-library-staging** Pages project with production branch **teacher-library-staging**. The resulting static Pages deployment passed public checks for the reviewed **config.js** and payment-return page, including same-origin callback query preservation. Public URL: https://edusentia-library-staging.pages.dev . GitHub evidence: https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/47382381773 .
+
+The Cloudflare API read-only inventory also confirmed:
+- Dedicated staging R2 bucket: **exists**.
+- Dedicated staging Pages project: **created and verified**.
+- Dedicated staging API Worker script: **not yet created/deployed**.
+
+The GitHub staging environment has the Cloudflare API token and account ID but is **missing** these required protected secrets:
+- TEACHER_STAGING_WORKER_NEON_URL
+- TEACHER_STAGING_ADMIN_NEON_URL
+- TEACHER_STAGING_SESSION_PEPPER
+- TEACHER_STAGING_QA_TEACHER_EMAIL
+- TEACHER_STAGING_QA_TEACHER_PASSWORD
+
+Required GitHub staging environment variables are also absent:
+- TEACHER_STAGING_NEON_HOST
+- TEACHER_STAGING_QA_TENANT_CODE
+- TEACHER_STAGING_TENANT_DB
+
+**Do not use a normal Neon branch cloned from the production branch as the public staging database.** Such a branch may inherit real tenant records. The pre-existing staging quarantine checks require clean synthetic-only data, a separate approved Neon host, restricted Worker access, and a BYPASSRLS read-only audit. An independent empty QA database/project or a securely established schema-only copy is required. The existing production-connected validation branches are not a substitute.
+
+When those values and a clean synthetic QA school have been provisioned, the already-present Teacher Library staging workflow can be authorized for this Paystack PR using the dedicated repository variable **PAYSTACK_STAGING_PR_ENABLED=true**. The variable defaults to absent/false, so no Worker deployment is allowed now. The workflow will still verify clean data, exact Neon host, distinct Worker and R2 resources, dedicated Pages project, and restricted credentials before deploying.
+
+The Paystack Test Mode callback URL can now point to the verified **payment-return.html** page. Do not enter or activate the Test Mode webhook URL until the staging Worker exists and its signed webhook endpoint is reachable and properly configured.
+
+Even after the Worker is deployed, billing must remain disabled while separate Paystack test keys, webhook signing secret, QA administrator MFA, and end-to-end webhook/code-redemption tests are completed.
