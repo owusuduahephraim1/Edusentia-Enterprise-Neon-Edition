@@ -41,3 +41,27 @@
 .eds-billing-feedback.error{border-color:#f7b8ba;background:#fff3f3;color:#922b31}
 @media(max-width:900px){.eds-billing-layout{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:470px){.eds-billing-head{align-items:flex-start;flex-direction:column}.eds-billing-periods{grid-template-columns:1fr}.eds-billing-order{align-items:flex-start;flex-direction:column}}
+
+/* Opt-in, server-confirmed restricted school workspace. Disabled menu
+   affordances never replace the Worker entitlement enforcement. */
+.eds-school-access-restricted #mainNav .eds-nav-locked{
+  opacity:.38;
+  filter:grayscale(.42);
+  cursor:not-allowed;
+  pointer-events:none;
+}
+.eds-school-access-restricted #mainNav [data-view="plan_upgrade"]{
+  opacity:1;
+  filter:none;
+  border-inline-start:3px solid #59b99e;
+}
+.eds-school-access-restricted #mainNav [data-view]:not([data-view="plan_upgrade"]){
+  opacity:.38;
+  pointer-events:none;
+}
+.eds-school-access-restricted #notificationButton,
+.eds-school-access-restricted #refreshButton{display:none!important}
+.eds-restricted-notice{border:1px solid #f1d3a4;background:linear-gradient(165deg,#fffdf9,#f6faff)}
+.eds-restricted-notice .license-banner{margin-bottom:15px}
+.eds-restricted-notice .detail-list{margin:0 0 12px}
+.eds-school-access-restricted .sidebar-foot #logoutButton{opacity:1;pointer-events:auto}
