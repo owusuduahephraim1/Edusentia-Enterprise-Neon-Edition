@@ -326,10 +326,11 @@ async function renderBillingConsole(){
     const rows=orders.map(o=>{
       const canApprove=o.status==="paid_awaiting_approval";
       const canReissue=o.status==="activation_issued"&&["issued","expired"].includes(String(o.activation_status||""));
+      const canReconcile=["initiating","pending_payment","failed"].includes(String(o.status||""));
       return `<tr><td><strong>${esc(o.school_name||"School")}</strong><br><code>${esc(o.tenant_code||"")}</code></td>
         <td>${esc(o.reference)}</td><td>${esc(o.plan_code)}<br><small>${o.period_type==="academic_term"?"Academic Term":"Academic Year"}</small></td>
         <td>${esc(billingGhs(o.amount_minor))}</td><td>${badge(o.status)}</td><td>${fmt(o.verified_at||o.created_at)}</td>
-        <td>${canApprove?`<button class="pa-btn secondary small" type="button" data-action="billing-authorize" data-order="${esc(o.id)}">Approve &amp; issue code</button>`:canReissue?`<button class="pa-btn secondary small" type="button" data-action="billing-reissue" data-order="${esc(o.id)}">Replace unused code</button>`:esc(o.activation_status||"—")}</td></tr>`;
+        <td>${canApprove?`<button class="pa-btn secondary small" type="button" data-action="billing-authorize" data-order="${esc(o.id)}">Approve &amp; issue code</button>`:canReissue?`<button class="pa-btn secondary small" type="button" data-action="billing-reissue" data-order="${esc(o.id)}">Replace unused code</button>`:canReconcile?`<button class="pa-btn secondary small" type="button" data-action="billing-reconcile" data-order="${esc(o.id)}">Recheck provider</button>`:esc(o.activation_status||"—")}</td></tr>`;
     });
     shell.innerHTML=`<section class="pa-panel"><header class="pa-panel-head"><div><h4>Verified subscription purchases</h4><small>Payment verification precedes manual authorization. SMS and WhatsApp delivery require a connected messaging provider.</small></div><span class="pa-billing-state">${billing.checkoutReady?"Merchant checkout configured":"Checkout currently disabled"}</span></header>
       <div class="pa-panel-body">${rows.length?table(["School","Reference","Plan","Amount","Payment status","Updated","Action"],rows):empty("No subscription purchases have been recorded.")}</div></section>
@@ -589,6 +590,20 @@ async function action(event){
   if(action==="billing-price"){openBillingPrice(b.dataset.plan,b.dataset.period);return;}
   if(action==="billing-authorize"){openBillingApproval(b.dataset.order);return;}
   if(action==="billing-reissue"){openBillingReissue(b.dataset.order);return;}
+  if(action==="billing-reconcile"){
+    b.disabled=true;
+    try{
+      const result=await api().platformReconcileBillingOrder(b.dataset.order);
+      const statusValue=String(result?.order?.status||"unknown");
+      status(statusValue==="paid_awaiting_approval"
+        ?"Payment verified. The paid order is awaiting Super Admin approval."
+        :"Provider recheck finished. Current order state: "+statusValue.replaceAll("_"," "),"success");
+      await renderBillingConsole();
+    }catch(err){
+      status(err?.message||"Provider payment recheck could not be completed.","error");
+    }finally{b.disabled=false;}
+    return;
+  }
   if(action==="setup"&&t){openSetup(t);return;}
   if(action==="recovery"&&t){openRecovery(t,b.dataset.request);return;}
   if(action==="delete-tenant"&&t){openDelete(t);return;}
