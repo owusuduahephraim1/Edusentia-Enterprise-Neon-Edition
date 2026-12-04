@@ -26,6 +26,7 @@
     setBillingPrice:(payload)=>request("/api/platform/billing/prices",{method:"POST",body:payload}),
     authorizeBillingOrder:(orderId,payload)=>request("/api/platform/billing/orders/"+encodeURIComponent(orderId)+"/authorize",{method:"POST",body:payload}),
     reissueBillingOrder:(orderId,payload)=>request("/api/platform/billing/orders/"+encodeURIComponent(orderId)+"/reissue",{method:"POST",body:payload}),
+    reconcileBillingOrder:(orderId)=>request("/api/platform/billing/orders/"+encodeURIComponent(orderId)+"/reconcile",{method:"POST",body:{}}),
     configureInitialLicense:(id,payload)=>request("/api/platform/registrations/"+id+"/license",{method:"POST",body:payload}),
     approveRegistration:id=>request("/api/platform/registrations/"+id+"/approve",{method:"POST",body:{}}),
     denyRegistration:(id,reason)=>request("/api/platform/registrations/"+id+"/deny",{method:"POST",body:{reason}}),
