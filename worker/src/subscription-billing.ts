@@ -76,6 +76,34 @@ async function confirmPaidOrder(env:Env,sql:any,reference:string){
   return (await sql`select id,reference,status,verified_at from platform.billing_orders where id=${o.id}::uuid`)[0];
 }
 
+// A previously verified charge may subsequently be refunded or reversed.
+// Before Super Admin issues or replaces a paid-code entitlement, re-query the
+// provider rather than relying on an old 'paid_awaiting_approval' flag.
+async function assertPaidOrderStillSettled(env:Env,sql:any,orderId:string){
+  const rows=await sql`select reference,amount_minor,currency,status,verified_at
+    from platform.billing_orders where id=${orderId}::uuid limit 1`;
+  const order=rows[0] as any;
+  if(!order)throw fail("Payment order was not found","order_not_found",404);
+  if(!["paid_awaiting_approval","activation_issued"].includes(String(order.status))||!order.verified_at)
+    throw fail("Only previously verified paid orders can receive licence codes","order_not_authorizable",409);
+  const payment:any=await paystack(env,"/transaction/verify/"+encodeURIComponent(String(order.reference)));
+  const matched=String(payment?.reference)===String(order.reference)
+    &&Number(payment?.amount)===Number(order.amount_minor)
+    &&String(payment?.currency||"").toUpperCase()===String(order.currency);
+  if(!matched){
+    await sql`insert into platform.billing_events(order_id,event_type,details)
+      values(${orderId}::uuid,'approval_provider_mismatch',
+      ${JSON.stringify({reference:String(order.reference)})}::jsonb)`;
+    throw fail("Payment amount or reference no longer matches provider records","payment_mismatch",409);
+  }
+  if(String(payment.status)!=="success"){
+    await sql`insert into platform.billing_events(order_id,event_type,details)
+      values(${orderId}::uuid,'approval_provider_status_changed',
+      ${JSON.stringify({providerStatus:clean(payment.status,50)})}::jsonb)`;
+    throw fail("Payment is not currently settled; investigate any reversal, refund or dispute before issuing a licence code","payment_not_settled",409);
+  }
+}
+
 // Prefer Paystack's modern replay-resistant Paystack-Signature signing secret.
 // Legacy X-Paystack-Signature is accepted only when the new header is absent;
 // the legacy signature uses the merchant API secret key, not the whsec_ secret.
@@ -263,6 +291,7 @@ export async function handlePlatformBilling(request:Request,env:Env,sql:any,ctx:
     const label=clean(b.periodLabel,100),reason=clean(b.reason,500),start=new Date(String(b.startsAt||"")),end=new Date(String(b.expiresAt||"")),grace=Number(b.graceDays??14);
     if(!label||!Number.isFinite(start.getTime())||!Number.isFinite(end.getTime())||end<=start||!Number.isInteger(grace)||grace<0||grace>90||reason.length<5)
       return error("invalid_licence_period","Enter an authorized academic period, dates and reason",422,requestId);
+    await assertPaidOrderStillSettled(env,sql,orderId);
     const code=authorizationCode(),hash=await sha256Hex("edusentia:licence-authorization:v1:"+code+":"+env.SESSION_PEPPER);
     const rows=await sql`select platform.issue_paid_order_authorization(
       ${orderId}::uuid,${ctx.userId}::uuid,${hash},${code.slice(-4)},${label},
@@ -283,6 +312,7 @@ export async function handlePlatformBilling(request:Request,env:Env,sql:any,ctx:
   if(method==="POST"&&replacement){
     const b=await readJson<any>(request),reason=clean(b.reason,300);
     if(reason.length<10)return error("reissue_reason_required","Explain why this paid licence code needs replacing (minimum 10 characters)",422,requestId);
+    await assertPaidOrderStillSettled(env,sql,replacement[1]);
     const code=authorizationCode();
     const hash=await sha256Hex("edusentia:licence-authorization:v1:"+code+":"+env.SESSION_PEPPER);
     const rows=await sql`select platform.reissue_paid_order_authorization(
