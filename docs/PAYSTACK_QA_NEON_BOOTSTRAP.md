@@ -1,5 +1,14 @@
 # Edusentia Paystack synthetic-only Neon QA setup
 
+## Current verified state, December 4, 2026
+
+This section **supersedes the older setup/history entries below**. The isolated tenant installation and admin-only bootstrap are complete. The QA school is active and ready for authentication testing, but its licence remains `pending_activation`; there is one `qa.admin@example.test` Administrator with mandatory MFA, **zero Teachers, pupils and payment orders**. The Administrator's authenticator enrollment and authenticated sign-in have not yet run.
+
+The owner confirmed `PAYSTACK_QA_IDENTITIES_PR_ENABLED=false`. The protected `teacher-library-staging` environment's Neon worker/auditor credentials, Cloudflare credentials, session pepper and QA host variables passed a read-only GitHub Actions preflight. A future one-time staging deployment uses **only** `PAYSTACK_STAGING_API_PR_ENABLED=true` to update the isolated Worker with licence restrictions. It does not need Teacher credentials and **must not enable Paystack checkout**.
+
+The staging-only licence gate was committed to PR #115, but it is **not yet deployed**. Manual Administrator MFA enrollment, a protected MFA acceptance test, and the complete sandbox payment/licence code lifecycle remain outstanding. For current steps use `docs/PAYSTACK_QA_ADMIN_MFA_STAGING_RUNBOOK.md`. Do not follow historical instructions below to re-bootstrap school or Teacher accounts.
+
+
 ## Verified isolated Neon environment (December 4, 2026)
 
 - Neon project: **Edusentia-Paystack-Synthetic-QA** (ID: \`damp-bird-25634962\`).
