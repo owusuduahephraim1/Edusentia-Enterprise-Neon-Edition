@@ -93,3 +93,20 @@ test("feature switch remains disabled in production and staging pending approval
   assert.notEqual(cfg.vars.SCHOOL_ACCESS_GATE_ENABLED,"true");
   assert.notEqual(cfg.env.staging.vars.SCHOOL_ACCESS_GATE_ENABLED,"true");
 });
+
+test("signed backup and restore transfer paths also re-check school access",()=>{
+ for(const file of ["worker/src/backup-service.ts","worker/src/restore-service.ts"]){
+   const src=fs.readFileSync(file,"utf8");
+   assert.match(src,/SCHOOL_ACCESS_GATE_ENABLED==="true"/);
+   assert.match(src,/schoolAccessForTenantId\(env,String\(payload\.tenantId\|\|""\)\)/);
+   assert.match(src,/if\(access\.mode!=="full"\)return new Response\("School access restricted"/);
+ }
+});
+test("new applicant emails are preserved only after approval, while legacy tenants remain grandfathered",()=>{
+ const migration=fs.readFileSync("database/migrations/0025h_registration_contact_email.sql","utf8");
+ assert.match(migration,/requires_paid_activation boolean not null default false/);
+ assert.match(migration,/v_admin_email:=lower\(trim\(r\.contact_email\)\)/);
+ assert.match(migration,/plan_code,requires_paid_activation,license_status/);
+ assert.match(migration,/'starter',true,'pending_activation'/);
+ assert.doesNotMatch(migration,/update platform\.tenant_control set requires_paid_activation=true/);
+});
