@@ -1,0 +1,105 @@
+// Real Chromium synthetic acceptance: report list Open -> native tabbed
+// popup, authorized form saving, SBA read-only marks and unsaved warning.
+import assert from "node:assert/strict";
+import {readFileSync,mkdirSync} from "node:fs";
+import http from "node:http";
+import path from "node:path";
+import {chromium} from "playwright";
+
+const root=path.resolve("frontend");
+const fixture=readFileSync("tests/fixtures/report-card-workspace-v9.html");
+const allowed=new Set(["style.css","enterprise-design-system.css",
+ "enterprise-academic-roles-v3.css","enterprise-accessibility-v5.css",
+ "report-card-workspace-menu-v9.css","report-card-workspace-menu-v9.js",
+ "parity-reports.js","assets/edusentia-mark.svg"]);
+const server=http.createServer((req,res)=>{
+ const pathname=new URL(req.url,"http://127.0.0.1").pathname;
+ if(pathname==="/"){
+  res.writeHead(200,{"content-type":"text/html;charset=utf-8"});
+  res.end(fixture);
+  return;
+ }
+ if(pathname.startsWith("/asset/")){
+  const name=pathname.slice(7);
+  if(!allowed.has(name)){res.writeHead(404);res.end();return;}
+  try{
+    res.writeHead(200,{"content-type":name.endsWith(".css")?"text/css":
+      name.endsWith(".js")?"text/javascript":"image/svg+xml"});
+    res.end(readFileSync(path.join(root,name)));
+  }catch(error){res.writeHead(500);res.end(String(error));}
+  return;
+ }
+ res.writeHead(404);res.end();
+});
+await new Promise(ok=>server.listen(0,"127.0.0.1",ok));
+const browser=await chromium.launch({headless:true});
+try{
+ mkdirSync("artifacts/report-card-workspace-v9",{recursive:true});
+ for(const width of [390,768,1440]){
+  const page=await browser.newPage({viewport:{width,height:900},deviceScaleFactor:1});
+  const errors=[];
+  page.on("pageerror",e=>errors.push(String(e)));
+  await page.goto("http://127.0.0.1:"+server.address().port,{waitUntil:"networkidle"});
+  await page.evaluate(()=>window.qaReportView.render());
+  const open=page.locator('[data-report-open="report1"]');
+  await open.waitFor({state:"visible"});
+  assert.equal(await page.locator('#content > section#reportWorkspace').count(),0,
+    "The report editor must no longer expand underneath the list");
+  await open.click();
+  const dialog=page.locator("#reportWorkspaceDialog");
+  await dialog.waitFor({state:"visible"});
+  assert(await dialog.evaluate(el=>el.open),"Use a real modal dialog");
+  assert.equal(await dialog.locator("#reportEditorForm").count(),1,
+    "Re-use the original authorized report editor form");
+  assert.equal(await dialog.locator('[role="tab"]').count(),4);
+  assert.equal(await dialog.locator(".eds-report-metric").count(),4);
+  assert.match(await dialog.locator(".eds-report-metrics").innerText(),/45\.5%/);
+  assert.match(await dialog.locator(".eds-report-metrics").innerText(),/59 \/ 60/);
+  assert.equal(await dialog.locator('[data-report-pane="overview"]').isVisible(),true);
+  assert.equal(await dialog.locator('[data-report-pane="subjects"]').isVisible(),false);
+  const rect=await dialog.boundingBox();
+  assert(rect.x>=0&&rect.x+rect.width<=width+2,"Dialog horizontal bounds "+width);
+  assert(rect.y>=0&&rect.y+rect.height<=902,"Dialog vertical bounds "+width);
+  await dialog.locator('[data-report-tab="subjects"]').click();
+  assert.equal(await dialog.locator('[data-report-pane="subjects"]').isVisible(),true);
+  assert.equal(await dialog.locator('[data-report-pane="overview"]').isVisible(),false);
+  assert.equal(await dialog.locator('[data-report-subject="0"]').isDisabled(),true,
+    "SBA-managed marks must remain read-only");
+  assert(await dialog.locator("#reportPrintLatest").isVisible(),
+    "Print / Save PDF must be available inside report popup");
+  assert(await dialog.locator("#reportSaveAdvanced").isVisible(),
+    "Save report must be accessible in the persistent footer");
+  await dialog.locator('[data-report-tab="overview"]').click();
+  await dialog.locator('[data-report-tab="overview"]').focus();
+  await page.keyboard.press("ArrowRight");
+  assert.equal(await dialog.locator('[data-report-tab="comments"]').getAttribute("aria-selected"),"true");
+  assert.equal(await dialog.locator('[data-report-pane="comments"]').isVisible(),true);
+  await dialog.locator('textarea[name="teacher_comment"]').fill("Revised school progress comment.");
+  await dialog.locator('[data-report-close]').click();
+  assert(await dialog.evaluate(el=>el.open),
+    "Refusing the unsaved edits confirmation must keep the report dialog open");
+  await dialog.locator("#reportSaveAdvanced").click();
+  await page.waitForFunction(()=>window.qaSaves.length===1);
+  assert.equal(await dialog.locator('[data-report-tab="comments"]').getAttribute("aria-selected"),"true",
+    "Saving should preserve current report tab");
+  const saved=await page.evaluate(()=>window.qaSaves[0]);
+  assert.equal(saved.payload.fields.teacher_comment,"Revised school progress comment.");
+  assert.deepEqual(saved.payload.subjects,[],
+    "SBA-managed marks must not be resubmitted through the report editor");
+  assert.equal(await dialog.locator("#reportEditorMessage").count(),1);
+  await dialog.locator('[data-report-tab="history"]').click();
+  assert(await dialog.locator('[data-report-pane="history"]').isVisible());
+  if(width===1440||width===390)
+   await page.screenshot({path:"artifacts/report-card-workspace-v9/report-dialog-"+width+".png"});
+  await page.evaluate(()=>{window.qaAllowClose=true});
+  await dialog.locator('[data-report-close]').click();
+  await page.waitForFunction(()=>!document.querySelector("#reportWorkspaceDialog")?.open);
+  assert(await open.isVisible(),"List remains present after closing report");
+  assert.deepEqual(errors,[],"Browser errors at "+width+": "+errors.join("; "));
+  console.log("PASS report dialog "+width+"px: native popup, tabs, protected SBA, save, keyboard, unsaved guard");
+  await page.close();
+ }
+}finally{
+ await browser.close();
+ await new Promise(resolve=>server.close(resolve));
+}
