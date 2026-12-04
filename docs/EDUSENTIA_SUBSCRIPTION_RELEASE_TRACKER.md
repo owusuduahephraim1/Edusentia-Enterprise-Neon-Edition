@@ -1,6 +1,16 @@
 # Edusentia commercial subscription release tracker
 Updated 2026-12-04. This is an **incomplete protected development branch**, not permission to collect real funds.
 
+## Completed browser scrolling QA; next protected financial-authorization gate (2026-12-04)
+
+- **Owner-confirmed**: `PAYSTACK_STAGING_PAGES_PR_ENABLED=false`, and the restricted Upgrade Plan now scrolls correctly in the actual staging browser. The protected deployment [#47442656795](https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/47442656795) and the Worker Quality Gate both passed. The old section below describing this as pending is historical.
+- The school Administrator remains MFA-enrolled and limited to the pending-licence Upgrade Plan. Read-only QA Neon inspection confirms **zero billing orders, zero plan authorizations, zero billing events, zero Teachers**, and exactly one synthetic school, status `pending_activation`.
+- Verified against [Paystack's published webhook documentation](https://paystack.com/docs/payments/webhooks/) and [transaction-verify API](https://paystack.com/docs/api/transaction/): signed webhook events require HMAC-SHA512 validation of the raw request; an actual paid state additionally requires provider-confirmed reference, amount in GHS pesewas, currency, and status.
+- **New offline hardening in PR #115:** an authenticated-but-malformed JSON webhook now returns a controlled `400 invalid_webhook_payload` without reaching provider or order verification. Regression tests cover invalid signatures, incorrect route/method, oversized payloads, malformed JSON, unrelated events, references and the authorized provider-reverification path. This is **not** a real Paystack webhook acceptance.
+- **New blocker found:** the isolated QA **master has zero Platform Super Admins/users**, so it cannot execute the owner-approved Super Admin MFA authorization step. Prepared a separate, default-disabled, one-time synthetic master bootstrap:
+  `.github/workflows/paystack-qa-platform-super-admin-bootstrap.yml` and `scripts/paystack-qa-platform-super-admin-provision.mjs`. It requires an owner-set, distinct `PAYSTACK_QA_PLATFORM_ADMIN_PASSWORD` GitHub **environment secret** under `paystack-qa-bootstrap`, and a temporary **repository variable** `PAYSTACK_QA_PLATFORM_ADMIN_PR_ENABLED=true`. The workflow checks the exact isolated master role/database, zero existing administrators/other schools/payments, one synthetic School Administrator, and mandatory new Super Admin MFA. It must be returned to `false` after success.
+- **Neither the Platform Super Admin bootstrap nor real Paystack test webhook was executed.** This PR still requires protected manual opt-in, actual Super Admin TOTP enrollment, merchant test signing secret and sandbox provider callback, reconciliation, authorization, one-time code redemption and post-activation Teacher creation by the School Administrator. Real payment collection remains disabled in staging and production. No production merge is authorized.
+
 ## Pending Upgrade Plan scrolling correction, December 4, 2026
 
 - The owner shared three live QA screenshots confirming the School and pending-expiry cards, three plan choices, proposed 100 SMS / 5 GB add-ons, disabled checkout and activation-code form all render successfully; no database-permission error remains.
