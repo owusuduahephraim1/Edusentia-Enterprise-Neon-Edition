@@ -64,6 +64,45 @@
 .eds-restricted-notice{border:1px solid #f1d3a4;background:linear-gradient(165deg,#fffdf9,#f6faff)}
 .eds-restricted-notice .license-banner{margin-bottom:15px}
 .eds-restricted-notice .detail-list{margin:0 0 12px}
+.eds-restricted-meta{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:14px;
+  margin:15px 0 18px;
+}
+.eds-restricted-meta-row{
+  display:flex;
+  flex-direction:column;
+  gap:5px;
+  min-width:0;
+  padding:13px 16px;
+  border:1px solid #e2eaf5;
+  border-radius:12px;
+  background:#f7fbff;
+}
+.eds-restricted-meta-row span{
+  font-size:.76rem;
+  font-weight:750;
+  letter-spacing:.035em;
+  color:#596e85;
+  text-transform:uppercase;
+}
+.eds-restricted-meta-row strong{
+  font-size:.95rem;
+  font-weight:750;
+  line-height:1.45;
+  color:#153b6c;
+  overflow-wrap:anywhere;
+}
+.eds-school-access-restricted #content .eds-billing-shell,
+.eds-school-access-restricted #content .eds-restricted-notice{
+  max-width:100%;
+  box-sizing:border-box;
+}
+@media(max-width:620px){
+  .eds-restricted-meta{grid-template-columns:1fr;gap:10px}
+  .eds-restricted-meta-row{padding:12px 14px}
+}
 .eds-school-access-restricted .sidebar-foot #logoutButton{opacity:1;pointer-events:auto}
 
 /* The Upgrade Plan is intentionally long; keep its navy E identity banner
