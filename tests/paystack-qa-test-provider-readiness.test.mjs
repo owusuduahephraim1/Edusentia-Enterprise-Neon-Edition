@@ -6,20 +6,16 @@ import {validateQaTestProviderSecrets,verifyQaTestProvider} from "../scripts/pay
 const config=JSON.parse(fs.readFileSync("worker/wrangler.jsonc","utf8"));
 const key="sk_test_syntheticlongkeyonly00001";
 const webhook="whsec_syntheticlongkeyonly00001";
-test("Paystack test credentials are separate and never allow checkout or live mode",()=>{
-  assert.equal(validateQaTestProviderSecrets(key,webhook,config),true);
-  for(const [badKey,badWebhook] of [
-    ["sk_live_do_not_accept0001",webhook],
-    ["",webhook],
-    ["sk_test_short",webhook],
-    [key,"whsec_short"],
-    [key,""],
-    [key,key]
-  ]){
-    const invalidKey=!/^sk_test_[A-Za-z0-9_-]{8,}$/.test(badKey);
-    const invalidWebhook=!/^whsec_[A-Za-z0-9_-]{8,}$/.test(badWebhook);
-    assert.throws(()=>validateQaTestProviderSecrets(badKey,badWebhook,config),
-      invalidKey?/PAYSTACK_QA_TEST_SECRET_KEY/:invalidWebhook?/PAYSTACK_QA_TEST_WEBHOOK_SECRET/:/separate credentials/);
+test("Read-only API key validation is separate from webhook signing readiness; checkout remains off",()=>{
+  assert.deepEqual(validateQaTestProviderSecrets(key,webhook,config),
+    {testKeyFormatValid:true,webhookSigningSecretFormatValid:true});
+  for(const badKey of ["sk_live_do_not_accept0001","","sk_test_short"]){
+    assert.throws(()=>validateQaTestProviderSecrets(badKey,webhook,config),
+      /PAYSTACK_QA_TEST_SECRET_KEY/);
+  }
+  for(const invalidWebhook of ["whsec_short","",key,"https://example.com/paystack","whk_123456"]){
+    assert.deepEqual(validateQaTestProviderSecrets(key,invalidWebhook,config),
+      {testKeyFormatValid:true,webhookSigningSecretFormatValid:false});
   }
   for(const change of [
     {PAYSTACK_MODE:"test"},
@@ -39,13 +35,27 @@ test("Read-only provider probe uses authenticated GET and prints no customer tra
     return new Response(JSON.stringify({status:true,data:[]}),{status:200});
   };
   const result=await verifyQaTestProvider({secret:key,signingSecret:webhook,config,fetchFn});
-  assert.deepEqual(result,{ok:true,mode:"test",checkoutEnabled:false,providerQuery:"read-only"});
+  assert.deepEqual(result,{ok:true,mode:"test",checkoutEnabled:false,providerQuery:"read-only",
+    webhookSigningSecretFormatValid:true});
   assert.deepEqual(calls,[{
     url:"https://api.paystack.co/transaction?perPage=1",
     method:"GET",
     authorization:"Bearer "+key
   }]);
 });
+test("An invalid separate webhook secret never prevents TEST API auth, but remains explicitly blocked for webhooks",async()=>{
+  const calls=[];
+  const fetchFn=async(url,opts)=>{
+    calls.push({url,method:opts.method});
+    return new Response(JSON.stringify({status:true,data:[]}),{status:200});
+  };
+  const result=await verifyQaTestProvider({secret:key,signingSecret:"not_a_whsec",config,fetchFn});
+  assert.equal(result.ok,true);
+  assert.equal(result.checkoutEnabled,false);
+  assert.equal(result.webhookSigningSecretFormatValid,false);
+  assert.deepEqual(calls,[{url:"https://api.paystack.co/transaction?perPage=1",method:"GET"}]);
+});
+
 test("Refuse provider errors, unrecognized payloads and any insecure key before a network request",async()=>{
   let calls=0;
   const never=async()=>{calls++;throw Error("no request should run");};
