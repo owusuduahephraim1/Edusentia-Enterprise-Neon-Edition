@@ -5,7 +5,8 @@ const api=fs.readFileSync("worker/src/ghana-standards.ts","utf8");
 const routes=fs.readFileSync("worker/src/routes.ts","utf8");
 test("Ghana school APIs are authenticated and confined to the isolated tenant",()=>{
   assert.match(routes,/const ctx=await authed\(request,env\),sql=tenantDb\(env,ctx.databaseName\)/);
-  assert.match(routes,/if\(passwordChangeRequired&&!\(method==="GET"&&p==="\/api\/bootstrap"\)\)/);
+  assert.match(routes,/if\(passwordChangeRequired&&!allowOwnRequiredPasswordChange&&!\(method==="GET"&&p==="\/api\/bootstrap"\)\)/);
+  assert.ok(routes.indexOf("restrictedRouteAllowed(method,p,ctx.role,access)")<routes.indexOf("handleGhanaStandards(request,sql,ctx,requestId)"));
   assert.match(routes,/handleGhanaStandards\(request,sql,ctx,requestId\)/);
   assert.match(api,/where id=\$1::uuid/);
   assert.match(api,/and coalesce\(\(settings->'ghana_standards'->>'revision'\)::int,0\)=\$3::int/);
