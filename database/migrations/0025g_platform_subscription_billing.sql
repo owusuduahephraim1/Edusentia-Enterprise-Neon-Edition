@@ -106,7 +106,7 @@ create or replace function platform.reissue_paid_order_authorization(
   p_code_hash text,
   p_code_hint text,
   p_reason text
-) returns jsonb language plpgsql security invoker as $
+) returns jsonb language plpgsql security invoker as $$
 declare o platform.billing_orders%rowtype;
         previous_code platform.plan_authorizations%rowtype;
         issued jsonb;
@@ -156,7 +156,7 @@ begin
   return jsonb_build_object('ok',true,'orderId',o.id,
     'authorizationId',new_auth_id,'codeHint',p_code_hint);
 end;
-$;
+$$;
 
 grant select,insert,update on platform.billing_prices,platform.billing_orders
   to edusentia_worker_runtime;
