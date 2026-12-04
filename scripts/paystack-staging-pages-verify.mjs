@@ -22,9 +22,15 @@ for(const resource of ["config.js","payment-return.html"]){
     try{
       const response=await fetch("https://"+domain+"/"+resource+"?release_check="+attempt,{
         headers:{"Cache-Control":"no-cache"},
-        redirect:"error",signal:AbortSignal.timeout(12000)
+        // Cloudflare Pages canonicalizes .html URLs to extensionless paths.
+        redirect:"follow",signal:AbortSignal.timeout(12000)
       });
-      last=String(response.status);
+      const finalUrl=new URL(response.url);
+      if(finalUrl.protocol!=="https:"||finalUrl.hostname!==domain)
+        throw Error("Payment-return redirect escaped the approved staging origin");
+      if(finalUrl.searchParams.get("release_check")!==String(attempt))
+        throw Error("Cloudflare redirect dropped the callback query string");
+      last=String(response.status)+" "+finalUrl.pathname;
       if(response.status===200){
         const value=await response.text();
         if(resource==="config.js"){
@@ -36,7 +42,7 @@ for(const resource of ["config.js","payment-return.html"]){
         ok=true;break;
       }
     }catch(e){
-      if(/unsafe API configuration|differs from reviewed|missing reviewed/.test(String(e.message)))throw e;
+      if(/unsafe API configuration|differs from reviewed|missing reviewed|redirect escaped|dropped the callback/.test(String(e.message)))throw e;
     }
     await new Promise(resolve=>setTimeout(resolve,2000));
   }
