@@ -36,6 +36,7 @@
         <div class="eds-billing-summary"><span class="eds-billing-eyebrow">Purchase summary</span><h4>${esc(labels[state.plan])}</h4>
           <p>${esc(periodLabels[state.period])}</p><strong class="eds-billing-price">${esc(price)}</strong>
           <p class="eds-billing-note">Licence dates are verified and authorized by the Platform Super Administrator against your school's academic calendar. Payment does not immediately unlock new features.</p>
+          ${data.paymentMode==="test"?'<p class="eds-billing-status">Paystack test mode: no real funds are collected.</p>':""}
           <button type="button" id="edsBillingCheckout" class="button primary" ${!available||state.busy?"disabled":""}>${state.busy?"Preparing secure checkout…":"Proceed to secure payment"}</button>
           ${!data.checkoutReady?'<p class="eds-billing-status">Online checkout is not enabled yet. The current licence remains unchanged.</p>':!selected?.enabled?'<p class="eds-billing-status">This plan is not available for online purchase.</p>':""}
           <small>Payment options are provided by Paystack based on the merchant account, including eligible Mobile Money and card channels.</small>
