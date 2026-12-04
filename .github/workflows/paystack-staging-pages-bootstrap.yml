@@ -1,0 +1,57 @@
+name: Edusentia staging Pages bootstrap (nonproduction, no database)
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/paystack-staging-pages-bootstrap.yml'
+      - 'scripts/paystack-staging-pages-create.mjs'
+      - 'scripts/paystack-staging-pages-verify.mjs'
+permissions:
+  contents: read
+concurrency:
+  group: edusentia-staging-pages-bootstrap
+  cancel-in-progress: false
+jobs:
+  staging-pages-only:
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.head_ref == 'feat/school-subscription-paystack-checkout'
+    runs-on: ubuntu-latest
+    environment: teacher-library-staging
+    timeout-minutes: 15
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.TEACHER_STAGING_CF_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.TEACHER_STAGING_CF_ACCOUNT_ID }}
+      TEACHER_STAGING_CF_API_TOKEN: ${{ secrets.TEACHER_STAGING_CF_API_TOKEN }}
+      TEACHER_STAGING_CF_ACCOUNT_ID: ${{ secrets.TEACHER_STAGING_CF_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Verify test-only frontend cannot target production API
+        run: |
+          node --check scripts/paystack-staging-pages-create.mjs
+          node --check scripts/paystack-staging-pages-verify.mjs
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          import vm from "node:vm";
+          const window={location:{hostname:"edusentia-library-staging.pages.dev"}};
+          vm.runInNewContext(fs.readFileSync("frontend/config.js","utf8"),{window});
+          const c=window.EDS_MASTER_CONFIG;
+          if(c?.environment!=="staging"||
+             c?.apiBaseUrl!=="https://edusentia-enterprise-neon-api-staging.edusentia-enterprise-neon.workers.dev"||
+             c?.repositoryBasePath!=="/")
+            throw Error("Refusing staging frontend that can route to production API.");
+          console.log("Staging frontend is isolated from the production API.");
+          NODE
+      - name: Install pinned application tools
+        run: npm install --ignore-scripts
+      - name: Create only the dedicated Pages project if missing
+        run: node scripts/paystack-staging-pages-create.mjs
+      - name: Install same-origin PDF preview assets for staging
+        run: node scripts/stage-teacher-pdfjs.mjs --with-worker
+      - name: Publish ONLY dedicated staging Pages (no Worker, Neon, R2 or live billing changes)
+        run: npx wrangler pages deploy frontend --project-name edusentia-library-staging --branch teacher-library-staging
+      - name: Verify staging Pages config and payment-return page from public internet
+        run: node scripts/paystack-staging-pages-verify.mjs
