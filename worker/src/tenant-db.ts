@@ -21,14 +21,22 @@ export function databaseUrl(baseUrl:string,databaseName:string){
 export function tenantDb(env:Env,databaseName:string):TenantSql{
   return neon(databaseUrl(env.DATABASE_URL,databaseName));
 }
+// The isolated synthetic Paystack QA tenant uses a fixed, approved identifier
+// instead of the live institutions' ABC-123456 code format. Recognizing that
+// precise code in session and MFA token routing does not authorize access:
+// routeForCode still requires an active, provisioned master tenant record.
+const QA_TENANT_CODE="QA_EDUSENTIA_BILLING";
+export function validRoutedTenantCode(code:string){
+  return /^[A-Z]{3}-\d{6}$/.test(code)||code===QA_TENANT_CODE;
+}
 export function routedToken(tenantCode:string,opaque:string){
   const code=String(tenantCode||"").trim().toUpperCase();
-  if(!/^[A-Z]{3}-\d{6}$/.test(code))throw new Error("Invalid tenant code");
+  if(!validRoutedTenantCode(code))throw new Error("Invalid tenant code");
   return `${code}.${opaque}`;
 }
 export function tokenTenantCode(token:string){
   const i=String(token||"").indexOf(".");
   if(i<=0)return "";
   const code=token.slice(0,i).toUpperCase();
-  return /^[A-Z]{3}-\d{6}$/.test(code)?code:"";
+  return validRoutedTenantCode(code)?code:"";
 }
