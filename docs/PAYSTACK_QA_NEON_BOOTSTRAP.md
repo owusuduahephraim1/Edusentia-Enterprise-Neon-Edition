@@ -49,7 +49,7 @@ Required non-secret GitHub variables:
 - \`TEACHER_STAGING_QA_TENANT_CODE=QA_EDUSENTIA_BILLING\` (subject to synthetic tenant provisioning)
 - \`TEACHER_STAGING_TENANT_DB=edusentia_qa_000001\`
 
-The staging Cloudflare account token, account ID and R2 bucket were already confirmed to exist. Cloudflare staging Pages is deployed successfully. The staging Worker is **not** deployed yet.
+Cloudflare staging Pages, R2, and the API Worker are now deployed and verified; the Worker has disabled payment collection and no synthetic account credentials yet.
 
 Once all credentials, synthetic identity, clean-data quarantine and object-storage checks are satisfied, the existing staging Worker workflow can be explicitly enabled using the repository variable \`PAYSTACK_STAGING_PR_ENABLED=true\`. Until then leave it unset/false.
 
@@ -86,4 +86,15 @@ Remaining `teacher-library-staging` environment configuration:
 
 At this checkpoint the QA master has no login directory/membership for a synthetic teacher; merely inserting an email and password into GitHub secrets will **not** create an account. The school/teacher identity and an assigned class/subject must be provisioned using an auditable, protected synthetic-only QA process. Keep `PAYSTACK_STAGING_PR_ENABLED=false` until this is complete.
 
-The staging inventory verified Pages and R2 are present but the staging Worker does not exist yet. Live Paystack payment collection remains disabled.
+The dedicated staging Pages project, R2 bucket, and Worker now exist. All billing flags remain disabled. Live Paystack payment collection remains disabled.
+
+
+## Dedicated Cloudflare staging API deployment (2026-12-04)
+- The approved, isolated staging Worker **was deployed successfully** in [GitHub Actions run 47405364161](https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/47405364161).
+- Worker endpoint: https://edusentia-enterprise-neon-api-staging.edusentia-enterprise-neon.workers.dev
+- QA-only Neon Worker and auditor secrets were independently authenticated; all eight synthetic-data quarantine checks passed before deployment.
+- Dedicated staging R2 bucket binding was verified. Worker health reported accessible QA database and object storage.
+- Black-box checks passed: anonymous Teacher Library access denied, wrong-origin mutations denied, and same-origin unauthenticated configuration changes denied.
+- The staging Worker has **BILLING_CHECKOUT_ENABLED=false**, **PAYSTACK_MODE=disabled**, **PAYSTACK_LIVE_APPROVED=false**, no production crons, and no live Paystack credentials. It can provide basic unauthenticated API verification only at this stage.
+- A subsequent change made future Worker deploys opt-in via `PAYSTACK_STAGING_API_PR_ENABLED=true`; default unset/false blocks redeployment on unrelated PR changes.
+- **Still required:** synthetic QA teacher and administrator identities, protected test-mode Paystack Worker keys and a signed webhook, and end-to-end paid licensing acceptance. Never enable production payments based on this staging-only health check.
