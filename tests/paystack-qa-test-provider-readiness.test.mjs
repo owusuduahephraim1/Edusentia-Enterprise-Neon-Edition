@@ -16,7 +16,10 @@ test("Paystack test credentials are separate and never allow checkout or live mo
     [key,""],
     [key,key]
   ]){
-    assert.throws(()=>validateQaTestProviderSecrets(badKey,badWebhook,config),/Two distinct Paystack TEST credentials/);
+    const invalidKey=!/^sk_test_[A-Za-z0-9_-]{8,}$/.test(badKey);
+    const invalidWebhook=!/^whsec_[A-Za-z0-9_-]{8,}$/.test(badWebhook);
+    assert.throws(()=>validateQaTestProviderSecrets(badKey,badWebhook,config),
+      invalidKey?/PAYSTACK_QA_TEST_SECRET_KEY/:invalidWebhook?/PAYSTACK_QA_TEST_WEBHOOK_SECRET/:/separate credentials/);
   }
   for(const change of [
     {PAYSTACK_MODE:"test"},
@@ -46,7 +49,7 @@ test("Read-only provider probe uses authenticated GET and prints no customer tra
 test("Refuse provider errors, unrecognized payloads and any insecure key before a network request",async()=>{
   let calls=0;
   const never=async()=>{calls++;throw Error("no request should run");};
-  await assert.rejects(()=>verifyQaTestProvider({secret:"sk_live_unsafe0000",signingSecret:webhook,config,fetchFn:never}),/Two distinct/);
+  await assert.rejects(()=>verifyQaTestProvider({secret:"sk_live_unsafe0000",signingSecret:webhook,config,fetchFn:never}),/PAYSTACK_QA_TEST_SECRET_KEY/);
   assert.equal(calls,0);
   for(const result of [new Response("Unauthorized",{status:401}),
     new Response(JSON.stringify({status:false,data:[]}),{status:200}),
