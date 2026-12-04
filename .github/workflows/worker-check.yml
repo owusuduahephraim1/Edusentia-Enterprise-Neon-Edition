@@ -14,6 +14,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: {node-version: 22}
       - run: npm install --ignore-scripts
+      - run: node --check frontend/app.js
       - run: node --check scripts/paystack-sandbox-provider-acceptance.mjs
       - run: bash -n scripts/paystack-qa-tenant-bootstrap.sh
       - run: npm run check
