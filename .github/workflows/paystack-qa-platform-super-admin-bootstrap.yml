@@ -1,3 +1,4 @@
+# Owner authorized initial synthetic QA Platform Super Admin bootstrap after protected password setup.
 name: Edusentia synthetic QA Platform Super Admin bootstrap (owner opt-in)
 on:
   pull_request:
