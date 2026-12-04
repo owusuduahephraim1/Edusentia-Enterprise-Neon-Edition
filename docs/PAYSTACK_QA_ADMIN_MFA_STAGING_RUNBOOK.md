@@ -1,5 +1,21 @@
 # Edusentia protected QA Administrator: staging MFA and subscription gate
 
+## Security update: December 4, 2026, QA sign-in defect and credential disclosure
+
+The first isolated QA Administrator sign-in displayed **"An internal error occurred"** before MFA setup. Neon read-back showed one unverified MFA factor and zero challenges/sessions. The defect was traced to `worker/src/tenant-db.ts`: `routedToken` and `tokenTenantCode` recognized only `ABC-123456` production-format school codes, not the exact synthetic `QA_EDUSENTIA_BILLING` code. PR #115 now accepts **only that specific QA exception**, retaining standard production school validation and database-backed authorization. The correction **has not yet been redeployed**, because the latest staging deployment workflow was skipped when the repository opt-in flag was off.
+
+**Important:** The first-login screenshot exposed the QA-only Administrator password. Consider it compromised. Do not attempt another sign-in using that value. Replacing the GitHub environment secret alone does NOT update the password hash already stored in Neon.
+
+**Correct, protected recovery sequence:**
+
+1. In GitHub environment `paystack-qa-bootstrap`, edit secret **`PAYSTACK_QA_ADMIN_PASSWORD`** to a **new, unique, random 24-128 character password** with uppercase, lowercase, numbers and symbols. Do not paste the value into chat, issue comments, commits or public logs. If the old value was reused on other accounts, rotate those separately.
+2. Keep original identity provisioner **`PAYSTACK_QA_IDENTITIES_PR_ENABLED=false`**. Set repository variable **`PAYSTACK_QA_ADMIN_ROTATE_PR_ENABLED=true`** only for the dedicated protected workflow `.github/workflows/paystack-qa-admin-password-rotate.yml`. The owner should authorize a new PR event affecting this workflow. It validates **only** the fixed QA Neon host and synthetic account, verifies the replacement differs from the stored password, updates the existing credential, revokes any sessions/challenges, and disables unfinished MFA factors. **It does not create a Teacher, bill, or activate a licence.**
+3. Verify rotation success in GitHub Actions, then set **`PAYSTACK_QA_ADMIN_ROTATE_PR_ENABLED=false`**.
+4. For the login-token correction, temporarily set **`PAYSTACK_STAGING_API_PR_ENABLED=true`**, trigger the existing protected `paystack-staging-api-bootstrap.yml` workflow, and verify it completes with checkout still disabled. Then reset this variable to **`false`**.
+5. Only then return to the isolated staging Pages sign-in and use the **new** secret to enroll MFA. Keep recovery codes and any authenticator seed private. Proceed with opt-in MFA acceptance only after enrollment is verified.
+
+The old steps below are historical. This recovery sequence takes precedence. The full Paystack signed-webhook, reconciliation and licence-redemption acceptance gates remain outstanding.
+
 **Release status:** PR #115 only. No merge, production deployment, Teacher provisioning, real payment, or active licence is authorized. This is a synthetic-only acceptance runbook, not a production setup guide.
 
 ## Verified protected prerequisites (December 4, 2026)
