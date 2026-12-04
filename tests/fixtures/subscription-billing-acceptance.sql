@@ -1,4 +1,6 @@
 -- Run against disposable PostgreSQL 17 after the exact production migration.
+-- Billing requester 6666... intentionally exists ONLY in the isolated school
+-- database, not in this master fixture, to detect cross-database FK regression.
 do $verify$
 declare r record; p uuid:='33333333-3333-4333-8333-333333333333';
 begin
@@ -7,7 +9,7 @@ begin
  if (select schema_version from app.release_identity where edition='Edusentia Enterprise Neon Edition')<>'0025'
  then raise exception 'master compatibility version must remain 0025'; end if;
  insert into platform.billing_orders(id,tenant_id,requested_by,request_key,reference,plan_code,period_type,amount_minor,currency,contact_email,status)
- values(p,'11111111-1111-4111-8111-111111111111','22222222-2222-4222-8222-222222222222',
+ values(p,'11111111-1111-4111-8111-111111111111','66666666-6666-4666-8666-666666666666',
  '44444444-4444-4444-8444-444444444444','EDS-55555555-5555-4555-8555-555555555555',
  'professional','academic_term',25000,'GHS','finance@example.edu','pending_payment');
  begin
