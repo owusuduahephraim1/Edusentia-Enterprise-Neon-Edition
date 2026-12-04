@@ -14,6 +14,8 @@ export interface Env {
   PLATFORM_SESSION_COOKIE_NAME?: string;
   SESSION_TTL_SECONDS?: string;
   PRODUCT_VERSION?: string;
+  /** Registration-scoped accounts, disabled in every environment until reviewed. */
+  SCHOOL_APPLICANT_LOGIN_ENABLED?: string;
   /** Opt-in tenant-wide server enforcement of expired/unactivated access. */
   SCHOOL_ACCESS_GATE_ENABLED?: string;
   /** Paid school billing remains disabled unless explicitly opted in. */
