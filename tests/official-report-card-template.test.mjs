@@ -12,9 +12,10 @@ function engine(){
 }
 test("Nipe Basic 1–6 uses the actual authenticated assigned A4 template, not default printed HTML",()=>{
  const html=read("frontend/index.html"),sw=read("frontend/service-worker.js"),reports=read("frontend/parity-reports.js");
- const revision="20261203-pdfjs-recovery-v3";
- for(const file of ["parity-reports.js","official-report-card-template.js"]){
-  assert.ok(html.includes(file+"?v="+revision),file+" must be served from new release");
+ const versions={"parity-reports.js":"20261204-report-menu-v9",
+   "official-report-card-template.js":"20261203-pdfjs-recovery-v3"};
+ for(const [file,revision] of Object.entries(versions)){
+  assert.ok(html.includes(file+"?v="+revision),file+" must be served from its verified release");
   assert.ok(sw.includes("./"+file+"?v="+revision),file+" must be available in offline shell");
  }
  assert.match(reports,/assigned\.generate\(current,\{api:api\(\),certified,school:/);
