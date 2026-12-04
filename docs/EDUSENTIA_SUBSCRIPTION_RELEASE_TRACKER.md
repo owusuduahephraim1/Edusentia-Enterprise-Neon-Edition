@@ -1,6 +1,15 @@
 # Edusentia commercial subscription release tracker
 Updated 2026-12-04. This is an **incomplete protected development branch**, not permission to collect real funds.
 
+## QA login-code fix deployed to staging, December 4, 2026
+
+- **Protected staging deployment run [#47433567076](https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/47433567076) completed successfully.** Worker now accepts the exact approved synthetic tenant code `QA_EDUSENTIA_BILLING` for MFA and routed session tokens, preserving standard `ABC-123456` school codes.
+- Cloudflare staging Worker bundle validation, isolated QA tenant/credential checks, data-quarantine checks, dedicated R2 scope, live staging API health, unauthorized access denial and wrong-origin checks all passed. This is **not proof of an actual password+TOTP login**, which remains an owner-driven acceptance step.
+- QA Neon independent read-back: one synthetic Administrator, zero pending MFA factors, zero challenges/sessions, zero Teacher or pupil accounts and zero billing orders; licence still `pending_activation`.
+- **Owner confirmed** `PAYSTACK_QA_ADMIN_ROTATE_PR_ENABLED=false` and `PAYSTACK_STAGING_API_PR_ENABLED=true` for this controlled deployment. **Immediately set `PAYSTACK_STAGING_API_PR_ENABLED=false` again now that the rollout succeeded**. Keep `PAYSTACK_QA_IDENTITIES_PR_ENABLED=false` and `PAYSTACK_QA_ADMIN_MFA_PR_ENABLED=false` until MFA enrollment is complete.
+- Next: owner signs into [dedicated staging Pages](https://edusentia-library-staging.pages.dev/?school=QA_EDUSENTIA_BILLING) with the newly rotated QA-only password, enrolls MFA in an authenticator app, and securely stores recovery codes. Never share a visible password, setup secret or recovery code in screenshots or chat. Signed webhook, provider reconciliation, Super Admin payment approval and licence redemption still remain future release gates.
+- Older statements further below that the login fix requires deployment are **historical and superseded by this checkpoint**. Production checkout, operational payments and licence activation remain disabled.
+
 ## QA credential incident resolved in isolated Neon, December 4, 2026
 
 - The screenshot-exposed synthetic Administrator password was replaced after an owner-approved rotation. The first owner-supplied replacement was shorter than the previous 24-character requirement, so the protected QA-only workflow was corrected to NIST SP 800-63B-4's **8-character minimum when mandatory MFA is required**, while still checking that the new credential differs from the original.
