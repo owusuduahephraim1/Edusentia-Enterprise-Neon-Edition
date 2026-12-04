@@ -382,10 +382,29 @@ function openBillingApproval(orderId){
         expiresAt:new Date(String(v.expiresAt)+"T23:59:59.999Z").toISOString(),
         graceDays:Number(v.graceDays),reason:String(v.reason||"")
       });
-      openModal("Paid licence authorization issued",`<div class="pa-info success"><strong>Approved and generated</strong><span>Copy this secure code now. Edusentia stores only its hash and does not send messages until a delivery provider is configured.</span></div>
+      openModal("Paid licence authorization issued",`<div class="pa-info success"><strong>Approved and generated</strong><span>Copy this secure code now. Edusentia stores only its hash. The buttons below open messaging applications for supervised delivery; they do not automatically send.</span></div>
         <label class="pa-field"><span>One-time licence code</span><div class="pa-copy-field"><input id="paPaidGeneratedCode" readonly value="${esc(result.authorizationCode||"")}"><button id="paCopyPaidCode" type="button" class="pa-btn secondary">Copy code</button></div></label>
+        <label class="pa-field"><span>Verified school recipient telephone (international format)</span><input id="paPaidRecipientPhone" type="tel" autocomplete="off" placeholder="+233XXXXXXXXX"></label>
+        <div class="pa-actions"><button id="paPaidWhatsApp" class="pa-btn secondary" type="button">Open WhatsApp</button><button id="paPaidSms" class="pa-btn secondary" type="button">Open SMS</button></div>
+        <div class="pa-info warning"><strong>Recipient verification required</strong><span>Verify the school's authorized administrator and telephone number before opening a messaging application. The message is not sent until you approve it in the selected application.</span></div>
         <div class="pa-modal-actions"><button class="pa-btn ghost" data-modal-close type="button">Done</button></div>`);
       $("#paCopyPaidCode").onclick=()=>copy(result.authorizationCode||"");
+      const openPaidMessage=channel=>{
+        const phone=String($("#paPaidRecipientPhone")?.value||"").trim().replace(/[\s()-]/g,"");
+        if(!/^\+[1-9]\d{7,14}$/.test(phone)){status("Enter the school's verified telephone in international format, for example +233XXXXXXXXX.","error");return;}
+        if(!confirm("Confirm that "+phone+" belongs to the authorized school administrator before sharing the single-use licence code."))return;
+        const message="Edusentia school licence approval for "+String(o.school_name||"your school")+
+          ". Plan: "+String(o.plan_code)+". Purchase reference: "+String(o.reference)+
+          ". Your one-time activation code: "+String(result.authorizationCode||"")+
+          ". Use Upgrade Plan > Activate or renew within 72 hours. Do not share this code with others.";
+        const link=channel==="whatsapp"
+          ?"https://wa.me/"+phone.slice(1)+"?text="+encodeURIComponent(message)
+          :"sms:"+phone+"?body="+encodeURIComponent(message);
+        const anchor=document.createElement("a");anchor.href=link;anchor.target="_blank";anchor.rel="noopener noreferrer";
+        document.body.appendChild(anchor);anchor.click();anchor.remove();
+      };
+      $("#paPaidWhatsApp").onclick=()=>openPaidMessage("whatsapp");
+      $("#paPaidSms").onclick=()=>openPaidMessage("sms");
       await load(true);
     }catch(err){status(err?.message||String(err),"error");b.disabled=false;}
   };
