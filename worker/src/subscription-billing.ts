@@ -1,7 +1,7 @@
 // School subscription checkout, master control plane only.
 // Never unlock a school licence from browser callbacks or payment notifications.
 import type { Env, SessionContext, PlatformSessionContext } from "./types";
-import { json, error, readJson } from "./http";
+import { json, error, readJson, isAllowedAppOrigin } from "./http";
 import { sha256Hex } from "./crypto";
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -11,6 +11,18 @@ const PLANS=new Set(["starter","professional","enterprise"]);
 const fail=(message:string,code="billing_validation_error",status=422)=>Object.assign(new Error(message),{code,status});
 const clean=(value:unknown,max=300)=>String(value??"").trim().slice(0,max);
 const isReady=(env:Env)=>env.BILLING_CHECKOUT_ENABLED==="true"&&Boolean(env.PAYSTACK_SECRET_KEY&&env.PAYSTACK_WEBHOOK_SECRET);
+function paymentCallbackUrl(env:Env,request:Request){
+  // Redirect destinations must be exact approved application origins, never
+  // user-supplied URLs or Paystack metadata.
+  const origin=String(request.headers.get("origin")||"");
+  if(!isAllowedAppOrigin(env,origin))throw fail("Unrecognized checkout origin","origin_denied",403);
+  const legacy=origin===String(env.APP_ORIGIN||"").trim();
+  const base=legacy?String(env.APP_BASE_PATH||"").trim().replace(/\/+$/,""):"";
+  if(base && (!base.startsWith("/")||base.includes("..")||base.includes("?")||base.includes("#")||base.startsWith("//")))
+    throw fail("Payment callback configuration is invalid","billing_not_configured",503);
+  return origin+base+"/payment-return.html";
+}
+
 
 function emailFor(ctx:SessionContext){const e=clean(ctx.email,254).toLowerCase();if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e))throw fail("Your administrator email address must be valid before checkout");return e;}
 function requireSchoolMfa(ctx:SessionContext){if(ctx.role!=="system_admin")throw fail("Only the School System Administrator can purchase plans","forbidden",403);if(ctx.assuranceLevel<2)throw fail("Verify MFA before creating or verifying a payment","mfa_required",403);}
@@ -163,7 +175,7 @@ export async function handleSchoolBilling(request:Request,env:Env,sql:any,ctx:Se
     let providerInitialized=false;
     try{
       const data:any=await paystack(env,"/transaction/initialize",{method:"POST",body:JSON.stringify({
-        email:contact,amount,currency:"GHS",reference,
+        email:contact,amount,currency:"GHS",reference,callback_url:paymentCallbackUrl(env,request),
         metadata:{edusentia_order_id:id,edusentia_tenant_id:ctx.tenantId,license_period_type:periodType,plan_code:planCode}
       })});
       providerInitialized=true;
