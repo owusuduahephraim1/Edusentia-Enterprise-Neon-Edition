@@ -3,6 +3,7 @@
 import type { Env, SessionContext, PlatformSessionContext } from "./types";
 import { json, error, readJson, isAllowedAppOrigin } from "./http";
 import { sha256Hex } from "./crypto";
+import { reconcileBillingLedger } from "./billing-reconciliation";
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const REF=/^EDS-[0-9a-f-]{36}$/i;
@@ -275,6 +276,19 @@ export async function handlePlatformBilling(request:Request,env:Env,sql:any,ctx:
         from platform.billing_addon_prices order by code`
     ]);
     return json({ok:true,checkoutReady:isReady(env),paymentMode:isReady(env)?env.PAYSTACK_MODE:"disabled",prices,addOns,orders});
+  }
+  // Read-only master-ledger consistency report for Platform Super Admin.
+  // The source does not substitute for provider refunds/disputes or bank settlement.
+  if(method==="GET"&&path==="/api/platform/billing/reconciliation"){
+    const records=await sql`select o.id,o.reference,o.status,o.amount_minor,o.currency,
+       o.verified_at,o.provider_transaction_id,o.authorization_id,o.authorized_at,
+       o.created_at,o.plan_code,o.period_type,
+       a.status as authorization_status,a.to_plan_code as authorized_plan,
+       a.license_period_type as authorized_period
+       from platform.billing_orders o
+       left join platform.plan_authorizations a on a.id=o.authorization_id
+       order by o.created_at desc limit 500`;
+    return json({ok:true,report:reconcileBillingLedger(records as any[])});
   }
   if(method==="POST"&&path==="/api/platform/billing/prices"){
     const b=await readJson<any>(request),plan=clean(b.planCode,32),period=clean(b.periodType,32),amount=Number(b.amountMinor),enabled=b.enabled===true;
