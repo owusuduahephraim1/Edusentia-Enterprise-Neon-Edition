@@ -38,6 +38,27 @@ test("Paid order approval is atomic and licensing remains code-activated",()=>{
   assert.match(routes,/\/api\/license\/activate/);
   assert.match(routes,/status='active'/);
 });
+test("Uncertain checkout results remain recoverable; verified payments are never lost",()=>{
+  const billing=read("worker/src/subscription-billing.ts");
+  assert.match(billing,/checkout_initialization_uncertain/);
+  assert.match(billing,/initiating','pending_payment','failed/);
+  assert.match(billing,/requiresVerification/);
+  assert.doesNotMatch(billing,/if\(!providerInitialized\)await sql`update platform\.billing_orders set status='failed'/);
+});
+test("Only paid unused codes can be reissued and old codes are revoked atomically",()=>{
+  const billing=read("worker/src/subscription-billing.ts");
+  const migration=read("database/migrations/0025g_platform_subscription_billing.sql");
+  const consoleSource=read("frontend/platform-saas-admin.js");
+  assert.match(billing,/reissue_paid_order_authorization/);
+  assert.match(migration,/previous_code\.status not in\('issued','expired'\)/);
+  assert.match(migration,/platform\.revoke_plan_authorization\(/);
+  assert.match(migration,/authorization_reissued/);
+  assert.match(migration,/code_reissue_limit_reached/);
+  assert.match(consoleSource,/Replace unused code/);
+  assert.match(consoleSource,/function openBillingReissue\(/);
+  assert.match(consoleSource,/platformReissueBillingOrder/);
+  assert.match(consoleSource,/showPaidAuthorizationCode/);
+});
 test("Browser scripts parse without executing and expose no payment-provider secret",()=>{
   for(const path of ["frontend/edusentia-billing.js","frontend/platform-saas-admin.js","frontend/parity-enterprise-workspaces.js","frontend/api-client.js"]){
     const s=read(path);
