@@ -18,6 +18,7 @@ import { handlePublicDocumentVerification } from "./public-document-verification
 import { handleTeachingLibrary } from "./teaching-library";
 import { handleSbaScores } from "./sba-scores";
 import { handleGhanaStandards } from "./ghana-standards";
+import { schoolAccessForSession, restrictedRouteAllowed } from "./school-access";
 import { handleSchoolBilling } from "./subscription-billing";
 
 // Authentication and authorization routes fail closed before tenant data access. Users, Reports, and Operations include the 0061 Neon production parity repairs.
@@ -137,7 +138,8 @@ export async function route(request:Request,env:Env,requestId:string):Promise<Re
   }
   if(method==="GET"&&p==="/api/session"){
     const ctx=await authenticate(request,env);if(!ctx)return json({authenticated:false});
-    return json({authenticated:true,user:{id:ctx.userId,email:ctx.email,displayName:ctx.displayName},membership:{tenantId:ctx.tenantId,tenantCode:ctx.tenantCode,tenantName:ctx.tenantName,role:ctx.role,roleLabel:ctx.role.replaceAll('_',' ')},session:{id:ctx.sessionId,assuranceLevel:ctx.assuranceLevel}});
+    const access=env.SCHOOL_ACCESS_GATE_ENABLED==="true"?{access:await schoolAccessForSession(env,ctx)}:{};
+    return json({authenticated:true,user:{id:ctx.userId,email:ctx.email,displayName:ctx.displayName},membership:{tenantId:ctx.tenantId,tenantCode:ctx.tenantCode,tenantName:ctx.tenantName,role:ctx.role,roleLabel:ctx.role.replaceAll('_',' ')},session:{id:ctx.sessionId,assuranceLevel:ctx.assuranceLevel},...access});
   }
   const ctx=await authed(request,env),sql=tenantDb(env,ctx.databaseName),master=db(env);
   const passwordChangeRequired=await requiredPasswordChange(sql,ctx);
@@ -152,6 +154,16 @@ export async function route(request:Request,env:Env,requestId:string):Promise<Re
   }
   if(passwordChangeRequired&&!(method==="GET"&&p==="/api/bootstrap")){
     return error("password_change_required","Replace the temporary password before continuing",428,requestId);
+  }
+  // This must run before any business RPC, direct upload, or extension handler.
+  // Keep OFF until applicant setup, licence/payment and menu E2E gates are tested.
+  if(env.SCHOOL_ACCESS_GATE_ENABLED==="true"){
+    const access=await schoolAccessForSession(env,ctx);
+    if(!restrictedRouteAllowed(method,p,ctx.role,access)){
+      return error("school_access_restricted",
+        "School operations are restricted. An approved administrator can review or renew the licence in Upgrade Plan.",
+        403,requestId);
+    }
   }
   const billingResponse=await handleSchoolBilling(request,env,master,ctx,requestId);
   if(billingResponse)return billingResponse;
