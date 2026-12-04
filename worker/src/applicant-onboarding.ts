@@ -66,6 +66,13 @@ export async function handleApplicantOnboarding(
     if(applicantRoute)return error("applicant_login_disabled","Applicant account setup is not yet enabled",503,requestId);
     return null;
   }
+  // Do not permit self-onboarding to bypass commercial authorization.
+  // Flagging applicant login on without the server-enforced school licence
+  // gate is a configuration error, never an implicit free school activation.
+  if(env.SCHOOL_ACCESS_GATE_ENABLED!=="true")
+    return (applicantRoute||path==="/api/public/school-registration")
+      ?error("applicant_access_gate_required","Verified applicant onboarding requires the protected school licence gate",503,requestId)
+      :null;
 
   if(method==="POST"&&path==="/api/public/school-registration"){
     if(!env.RESEND_API_KEY||!env.EMAIL_FROM)
