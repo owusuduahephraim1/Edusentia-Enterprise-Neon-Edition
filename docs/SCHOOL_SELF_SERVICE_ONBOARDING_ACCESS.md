@@ -30,14 +30,25 @@ This deliberately differs from collecting payment while registration is pending.
 - Tests cover paid-only access, expiry, missing/suspended schools, role restrictions, transfer signing scope and backwards compatibility.
 - The feature flag `SCHOOL_ACCESS_GATE_ENABLED=false` is set in **both** Worker production and staging configurations. These new restrictions are **not currently active on live schools**.
 
-## NOT YET IMPLEMENTED, REQUIRED FOR COMPLETION
+## Applicant email authentication: development-branch implementation, not enabled
 
-- Dedicated applicant account, email ownership verification, registration-scoped login, session renewal and password reset.
-- Secure transactional email delivery (verified sender domain and SPF/DKIM, rate limits, bounce monitoring). Do not use WhatsApp or SMS as the sole email-ownership proof.
-- Transition of the verified applicant credential to the isolated tenant account following approval and provisioning. Do not duplicate or expose passwords.
-- An approved registration status page for applicants and a properly scoped preapproval UI. The current tenant login cannot authenticate pending schools.
+A separate **opt-in** implementation is now staged in PR #115, entirely disabled by default:
+- Master-only schema `0025j_registration_applicant_identity.sql` stores the registration-scoped account, hashed single-use 30-minute email token, scrypt password digest, rate-limited 8-hour applicant session and transfer checkpoint. It is **not** installed on production.
+- `worker/src/applicant-onboarding.ts` provides verified school registration, generic rate-limited verification resends, token inspection, single-use email/password completion, account login, application status and logout. Tokens never appear in registration responses or logs. Applicants have no tenant or platform administrator privileges.
+- `worker/src/platform-routes.ts` checks verified ownership and password presence before Super Admin approval, **only when** `SCHOOL_APPLICANT_LOGIN_ENABLED=true`.
+- `worker/src/provisioning.ts` transfers the verified scrypt password hash to the created school administrator once after tenant initialization. First tenant sign-in still requires MFA, and the operation does not grant any licence.
+- `frontend/applicant-setup.html`, `frontend/applicant-status.html` and `frontend/applicant-onboarding.js` provide dedicated accessible enrollment/status screens, including password confirmation and verification resend.
+- Existing registration and administrator handoff remain unchanged with the switch **unset/false**. All new routes return a disabled response until enabled.
+- Requires real verified Resend sender configuration (`RESEND_API_KEY`, `EMAIL_FROM`), Turnstile, clean QA data and opt-in staging release. **Do not switch this on in production until the paid licence server gate is also approved and tested.** No email was sent in this preparation step.
+
+## Outstanding before the applicant flow can be enabled for operational use
+
+- Complete authenticated QA acceptance for the new registration-scoped account, including repeat signup, email link expiry, locked login, multi-school email and failed sender delivery. Password reset and multi-device session renewal remain unimplemented.
+- Configure and verify the transactional email provider, SPF/DKIM and bounce monitoring. The Resend API integration is coded but has not been exercised against a real verified sender.
+- Complete synthetic end-to-end verification of the one-time password-hash transfer and tenant MFA after actual isolated provisioning.
+- Run browser/mobile accessibility and session-isolation tests for the new applicant setup and status screens. Pending schools still cannot log in through the current tenant login.
 - A reviewed transition path for suspended tenants to enter **restricted** sessions without regaining business API privileges. The current routing rejects suspended schools entirely.
-- Synthetic end-to-end tests for verified signup, duplicate email across schools, refused registration, MFA, password reset, pending status, rejected payment, double webhook, refund and the move from restricted to full after code redemption.
+- Synthetic end-to-end tests for verified signup, duplicate email across schools, refused registration, MFA, password reset, pending status, rejected payment, double webhook, refund and move from restricted to full after code redemption; none should be inferred from a passing typecheck or SQL fixture.
 - Paystack signed webhook test and actual in-application subscription lifecycle tests in isolated staging.
 - Final policy on advance payment for pending registrations; refunds, disputes, retention, receipts, messaging and grace periods.
 
