@@ -9,7 +9,7 @@
 - Master database: **edusentia**, 31 verified migrations through \`0025g_platform_subscription_billing\`.
 - Synthetic school database: **edusentia_qa_000001**, initial 15 migrations and tenant runtime parity \`0020\` installed. The full certified reference/operational tenant compatibility install is still **pending**.
 - Master: zero school tenants, platform administrators, auth users and billing orders. All six GHS term/year prices are configured with \`enabled=false\`.
-- Tenant: zero users, students and pupil records; verified through the read-only QA auditor.
+- QA tenant: exactly **one labeled synthetic school** (`QA_EDUSENTIA_BILLING`), zero users, students, pupil records and profiles; verified against Neon after the certified installation.
 - Restricted service login: \`edusentia_worker_login\`, separately password-managed by Neon, never use the owner role as the Worker.
 - Read-only QA auditor: \`edusentia_qa_auditor\`, password-managed by Neon; no write access and BYPASSRLS strictly within the clean QA project, for data-absence audits. The existing separate staging host/role checks are unchanged.
 
@@ -31,7 +31,7 @@ In the GitHub repository's Actions **Variables** add \`PAYSTACK_QA_BOOTSTRAP_PR_
 3. Rechecks empty identities, pupils and records.
 4. Fails closed if the source or database identity differs.
 
-Set \`PAYSTACK_QA_BOOTSTRAP_PR_ENABLED=false\` immediately after the successful run. The QA template compatibility is not certified until the workflow completes successfully.
+Set \`PAYSTACK_QA_BOOTSTRAP_PR_ENABLED=false\` immediately after the successful run. **Completed:** the protected workflow passed. Turn `PAYSTACK_QA_BOOTSTRAP_PR_ENABLED` back to `false` now to prevent further automatic bootstrap attempts.
 
 ## After QA schema certification: protected Cloudflare staging access
 
@@ -57,7 +57,7 @@ Paystack staging Worker secrets \`PAYSTACK_SECRET_KEY\` (\`sk_test_\`) and \`PAY
 
 ## Security/launch gates still pending
 
-- Full certified synthetic tenant schema.
+- Full certified synthetic tenant schema: **COMPLETED, 135 migrations and final checks passed.**
 - A synthetic school, MFA-protected admin and teacher identity.
 - Staging Cloudflare Worker (not production Worker).
 - Signed Paystack test webhook receipt and provider reconciliation.
