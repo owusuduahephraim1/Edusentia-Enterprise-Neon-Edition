@@ -1,4 +1,4 @@
-name: Edusentia synthetic QA administrator and teacher setup (opt-in)
+name: Edusentia synthetic QA School Administrator setup (opt-in)
 on:
   pull_request:
     branches: [main]
@@ -22,7 +22,6 @@ jobs:
     env:
       PAYSTACK_QA_OWNER_DATABASE_URL: ${{ secrets.PAYSTACK_QA_OWNER_DATABASE_URL }}
       PAYSTACK_QA_ADMIN_PASSWORD: ${{ secrets.PAYSTACK_QA_ADMIN_PASSWORD }}
-      PAYSTACK_QA_TEACHER_PASSWORD: ${{ secrets.PAYSTACK_QA_TEACHER_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -32,7 +31,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for secret_name in PAYSTACK_QA_OWNER_DATABASE_URL PAYSTACK_QA_ADMIN_PASSWORD PAYSTACK_QA_TEACHER_PASSWORD; do
+          for secret_name in PAYSTACK_QA_OWNER_DATABASE_URL PAYSTACK_QA_ADMIN_PASSWORD; do
             if [ -z "${!secret_name:-}" ]; then
               echo "::error::A required protected QA secret is missing: $secret_name"
               exit 1
@@ -43,12 +42,12 @@ jobs:
         run: npm install --ignore-scripts
       - name: Verify QA identity setup script syntax
         run: node --check scripts/paystack-qa-identity-provision.mjs
-      - name: Provision exact synthetic QA tenant and roles only
+      - name: Provision synthetic School Administrator, never a Teacher
         run: node scripts/paystack-qa-identity-provision.mjs
       - name: Non-production release summary
         run: |
           echo "### Synthetic QA only" >> "$GITHUB_STEP_SUMMARY"
           echo "Admin identity: qa.admin@example.test, mandatory MFA" >> "$GITHUB_STEP_SUMMARY"
-          echo "Teacher identity: qa.teacher@example.test, Basic 5 Computing assignment" >> "$GITHUB_STEP_SUMMARY"
+          echo "Teacher identity: NOT provisioned. The logged-in MFA School Administrator must create the QA Teacher and assign Basic 5 Computing through Edusentia user management after licence activation." >> "$GITHUB_STEP_SUMMARY"
           echo "No live school records, payments, or payment enablement." >> "$GITHUB_STEP_SUMMARY"
           echo "Disable PAYSTACK_QA_IDENTITIES_PR_ENABLED after successful one-time run." >> "$GITHUB_STEP_SUMMARY"
