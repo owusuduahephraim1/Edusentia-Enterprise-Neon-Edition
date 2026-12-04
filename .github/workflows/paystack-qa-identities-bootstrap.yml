@@ -1,0 +1,54 @@
+name: Edusentia synthetic QA administrator and teacher setup (opt-in)
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/paystack-qa-identities-bootstrap.yml'
+      - 'scripts/paystack-qa-identity-provision.mjs'
+permissions:
+  contents: read
+concurrency:
+  group: edusentia-paystack-qa-identities-only
+  cancel-in-progress: false
+jobs:
+  provision-synthetic-only:
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.head_ref == 'feat/school-subscription-paystack-checkout' &&
+      vars.PAYSTACK_QA_IDENTITIES_PR_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    environment: paystack-qa-bootstrap
+    timeout-minutes: 15
+    env:
+      PAYSTACK_QA_OWNER_DATABASE_URL: ${{ secrets.PAYSTACK_QA_OWNER_DATABASE_URL }}
+      PAYSTACK_QA_ADMIN_PASSWORD: ${{ secrets.PAYSTACK_QA_ADMIN_PASSWORD }}
+      PAYSTACK_QA_TEACHER_PASSWORD: ${{ secrets.PAYSTACK_QA_TEACHER_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Refuse missing protected synthetic-only credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          for secret_name in PAYSTACK_QA_OWNER_DATABASE_URL PAYSTACK_QA_ADMIN_PASSWORD PAYSTACK_QA_TEACHER_PASSWORD; do
+            if [ -z "${!secret_name:-}" ]; then
+              echo "::error::A required protected QA secret is missing: $secret_name"
+              exit 1
+            fi
+          done
+          echo "Synthetic QA credential names are configured. Values will not be logged."
+      - name: Install source-matched dependencies safely
+        run: npm ci --ignore-scripts
+      - name: Verify QA identity setup script syntax
+        run: node --check scripts/paystack-qa-identity-provision.mjs
+      - name: Provision exact synthetic QA tenant and roles only
+        run: node scripts/paystack-qa-identity-provision.mjs
+      - name: Non-production release summary
+        run: |
+          echo "### Synthetic QA only" >> "$GITHUB_STEP_SUMMARY"
+          echo "Admin identity: qa.admin@example.test, mandatory MFA" >> "$GITHUB_STEP_SUMMARY"
+          echo "Teacher identity: qa.teacher@example.test, Basic 5 Computing assignment" >> "$GITHUB_STEP_SUMMARY"
+          echo "No live school records, payments, or payment enablement." >> "$GITHUB_STEP_SUMMARY"
+          echo "Disable PAYSTACK_QA_IDENTITIES_PR_ENABLED after successful one-time run." >> "$GITHUB_STEP_SUMMARY"
