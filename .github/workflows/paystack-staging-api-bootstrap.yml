@@ -1,3 +1,4 @@
+# Owner confirmed staging deployment opt-in after QA password rotation; rerun includes exact synthetic MFA tenant routing fix.
 # QA-only MFA token routing fix re-deployment request, pending protected repository opt-in.
 # One-time owner opt-in for stage-only API rollout; billing stays disabled; QA tenant remains pending activation.
 name: Paystack isolated staging API bootstrap (checkout disabled)
