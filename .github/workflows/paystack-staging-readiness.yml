@@ -7,6 +7,9 @@ on:
       - 'scripts/paystack-staging-readiness.mjs'
       - 'scripts/paystack-cloudflare-readiness.mjs'
       - 'scripts/paystack-staging-connections-check.mjs'
+      - 'scripts/paystack-qa-admin-staging-identity-check.mjs'
+      - 'scripts/verify-teacher-staging-data.mjs'
+      - 'worker/wrangler.jsonc'
 permissions:
   contents: read
 jobs:
@@ -28,6 +31,7 @@ jobs:
       TEACHER_STAGING_NEON_HOST: ${{ vars.TEACHER_STAGING_NEON_HOST }}
       TEACHER_STAGING_QA_TENANT_CODE: ${{ vars.TEACHER_STAGING_QA_TENANT_CODE }}
       TEACHER_STAGING_TENANT_DB: ${{ vars.TEACHER_STAGING_TENANT_DB }}
+      TEACHER_STAGING_TENANT: ${{ vars.TEACHER_STAGING_TENANT_DB }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -43,5 +47,9 @@ jobs:
           fi
       - name: Verify both restricted Neon QA connections without exposing credentials
         run: node scripts/paystack-staging-connections-check.mjs
+      - name: Refuse copied school data using the protected QA auditor
+        run: node scripts/verify-teacher-staging-data.mjs
+      - name: Verify the one MFA School Administrator and pending licence
+        run: node scripts/paystack-qa-admin-staging-identity-check.mjs
       - name: Read-only Cloudflare staging Pages, Worker and R2 inventory
         run: node scripts/paystack-cloudflare-readiness.mjs
