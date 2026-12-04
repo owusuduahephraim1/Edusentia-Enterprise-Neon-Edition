@@ -1,3 +1,4 @@
+# Owner-authorized one-time isolated staging Pages MFA recovery UI rollout; production and billing remain untouched.
 name: Edusentia staging Pages bootstrap (nonproduction, no database)
 on:
   pull_request:
