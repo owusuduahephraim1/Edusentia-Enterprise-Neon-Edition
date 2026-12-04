@@ -7,6 +7,7 @@
   const state={plan:"professional",period:"academic_term",busy:false,requestKey:""};
   function render(target,data,message="",kind=""){
     const prices=Array.isArray(data.prices)?data.prices:[],orders=Array.isArray(data.orders)?data.orders:[];
+    const addOns=Array.isArray(data.addOns)?data.addOns:[];
     const rank={starter:1,professional:2,enterprise:3},current=String(data.currentPlanCode||"starter").toLowerCase();
     if((rank[state.plan]||0)<(rank[current]||0))state.plan=rank[current]?current:"starter";
     const selected=prices.find(p=>p.plan_code===state.plan&&p.period_type===state.period);
@@ -24,6 +25,7 @@
         <small>${esc(o.reference)} · ${esc(currency(o.amount_minor))}</small><span>${esc(label)}</span></div>
         ${canVerify?`<button class="button secondary small" type="button" data-eds-verify="${esc(o.reference)}">Verify payment</button>`:""}</div>`;
     }).join("");
+    const addonPreview=addOns.map(item=>`<div class="eds-billing-order eds-billing-addon"><div><strong>${esc(item.name)}</strong><small>${esc(item.description)}</small><span>Proposed price: ${esc(currency(item.amount_minor))}</span></div><span class="eds-billing-unavailable" aria-label="Add-on purchasing is not yet available">Not for sale yet</span></div>`).join("");
     target.innerHTML=`<section class="panel pad eds-billing-shell" aria-label="Purchase school subscription">
       <div class="eds-billing-head"><div><h4>Purchase or renew a school plan</h4><p>Select a package and the licence duration used by your academic calendar.</p></div><span class="chip">Secure checkout</span></div>
       <div class="eds-billing-layout">
@@ -43,6 +45,10 @@
         </div>
       </div>
       ${message?`<p class="eds-billing-feedback ${kind}" role="status">${esc(message)}</p>`:""}
+      <section class="eds-billing-orders eds-billing-addons" aria-label="Future optional school upgrades"><h5>Optional upgrades, preview only</h5>
+        <p class="muted">Proposed add-on prices are adjustable by the Platform Super Administrator. Purchases remain unavailable until storage quota enforcement and messaging delivery are approved.</p>
+        ${addonPreview||'<p class="muted">Optional upgrades have not been configured.</p>'}
+      </section>
       <div class="eds-billing-orders"><h5>Recent subscription purchases</h5>
         ${orderRows||'<p class="muted">No purchase requests have been created for this school.</p>'}</div>
     </section>`;
