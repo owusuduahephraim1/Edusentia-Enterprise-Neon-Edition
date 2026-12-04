@@ -16,7 +16,9 @@ create table if not exists platform.billing_prices (
 create table if not exists platform.billing_orders (
   id uuid primary key default gen_random_uuid(),
   tenant_id uuid not null references app.tenants(id) on delete cascade,
-  requested_by uuid references authn.users(id) on delete set null,
+  -- The school administrator is authenticated in an isolated school database.
+  -- Preserve their UUID for audit without a cross-database foreign key.
+  requested_by uuid,
   request_key uuid not null,
   reference text not null unique check (reference ~ '^EDS-[a-f0-9-]{36}$'),
   plan_code text not null references platform.license_plans(code),
