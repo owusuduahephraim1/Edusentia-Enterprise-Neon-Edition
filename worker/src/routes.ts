@@ -18,6 +18,7 @@ import { handlePublicDocumentVerification } from "./public-document-verification
 import { handleTeachingLibrary } from "./teaching-library";
 import { handleSbaScores } from "./sba-scores";
 import { handleGhanaStandards } from "./ghana-standards";
+import { handleSchoolBilling } from "./subscription-billing";
 
 // Authentication and authorization routes fail closed before tenant data access. Users, Reports, and Operations include the 0061 Neon production parity repairs.
 // Class Teacher workspace parity: bootstrap exposes certified role-scoped academic arrays and permissions.
@@ -152,6 +153,8 @@ export async function route(request:Request,env:Env,requestId:string):Promise<Re
   if(passwordChangeRequired&&!(method==="GET"&&p==="/api/bootstrap")){
     return error("password_change_required","Replace the temporary password before continuing",428,requestId);
   }
+  const billingResponse=await handleSchoolBilling(request,env,master,ctx,requestId);
+  if(billingResponse)return billingResponse;
   const ghanaResponse=await handleGhanaStandards(request,sql,ctx,requestId);
   if(ghanaResponse)return ghanaResponse;
   const teachingLibraryResponse=await handleTeachingLibrary(request,env,sql,ctx,requestId);
@@ -288,6 +291,11 @@ export async function route(request:Request,env:Env,requestId:string):Promise<Re
         ${String(claim.period_type)},${String(claim.period_label)}
       ) result`;
       const completedRows=await master`select platform.complete_plan_authorization(${claim.authorization_id}::uuid,${ctx.tenantId}::uuid,${ctx.userId}) result`;
+      // Paid purchase state is reconciled after the existing secure licence
+      // activation succeeds. A billing-read failure must not undo activation.
+      try{await master`update platform.billing_orders set status='active',updated_at=now()
+        where authorization_id=${claim.authorization_id}::uuid and status='activation_issued'`;}
+      catch(e){console.warn(JSON.stringify({event:'billing_activation_reconciliation_deferred',authorizationId:claim.authorization_id,message:String((e as any)?.message||e)}));}
       return json({ok:true,license:(appliedRows[0] as any)?.result,authorization:(completedRows[0] as any)?.result});
     }catch(e:any){
       await master`select platform.release_plan_authorization_claim(${claim.authorization_id}::uuid,${ctx.tenantId}::uuid,${String(e?.message||e).slice(0,500)})`;
