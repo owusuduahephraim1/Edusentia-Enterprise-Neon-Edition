@@ -76,6 +76,8 @@ jobs:
           node scripts/paystack-staging-connections-check.mjs
           psql "$TEACHER_STAGING_ADMIN_NEON_URL" -X -v ON_ERROR_STOP=1 -c "select 1" >/dev/null
           node scripts/verify-teacher-staging-data.mjs
+      - name: Verify one synthetic-only MFA Administrator; no licence or pupil bypass
+        run: node scripts/paystack-qa-admin-staging-identity-check.mjs
       - name: Validate Worker bundle and exact Cloudflare staging bucket
         shell: bash
         run: |
