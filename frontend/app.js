@@ -536,7 +536,7 @@
       enterRestricted(session);
       return;
     }
-    document.body.classList.remove("eds-school-access-restricted");
+    if(typeof document!=="undefined")document.body.classList.remove("eds-school-access-restricted");
     state.boot=await api().bootstrap();
     // The initial bootstrap includes dashboard data. A user-initiated revisit
     // still fetches fresh statistics instead of treating these as cached.
