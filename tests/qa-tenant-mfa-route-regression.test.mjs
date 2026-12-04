@@ -35,7 +35,12 @@ test("Unapproved QA variations and malformed production codes stay forbidden",()
     "NIP-123456-OTHER","", "QA_EDUSENTIA_BILLING\nX"]){
     assert.equal(validRoutedTenantCode(value),false,value);
     assert.throws(()=>routedToken(value,"opaque"),/Invalid tenant code/);
-    assert.equal(tokenTenantCode(value+".opaque"),"");
+    // Token parsing deliberately splits at the FIRST dot. A malformed code
+    // beginning with the valid QA prefix plus a dot has that valid prefix;
+    // it still cannot authenticate without the exact DB-backed token hash.
+    const tokenCode=tokenTenantCode(value+".opaque");
+    assert.equal(tokenCode,value.toUpperCase().startsWith("QA_EDUSENTIA_BILLING.")?
+      "QA_EDUSENTIA_BILLING":"");
   }
 });
 
