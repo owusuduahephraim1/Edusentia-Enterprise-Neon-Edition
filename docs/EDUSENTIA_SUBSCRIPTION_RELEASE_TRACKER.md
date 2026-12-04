@@ -1,6 +1,14 @@
 # Edusentia commercial subscription release tracker
 Updated 2026-12-04. This is an **incomplete protected development branch**, not permission to collect real funds.
 
+## Upgrade Plan responsive layout deployed and verified in staging, December 4, 2026
+
+- Owner confirmed `PAYSTACK_STAGING_PAGES_PR_ENABLED=true` for a protected QA-only Pages rollout. First Actions run [#47439378847](https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/47439378847) uploaded the assets successfully, but its immediate stable-alias read-back failed. The verification was amended to allow Cloudflare promotion and report named failing checks.
+- The final protected [staging Pages deployment #47439706346](https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/47439706346) **passed**, including live verification of the MFA continuation, school/expiry metadata styling, error-safe catalogue retry, HTML/JS/CSS revisions, PWA cache version, exact staging host/API, and payment-return page.
+- **Verified in isolated QA Neon after deployment:** exactly one Administrator with a verified authenticator, zero Teacher/student records, zero billing orders, no sellable optional add-ons, and `pending_activation` licence. The Worker can SELECT the add-on price catalogue but cannot UPDATE it. Checkout is still disabled.
+- **Owner action required now:** reset repository variable `PAYSTACK_STAGING_PAGES_PR_ENABLED=false` to prevent repeated staging deployments. A browser hard reload should display the new school/expiry layout and remove the SQL permission error. No production merge, operational payment, or licence activation occurred.
+- This is **not** proof of the pending paid activation lifecycle. Provider-signed sandbox webhook, Super Administrator MFA authorization, payment reconciliation, one-time code redemption and post-activation role tests are separate outstanding gates.
+
 ## Upgrade Plan add-on catalogue read-only permission fix, December 4, 2026
 
 - Owner's screenshot confirmed first successful MFA-gated navigation to restricted **Upgrade Plan**; existing school modules correctly remain locked. The screen also exposed `permission denied for table billing_addon_prices` and rendered the school and expiry values without adequate visual separation.
