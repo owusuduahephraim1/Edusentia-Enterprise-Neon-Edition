@@ -1,3 +1,6 @@
+# One-time QA Administrator bootstrap for the isolated synthetic school only.
+# The School Administrator creates teacher credentials later using Edusentia User Management.
+# PAYSTACK_QA_IDENTITIES_PR_ENABLED must be reset to false after a successful run.
 name: Edusentia synthetic QA School Administrator setup (opt-in)
 on:
   pull_request:
