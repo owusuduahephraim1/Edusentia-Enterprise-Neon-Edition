@@ -168,6 +168,7 @@
     platformLogout:async()=>{try{return await post("/api/platform/auth/logout");}finally{clearPlatformSessionToken();}},
     platformOverview:()=>request("/api/platform/overview"),
     platformBillingOverview:()=>request("/api/platform/billing/overview"),
+    platformBillingReconciliation:()=>request("/api/platform/billing/reconciliation"),
     platformSetBillingPrice:(payload)=>post("/api/platform/billing/prices",payload),
     platformSetBillingAddOn:(payload)=>post("/api/platform/billing/addons",payload),
     platformAuthorizeBillingOrder:(orderId,payload)=>post(`/api/platform/billing/orders/${encodeURIComponent(orderId)}/authorize`,payload),
