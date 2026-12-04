@@ -1,6 +1,15 @@
 # Edusentia commercial subscription release tracker
 Updated 2026-12-04. This is an **incomplete protected development branch**, not permission to collect real funds.
 
+## Latest QA staging release checkpoint, December 4, 2026
+
+- **Verified successful deployment:** the protected [staging-only GitHub Actions run #47429176175](https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/47429176175) completed successfully on PR #115. Worker bundle, independent isolated Neon worker/auditor identities, eight synthetic-data quarantine checks, mandatory pending-licence QA Administrator identity, and dedicated Cloudflare R2 staging bucket all passed.
+- Deployed only `edusentia-enterprise-neon-api-staging.edusentia-enterprise-neon.workers.dev` with `SCHOOL_ACCESS_GATE_ENABLED=true`, `BILLING_CHECKOUT_ENABLED=false`, `PAYSTACK_MODE=disabled`, `PAYSTACK_LIVE_APPROVED=false`; no production deployment or operational billing. **The owner must now set `PAYSTACK_STAGING_API_PR_ENABLED=false` after this approved one-time rollout.**
+- Live staging HTTP smoke passed API health, unauthenticated Teacher Library denial, rejected wrong-origin mutations, and authenticated-origin-but-no-session denial. These checks **do not** substitute for authenticated MFA or paid-license entitlement acceptance.
+- Independent post-deployment Neon read-back: exactly one synthetic Administrator login route/user, zero Teachers, students, MFA factors, active/historical sessions and billing orders; licence still `pending_activation`.
+- **Next gated step:** owner signs in to the dedicated staging Pages school using the protected QA password, enrolls a TOTP authenticator, and configures protected `PAYSTACK_QA_ADMIN_TOTP_SECRET` only for the opt-in authenticated negative-access smoke. Leave `PAYSTACK_QA_IDENTITIES_PR_ENABLED=false`, and keep the separate `PAYSTACK_QA_ADMIN_MFA_PR_ENABLED=false` until MFA enrollment is complete. No Teacher or payment order should be created.
+- Historical statements further below that staging deployment is pending are superseded by this latest checkpoint. Full signed Paystack sandbox webhook, independent reconciliation, Platform Super Admin MFA approval, activation authorization, license redemption and post-activation School Administrator-created Teacher are not yet verified.
+
 ## 1. Synthetic school: School Administrator first, Teacher created by the school
 
 - **Successfully provisioned in isolated QA on December 4, 2026:** dedicated synthetic school `QA_EDUSENTIA_BILLING`, one `qa.admin@example.test` School System Administrator with scrypt credential, mandatory MFA configuration and single active master login route. Read-back confirmed one admin membership/profile, Basic 5 and Computing reference rows, no Teacher accounts or assignments, zero students, zero billing orders and a `pending_activation` licence. Successful protected GitHub Actions run: https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/47422012183 .
