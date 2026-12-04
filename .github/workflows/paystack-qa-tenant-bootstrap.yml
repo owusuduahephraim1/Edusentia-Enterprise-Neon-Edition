@@ -15,7 +15,8 @@ jobs:
     if: >-
       github.event.pull_request.head.repo.full_name == github.repository &&
       github.head_ref == 'feat/school-subscription-paystack-checkout' &&
-      vars.PAYSTACK_QA_BOOTSTRAP_PR_ENABLED == 'true'
+      vars.PAYSTACK_QA_BOOTSTRAP_PR_ENABLED == 'true' &&
+      vars.PAYSTACK_QA_BOOTSTRAP_REPEAT_APPROVED == 'true'
     runs-on: ubuntu-latest
     environment: paystack-qa-bootstrap
     timeout-minutes: 30
