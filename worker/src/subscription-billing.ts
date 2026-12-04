@@ -89,12 +89,13 @@ export async function handleSchoolBilling(request:Request,env:Env,sql:any,ctx:Se
     const prices=await sql`select p.plan_code,lp.name as plan_name,p.period_type,p.amount_minor,p.currency,p.enabled
       from platform.billing_prices p join platform.license_plans lp on lp.code=p.plan_code
       where lp.active=true order by lp.sort_order,p.period_type`;
+    const currentRows=await sql`select plan_code from platform.tenant_control where tenant_id=${ctx.tenantId}::uuid limit 1`;
     const orders=await sql`select o.id,o.reference,o.plan_code,o.period_type,o.amount_minor,o.currency,o.status,
       o.created_at,o.verified_at,a.status as activation_status
       from platform.billing_orders o
       left join platform.plan_authorizations a on a.id=o.authorization_id
       where o.tenant_id=${ctx.tenantId}::uuid order by o.created_at desc limit 15`;
-    return json({ok:true,checkoutReady:isReady(env),prices,orders});
+    return json({ok:true,checkoutReady:isReady(env),currentPlanCode:String((currentRows[0] as any)?.plan_code||''),prices,orders});
   }
 
   if(method==="POST"&&p==="/api/billing/checkout"){
@@ -107,7 +108,12 @@ export async function handleSchoolBilling(request:Request,env:Env,sql:any,ctx:Se
     const quoted=await sql`select p.amount_minor,p.currency from platform.billing_prices p
       join platform.license_plans lp on lp.code=p.plan_code
       where p.plan_code=${planCode} and p.period_type=${periodType}
-      and p.enabled=true and lp.active=true limit 1`;
+      and p.enabled=true and lp.active=true
+      and lp.sort_order >= (
+        select current_plan.sort_order from platform.tenant_control tc
+        join platform.license_plans current_plan on current_plan.code=tc.plan_code
+        where tc.tenant_id=${ctx.tenantId}::uuid and tc.status='active' limit 1
+      ) limit 1`;
     if(!quoted[0])return error("price_not_authorized","This plan and licence period cannot currently be purchased",409,requestId);
     const amount=Number((quoted[0] as any).amount_minor),contact=emailFor(ctx);
     const old=await sql`select * from platform.billing_orders
@@ -130,11 +136,13 @@ export async function handleSchoolBilling(request:Request,env:Env,sql:any,ctx:Se
       on conflict (tenant_id,request_key) do nothing returning id`;
     if(!inserted[0])return error("checkout_conflict","This checkout request is already being prepared. Refresh your purchase status.",409,requestId);
     const id=String((inserted[0] as any).id);
+    let providerInitialized=false;
     try{
       const data:any=await paystack(env,"/transaction/initialize",{method:"POST",body:JSON.stringify({
         email:contact,amount,currency:"GHS",reference,
         metadata:{edusentia_order_id:id,edusentia_tenant_id:ctx.tenantId,license_period_type:periodType,plan_code:planCode}
       })});
+      providerInitialized=true;
       const target=new URL(String(data?.authorization_url||""));
       if(target.protocol!=="https:"||target.hostname!=="checkout.paystack.com")
         throw fail("Payment provider returned an invalid checkout URL","payment_provider_unavailable",502);
@@ -143,7 +151,8 @@ export async function handleSchoolBilling(request:Request,env:Env,sql:any,ctx:Se
       await sql`insert into platform.billing_events(order_id,event_type) values(${id}::uuid,'checkout_initialized')`;
       return json({ok:true,orderId:id,reference,checkoutUrl:target.toString(),status:"pending_payment"},201);
     }catch(e){
-      await sql`update platform.billing_orders set status='failed',updated_at=now()
+      // If the provider accepted the transaction, keep it recoverable by webhook.
+      if(!providerInitialized)await sql`update platform.billing_orders set status='failed',updated_at=now()
         where id=${id}::uuid and status='initiating'`;
       throw e;
     }
