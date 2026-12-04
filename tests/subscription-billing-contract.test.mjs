@@ -59,6 +59,24 @@ test("Only paid unused codes can be reissued and old codes are revoked atomicall
   assert.match(consoleSource,/platformReissueBillingOrder/);
   assert.match(consoleSource,/showPaidAuthorizationCode/);
 });
+test("Paid licence approval and replacement require a fresh provider settlement check",()=>{
+  const billing=read("worker/src/subscription-billing.ts");
+  assert.match(billing,/async function assertPaidOrderStillSettled\(/);
+  assert.match(billing,/await assertPaidOrderStillSettled\(env,sql,orderId\)/);
+  assert.match(billing,/await assertPaidOrderStillSettled\(env,sql,replacement\[1\]\)/);
+  assert.match(billing,/String\(payment\.status\)!=="success"/);
+  assert.match(billing,/payment_not_settled/);
+  assert.match(billing,/approval_provider_status_changed/);
+  assert.match(billing,/approval_provider_mismatch/);
+});
+test("Super Admin can recheck pending payments without re-charging the school",()=>{
+  const billing=read("worker/src/subscription-billing.ts");
+  const admin=read("frontend/platform-saas-admin.js");
+  assert.match(billing,/\/reconcile\$\/i/);
+  assert.match(billing,/confirmPaidOrder\(env,sql,String\(\(rows\[0\] as any\)\.reference\)\)/);
+  assert.match(admin,/platformReconcileBillingOrder/);
+  assert.match(admin,/Recheck provider/);
+});
 test("Browser scripts parse without executing and expose no payment-provider secret",()=>{
   for(const path of ["frontend/edusentia-billing.js","frontend/platform-saas-admin.js","frontend/parity-enterprise-workspaces.js","frontend/api-client.js"]){
     const s=read(path);
