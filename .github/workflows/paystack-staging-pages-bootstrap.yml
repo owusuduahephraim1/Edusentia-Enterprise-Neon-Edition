@@ -15,7 +15,8 @@ jobs:
   staging-pages-only:
     if: >-
       github.event.pull_request.head.repo.full_name == github.repository &&
-      github.head_ref == 'feat/school-subscription-paystack-checkout'
+      github.head_ref == 'feat/school-subscription-paystack-checkout' &&
+      vars.PAYSTACK_STAGING_PAGES_PR_ENABLED == 'true'
     runs-on: ubuntu-latest
     environment: teacher-library-staging
     timeout-minutes: 15
