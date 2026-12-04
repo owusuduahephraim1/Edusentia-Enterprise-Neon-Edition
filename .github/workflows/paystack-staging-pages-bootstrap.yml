@@ -52,7 +52,44 @@ jobs:
         run: node scripts/paystack-staging-pages-create.mjs
       - name: Install same-origin PDF preview assets for staging
         run: node scripts/stage-teacher-pdfjs.mjs --with-worker
+      - name: Force isolated staging MFA asset refresh without changing production shell versions
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          const from="app.js?v=20261203-mobile-nav-v6";
+          const to="app.js?v=20261204-qa-mfa-recovery-v1";
+          for(const path of ["frontend/index.html","frontend/service-worker.js"]){
+            const current=fs.readFileSync(path,"utf8");
+            if(current.split(from).length!==2)throw Error("Unexpected original shell revision in "+path);
+            fs.writeFileSync(path,current.replace(from,to));
+          }
+          const file="frontend/service-worker.js",sw=fs.readFileSync(file,"utf8");
+          const oldCache='const CACHE = "edusentia-neon-v54-subscription-billing-v1";';
+          const newCache='const CACHE = "edusentia-neon-v55-qa-mfa-recovery-v1";';
+          if(sw.split(oldCache).length!==2)throw Error("Unexpected existing PWA cache version");
+          fs.writeFileSync(file,sw.replace(oldCache,newCache));
+          console.log("QA-only staging MFA asset and service-worker cache revisions pinned.");
+          NODE
       - name: Publish ONLY dedicated staging Pages (no Worker, Neon, R2 or live billing changes)
         run: npx wrangler pages deploy frontend --project-name edusentia-library-staging --branch teacher-library-staging
+      - name: Confirm live staging MFA recovery continuation assets
+        run: |
+          node --input-type=module <<'NODE'
+          const origin="https://edusentia-library-staging.pages.dev";
+          const req=async path=>{
+            const response=await fetch(origin+path,{headers:{"Cache-Control":"no-cache"},signal:AbortSignal.timeout(15000)});
+            if(!response.ok||new URL(response.url).origin!==origin)throw Error("Staging MFA asset not reachable");
+            return response.text();
+          };
+          const html=await req("/?qa_recovery_release=20261204-v1");
+          const js=await req("/app.js?v=20261204-qa-mfa-recovery-v1");
+          const sw=await req("/service-worker.js?qa_recovery_release=20261204-v1");
+          if(!html.includes("app.js?v=20261204-qa-mfa-recovery-v1")||
+             !js.includes("async function enterFromVerifiedMfa()")||
+             !js.includes("await enterFromVerifiedMfa();")||
+             !sw.includes('const CACHE = "edusentia-neon-v55-qa-mfa-recovery-v1";'))
+            throw Error("Staging MFA recovery confirmation was not published correctly");
+          console.log("PASS: staging-only MFA recovery continuation and refreshed browser cache.");
+          NODE
       - name: Verify staging Pages config and payment-return page from public internet
         run: node scripts/paystack-staging-pages-verify.mjs
