@@ -61,7 +61,11 @@ test("Only explicitly authorized HTTPS application origins pass Worker CORS and 
     assert.equal(isAllowedAppOrigin(env,origin),false,origin);
   assert.match(corsSource,/if\(isAllowedAppOrigin\(env,origin\)\)/);
   assert.match(corsSource,/access-control-allow-credentials/);
-  assert.match(workerSource,/unsafe && !bootstrapCli && !isAllowedAppOrigin\(env,origin\)/);
+  assert.match(workerSource,/unsafe && !bootstrapCli && !verifiedWebhookRoute && !isAllowedAppOrigin\(env,origin\)/);
+  assert.match(workerSource,/verifiedWebhookRoute=pathname===\x27\/api\/billing\/paystack\/webhook\x27 && request.method===\x27POST\x27/);
+  const billingSource=fs.readFileSync("worker/src/subscription-billing.ts","utf8");
+  assert.match(billingSource,/crypto\.subtle\.verify\("HMAC"/);
+  assert.match(billingSource,/confirmPaidOrder\(env,sql,reference\)/);
 });
 
 test("Turnstile challenge host is bound to the invoking allowed application origin",()=>{
