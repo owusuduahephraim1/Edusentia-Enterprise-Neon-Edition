@@ -94,11 +94,15 @@ test("Existing TOTP factor, without new recovery codes, also restores entitlemen
   assert.equal(b.entries[0].access.mode,"restricted");
   assert.equal(formButton.disabled,false);
 });
-test("Recovery confirmation asset is cache-busted in both HTML and service-worker shell",()=>{
+test("Recovery confirmation is cache-busted only in isolated QA Pages release, preserving production shell contracts",()=>{
   const index=fs.readFileSync("frontend/index.html","utf8");
   const sw=fs.readFileSync("frontend/service-worker.js","utf8");
+  const workflow=fs.readFileSync(".github/workflows/paystack-staging-pages-bootstrap.yml","utf8");
   const rev="app.js?v=20261204-qa-mfa-recovery-v1";
-  assert.ok(index.includes(rev));
-  assert.ok(sw.includes(rev));
-  assert.match(sw,/const CACHE = "edusentia-neon-v55-qa-mfa-recovery-v1";/);
+  assert.ok(index.includes("app.js?v=20261203-mobile-nav-v6"));
+  assert.ok(sw.includes("app.js?v=20261203-mobile-nav-v6"));
+  assert.match(sw,/const CACHE = "edusentia-neon-v54-subscription-billing-v1";/);
+  assert.ok(workflow.includes(rev));
+  assert.ok(workflow.includes('const CACHE = "edusentia-neon-v55-qa-mfa-recovery-v1";'));
+  assert.ok(workflow.includes("Confirm live staging MFA recovery continuation assets"));
 });
