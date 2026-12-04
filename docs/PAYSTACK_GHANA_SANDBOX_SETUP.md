@@ -83,3 +83,9 @@ When those values and a clean synthetic QA school have been provisioned, the alr
 The Pages bootstrap workflow completed successfully. It now requires the separate GitHub variable **PAYSTACK_STAGING_PAGES_PR_ENABLED=true** before any later automatic republish; leaving that variable unset prevents additional unattended Pages writes. The Paystack Test Mode callback URL can now point to the verified **payment-return.html** page. Do not enter or activate the Test Mode webhook URL until the staging Worker exists and its signed webhook endpoint is reachable and properly configured.
 
 Even after the Worker is deployed, billing must remain disabled while separate Paystack test keys, webhook signing secret, QA administrator MFA, and end-to-end webhook/code-redemption tests are completed.
+
+
+## Verified QA tenant compatibility installation
+On 2026-12-04, the protected GitHub QA bootstrap run [47400033156](https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/47400033156) completed successfully on the **separate synthetic Neon project only**. Direct read-back confirms 135 tenant migrations through `0101_sba_csv_import`, exactly one synthetic tenant `QA_EDUSENTIA_BILLING`, and zero authenticated users, student records, or user profiles. The QA master has 31 migrations, zero tenant records or billing orders, and six *disabled* price records. The certified audit RPC is accessible to the restricted Worker runtime.
+
+The one-time repository variable `PAYSTACK_QA_BOOTSTRAP_PR_ENABLED` should now be set to `false`. Do not deploy the staging Worker until its separate worker/auditor connection strings, test session pepper, QA identity, and R2 safeguards are verified. This QA bootstrap does not activate production or sandbox billing.
