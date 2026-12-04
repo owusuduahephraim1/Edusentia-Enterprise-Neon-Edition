@@ -170,6 +170,7 @@
     platformBillingOverview:()=>request("/api/platform/billing/overview"),
     platformSetBillingPrice:(payload)=>post("/api/platform/billing/prices",payload),
     platformAuthorizeBillingOrder:(orderId,payload)=>post(`/api/platform/billing/orders/${encodeURIComponent(orderId)}/authorize`,payload),
+    platformReissueBillingOrder:(orderId,payload)=>post(`/api/platform/billing/orders/${encodeURIComponent(orderId)}/reissue`,payload),
     platformMfaFactors:()=>request("/api/platform/mfa/factors"),
     platformMfaEnroll:(friendlyName)=>post("/api/platform/mfa/enroll",{friendlyName}),
     platformMfaVerify:(factorId,code)=>post(`/api/platform/mfa/factors/${factorId}/verify`,{code}),
