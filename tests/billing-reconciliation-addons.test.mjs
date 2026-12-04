@@ -61,6 +61,9 @@ test("long Upgrade Plan does not use overlaying sticky header",()=>{
  assert.match(ui,/function schoolLicenceSummary/);
  assert.match(ui,/timeZone:"Africa\/Accra"/);
  assert.match(ui,/remaining:[\s\S]*" days remaining"/);
- assert.match(css,/\.page-head\.eds-upgrade-title/);
- assert.match(css,/position:relative/);
+ const app=fs.readFileSync("frontend/app.js","utf8");
+ assert.match(app,/byId\("content"\)\.innerHTML=\x60<div class="page-head">/);
+ assert.match(app,/document\.body\.classList\.add\("eds-school-access-restricted"\)/);
+ assert.match(css,/\.eds-enterprise-ui\.eds-school-access-restricted #appShell #content > \.page-head\s*\{\s*position:static;/);
+ assert.doesNotMatch(css,/\.page-head\.eds-upgrade-title/);
 });
