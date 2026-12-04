@@ -16,6 +16,9 @@ export interface Env {
   PRODUCT_VERSION?: string;
   /** Paid school billing remains disabled unless explicitly opted in. */
   BILLING_CHECKOUT_ENABLED?: string;
+  /** Test and live collection require distinct explicitly configured modes. */
+  PAYSTACK_MODE?: string;
+  PAYSTACK_LIVE_APPROVED?: string;
   PAYSTACK_SECRET_KEY?: string;
   PAYSTACK_WEBHOOK_SECRET?: string;
   RESEND_API_KEY?: string;
