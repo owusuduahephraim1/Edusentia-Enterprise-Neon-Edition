@@ -102,3 +102,16 @@ The dedicated staging Pages project, R2 bucket, and Worker now exist. All billin
 
 ## Updated synthetic-only QA account gate
 The master now has one synthetic `QA_EDUSENTIA_BILLING` registry entry in `provisioning` status. No real school records, logins or payment orders were added. A protected *one-time* admin/teacher provisioner is prepared but not run; see `docs/EDUSENTIA_SUBSCRIPTION_RELEASE_TRACKER.md` for the required distinct QA passwords, MFA, opt-in variable and remaining account testing.
+
+## School-controlled Teacher account QA policy (December 4, 2026)
+
+The QA identity bootstrap now creates **only** the MFA-required School System Administrator. No Teacher user, password, staff record, assignment, or Teacher login directory row may be inserted by bootstrap.
+
+1. Put a strong synthetic `PAYSTACK_QA_ADMIN_PASSWORD` in the protected `paystack-qa-bootstrap` GitHub environment; `PAYSTACK_QA_OWNER_DATABASE_URL` remains protected there. Do not add or use `PAYSTACK_QA_TEACHER_PASSWORD` for this stage.
+2. Explicitly opt in to the one-time admin bootstrap with `PAYSTACK_QA_IDENTITIES_PR_ENABLED=true`. After success, disable it again.
+3. Complete the School Administrator's first login and mandatory MFA. Confirm school business APIs and user creation stay unavailable while paid access is not activated.
+4. Validate the sandbox purchase, Paystack provider reconciliation, MFA-backed Platform Super Administrator authorization and one-time code redemption. A successful payment by itself does not unlock the school.
+5. **Through the School Administrator's authenticated User Management workspace**, create a synthetic Teacher with assigned class/subject permissions using the existing `admin-user-management` operation. The School Administrator controls the Teacher's temporary credential and required password change.
+6. Only now configure `TEACHER_STAGING_QA_TEACHER_EMAIL` and `TEACHER_STAGING_QA_TEACHER_PASSWORD` in protected `teacher-library-staging` secrets using the actual account created by the School Administrator. Complete Teacher login, role separation, assignment, and negative subscription tests.
+
+Production credentials, actual school records, real pupils, operational charges, or unreviewed production changes must never be used for this QA process. No Teacher credentials are to be sent to the assistant or source control.
