@@ -483,13 +483,15 @@
     byId("pageTitle").textContent=heading;
     byId("pageSubtitle").textContent="Your records are preserved while school access is restricted";
     const expiry=state.access?.expiresAt?new Date(state.access.expiresAt):null;
-    const expiryText=expiry&&!Number.isNaN(expiry.getTime())?new Intl.DateTimeFormat("en-GH",{dateStyle:"medium",timeZone:"Africa/Accra"}).format(expiry):"Not available";
+    const expiryText=expiry&&!Number.isNaN(expiry.getTime())?new Intl.DateTimeFormat("en-GH",{dateStyle:"medium",timeZone:"Africa/Accra"}).format(expiry):state.access?.reason==="awaiting_activation"?"Pending activation":"Not available";
     byId("content").innerHTML=`<div class="page-head"><div><h3>${escapeHtml(heading)}</h3><p>Registration, licence and account controls are verified separately.</p></div></div>
       <section class="panel pad eds-restricted-notice" role="status" aria-live="polite">
         <div class="license-banner warning"><div><strong>School operations are temporarily restricted</strong>
         <span>${escapeHtml(restrictedAccessMessage())}</span></div></div>
-        <div class="detail-list"><div class="detail-row"><span>School</span><strong>${escapeHtml(state.session?.membership?.tenantName||"Registered school")}</strong></div>
-        <div class="detail-row"><span>Licence expiry</span><strong>${escapeHtml(expiryText)}</strong></div></div>
+        <div class="eds-restricted-meta" aria-label="School and licence details">
+          <div class="eds-restricted-meta-row"><span>School</span><strong>${escapeHtml(state.session?.membership?.tenantName||"Registered school")}</strong></div>
+          <div class="eds-restricted-meta-row"><span>Licence expiry</span><strong>${escapeHtml(expiryText)}</strong></div>
+        </div>
         <p class="muted">All school records remain intact. Access to teaching, assessment, finance, reports and administration is unavailable until the school is approved and has an active licence. Contact the Platform Super Administrator if approval is pending or access remains restricted after activation.</p>
       </section>
       ${isAdmin?`<div id="edusentiaBillingMount" aria-live="polite"></div>
