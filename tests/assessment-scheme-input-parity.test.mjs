@@ -31,6 +31,6 @@ test("Neon save_assessment_scheme keeps the certified Supabase total-weight tole
 
 test("assessment input fix is cache-busted for deployed tenants",()=>{
   const sw=read("frontend/service-worker.js");
-  assert.match(sw,/edusentia-neon-v53-family-finance-v4/);
+  assert.match(sw,/edusentia-neon-v54-subscription-billing-v1/);
   assert.ok(sw.includes("./parity-academics.js"));
 });
