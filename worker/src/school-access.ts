@@ -62,7 +62,8 @@ export function restrictedRouteAllowed(method:string,path:string,role:string,acc
   return false;
 }
 
-export async function schoolAccessForSession(env:Env,ctx:SessionContext):Promise<SchoolAccessDecision>{
+export async function schoolAccessForTenantId(env:Env,tenantId:string):Promise<SchoolAccessDecision>{
+  if(!/^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(tenantId))return decideSchoolAccess(null);
   const master=db(env);
   // An old or unrelated payment is never proof of the currently active
   // licence. Match the completed order to the exact redeemed authorization,
@@ -81,6 +82,7 @@ export async function schoolAccessForSession(env:Env,ctx:SessionContext):Promise
            and pa.license_expires_at=tc.license_expires_at
            and bo.plan_code=tc.plan_code and bo.period_type=tc.license_period_type
       ) paid_activation_active
-      from platform.tenant_control tc where tc.tenant_id=${ctx.tenantId}::uuid limit 1`;
+      from platform.tenant_control tc where tc.tenant_id=${tenantId}::uuid limit 1`;
   return decideSchoolAccess((result[0] as Control)||null);
 }
+\nexport async function schoolAccessForSession(env:Env,ctx:SessionContext):Promise<SchoolAccessDecision>{\n  return schoolAccessForTenantId(env,ctx.tenantId);\n}\n
