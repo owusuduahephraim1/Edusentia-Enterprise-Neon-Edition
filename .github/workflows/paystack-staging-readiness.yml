@@ -1,0 +1,35 @@
+name: Paystack staging readiness (read-only, PR)
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/paystack-staging-readiness.yml'
+      - 'scripts/paystack-staging-readiness.mjs'
+permissions:
+  contents: read
+jobs:
+  read-only-preflight:
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.head_ref == 'feat/school-subscription-paystack-checkout'
+    runs-on: ubuntu-latest
+    environment: teacher-library-staging
+    timeout-minutes: 5
+    env:
+      TEACHER_STAGING_CF_API_TOKEN: ${{ secrets.TEACHER_STAGING_CF_API_TOKEN }}
+      TEACHER_STAGING_CF_ACCOUNT_ID: ${{ secrets.TEACHER_STAGING_CF_ACCOUNT_ID }}
+      TEACHER_STAGING_WORKER_NEON_URL: ${{ secrets.TEACHER_STAGING_WORKER_NEON_URL }}
+      TEACHER_STAGING_ADMIN_NEON_URL: ${{ secrets.TEACHER_STAGING_ADMIN_NEON_URL }}
+      TEACHER_STAGING_SESSION_PEPPER: ${{ secrets.TEACHER_STAGING_SESSION_PEPPER }}
+      TEACHER_STAGING_QA_TEACHER_EMAIL: ${{ secrets.TEACHER_STAGING_QA_TEACHER_EMAIL }}
+      TEACHER_STAGING_QA_TEACHER_PASSWORD: ${{ secrets.TEACHER_STAGING_QA_TEACHER_PASSWORD }}
+      TEACHER_STAGING_NEON_HOST: ${{ vars.TEACHER_STAGING_NEON_HOST }}
+      TEACHER_STAGING_QA_TENANT_CODE: ${{ vars.TEACHER_STAGING_QA_TENANT_CODE }}
+      TEACHER_STAGING_TENANT_DB: ${{ vars.TEACHER_STAGING_TENANT_DB }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Inspect only configuration presence and separate database host guards
+        run: node scripts/paystack-staging-readiness.mjs
