@@ -1131,21 +1131,65 @@
     catch(error){if(!platformMode&&error?.code==="tenant_selection_required"){byId("tenantCodeField")?.classList.remove("hidden");byId("tenantCodeFallback")?.focus();}message(friendly(error),"error");resetTurnstile();}
     finally{button.disabled=false;}
   });
+  // MFA completion returns an authenticated session but not the entitlement
+  // decision. /api/session adds the licence restriction before workspace entry.
+  // Without this step, the initial recovery-code acknowledgement attempted the
+  // forbidden /api/bootstrap route for a not-yet-activated school.
+  async function enterFromVerifiedMfa(){
+    const session=await api().session();
+    if(session?.authenticated!==true||Number(session?.session?.assuranceLevel)<2){
+      throw new Error("The secure MFA session could not be restored. Enable cookies for this staging site and sign in again.");
+    }
+    await enter(session);
+  }
   byId("mfaForm")?.addEventListener("submit",async event=>{
     event.preventDefault();message("");const button=event.currentTarget.querySelector('button[type="submit"]'),code=String(byId("mfaCode").value||"").trim();button.disabled=true;
     try{
       const scope=state.authScope;
       const result=scope==="platform"?await api().platformCompleteMfa(mfaChallenge,code):await api().completeMfa(mfaChallenge,code);
       mfaChallenge="";
-      if(Array.isArray(result.recoveryCodes)&&result.recoveryCodes.length){pendingSession=result;pendingScope=scope;byId("recoveryCodes").textContent=result.recoveryCodes.join("\n");showAuthStep("recoveryPanel");}
+      if(Array.isArray(result.recoveryCodes)&&result.recoveryCodes.length){
+        pendingSession=result;
+        pendingScope=scope;
+        byId("recoveryCodes").textContent=result.recoveryCodes.join("\n");
+        showAuthStep("recoveryPanel");
+      }
       else if(scope==="platform")location.replace("./platform-saas-admin.html");
-      else await enter(result);
+      else await enterFromVerifiedMfa();
     }
     catch(error){message(friendly(error),"error");byId("mfaCode").select();}
     finally{button.disabled=false;}
   });
   byId("mfaBack")?.addEventListener("click",()=>{mfaChallenge="";state.authScope=platformMode?"platform":"tenant";showAuthStep("loginForm");resetTurnstile();renderTurnstile();message("");});
-  byId("recoveryContinue")?.addEventListener("click",async()=>{if(!pendingSession)return;const s=pendingSession,scope=pendingScope;pendingSession=null;pendingScope=platformMode?"platform":"tenant";byId("recoveryCodes").textContent="";if(scope==="platform"){location.replace("./platform-saas-admin.html");return;}await enter(s);});
+  byId("recoveryContinue")?.addEventListener("click",async()=>{
+    const button=byId("recoveryContinue");
+    if(button.disabled)return;
+    if(!pendingSession){
+      message("Recovery-code confirmation has expired. Refresh the page to restore your secure session. One-time codes cannot be shown again.","error");
+      return;
+    }
+    const scope=pendingScope;
+    button.disabled=true;
+    button.textContent="Opening school workspace…";
+    message("");
+    try{
+      if(scope==="platform"){
+        location.replace("./platform-saas-admin.html");
+        return;
+      }
+      await enterFromVerifiedMfa();
+      // Keep codes on-screen if session restoration or navigation fails.
+      // Clear only after confirmed entry into the protected workspace.
+      pendingSession=null;
+      pendingScope=platformMode?"platform":"tenant";
+      byId("recoveryCodes").textContent="";
+    }catch(error){
+      message(friendly(error),"error");
+    }finally{
+      button.disabled=false;
+      button.textContent="I saved these codes";
+    }
+  });
   byId("togglePassword")?.addEventListener("click",()=>{const input=byId("password"),showing=input?.type==="text";if(input)input.type=showing?"password":"text";byId("togglePassword").setAttribute("aria-label",showing?"Show password":"Hide password");});
   byId("tenantCodeFallback")?.addEventListener("input",event=>{byId("tenantCode").value=String(event.currentTarget.value||"").trim().toUpperCase();});
   byId("registerSchoolButton")?.addEventListener("click",()=>{const dialog=byId("registrationDialog"),form=byId("registrationForm"),msg=byId("registrationMessage");resetRegistrationSuccess();form?.reset();registrationToken="";if(msg){msg.textContent="";msg.dataset.kind="";}if(typeof dialog.showModal==="function")dialog.showModal();else dialog.setAttribute("open","");setTimeout(()=>{if(window.turnstile&&registrationWidgetId!=null){try{window.turnstile.reset(registrationWidgetId);}catch{}}renderRegistrationTurnstile();},0);});
