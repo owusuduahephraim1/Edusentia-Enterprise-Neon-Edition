@@ -55,20 +55,44 @@ async function confirmPaidOrder(env:Env,sql:any,reference:string){
   return (await sql`select id,reference,status,verified_at from platform.billing_orders where id=${o.id}::uuid`)[0];
 }
 
-async function signatureValid(secret:string,body:string,supplied:string){
-  if(!/^[a-f0-9]{128}$/i.test(supplied))return false;
-  const bytes=new Uint8Array(supplied.match(/../g)!.map(pair=>parseInt(pair,16)));
+// Prefer Paystack's modern replay-resistant Paystack-Signature signing secret.
+// Legacy X-Paystack-Signature is accepted only when the new header is absent;
+// the legacy signature uses the merchant API secret key, not the whsec_ secret.
+async function verifyHmac(secret:string,message:string,digestHex:string){
+  if(!/^[a-f0-9]{128}$/i.test(digestHex))return false;
+  const bytes=new Uint8Array(digestHex.match(/../g)!.map(pair=>parseInt(pair,16)));
   const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(secret),{name:"HMAC",hash:"SHA-512"},false,["verify"]);
-  return crypto.subtle.verify("HMAC",key,bytes,new TextEncoder().encode(body));
+  return crypto.subtle.verify("HMAC",key,bytes,new TextEncoder().encode(message));
+}
+async function signatureValid(env:Env,body:string,headers:Headers){
+  const modern=String(headers.get("paystack-signature")||"").trim();
+  if(modern){
+    if(!env.PAYSTACK_WEBHOOK_SECRET?.startsWith("whsec_"))return false;
+    const fields=modern.split(",").map(x=>x.trim()),timestampFields=fields.filter(x=>x.startsWith("t="));
+    if(timestampFields.length!==1||!/^[0-9]{10,13}$/.test(timestampFields[0].slice(2)))return false;
+    const timestamp=Number(timestampFields[0].slice(2));
+    if(!Number.isSafeInteger(timestamp)||Math.abs(Math.floor(Date.now()/1000)-timestamp)>300)return false;
+    const signedMessage=String(timestamp)+"."+body;
+    const signatures=fields.filter(x=>x.startsWith("v1=")).map(x=>x.slice(3)).slice(0,5);
+    for(const entry of signatures){
+      const colon=entry.indexOf(":"),keyId=entry.slice(0,colon),sig=entry.slice(colon+1);
+      if(colon<0||!/^whk_[A-Za-z0-9_-]{4,100}$/.test(keyId))continue;
+      if(await verifyHmac(env.PAYSTACK_WEBHOOK_SECRET,signedMessage,sig))return true;
+    }
+    return false;
+  }
+  return Boolean(env.PAYSTACK_SECRET_KEY)&&verifyHmac(
+    String(env.PAYSTACK_SECRET_KEY),body,String(headers.get("x-paystack-signature")||"").trim()
+  );
 }
 
 export async function handleBillingWebhook(request:Request,env:Env,sql:any,requestId:string):Promise<Response|null>{
   if(new URL(request.url).pathname!=="/api/billing/paystack/webhook")return null;
   if(request.method!=="POST")return error("method_not_allowed","POST required",405,requestId);
-  if(!env.PAYSTACK_WEBHOOK_SECRET||!env.PAYSTACK_SECRET_KEY)return error("billing_not_configured","Payment provider is not configured",503,requestId);
+  if(!env.PAYSTACK_SECRET_KEY)return error("billing_not_configured","Payment provider is not configured",503,requestId);
   const raw=await request.text();
   if(raw.length>100_000)return error("payload_too_large","Webhook is too large",413,requestId);
-  if(!await signatureValid(env.PAYSTACK_WEBHOOK_SECRET,raw,request.headers.get("x-paystack-signature")||""))
+  if(!await signatureValid(env,raw,request.headers))
     return error("invalid_signature","Webhook authorization failed",403,requestId);
   const event:any=JSON.parse(raw);
   if(event?.event!=="charge.success")return json({ok:true,ignored:true});
