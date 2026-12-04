@@ -1,0 +1,56 @@
+# Edusentia Paystack Ghana sandbox setup and release evidence
+
+## Merchant prerequisites
+- Paystack owner: Nana K IT Solutions Consult.
+- Enable two-factor authentication in Paystack before live transactions. The provided dashboard screenshot displays a 2FA warning.
+- **Switch the Paystack dashboard from Live to Test mode** using the top-right toggle before modifying keys or webhook URLs. Do not update Live settings yet.
+- Go to Settings > API Keys & Webhooks > API Configuration - Test Mode. The API secret begins with sk_test_. The distinct modern webhook signing secret begins with whsec_.
+- Never paste keys into chat, commits, screenshots, or frontend JavaScript.
+
+## Test-mode dashboard URLs
+Confirm the corresponding staging deployments are accessible before saving these URLs.
+
+| Paystack Test Mode field | Value |
+|---|---|
+| Callback URL | https://edusentia-library-staging.pages.dev/payment-return.html |
+| Webhook URL | https://edusentia-enterprise-neon-api-staging.edusentia-enterprise-neon.workers.dev/api/billing/paystack/webhook |
+
+Edusentia sends a per-checkout callback URL restricted to the exact authorized application origin; the configured Paystack test callback is a fallback. This must never be used to prove payment status.
+
+## Protected environment settings
+1. In GitHub repository Settings > Environments, configure a protected environment named paystack-sandbox. Add GitHub Actions secret PAYSTACK_TEST_SECRET_KEY with a key from Paystack **Test Mode**. Restrict manual workflow execution if the account supports required reviewers.
+2. Add secrets PAYSTACK_SECRET_KEY (the test-mode sk_test_ key) and PAYSTACK_WEBHOOK_SECRET (separate whsec_ signing secret) to the **Cloudflare staging Worker**, not source code or the live Worker.
+3. The staging Worker must use an isolated test Neon branch and synthetic tenant. Do not point staging transactions at production school data.
+4. Only after validation and review, set staging PAYSTACK_MODE=test, BILLING_CHECKOUT_ENABLED=true, PAYSTACK_LIVE_APPROVED=false. Keep live production PAYSTACK_MODE=disabled, BILLING_CHECKOUT_ENABLED=false, PAYSTACK_LIVE_APPROVED=false.
+5. Verify the staging frontend, callback page and HTTPS Worker webhook endpoint are actually deployed and reachable. A configured URL alone does not imply availability.
+
+## Provider-backed acceptance
+The feature branch adds a strict test-only Node script, scripts/paystack-sandbox-provider-acceptance.mjs, and a manual GitHub workflow, .github/workflows/paystack-sandbox-provider-acceptance.yml.
+
+The workflow is manually available after the reviewed workflow has been published to the default GitHub branch; do not mistake its presence only on a pull-request branch for a runnable workflow.
+
+1. Run initialize mode using 100 pesewas (GH₵1.00). This makes an authentic Paystack **test-only** checkout and writes its reference and checkout URL to the GitHub job summary.
+2. Use Paystack's official sandbox payment method to complete the synthetic transaction.
+3. Run verify mode with the same reference and amount. The script insists on Paystack status success, the reference, GHS currency and the authorized amount, and refuses every key that is not sk_test_.
+4. Separately test an end-to-end synthetic Edusentia school checkout, the signed test webhook, payment confirmation, Super Admin authorization, code issue and secure redemption. Provider API success does not, by itself, prove the Edusentia integration.
+
+## Master Neon migration and editable introductory prices
+On December 4, 2026, a master recovery snapshot was created, the billing migration was validated on an isolated Neon validation branch, and the additive migration was applied to the master. Six introductory prices were seeded with enabled=false.
+
+| Plan | Academic Term | Academic Year |
+|---|---:|---:|
+| Starter | GH₵299 | GH₵799 |
+| Professional | GH₵699 | GH₵1,899 |
+| Enterprise | GH₵1,499 | GH₵3,999 |
+
+The prices are intentionally not purchasable until reviewed and enabled by the Platform Super Admin after the production release. At migration verification, the master had zero paid billing orders and zero enabled prices.
+
+## Go-live hold
+Do not enable real payments without merchant 2FA and live-merchant approval, protected production secrets, sandbox payment and signed-webhook acceptance, transaction reconciliation, refund/dispute procedures, production backup, approved prices, authorized deployment and a rollback plan.
+
+Do not assume this guide, schema migration or automated simulation proves real Paystack provider-backed acceptance. The merchant test credentials and approval are still necessary.
+
+Official references:
+- https://paystack.com/docs/v2/gh/payments/online/quickstart
+- https://paystack.com/docs/v2/gh/developer-tools/integration/webhooks
+- https://paystack.com/docs/v2/developer-tools/integration/api-keys
