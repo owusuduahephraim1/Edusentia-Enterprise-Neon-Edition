@@ -316,7 +316,7 @@ async function renderBillingConsole(){
     const billing=await api().platformBillingOverview();
     if(state.view!=="licensing"||!$("#paBillingPanel"))return;
     state.billing=billing;
-    const prices=Array.isArray(billing.prices)?billing.prices:[],orders=Array.isArray(billing.orders)?billing.orders:[],
+    const prices=Array.isArray(billing.prices)?billing.prices:[],addOns=Array.isArray(billing.addOns)?billing.addOns:[],orders=Array.isArray(billing.orders)?billing.orders:[],
       all=[...["starter","professional","enterprise"].flatMap(plan=>["academic_term","academic_year"].map(period=>({plan,period})))];
     const pricesHtml=all.map(item=>{
       const p=prices.find(p=>p.plan_code===item.plan&&p.period_type===item.period);
@@ -332,10 +332,15 @@ async function renderBillingConsole(){
         <td>${esc(billingGhs(o.amount_minor))}</td><td>${badge(o.status)}</td><td>${fmt(o.verified_at||o.created_at)}</td>
         <td>${canApprove?`<button class="pa-btn secondary small" type="button" data-action="billing-authorize" data-order="${esc(o.id)}">Approve &amp; issue code</button>`:canReissue?`<button class="pa-btn secondary small" type="button" data-action="billing-reissue" data-order="${esc(o.id)}">Replace unused code</button>`:canReconcile?`<button class="pa-btn secondary small" type="button" data-action="billing-reconcile" data-order="${esc(o.id)}">Recheck provider</button>`:esc(o.activation_status||"—")}</td></tr>`;
     });
+    const addonRows=addOns.map(a=>`<tr><td><strong>${esc(a.name)}</strong><br><small>${esc(a.description)}</small></td>
+      <td>${esc(billingGhs(a.amount_minor))}</td><td>${a.fulfilment_ready?badge(a.enabled?"active":"disabled"):'<span class="pa-badge">Not yet available</span>'}</td>
+      <td><button class="pa-btn secondary small" type="button" data-action="billing-addon" data-addon="${esc(a.code)}">Configure proposal</button></td></tr>`);
     shell.innerHTML=`<section class="pa-panel"><header class="pa-panel-head"><div><h4>Verified subscription purchases</h4><small>Payment verification precedes manual authorization. SMS and WhatsApp delivery require a connected messaging provider.</small></div><span class="pa-billing-state">${billing.checkoutReady?"Merchant checkout configured":"Checkout currently disabled"}</span></header>
       <div class="pa-panel-body">${rows.length?table(["School","Reference","Plan","Amount","Payment status","Updated","Action"],rows):empty("No subscription purchases have been recorded.")}</div></section>
       <section class="pa-panel" style="margin-top:16px"><header class="pa-panel-head"><div><h4>Authorized GHS subscription prices</h4><small>Prices are not live until explicitly enabled here and the Paystack merchant secrets are configured.</small></div></header>
-      <div class="pa-panel-body">${table(["Plan","Licence duration","Price","Availability","Action"],pricesHtml)}</div></section>`;
+      <div class="pa-panel-body">${table(["Plan","Licence duration","Price","Availability","Action"],pricesHtml)}</div></section>
+      <section class="pa-panel" style="margin-top:16px"><header class="pa-panel-head"><div><h4>Optional upgrades (not for sale)</h4><small>Proposed prices can be adjusted. Storage and SMS purchases stay disabled until verified provider, quota, fulfilment, accounting and release controls are installed.</small></div></header>
+        <div class="pa-panel-body">${addonRows.length?table(["Optional upgrade","Proposed GHS price","Sales availability","Action"],addonRows):empty("No optional upgrades configured.")}</div></section>`;
   }catch(e){
     if($("#paBillingPanel"))$("#paBillingPanel").innerHTML=`<section class="pa-panel"><div class="pa-panel-body"><strong>Subscription purchasing is not yet installed.</strong><p>${esc(e?.message||"Unable to load the billing register.")}</p></div></section>`;
   }
@@ -355,6 +360,30 @@ function openBillingPrice(plan,period){
     b.disabled=true;
     try{await api().platformSetBillingPrice({planCode:plan,periodType:period,amountMinor:minor,enabled:v.enabled==="on"});closeModal();status("Authorized subscription price saved.","success");await renderBillingConsole();}
     catch(err){status(err.message||String(err),"error");}finally{b.disabled=false;}
+  };
+}
+function openBillingAddOnPrice(code){
+  const item=state.billing?.addOns?.find(item=>item.code===code);
+  if(!item)return status("Optional upgrade has not been configured.","error");
+  openModal("Configure optional upgrade price",`<form class="pa-form" id="paBillingAddOnForm">
+    <div class="pa-modal-summary"><strong>${esc(item.name)}</strong><span>${esc(item.description)}</span></div>
+    <div class="pa-info warning"><strong>Not yet purchasable</strong><span>Changing a price does not enable collection or unlock storage/SMS features. Fulfilment and finance checks must be certified first.</span></div>
+    <label class="pa-field"><span>Proposed price (GH₵)</span><input name="amount" type="number" min="1" max="1000000" step=".01" required value="${(Number(item.amount_minor)/100).toFixed(2)}"></label>
+    <div class="pa-modal-actions"><button type="button" class="pa-btn ghost" data-modal-close>Cancel</button><button type="submit" class="pa-primary">Save proposed price</button></div>
+  </form>`);
+  $("#paBillingAddOnForm").onsubmit=async event=>{
+    event.preventDefault();const form=event.currentTarget,button=form.querySelector('[type="submit"]');
+    const input=Number(new FormData(form).get("amount")),amountMinor=Math.round(input*100);
+    if(!Number.isSafeInteger(amountMinor)||amountMinor<100||amountMinor>100_000_000||Math.abs(input*100-amountMinor)>.01){
+      status("Use a valid GH₵ amount with no more than two decimal places.","error");return;
+    }
+    button.disabled=true;
+    try{
+      await api().platformSetBillingAddOn({code,amountMinor,enabled:false});
+      closeModal();status("Proposed upgrade price updated. Sales remain disabled.","success");
+      await renderBillingConsole();
+    }catch(error){status(error?.message||"Price could not be saved.","error");}
+    finally{button.disabled=false;}
   };
 }
 function showPaidAuthorizationCode(result,o){
@@ -588,6 +617,7 @@ async function action(event){
   if(action==="capacity"&&t){openCapacity(t);return;}
   if(action==="license"&&t){openLicense(t);return;}
   if(action==="billing-price"){openBillingPrice(b.dataset.plan,b.dataset.period);return;}
+  if(action==="billing-addon"){openBillingAddOnPrice(b.dataset.addon);return;}
   if(action==="billing-authorize"){openBillingApproval(b.dataset.order);return;}
   if(action==="billing-reissue"){openBillingReissue(b.dataset.order);return;}
   if(action==="billing-reconcile"){
