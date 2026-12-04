@@ -33,6 +33,36 @@ begin
  exception when sqlstate '55000' then null;
  end;
  if (select count(*) from platform.plan_authorizations)<>1 then raise exception 'duplicate authorization'; end if;
+
+ -- School cannot pay a second time merely because the original code expired
+ -- or was lost. Verified order reissues safely revoke the unused old code.
+ perform platform.reissue_paid_order_authorization(
+   p,'22222222-2222-4222-8222-222222222222',
+   'test-replacement-hash','XYZ1',
+   'Original paid activation code was misplaced before school redemption');
+ if (select status from platform.plan_authorizations where code_hash='test-valid-unique-hash')<>'revoked'
+ then raise exception 'old paid authorization was not revoked'; end if;
+ if (select status from platform.plan_authorizations where code_hash='test-replacement-hash')<>'issued'
+ then raise exception 'replacement authorization was not issued'; end if;
+ if (select authorization_id from platform.billing_orders where id=p)
+    is distinct from (select id from platform.plan_authorizations where code_hash='test-replacement-hash')
+ then raise exception 'paid order was not linked to replacement'; end if;
+ if (select count(*) from platform.billing_events where order_id=p and event_type='authorization_reissued')<>1
+ then raise exception 'paid-code replacement was not audited'; end if;
+
+ -- A claimed activation must never be replaced while the isolated tenant is
+ -- applying its licence. This protects race-safety across the two databases.
+ update platform.plan_authorizations set status='redeemed_pending_activation'
+ where code_hash='test-replacement-hash';
+ begin
+   perform platform.reissue_paid_order_authorization(
+     p,'22222222-2222-4222-8222-222222222222',
+     'should-not-be-issued','ERR1','This code is already claimed for activation');
+   raise exception 'claimed paid licence must not reissue';
+ exception when sqlstate '55000' then null;
+ end;
+ if (select count(*) from platform.plan_authorizations)<>2
+ then raise exception 'claim rejected but replacement record was created'; end if;
 end
 $verify$;
-select 'Synthetic billing SQL accepted: failed unpaid approval, successful paid approval, replay rejection' as result;
+select 'Synthetic billing SQL accepted: verified approval, paid reissue, old code revocation, claimed-code protection' as result;
