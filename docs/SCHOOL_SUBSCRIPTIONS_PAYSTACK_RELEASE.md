@@ -4,7 +4,7 @@
 - School System Administrators choose Starter, Professional or Enterprise and either Academic Term or Academic Year.
 - Prices are read from the **master** Neon control plane, in GHS minor units (pesewas). No invented/default prices are seeded.
 - The secured Cloudflare Worker initializes Paystack hosted checkout. Card/Mobile Money options depend on merchant-enabled Ghana channels.
-- A signed Paystack webhook and an authenticated manual verification path confirm reference, amount, currency and provider-success status. Payment status never directly toggles tenant features.
+- A signed Paystack webhook (modern timestamped `Paystack-Signature` with dashboard `whsec_` secret, or the deprecated `X-Paystack-Signature` authenticated with the API secret key) and an authenticated manual verification path confirm reference, amount, currency and provider-success status. Payment status never directly toggles tenant features.
 - Verified purchases await MFA-backed Platform Super Admin approval and a one-time licence code. Activation uses the existing protected School System Administrator endpoint.
 - School and platform consoles show purchase history, authorizations, pricing and relevant status.
 
@@ -12,7 +12,7 @@
 1. Confirm a fresh verified master Neon backup and a synthetic-tenant acceptance environment. **Never** run a checkout test against a real school's sensitive production records.
 2. Apply `database/migrations/0025g_platform_subscription_billing.sql` to the **master** control-plane database via the protected production migration workflow; verify roles, checks, indexing and the newly created function. Do not run this master-only schema change on school databases.
 3. Configure Paystack in **test mode** with the organization's verified merchant account. Add the Cloudflare Worker callback URL `https://<worker-host>/api/billing/paystack/webhook` in Paystack's dashboard.
-4. Store `PAYSTACK_SECRET_KEY` and `PAYSTACK_WEBHOOK_SECRET` in protected Cloudflare Worker secrets via approved GitHub Actions. Never put credentials in Git commits, Pages settings, HTML, logs or client JavaScript.
+4. Store `PAYSTACK_SECRET_KEY` (API key) and `PAYSTACK_WEBHOOK_SECRET` (distinct `whsec_` webhook signing secret) in protected Cloudflare Worker secrets via approved GitHub Actions. These are different secrets and must not be substituted for each other. Never put credentials in Git commits, Pages settings, HTML, logs or client JavaScript.
 5. Keep `BILLING_CHECKOUT_ENABLED=false` by default. Enable it only after successful sandbox verification, signed-webhook testing, reconciliation checks and final commercial approval.
 6. From the Platform Super Admin Licensing screen, configure the six authorized GHS prices (three plans x two licence periods), and explicitly enable only approved combinations. A price without approval remains disabled.
 7. Verify synthetic checkout end-to-end, including duplicate webhook delivery, delayed webhooks, client retry, incorrect amount/reference, failed or abandoned payments, purchased-plan downgrade denial, plan activation, two-tenant isolation and code replay rejection.
@@ -31,4 +31,5 @@
 ## Official integration documentation
 - https://paystack.com/docs/v2/api/transaction
 - https://paystack.com/docs/v2/developer-tools/integration/webhooks
+- https://paystack.com/docs/payments/webhooks/
 - https://paystack.com/docs/v2/gh/payments/channels/mobile-money
