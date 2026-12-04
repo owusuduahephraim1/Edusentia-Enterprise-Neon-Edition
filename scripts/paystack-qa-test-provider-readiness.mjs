@@ -5,10 +5,14 @@ import {readFileSync} from "node:fs";
 
 export function validateQaTestProviderSecrets(secret,signingSecret,config){
   const key=String(secret||""),sign=String(signingSecret||"");
-  if(!/^sk_test_[A-Za-z0-9_-]{8,}$/.test(key)||
-     !/^whsec_[A-Za-z0-9_-]{8,}$/.test(sign)||
-     key===sign)
-    throw Error("Two distinct Paystack TEST credentials are required in the protected QA GitHub environment");
+  // Report which secret is misconfigured without ever emitting its value,
+  // prefix length, URL, provider response or other sensitive material.
+  if(!/^sk_test_[A-Za-z0-9_-]{8,}$/.test(key))
+    throw Error("Protected PAYSTACK_QA_TEST_SECRET_KEY is not a complete Paystack TEST secret (expected sk_test_...). Confirm Test Mode and replace the GitHub environment secret, not a public key.");
+  if(!/^whsec_[A-Za-z0-9_-]{8,}$/.test(sign))
+    throw Error("Protected PAYSTACK_QA_TEST_WEBHOOK_SECRET is not a complete TEST webhook signing secret (expected whsec_...). Generate it under Paystack Test Mode webhook signing secrets, then replace this GitHub environment secret.");
+  if(key===sign)
+    throw Error("Paystack TEST API key and webhook signing secret must be separate credentials.");
   if(!config?.env?.staging||
     config.env.staging.vars?.PAYSTACK_MODE!=="disabled"||
     config.env.staging.vars?.BILLING_CHECKOUT_ENABLED!=="false"||
