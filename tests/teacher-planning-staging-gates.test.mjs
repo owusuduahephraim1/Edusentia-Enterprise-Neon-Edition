@@ -64,6 +64,23 @@ test("staging preflight rejects wrong host, production endpoint, pooled endpoint
   assert.match(withDatabase(input.databaseUrl,input.tenantDatabase),/\/edusentia_qa_000001$/);
 });
 
+test("independent Paystack QA Neon project requires its managed read-only auditor",()=>{
+  const host="ep-dark-band-bebb71rp.c-9.us-east-2.aws.neon.tech";
+  const qa={...input,
+    databaseUrl:"postgresql://edusentia_worker_login:synthetic-secret@"+host+"/edusentia",
+    adminDatabaseUrl:"postgresql://edusentia_qa_auditor:synthetic-secret@"+host+"/edusentia",
+    expectedHost:host};
+  const result=verifyStaging(qa);
+  assert.equal(result.host,host);
+  assert.throws(()=>verifyStaging({...qa,
+    adminDatabaseUrl:qa.adminDatabaseUrl.replace("edusentia_qa_auditor","edusentia_runtime")}));
+  assert.throws(()=>verifyStaging({...qa,
+    databaseUrl:qa.databaseUrl.replace("edusentia_worker_login","edusentia_owner")}));
+  assert.throws(()=>verifyStaging({...qa,
+    databaseUrl:qa.databaseUrl.replace(".c-9.", "-pooler.c-9."),
+    expectedHost:host.replace(".c-9.","-pooler.c-9.")}));
+});
+
 const worker="https://edusentia-enterprise-neon-api-staging.example.workers.dev";
 const fakeFetch=async (url,options)=>{
   const u=new URL(url),method=options.method||"GET";
