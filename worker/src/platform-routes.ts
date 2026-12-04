@@ -11,6 +11,7 @@ import { beginMfaEnrollment, listMfaFactors, removeMfaFactor, verifyMfaEnrollmen
 import { deleteIsolatedTenant } from "./deletion";
 import { inspectTenantRelease } from "./tenant-release";
 import { handlePlatformPackageAction, handlePlatformPackageTransfer } from "./platform-package-service";
+import { handleBillingWebhook, handlePlatformBilling } from "./subscription-billing";
 
 async function authed(request:Request,env:Env){
   const ctx=await authenticatePlatform(request,env);
@@ -65,6 +66,7 @@ async function refreshTenantSnapshot(env:Env,master:any,tenantId:string){
 
 export async function platformRoute(request:Request,env:Env,requestId:string):Promise<Response|null>{
   const url=new URL(request.url),p=url.pathname,method=request.method.toUpperCase(),sql=db(env);
+  const billingWebhook=await handleBillingWebhook(request,env,sql,requestId);if(billingWebhook)return billingWebhook;
   const packageTransfer=await handlePlatformPackageTransfer(request,env);if(packageTransfer)return packageTransfer;
 
   if(method==="POST"&&p==="/api/public/school-registration"){
@@ -151,6 +153,8 @@ export async function platformRoute(request:Request,env:Env,requestId:string):Pr
 
   if(!p.startsWith("/api/platform/"))return null;
   const ctx=await authed(request,env);
+  const billingAdmin=await handlePlatformBilling(request,env,sql,ctx,requestId);
+  if(billingAdmin)return billingAdmin;
 
   if(method==="POST"&&p==="/api/platform/packages/action"){
     const body=await readJson<Record<string,unknown>>(request);
