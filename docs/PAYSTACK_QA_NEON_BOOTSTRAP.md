@@ -66,3 +66,24 @@ Paystack staging Worker secrets \`PAYSTACK_SECRET_KEY\` (\`sk_test_\`) and \`PAY
 - Explicit production release approval.
 
 The validated GH₵1.00 Paystack test transaction proves merchant sandbox access, **not** Edusentia's end-to-end payment authorization.
+
+
+
+## Live protected staging connection verification
+Both environment secrets were configured by the owner inside GitHub environment `teacher-library-staging` and independently checked in protected GitHub Actions run [47403175612](https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/47403175612). The read-only test logged PASS for both:
+- `TEACHER_STAGING_WORKER_NEON_URL`: login `edusentia_worker_login`.
+- `TEACHER_STAGING_ADMIN_NEON_URL`: login `edusentia_qa_auditor`.
+
+Each connected directly to the approved Neon QA host, authenticated using PostgreSQL TLS, resolved the correct master database, and (for the auditor) verified the synthetic tenant. No password values were printed and no database writes occurred.
+
+Remaining `teacher-library-staging` environment configuration:
+- Secret `TEACHER_STAGING_SESSION_PEPPER`: new QA-only random secret (at least 32 characters).
+- Secret `TEACHER_STAGING_QA_TEACHER_EMAIL`: synthetic account under `@example.test` or `@example.invalid` once provisioned.
+- Secret `TEACHER_STAGING_QA_TEACHER_PASSWORD`: strong credential matching that account, not an arbitrary placeholder.
+- Variable `TEACHER_STAGING_NEON_HOST=ep-dark-band-bebb71rp.c-9.us-east-2.aws.neon.tech`.
+- Variable `TEACHER_STAGING_QA_TENANT_CODE=QA_EDUSENTIA_BILLING`.
+- Variable `TEACHER_STAGING_TENANT_DB=edusentia_qa_000001`.
+
+At this checkpoint the QA master has no login directory/membership for a synthetic teacher; merely inserting an email and password into GitHub secrets will **not** create an account. The school/teacher identity and an assigned class/subject must be provisioned using an auditable, protected synthetic-only QA process. Keep `PAYSTACK_STAGING_PR_ENABLED=false` until this is complete.
+
+The staging inventory verified Pages and R2 are present but the staging Worker does not exist yet. Live Paystack payment collection remains disabled.
