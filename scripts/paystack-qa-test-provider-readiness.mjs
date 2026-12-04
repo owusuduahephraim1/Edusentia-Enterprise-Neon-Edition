@@ -3,16 +3,14 @@
 import {fileURLToPath} from "node:url";
 import {readFileSync} from "node:fs";
 
+// The TEST API key and webhook signing secret are independent credentials.
+// Testing a GET request must not be blocked by an unrelated webhook setting.
+// Invalid or missing whsec_ is *reported*, never accepted as webhook-ready.
 export function validateQaTestProviderSecrets(secret,signingSecret,config){
-  const key=String(secret||""),sign=String(signingSecret||"");
-  // Report which secret is misconfigured without ever emitting its value,
-  // prefix length, URL, provider response or other sensitive material.
+  const key=String(secret||"");
+  const sign=String(signingSecret||"");
   if(!/^sk_test_[A-Za-z0-9_-]{8,}$/.test(key))
     throw Error("Protected PAYSTACK_QA_TEST_SECRET_KEY is not a complete Paystack TEST secret (expected sk_test_...). Confirm Test Mode and replace the GitHub environment secret, not a public key.");
-  if(!/^whsec_[A-Za-z0-9_-]{8,}$/.test(sign))
-    throw Error("Protected PAYSTACK_QA_TEST_WEBHOOK_SECRET is not a complete TEST webhook signing secret (expected whsec_...). Generate it under Paystack Test Mode webhook signing secrets, then replace this GitHub environment secret.");
-  if(key===sign)
-    throw Error("Paystack TEST API key and webhook signing secret must be separate credentials.");
   if(!config?.env?.staging||
     config.env.staging.vars?.PAYSTACK_MODE!=="disabled"||
     config.env.staging.vars?.BILLING_CHECKOUT_ENABLED!=="false"||
@@ -22,12 +20,15 @@ export function validateQaTestProviderSecrets(secret,signingSecret,config){
     config.vars?.BILLING_CHECKOUT_ENABLED!=="false"||
     config.vars?.PAYSTACK_MODE!=="disabled")
     throw Error("QA provider verification must not enable staging or production checkout");
-  return true;
+  return {testKeyFormatValid:true,
+    webhookSigningSecretFormatValid:/^whsec_[A-Za-z0-9_-]{8,}$/.test(sign) && sign!==key};
 }
 export async function verifyQaTestProvider({
   secret,signingSecret,fetchFn=fetch,config
 }){
-  validateQaTestProviderSecrets(secret,signingSecret,config);
+  const credentials=validateQaTestProviderSecrets(secret,signingSecret,config);
+  // No transaction initializes or webhook signing operations occur in this
+  // preflight. The GET response body is used only for schema validation.
   const response=await fetchFn("https://api.paystack.co/transaction?perPage=1",{
     method:"GET",redirect:"error",
     headers:{Authorization:"Bearer "+secret,Accept:"application/json"},
@@ -37,7 +38,8 @@ export async function verifyQaTestProvider({
   const payload=await response.json().catch(()=>null);
   if(payload?.status!==true||!Array.isArray(payload?.data))
     throw Error("Paystack sandbox returned an unexpected read-only transaction list");
-  return {ok:true,mode:"test",checkoutEnabled:false,providerQuery:"read-only"};
+  return {ok:true,mode:"test",checkoutEnabled:false,providerQuery:"read-only",
+    webhookSigningSecretFormatValid:credentials.webhookSigningSecretFormatValid};
 }
 if(process.argv[1]&&fileURLToPath(import.meta.url)===process.argv[1]){
   const result=await verifyQaTestProvider({
@@ -45,9 +47,17 @@ if(process.argv[1]&&fileURLToPath(import.meta.url)===process.argv[1]){
     signingSecret:process.env.PAYSTACK_QA_TEST_WEBHOOK_SECRET,
     config:JSON.parse(readFileSync("worker/wrangler.jsonc","utf8"))
   });
-  console.log("PASS: protected Paystack test key authenticated to read-only sandbox API; webhook signing secret format valid; checkout unchanged and disabled.");
+  console.log("PASS: Paystack TEST API key authenticated using a read-only GET; checkout and production unchanged.");
+  if(result.webhookSigningSecretFormatValid){
+    console.log("PASS: separate TEST webhook signing secret passes local format validation; actual signed webhook delivery remains unverified.");
+  }else{
+    console.log("BLOCKED: separate TEST webhook signing secret is missing or fails local whsec_ format validation. No webhook acceptance, checkout or licence activation is authorized.");
+  }
   if(process.env.GITHUB_STEP_SUMMARY){
     const {appendFileSync}=await import("node:fs");
-    appendFileSync(process.env.GITHUB_STEP_SUMMARY,"### Paystack QA provider credentials preflight\n\nRead-only test-mode API authentication passed; signing-secret format accepted. No transaction created, no checkout or Worker deployed.\n");
+    const status=result.webhookSigningSecretFormatValid?
+      "Test webhook signing secret passes format only; signed callback delivery remains unverified.":
+      "Test webhook signing secret is not format-ready. Signed webhook acceptance and checkout are blocked.";
+    appendFileSync(process.env.GITHUB_STEP_SUMMARY,"### Paystack QA provider credential preflight\n\nRead-only test-mode API authentication passed; "+status+" No transaction created, no checkout or Worker deployed.\n");
   }
 }
