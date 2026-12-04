@@ -28,6 +28,9 @@ test("Paid order approval is atomic and licensing remains code-activated",()=>{
   const migration=read("database/migrations/0025g_platform_subscription_billing.sql");
   const routes=read("worker/src/routes.ts");
   assert.match(migration,/enabled boolean not null default false/);
+  // School users belong to isolated tenant DBs; master cannot FK to them.
+  assert.match(migration,/requested_by uuid,/);
+  assert.doesNotMatch(migration,/requested_by uuid references authn\.users/);
   assert.match(migration,/for update/);
   assert.match(migration,/o\.status<>'paid_awaiting_approval'/);
   assert.match(migration,/platform\.issue_plan_authorization\(/);
