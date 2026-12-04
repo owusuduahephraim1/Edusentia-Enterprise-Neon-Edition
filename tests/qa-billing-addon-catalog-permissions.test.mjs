@@ -27,6 +27,25 @@ test("Pending licence shows accurate status and neatly separated school identity
   assert.match(restrictedCSS,/@media\(max-width:620px\)[\s\S]*?\.eds-restricted-meta\{grid-template-columns:1fr/);
 });
 
+test("Restricted Upgrade Plan banner is in normal document flow, other workspace headers stay sticky",()=>{
+  const globalSticky=fs.readFileSync("frontend/enterprise-sticky-headers-v7.css","utf8");
+  const markup=restrictedApp.slice(restrictedApp.indexOf("function renderRestrictedWorkspace()"),
+    restrictedApp.indexOf("function enterRestricted("));
+  assert.match(markup,/byId\("content"\)\.innerHTML=\x60<div class="page-head">/);
+  assert.match(restrictedApp,/document\.body\.classList\.add\("eds-school-access-restricted"\)/);
+  assert.match(globalSticky,/\.eds-enterprise-ui #content \.page-head,[\s\S]*?position:sticky;/);
+  assert.match(restrictedCSS,/\.eds-enterprise-ui\.eds-school-access-restricted #appShell #content > \.page-head\s*\{\s*position:static;/);
+  assert.doesNotMatch(restrictedCSS,/\.page-head\.eds-upgrade-title/);
+  const override=restrictedCSS.slice(restrictedCSS.lastIndexOf(".eds-enterprise-ui.eds-school-access-restricted #appShell #content > .page-head"));
+  assert.match(override,/top:auto;/);
+  assert.match(override,/z-index:auto;/);
+  assert.ok(!override.includes("position:sticky"),"Restricted Upgrade Plan must scroll normally");
+  const workflow=fs.readFileSync(".github/workflows/paystack-staging-pages-bootstrap.yml","utf8");
+  assert.ok(workflow.includes("edusentia-billing.css?v=20261204-qa-billing-scroll-v3"));
+  assert.ok(workflow.includes("restrictedBannerNonSticky:"));
+  assert.ok(workflow.includes("edusentia-neon-v57-qa-billing-scroll-v3"));
+});
+
 test("Catalog failure is not disclosed as raw SQL and offers a safe retry",async()=>{
   let retry=null,attempts=0, html="";
   const target={
