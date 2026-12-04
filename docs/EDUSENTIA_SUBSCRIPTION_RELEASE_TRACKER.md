@@ -1,6 +1,14 @@
 # Edusentia commercial subscription release tracker
 Updated 2026-12-04. This is an **incomplete protected development branch**, not permission to collect real funds.
 
+## Pending Upgrade Plan scrolling correction, December 4, 2026
+
+- The owner shared three live QA screenshots confirming the School and pending-expiry cards, three plan choices, proposed 100 SMS / 5 GB add-ons, disabled checkout and activation-code form all render successfully; no database-permission error remains.
+- The screenshots exposed a remaining usability defect: the full-width navy **Upgrade Plan** header stayed sticky while scrolling and obscured plan cards, add-ons and activation controls.
+- Root cause: an earlier CSS override targeted `.page-head.eds-upgrade-title`, but the restricted workspace actually renders the direct child `#content > .page-head` and never adds that extra class. The global enterprise sticky-heading stylesheet therefore continued to apply.
+- A scoped override now targets `.eds-enterprise-ui.eds-school-access-restricted #appShell #content > .page-head` with `position:static`, retaining other workspace sticky headers and the top application bar. Regression tests cover the real markup, selector, and preservation of general navigation behavior. The staging-only Pages build increments JS/CSS and PWA cache versions to `20261204-qa-billing-scroll-v3` and `edusentia-neon-v57-qa-billing-scroll-v3`.
+- **Not yet deployed**: the `PAYSTACK_STAGING_PAGES_PR_ENABLED` opt-in remains disabled and the PR Pages workflow was skipped. After CI passes, a fresh explicit staging-only opt-in is required for the visual correction. Production, Paystack checkout, licence activation and Teacher creation remain unchanged.
+
 ## Upgrade Plan responsive layout deployed and verified in staging, December 4, 2026
 
 - Owner confirmed `PAYSTACK_STAGING_PAGES_PR_ENABLED=true` for a protected QA-only Pages rollout. First Actions run [#47439378847](https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/47439378847) uploaded the assets successfully, but its immediate stable-alias read-back failed. The verification was amended to allow Cloudflare promotion and report named failing checks.
