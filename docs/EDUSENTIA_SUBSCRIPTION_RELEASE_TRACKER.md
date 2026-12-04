@@ -1,6 +1,12 @@
 # Edusentia commercial subscription release tracker
 Updated 2026-12-04. This is an **incomplete protected development branch**, not permission to collect real funds.
 
+## QA credential incident resolved in isolated Neon, December 4, 2026
+
+- The screenshot-exposed synthetic Administrator password was replaced after an owner-approved rotation. The first owner-supplied replacement was shorter than the previous 24-character requirement, so the protected QA-only workflow was corrected to NIST SP 800-63B-4's **8-character minimum when mandatory MFA is required**, while still checking that the new credential differs from the original.
+- **Protected rotation run [#47432809826](https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/47432809826) succeeded**. Independent Neon read-back confirmed password rotation, zero unrevoked sessions, zero unfinished MFA factors/challenges, one synthetic Administrator, no Teachers, students or orders and `pending_activation` licence.
+- `PAYSTACK_QA_ADMIN_ROTATE_PR_ENABLED` **must now be reset to `false`**. The previously diagnosed QA tenant-code MFA routing fix is committed in the PR but still requires a *separate* opt-in staging deployment through `PAYSTACK_STAGING_API_PR_ENABLED=true`. Paystack checkout, production deployment and licence activation remain disabled.
+
 ## Latest QA staging release checkpoint, December 4, 2026
 
 - **Verified successful deployment:** the protected [staging-only GitHub Actions run #47429176175](https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/47429176175) completed successfully on PR #115. Worker bundle, independent isolated Neon worker/auditor identities, eight synthetic-data quarantine checks, mandatory pending-licence QA Administrator identity, and dedicated Cloudflare R2 staging bucket all passed.
