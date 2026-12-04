@@ -95,25 +95,40 @@ jobs:
               throw Error("Isolated staging asset not reachable");
             return response.text();
           };
-          const html=await fetchAsset("/?qa_billing_release=20261204-v2");
-          const app=await fetchAsset("/app.js?v=20261204-qa-billing-catalog-v2");
-          const billing=await fetchAsset("/edusentia-billing.js?v=20261204-qa-billing-catalog-v2");
-          const css=await fetchAsset("/edusentia-billing.css?v=20261204-qa-billing-catalog-v2");
-          const serviceWorker=await fetchAsset("/service-worker.js?qa_billing_release=20261204-v2");
-          const assets=[
-            "app.js?v=20261204-qa-billing-catalog-v2",
-            "edusentia-billing.js?v=20261204-qa-billing-catalog-v2",
-            "edusentia-billing.css?v=20261204-qa-billing-catalog-v2"
-          ];
-          if(!assets.every(asset=>html.includes(asset)&&serviceWorker.includes(asset))||
-             !app.includes("async function enterFromVerifiedMfa()")||
-             !app.includes("class=\"eds-restricted-meta\"")||
-             !app.includes("Pending activation")||
-             !billing.includes("edsBillingCatalogRetry")||
-             !billing.includes("No payment has been started")||
-             !css.includes(".eds-restricted-meta-row")||
-             !serviceWorker.includes('const CACHE = "edusentia-neon-v56-qa-billing-catalog-v2";'))
-            throw Error("Staging Upgrade Plan release assets failed read-back");
+          // Cloudflare Pages can take a short interval to promote the newest
+          // branch deployment to the stable project alias. Verify all assets as
+          // a single release, and report only failed boolean check names.
+          let failing=[];
+          for(let attempt=0;attempt<12;attempt++){
+            const [html,app,billing,css,serviceWorker]=await Promise.all([
+              fetchAsset("/?qa_billing_release=20261204-v2"),
+              fetchAsset("/app.js?v=20261204-qa-billing-catalog-v2"),
+              fetchAsset("/edusentia-billing.js?v=20261204-qa-billing-catalog-v2"),
+              fetchAsset("/edusentia-billing.css?v=20261204-qa-billing-catalog-v2"),
+              fetchAsset("/service-worker.js?qa_billing_release=20261204-v2")
+            ]);
+            const assets=[
+              "app.js?v=20261204-qa-billing-catalog-v2",
+              "edusentia-billing.js?v=20261204-qa-billing-catalog-v2",
+              "edusentia-billing.css?v=20261204-qa-billing-catalog-v2"
+            ];
+            const checks={
+              htmlAssets:assets.every(asset=>html.includes(asset)),
+              serviceWorkerAssets:assets.every(asset=>serviceWorker.includes(asset)),
+              mfaSession:app.includes("async function enterFromVerifiedMfa()"),
+              metadataMarkup:app.includes('class="eds-restricted-meta"'),
+              expiryLabel:app.includes("Pending activation"),
+              catalogRetry:billing.includes("edsBillingCatalogRetry"),
+              catalogErrorMasking:billing.includes("No payment has been started"),
+              metadataCss:css.includes(".eds-restricted-meta-row"),
+              serviceWorkerCache:serviceWorker.includes('const CACHE = "edusentia-neon-v56-qa-billing-catalog-v2";')
+            };
+            failing=Object.entries(checks).filter(([,ok])=>!ok).map(([name])=>name);
+            if(!failing.length)break;
+            if(attempt<11)await new Promise(resolve=>setTimeout(resolve,6000));
+          }
+          if(failing.length)
+            throw Error("Staging Upgrade Plan live asset read-back failed checks: "+failing.join(", "));
           console.log("PASS: isolated staging MFA continuation, catalog retry, school status styling and cache refresh.");
           NODE
       - name: Verify staging Pages config and payment-return page from public internet
