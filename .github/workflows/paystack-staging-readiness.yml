@@ -51,6 +51,41 @@ jobs:
         run: node scripts/verify-teacher-staging-data.mjs
       - name: Verify the one MFA School Administrator and pending licence
         run: node scripts/paystack-qa-admin-staging-identity-check.mjs
+      - name: Confirm Platform Super Admin AAL2 and pending licence with read-only auditor
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Never read or print TOTP secrets, credential hashes or session tokens.
+          # Auditor has SELECT only; reject any other school, paid order or active licence.
+          result="$(psql "$TEACHER_STAGING_ADMIN_NEON_URL" -XqAt -v ON_ERROR_STOP=1 -F '|' -c "
+            select
+              (select count(*) from platform.admins a
+                join authn.users u on u.id=a.user_id
+               where u.email='qa.platform.admin@example.test'
+                 and a.active and a.role='platform_super_admin' and a.mfa_required),
+              (select count(*) from platform.admins),
+              (select count(*) from authn.mfa_totp_factors f
+                join authn.users u on u.id=f.user_id
+               where u.email='qa.platform.admin@example.test'
+                 and f.verified_at is not null and f.disabled_at is null),
+              (select count(*) > 0 from platform.admin_sessions s
+                join authn.users u on u.id=s.user_id
+               where u.email='qa.platform.admin@example.test'
+                 and s.assurance_level=2 and s.revoked_at is null
+                 and s.expires_at>now()),
+              (select count(*) from platform.billing_orders),
+              (select count(*) from platform.plan_authorizations),
+              (select count(*) from platform.tenant_control
+                where tenant_code='QA_EDUSENTIA_BILLING'
+                  and license_status='pending_activation'
+                  and requires_paid_activation),
+              (select count(*) from platform.tenant_control where tenant_code<>'QA_EDUSENTIA_BILLING')
+          ")"
+          if [ "$result" != "1|1|1|t|0|0|1|0" ]; then
+            echo "::error::Platform QA MFA/session or pending paid-licence invariant failed; payment tests must remain blocked."
+            exit 1
+          fi
+          echo "PASS: only synthetic Platform Super Admin has active AAL2, with zero payment orders/authorizations and an unactivated school."
       - name: Verify QA add-on catalogue is readable but never writable by the Worker
         shell: bash
         run: |
