@@ -284,8 +284,11 @@ test("Class Teacher navigation uses role-scoped bootstrap data and parity worksp
   assert.match(teacher,/Student Academic History/);
   assert.match(teacher,/Official transcript history is read-only in the teacher workspace/);
   const reports=read("frontend/parity-reports.js");
-  assert.match(reports,/id="reportWorkspace"/);
-  assert.match(reports,/scrollIntoView\(\{behavior:"smooth",block:"start"\}\)/);
+  const reportMenu=read("frontend/report-card-workspace-menu-v9.js");
+  assert.match(reports,/menu\.open\(dialog\)/);
+  assert.match(reportMenu,/const PANEL_ID="reportWorkspace"/);
+  assert.match(reportMenu,/document\.createElement\("dialog"\)/);
+  assert.doesNotMatch(reports,/box\.scrollIntoView\(/);
   const timetable=read("frontend/parity-timetable.js");
   assert.match(timetable,/await loadTimetable\(\)/);
   assert.match(timetable,/View the timetable for your accessible classes/);

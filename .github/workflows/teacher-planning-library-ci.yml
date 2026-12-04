@@ -18,6 +18,8 @@ on:
       - 'frontend/enterprise-sticky-headers-v7.js'
       - 'scripts/official-report-card-template-browser-smoke.mjs'
       - 'scripts/report-pdf-popup-lifecycle-browser-smoke.mjs'
+      - 'scripts/report-card-workspace-v9-browser-smoke.mjs'
+      - 'tests/fixtures/report-card-workspace-v9.html'
       - 'scripts/verify-teacher-staging-config.mjs'
       - 'scripts/verify-teacher-staging-data.mjs'
       - '.github/workflows/teacher-library-staging.yml'
@@ -80,6 +82,16 @@ jobs:
         with:
           name: nipe-report-template-a4-synthetic-qa
           path: artifacts/nipe-report-template/*.png
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Verify Phase 9 tabbed Report Card dialog in actual Chromium
+        run: node scripts/report-card-workspace-v9-browser-smoke.mjs
+      - name: Save Phase 9 Report Card dialog desktop and mobile previews
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: report-card-workspace-v9-responsive
+          path: artifacts/report-card-workspace-v9/*.png
           if-no-files-found: ignore
           retention-days: 7
       - name: Verify Phase 7 sticky blue E-logo page headers on all role viewports

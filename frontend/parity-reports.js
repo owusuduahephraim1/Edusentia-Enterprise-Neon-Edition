@@ -174,7 +174,7 @@
         <div class="page-head"><div><h3>Report Cards</h3><p>Transactional assessment, review, approval, and publication</p></div>
           <div class="page-actions">${isSystemAdmin()?'<button id="reportTemplate" class="button outline" type="button">Manage template</button>':currentRole()==="principal"?'<button id="reportManualTemplate" class="button outline" type="button">Manual template</button>':""}<button id="reportExport" class="button outline" type="button">Export list</button>${currentRole()==="principal"?'<button id="reportBulkApprove" class="button success" type="button">Approve class reports</button>':'<button id="reportBulkDownload" class="button secondary" type="button">Bulk class PDFs</button>'}${["system_admin","class_teacher"].includes(currentRole())?'<button id="reportBulkPublish" class="button success" type="button">Publish class reports</button>':""}${["system_admin","class_teacher","subject_teacher"].includes(currentRole())?'<button id="reportNew" class="button primary" type="button">New report</button>':""}</div></div>
         <section class="panel"><div class="toolbar"><label class="search"><input id="reportSearch" type="search" placeholder="Search student or report number"></label><select id="reportTerm"><option value="">All terms</option>${terms.map(x=>`<option value="${esc(x.id)}" ${String(x.id)===String(activeTerm)?"selected":""}>${esc(x.name)}</option>`).join("")}</select><select id="reportClass"><option value="">${["class_teacher","subject_teacher"].includes(currentRole())?"All assigned classes":"All classes"}</option>${classes.map(x=>`<option value="${esc(x.id)}" ${String(x.id)===String(requestedClass)?"selected":""}>${esc(x.name)}</option>`).join("")}</select><select id="reportStatus"><option value="">All statuses</option>${["draft","submitted","class_reviewed","approved","published","returned","withdrawn"].map(v=>`<option value="${v}">${esc(v.replaceAll("_"," "))}</option>`).join("")}</select></div><div id="reportResults">${loading("Loading report cards")}</div></section>
-        <section class="panel" id="reportWorkspace" style="margin-top:18px">${empty("Select a report card to open the assessment workspace.")}</section>`;
+        `;
       byId("reportTemplate")?.addEventListener("click",()=>window.EdusentiaShell?.navigate?.("settings"));
       byId("reportManualTemplate")?.addEventListener("click",openManualReportTemplate);
       byId("reportExport").onclick=exportReportList;
@@ -347,13 +347,19 @@
   }
 
   async function openReportEditor(reportId,enrollmentId,termId){
-    const box=byId("reportWorkspace");if(!box){window.EdusentiaNotify?.("Report workspace unavailable","Refresh the Report Cards page and try again.","error");return;}
-    box.innerHTML=loading("Opening report");
+    const menu=window.EdusentiaReportWorkspaceMenu;
+    const dialog=menu?.ensure?.(),box=byId("reportWorkspace");
+    if(!dialog||!box){
+      window.EdusentiaNotify?.("Report workspace unavailable","Reload Edusentia and try opening this report again.","error");
+      return;
+    }
+    menu.open(dialog);
+    box.innerHTML=loading("Opening the protected report card");
     try{
       const editor=await certified("get_report_editor",{target_report_id:reportId,target_enrollment_id:enrollmentId,target_term_id:termId});
+      if(!dialog.isConnected||!dialog.open)return;
       renderReportEditor(editor);
-      box.scrollIntoView({behavior:"smooth",block:"start"});
-    }catch(error){box.innerHTML=pageError(error);}
+    }catch(error){if(dialog.isConnected)box.innerHTML=pageError(error);}
   }
 
   function suggestedReportComments(editor){
@@ -405,6 +411,7 @@
       <div class="table-wrap"><table><thead><tr><th>Subject</th><th>Components</th><th>Total</th><th>Grade</th><th>Initials</th></tr></thead><tbody>${subjects.map((s,i)=>`<tr><td><strong>${esc(s.subject_name||"")}</strong><br><small>${esc(s.subject_code||"")}</small></td><td>${(s.components||[]).map(c=>`<label class="chip">${esc(c.code||c.name)} <input class="score-input" data-report-subject="${i}" data-component-id="${esc(c.component_id)}" type="number" min="0" max="${esc(c.maximum_score)}" step=".01" value="${esc(c.raw_score||0)}" ${s.can_score&&!sbaSubjectMode(s)?"":"disabled"}></label>`).join("")}</td><td>${esc(s.total_score||0)}</td><td>${esc(s.grade||"—")}</td><td><input class="score-input" data-report-initials="${i}" value="${esc(s.teacher_initials||"")}" ${s.can_score&&!sbaSubjectMode(s)?"":"disabled"}></td></tr>`).join("")}</tbody></table></div>
       <div class="page-actions">${editor.can_edit?'<button id="reportSaveAdvanced" class="button primary" type="submit">Save report</button>':""}${canPrincipalComment?'<button id="reportSavePrincipalComment" class="button primary" type="button">Save principal comment</button>':""}${(editor.allowed_transitions||[]).map(t=>`<button class="button secondary report-transition" type="button" data-transition="${esc(t)}">${esc(String(t).replaceAll("_"," "))}</button>`).join("")}${report.id&&["draft","returned"].includes(report.status||"")?'<button id="reportDeleteDraft" class="button danger" type="button">Delete draft</button>':""}</div><p id="reportEditorMessage" class="form-message hidden" role="alert"></p></form></div>
       ${report.id?`<section class="panel pad"><h4>Workflow history</h4><div class="timeline">${(editor.workflow||[]).slice(0,10).map(w=>`<div class="timeline-item"><span class="timeline-dot"></span><div class="timeline-copy"><strong>${esc(w.to_status||w.action||"Update")}</strong><small>${formatDateTime(w.created_at)}${w.comment?` • ${esc(w.comment)}`:""}</small></div></div>`).join("")||'<p class="muted">No workflow events.</p>'}</div></section>`:""}`;
+    window.EdusentiaReportWorkspaceMenu?.enhance?.(box,editor);
     const collect=()=>{
       const v=formValues(byId("reportEditorForm"));
       const scored=subjects.filter(s=>s.can_score&&!sbaSubjectMode(s)).map(s=>({subject_id:s.subject_id,scheme_id:s.scheme_id,teacher_initials:byId("reportWorkspace").querySelector(`[data-report-initials="${subjects.indexOf(s)}"]`)?.value?.trim()||"",components:(s.components||[]).map(c=>({component_id:c.component_id,raw_score:Number(byId("reportWorkspace").querySelector(`[data-report-subject="${subjects.indexOf(s)}"][data-component-id="${c.component_id}"]`)?.value||0)}))}));
@@ -424,7 +431,7 @@
     hydrateReportStudentPhoto(student);
     byId("reportRefresh")?.addEventListener("click",()=>openReportEditor(report.id,null,null));
     byId("reportPrintLatest")?.addEventListener("click",()=>openPrintableReport(editor));
-    byId("reportDeleteDraft")?.addEventListener("click",async()=>{if(!await window.EdusentiaConfirm("Permanently delete this never-approved draft report?"))return;try{await certified("delete_report_card_permanently",{target_report_id:report.id,reason_text:"Draft report deleted from Neon testing workspace"});byId("reportWorkspace").innerHTML=empty("Draft report deleted.");}catch(error){showMessage("reportEditorMessage",friendly(error));}});
+    byId("reportDeleteDraft")?.addEventListener("click",async()=>{if(!await window.EdusentiaConfirm("Permanently delete this never-approved draft report?"))return;try{await certified("delete_report_card_permanently",{target_report_id:report.id,reason_text:"Draft report deleted from Neon testing workspace"});window.EdusentiaReportWorkspaceMenu?.requestClose?.(box.closest("dialog"),true);await loadReportList();}catch(error){showMessage("reportEditorMessage",friendly(error));}});
     byId("reportPdfDownload")?.addEventListener("click",async()=>{try{downloadBlob(`${safeName(report.report_number||"report")}.pdf`,await api().downloadReportPdf(report.id));}catch(error){showMessage("reportEditorMessage",friendly(error));}});
     byId("reportPdfUpload")?.addEventListener("click",()=>openReportPdfUpload(report,editor));
   }
