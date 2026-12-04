@@ -40,7 +40,7 @@ jobs:
           done
           echo "Synthetic QA credential names are configured. Values will not be logged."
       - name: Install source-matched dependencies safely
-        run: npm ci --ignore-scripts
+        run: npm install --ignore-scripts
       - name: Verify QA identity setup script syntax
         run: node --check scripts/paystack-qa-identity-provision.mjs
       - name: Provision exact synthetic QA tenant and roles only
