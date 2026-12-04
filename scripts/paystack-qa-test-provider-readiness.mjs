@@ -1,0 +1,49 @@
+// Preflight only. Never creates Paystack transactions, changes Neon, or deploys
+// a Worker. No credential or provider-response-body is ever logged.
+import {fileURLToPath} from "node:url";
+import {readFileSync} from "node:fs";
+
+export function validateQaTestProviderSecrets(secret,signingSecret,config){
+  const key=String(secret||""),sign=String(signingSecret||"");
+  if(!/^sk_test_[A-Za-z0-9_-]{8,}$/.test(key)||
+     !/^whsec_[A-Za-z0-9_-]{8,}$/.test(sign)||
+     key===sign)
+    throw Error("Two distinct Paystack TEST credentials are required in the protected QA GitHub environment");
+  if(!config?.env?.staging||
+    config.env.staging.vars?.PAYSTACK_MODE!=="disabled"||
+    config.env.staging.vars?.BILLING_CHECKOUT_ENABLED!=="false"||
+    config.env.staging.vars?.PAYSTACK_LIVE_APPROVED!=="false"||
+    config.env.staging.vars?.SCHOOL_ACCESS_GATE_ENABLED!=="true"||
+    config.vars?.SCHOOL_ACCESS_GATE_ENABLED!=="false"||
+    config.vars?.BILLING_CHECKOUT_ENABLED!=="false"||
+    config.vars?.PAYSTACK_MODE!=="disabled")
+    throw Error("QA provider verification must not enable staging or production checkout");
+  return true;
+}
+export async function verifyQaTestProvider({
+  secret,signingSecret,fetchFn=fetch,config
+}){
+  validateQaTestProviderSecrets(secret,signingSecret,config);
+  const response=await fetchFn("https://api.paystack.co/transaction?perPage=1",{
+    method:"GET",redirect:"error",
+    headers:{Authorization:"Bearer "+secret,Accept:"application/json"},
+    signal:AbortSignal.timeout(20000)
+  });
+  if(!response.ok)throw Error("Paystack sandbox read-only API authentication failed");
+  const payload=await response.json().catch(()=>null);
+  if(payload?.status!==true||!Array.isArray(payload?.data))
+    throw Error("Paystack sandbox returned an unexpected read-only transaction list");
+  return {ok:true,mode:"test",checkoutEnabled:false,providerQuery:"read-only"};
+}
+if(process.argv[1]&&fileURLToPath(import.meta.url)===process.argv[1]){
+  const result=await verifyQaTestProvider({
+    secret:process.env.PAYSTACK_QA_TEST_SECRET_KEY,
+    signingSecret:process.env.PAYSTACK_QA_TEST_WEBHOOK_SECRET,
+    config:JSON.parse(readFileSync("worker/wrangler.jsonc","utf8"))
+  });
+  console.log("PASS: protected Paystack test key authenticated to read-only sandbox API; webhook signing secret format valid; checkout unchanged and disabled.");
+  if(process.env.GITHUB_STEP_SUMMARY){
+    const {appendFileSync}=await import("node:fs");
+    appendFileSync(process.env.GITHUB_STEP_SUMMARY,"### Paystack QA provider credentials preflight\n\nRead-only test-mode API authentication passed; signing-secret format accepted. No transaction created, no checkout or Worker deployed.\n");
+  }
+}
