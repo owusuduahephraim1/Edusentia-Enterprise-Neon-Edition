@@ -56,7 +56,7 @@ const [data]=await tenant`select current_database() as db,
 if(scope.role_name!=="edusentia_owner"||scope.db!=="edusentia"||Number(scope.qa_tenants)!==1||
   Number(scope.other_tenants)!==0||Number(scope.orders)!==0||
   Number(scope.master_users)!==0||Number(scope.unrelated_login_routes)!==0||
-  data.db==="edusentia_qa_000001"===false||
+  data.db!=="edusentia_qa_000001"||
   Number(data.qa_tenants)!==1||Number(data.other_users)!==0||
   Number(data.students)!==0||Number(data.public_students)!==0)
   throw Error("Synthetic-only QA identity preflight failed; no changes applied");
