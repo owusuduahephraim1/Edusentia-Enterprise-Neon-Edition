@@ -1,0 +1,30 @@
+name: Paystack Sandbox Checkout Initialization (PR only)
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/paystack-sandbox-pr-acceptance.yml'
+permissions:
+  contents: read
+concurrency:
+  group: paystack-sandbox-pr-initialize
+  cancel-in-progress: false
+jobs:
+  initialize-test-only:
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.head_ref == 'feat/school-subscription-paystack-checkout'
+    runs-on: ubuntu-latest
+    environment: paystack-sandbox
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Initialize one GH₵1.00 synthetic Paystack test-only checkout
+        env:
+          PAYSTACK_TEST_SECRET_KEY: ${{ secrets.PAYSTACK_TEST_SECRET_KEY }}
+          PAYSTACK_ACCEPTANCE_MODE: initialize
+          PAYSTACK_TEST_AMOUNT_MINOR: '100'
+        run: node scripts/paystack-sandbox-provider-acceptance.mjs
