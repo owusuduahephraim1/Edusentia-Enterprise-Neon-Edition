@@ -14,6 +14,10 @@ export interface Env {
   PLATFORM_SESSION_COOKIE_NAME?: string;
   SESSION_TTL_SECONDS?: string;
   PRODUCT_VERSION?: string;
+  /** Paid school billing remains disabled unless explicitly opted in. */
+  BILLING_CHECKOUT_ENABLED?: string;
+  PAYSTACK_SECRET_KEY?: string;
+  PAYSTACK_WEBHOOK_SECRET?: string;
   RESEND_API_KEY?: string;
   EMAIL_FROM?: string;
   BACKUP_ENCRYPTION_KEY?: string;
