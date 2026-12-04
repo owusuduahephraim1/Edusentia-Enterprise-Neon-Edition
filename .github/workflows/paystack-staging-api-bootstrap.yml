@@ -41,7 +41,7 @@ jobs:
           for item in "$CLOUDFLARE_API_TOKEN" "$CLOUDFLARE_ACCOUNT_ID" "$TEACHER_STAGING_WORKER_NEON_URL" "$TEACHER_STAGING_ADMIN_NEON_URL" "$TEACHER_STAGING_SESSION_PEPPER" "$TEACHER_STAGING_EXPECTED_HOST"; do
             test -n "$item" || { echo "::error::Missing protected staging configuration"; exit 1; }
           done
-          test "\${#TEACHER_STAGING_SESSION_PEPPER}" -ge 32
+          test "${#TEACHER_STAGING_SESSION_PEPPER}" -ge 32
           test "$TEACHER_STAGING_EXPECTED_HOST" = "ep-dark-band-bebb71rp.c-9.us-east-2.aws.neon.tech"
           test "$TEACHER_STAGING_TENANT" = "edusentia_qa_000001"
           node scripts/verify-teacher-staging-config.mjs
