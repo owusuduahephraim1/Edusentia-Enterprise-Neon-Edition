@@ -1,3 +1,4 @@
+# Owner explicitly authorized the isolated Paystack TEST-only sandbox deployment on 2026-12-05; production remains disabled.
 name: Paystack synthetic QA sandbox checkout staging (protected one-time opt-in)
 on:
   pull_request:
