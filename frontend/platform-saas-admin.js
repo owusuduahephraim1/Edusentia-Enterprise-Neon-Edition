@@ -301,11 +301,13 @@ function renderCapacity(m){
 }
 function renderLicensing(m){
   const auths=(m.planAuthorizations||[]),tenants=new Map((m.tenants||[]).map(t=>[String(t.tenant_id),t]));
-  const tenantRows=(m.tenants||[]).filter(t=>t.database_state==="isolated_ready").map(t=>`<tr><td><strong>${esc(t.school_name)}</strong><br><code>${esc(t.tenant_code)}</code></td><td>${esc(t.plan_code)}</td><td>${badge(t.license_status)}</td><td>${esc(t.license_period_label||"—")}</td><td>${fmt(t.license_expires_at)}</td><td><button class="pa-btn secondary small" data-action="license" data-id="${t.tenant_id}">Issue authorization</button></td></tr>`);
+  const tenantRows=(m.tenants||[]).filter(t=>t.database_state==="isolated_ready").map(t=>{const current=planByCode(t.plan_code),canUpgrade=(m.plans||[]).some(p=>p.active!==false&&Number(p.sort_order)>Number(current?.sort_order||0));return `<tr><td><strong>${esc(t.school_name)}</strong><br><code>${esc(t.tenant_code)}</code></td><td>${esc(t.plan_code)}</td><td>${badge(t.license_status)}</td><td>${esc(t.license_period_label||"—")}</td><td>${fmt(t.license_expires_at)}</td><td><div class="pa-actions">${canUpgrade?`<button class="pa-btn secondary small" data-action="license" data-id="${esc(t.tenant_id)}">Plan upgrade</button>`:""}<span class="muted">Renewal Centre below</span></div></td></tr>`;});
   const authRows=auths.map(a=>{const t=tenants.get(String(a.tenant_id));return `<tr><td><strong>${esc(t?.school_name||"Tenant")}</strong><br><code>${esc(t?.tenant_code||"")}</code></td><td>${esc(a.authorization_type)}</td><td>${esc(a.from_plan_code)} → ${esc(a.to_plan_code)}</td><td>••••-${esc(a.code_hint||"")}</td><td>${badge(a.status)}</td><td>${fmt(a.expires_at)}</td><td><div class="pa-actions">${a.status==="issued"?`<button class="pa-btn warning small" data-action="revoke-license" data-id="${a.tenant_id}" data-authorization="${a.id}">Revoke</button>`:""}${a.status==="revoked"?`<button class="pa-btn danger small" data-action="delete-license" data-id="${a.tenant_id}" data-authorization="${a.id}">Delete permanently</button>`:""}</div></td></tr>`});
   $("#paContent").innerHTML=`${pageHead("Licensing","Academic-term and academic-year licence authorization codes")}
   <section class="pa-panel"><header class="pa-panel-head"><h4>School licence register</h4></header><div class="pa-panel-body">${tenantRows.length?table(["School","Plan","Status","Period","Expires","Actions"],tenantRows):empty("No isolated tenant licences are ready.")}</div></section>
+  <div id="paRenewalPanel" style="margin-top:16px"><section class="pa-panel"><div class="pa-panel-body">Loading renewal proposals…</div></section></div>
   <section class="pa-panel pa-upgrade-register"><header class="pa-panel-head"><div><h4>Licence authorizations</h4><small>Plaintext codes are shown once; only hashes and the last four characters are retained.</small></div></header><div class="pa-panel-body">${authRows.length?table(["School","Type","Plan","Code","Status","Valid until","Actions"],authRows):empty("No licence authorization codes have been issued.")}</div></section><div id="paBillingPanel" style="margin-top:16px"><section class="pa-panel"><div class="pa-panel-body">Loading subscription payments…</div></section></div>`;
+  void window.EdusentiaRenewalCenter?.mount($("#paRenewalPanel"),m);
   void renderBillingConsole();
 }
 
@@ -525,7 +527,7 @@ function openApproval(reg){
   <form id="paApprovalForm" class="pa-form"><label class="pa-field"><span>Licence period type</span><select name="periodType"><option value="academic_term">Academic Term</option><option value="academic_year">Academic Year</option></select></label>
   <label class="pa-field"><span>Period name</span><select name="periodLabel">${periodLabelOptions("academic_term")}</select></label>
   <div class="pa-form-grid"><label class="pa-field"><span>Coverage starts</span><input name="startsAt" type="date" value="${start}" required></label><label class="pa-field"><span>Coverage ends</span><input name="expiresAt" type="date" value="${end}" required></label></div>
-  <label class="pa-field"><span>Grace period</span><select name="graceDays"><option>0</option><option>7</option><option selected>14</option><option>30</option><option>60</option></select></label>
+  <label class="pa-field"><span>Grace period</span><select name="graceDays"><option ${Number(t.license_grace_days||0)===0?"selected":""}>0</option><option ${Number(t.license_grace_days||0)===7?"selected":""}>7</option><option ${Number(t.license_grace_days||0)===14?"selected":""}>14</option><option>30</option><option>60</option></select></label>
   <div class="pa-info warning"><strong>Approval queues an isolated tenant database.</strong><span>The school starts on Starter and receives no plaintext database credentials.</span></div>
   <div class="pa-modal-actions"><button class="pa-btn ghost" data-modal-close type="button">Cancel</button><button class="pa-primary" type="submit">Approve and queue provisioning</button></div></form>`);
   const form=$("#paApprovalForm"),type=form.elements.periodType,label=form.elements.periodLabel;
@@ -546,7 +548,8 @@ function openCapacity(t){
   $("#paCapacityForm").addEventListener("submit",async e=>{e.preventDefault();const form=e.currentTarget,b=form.querySelector('button[type="submit"]'),v=Object.fromEntries(new FormData(form));b.disabled=true;try{const limit=String(v.limit||"").trim()===""?null:Number(v.limit);await api().setTenantCapacity(t.tenant_id,limit,String(v.reason||""));closeModal();status("Student capacity authorization saved.","success");await load(true);}catch(err){status(err.message||String(err),"error");}finally{b.disabled=false;}});
 }
 function openLicense(t){
-  const current=planByCode(t.plan_code),targets=(state.model.plans||[]).filter(p=>p.active!==false&&Number(p.sort_order)>=Number(current?.sort_order||0));
+  const current=planByCode(t.plan_code),targets=(state.model.plans||[]).filter(p=>p.active!==false&&Number(p.sort_order)>Number(current?.sort_order||0));
+  if(!targets.length){status("No higher plan is available. Use the Renewal Centre to extend the current plan.","error");return;}
   const start=dateValue(t.license_expires_at&&new Date(t.license_expires_at)>new Date()?plusDays(t.license_expires_at,1):new Date()),end=dateValue(plusDays(start,120));
   openModal("Issue licence authorization",`<div class="pa-modal-summary"><strong>${esc(t.school_name)}</strong><span>${esc(t.tenant_code)} · Current plan: ${esc(current?.name||t.plan_code)}</span></div>
   <form id="paLicenseForm" class="pa-form"><label class="pa-field"><span>Authorized plan</span><select name="planCode">${targets.map(p=>`<option value="${esc(p.code)}">${esc(p.name)}${p.code===t.plan_code?" · renewal":""}</option>`).join("")}</select></label>
