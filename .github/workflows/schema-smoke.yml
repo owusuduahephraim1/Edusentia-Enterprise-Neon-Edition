@@ -120,7 +120,24 @@ jobs:
           test "$PROBE_IDENTITY" = "edusentia_runtime|edusentia_runtime|none|edusentia_provisioner|true"
           echo "Disposable runtime migration identity verified."
 
-          BOOTSTRAP_DATABASE_URL="$PROBE_URL" bash database/install-master.sh
+          # Exercise all runtime-eligible migrations without impersonating the
+          # production schema owner. The separately tested owner-only 0025m
+          # must refuse direct execution as the runtime login.
+          EDUSENTIA_CI_RUNTIME_SMOKE=1 BOOTSTRAP_DATABASE_URL="$PROBE_URL" bash database/install-master.sh
+          test "$(psql "$PROBE_URL" -XqAt -v ON_ERROR_STOP=1 -c "select count(*) from app.schema_migrations where version='0025l_license_renewal_management'")" = "1"
+          test "$(psql "$PROBE_URL" -XqAt -v ON_ERROR_STOP=1 -c "select count(*) from app.schema_migrations where version='0025m_license_renewal_runtime_grants'")" = "0"
+          if psql "$PROBE_URL" -XqAt -v ON_ERROR_STOP=1 -f database/migrations/0025m_license_renewal_runtime_grants.sql > /tmp/ci-renewal-owner-guard.log 2>&1; then
+            echo "::error::Owner-only renewal grants unexpectedly permitted the runtime login."
+            rm -f /tmp/ci-renewal-owner-guard.log
+            exit 1
+          fi
+          if ! grep -q 'master_renewal_runtime_grants_require_owner' /tmp/ci-renewal-owner-guard.log; then
+            echo "::error::The owner-required renewal migration failed for an unexpected reason."
+            rm -f /tmp/ci-renewal-owner-guard.log
+            exit 1
+          fi
+          rm -f /tmp/ci-renewal-owner-guard.log
+          echo "Owner-only renewal grant migration correctly denied to disposable runtime identity."
           psql "$PROBE_URL" -v ON_ERROR_STOP=1 -f database/runtime-role.sql
 
           test "$(psql "$PROBE_URL" -Atc "select schema_version from app.release_identity where edition='Edusentia Enterprise Neon Edition' limit 1")" = "0025"
