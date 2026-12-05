@@ -1,0 +1,90 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import vm from "node:vm";
+
+const root="frontend/license-renewal-centre.js";
+const ui=fs.readFileSync(root,"utf8");
+const client=fs.readFileSync("frontend/api-client.js","utf8");
+const platform=fs.readFileSync("frontend/platform-saas-admin.js","utf8");
+const routes=fs.readFileSync("worker/src/platform-routes.ts","utf8");
+const migration=fs.readFileSync("database/migrations/0025l_license_renewal_management.sql","utf8");
+
+function renderWith(proposals=[],tenants=[]){
+  const calls={read:0,save:0,approve:0,issue:0};
+  const api={
+    platformRenewalProposals:async()=>{calls.read++;return{proposals};},
+    saveLicenseRenewalProposal:async()=>{calls.save++;},
+    approveLicenseRenewalProposal:async()=>{calls.approve++;},
+    issueApprovedLicenseRenewal:async()=>{calls.issue++;}
+  };
+  const context={window:{EdusentiaApi:api},alert:()=>{},confirm:()=>false,console};
+  vm.runInNewContext(ui,context);
+  const events={};
+  const panel={innerHTML:"",addEventListener:(type,listener)=>{events[type]=listener;}};
+  return context.window.EdusentiaRenewalCenter.mount(panel,{tenants,auditEvents:[]}).then(()=>({panel,events,calls}));
+}
+function future(days){return new Date(Date.now()+days*86400000).toISOString();}
+const tenant={tenant_id:"11111111-1111-4111-8111-111111111111",
+  tenant_code:"NIS-000001",school_name:"Nipe International School",
+  plan_code:"professional",status:"active",database_state:"isolated_ready",
+  license_period_label:"Term 1",license_expires_at:future(13),license_grace_days:0};
+function proposal(days){
+ return {id:"22222222-2222-4222-8222-222222222222",tenant_id:tenant.tenant_id,
+  tenant_code:tenant.tenant_code,school_name:tenant.school_name,plan_code:"professional",
+  period_label:"Term 2",starts_at:future(days),expires_at:future(days+100),
+  status:"approved",grace_days:0};
+}
+
+test("renewal workspace mounts read-only and does not issue codes or edit school licences",async()=>{
+ const {panel,calls}=await renderWith([], [tenant]);
+ assert.match(panel.innerHTML,/Licence Renewal Management Centre/);
+ assert.match(panel.innerHTML,/Nipe International School/);
+ assert.match(panel.innerHTML,/Expires in 13 day/);
+ assert.match(panel.innerHTML,/Prepare renewal/);
+ assert.equal(calls.read,1);
+ assert.equal(calls.save,0);
+ assert.equal(calls.approve,0);
+ assert.equal(calls.issue,0);
+});
+
+test("approved future proposal does not expose early code issuance",async()=>{
+ const {panel,calls}=await renderWith([proposal(10)], [tenant]);
+ assert.match(panel.innerHTML,/Issuance available from/);
+ assert.doesNotMatch(panel.innerHTML,/data-renewal-action="issue"/);
+ assert.equal(calls.issue,0);
+});
+test("approved 48-hour proposal displays a separate, explicitly invoked code action",async()=>{
+ const {panel,calls}=await renderWith([proposal(1)], [tenant]);
+ assert.match(panel.innerHTML,/data-renewal-action="issue"/);
+ assert.match(panel.innerHTML,/72 hours/);
+ assert.equal(calls.issue,0);
+});
+
+test("browser and API contracts distinguish save, approval and issuance",()=>{
+ assert.match(platform,/EdusentiaRenewalCenter\?\.mount/);
+ assert.match(platform,/const tenantRows=.*Renewal Centre below/);
+ assert.match(client,/platformRenewalProposals/);
+ assert.match(client,/saveLicenseRenewalProposal/);
+ assert.match(client,/approveLicenseRenewalProposal/);
+ assert.match(client,/issueApprovedLicenseRenewal/);
+ assert.match(routes,/if\(method==="GET"&&p==="/api\/platform\/license-renewals"\)/);
+ assert.match(routes,/platform\.save_license_renewal_proposal/);
+ assert.match(routes,/platform\.approve_license_renewal_proposal/);
+ assert.match(routes,/platform\.issue_approved_license_renewal/);
+ assert.match(routes,/renewal_approval_required/);
+ assert.match(routes,/const ctx=await authed\(request,env\)/);
+});
+
+test("master schema is fail-closed and Worker has no renewal-table write privilege",()=>{
+ assert.match(migration,/security definer/);
+ assert.match(migration,/license_renewal_one_open_proposal_per_tenant/);
+ assert.match(migration,/where status in \('draft','approved'\)/);
+ assert.match(migration,/grant select on platform\.license_renewal_proposals to edusentia_worker_runtime/);
+ assert.doesNotMatch(migration,/grant (insert|update|delete|all) on platform\.license_renewal_proposals to edusentia_worker_runtime/i);
+ assert.match(migration,/renewal_code_only_within_48h_of_start/);
+ assert.match(migration,/approved_renewal_is_locked/);
+ assert.match(migration,/renewal_must_preserve_current_plan/);
+ assert.doesNotMatch(migration,/update platform\.tenant_control set license_/);
+ assert.doesNotMatch(migration,/PAYSTACK_MODE\s*=\s*live/);
+});

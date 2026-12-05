@@ -45,4 +45,8 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f database/migrations/0025l_license_renewal_management.sql
           psql -v ON_ERROR_STOP=1 -f tests/fixtures/license-renewal-acceptance.sql
       - name: Verify no licence/payment bypass through the UI and API
-        run: node --test tests/license-renewal-policy.test.mjs
+        run: |
+          node --check frontend/license-renewal-centre.js
+          node --check frontend/platform-saas-admin.js
+          node --check frontend/api-client.js
+          node --test tests/license-renewal-policy.test.mjs
