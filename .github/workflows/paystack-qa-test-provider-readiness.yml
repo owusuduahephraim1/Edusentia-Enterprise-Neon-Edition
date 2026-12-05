@@ -1,0 +1,90 @@
+# Owner re-confirmed PAYSTACK_QA_PROVIDER_PR_ENABLED at repository scope; retry protected TEST-only read-only verification.
+# Owner-confirmed corrected protected Paystack test webhook signing secret; read-only provider retry, checkout remains disabled.
+# Owner-confirmed protected Paystack test credentials and opt-in for one read-only API credential verification; no checkout.
+name: Paystack QA test merchant credentials (read-only, owner opt-in)
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/paystack-qa-test-provider-readiness.yml'
+      - 'scripts/paystack-qa-test-provider-readiness.mjs'
+      - 'scripts/paystack-qa-legacy-webhook-signature-smoke.mjs'
+permissions:
+  contents: read
+concurrency:
+  group: edusentia-qa-paystack-test-provider-readiness
+  cancel-in-progress: false
+jobs:
+  qa-test-provider-readiness:
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.head_ref == 'feat/school-subscription-paystack-checkout' &&
+      vars.PAYSTACK_QA_PROVIDER_PR_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    environment: teacher-library-staging
+    env:
+      PAYSTACK_QA_TEST_SECRET_KEY: ${{ secrets.PAYSTACK_QA_TEST_SECRET_KEY }}
+      PAYSTACK_QA_TEST_WEBHOOK_SECRET: ${{ secrets.PAYSTACK_QA_TEST_WEBHOOK_SECRET }}
+      TEACHER_STAGING_ADMIN_NEON_URL: ${{ secrets.TEACHER_STAGING_ADMIN_NEON_URL }}
+      PAYSTACK_STAGING_API_PR_ENABLED: ${{ vars.PAYSTACK_STAGING_API_PR_ENABLED }}
+      PAYSTACK_STAGING_PAGES_PR_ENABLED: ${{ vars.PAYSTACK_STAGING_PAGES_PR_ENABLED }}
+      PAYSTACK_QA_PLATFORM_ADMIN_PR_ENABLED: ${{ vars.PAYSTACK_QA_PLATFORM_ADMIN_PR_ENABLED }}
+      PAYSTACK_QA_IDENTITIES_PR_ENABLED: ${{ vars.PAYSTACK_QA_IDENTITIES_PR_ENABLED }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Confirm no overlapping one-time QA deployment/provisioning and no missing secrets
+        shell: bash
+        run: |
+          set -euo pipefail
+          for var in "$PAYSTACK_STAGING_API_PR_ENABLED" "$PAYSTACK_STAGING_PAGES_PR_ENABLED" "$PAYSTACK_QA_PLATFORM_ADMIN_PR_ENABLED" "$PAYSTACK_QA_IDENTITIES_PR_ENABLED"; do
+            if [ "$var" = "true" ]; then
+              echo "::error::Disable all other one-time staging and bootstrap flags before Paystack test credential inspection."
+              exit 1
+            fi
+          done
+          test -n "$TEACHER_STAGING_ADMIN_NEON_URL" || { echo "::error::Protected read-only QA auditor URL is missing."; exit 1; }
+          test -n "$PAYSTACK_QA_TEST_SECRET_KEY" || { echo "::error::Paystack TEST secret key not set in teacher-library-staging environment."; exit 1; }
+          # The legacy X-Paystack-Signature method deliberately uses the
+          # existing sk_test_ key; separate whsec_ is OPTIONAL, not invented.
+          echo "Protected QA Test API credential is present; webhook-signing secret is optional for legacy mode. No credential values are printed."
+      - name: Install PostgreSQL read-only audit client
+        shell: bash
+        run: |
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq postgresql-client
+          fi
+      - name: Refuse non-QA, licensed, unverified or paid account state
+        shell: bash
+        run: |
+          set -euo pipefail
+          result="$(psql "$TEACHER_STAGING_ADMIN_NEON_URL" -XqAt -v ON_ERROR_STOP=1 -F '|' -c "
+            select
+              current_user='edusentia_qa_auditor',
+              current_database()='edusentia',
+              (select count(*) from platform.tenant_control where tenant_code='QA_EDUSENTIA_BILLING'
+                and license_status='pending_activation' and requires_paid_activation)=1,
+              (select count(*) from platform.tenant_control where tenant_code<>'QA_EDUSENTIA_BILLING')=0,
+              (select count(*) from platform.admins where active and role='platform_super_admin' and mfa_required)=1,
+              (select count(*) from authn.mfa_totp_factors where verified_at is not null and disabled_at is null)=1,
+              (select count(*) from platform.billing_orders)=0,
+              (select count(*) from platform.plan_authorizations)=0
+          ")"
+          if [ "$result" != "t|t|t|t|t|t|t|t" ]; then
+            echo "::error::Paystack QA test credentials are blocked because the isolated tenant or privileged MFA state changed."
+            exit 1
+          fi
+          echo "PASS: exact isolated read-only QA account and mandatory Platform MFA; no purchases, approvals or activated licence."
+      - name: Offline legacy X-Paystack-Signature worker verification (synthetic only)
+        run: node scripts/paystack-qa-legacy-webhook-signature-smoke.mjs
+      - name: Authenticate to Paystack TEST API without creating or listing transaction details
+        run: node scripts/paystack-qa-test-provider-readiness.mjs
+      - name: Confirm no transaction, webhook or checkout activation performed
+        shell: bash
+        run: |
+          echo "The Paystack API was queried with GET only. No checkout, webhook delivery, licence issue, approval or production action was performed." >> "$GITHUB_STEP_SUMMARY"
+          echo "Reset PAYSTACK_QA_PROVIDER_PR_ENABLED=false after this owner-approved preflight." >> "$GITHUB_STEP_SUMMARY"

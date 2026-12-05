@@ -1,3 +1,4 @@
+import { schoolAccessForTenantId } from "./school-access";
 // Backup scheduling release: manual backup for all licensed schools; weekly/monthly automation for eligible plans. Production runtime repair verified for stable encryption secrets and resilient maintenance reads.
 // Backup interruption recovery: stale processing rows are reconciled before a new one-click backup.
 // Backup metadata writes are batched so manual backup stays within Free-plan external subrequest limits.
@@ -376,6 +377,10 @@ export async function handleBackupTransfer(request:Request,env:Env){
   const url=new URL(request.url);if(url.pathname!=="/api/backup/transfer")return null;
   const token=url.searchParams.get("token")||"",payload=await verifyTransfer(env,token);
   if(!payload||payload.op!=="download")return new Response("Invalid or expired backup transfer",{status:403,headers:{"cache-control":"no-store"}});
+  if(env.SCHOOL_ACCESS_GATE_ENABLED==="true"){
+    const access=await schoolAccessForTenantId(env,String(payload.tenantId||""));
+    if(access.mode!=="full")return new Response("School access restricted",{status:403,headers:{"cache-control":"no-store"}});
+  }
   if(request.method!=="GET")return new Response("Method not allowed",{status:405});
   const key=String(payload.key||"");
   if(!key.startsWith(`tenants/${payload.tenantId}/system-backups/full/`))return new Response("Invalid backup scope",{status:403});

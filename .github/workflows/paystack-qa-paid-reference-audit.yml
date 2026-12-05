@@ -1,0 +1,45 @@
+# Pre-payment diagnostics are intentionally disabled once the QA school is paid
+# and active; a future isolated pre-payment audit requires a separate opt-in.
+name: Audit synthetic Paystack TEST references (read-only)
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/paystack-qa-paid-reference-audit.yml'
+      - 'scripts/paystack-qa-paid-reference-audit.mjs'
+permissions:
+  contents: read
+concurrency:
+  group: edusentia-isolated-test-reference-audit
+  cancel-in-progress: false
+jobs:
+  audit-qa-paid-references:
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.head_ref == 'feat/school-subscription-paystack-checkout' &&
+      vars.PAYSTACK_QA_PREPAYMENT_AUDIT_PR_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    environment: teacher-library-staging
+    env:
+      PAYSTACK_QA_TEST_SECRET_KEY: ${{ secrets.PAYSTACK_QA_TEST_SECRET_KEY }}
+      TEACHER_STAGING_ADMIN_NEON_URL: ${{ secrets.TEACHER_STAGING_ADMIN_NEON_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check strict read-only audit script
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$TEACHER_STAGING_ADMIN_NEON_URL" || { echo "::error::Missing protected QA read-only auditor URL"; exit 1; }
+          test -n "$PAYSTACK_QA_TEST_SECRET_KEY" || { echo "::error::Missing protected TEST API key"; exit 1; }
+          node --check scripts/paystack-qa-paid-reference-audit.mjs
+          if grep -Ei 'fetch\([^)]*\{\s*method:\s*["\x27](POST|PUT|PATCH|DELETE)' scripts/paystack-qa-paid-reference-audit.mjs; then
+            echo "::error::QA audit must not perform provider writes"; exit 1;
+          fi
+      - name: Install read-only SQL client dependencies
+        run: npm install --ignore-scripts
+      - name: Query Paystack TEST verify API for exact synthetic order references only
+        run: node scripts/paystack-qa-paid-reference-audit.mjs

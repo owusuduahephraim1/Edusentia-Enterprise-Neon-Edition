@@ -1,0 +1,44 @@
+name: Paystack Sandbox Provider Acceptance (manual, test only)
+on:
+  workflow_dispatch:
+    inputs:
+      acceptance_mode:
+        description: "Create test checkout or verify completed test payment"
+        required: true
+        type: choice
+        options:
+          - initialize
+          - verify
+      test_reference:
+        description: "Reference for verify mode only, begins EDSQA-"
+        required: false
+        type: string
+      expected_amount_minor:
+        description: "GHS pesewas, default 100 (GH₵1.00)"
+        required: true
+        default: "100"
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: paystack-test-acceptance
+  cancel-in-progress: false
+jobs:
+  provider-test:
+    runs-on: ubuntu-latest
+    environment: paystack-sandbox
+    timeout-minutes: 10
+    steps:
+      - name: Checkout reviewed code
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Test Paystack provider
+        env:
+          PAYSTACK_TEST_SECRET_KEY: ${{ secrets.PAYSTACK_TEST_SECRET_KEY }}
+          PAYSTACK_ACCEPTANCE_MODE: ${{ inputs.acceptance_mode }}
+          PAYSTACK_TEST_REFERENCE: ${{ inputs.test_reference }}
+          PAYSTACK_TEST_AMOUNT_MINOR: ${{ inputs.expected_amount_minor }}
+        run: node scripts/paystack-sandbox-provider-acceptance.mjs

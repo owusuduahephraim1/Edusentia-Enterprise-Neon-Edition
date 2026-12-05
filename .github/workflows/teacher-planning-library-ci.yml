@@ -8,6 +8,7 @@ on:
       - 'docs/teacher-library-*.md'
       - 'tests/**'
       - 'scripts/teacher-library-*.mjs'
+      - 'scripts/subscription-billing-browser-smoke.mjs'
       - 'scripts/enterprise-design-system-browser-smoke.mjs'
       - 'scripts/enterprise-admin-detail-browser-smoke.mjs'
       - 'scripts/enterprise-finance-family-student-browser-smoke.mjs'
@@ -60,6 +61,16 @@ jobs:
         run: node scripts/teacher-library-browser-smoke.mjs
       - name: Run real Chromium SBA desktop and mobile flows (synthetic, no live accounts)
         run: node scripts/sba-scores-browser-smoke.mjs
+      - name: Verify payment-return states in real Chromium (synthetic only)
+        run: node scripts/subscription-billing-browser-smoke.mjs
+      - name: Save synthetic subscription verification desktop/mobile previews
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: subscription-payment-return-synthetic-qa
+          path: artifacts/subscription-billing/*.png
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Verify unified Super Admin, school admin and all school-role UI surfaces in Chromium
         run: node scripts/enterprise-design-system-browser-smoke.mjs
       - name: Verify administrator record filtering and academic configuration forms in Chromium

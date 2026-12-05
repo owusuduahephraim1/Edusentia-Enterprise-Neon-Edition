@@ -1,0 +1,49 @@
+name: Edusentia QA School Administrator MFA and licence restriction (opt-in)
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/paystack-qa-admin-mfa-staging-smoke.yml'
+      - 'scripts/paystack-qa-admin-mfa-staging-smoke.mjs'
+      - 'tests/paystack-qa-admin-mfa-staging-smoke.test.mjs'
+permissions:
+  contents: read
+concurrency:
+  group: edusentia-qa-admin-mfa-staging-only
+  cancel-in-progress: false
+jobs:
+  qa-admin-authenticated-acceptance:
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.head_ref == 'feat/school-subscription-paystack-checkout' &&
+      vars.PAYSTACK_QA_ADMIN_MFA_PR_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    environment: paystack-qa-bootstrap
+    timeout-minutes: 6
+    env:
+      PAYSTACK_QA_ADMIN_PASSWORD: ${{ secrets.PAYSTACK_QA_ADMIN_PASSWORD }}
+      PAYSTACK_QA_ADMIN_TOTP_SECRET: ${{ secrets.PAYSTACK_QA_ADMIN_TOTP_SECRET }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Refuse unprotected or premature authenticated QA smoke
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${#PAYSTACK_QA_ADMIN_PASSWORD}" -ge 16 || { echo "::error::Protected synthetic Administrator password is required."; exit 1; }
+          test -n "$PAYSTACK_QA_ADMIN_TOTP_SECRET" || { echo "::error::Owner must first complete TOTP enrollment and configure the protected QA-only seed."; exit 1; }
+          if [ "${{ vars.PAYSTACK_QA_IDENTITIES_PR_ENABLED }}" = 'true' ]; then
+            echo "::error::Disable the one-time QA Administrator provisioning variable before authenticated tests."
+            exit 1
+          fi
+          echo "QA-only Administrator credentials present; values are not logged."
+      - name: Run offline synthetic-only MFA and licence restriction tests
+        run: node --test tests/paystack-qa-admin-mfa-staging-smoke.test.mjs
+      - name: Confirm real staging Administrator MFA and deny operations before licence
+        run: node scripts/paystack-qa-admin-mfa-staging-smoke.mjs
+      - name: Confirm QA-only smoke, never enable live Paystack
+        run: |
+          echo "QA Administrator MFA and subscription restrictions tested against staging only." >> "$GITHUB_STEP_SUMMARY"
+          echo "Teacher credentials, payment orders and licence activation were not created by this workflow." >> "$GITHUB_STEP_SUMMARY"

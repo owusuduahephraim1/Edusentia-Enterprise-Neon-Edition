@@ -1,0 +1,55 @@
+# Owner authorized initial synthetic QA Platform Super Admin bootstrap after protected password setup.
+name: Edusentia synthetic QA Platform Super Admin bootstrap (owner opt-in)
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/paystack-qa-platform-super-admin-bootstrap.yml'
+      - 'scripts/paystack-qa-platform-super-admin-provision.mjs'
+permissions:
+  contents: read
+concurrency:
+  group: edusentia-qa-platform-super-admin-once
+  cancel-in-progress: false
+jobs:
+  bootstrap-platform-super-admin:
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.head_ref == 'feat/school-subscription-paystack-checkout' &&
+      vars.PAYSTACK_QA_PLATFORM_ADMIN_PR_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    environment: paystack-qa-bootstrap
+    timeout-minutes: 8
+    env:
+      PAYSTACK_QA_OWNER_DATABASE_URL: ${{ secrets.PAYSTACK_QA_OWNER_DATABASE_URL }}
+      PAYSTACK_QA_ADMIN_PASSWORD: ${{ secrets.PAYSTACK_QA_ADMIN_PASSWORD }}
+      PAYSTACK_QA_PLATFORM_ADMIN_PASSWORD: ${{ secrets.PAYSTACK_QA_PLATFORM_ADMIN_PASSWORD }}
+      PAYSTACK_QA_IDENTITIES_PR_ENABLED: ${{ vars.PAYSTACK_QA_IDENTITIES_PR_ENABLED }}
+      PAYSTACK_QA_ADMIN_ROTATE_PR_ENABLED: ${{ vars.PAYSTACK_QA_ADMIN_ROTATE_PR_ENABLED }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Require protected distinct synthetic-only credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$PAYSTACK_QA_OWNER_DATABASE_URL" || { echo "::error::Protected QA owner URL missing."; exit 1; }
+          test "${#PAYSTACK_QA_PLATFORM_ADMIN_PASSWORD}" -ge 8 || { echo "::error::Protected synthetic Platform Administrator password (at least 8 characters plus MFA) is missing."; exit 1; }
+          test -n "$PAYSTACK_QA_ADMIN_PASSWORD" || { echo "::error::Synthetic School Administrator credential missing."; exit 1; }
+          test "$PAYSTACK_QA_IDENTITIES_PR_ENABLED" != "true" || { echo "::error::School identity bootstrap must remain disabled."; exit 1; }
+          test "$PAYSTACK_QA_ADMIN_ROTATE_PR_ENABLED" != "true" || { echo "::error::School Admin credential rotation must remain disabled."; exit 1; }
+          node --check scripts/paystack-qa-platform-super-admin-provision.mjs
+      - name: Install pinned runtime dependencies without lifecycle scripts
+        run: npm install --ignore-scripts
+      - name: Provision exactly one synthetic QA Platform Super Admin and require MFA
+        run: node scripts/paystack-qa-platform-super-admin-provision.mjs
+      - name: Record safety boundaries and required opt-in reset
+        shell: bash
+        run: |
+          echo "### QA Platform Super Administrator bootstrap completed" >> "$GITHUB_STEP_SUMMARY"
+          echo "MFA is REQUIRED but enrollment and login remain owner actions." >> "$GITHUB_STEP_SUMMARY"
+          echo "Separate synthetic QA Platform Super Administrator: qa.platform.admin@example.test." >> "$GITHUB_STEP_SUMMARY"
+          echo "No orders, payments, authorizations, Teachers or school licence changes." >> "$GITHUB_STEP_SUMMARY"
+          echo "Immediately set PAYSTACK_QA_PLATFORM_ADMIN_PR_ENABLED=false after success." >> "$GITHUB_STEP_SUMMARY"

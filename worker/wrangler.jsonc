@@ -13,9 +13,16 @@
     "SESSION_COOKIE_NAME": "__Host-edusentia_session",
     "SESSION_TTL_SECONDS": "28800",
     "PRODUCT_VERSION": "neon-v1.0.0-r42",
-    "TENANT_TEMPLATE_DATABASE": "edusentia_tenant_template"
+    "BILLING_CHECKOUT_ENABLED": "false",
+    "SCHOOL_ACCESS_GATE_ENABLED": "false",
+    "PAYSTACK_MODE": "disabled",
+    "PAYSTACK_LIVE_APPROVED": "false",
+    "TENANT_TEMPLATE_DATABASE": "edusentia_tenant_template",
+    "PAYSTACK_WEBHOOK_SIGNING_MODE": "disabled"
   },
-  "ai": { "binding": "AI" },
+  "ai": {
+    "binding": "AI"
+  },
   "r2_buckets": [
     {
       "binding": "OBJECTS",
@@ -38,8 +45,14 @@
         "SESSION_COOKIE_NAME": "__Host-edusentia_staging_session",
         "SESSION_TTL_SECONDS": "3600",
         "PRODUCT_VERSION": "neon-v1.0.0-r42-teacher-staging",
+        "BILLING_CHECKOUT_ENABLED": "false",
+        "SCHOOL_ACCESS_GATE_ENABLED": "true",
+        "PAYSTACK_MODE": "disabled",
+        "PAYSTACK_LIVE_APPROVED": "false",
         "TENANT_TEMPLATE_DATABASE": "edusentia_tenant_template",
-        "TURNSTILE_TEST_MODE": "true"
+        "TURNSTILE_TEST_MODE": "true",
+        "PAYSTACK_WEBHOOK_SIGNING_MODE": "legacy",
+        "PAYSTACK_QA_TEST_CONTACT_EMAIL": "edusentia-test+qa-admin@example.com"
       },
       "r2_buckets": [
         {
@@ -47,7 +60,9 @@
           "bucket_name": "edusentia-teacher-library-staging"
         }
       ],
-      "triggers": {"crons": []}
+      "triggers": {
+        "crons": []
+      }
     }
   }
 }

@@ -18,6 +18,8 @@ import { handlePublicDocumentVerification } from "./public-document-verification
 import { handleTeachingLibrary } from "./teaching-library";
 import { handleSbaScores } from "./sba-scores";
 import { handleGhanaStandards } from "./ghana-standards";
+import { schoolAccessForSession, restrictedRouteAllowed } from "./school-access";
+import { handleSchoolBilling } from "./subscription-billing";
 
 // Authentication and authorization routes fail closed before tenant data access. Users, Reports, and Operations include the 0061 Neon production parity repairs.
 // Class Teacher workspace parity: bootstrap exposes certified role-scoped academic arrays and permissions.
@@ -136,22 +138,39 @@ export async function route(request:Request,env:Env,requestId:string):Promise<Re
   }
   if(method==="GET"&&p==="/api/session"){
     const ctx=await authenticate(request,env);if(!ctx)return json({authenticated:false});
-    return json({authenticated:true,user:{id:ctx.userId,email:ctx.email,displayName:ctx.displayName},membership:{tenantId:ctx.tenantId,tenantCode:ctx.tenantCode,tenantName:ctx.tenantName,role:ctx.role,roleLabel:ctx.role.replaceAll('_',' ')},session:{id:ctx.sessionId,assuranceLevel:ctx.assuranceLevel}});
+    const access=env.SCHOOL_ACCESS_GATE_ENABLED==="true"?{access:await schoolAccessForSession(env,ctx)}:{};
+    return json({authenticated:true,user:{id:ctx.userId,email:ctx.email,displayName:ctx.displayName},membership:{tenantId:ctx.tenantId,tenantCode:ctx.tenantCode,tenantName:ctx.tenantName,role:ctx.role,roleLabel:ctx.role.replaceAll('_',' ')},session:{id:ctx.sessionId,assuranceLevel:ctx.assuranceLevel},...access});
   }
   const ctx=await authed(request,env),sql=tenantDb(env,ctx.databaseName),master=db(env);
   const passwordChangeRequired=await requiredPasswordChange(sql,ctx);
   const legacyIdentity=p.match(/^\/api\/compat\/functions\/(admin-user-management|directory-user-management)$/);
-  if(method==="POST"&&legacyIdentity){
-    const body=await readJson<any>(request);
-    const requiredChangeAction=legacyIdentity[1]==="admin-user-management"&&String(body?.action||"")==="complete_own_required_password_change";
-    if(passwordChangeRequired&&!requiredChangeAction){
-      return error("password_change_required","Replace the temporary password before continuing",428,requestId);
-    }
-    return json(await handleLegacyIdentityFunction(legacyIdentity[1],env,sql,ctx,body));
-  }
-  if(passwordChangeRequired&&!(method==="GET"&&p==="/api/bootstrap")){
+  const identityBody=method==="POST"&&legacyIdentity?await readJson<any>(request):null;
+  // A user who must replace their initial password must be allowed to do so
+  // even when the school has not yet redeemed its paid licence. This does
+  // not grant access to any other identity-management operation.
+  const allowOwnRequiredPasswordChange=Boolean(passwordChangeRequired&&
+    method==="POST"&&legacyIdentity?.[1]==="admin-user-management"&&
+    String(identityBody?.action||"")==="complete_own_required_password_change");
+  if(passwordChangeRequired&&!allowOwnRequiredPasswordChange&&!(method==="GET"&&p==="/api/bootstrap")){
     return error("password_change_required","Replace the temporary password before continuing",428,requestId);
   }
+  // Evaluate the licence gate BEFORE handling legacy identity functions.
+  // Without this ordering, user management could bypass the paid activation
+  // restriction despite the normal business-RPC gate below it.
+  // Remains disabled by default in production until the release gates pass.
+  if(env.SCHOOL_ACCESS_GATE_ENABLED==="true"&&!allowOwnRequiredPasswordChange){
+    const access=await schoolAccessForSession(env,ctx);
+    if(!restrictedRouteAllowed(method,p,ctx.role,access)){
+      return error("school_access_restricted",
+        "School operations are restricted. An approved administrator can review or renew the licence in Upgrade Plan.",
+        403,requestId);
+    }
+  }
+  if(method==="POST"&&legacyIdentity){
+    return json(await handleLegacyIdentityFunction(legacyIdentity[1],env,sql,ctx,identityBody));
+  }
+  const billingResponse=await handleSchoolBilling(request,env,master,ctx,requestId);
+  if(billingResponse)return billingResponse;
   const ghanaResponse=await handleGhanaStandards(request,sql,ctx,requestId);
   if(ghanaResponse)return ghanaResponse;
   const teachingLibraryResponse=await handleTeachingLibrary(request,env,sql,ctx,requestId);
@@ -288,6 +307,11 @@ export async function route(request:Request,env:Env,requestId:string):Promise<Re
         ${String(claim.period_type)},${String(claim.period_label)}
       ) result`;
       const completedRows=await master`select platform.complete_plan_authorization(${claim.authorization_id}::uuid,${ctx.tenantId}::uuid,${ctx.userId}) result`;
+      // Paid purchase state is reconciled after the existing secure licence
+      // activation succeeds. A billing-read failure must not undo activation.
+      try{await master`update platform.billing_orders set status='active',updated_at=now()
+        where authorization_id=${claim.authorization_id}::uuid and status='activation_issued'`;}
+      catch(e){console.warn(JSON.stringify({event:'billing_activation_reconciliation_deferred',authorizationId:claim.authorization_id,message:String((e as any)?.message||e)}));}
       return json({ok:true,license:(appliedRows[0] as any)?.result,authorization:(completedRows[0] as any)?.result});
     }catch(e:any){
       await master`select platform.release_plan_authorization_claim(${claim.authorization_id}::uuid,${ctx.tenantId}::uuid,${String(e?.message||e).slice(0,500)})`;

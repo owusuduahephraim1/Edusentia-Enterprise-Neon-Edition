@@ -14,6 +14,23 @@ export interface Env {
   PLATFORM_SESSION_COOKIE_NAME?: string;
   SESSION_TTL_SECONDS?: string;
   PRODUCT_VERSION?: string;
+  /** Registration-scoped accounts, disabled in every environment until reviewed. */
+  SCHOOL_APPLICANT_LOGIN_ENABLED?: string;
+  /** Opt-in tenant-wide server enforcement of expired/unactivated access. */
+  SCHOOL_ACCESS_GATE_ENABLED?: string;
+  /** Paid school billing remains disabled unless explicitly opted in. */
+  BILLING_CHECKOUT_ENABLED?: string;
+  /** Test and live collection require distinct explicitly configured modes. */
+  PAYSTACK_MODE?: string;
+  /** Explicit webhook signing method: disabled, legacy (sk_*), or modern (whsec_*). */
+  PAYSTACK_WEBHOOK_SIGNING_MODE?: string;
+  /** Expiring test-only checkout gate; never used to authorize live payments. */
+  PAYSTACK_QA_TEST_CHECKOUT_EXPIRES_AT?: string;
+  /** TEST-only synthetic billing contact, never used for production users. */
+  PAYSTACK_QA_TEST_CONTACT_EMAIL?: string;
+  PAYSTACK_LIVE_APPROVED?: string;
+  PAYSTACK_SECRET_KEY?: string;
+  PAYSTACK_WEBHOOK_SECRET?: string;
   RESEND_API_KEY?: string;
   EMAIL_FROM?: string;
   BACKUP_ENCRYPTION_KEY?: string;

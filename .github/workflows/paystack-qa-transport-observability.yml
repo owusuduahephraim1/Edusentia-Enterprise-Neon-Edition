@@ -1,0 +1,39 @@
+# Pre-payment diagnostics are intentionally disabled once the QA school is paid
+# and active; a future isolated pre-payment audit requires a separate opt-in.
+name: Paystack QA transport and provider read-only diagnostics
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/paystack-qa-transport-observability.yml'
+      - 'scripts/paystack-qa-transport-observability.mjs'
+permissions:
+  contents: read
+concurrency:
+  group: edusentia-qa-transport-readonly
+  cancel-in-progress: false
+jobs:
+  inspect-staging-outbound:
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.head_ref == 'feat/school-subscription-paystack-checkout' &&
+      vars.PAYSTACK_QA_PREPAYMENT_AUDIT_PR_ENABLED == 'true'
+    environment: teacher-library-staging
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      TEACHER_STAGING_CF_API_TOKEN: ${{ secrets.TEACHER_STAGING_CF_API_TOKEN }}
+      TEACHER_STAGING_CF_ACCOUNT_ID: ${{ secrets.TEACHER_STAGING_CF_ACCOUNT_ID }}
+      TEACHER_STAGING_ADMIN_NEON_URL: ${{ secrets.TEACHER_STAGING_ADMIN_NEON_URL }}
+      PAYSTACK_QA_TEST_SECRET_KEY: ${{ secrets.PAYSTACK_QA_TEST_SECRET_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Inspect historical isolated Cloudflare staging Worker logs (read only)
+        run: node scripts/paystack-qa-transport-observability.mjs
+      - name: Install read-only QA provider audit dependency
+        run: npm install --ignore-scripts
+      - name: Verify existing synthetic order references using Paystack TEST GET only
+        run: node scripts/paystack-qa-paid-reference-audit.mjs

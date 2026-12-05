@@ -16,6 +16,31 @@ function templateIdent(env:Env){
 }
 async function raw(sql:any,text:string){return sql.query(text,[]);}
 
+// Transfer only a verified applicant's existing scrypt hash. Never disclose,
+// re-send, or rehash their plaintext password. MFA still runs on first tenant login.
+async function transferApplicantPassword(env:Env,master:any,tenantSql:any,t:any){
+  if(env.SCHOOL_APPLICANT_LOGIN_ENABLED!=="true")return false;
+  if(!t.registration_id)throw Object.assign(new Error("Verified applicant registration is required"),{code:"applicant_not_verified",status:409});
+  const rows=await master`select a.email_normalized,a.password_hash,a.password_salt,a.credential_transferred_at
+    from platform.registration_applicant_accounts a
+    where a.registration_id=${String(t.registration_id)}::uuid
+      and a.verified_at is not null and a.password_hash is not null and a.password_salt is not null limit 1`;
+  const a=rows[0] as any;
+  if(!a||String(a.email_normalized)!==String(t.admin_email||"").toLowerCase())
+    throw Object.assign(new Error("Verified applicant credentials are required before school activation"),{code:"applicant_not_verified",status:409});
+  // Re-running a health check must NEVER reset an administrator password.
+  if(a.credential_transferred_at)return false;
+  await tenantSql`select authn.platform_set_initial_password_by_email(
+    ${String(t.tenant_id)}::uuid,${String(a.email_normalized)},
+    ${String(a.password_hash)},${String(a.password_salt)}
+  ) result`;
+  await master`update platform.registration_applicant_accounts
+    set credential_transferred_at=now(),updated_at=now()
+    where registration_id=${String(t.registration_id)}::uuid
+      and credential_transferred_at is null and verified_at is not null`;
+  return true;
+}
+
 export async function provisionIsolatedTenant(env:Env,tenantId:string,actorId:string){
   if(!env.PROVISIONER_DATABASE_URL)throw Object.assign(new Error("Tenant provisioner is not configured"),{code:"provisioner_not_configured",status:503});
   const master=db(env);
@@ -37,6 +62,7 @@ export async function provisionIsolatedTenant(env:Env,tenantId:string,actorId:st
       inspectTenantRelease(tenantSql)
     ]);
     if(!release.ready)throw Object.assign(new Error("Tenant certified release verification failed"),{code:"tenant_release_invalid",status:503});
+    await transferApplicantPassword(env,master,tenantSql,t);
     return {ok:true,alreadyReady:true,databaseName:t.database_name,health:(healthRows[0] as any)?.result,release};
   }
 
@@ -60,6 +86,7 @@ export async function provisionIsolatedTenant(env:Env,tenantId:string,actorId:st
       ${String(t.admin_email)},${String(t.contact_name||"System Administrator")},${String(t.plan_code||"starter")},
       ${t.license_started_at}::timestamptz,${t.license_expires_at}::timestamptz
     ) result`;
+    await transferApplicantPassword(env,master,tenantSql,t);
     const [healthRows,release]=await Promise.all([
       tenantSql`select app.platform_health_snapshot(${tenantId}::uuid) result`,
       inspectTenantRelease(tenantSql)

@@ -1,0 +1,56 @@
+# Pre-payment diagnostics are intentionally disabled once the QA school is paid
+# and active; a future isolated pre-payment audit requires a separate opt-in.
+name: Diagnose synthetic Paystack TEST checkout initialization (no charge)
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/paystack-qa-initialize-diagnostic.yml'
+      - 'scripts/paystack-qa-initialize-diagnostic.mjs'
+permissions:
+  contents: read
+concurrency:
+  group: edusentia-qa-once-initialize-diagnostic
+  cancel-in-progress: false
+jobs:
+  diagnose-test-checkout-initialization:
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.head_ref == 'feat/school-subscription-paystack-checkout' &&
+      vars.PAYSTACK_QA_PREPAYMENT_AUDIT_PR_ENABLED == 'true'
+    environment: teacher-library-staging
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    env:
+      PAYSTACK_QA_TEST_SECRET_KEY: ${{ secrets.PAYSTACK_QA_TEST_SECRET_KEY }}
+      TEACHER_STAGING_ADMIN_NEON_URL: ${{ secrets.TEACHER_STAGING_ADMIN_NEON_URL }}
+      PAYSTACK_STAGING_API_PR_ENABLED: ${{ vars.PAYSTACK_STAGING_API_PR_ENABLED }}
+      PAYSTACK_STAGING_PAGES_PR_ENABLED: ${{ vars.PAYSTACK_STAGING_PAGES_PR_ENABLED }}
+      PAYSTACK_QA_PLATFORM_ADMIN_PR_ENABLED: ${{ vars.PAYSTACK_QA_PLATFORM_ADMIN_PR_ENABLED }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify no overlapping isolated deployment or bootstrap
+        shell: bash
+        run: |
+          set -euo pipefail
+          for flag in "$PAYSTACK_STAGING_API_PR_ENABLED" "$PAYSTACK_STAGING_PAGES_PR_ENABLED" "$PAYSTACK_QA_PLATFORM_ADMIN_PR_ENABLED"; do
+            if [ "$flag" = "true" ]; then
+              echo "::error::Disable overlapping staging deployment/bootstrap before provider-only diagnostics."; exit 1;
+            fi
+          done
+          test -n "$PAYSTACK_QA_TEST_SECRET_KEY" || { echo "::error::Missing protected TEST API key"; exit 1; }
+          test -n "$TEACHER_STAGING_ADMIN_NEON_URL" || { echo "::error::Missing protected QA auditor"; exit 1; }
+          node --check scripts/paystack-qa-initialize-diagnostic.mjs
+      - name: Install pinned read-only Neon dependency
+        run: npm install --ignore-scripts
+      - name: Run TEST-mode initialization diagnostic, do not complete any charge
+        run: node scripts/paystack-qa-initialize-diagnostic.mjs
+      - name: Summarize no-charge scope
+        shell: bash
+        run: |
+          echo "Only Paystack Test Mode initialization requests were created." >> "$GITHUB_STEP_SUMMARY"
+          echo "No checkout URL was revealed, no payment was made and Neon was queried using read-only QA role." >> "$GITHUB_STEP_SUMMARY"
+          echo "No licence or payment authorization was performed." >> "$GITHUB_STEP_SUMMARY"

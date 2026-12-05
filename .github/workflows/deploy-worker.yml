@@ -46,9 +46,59 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+
+      # Billing feature deployment is NOT the same as enabling live collection.
+      # Merging PR #115 must never silently run master migrations and publish
+      # new billing routes without a separate, explicit code-release approval.
+      - name: Require explicit approval for production billing code changes
+        shell: bash
+        env:
+          PAYSTACK_PROD_CODE_RELEASE_APPROVED: ${{ vars.PAYSTACK_PROD_CODE_RELEASE_APPROVED }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          billing_changed=false
+          if [ "$GITHUB_EVENT_NAME" = "push" ]; then
+            if ! [[ "$PUSH_BEFORE" =~ ^[0-9a-f]{40}$ ]] ||
+               ! git cat-file -e "$PUSH_BEFORE^{commit}" 2>/dev/null; then
+              echo "::error::Cannot inspect production push change range; refusing unreviewed deployment."
+              exit 1
+            fi
+            # Avoid grep -q's SIGPIPE false negative under pipefail.
+            changed_files="$(git diff --name-only "$PUSH_BEFORE" "$GITHUB_SHA")"
+            if grep -Eq '^(worker/src/(subscription-billing|billing-reconciliation)\.ts|worker/src/(routes|platform-routes|school-access|applicant-onboarding|provisioning|backup-service|restore-service|tenant-db|index|types)\.ts|worker/wrangler\.jsonc|database/migrations/0025[g-k]_[^/]+\.sql|frontend/(edusentia-billing|payment-return|applicant-onboarding|applicant-setup|applicant-status|register|platform-saas-admin|parity-enterprise-workspaces)(\.[^/]+)?|\.github/workflows/deploy-worker\.yml)$' <<< "$changed_files"; then
+              billing_changed=true
+            fi
+          elif [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] &&
+               [ -f worker/src/subscription-billing.ts ]; then
+            # Explicit manual deployments on a billing-enabled source tree
+            # must also be intentional; do not allow manual-gate bypasses.
+            billing_changed=true
+          fi
+          if [ "$billing_changed" = true ]; then
+            if [ "$PAYSTACK_PROD_CODE_RELEASE_APPROVED" != "true" ]; then
+              echo "::error::Production billing code/migrations require an explicitly reviewed one-time PAYSTACK_PROD_CODE_RELEASE_APPROVED=true repository variable."
+              exit 1
+            fi
+            node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const cfg=JSON.parse(fs.readFileSync('worker/wrangler.jsonc','utf8'));
+          const vars=cfg.vars||{};
+          if(vars.BILLING_CHECKOUT_ENABLED!=='false'||
+             vars.PAYSTACK_MODE!=='disabled'||
+             vars.PAYSTACK_LIVE_APPROVED!=='false'||
+             vars.PAYSTACK_WEBHOOK_SIGNING_MODE!=='disabled')
+            throw Error('Production code release must preserve disabled live payments and webhooks');
+          console.log('Production billing code release approved; live collections remain explicitly disabled.');
+          NODE
+          else
+            echo "No subscription billing code or migrations changed in this production push."
+          fi
 
       - name: Install dependencies
         run: npm install --ignore-scripts
@@ -124,6 +174,50 @@ jobs:
           node scripts/verify-teacher-production-backup-readiness.mjs
           echo "Current school backup and in-memory recovery readiness verified. Production migrations may proceed."
 
+      # Runtime has no CREATE privilege on the production master platform
+      # schema. New billing tables and registration functions must be installed
+      # in a separately approved database-owner session before runtime deployment.
+      # This fails before ANY master or tenant schema writes if the owner step
+      # was not completed. Never grant broad CREATE to the runtime role.
+      - name: Require owner-installed subscription master migrations before runtime deployment
+        if: steps.deployment_config.outputs.ready == 'true'
+        env:
+          BOOTSTRAP_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL || secrets.DATABASE_URL }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ ! -f database/migrations/0025k_platform_billing_addon_catalog_read.sql ]; then
+            echo 'No subscription master add-on release in this source tree.'
+            exit 0
+          fi
+          ADMIN_DATABASE_URL="$(BOOTSTRAP_DATABASE_URL="$BOOTSTRAP_DATABASE_URL" node --input-type=module -e '
+            const u=new URL(process.env.BOOTSTRAP_DATABASE_URL);
+            u.hostname=u.hostname.replace("-pooler.",".");
+            u.pathname="/edusentia";
+            process.stdout.write(u.toString());
+          ')"
+          echo "::add-mask::$ADMIN_DATABASE_URL"
+          verified="$(psql "$ADMIN_DATABASE_URL" -XqAt -v ON_ERROR_STOP=1 -F '|' <<'SQL'
+          select
+            current_database()='edusentia' and current_user='edusentia_runtime',
+            (select count(*) from app.schema_migrations where version in (
+              '0025g_platform_subscription_billing',
+              '0025h_registration_contact_email',
+              '0025i_platform_billing_addons',
+              '0025j_registration_applicant_identity',
+              '0025k_platform_billing_addon_catalog_read'
+            ))=5,
+            to_regclass('platform.billing_addon_prices') is not null,
+            to_regclass('platform.registration_applicant_accounts') is not null,
+            has_table_privilege('edusentia_worker_runtime','platform.billing_addon_prices','SELECT'),
+            not has_table_privilege('edusentia_worker_runtime','platform.billing_addon_prices','INSERT,UPDATE,DELETE,TRUNCATE');
+          SQL
+          )" || { echo '::error::Subscription owner-schema verification query failed.'; exit 1; }
+          if [ "$verified" != 't|t|t|t|t|t' ]; then
+            echo '::error::Owner-required billing master migrations or least-privilege ACL missing; refuse any runtime/tenant migration. Apply approved 0025h-0025k migrations with edusentia_owner through a separately authorized maintenance step.'
+            exit 1
+          fi
+          echo 'Owner-installed subscription master schema and least-privilege catalogue access verified.'
       - name: Install production Neon schema and verify all tenants without rotating live credentials
         if: steps.deployment_config.outputs.ready == 'true'
         env:

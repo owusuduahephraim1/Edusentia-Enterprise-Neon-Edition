@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#062863"><meta name="referrer" content="no-referrer">
+<title>Verify school application | Edusentia</title>
+<link rel="icon" href="assets/edusentia-mark.svg">
+<link rel="stylesheet" href="platform-saas-admin.css">
+</head><body class="pa-page">
+<main class="pa-auth-view">
+<img class="pa-auth-scene" src="assets/edusentia-workspace-canvas.svg" alt="" aria-hidden="true">
+<div class="pa-auth-panel">
+<div class="pa-brand"><img src="assets/edusentia-mark.svg" alt="Edusentia"><span class="eyebrow">Verified school onboarding</span>
+<h1>Verify your email</h1><p id="applicantIntro">Checking your secure verification link…</p></div>
+<section id="applicantSetupDetails" class="hidden">
+<div class="pa-info"><strong id="applicantSchool"></strong><span id="applicantEmailName"></span>
+<span>This password is for your school application and becomes your administrator password after approval. Your first school sign-in will require authenticator verification.</span></div>
+<form id="applicantSetupForm" class="pa-form">
+<label class="pa-field"><span>Create a password (12 or more characters, letters and numbers)</span>
+<input id="applicantPassword" type="password" autocomplete="new-password" minlength="12" required></label>
+<label class="pa-field"><span>Confirm password</span><input id="applicantConfirm" type="password" autocomplete="new-password" minlength="12" required></label>
+<div id="applicantTurnstile" class="pa-turnstile"></div>
+<button class="pa-primary" type="submit">Verify email and create password</button>
+</form></section>
+<section id="applicantSetupSuccess" class="hidden">
+<div class="pa-info success"><strong>Email verified and password created.</strong>
+<span>Your application is awaiting Super Administrator review. Your applicant account cannot access school records or operate school modules.</span></div>
+<a class="pa-primary" href="./applicant-status.html" style="display:block;text-align:center;text-decoration:none">Sign in to view application status</a>
+</section>
+<p id="applicantMessage" class="pa-message" role="alert" aria-live="polite"></p>
+<nav class="pa-public-links"><a href="register.html">School registration</a><a href="index.html">School sign in</a></nav>
+</div></main>
+<script src="config.js"></script><script src="applicant-onboarding.js"></script>
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js?onload=onApplicantTurnstileLoad&render=explicit" async defer></script>
+</body></html>

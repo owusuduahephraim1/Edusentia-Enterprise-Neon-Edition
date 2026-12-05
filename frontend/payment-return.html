@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#eef4fb">
+<meta name="referrer" content="no-referrer">
+<title>Payment verification | Edusentia</title>
+<link rel="icon" href="assets/edusentia-mark.svg">
+<link rel="stylesheet" href="payment-return.css?v=20261204-billing-callback-v1">
+</head>
+<body>
+<main class="eds-payment-shell">
+  <div class="eds-payment-brand"><img src="assets/edusentia-mark.svg" alt="Edusentia"><div><strong>Edusentia Enterprise</strong><span>School subscription management</span></div></div>
+  <section class="eds-payment-card" aria-labelledby="edsPaymentTitle">
+    <div class="eds-payment-symbol" id="edsPaymentSymbol" aria-hidden="true">✓</div>
+    <p class="eds-payment-eyebrow">SECURE PAYMENT VERIFICATION</p>
+    <h1 id="edsPaymentTitle">Checking your payment</h1>
+    <p id="edsPaymentMessage" role="status" aria-live="polite">We are verifying the transaction directly with the payment provider. This page will not activate your school licence without authorization.</p>
+    <div class="eds-payment-note"><strong>What happens next?</strong><p>Once payment is verified, the Edusentia Platform Super Administrator reviews the subscription and issues a one-time activation code. Your school activates it under <strong>Upgrade Plan → Activate or renew</strong>.</p></div>
+    <div class="eds-payment-actions">
+      <button type="button" id="edsPaymentRetry" hidden>Check payment status again</button>
+      <a id="edsPaymentReturn" href="./index.html">Return to Edusentia</a>
+    </div>
+    <p class="eds-payment-foot">Do not pay twice if your transaction is still processing. You can check its status from Upgrade Plan.</p>
+  </section>
+  <p class="eds-payment-copyright">© 2026 Edusentia Enterprise. Licensed school operations.</p>
+</main>
+<script src="config.js"></script>
+<script src="api-client.js"></script>
+<script src="payment-return.js?v=20261204-billing-callback-v1"></script>
+</body>
+</html>

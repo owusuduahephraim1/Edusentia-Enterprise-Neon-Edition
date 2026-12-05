@@ -305,8 +305,198 @@ function renderLicensing(m){
   const authRows=auths.map(a=>{const t=tenants.get(String(a.tenant_id));return `<tr><td><strong>${esc(t?.school_name||"Tenant")}</strong><br><code>${esc(t?.tenant_code||"")}</code></td><td>${esc(a.authorization_type)}</td><td>${esc(a.from_plan_code)} → ${esc(a.to_plan_code)}</td><td>••••-${esc(a.code_hint||"")}</td><td>${badge(a.status)}</td><td>${fmt(a.expires_at)}</td><td><div class="pa-actions">${a.status==="issued"?`<button class="pa-btn warning small" data-action="revoke-license" data-id="${a.tenant_id}" data-authorization="${a.id}">Revoke</button>`:""}${a.status==="revoked"?`<button class="pa-btn danger small" data-action="delete-license" data-id="${a.tenant_id}" data-authorization="${a.id}">Delete permanently</button>`:""}</div></td></tr>`});
   $("#paContent").innerHTML=`${pageHead("Licensing","Academic-term and academic-year licence authorization codes")}
   <section class="pa-panel"><header class="pa-panel-head"><h4>School licence register</h4></header><div class="pa-panel-body">${tenantRows.length?table(["School","Plan","Status","Period","Expires","Actions"],tenantRows):empty("No isolated tenant licences are ready.")}</div></section>
-  <section class="pa-panel pa-upgrade-register"><header class="pa-panel-head"><div><h4>Licence authorizations</h4><small>Plaintext codes are shown once; only hashes and the last four characters are retained.</small></div></header><div class="pa-panel-body">${authRows.length?table(["School","Type","Plan","Code","Status","Valid until","Actions"],authRows):empty("No licence authorization codes have been issued.")}</div></section>`;
+  <section class="pa-panel pa-upgrade-register"><header class="pa-panel-head"><div><h4>Licence authorizations</h4><small>Plaintext codes are shown once; only hashes and the last four characters are retained.</small></div></header><div class="pa-panel-body">${authRows.length?table(["School","Type","Plan","Code","Status","Valid until","Actions"],authRows):empty("No licence authorization codes have been issued.")}</div></section><div id="paBillingPanel" style="margin-top:16px"><section class="pa-panel"><div class="pa-panel-body">Loading subscription payments…</div></section></div>`;
+  void renderBillingConsole();
 }
+
+function billingGhs(minor){return new Intl.NumberFormat("en-GH",{style:"currency",currency:"GHS"}).format(Number(minor||0)/100);}
+async function renderBillingConsole(){
+  const shell=$("#paBillingPanel");if(!shell)return;
+  try{
+    const [billing,reconciliation]=await Promise.all([
+      api().platformBillingOverview(),
+      api().platformBillingReconciliation().catch(()=>null)
+    ]);
+    if(state.view!=="licensing"||!$("#paBillingPanel"))return;
+    state.billing=billing;
+    const prices=Array.isArray(billing.prices)?billing.prices:[],addOns=Array.isArray(billing.addOns)?billing.addOns:[],orders=Array.isArray(billing.orders)?billing.orders:[],
+      all=[...["starter","professional","enterprise"].flatMap(plan=>["academic_term","academic_year"].map(period=>({plan,period})))];
+    const pricesHtml=all.map(item=>{
+      const p=prices.find(p=>p.plan_code===item.plan&&p.period_type===item.period);
+      return `<tr><td><strong>${esc(item.plan)}</strong></td><td>${item.period==="academic_term"?"Academic Term":"Academic Year"}</td><td>${p?esc(billingGhs(p.amount_minor)):"Not configured"}</td><td>${p?.enabled?badge("active"):badge("disabled")}</td>
+        <td><button class="pa-btn secondary small" type="button" data-action="billing-price" data-plan="${item.plan}" data-period="${item.period}">Configure</button></td></tr>`;
+    });
+    const rows=orders.map(o=>{
+      const canApprove=o.status==="paid_awaiting_approval";
+      const canReissue=o.status==="activation_issued"&&["issued","expired"].includes(String(o.activation_status||""));
+      const canReconcile=["initiating","pending_payment","failed"].includes(String(o.status||""));
+      return `<tr><td><strong>${esc(o.school_name||"School")}</strong><br><code>${esc(o.tenant_code||"")}</code></td>
+        <td>${esc(o.reference)}</td><td>${esc(o.plan_code)}<br><small>${o.period_type==="academic_term"?"Academic Term":"Academic Year"}</small></td>
+        <td>${esc(billingGhs(o.amount_minor))}</td><td>${badge(o.status)}</td><td>${fmt(o.verified_at||o.created_at)}</td>
+        <td>${canApprove?`<button class="pa-btn secondary small" type="button" data-action="billing-authorize" data-order="${esc(o.id)}">Approve &amp; issue code</button>`:canReissue?`<button class="pa-btn secondary small" type="button" data-action="billing-reissue" data-order="${esc(o.id)}">Replace unused code</button>`:canReconcile?`<button class="pa-btn secondary small" type="button" data-action="billing-reconcile" data-order="${esc(o.id)}">Recheck provider</button>`:esc(o.activation_status||"—")}</td></tr>`;
+    });
+    const report=reconciliation?.report||null;
+    const alerts=Array.isArray(report?.issues)?report.issues:[];
+    const reconciliationPanel=`<section class="pa-panel" style="margin-top:16px" aria-label="Billing ledger reconciliation">
+      <header class="pa-panel-head"><div><h4>Billing reconciliation and exceptions</h4>
+      <small>Internal order and licence audit only; these totals do not establish Paystack or bank settlement.</small></div></header>
+      <div class="pa-panel-body">
+      ${report?`<div class="pa-metric-grid">
+        <div class="pa-metric"><span>Recorded verified payment value</span><strong>${esc(billingGhs(report.confirmedRecordedMinor))}</strong></div>
+        <div class="pa-metric"><span>Unconfirmed purchase value</span><strong>${esc(billingGhs(report.unconfirmedRecordedMinor))}</strong></div>
+        <div class="pa-metric"><span>Audit exceptions</span><strong>${Number(report.exceptionCount||0)}</strong></div></div>
+        <p class="muted">Last ${Number(report.sampledOrders||0)} orders examined, including ${Number(report.criticalCount||0)} critical inconsistencies. Complete the provider settlement review separately.</p>
+        ${alerts.length?table(["Purchase reference","Review level","Issues"],alerts.slice(0,25).map(item=>`<tr><td><code>${esc(item.reference)}</code></td><td>${badge(item.severity)}</td><td>${esc((item.codes||[]).join(", ").replaceAll("_"," "))}</td></tr>`)):'<div class="pa-info success"><strong>No internal ledger inconsistencies found in the reviewed records.</strong><span>This does not constitute bank or gateway reconciliation.</span></div>'}`:
+        '<p class="muted">The protected reconciliation report is not yet available in this deployment.</p>'}
+      </div></section>`;
+    const addonRows=addOns.map(a=>`<tr><td><strong>${esc(a.name)}</strong><br><small>${esc(a.description)}</small></td>
+      <td>${esc(billingGhs(a.amount_minor))}</td><td>${a.fulfilment_ready?badge(a.enabled?"active":"disabled"):'<span class="pa-badge">Not yet available</span>'}</td>
+      <td><button class="pa-btn secondary small" type="button" data-action="billing-addon" data-addon="${esc(a.code)}">Configure proposal</button></td></tr>`);
+    shell.innerHTML=`<section class="pa-panel"><header class="pa-panel-head"><div><h4>Verified subscription purchases</h4><small>Payment verification precedes manual authorization. SMS and WhatsApp delivery require a connected messaging provider.</small></div><span class="pa-billing-state">${billing.checkoutReady?"Merchant checkout configured":"Checkout currently disabled"}</span></header>
+      <div class="pa-panel-body">${rows.length?table(["School","Reference","Plan","Amount","Payment status","Updated","Action"],rows):empty("No subscription purchases have been recorded.")}</div></section>
+      <section class="pa-panel" style="margin-top:16px"><header class="pa-panel-head"><div><h4>Authorized GHS subscription prices</h4><small>Prices are not live until explicitly enabled here and the Paystack merchant secrets are configured.</small></div></header>
+      <div class="pa-panel-body">${table(["Plan","Licence duration","Price","Availability","Action"],pricesHtml)}</div></section>
+      <section class="pa-panel" style="margin-top:16px"><header class="pa-panel-head"><div><h4>Optional upgrades (not for sale)</h4><small>Proposed prices can be adjusted. Storage and SMS purchases stay disabled until verified provider, quota, fulfilment, accounting and release controls are installed.</small></div></header>
+        <div class="pa-panel-body">${addonRows.length?table(["Optional upgrade","Proposed GHS price","Sales availability","Action"],addonRows):empty("No optional upgrades configured.")}</div></section>${reconciliationPanel}`;
+  }catch(e){
+    if($("#paBillingPanel"))$("#paBillingPanel").innerHTML=`<section class="pa-panel"><div class="pa-panel-body"><strong>Subscription purchasing is not yet installed.</strong><p>${esc(e?.message||"Unable to load the billing register.")}</p></div></section>`;
+  }
+}
+function openBillingPrice(plan,period){
+  const p=state.billing?.prices?.find(p=>p.plan_code===plan&&p.period_type===period);
+  openModal("Set authorized subscription price",`<form id="paBillingPriceForm" class="pa-form">
+    <div class="pa-modal-summary"><strong>${esc(plan)} · ${period==="academic_term"?"Academic Term":"Academic Year"}</strong><span>Price in Ghana cedis (GHS). This is a commercial setting and does not grant access.</span></div>
+    <label class="pa-field"><span>Price (GH₵)</span><input name="amount" type="number" min="1" max="9999999" step=".01" value="${p?(Number(p.amount_minor)/100).toFixed(2):""}" required></label>
+    <label class="pa-field"><span><input name="enabled" type="checkbox" ${p?.enabled?"checked":""}> Make this price available for online purchase</span></label>
+    <div class="pa-modal-actions"><button class="pa-btn ghost" type="button" data-modal-close>Cancel</button><button class="pa-primary" type="submit">Save authorized price</button></div>
+  </form>`);
+  $("#paBillingPriceForm").onsubmit=async e=>{
+    e.preventDefault();const f=e.currentTarget,b=f.querySelector('[type="submit"]'),v=Object.fromEntries(new FormData(f));
+    const moneyAmount=Number(v.amount),minor=Math.round(moneyAmount*100);
+    if(!Number.isSafeInteger(minor)||minor<100||Math.abs(moneyAmount*100-minor)>.01){status("Enter a valid GHS amount to two decimal places.","error");return;}
+    b.disabled=true;
+    try{await api().platformSetBillingPrice({planCode:plan,periodType:period,amountMinor:minor,enabled:v.enabled==="on"});closeModal();status("Authorized subscription price saved.","success");await renderBillingConsole();}
+    catch(err){status(err.message||String(err),"error");}finally{b.disabled=false;}
+  };
+}
+function openBillingAddOnPrice(code){
+  const item=state.billing?.addOns?.find(item=>item.code===code);
+  if(!item)return status("Optional upgrade has not been configured.","error");
+  openModal("Configure optional upgrade price",`<form class="pa-form" id="paBillingAddOnForm">
+    <div class="pa-modal-summary"><strong>${esc(item.name)}</strong><span>${esc(item.description)}</span></div>
+    <div class="pa-info warning"><strong>Not yet purchasable</strong><span>Changing a price does not enable collection or unlock storage/SMS features. Fulfilment and finance checks must be certified first.</span></div>
+    <label class="pa-field"><span>Proposed price (GH₵)</span><input name="amount" type="number" min="1" max="1000000" step=".01" required value="${(Number(item.amount_minor)/100).toFixed(2)}"></label>
+    <div class="pa-modal-actions"><button type="button" class="pa-btn ghost" data-modal-close>Cancel</button><button type="submit" class="pa-primary">Save proposed price</button></div>
+  </form>`);
+  $("#paBillingAddOnForm").onsubmit=async event=>{
+    event.preventDefault();const form=event.currentTarget,button=form.querySelector('[type="submit"]');
+    const input=Number(new FormData(form).get("amount")),amountMinor=Math.round(input*100);
+    if(!Number.isSafeInteger(amountMinor)||amountMinor<100||amountMinor>100_000_000||Math.abs(input*100-amountMinor)>.01){
+      status("Use a valid GH₵ amount with no more than two decimal places.","error");return;
+    }
+    button.disabled=true;
+    try{
+      await api().platformSetBillingAddOn({code,amountMinor,enabled:false});
+      closeModal();status("Proposed upgrade price updated. Sales remain disabled.","success");
+      await renderBillingConsole();
+    }catch(error){status(error?.message||"Price could not be saved.","error");}
+    finally{button.disabled=false;}
+  };
+}
+function showPaidAuthorizationCode(result,o){
+      openModal("Paid licence authorization issued",`<div class="pa-info success"><strong>Approved and generated</strong><span>Copy this secure code now. Edusentia stores only its hash. The buttons below open messaging applications for supervised delivery; they do not automatically send.</span></div>
+        <label class="pa-field"><span>One-time licence code</span><div class="pa-copy-field"><input id="paPaidGeneratedCode" readonly value="${esc(result.authorizationCode||"")}"><button id="paCopyPaidCode" type="button" class="pa-btn secondary">Copy code</button></div></label>
+        <label class="pa-field"><span>Verified school recipient telephone (international format)</span><input id="paPaidRecipientPhone" type="tel" autocomplete="off" placeholder="+233XXXXXXXXX"></label>
+        <div class="pa-actions"><button id="paPaidWhatsApp" class="pa-btn secondary" type="button">Open WhatsApp</button><button id="paPaidSms" class="pa-btn secondary" type="button">Open SMS</button></div>
+        <div class="pa-info warning"><strong>Recipient verification required</strong><span>Verify the school's authorized administrator and telephone number before opening a messaging application. The message is not sent until you approve it in the selected application.</span></div>
+        <div class="pa-modal-actions"><button class="pa-btn ghost" data-modal-close type="button">Done</button></div>`);
+      $("#paCopyPaidCode").onclick=()=>copy(result.authorizationCode||"");
+      const openPaidMessage=channel=>{
+        const phone=String($("#paPaidRecipientPhone")?.value||"").trim().replace(/[\s()-]/g,"");
+        if(!/^\+[1-9]\d{7,14}$/.test(phone)){status("Enter the school's verified telephone in international format, for example +233XXXXXXXXX.","error");return;}
+        if(!confirm("Confirm that "+phone+" belongs to the authorized school administrator before sharing the single-use licence code."))return;
+        const message="Edusentia school licence approval for "+String(o.school_name||"your school")+
+          ". Plan: "+String(o.plan_code)+". Purchase reference: "+String(o.reference)+
+          ". Your one-time activation code: "+String(result.authorizationCode||"")+
+          ". Use Upgrade Plan > Activate or renew within 72 hours. Do not share this code with others.";
+        const link=channel==="whatsapp"
+          ?"https://wa.me/"+phone.slice(1)+"?text="+encodeURIComponent(message)
+          :"sms:"+phone+"?body="+encodeURIComponent(message);
+        const anchor=document.createElement("a");anchor.href=link;anchor.target="_blank";anchor.rel="noopener noreferrer";
+        document.body.appendChild(anchor);anchor.click();anchor.remove();
+      };
+      $("#paPaidWhatsApp").onclick=()=>openPaidMessage("whatsapp");
+      $("#paPaidSms").onclick=()=>openPaidMessage("sms");
+
+}
+
+function openBillingApproval(orderId){
+  const o=state.billing?.orders?.find(o=>String(o.id)===String(orderId));
+  if(!o||o.status!=="paid_awaiting_approval")return status("This order is not available for approval.","error");
+  const t=tenantById(o.tenant_id),today=new Date();
+  const start=dateValue(t?.license_expires_at&&new Date(t.license_expires_at)>today?plusDays(t.license_expires_at,1):today);
+  const end=dateValue(plusDays(start,o.period_type==="academic_year"?365:120));
+  openModal("Approve verified school purchase",`<div class="pa-modal-summary"><strong>${esc(o.school_name||t?.school_name||"School")} · ${esc(o.plan_code)}</strong>
+    <span>${esc(o.reference)} · ${esc(billingGhs(o.amount_minor))} · Verified ${fmt(o.verified_at)}</span></div>
+    <form class="pa-form" id="paPaidLicenseForm">
+      <div class="pa-info success"><strong>Provider payment verified</strong><span>Authorize only the purchased ${esc(o.plan_code)} plan for an ${o.period_type==="academic_term"?"Academic Term":"Academic Year"} licence. Confirm the institution's actual calendar dates.</span></div>
+      <label class="pa-field"><span>Academic period</span><select name="periodLabel">${periodLabelOptions(o.period_type)}</select></label>
+      <div class="pa-form-grid"><label class="pa-field"><span>Coverage starts</span><input name="startsAt" type="date" value="${start}" required></label>
+        <label class="pa-field"><span>Coverage ends</span><input name="expiresAt" type="date" value="${end}" required></label></div>
+      <label class="pa-field"><span>Grace period</span><select name="graceDays"><option>0</option><option>7</option><option selected>14</option><option>30</option></select></label>
+      <label class="pa-field"><span>Authorization reason</span><textarea name="reason" minlength="5" maxlength="500" required>Verified school subscription payment ${esc(o.reference)}</textarea></label>
+      <div class="pa-info warning"><strong>One-time code delivery</strong><span>After approval, copy the displayed code and deliver it to the school's verified administrator. Automated WhatsApp/SMS requires separate provider activation.</span></div>
+      <div class="pa-modal-actions"><button type="button" class="pa-btn ghost" data-modal-close>Cancel</button><button class="pa-primary" type="submit">Approve and issue activation code</button></div>
+    </form>`);
+  $("#paPaidLicenseForm").onsubmit=async e=>{
+    e.preventDefault();const form=e.currentTarget,b=form.querySelector('[type="submit"]'),v=Object.fromEntries(new FormData(form));b.disabled=true;
+    try{
+      const result=await api().platformAuthorizeBillingOrder(o.id,{
+        periodLabel:v.periodLabel,
+        startsAt:new Date(String(v.startsAt)+"T00:00:00.000Z").toISOString(),
+        expiresAt:new Date(String(v.expiresAt)+"T23:59:59.999Z").toISOString(),
+        graceDays:Number(v.graceDays),reason:String(v.reason||"")
+      });
+      showPaidAuthorizationCode(result,o);
+      await load(true);
+    }catch(err){status(err?.message||String(err),"error");b.disabled=false;}
+  };
+}
+
+function openBillingReissue(orderId){
+  const o=state.billing?.orders?.find(x=>String(x.id)===String(orderId));
+  if(!o||o.status!=="activation_issued"||!["issued","expired"].includes(o.activation_status))
+    return status("Only unused activation codes for verified paid orders can be replaced.","error");
+  openModal("Replace unused paid licence code",`<div class="pa-modal-summary">
+      <strong>${esc(o.school_name||"School")} · ${esc(o.plan_code)}</strong>
+      <span>Purchase ${esc(o.reference)} · ${esc(billingGhs(o.amount_minor))}</span>
+    </div>
+    <div class="pa-info warning"><strong>This invalidates the previous unused code.</strong>
+      <span>No additional payment is collected. The replacement preserves the approved plan and academic coverage dates. An activation already claimed or completed cannot be replaced.</span></div>
+    <form class="pa-form" id="paPaidReissueForm">
+      <label class="pa-field"><span>Reason for replacing the code</span>
+        <textarea name="reason" minlength="10" maxlength="300" required placeholder="Example: Original code expired before school administrator redeemed it"></textarea></label>
+      <div class="pa-modal-actions"><button class="pa-btn ghost" type="button" data-modal-close>Cancel</button>
+        <button class="pa-primary" type="submit">Revoke old code and issue replacement</button></div>
+    </form>`);
+  $("#paPaidReissueForm").onsubmit=async e=>{
+    e.preventDefault();
+    const form=e.currentTarget,button=form.querySelector('[type="submit"]');
+    const reason=String(new FormData(form).get("reason")||"").trim();
+    if(reason.length<10)return status("Please provide at least 10 characters explaining why replacement is required.","error");
+    if(!confirm("Replace the unused licence code for "+String(o.school_name||"this school")+"? The previous code will no longer work."))return;
+    button.disabled=true;
+    try{
+      const result=await api().platformReissueBillingOrder(o.id,{reason});
+      showPaidAuthorizationCode(result,o);
+      await load(true);
+    }catch(err){
+      status(err?.message||String(err),"error");
+      button.disabled=false;
+    }
+  };
+}
+
 function renderProvisioning(m){
   const tenantMap=new Map((m.tenants||[]).map(t=>[String(t.tenant_id),t]));
   const rows=(m.jobs||[]).map(j=>{const t=tenantMap.get(String(j.tenant_id));return `<tr><td><strong>${esc(t?.school_name||"Tenant")}</strong><br><code>${esc(t?.tenant_code||"")}</code></td><td>${badge(j.status)}</td><td>${esc(j.stage)}</td><td>${Number(j.attempts||0)}</td><td>${esc(j.last_error||"")}</td><td>${fmt(j.updated_at)}</td><td>${j.status==="failed"?`<button class="pa-btn secondary small" data-action="provision-resume" data-id="${j.tenant_id}">Resume</button>`:""}</td></tr>`});
@@ -443,6 +633,24 @@ async function action(event){
   if(action==="approve"&&r){openApproval(r);return;}
   if(action==="capacity"&&t){openCapacity(t);return;}
   if(action==="license"&&t){openLicense(t);return;}
+  if(action==="billing-price"){openBillingPrice(b.dataset.plan,b.dataset.period);return;}
+  if(action==="billing-addon"){openBillingAddOnPrice(b.dataset.addon);return;}
+  if(action==="billing-authorize"){openBillingApproval(b.dataset.order);return;}
+  if(action==="billing-reissue"){openBillingReissue(b.dataset.order);return;}
+  if(action==="billing-reconcile"){
+    b.disabled=true;
+    try{
+      const result=await api().platformReconcileBillingOrder(b.dataset.order);
+      const statusValue=String(result?.order?.status||"unknown");
+      status(statusValue==="paid_awaiting_approval"
+        ?"Payment verified. The paid order is awaiting Super Admin approval."
+        :"Provider recheck finished. Current order state: "+statusValue.replaceAll("_"," "),"success");
+      await renderBillingConsole();
+    }catch(err){
+      status(err?.message||"Provider payment recheck could not be completed.","error");
+    }finally{b.disabled=false;}
+    return;
+  }
   if(action==="setup"&&t){openSetup(t);return;}
   if(action==="recovery"&&t){openRecovery(t,b.dataset.request);return;}
   if(action==="delete-tenant"&&t){openDelete(t);return;}

@@ -1,0 +1,140 @@
+# One-time owner-approved isolated staging rollout for nonsticky Upgrade Plan banner, no checkout or production changes.
+# Owner confirmed protected staging Pages opt-in for Upgrade Plan catalog and layout release; QA-only publish.
+# Owner-authorized one-time isolated staging Pages MFA recovery UI rollout; production and billing remain untouched.
+name: Edusentia staging Pages bootstrap (nonproduction, no database)
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/paystack-staging-pages-bootstrap.yml'
+      - 'scripts/paystack-staging-pages-create.mjs'
+      - 'scripts/paystack-staging-pages-verify.mjs'
+permissions:
+  contents: read
+concurrency:
+  group: edusentia-staging-pages-bootstrap
+  cancel-in-progress: false
+jobs:
+  staging-pages-only:
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.head_ref == 'feat/school-subscription-paystack-checkout' &&
+      vars.PAYSTACK_STAGING_PAGES_PR_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    environment: teacher-library-staging
+    timeout-minutes: 15
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.TEACHER_STAGING_CF_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.TEACHER_STAGING_CF_ACCOUNT_ID }}
+      TEACHER_STAGING_CF_API_TOKEN: ${{ secrets.TEACHER_STAGING_CF_API_TOKEN }}
+      TEACHER_STAGING_CF_ACCOUNT_ID: ${{ secrets.TEACHER_STAGING_CF_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Verify test-only frontend cannot target production API
+        run: |
+          node --check scripts/paystack-staging-pages-create.mjs
+          node --check scripts/paystack-staging-pages-verify.mjs
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          import vm from "node:vm";
+          const window={location:{hostname:"edusentia-library-staging.pages.dev"}};
+          vm.runInNewContext(fs.readFileSync("frontend/config.js","utf8"),{window});
+          const c=window.EDS_MASTER_CONFIG;
+          if(c?.environment!=="staging"||
+             c?.apiBaseUrl!=="https://edusentia-enterprise-neon-api-staging.edusentia-enterprise-neon.workers.dev"||
+             c?.repositoryBasePath!=="/")
+            throw Error("Refusing staging frontend that can route to production API.");
+          console.log("Staging frontend is isolated from the production API.");
+          NODE
+      - name: Install pinned application tools
+        run: npm install --ignore-scripts
+      - name: Create only the dedicated Pages project if missing
+        run: node scripts/paystack-staging-pages-create.mjs
+      - name: Install same-origin PDF preview assets for staging
+        run: node scripts/stage-teacher-pdfjs.mjs --with-worker
+      - name: Force isolated staging Upgrade Plan asset refresh without changing production versions
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          const assetChanges=[
+            ["app.js?v=20261203-mobile-nav-v6","app.js?v=20261204-qa-billing-scroll-v3"],
+            ["edusentia-billing.js?v=20261204-school-billing-v1","edusentia-billing.js?v=20261204-qa-billing-scroll-v3"],
+            ["edusentia-billing.css?v=20261204-school-billing-v1","edusentia-billing.css?v=20261204-qa-billing-scroll-v3"]
+          ];
+          for(const path of ["frontend/index.html","frontend/service-worker.js"]){
+            let source=fs.readFileSync(path,"utf8");
+            for(const [before,after] of assetChanges){
+              if(source.split(before).length!==2)
+                throw Error("Expected one original billing asset reference in "+path);
+              source=source.replace(before,after);
+            }
+            fs.writeFileSync(path,source);
+          }
+          const path="frontend/service-worker.js";
+          const source=fs.readFileSync(path,"utf8");
+          const before='const CACHE = "edusentia-neon-v54-subscription-billing-v1";';
+          const after='const CACHE = "edusentia-neon-v57-qa-billing-scroll-v3";';
+          if(source.split(before).length!==2)throw Error("Unexpected original PWA cache");
+          fs.writeFileSync(path,source.replace(before,after));
+          console.log("Isolated staging Upgrade Plan assets refreshed without altering production shell source.");
+          NODE
+      - name: Publish ONLY dedicated staging Pages (no Worker, Neon, R2 or live billing changes)
+        run: npx wrangler pages deploy frontend --project-name edusentia-library-staging --branch teacher-library-staging
+      - name: Confirm live staging MFA and Upgrade Plan layout and catalog fallback
+        run: |
+          node --input-type=module <<'NODE'
+          const origin="https://edusentia-library-staging.pages.dev";
+          const fetchAsset=async path=>{
+            const response=await fetch(origin+path,{
+              headers:{"Cache-Control":"no-cache"},
+              signal:AbortSignal.timeout(15000)
+            });
+            if(!response.ok||new URL(response.url).origin!==origin)
+              throw Error("Isolated staging asset not reachable");
+            return response.text();
+          };
+          // Cloudflare Pages can take a short interval to promote the newest
+          // branch deployment to the stable project alias. Verify all assets as
+          // a single release, and report only failed boolean check names.
+          let failing=[];
+          for(let attempt=0;attempt<12;attempt++){
+            const [html,app,billing,css,serviceWorker]=await Promise.all([
+              fetchAsset("/?qa_billing_release=20261204-v3"),
+              fetchAsset("/app.js?v=20261204-qa-billing-scroll-v3"),
+              fetchAsset("/edusentia-billing.js?v=20261204-qa-billing-scroll-v3"),
+              fetchAsset("/edusentia-billing.css?v=20261204-qa-billing-scroll-v3"),
+              fetchAsset("/service-worker.js?qa_billing_release=20261204-v3")
+            ]);
+            const assets=[
+              "app.js?v=20261204-qa-billing-scroll-v3",
+              "edusentia-billing.js?v=20261204-qa-billing-scroll-v3",
+              "edusentia-billing.css?v=20261204-qa-billing-scroll-v3"
+            ];
+            const checks={
+              htmlAssets:assets.every(asset=>html.includes(asset)),
+              serviceWorkerAssets:assets.every(asset=>serviceWorker.includes(asset)),
+              mfaSession:app.includes("async function enterFromVerifiedMfa()"),
+              metadataMarkup:app.includes('class="eds-restricted-meta"'),
+              expiryLabel:app.includes("Pending activation"),
+              catalogRetry:billing.includes("edsBillingCatalogRetry"),
+              catalogErrorMasking:billing.includes("No payment has been started"),
+              metadataCss:css.includes(".eds-restricted-meta-row"),
+              serviceWorkerCache:serviceWorker.includes('const CACHE = "edusentia-neon-v57-qa-billing-scroll-v3";'),
+              restrictedBannerNonSticky:css.includes(".eds-enterprise-ui.eds-school-access-restricted #appShell #content > .page-head")&&
+                css.includes("position:static;"),
+              genericHeadingsRemainSticky:css.includes("scroll-margin-top:0;")&&
+                !css.includes(".page-head.eds-upgrade-title")
+            };
+            failing=Object.entries(checks).filter(([,ok])=>!ok).map(([name])=>name);
+            if(!failing.length)break;
+            if(attempt<11)await new Promise(resolve=>setTimeout(resolve,6000));
+          }
+          if(failing.length)
+            throw Error("Staging Upgrade Plan live asset read-back failed checks: "+failing.join(", "));
+          console.log("PASS: isolated staging MFA continuation, catalog retry, school status styling and cache refresh.");
+          NODE
+      - name: Verify staging Pages config and payment-return page from public internet
+        run: node scripts/paystack-staging-pages-verify.mjs

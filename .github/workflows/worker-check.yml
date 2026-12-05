@@ -14,5 +14,12 @@ jobs:
       - uses: actions/setup-node@v4
         with: {node-version: 22}
       - run: npm install --ignore-scripts
+      - run: node --check frontend/app.js
+      - run: node --check frontend/parity-enterprise-workspaces.js
+      - run: node --check frontend/edusentia-billing.js
+      - run: node --check frontend/platform-saas-admin.js
+      - run: node --check scripts/paystack-qa-identity-provision.mjs
+      - run: node --check scripts/paystack-sandbox-provider-acceptance.mjs
+      - run: bash -n scripts/paystack-qa-tenant-bootstrap.sh
       - run: npm run check
       - run: npm test

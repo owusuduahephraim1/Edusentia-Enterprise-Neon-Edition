@@ -51,7 +51,12 @@ export function verifyStaging({config,databaseUrl,adminDatabaseUrl,expectedHost,
       !connection.username||!connection.password)
       throw Error("Staging connections must be password-authenticated direct Neon master URLs");
   }
-  if(url.username!=="edusentia_worker_login"||admin.username!=="edusentia_runtime"||
+  // Dedicated Paystack QA project has a managed, read-only MFA-independent
+  // audit login. Existing Teacher/Ghana staging environments keep their
+  // original maintenance-role requirement unchanged.
+  const QA_HOST="ep-dark-band-bebb71rp.c-9.us-east-2.aws.neon.tech";
+  const expectedAuditRole=host===QA_HOST?"edusentia_qa_auditor":"edusentia_runtime";
+  if(url.username!=="edusentia_worker_login"||admin.username!==expectedAuditRole||
     databaseUrl===adminDatabaseUrl)
     throw Error("Staging Worker must use the restricted Worker login, never the maintenance role");
   return {host,tenantDatabase,stagingBucket,stagingWorker:STAGING_WORKER};

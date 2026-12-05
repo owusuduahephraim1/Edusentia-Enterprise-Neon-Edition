@@ -1,0 +1,118 @@
+# Pre-payment diagnostics are intentionally disabled once the QA school is paid
+# and active; a future isolated pre-payment audit requires a separate opt-in.
+name: Paystack staging readiness (read-only, PR)
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/paystack-staging-readiness.yml'
+      - 'scripts/paystack-staging-readiness.mjs'
+      - 'scripts/paystack-cloudflare-readiness.mjs'
+      - 'scripts/paystack-staging-connections-check.mjs'
+      - 'scripts/paystack-qa-admin-staging-identity-check.mjs'
+      - 'scripts/verify-teacher-staging-data.mjs'
+      - 'worker/wrangler.jsonc'
+permissions:
+  contents: read
+jobs:
+  read-only-preflight:
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.head_ref == 'feat/school-subscription-paystack-checkout' &&
+      vars.PAYSTACK_QA_PREPAYMENT_AUDIT_PR_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    environment: teacher-library-staging
+    timeout-minutes: 5
+    env:
+      TEACHER_STAGING_CF_API_TOKEN: ${{ secrets.TEACHER_STAGING_CF_API_TOKEN }}
+      TEACHER_STAGING_CF_ACCOUNT_ID: ${{ secrets.TEACHER_STAGING_CF_ACCOUNT_ID }}
+      TEACHER_STAGING_WORKER_NEON_URL: ${{ secrets.TEACHER_STAGING_WORKER_NEON_URL }}
+      TEACHER_STAGING_ADMIN_NEON_URL: ${{ secrets.TEACHER_STAGING_ADMIN_NEON_URL }}
+      TEACHER_STAGING_SESSION_PEPPER: ${{ secrets.TEACHER_STAGING_SESSION_PEPPER }}
+      TEACHER_STAGING_QA_TEACHER_EMAIL: ${{ secrets.TEACHER_STAGING_QA_TEACHER_EMAIL }}
+      TEACHER_STAGING_QA_TEACHER_PASSWORD: ${{ secrets.TEACHER_STAGING_QA_TEACHER_PASSWORD }}
+      TEACHER_STAGING_NEON_HOST: ${{ vars.TEACHER_STAGING_NEON_HOST }}
+      TEACHER_STAGING_QA_TENANT_CODE: ${{ vars.TEACHER_STAGING_QA_TENANT_CODE }}
+      TEACHER_STAGING_TENANT_DB: ${{ vars.TEACHER_STAGING_TENANT_DB }}
+      TEACHER_STAGING_TENANT: ${{ vars.TEACHER_STAGING_TENANT_DB }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Inspect only configuration presence and separate database host guards
+        run: node scripts/paystack-staging-readiness.mjs
+      - name: Install PostgreSQL client for safe read-only connection checks
+        run: |
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq postgresql-client
+          fi
+      - name: Verify both restricted Neon QA connections without exposing credentials
+        run: node scripts/paystack-staging-connections-check.mjs
+      - name: Refuse copied school data using the protected QA auditor
+        run: node scripts/verify-teacher-staging-data.mjs
+      - name: Verify the one MFA School Administrator and pending licence
+        run: node scripts/paystack-qa-admin-staging-identity-check.mjs
+      - name: Confirm Platform Super Admin AAL2 and pending licence with read-only auditor
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Never read or print TOTP secrets, credential hashes or session tokens.
+          # Auditor has SELECT only; reject any other school, paid order or active licence.
+          result="$(psql "$TEACHER_STAGING_ADMIN_NEON_URL" -XqAt -v ON_ERROR_STOP=1 -F '|' -c "
+            select
+              (select count(*) from platform.admins a
+                join authn.users u on u.id=a.user_id
+               where u.email='qa.platform.admin@example.test'
+                 and a.active and a.role='platform_super_admin' and a.mfa_required),
+              (select count(*) from platform.admins),
+              (select count(*) from authn.mfa_totp_factors f
+                join authn.users u on u.id=f.user_id
+               where u.email='qa.platform.admin@example.test'
+                 and f.verified_at is not null and f.disabled_at is null),
+              (select count(*) > 0 from platform.admin_sessions s
+                join authn.users u on u.id=s.user_id
+               where u.email='qa.platform.admin@example.test'
+                 and s.assurance_level=2 and s.revoked_at is null
+                 and s.expires_at>now()),
+              ((select count(*) from platform.billing_orders where
+                tenant_id<>'10000000-0000-4000-8000-000000000001'::uuid
+                or status not in ('initiating','pending_payment','failed')
+                or verified_at is not null or authorization_id is not null
+                or plan_code<>'starter' or period_type<>'academic_term'
+                or currency<>'GHS' or amount_minor<>100)
+                + (case when (select count(*) from platform.billing_orders)>6 then 1 else 0 end)),
+              (select count(*) from platform.plan_authorizations),
+              (select count(*) from platform.tenant_control
+                where tenant_code='QA_EDUSENTIA_BILLING'
+                  and license_status='pending_activation'
+                  and requires_paid_activation),
+              (select count(*) from platform.tenant_control where tenant_code<>'QA_EDUSENTIA_BILLING')
+          ")"
+          if [ "$result" != "1|1|1|t|0|0|1|0" ]; then
+            echo "::error::Platform QA MFA/session or pending paid-licence invariant failed; payment tests must remain blocked."
+            exit 1
+          fi
+          echo "PASS: only synthetic Platform Super Admin has active AAL2; no paid or mismatched orders/authorizations and an unactivated school."
+      - name: Verify QA add-on catalogue is readable but never writable by the Worker
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The QA auditor is read-only. This step cannot change prices or licences.
+          policy="$(psql "$TEACHER_STAGING_ADMIN_NEON_URL" -XqAt -v ON_ERROR_STOP=1 -F '|' -c "
+            select
+              has_table_privilege('edusentia_worker_login','platform.billing_addon_prices','select'),
+              has_table_privilege('edusentia_worker_login','platform.billing_addon_prices','insert'),
+              has_table_privilege('edusentia_worker_login','platform.billing_addon_prices','update'),
+              has_table_privilege('edusentia_worker_login','platform.billing_addon_prices','delete'),
+              (select count(*)=2 from platform.billing_addon_prices),
+              (select count(*)=0 from platform.billing_addon_prices where enabled or fulfilment_ready)
+          ")"
+          if [ "$policy" != "t|f|f|f|t|t" ]; then
+            echo "::error::Synthetic QA add-on catalogue must be readable by Worker but not writable or sale-enabled."
+            exit 1
+          fi
+          echo "PASS: QA add-on catalogue least-privilege read-only access; both add-ons unavailable for sale."
+      - name: Read-only Cloudflare staging Pages, Worker and R2 inventory
+        run: node scripts/paystack-cloudflare-readiness.mjs

@@ -445,7 +445,8 @@ test("Worker routes require tenant session and prevent arbitrary file access",()
   const routes=read("worker/src/routes.ts");
   const worker=read("worker/src/teaching-library.ts");
   assert.match(routes,/handleTeachingLibrary\(request,env,sql,ctx,requestId\)/);
-  assert.match(routes,/passwordChangeRequired&&!\(method==="GET"/);
+  assert.match(routes,/passwordChangeRequired&&!allowOwnRequiredPasswordChange&&!\(method==="GET"/);
+  assert.ok(routes.indexOf("restrictedRouteAllowed(method,p,ctx.role,access)")<routes.indexOf("handleTeachingLibrary(request,env,sql,ctx,requestId)"));
   assert.match(worker,/ROLES\.has\(ctx\.role\)/);
   assert.match(worker,/teaching_library_action/);
   assert.match(worker,/\/api\/teaching-library\/file/);

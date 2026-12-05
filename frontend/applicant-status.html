@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#062863"><meta name="referrer" content="no-referrer">
+<title>School application status | Edusentia</title>
+<link rel="icon" href="assets/edusentia-mark.svg">
+<link rel="stylesheet" href="platform-saas-admin.css">
+</head><body class="pa-page">
+<main class="pa-auth-view">
+<img class="pa-auth-scene" src="assets/edusentia-workspace-canvas.svg" alt="" aria-hidden="true">
+<div class="pa-auth-panel">
+<div class="pa-brand"><img src="assets/edusentia-mark.svg" alt="Edusentia">
+<span class="eyebrow">Private application workspace</span><h1>School registration status</h1>
+<p>Sign in using the verified email and password you created. Applicant access is separate from the school management system.</p></div>
+<section id="applicantStatusLogin">
+<form id="applicantStatusForm" class="pa-form">
+<label class="pa-field"><span>Registered email</span><input id="applicantLoginEmail" type="email" autocomplete="username" required></label>
+<label class="pa-field"><span>Password</span><input id="applicantLoginPassword" type="password" autocomplete="current-password" required></label>
+<label class="pa-field"><span>Application reference (only if you have multiple applications)</span>
+<input id="applicantLoginReference" type="text" autocomplete="off" placeholder="Optional application ID"></label>
+<div id="applicantTurnstile" class="pa-turnstile"></div>
+<button class="pa-primary" type="submit">View my application</button>
+</form></section>
+<section id="applicantStatusDetails" class="hidden" aria-live="polite">
+<div class="pa-info"><strong id="applicantStatusSchool"></strong>
+<span id="applicantStatusLabel"></span><span id="applicantStatusReference"></span>
+<span id="applicantStatusNote"></span></div>
+<a id="applicantSchoolSignIn" class="pa-primary hidden" href="./index.html" style="display:block;text-align:center;text-decoration:none">Continue to school sign in</a>
+<button id="applicantLogout" type="button" class="pa-btn secondary">Sign out</button>
+</section>
+<details id="applicantResendPanel">
+<summary>Didn't receive your verification email?</summary>
+<form id="applicantResendForm" class="pa-form">
+<label class="pa-field"><span>Registered email</span><input id="applicantResendEmail" type="email" autocomplete="email" required></label>
+<div id="applicantResendTurnstile" class="pa-turnstile"></div>
+<button class="pa-btn secondary" type="submit">Request a new verification link</button>
+</form></details>
+<p id="applicantMessage" class="pa-message" role="alert" aria-live="polite"></p>
+<nav class="pa-public-links"><a href="register.html">Register school</a><a href="index.html">School sign in</a></nav>
+</div></main>
+<script src="config.js"></script><script src="applicant-onboarding.js"></script>
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js?onload=onApplicantTurnstileLoad&render=explicit" async defer></script>
+</body></html>

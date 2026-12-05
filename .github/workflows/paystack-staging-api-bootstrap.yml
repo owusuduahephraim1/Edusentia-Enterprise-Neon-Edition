@@ -1,0 +1,120 @@
+# Owner confirmed staging deployment opt-in after QA password rotation; rerun includes exact synthetic MFA tenant routing fix.
+# QA-only MFA token routing fix re-deployment request, pending protected repository opt-in.
+# One-time owner opt-in for stage-only API rollout; billing stays disabled; QA tenant remains pending activation.
+name: Paystack isolated staging API bootstrap (checkout disabled)
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/paystack-staging-api-bootstrap.yml'
+permissions:
+  contents: read
+concurrency:
+  group: edusentia-paystack-api-staging-only
+  cancel-in-progress: false
+jobs:
+  deploy-staging-api-only:
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.head_ref == 'feat/school-subscription-paystack-checkout' &&
+      vars.PAYSTACK_STAGING_API_PR_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    environment: teacher-library-staging
+    timeout-minutes: 20
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.TEACHER_STAGING_CF_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.TEACHER_STAGING_CF_ACCOUNT_ID }}
+      TEACHER_STAGING_WORKER_NEON_URL: ${{ secrets.TEACHER_STAGING_WORKER_NEON_URL }}
+      TEACHER_STAGING_ADMIN_NEON_URL: ${{ secrets.TEACHER_STAGING_ADMIN_NEON_URL }}
+      TEACHER_STAGING_SESSION_PEPPER: ${{ secrets.TEACHER_STAGING_SESSION_PEPPER }}
+      TEACHER_STAGING_EXPECTED_HOST: ${{ vars.TEACHER_STAGING_NEON_HOST }}
+      TEACHER_STAGING_NEON_HOST: ${{ vars.TEACHER_STAGING_NEON_HOST }}
+      TEACHER_STAGING_TENANT: ${{ vars.TEACHER_STAGING_TENANT_DB }}
+      TEACHER_STAGING_TENANT_DB: ${{ vars.TEACHER_STAGING_TENANT_DB }}
+      TEACHER_STAGING_WORKER_URL: https://edusentia-enterprise-neon-api-staging.edusentia-enterprise-neon.workers.dev
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Confirm required staging-only secrets and independent QA identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          for item in "$CLOUDFLARE_API_TOKEN" "$CLOUDFLARE_ACCOUNT_ID" "$TEACHER_STAGING_WORKER_NEON_URL" "$TEACHER_STAGING_ADMIN_NEON_URL" "$TEACHER_STAGING_SESSION_PEPPER" "$TEACHER_STAGING_EXPECTED_HOST"; do
+            test -n "$item" || { echo "::error::Missing protected staging configuration"; exit 1; }
+          done
+          test "${#TEACHER_STAGING_SESSION_PEPPER}" -ge 32
+          test "$TEACHER_STAGING_EXPECTED_HOST" = "ep-dark-band-bebb71rp.c-9.us-east-2.aws.neon.tech"
+          test "$TEACHER_STAGING_TENANT" = "edusentia_qa_000001"
+          node scripts/verify-teacher-staging-config.mjs
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const cfg=JSON.parse(fs.readFileSync('worker/wrangler.jsonc','utf8'));
+          const stage=cfg.env?.staging;
+          if(!stage || stage.vars?.BILLING_CHECKOUT_ENABLED !== 'false' ||
+             stage.vars?.SCHOOL_ACCESS_GATE_ENABLED !== 'true' ||
+             cfg.vars?.SCHOOL_ACCESS_GATE_ENABLED !== 'false' ||
+             stage.vars?.PAYSTACK_MODE !== 'disabled' ||
+             stage.vars?.PAYSTACK_LIVE_APPROVED !== 'false' ||
+             stage.triggers?.crons?.length ||
+             stage.r2_buckets?.find(x=>x.binding==='OBJECTS')?.bucket_name !== 'edusentia-teacher-library-staging' ||
+             cfg.r2_buckets?.find(x=>x.binding==='OBJECTS')?.bucket_name === 'edusentia-teacher-library-staging')
+            throw Error('Refusing staging deployment without isolated storage, enabled licence access restrictions and disabled checkout');
+          console.log('Staging-only Worker, R2 and disabled Paystack controls verified.');
+          NODE
+      - name: Install Node dependencies and PostgreSQL client
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --ignore-scripts
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq postgresql-client
+          fi
+      - name: Confirm direct QA DB connections and synthetic-only data quarantine
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/paystack-staging-connections-check.mjs
+          psql "$TEACHER_STAGING_ADMIN_NEON_URL" -X -v ON_ERROR_STOP=1 -c "select 1" >/dev/null
+          node scripts/verify-teacher-staging-data.mjs
+      - name: Verify one synthetic-only MFA Administrator; no licence or pupil bypass
+        run: node scripts/paystack-qa-admin-staging-identity-check.mjs
+      - name: Validate Worker bundle and exact Cloudflare staging bucket
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm run check:worker
+          (cd worker && npx wrangler deploy --env staging --dry-run --outdir dist-staging --experimental-provision=false --experimental-auto-create=false)
+          npx wrangler r2 bucket info edusentia-teacher-library-staging --json >/dev/null
+      - name: Deploy ONLY disabled-billing staging Worker
+        shell: bash
+        run: |
+          set -euo pipefail
+          SECRETS_FILE="$(mktemp "$RUNNER_TEMP/paystack-staging-api-secrets.XXXXXX")"
+          chmod 600 "$SECRETS_FILE"
+          trap 'rm -f "$SECRETS_FILE"' EXIT
+          SECRETS_FILE="$SECRETS_FILE" node --input-type=module -e '
+            import fs from "node:fs";
+            fs.writeFileSync(process.env.SECRETS_FILE,JSON.stringify({
+              DATABASE_URL:process.env.TEACHER_STAGING_WORKER_NEON_URL,
+              SESSION_PEPPER:process.env.TEACHER_STAGING_SESSION_PEPPER
+            }),{mode:0o600});
+          '
+          (cd worker && npx wrangler deploy --env staging --secrets-file "$SECRETS_FILE" --experimental-provision=false --experimental-auto-create=false) 2>&1 | tee "$RUNNER_TEMP/paystack-staging-worker-deploy.log"
+          if ! grep -Fq "$TEACHER_STAGING_WORKER_URL" "$RUNNER_TEMP/paystack-staging-worker-deploy.log"; then
+            echo "::error::Worker deployment did not confirm the expected isolated staging origin"
+            exit 1
+          fi
+      - name: Verify live staging HTTP health, authentication and origin protection
+        run: node scripts/smoke-teacher-staging.mjs
+      - name: Record nonproduction release verification
+        shell: bash
+        run: |
+          echo "### Isolated Paystack staging API deployed" >> "$GITHUB_STEP_SUMMARY"
+          echo "- API: $TEACHER_STAGING_WORKER_URL" >> "$GITHUB_STEP_SUMMARY"
+          echo "- QA tenant: $TEACHER_STAGING_TENANT" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Live payments: OFF; Paystack sandbox checkout: OFF" >> "$GITHUB_STEP_SUMMARY"
+          echo "- No synthetic users provisioned. Authenticated workflow tests remain blocked." >> "$GITHUB_STEP_SUMMARY"
+          echo "- No production or school database modification." >> "$GITHUB_STEP_SUMMARY"

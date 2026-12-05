@@ -1,0 +1,72 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+const source=fs.readFileSync("worker/src/subscription-billing.ts","utf8");
+const wrangler=JSON.parse(fs.readFileSync("worker/wrangler.jsonc","utf8"));
+const start=source.indexOf("const isReady=");
+const end=source.indexOf("function paymentCallbackUrl(",start);
+assert.ok(start>=0&&end>start);
+const text=source.slice(start,end).replace("(env:Env)","(env)");
+const isReady=new Function(text+"\nreturn isReady;")();
+const valid={
+ BILLING_CHECKOUT_ENABLED:"true",
+ PAYSTACK_WEBHOOK_SECRET:"whsec_synthetic_signing_key",
+ PAYSTACK_WEBHOOK_SIGNING_MODE:"modern",
+ PAYSTACK_MODE:"test",
+ PAYSTACK_QA_TEST_CHECKOUT_EXPIRES_AT:new Date(Date.now()+12*60*60*1000).toISOString(),
+ PAYSTACK_LIVE_APPROVED:"false",
+ PAYSTACK_SECRET_KEY:"sk_test_synthetic_merchant_key"
+};
+test("Checkout is explicitly disabled by default in all configured Worker environments",()=>{
+ assert.equal(wrangler.vars.BILLING_CHECKOUT_ENABLED,"false");
+ assert.equal(wrangler.vars.PAYSTACK_MODE,"disabled");
+ assert.equal(wrangler.vars.PAYSTACK_LIVE_APPROVED,"false");
+ assert.equal(wrangler.env.staging.vars.BILLING_CHECKOUT_ENABLED,"false");
+ assert.equal(wrangler.env.staging.vars.PAYSTACK_MODE,"disabled");
+ assert.equal(wrangler.env.staging.vars.PAYSTACK_LIVE_APPROVED,"false");
+});
+test("Sandbox checkout accepts explicitly configured signing modes but never a missing signature guard",()=>{
+ assert.equal(isReady(valid),true);
+ for(const invalid of [
+  {BILLING_CHECKOUT_ENABLED:"false"},
+  {PAYSTACK_MODE:"disabled"},
+  {PAYSTACK_SECRET_KEY:"sk_live_wrong_mode"},
+  {PAYSTACK_SECRET_KEY:""},
+  {PAYSTACK_WEBHOOK_SECRET:""},
+  {PAYSTACK_WEBHOOK_SECRET:"secret_test"},
+  {PAYSTACK_WEBHOOK_SIGNING_MODE:"disabled"},
+  {PAYSTACK_WEBHOOK_SIGNING_MODE:"random"},
+ ]){
+   assert.equal(isReady({...valid,...invalid}),false,JSON.stringify(invalid));
+ }
+});
+test("TEST checkout expires automatically and never accepts an open-ended staging session",()=>{
+ const expired=new Date(Date.now()-60*1000).toISOString();
+ const farFuture=new Date(Date.now()+14*24*60*60*1000).toISOString();
+ for(const expiry of ["",expired,farFuture,"not-a-date"]){
+  assert.equal(isReady({...valid,PAYSTACK_QA_TEST_CHECKOUT_EXPIRES_AT:expiry}),false,expiry);
+ }
+});
+test("Legacy Test Mode uses sk_test_ for signed webhooks without requiring whsec_",()=>{
+ const legacy={...valid,PAYSTACK_WEBHOOK_SIGNING_MODE:"legacy",PAYSTACK_WEBHOOK_SECRET:""};
+ assert.equal(isReady(legacy),true);
+ assert.equal(isReady({...legacy,PAYSTACK_MODE:"disabled"}),false);
+ assert.equal(isReady({...legacy,PAYSTACK_SECRET_KEY:"sk_live_wrong"}),false);
+ assert.equal(isReady({...legacy,BILLING_CHECKOUT_ENABLED:"false"}),false);
+ assert.equal(isReady({...legacy,PAYSTACK_WEBHOOK_SIGNING_MODE:"modern"}),false);
+});
+
+test("Live billing cannot start without independent live-mode approval",()=>{
+ const live={...valid,PAYSTACK_MODE:"live",PAYSTACK_SECRET_KEY:"sk_live_synthetic_merchant_key"};
+ assert.equal(isReady(live),false);
+ assert.equal(isReady({...live,PAYSTACK_LIVE_APPROVED:"true"}),true);
+ assert.equal(isReady({...live,PAYSTACK_WEBHOOK_SIGNING_MODE:"legacy",PAYSTACK_WEBHOOK_SECRET:"",PAYSTACK_LIVE_APPROVED:"true"}),true);
+ assert.equal(isReady({...live,PAYSTACK_LIVE_APPROVED:"true",PAYSTACK_SECRET_KEY:"sk_test_wrong_mode"}),false);
+});
+test("Neither mode can bypass the enabled feature switch",()=>{
+ for(const mode of ["test","live"]){
+  const env={...valid,PAYSTACK_MODE:mode,PAYSTACK_SECRET_KEY:mode==="test"?"sk_test_synthetic":"sk_live_synthetic",
+   PAYSTACK_LIVE_APPROVED:"true",BILLING_CHECKOUT_ENABLED:"false"};
+  assert.equal(isReady(env),false);
+ }
+});

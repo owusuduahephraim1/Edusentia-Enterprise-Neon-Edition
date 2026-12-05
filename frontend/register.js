@@ -30,9 +30,11 @@ document.getElementById("registrationForm").addEventListener("submit",async e=>{
     const f=new FormData(e.currentTarget),body={schoolName:f.get("schoolName"),institutionType:f.get("institutionType"),contactName:f.get("contactName"),contactEmail:f.get("contactEmail"),contactPhone:f.get("contactPhone"),country:f.get("country"),turnstileToken:token};
     const r=await fetch(base+"/api/public/school-registration",{method:"POST",credentials:"include",headers:{"content-type":"application/json"},body:JSON.stringify(body)}),p=await r.json().catch(()=>({}));
     if(!r.ok)throw new Error(p?.error?.message||"Registration could not be submitted");
-    showRegistrationAlerts(body,p?.registration||{});
+    if(!p.emailVerificationRequired)showRegistrationAlerts(body,p?.registration||{});
     e.currentTarget.reset();
-    msg("Registration submitted successfully. The Platform Super Administrator will review it before onboarding.","success");
+    msg(p.emailVerificationRequired
+      ?"Registration received. Check your email for a secure verification link, then create your own password before the school is reviewed."
+      :"Registration submitted successfully. The Platform Super Administrator will review it before onboarding.","success");
     token="";if(window.turnstile&&widget!==null)window.turnstile.reset(widget);
   }catch(err){
     msg(err.message||"Registration failed","error");

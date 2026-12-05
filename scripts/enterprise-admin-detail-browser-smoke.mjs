@@ -15,7 +15,7 @@ assert.match(read("tenant-institution-academics-v1.js"),/institution-table-scrol
 assert.match(platformHtml,/enterprise-admin-detail\.css\?v=20261203-admin-detail-v2/);
 assert.match(schoolHtml,/enterprise-admin-detail\.css\?v=20261203-admin-detail-v2/);
 assert.match(platformHtml,/platform-saas-admin\.js\?v=platform-admin-tables-v2/);
-assert.match(sw,/edusentia-neon-v53-family-finance-v4/);
+assert.match(sw,/edusentia-neon-v54-subscription-billing-v1/);
 assert.match(sw,/enterprise-admin-detail\.css\?v=20261203-admin-detail-v2/);
 assert(!css.includes("!important"),"V2 CSS must not use destructive global priority overrides");
 assert.equal((platformJs.match(/wire\(\);boot\(\);/g)||[]).length,1,"Expected one protected bootstrap anchor");
