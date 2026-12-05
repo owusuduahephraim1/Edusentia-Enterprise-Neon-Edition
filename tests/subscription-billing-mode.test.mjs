@@ -13,6 +13,7 @@ const valid={
  PAYSTACK_WEBHOOK_SECRET:"whsec_synthetic_signing_key",
  PAYSTACK_WEBHOOK_SIGNING_MODE:"modern",
  PAYSTACK_MODE:"test",
+ PAYSTACK_QA_TEST_CHECKOUT_EXPIRES_AT:new Date(Date.now()+12*60*60*1000).toISOString(),
  PAYSTACK_LIVE_APPROVED:"false",
  PAYSTACK_SECRET_KEY:"sk_test_synthetic_merchant_key"
 };
@@ -37,6 +38,13 @@ test("Sandbox checkout accepts explicitly configured signing modes but never a m
   {PAYSTACK_WEBHOOK_SIGNING_MODE:"random"},
  ]){
    assert.equal(isReady({...valid,...invalid}),false,JSON.stringify(invalid));
+ }
+});
+test("TEST checkout expires automatically and never accepts an open-ended staging session",()=>{
+ const expired=new Date(Date.now()-60*1000).toISOString();
+ const farFuture=new Date(Date.now()+14*24*60*60*1000).toISOString();
+ for(const expiry of ["",expired,farFuture,"not-a-date"]){
+  assert.equal(isReady({...valid,PAYSTACK_QA_TEST_CHECKOUT_EXPIRES_AT:expiry}),false,expiry);
  }
 });
 test("Legacy Test Mode uses sk_test_ for signed webhooks without requiring whsec_",()=>{
