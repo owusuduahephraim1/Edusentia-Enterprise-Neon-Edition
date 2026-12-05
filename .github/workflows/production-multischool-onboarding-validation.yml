@@ -1,10 +1,13 @@
-name: Production Multi-School Onboarding Validation
+# Production control-plane inspection only. No synthetic or real registrations,
+# provisioning, school DB creation, licence issuance or secrets modification.
+name: Production Multi-School Onboarding Read-only Audit
 
 on:
   push:
     branches: [main]
     paths:
       - "database/production-multischool-onboarding-validation.sh"
+      - "tests/multischool-launch-release-gates.test.mjs"
       - ".github/workflows/production-multischool-onboarding-validation.yml"
   workflow_dispatch:
 
@@ -12,44 +15,102 @@ permissions:
   contents: read
 
 concurrency:
-  group: edusentia-production-multischool-onboarding
+  group: edusentia-production-multischool-onboarding-audit
   cancel-in-progress: false
 
 jobs:
-  validate:
+  audit:
     runs-on: ubuntu-latest
+    timeout-minutes: 12
     env:
       SOURCE_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL || secrets.DATABASE_URL }}
-      TENANT_TEMPLATE_DATABASE: edusentia_tenant_template
-      EDUSENTIA_API_BASE: https://edusentia-enterprise-neon-api.edusentia-enterprise-neon.workers.dev
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
-
-      - name: Require production database credential
-        run: test -n "$SOURCE_DATABASE_URL"
-
-      - name: Install PostgreSQL client
+          node-version: "22"
+      - name: Prove no production provisioning writes are reachable from this workflow
         run: |
-          if ! command -v psql >/dev/null 2>&1; then
-            sudo apt-get update
-            sudo apt-get install -y postgresql-client
-          fi
-
-      - name: Build production master URL
+          set -euo pipefail
+          node --test tests/multischool-launch-release-gates.test.mjs
+          bash -n database/production-multischool-onboarding-validation.sh
+      - name: Require production database connection
         shell: bash
         run: |
           set -euo pipefail
-          BOOTSTRAP_DATABASE_URL="$(SOURCE_DATABASE_URL="$SOURCE_DATABASE_URL" node --input-type=module -e '
+          test -n "$SOURCE_DATABASE_URL" || {
+            echo "::error::Production read-only audit lacks database configuration."
+            exit 1
+          }
+          MASTER_URL="$(SOURCE_DATABASE_URL="$SOURCE_DATABASE_URL" node --input-type=module -e '
             const u=new URL(process.env.SOURCE_DATABASE_URL);
+            const host=u.hostname.replace("-pooler.",".");
+            if(!["postgres:","postgresql:"].includes(u.protocol) ||
+               host!=="ep-green-night-b5ctawee.c-7.us-east-2.aws.neon.tech"){
+              console.error("Refused: this audit must target the certified production Neon main host.");
+              process.exit(1);
+            }
             u.pathname="/edusentia";
             process.stdout.write(u.toString());
           ')"
-          echo "::add-mask::$BOOTSTRAP_DATABASE_URL"
-          echo "BOOTSTRAP_DATABASE_URL=$BOOTSTRAP_DATABASE_URL" >> "$GITHUB_ENV"
-
-      - name: Create and validate isolated Starter school
+          echo "::add-mask::$MASTER_URL"
+          echo "MASTER_URL=$MASTER_URL" >> "$GITHUB_ENV"
+      - name: Install PostgreSQL client
         shell: bash
-        run: bash database/production-multischool-onboarding-validation.sh
+        run: |
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y postgresql-client >/dev/null
+          fi
+      - name: Read-only master tenant, applicant, billing and provisioning audit
+        shell: bash
+        env:
+          PGOPTIONS: "-c default_transaction_read_only=on"
+        run: |
+          set -euo pipefail
+          read_query="select
+            (select count(*) from platform.tenant_control),
+            (select count(*) from platform.tenant_control where status='active' and database_state='isolated_ready'),
+            (select count(*) from platform.school_registrations),
+            (select count(*) from platform.school_registrations where status='pending'),
+            (select count(*) from platform.registration_applicant_accounts),
+            (select count(*) from platform.billing_orders),
+            (select count(*) from platform.billing_prices where enabled),
+            (select count(*) from platform.provisioning_jobs where status in('running','failed')),
+            (select count(*) from platform.tenant_control where tenant_code='NIS-000001' and status='active' and database_state='isolated_ready'),
+            (select count(*) from platform.license_renewal_proposals);"
+          out="$(psql "$MASTER_URL" -X -qAt -v ON_ERROR_STOP=1 -F '|' -c "$read_query")"
+          IFS='|' read -r total active registrations pending applicants orders prices jobs nipe proposals <<< "$out"
+          for n in "$total" "$active" "$registrations" "$pending" "$applicants" "$orders" "$prices" "$jobs" "$nipe" "$proposals"; do
+            [[ "$n" =~ ^[0-9]+$ ]] || { echo "::error::Invalid aggregate audit result."; exit 1; }
+          done
+          [[ "$nipe" = "1" ]] || { echo "::error::Existing Nipe operational school is not active/isolated-ready."; exit 1; }
+          {
+            echo "## Production multi-school onboarding, read-only"
+            echo "- Tenant controls: $total; active and isolated-ready: $active"
+            echo "- Registrations: $registrations; pending: $pending"
+            echo "- Applicant accounts: $applicants"
+            echo "- Billing orders: $orders; enabled prices: $prices"
+            echo "- Running or failed provisioning jobs: $jobs"
+            echo "- Existing Nipe operational status: PASS (no modifications)"
+            echo "- Saved renewal proposals: $proposals"
+            echo "- Database enforced read-only via PostgreSQL PGOPTIONS."
+            echo "- No school, tenant database, licence, price or applicant record was created."
+            echo "- Commercial launch gate: **NOT automatically authorized** by this technical audit."
+          } >> "$GITHUB_STEP_SUMMARY"
+          if (( jobs > 0 )); then
+            echo "::warning::Provisioning jobs require investigation."
+          fi
+          if (( applicants == 0 || prices == 0 )); then
+            echo "::warning::Applicants or commercial prices are not activated; do not claim paid school onboarding is operational."
+          fi
+      - name: Read-only public Worker health
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --max-time 15 'https://api.edusentia.com/api/health' \
+            | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const x=JSON.parse(s);if(!x.ok||!x.database||!x.storage)process.exit(1)})'
+          code="$(curl --silent --show-error --max-time 15 -o /dev/null -w '%{http_code}' \
+            'https://api.edusentia.com/api/platform/license-renewals')"
+          [[ "$code" = "401" ]] || { echo "::error::Anonymous renewal access no longer denied."; exit 1; }
+          echo "- Public API health and anonymous renewal access control: PASS" >> "$GITHUB_STEP_SUMMARY"
