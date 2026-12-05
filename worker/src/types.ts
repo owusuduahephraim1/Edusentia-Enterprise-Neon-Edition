@@ -26,6 +26,8 @@ export interface Env {
   PAYSTACK_WEBHOOK_SIGNING_MODE?: string;
   /** Expiring test-only checkout gate; never used to authorize live payments. */
   PAYSTACK_QA_TEST_CHECKOUT_EXPIRES_AT?: string;
+  /** TEST-only synthetic billing contact, never used for production users. */
+  PAYSTACK_QA_TEST_CONTACT_EMAIL?: string;
   PAYSTACK_LIVE_APPROVED?: string;
   PAYSTACK_SECRET_KEY?: string;
   PAYSTACK_WEBHOOK_SECRET?: string;
