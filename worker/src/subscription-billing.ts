@@ -200,7 +200,7 @@ async function signatureValid(env:Env,body:string,headers:Headers){
     for(const entry of signatures){
       const colon=entry.indexOf(":"),keyId=entry.slice(0,colon),sig=entry.slice(colon+1);
       if(colon<0||!/^whk_[A-Za-z0-9_-]{4,100}$/.test(keyId))continue;
-      if(await verifyHmac(env.PAYSTACK_WEBHOOK_SECRET,signedMessage,sig))return true;
+      if(await verifyHmac(String(env.PAYSTACK_WEBHOOK_SECRET),signedMessage,sig))return true;
     }
     return false;
   }
