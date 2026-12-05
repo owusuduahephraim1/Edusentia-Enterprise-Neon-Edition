@@ -47,8 +47,8 @@ function render(){
   });
   const relevant=state.audit.filter(a=>String(a.action||"").startsWith("platform.licence.renewal_")).slice(0,8);
   const auditRows=relevant.map(a=>`<tr><td>${esc(a.action.replace("platform.licence.","").replaceAll("_"," "))}</td><td>${fmt(a.created_at)}</td><td><code>${esc(String(a.target_id||"").slice(0,8))}…</code></td></tr>`);
-  const table=(names,rows)=>`<div class="pa-health-scroll"><table class="pa-table"><thead><tr>${names.map(n=>`<th scope="col">${esc(n)}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table></div>`;
-  root.innerHTML=`<section class="pa-panel" aria-label="Licence Renewal Management Centre">
+  const table=(names,rows,label)=>`<div class="pa-health-scroll" role="region" tabindex="0" aria-label="${esc(label)}"><table class="pa-table"><thead><tr>${names.map(n=>`<th scope="col">${esc(n)}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table></div>`;
+  root.innerHTML=`<section class="pa-panel pa-renewal-centre" aria-label="Licence Renewal Management Centre">
     <header class="pa-panel-head"><div><h4>Licence Renewal Management Centre</h4>
       <small>Prepare draft, approve exact coverage, issue a short-lived code, then arrange school MFA redemption.</small></div>
       <span class="pa-badge ${caution.length?"warning":"active"}">${caution.length} expiring soon</span></header>
@@ -60,11 +60,11 @@ function render(){
       </div>
       <div class="pa-info warning"><strong>Licence protection</strong><span>Saving or approving a draft never changes the current licence or collects a payment. One-time codes expire after 72 hours and may be issued only within 48 hours of coverage start. The school administrator must redeem using MFA.</span></div>
       <h5>Active school licences</h5>
-      ${schoolRows.length?table(["School","Plan","Expires","Renewal"],schoolRows):'<p class="muted">No active school licence is ready for renewal.</p>'}
+      ${schoolRows.length?table(["School","Plan","Expires","Renewal"],schoolRows,"Active school licences"):'<p class="muted">No active school licence is ready for renewal.</p>'}
       <h5 style="margin-top:20px">Saved renewal proposals</h5>
-      ${proposalRows.length?table(["School","Approved plan","Coverage","Grace","Status","Actions"],proposalRows):'<p class="muted">No renewal proposals have been saved.</p>'}
+      ${proposalRows.length?table(["School","Approved plan","Coverage","Grace","Status","Actions"],proposalRows,"Saved renewal proposals"):'<p class="muted">No renewal proposals have been saved.</p>'}
       <h5 style="margin-top:20px">Recent renewal history</h5>
-      ${auditRows.length?table(["Event","Time","Proposal"],auditRows):'<p class="muted">No renewal events have been recorded.</p>'}
+      ${auditRows.length?table(["Event","Time","Proposal"],auditRows,"Recent renewal history"):'<p class="muted">No renewal events have been recorded.</p>'}
     </div></section>
     <dialog id="paRenewalDialog" class="pa-modal"><section class="pa-modal-card">
       <header><h3 id="paRenewalDialogTitle">Licence renewal</h3>
