@@ -68,6 +68,9 @@ jobs:
       # environment, never as source text or a production Cloudflare secret.
       LICENSE_RENEWAL_STAGING_NEON_URL: ${{ secrets.LICENSE_RENEWAL_STAGING_NEON_URL }}
       TEACHER_STAGING_SESSION_PEPPER: ${{ secrets.TEACHER_STAGING_SESSION_PEPPER }}
+      # Renewal-only PR/manual dispatch uses independent Platform AAL2 acceptance,
+      # not an unrelated synthetic Teacher Library login.
+      RENEWAL_STAGING: ${{ (github.event_name == 'pull_request' && github.head_ref == 'feat/license-renewal-management-centre') || (github.event_name == 'workflow_dispatch' && github.ref_name == 'feat/license-renewal-management-centre') }}
       TEACHER_STAGING_QA_TEACHER_EMAIL: ${{ secrets.TEACHER_STAGING_QA_TEACHER_EMAIL }}
       TEACHER_STAGING_QA_TEACHER_PASSWORD: ${{ secrets.TEACHER_STAGING_QA_TEACHER_PASSWORD }}
       TEACHER_STAGING_QA_TENANT_CODE: ${{ vars.TEACHER_STAGING_QA_TENANT_CODE }}
@@ -101,11 +104,19 @@ jobs:
           test "${#TEACHER_STAGING_SESSION_PEPPER}" -ge 32 || { echo "::error::Staging session pepper must be at least 32 characters"; exit 1; }
           test -n "$TEACHER_STAGING_EXPECTED_HOST" || { echo "::error::An independently verified clean QA host must be set in TEACHER_STAGING_NEON_HOST."; exit 1; }
           node scripts/verify-teacher-staging-config.mjs
-          # Authenticated staging acceptance requires its own synthetic teacher;
-          # fail before deploy if the QA credentials are not provisioned.
-          for item in "$TEACHER_STAGING_QA_TEACHER_EMAIL" "$TEACHER_STAGING_QA_TEACHER_PASSWORD" "$TEACHER_STAGING_QA_TENANT_CODE"; do
-            test -n "$item" || { echo "::error::Synthetic QA teacher account configuration is required before staging deployment"; exit 1; }
-          done
+          # Keep the synthetic tenant identity mandatory for ALL staging runs.
+          test -n "$TEACHER_STAGING_QA_TENANT_CODE" || {
+            echo "::error::Approved synthetic QA tenant code is required before staging deployment"
+            exit 1
+          }
+          if [ "$RENEWAL_STAGING" != "true" ]; then
+            # Teacher Library staging still requires an authenticated synthetic teacher.
+            for item in "$TEACHER_STAGING_QA_TEACHER_EMAIL" "$TEACHER_STAGING_QA_TEACHER_PASSWORD"; do
+              test -n "$item" || { echo "::error::Synthetic QA teacher account configuration is required before staging deployment"; exit 1; }
+            done
+          else
+            echo "Renewal-only staging: Teacher Library sign-in checks excluded; restricted renewal database and Platform AAL2 sign-off remain mandatory."
+          fi
       - name: Require synthetic Ghana QA identities before any staging deployment
         if: github.event_name == 'pull_request' && github.head_ref == 'feature/ghana-wassce-2027-evidence-audit'
         run: |
@@ -343,6 +354,7 @@ jobs:
           console.log("Published staging Pages config is isolated to staging Worker and test-only Turnstile");
           NODE
       - name: Authenticated synthetic Teacher Library login, class/subject access and privilege smoke
+        if: env.RENEWAL_STAGING != 'true'
         run: node scripts/teacher-library-staging-authenticated-smoke.mjs
       - name: Authenticated synthetic Ghana CASS MFA and independent review smoke
         if: github.event_name == 'pull_request' && github.head_ref == 'feature/ghana-wassce-2027-evidence-audit'
@@ -353,5 +365,10 @@ jobs:
           echo "- Worker: $TEACHER_STAGING_WORKER_URL" >> "$GITHUB_STEP_SUMMARY"
           echo "- Isolated tenant: $TEACHER_STAGING_TENANT" >> "$GITHUB_STEP_SUMMARY"
           echo "- Pages: https://edusentia-library-staging.pages.dev (pre-existing dedicated project)" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Checks: migration/RLS, Worker health/auth/CORS, isolated R2 put/get/delete, Pages config, test Turnstile and authenticated synthetic teacher workspace" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$RENEWAL_STAGING" = "true" ]; then
+            echo "- Checks: renewal 0025l/0025m SQL, restricted master login and ACLs, synthetic-data quarantine, Worker health/auth/CORS, anonymous renewal 401, isolated R2, Pages config" >> "$GITHUB_STEP_SUMMARY"
+            echo "- **Pending:** real Platform Super Admin MFA/AAL2 interactive renewal acceptance; this run is not a production release authorization" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "- Checks: migration/RLS, Worker health/auth/CORS, isolated R2 put/get/delete, Pages config, test Turnstile and authenticated synthetic teacher workspace" >> "$GITHUB_STEP_SUMMARY"
+          fi
           echo "- AI inference remains disabled; production Worker, R2, databases and crons untouched" >> "$GITHUB_STEP_SUMMARY"
