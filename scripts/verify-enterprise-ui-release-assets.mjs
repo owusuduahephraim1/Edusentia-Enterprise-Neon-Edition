@@ -22,6 +22,11 @@ const schoolAssets=[
   "assets/vendor/pdfjs-3.11.174.min.js"
 ];
 const platformAssets=[
+  // The Licence Renewal Management Centre is a required production asset,
+  // not an optional enhancement of the legacy Licensing page.
+  "api-client.js",
+  "license-renewal-centre.js",
+  "license-renewal-centre.css",
   "platform-saas-admin.js",
   "platform-saas-admin.css",
   "enterprise-design-system.css",
@@ -67,6 +72,10 @@ function manifest(){
   }
   assert(school.includes("20261203-sticky-v7"),"Missing current school sticky UI release");
   assert(platform.includes("20261203-sticky-v7"),"Missing current platform sticky UI release");
+  assert(platform.includes('license-renewal-centre.js?v=renewal-layout-v2'),"Platform login must load the renewal feature bundle");
+  assert(platform.includes('license-renewal-centre.css?v=renewal-hero-flow-v3'),"Platform login must load the renewal feature styles");
+  assert(file("platform-saas-admin.js").toString("utf8").includes("window.EdusentiaRenewalCenter?.mount"),
+    "Production Licensing must mount the Renewal Management Centre");
   assert(school.includes("20261203-pdfjs-recovery-v3"),"Missing pinned report PDF renderer");
   return {school,platform,assets:[...selected.values()]};
 }

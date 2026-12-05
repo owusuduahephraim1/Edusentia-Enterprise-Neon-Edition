@@ -1,0 +1,153 @@
+name: Deploy Cloudflare Application Pages
+# The Cloudflare Pages project serving app.edusentia.com is distinct from GitHub Pages.
+# Never publish a backend-changing frontend ahead of a successful production Worker.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'frontend/**'
+      - 'scripts/verify-enterprise-ui-release-assets.mjs'
+      - 'tests/enterprise-ui-release-assets.test.mjs'
+      - '.github/workflows/deploy-cloudflare-app.yml'
+  workflow_run:
+    workflows: ["Deploy Cloudflare Worker"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {contents: read}
+concurrency:
+  group: cloudflare-app-production
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_repository.full_name == github.repository &&
+       github.event.workflow_run.head_branch == 'main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment:
+      name: edusentia-app-production
+      url: https://app.edusentia.com/platform-saas-admin.html
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      APP_PAGES_PROJECT: edusentia-app
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with: {node-version: "22"}
+      - id: release
+        name: Refuse stale commits and defer backend-changing pushes until Worker is healthy
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch origin main --depth=1
+          test "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" || {
+            echo "::error::Stale application release; a newer main commit exists."
+            exit 1
+          }
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            base="${{ github.event.before }}"
+            if ! [[ "$base" =~ ^[0-9a-f]{40}$ ]] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+              base="$(git rev-parse HEAD^)"
+            fi
+            changed_files="$(git diff --name-only "$base" HEAD)"
+            if grep -Eq '^(worker/|database/migrations/|database/reference-compat/|database/tenant-template/|database/install-master\.sh$|database/runtime-role\.sql$|database/provisioner-role\.sql$|database/service-login-roles\.sql$|scripts/update-isolated-operational-tenants\.sh$|scripts/verify-teacher-production-readiness\.mjs$|\.github/workflows/deploy-worker\.yml$)' <<< "$changed_files"; then
+              echo "ready=false" >> "$GITHUB_OUTPUT"
+              echo "Backend-changing commit: defer Cloudflare app Pages until successful production Worker workflow_run."
+              exit 0
+            fi
+          fi
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+      - if: steps.release.outputs.ready == 'true'
+        name: Verify deployed Worker and exact renewal frontend source
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --ignore-scripts
+          npm run verify:pages
+          node scripts/verify-enterprise-ui-release-assets.mjs --source
+          node --test tests/enterprise-ui-release-assets.test.mjs
+          test -f frontend/license-renewal-centre.js
+          test -f frontend/license-renewal-centre.css
+          grep -Fq 'license-renewal-centre.js?v=renewal-layout-v2' frontend/platform-saas-admin.html
+          grep -Fq 'window.EdusentiaRenewalCenter?.mount' frontend/platform-saas-admin.js
+          curl --fail --silent --show-error --max-time 15 'https://api.edusentia.com/api/health' \
+            | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const x=JSON.parse(s);if(!x.ok||!x.database||!x.storage)process.exit(1)})'
+          code="$(curl --silent --show-error --max-time 15 -o /dev/null -w '%{http_code}' 'https://api.edusentia.com/api/platform/license-renewals')"
+          test "$code" = 401 || { echo "::error::Renewal API anonymous access gate failed (HTTP $code)"; exit 1; }
+      - if: steps.release.outputs.ready == 'true'
+        name: Verify existing Cloudflare app project without creating projects or changing custom domains
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN" && test -n "$CLOUDFLARE_ACCOUNT_ID" || {
+            echo "::error::Cloudflare Pages deployment requires the existing protected account credentials."
+            exit 1
+          }
+          url="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/$APP_PAGES_PROJECT"
+          response_code="$(curl -sS --max-time 20 -o "$RUNNER_TEMP/pages-project.json" -w '%{http_code}' \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$url")"
+          test "$response_code" = 200 || {
+            echo "::error::Existing Cloudflare Pages project is inaccessible (HTTP $response_code). No deployment attempted."
+            exit 1
+          }
+          jq -e --arg p "$APP_PAGES_PROJECT" \
+            '.success == true and .result.name == $p and .result.production_branch == "main"' \
+            "$RUNNER_TEMP/pages-project.json" >/dev/null || {
+              echo "::error::Pages project identity or production branch mismatch. No deployment attempted."
+              exit 1
+            }
+          echo "Existing edusentia-app Pages project and main production branch confirmed."
+      - if: steps.release.outputs.ready == 'true'
+        name: Stage certified release assets and stamp frontend version
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/stage-teacher-pdfjs.mjs --with-worker
+          test -s frontend/assets/vendor/pdfjs-3.11.174.min.js
+          test -s frontend/assets/vendor/pdfjs-3.11.174.worker.min.js
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import {execFileSync} from 'node:child_process';
+          const sha=execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim();
+          fs.writeFileSync('frontend/cloudflare-app-release.json',JSON.stringify({
+            commit_sha:sha,release_kind:'frontend-only',deployed_at:new Date().toISOString()
+          },null,2)+'\n');
+          NODE
+      - if: steps.release.outputs.ready == 'true'
+        name: Deploy existing edusentia-app Cloudflare Pages project
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Do not create a project, attach a domain or modify Worker secrets.
+          npx --yes wrangler@4 pages deploy frontend --project-name="$APP_PAGES_PROJECT" --branch=main
+      - if: steps.release.outputs.ready == 'true'
+        name: Verify actual app.edusentia.com frontend hashes and renewal files
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/verify-enterprise-ui-release-assets.mjs --live --attempts=18
+          expected="$(git rev-parse HEAD)"
+          release="$(curl --fail --silent --show-error --max-time 20 \
+            -H 'Cache-Control: no-cache' "https://app.edusentia.com/cloudflare-app-release.json?verify=$expected")"
+          ACTUAL_RELEASE="$release" EXPECTED_SHA="$expected" node --input-type=module -e '
+            const x=JSON.parse(process.env.ACTUAL_RELEASE);
+            if(x.commit_sha!==process.env.EXPECTED_SHA)process.exit(1);
+            console.log("Cloudflare app frontend release metadata matches "+x.commit_sha);
+          '
+          {
+            echo "## Cloudflare App Pages production deployment"
+            echo "- Target: https://app.edusentia.com/"
+            echo "- Project: edusentia-app (existing)"
+            echo "- Commit: $expected"
+            echo "- Renewal Management Centre JS and CSS SHA-256 parity checked on actual custom domain."
+            echo "- No Worker, database, R2, licence or Paystack settings modified."
+          } >> "$GITHUB_STEP_SUMMARY"
