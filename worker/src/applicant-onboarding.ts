@@ -109,6 +109,9 @@ export async function handleApplicantOnboarding(
        !["basic_jhs","senior_high"].includes(institutionType))
       return error("invalid_registration","Enter valid school and contact details",422,requestId);
     const id=crypto.randomUUID(),token=randomToken(32),hash=await verificationHash(env,token);
+    // Reject an unusable or untrusted email destination BEFORE inserting a
+    // pending registration that would otherwise block a retry for this email.
+    linkFor(env,token);
     try{
       await sql.transaction([
         sql`insert into platform.school_registrations
