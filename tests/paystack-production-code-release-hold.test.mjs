@@ -14,7 +14,8 @@ test("production merge containing billing code requires explicit one-time approv
  assert.match(pipeline,/billing_changed=true/);
  assert.match(pipeline,/billing code\/migrations require/);
  assert.match(pipeline,/\(subscription-billing\|billing-reconciliation\)/);
- assert.match(pipeline,/\[g-l\]/);
+ assert.match(pipeline,/\[g-m\]/);
+ assert.match(pipeline,/0025m_license_renewal_runtime_grants/);
  assert.match(pipeline,/license-renewal-centre/);
  assert.match(pipeline,/license-activation-window/);
 });
