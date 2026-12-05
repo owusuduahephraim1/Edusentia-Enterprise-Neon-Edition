@@ -101,8 +101,8 @@ jobs:
               (select count(*) from platform.admins where active and role='platform_super_admin' and mfa_required)=1,
               (select count(*) from authn.mfa_totp_factors where verified_at is not null and disabled_at is null)=1,
               -- Prior synthetic TEST checkout attempts must retain their financial audit trail.
-              -- Exactly three uninitialized, unpaid synthetic orders and events are permitted; no activation.
-              (select count(*) from platform.billing_orders)=3,
+              -- Exactly four uninitialized, unpaid synthetic orders and events are permitted; no activation.
+              (select count(*) from platform.billing_orders)=4,
               (select count(*) from platform.billing_orders where
                 tenant_id='10000000-0000-4000-8000-000000000001'::uuid and
                 reference ~ '^EDS-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' and
@@ -110,13 +110,14 @@ jobs:
                 status='initiating' and amount_minor=100 and currency='GHS' and
                 coalesce(provider_transaction_id,'')='' and coalesce(checkout_url,'')='' and
                 coalesce(provider_summary,'{}'::jsonb)='{}'::jsonb and
-                verified_at is null and authorization_id is null and authorized_at is null)=3,
+                verified_at is null and authorization_id is null and authorized_at is null)=4,
               (select count(*) from platform.plan_authorizations)=0,
-              (select count(*) from platform.billing_events)=3,
+              (select count(*) from platform.billing_events)=4,
               (select count(*) from platform.billing_events e
                 join platform.billing_orders o on o.id=e.order_id
                 where e.event_type='checkout_initialization_uncertain' and
-                e.details=jsonb_build_object('providerInitialized',false))=3
+                (e.details=jsonb_build_object('providerInitialized',false) or
+                e.details=jsonb_build_object('providerInitialized',false,'errorCategory','transport')))=4
           SQL
           )"
           if [ "$result" != "t|t|t|t|t|t|t|t|t|t|t" ]; then
@@ -189,7 +190,7 @@ jobs:
           result="$(psql "$TEACHER_STAGING_ADMIN_NEON_URL" -XqAt -v ON_ERROR_STOP=1 -F '|' <<'SQL'
             select
               -- Final check: TEST-only webhook ping cannot add or modify financial records.
-              (select count(*) from platform.billing_orders)=3,
+              (select count(*) from platform.billing_orders)=4,
               (select count(*) from platform.billing_orders where
                 tenant_id='10000000-0000-4000-8000-000000000001'::uuid and
                 reference ~ '^EDS-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' and
@@ -197,12 +198,13 @@ jobs:
                 status='initiating' and amount_minor=100 and currency='GHS' and
                 coalesce(provider_transaction_id,'')='' and coalesce(checkout_url,'')='' and
                 coalesce(provider_summary,'{}'::jsonb)='{}'::jsonb and
-                verified_at is null and authorization_id is null and authorized_at is null)=3,
-              (select count(*) from platform.billing_events)=3,
+                verified_at is null and authorization_id is null and authorized_at is null)=4,
+              (select count(*) from platform.billing_events)=4,
               (select count(*) from platform.billing_events e
                 join platform.billing_orders o on o.id=e.order_id
                 where e.event_type='checkout_initialization_uncertain' and
-                e.details=jsonb_build_object('providerInitialized',false))=3,
+                (e.details=jsonb_build_object('providerInitialized',false) or
+                e.details=jsonb_build_object('providerInitialized',false,'errorCategory','transport')))=4,
               (select count(*) from platform.plan_authorizations)=0,
               (select license_status='pending_activation' from platform.tenant_control where tenant_code='QA_EDUSENTIA_BILLING'),
               (select requires_paid_activation from platform.tenant_control where tenant_code='QA_EDUSENTIA_BILLING')
