@@ -1,0 +1,200 @@
+# The last Paystack QA event was delivered with HTTP 200 on 2026-12-05.
+# This operation is intentionally opt-in and never targets production.
+name: Paystack QA staging TEST payment closeout (protected)
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/paystack-qa-staging-closeout.yml'
+permissions:
+  contents: read
+concurrency:
+  group: edusentia-isolated-qa-test-paystack-worker
+  cancel-in-progress: false
+jobs:
+  staging-closeout:
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.head_ref == 'feat/school-subscription-paystack-checkout' &&
+      vars.PAYSTACK_QA_CLOSEOUT_PR_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    environment: teacher-library-staging
+    timeout-minutes: 20
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.TEACHER_STAGING_CF_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.TEACHER_STAGING_CF_ACCOUNT_ID }}
+      TEACHER_STAGING_WORKER_NEON_URL: ${{ secrets.TEACHER_STAGING_WORKER_NEON_URL }}
+      TEACHER_STAGING_ADMIN_NEON_URL: ${{ secrets.TEACHER_STAGING_ADMIN_NEON_URL }}
+      TEACHER_STAGING_SESSION_PEPPER: ${{ secrets.TEACHER_STAGING_SESSION_PEPPER }}
+      TEACHER_STAGING_NEON_HOST: ${{ vars.TEACHER_STAGING_NEON_HOST }}
+      TEACHER_STAGING_TENANT_DB: ${{ vars.TEACHER_STAGING_TENANT_DB }}
+      TEACHER_STAGING_WORKER_URL: https://edusentia-enterprise-neon-api-staging.edusentia-enterprise-neon.workers.dev
+      PAYSTACK_QA_SANDBOX_PR_ENABLED: ${{ vars.PAYSTACK_QA_SANDBOX_PR_ENABLED }}
+      PAYSTACK_QA_WEBHOOK_REPAIR_PR_ENABLED: ${{ vars.PAYSTACK_QA_WEBHOOK_REPAIR_PR_ENABLED }}
+      PAYSTACK_STAGING_API_PR_ENABLED: ${{ vars.PAYSTACK_STAGING_API_PR_ENABLED }}
+      PAYSTACK_QA_PROVIDER_PR_ENABLED: ${{ vars.PAYSTACK_QA_PROVIDER_PR_ENABLED }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Refuse other QA or production targets
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN"
+          test -n "$CLOUDFLARE_ACCOUNT_ID"
+          test -n "$TEACHER_STAGING_ADMIN_NEON_URL"
+          test -n "$TEACHER_STAGING_WORKER_NEON_URL"
+          test "${#TEACHER_STAGING_SESSION_PEPPER}" -ge 32
+          test "$TEACHER_STAGING_NEON_HOST" = "ep-dark-band-bebb71rp.c-9.us-east-2.aws.neon.tech"
+          test "$TEACHER_STAGING_TENANT_DB" = "edusentia_qa_000001"
+          for flag in "$PAYSTACK_QA_SANDBOX_PR_ENABLED" "$PAYSTACK_QA_WEBHOOK_REPAIR_PR_ENABLED" "$PAYSTACK_STAGING_API_PR_ENABLED" "$PAYSTACK_QA_PROVIDER_PR_ENABLED"; do
+            test "$flag" != "true" || { echo "::error::Other QA gates must be disabled for closeout."; exit 1; }
+          done
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          const cfg=JSON.parse(fs.readFileSync("worker/wrangler.jsonc","utf8"));
+          if(cfg.vars.PAYSTACK_MODE!=="disabled"||
+             cfg.vars.BILLING_CHECKOUT_ENABLED!=="false"||
+             cfg.vars.PAYSTACK_LIVE_APPROVED!=="false"||
+             cfg.env.staging.vars.APP_ORIGIN!=="https://edusentia-library-staging.pages.dev"||
+             cfg.env.staging.vars.BILLING_CHECKOUT_ENABLED!=="false"||
+             cfg.env.staging.vars.PAYSTACK_MODE!=="disabled"||
+             cfg.env.staging.vars.PAYSTACK_LIVE_APPROVED!=="false"||
+             cfg.env.staging.r2_buckets?.[0]?.bucket_name!=="edusentia-teacher-library-staging")
+             throw Error("Staging closeout refused: unexpected Worker environment or live-payment source");
+          NODE
+      - name: Install read-only PostgreSQL client and dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --ignore-scripts
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
+          fi
+      - name: Preserve the already approved synthetic QA payment and active licence
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/paystack-staging-connections-check.mjs
+          result="$(psql "$TEACHER_STAGING_ADMIN_NEON_URL" -XqAt -v ON_ERROR_STOP=1 -F '|' <<'SQL'
+            select
+              current_user='edusentia_qa_auditor',
+              current_database()='edusentia',
+              (select count(*) from platform.tenant_control where
+                 tenant_code='QA_EDUSENTIA_BILLING' and
+                 tenant_id='10000000-0000-4000-8000-000000000001'::uuid and
+                 status='active' and license_status='active' and plan_code='starter'
+                 and license_expires_at>now())=1,
+              (select count(*) from platform.tenant_control where tenant_code<>'QA_EDUSENTIA_BILLING')=0,
+              (select count(*) from platform.billing_orders)=5,
+              (select count(*) from platform.billing_orders where
+                 tenant_id='10000000-0000-4000-8000-000000000001'::uuid and
+                 status='active' and verified_at is not null and
+                 authorization_id is not null and authorized_at is not null)=1,
+              (select count(*) from platform.billing_orders where status='initiating'
+                 and verified_at is null and authorization_id is null)=4,
+              (select count(*) from platform.plan_authorizations where
+                 tenant_id='10000000-0000-4000-8000-000000000001'::uuid and
+                 status='used' and redeemed_at is not null and used_at is not null)=1,
+              (select count(*) from platform.plan_authorizations)=1,
+              (select count(*) from platform.billing_events where event_type='payment_verified')=1
+          SQL
+          )"
+          test "$result" = "t|t|t|t|t|t|t|t|t|t" || {
+            echo "::error::QA ledger changed; refusing to retire Paystack configuration."
+            exit 1
+          }
+      - name: Compile disabled-checkout, disabled-provider staging Worker
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          const file="worker/wrangler.jsonc";
+          const cfg=JSON.parse(fs.readFileSync(file,"utf8"));
+          cfg.env.staging.vars.PAYSTACK_MODE="disabled";
+          cfg.env.staging.vars.PAYSTACK_WEBHOOK_SIGNING_MODE="disabled";
+          cfg.env.staging.vars.BILLING_CHECKOUT_ENABLED="false";
+          cfg.env.staging.vars.PAYSTACK_LIVE_APPROVED="false";
+          cfg.env.staging.vars.PAYSTACK_QA_TEST_CHECKOUT_EXPIRES_AT="2000-01-01T00:00:00.000Z";
+          if(cfg.vars.PAYSTACK_MODE!=="disabled"||cfg.vars.BILLING_CHECKOUT_ENABLED!=="false")
+            throw Error("Production mode changed; aborting");
+          fs.writeFileSync(file,JSON.stringify(cfg,null,2)+"\n");
+          NODE
+          (cd worker && npx wrangler deploy --env staging --dry-run --outdir dist-qa-closeout --experimental-provision=false --experimental-auto-create=false)
+      - name: Disable staging TEST billing without changing the operational school
+        shell: bash
+        run: |
+          set -euo pipefail
+          file="$(mktemp "$RUNNER_TEMP/qa-closeout-secrets.XXXXXX")"
+          chmod 600 "$file"
+          trap 'rm -f "$file"' EXIT
+          SECRETS_FILE="$file" node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          fs.writeFileSync(process.env.SECRETS_FILE,JSON.stringify({
+            DATABASE_URL:process.env.TEACHER_STAGING_WORKER_NEON_URL,
+            SESSION_PEPPER:process.env.TEACHER_STAGING_SESSION_PEPPER
+          }),{mode:0o600});
+          NODE
+          (cd worker && npx wrangler deploy --env staging --secrets-file "$file" --experimental-provision=false --experimental-auto-create=false) 2>&1 | tee "$RUNNER_TEMP/qa-closeout-deploy.log"
+          grep -Fq 'https://edusentia-enterprise-neon-api-staging.edusentia-enterprise-neon.workers.dev' "$RUNNER_TEMP/qa-closeout-deploy.log"
+      - name: Verify disabled staging Worker still serves school operations
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/smoke-teacher-staging.mjs
+          # Disabled billing should refuse webhook access before any signature parsing.
+          status="$(curl --silent --show-error --max-time 15 -o "$RUNNER_TEMP/retired-webhook.json" -w '%{http_code}' -X POST -H 'content-type: application/json' --data '{"event":"ping"}' "$TEACHER_STAGING_WORKER_URL/api/billing/paystack/webhook")"
+          test "$status" = "503" || {
+            echo "::error::Webhook remained live after PAYSTACK_MODE=disabled; status $status."
+            exit 1
+          }
+          # No unauthenticated catalog access is allowed after closeout.
+          status="$(curl --silent --show-error --max-time 15 -o /dev/null -w '%{http_code}' "$TEACHER_STAGING_WORKER_URL/api/billing/catalog")"
+          test "$status" = "401" || { echo "::error::Catalog authentication guard changed."; exit 1; }
+      - name: Retire only the staging Worker Paystack TEST secret
+        working-directory: worker
+        shell: bash
+        run: |
+          set -euo pipefail
+          # A secret delete causes another staging Worker deployment.
+          # This runs only after PAYSTACK_MODE=disabled was independently verified.
+          npx wrangler secret delete PAYSTACK_SECRET_KEY --env staging --yes
+      - name: Verify staging script has no Paystack secret and remains healthy
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/edusentia-enterprise-neon-api-staging/settings" \
+            -o "$RUNNER_TEMP/qa-closeout-worker-settings.json"
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          const body=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+"/qa-closeout-worker-settings.json","utf8"));
+          if(body.success!==true)throw Error("Could not verify isolated staging Worker settings");
+          const bindings=body.result?.bindings||[];
+          if(bindings.some(b=>b.name==="PAYSTACK_SECRET_KEY"))
+            throw Error("Staging TEST secret remains configured; do not claim closeout.");
+          if(!bindings.some(b=>b.name==="DATABASE_URL")||!bindings.some(b=>b.name==="SESSION_PEPPER"))
+            throw Error("Nonpayment runtime secrets changed");
+          console.log("Confirmed staging-only payment key removed; school runtime secrets remain.");
+          NODE
+          node scripts/smoke-teacher-staging.mjs
+      - name: Final read-only QA ledger check
+        shell: bash
+        run: |
+          set -euo pipefail
+          result="$(psql "$TEACHER_STAGING_ADMIN_NEON_URL" -XqAt -v ON_ERROR_STOP=1 -F '|' <<'SQL'
+            select
+              (select count(*) from platform.billing_orders)=5,
+              (select count(*) from platform.billing_orders where status='active' and verified_at is not null)=1,
+              (select count(*) from platform.plan_authorizations where status='used')=1,
+              (select count(*) from platform.tenant_control where tenant_code='QA_EDUSENTIA_BILLING'
+                 and license_status='active' and plan_code='starter')=1
+          SQL
+          )"
+          test "$result" = "t|t|t|t" || { echo "::error::QA ledger changed after closeout."; exit 1; }
+          echo "### QA TEST payment configuration safely retired" >> "$GITHUB_STEP_SUMMARY"
+          echo "Staging checkout and webhook mode disabled. Temporary staging sk_test_ secret deleted." >> "$GITHUB_STEP_SUMMARY"
+          echo "QA licence remains active; production payments remain disabled." >> "$GITHUB_STEP_SUMMARY"
+          echo "Immediately reset PAYSTACK_QA_CLOSEOUT_PR_ENABLED=false." >> "$GITHUB_STEP_SUMMARY"
