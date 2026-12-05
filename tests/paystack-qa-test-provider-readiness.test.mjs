@@ -72,7 +72,7 @@ test("Refuse provider errors, unrecognized payloads and any insecure key before 
 test("Actual Worker legacy HMAC verifier passes offline synthetic acceptance",async()=>{
   const result=await checkLegacySignatureWithWorker();
   assert.deepEqual(result,{
-    ok:true,tests:6,providerCalled:false,checkoutEnabled:false,signedDeliveryVerified:false
+    ok:true,tests:8,providerCalled:false,checkoutEnabled:false,signedDeliveryVerified:false
   });
 });
 
