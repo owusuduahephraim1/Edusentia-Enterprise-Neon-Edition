@@ -119,7 +119,8 @@ jobs:
                 e.details=jsonb_build_object('providerInitialized',false))=2
           ")"
           if [ "$result" != "t|t|t|t|t|t|t|t|t|t|t" ]; then
-            echo "::error::Isolation, MFA, unpaid or licence state changed. No test checkout Worker will be deployed."
+            safe_vector="$(printf '%s' "$result" | LC_ALL=C tr -cd 'tf|')"
+            echo "::error::QA invariant checks failed (boolean vector: ${safe_vector:-empty}). No test checkout Worker will be deployed."
             exit 1
           fi
           node scripts/verify-teacher-staging-data.mjs
