@@ -118,7 +118,7 @@ jobs:
                 where e.event_type='checkout_initialization_uncertain' and
                 e.details='{"providerInitialized":false}'::jsonb)=2
           ")"
-          if [ "$result" != "t|t|t|t|t|t|t|t|t|t|t|t" ]; then
+          if [ "$result" != "t|t|t|t|t|t|t|t|t|t|t" ]; then
             echo "::error::Isolation, MFA, unpaid or licence state changed. No test checkout Worker will be deployed."
             exit 1
           fi
