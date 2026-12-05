@@ -51,7 +51,8 @@
         "PAYSTACK_LIVE_APPROVED": "false",
         "TENANT_TEMPLATE_DATABASE": "edusentia_tenant_template",
         "TURNSTILE_TEST_MODE": "true",
-        "PAYSTACK_WEBHOOK_SIGNING_MODE": "legacy"
+        "PAYSTACK_WEBHOOK_SIGNING_MODE": "legacy",
+        "PAYSTACK_QA_TEST_CONTACT_EMAIL": "edusentia-test+qa-admin@example.com"
       },
       "r2_buckets": [
         {
