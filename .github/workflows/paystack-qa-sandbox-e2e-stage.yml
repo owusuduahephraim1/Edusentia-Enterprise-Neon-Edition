@@ -100,179 +100,13 @@ jobs:
               (select count(*) from platform.tenant_control where tenant_code<>'QA_EDUSENTIA_BILLING')=0,
               (select count(*) from platform.admins where active and role='platform_super_admin' and mfa_required)=1,
               (select count(*) from authn.mfa_totp_factors where verified_at is not null and disabled_at is null)=1,
-              -- Previous isolated synthetic TEST checkout attempts remain in the audit log.
-              -- They were never initialized, verified or authorized; no records are erased.
+              -- Prior synthetic TEST checkout attempts must retain their financial audit trail.
+              -- Exactly two uninitialized, unpaid orders and events are permitted; no activation.
               (select count(*) from platform.billing_orders)=2,
               (select count(*) from platform.billing_orders where
                 tenant_id='10000000-0000-4000-8000-000000000001'::uuid and
-                reference ~ '^EDS-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
-          ")"
-          if [ "$result" != "t|t|t|t|t|t|t|t|t|t|t|t" ]; then
-            echo "::error::Isolation, MFA, unpaid or licence state changed. No test checkout Worker will be deployed."
-            exit 1
-          fi
-          node scripts/verify-teacher-staging-data.mjs
-          echo "PASS: QA-only control plane and MFA; all billing and licence records unchanged."
-      - name: Run Worker security and offline webhook checks before isolated checkout
-        shell: bash
-        run: |
-          npm run check:worker
-          node scripts/paystack-qa-legacy-webhook-signature-smoke.mjs
-          node scripts/paystack-qa-test-provider-readiness.mjs
-      - name: Create ephemeral staging-only TEST checkout configuration
-        shell: bash
-        run: |
-          node --input-type=module <<'NODE'
-          import fs from "node:fs";
-          const file="worker/wrangler.jsonc";
-          const config=JSON.parse(fs.readFileSync(file,"utf8"));
-          // This edits only the Actions runner checkout, NOT the tracked source.
-          config.env.staging.vars.PAYSTACK_MODE="test";
-          config.env.staging.vars.BILLING_CHECKOUT_ENABLED="true";
-          config.env.staging.vars.PAYSTACK_WEBHOOK_SIGNING_MODE="legacy";
-          config.env.staging.vars.PAYSTACK_LIVE_APPROVED="false";
-          config.env.staging.vars.PAYSTACK_QA_TEST_CONTACT_EMAIL="edusentia-test+qa-admin@example.com";
-          // Maximum 24-hour sandbox checkout window. Worker runtime refuses
-          // any missing, expired or more-than-48-hour QA test cutoff.
-          config.env.staging.vars.PAYSTACK_QA_TEST_CHECKOUT_EXPIRES_AT=
-            new Date(Date.now()+24*60*60*1000).toISOString();
-          if(config.vars.PAYSTACK_MODE!=="disabled"||
-             config.vars.BILLING_CHECKOUT_ENABLED!=="false"||
-             config.vars.PAYSTACK_WEBHOOK_SIGNING_MODE!=="disabled")
-            throw Error("Production config was changed unexpectedly");
-          fs.writeFileSync(file,JSON.stringify(config,null,2)+"\n");
-          console.log("Generated synthetic-only TEST checkout Worker configuration; production source remains disabled.");
-          NODE
-          (cd worker && npx wrangler deploy --env staging --dry-run --outdir dist-qa-checkout --experimental-provision=false --experimental-auto-create=false)
-      - name: Deploy TEST mode only to known Cloudflare staging Worker
-        shell: bash
-        run: |
-          set -euo pipefail
-          file="$(mktemp "$RUNNER_TEMP/qa-test-worker-secrets.XXXXXX")"
-          chmod 600 "$file"
-          trap 'rm -f "$file"' EXIT
-          SECRETS_FILE="$file" node --input-type=module <<'NODE'
-          import fs from "node:fs";
-          fs.writeFileSync(process.env.SECRETS_FILE,JSON.stringify({
-            DATABASE_URL:process.env.TEACHER_STAGING_WORKER_NEON_URL,
-            SESSION_PEPPER:process.env.TEACHER_STAGING_SESSION_PEPPER,
-            PAYSTACK_SECRET_KEY:process.env.PAYSTACK_QA_TEST_SECRET_KEY
-          }),{mode:0o600});
-          NODE
-          (cd worker && npx wrangler deploy --env staging --secrets-file "$file" --experimental-provision=false --experimental-auto-create=false) 2>&1 | tee "$RUNNER_TEMP/paystack-qa-test-deploy.log"
-          grep -Fq 'https://edusentia-enterprise-neon-api-staging.edusentia-enterprise-neon.workers.dev' "$RUNNER_TEMP/paystack-qa-test-deploy.log" || {
-            echo "::error::Cloudflare did not confirm isolated staging Worker target"; exit 1;
-          }
-      - name: Verify live QA HTTP, signed legacy ping and failed-signature isolation
-        shell: bash
-        run: |
-          node scripts/smoke-teacher-staging.mjs
-          node scripts/paystack-qa-staging-webhook-smoke.mjs
-          echo "PASS: staging-only legacy HMAC verified over public HTTPS with no real Paystack payment event."
-      - name: Final read-only QA financial invariant
-        shell: bash
-        run: |
-          set -euo pipefail
-          result="$(psql "$TEACHER_STAGING_ADMIN_NEON_URL" -XqAt -v ON_ERROR_STOP=1 -F '|' -c "
-            select
-              (select count(*) from platform.billing_orders)=0,
-              (select count(*) from platform.billing_events)=0,
-              (select count(*) from platform.plan_authorizations)=0,
-              (select license_status='pending_activation' from platform.tenant_control where tenant_code='QA_EDUSENTIA_BILLING')
-          ")"
-          if [ "$result" != "t|t|t|t" ]; then
-            echo "::error::Synthetic ping must never create a payment, authorization or licence"; exit 1
-          fi
-          echo "### Protected TEST-mode QA Worker deployed" >> "$GITHUB_STEP_SUMMARY"
-          echo "Exact synthetic school only. No live Paystack keys or checkout." >> "$GITHUB_STEP_SUMMARY"
-          echo "TEST checkout is available only for the next 24 hours, then automatically closes. No payment has occurred." >> "$GITHUB_STEP_SUMMARY"
-          echo "Immediately reset PAYSTACK_QA_SANDBOX_PR_ENABLED=false after this deployment." >> "$GITHUB_STEP_SUMMARY"
-          echo "After QA, redeploy the standard disabled-checkout Worker and delete its PAYSTACK_SECRET_KEY secret." >> "$GITHUB_STEP_SUMMARY"
- and
-                contact_email ~ '^[A-Za-z0-9._+%-]+@example[.]test
-          ")"
-          if [ "$result" != "t|t|t|t|t|t|t|t|t" ]; then
-            echo "::error::Isolation, MFA, unpaid or licence state changed. No test checkout Worker will be deployed."
-            exit 1
-          fi
-          node scripts/verify-teacher-staging-data.mjs
-          echo "PASS: QA-only control plane and MFA; all billing and licence records unchanged."
-      - name: Run Worker security and offline webhook checks before isolated checkout
-        shell: bash
-        run: |
-          npm run check:worker
-          node scripts/paystack-qa-legacy-webhook-signature-smoke.mjs
-          node scripts/paystack-qa-test-provider-readiness.mjs
-      - name: Create ephemeral staging-only TEST checkout configuration
-        shell: bash
-        run: |
-          node --input-type=module <<'NODE'
-          import fs from "node:fs";
-          const file="worker/wrangler.jsonc";
-          const config=JSON.parse(fs.readFileSync(file,"utf8"));
-          // This edits only the Actions runner checkout, NOT the tracked source.
-          config.env.staging.vars.PAYSTACK_MODE="test";
-          config.env.staging.vars.BILLING_CHECKOUT_ENABLED="true";
-          config.env.staging.vars.PAYSTACK_WEBHOOK_SIGNING_MODE="legacy";
-          config.env.staging.vars.PAYSTACK_LIVE_APPROVED="false";
-          config.env.staging.vars.PAYSTACK_QA_TEST_CONTACT_EMAIL="edusentia-test+qa-admin@example.com";
-          // Maximum 24-hour sandbox checkout window. Worker runtime refuses
-          // any missing, expired or more-than-48-hour QA test cutoff.
-          config.env.staging.vars.PAYSTACK_QA_TEST_CHECKOUT_EXPIRES_AT=
-            new Date(Date.now()+24*60*60*1000).toISOString();
-          if(config.vars.PAYSTACK_MODE!=="disabled"||
-             config.vars.BILLING_CHECKOUT_ENABLED!=="false"||
-             config.vars.PAYSTACK_WEBHOOK_SIGNING_MODE!=="disabled")
-            throw Error("Production config was changed unexpectedly");
-          fs.writeFileSync(file,JSON.stringify(config,null,2)+"\n");
-          console.log("Generated synthetic-only TEST checkout Worker configuration; production source remains disabled.");
-          NODE
-          (cd worker && npx wrangler deploy --env staging --dry-run --outdir dist-qa-checkout --experimental-provision=false --experimental-auto-create=false)
-      - name: Deploy TEST mode only to known Cloudflare staging Worker
-        shell: bash
-        run: |
-          set -euo pipefail
-          file="$(mktemp "$RUNNER_TEMP/qa-test-worker-secrets.XXXXXX")"
-          chmod 600 "$file"
-          trap 'rm -f "$file"' EXIT
-          SECRETS_FILE="$file" node --input-type=module <<'NODE'
-          import fs from "node:fs";
-          fs.writeFileSync(process.env.SECRETS_FILE,JSON.stringify({
-            DATABASE_URL:process.env.TEACHER_STAGING_WORKER_NEON_URL,
-            SESSION_PEPPER:process.env.TEACHER_STAGING_SESSION_PEPPER,
-            PAYSTACK_SECRET_KEY:process.env.PAYSTACK_QA_TEST_SECRET_KEY
-          }),{mode:0o600});
-          NODE
-          (cd worker && npx wrangler deploy --env staging --secrets-file "$file" --experimental-provision=false --experimental-auto-create=false) 2>&1 | tee "$RUNNER_TEMP/paystack-qa-test-deploy.log"
-          grep -Fq 'https://edusentia-enterprise-neon-api-staging.edusentia-enterprise-neon.workers.dev' "$RUNNER_TEMP/paystack-qa-test-deploy.log" || {
-            echo "::error::Cloudflare did not confirm isolated staging Worker target"; exit 1;
-          }
-      - name: Verify live QA HTTP, signed legacy ping and failed-signature isolation
-        shell: bash
-        run: |
-          node scripts/smoke-teacher-staging.mjs
-          node scripts/paystack-qa-staging-webhook-smoke.mjs
-          echo "PASS: staging-only legacy HMAC verified over public HTTPS with no real Paystack payment event."
-      - name: Final read-only QA financial invariant
-        shell: bash
-        run: |
-          set -euo pipefail
-          result="$(psql "$TEACHER_STAGING_ADMIN_NEON_URL" -XqAt -v ON_ERROR_STOP=1 -F '|' -c "
-            select
-              (select count(*) from platform.billing_orders)=0,
-              (select count(*) from platform.billing_events)=0,
-              (select count(*) from platform.plan_authorizations)=0,
-              (select license_status='pending_activation' from platform.tenant_control where tenant_code='QA_EDUSENTIA_BILLING')
-          ")"
-          if [ "$result" != "t|t|t|t" ]; then
-            echo "::error::Synthetic ping must never create a payment, authorization or licence"; exit 1
-          fi
-          echo "### Protected TEST-mode QA Worker deployed" >> "$GITHUB_STEP_SUMMARY"
-          echo "Exact synthetic school only. No live Paystack keys or checkout." >> "$GITHUB_STEP_SUMMARY"
-          echo "TEST checkout is available only for the next 24 hours, then automatically closes. No payment has occurred." >> "$GITHUB_STEP_SUMMARY"
-          echo "Immediately reset PAYSTACK_QA_SANDBOX_PR_ENABLED=false after this deployment." >> "$GITHUB_STEP_SUMMARY"
-          echo "After QA, redeploy the standard disabled-checkout Worker and delete its PAYSTACK_SECRET_KEY secret." >> "$GITHUB_STEP_SUMMARY"
- and
+                reference ~ '^EDS-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' and
+                contact_email ~ '^[A-Za-z0-9._+%-]+@example[.]test$' and
                 status='initiating' and amount_minor=100 and currency='GHS' and
                 coalesce(provider_transaction_id,'')='' and coalesce(checkout_url,'')='' and
                 coalesce(provider_summary,'{}'::jsonb)='{}'::jsonb and
@@ -284,7 +118,7 @@ jobs:
                 where e.event_type='checkout_initialization_uncertain' and
                 e.details='{"providerInitialized":false}'::jsonb)=2
           ")"
-          if [ "$result" != "t|t|t|t|t|t|t|t|t" ]; then
+          if [ "$result" != "t|t|t|t|t|t|t|t|t|t|t|t" ]; then
             echo "::error::Isolation, MFA, unpaid or licence state changed. No test checkout Worker will be deployed."
             exit 1
           fi
