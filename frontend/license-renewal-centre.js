@@ -173,9 +173,16 @@ async function onSubmit(event){
 }
 async function mount(root,model){
   if(!root)return;
+  // Reopening or refreshing Licensing must not bind duplicate action handlers.
+  // In particular, code-issuance clicks must never be dispatched twice.
+  if(state.boundRoot!==root){
+    state.boundRoot?.removeEventListener("click",onClick);
+    state.boundRoot?.removeEventListener("submit",onSubmit);
+    root.addEventListener("click",onClick);
+    root.addEventListener("submit",onSubmit);
+    state.boundRoot=root;
+  }
   state.root=root;state.tenants=model?.tenants||[];state.audit=model?.auditEvents||[];state.codeJustIssued=false;
-  root.addEventListener("click",onClick);
-  root.addEventListener("submit",onSubmit);
   await reload(root);
 }
 // The selected tenant is transient state, never stored outside this view.

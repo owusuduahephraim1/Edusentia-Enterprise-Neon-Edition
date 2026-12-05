@@ -134,3 +134,31 @@ test("production master runtime grants match actual authenticated Neon Worker ro
   assert.match(deployGate,/not has_table_privilege\('edusentia_worker_login'/);
   assert.match(deployGate,/LICENSE_RENEWAL_DATABASE_URL/);
 });
+
+test("refreshing Licensing never duplicates renewal code or draft event listeners",async()=>{
+ const counts={add:0,remove:0,live:new Map(),reads:0};
+ const panel={
+   innerHTML:"",
+   addEventListener(type,fn){counts.add++;counts.live.set(type,fn);},
+   removeEventListener(type,fn){
+     counts.remove++;
+     if(counts.live.get(type)===fn)counts.live.delete(type);
+   }
+ };
+ const ctx={window:{EdusentiaApi:{platformRenewalProposals:async()=>{counts.reads++;return{proposals:[]};}}},console};
+ vm.runInNewContext(ui,ctx);
+ await ctx.window.EdusentiaRenewalCenter.mount(panel,{tenants:[tenant]});
+ await ctx.window.EdusentiaRenewalCenter.mount(panel,{tenants:[tenant]});
+ assert.equal(counts.add,2,"exactly one click and one submit listener");
+ assert.equal(counts.remove,0);
+ assert.equal(counts.live.size,2);
+ assert.equal(counts.reads,2,"refresh must still fetch current state");
+ const replacement={
+   innerHTML:"",
+   addEventListener(type,fn){counts.add++;counts.live.set("new:"+type,fn);},
+   removeEventListener(type,fn){counts.remove++;}
+ };
+ await ctx.window.EdusentiaRenewalCenter.mount(replacement,{tenants:[tenant]});
+ assert.equal(counts.remove,2,"old root listeners must be detached");
+ assert.equal(counts.add,4,"new root must receive exactly one handler per action");
+});
