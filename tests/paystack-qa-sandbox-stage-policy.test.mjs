@@ -37,7 +37,7 @@ test("Paystack QA TEST deployment changes only staging Worker and never tracked 
  assert.match(workflow,/PAYSTACK_LIVE_APPROVED="false"/);
  assert.match(workflow,/worker && npx wrangler deploy --env staging --secrets-file/);
  assert.doesNotMatch(workflow,/wrangler deploy --env production|wrangler deploy --env live|wrangler deploy --env prod/);
- assert.match(workflow,/Cloudflare staging Worker target/);
+ assert.match(workflow,/Cloudflare did not confirm isolated staging Worker target/);
 });
 
 test("Live webhook smoke requires exact QA origin and a test-only merchant key",async()=>{
