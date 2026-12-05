@@ -73,16 +73,34 @@ function requireSchoolMfa(ctx:SessionContext){if(ctx.role!=="system_admin")throw
 
 async function paystack(env:Env,path:string,options?:RequestInit){
   if(!env.PAYSTACK_SECRET_KEY)throw fail("Payment provider is not configured","billing_not_configured",503);
-  const result=await fetch("https://api.paystack.co"+path,{
-    ...options,
-    headers:{authorization:"Bearer "+env.PAYSTACK_SECRET_KEY,accept:"application/json",...(options?.body?{"content-type":"application/json"}:{})},
-    redirect:"error"
-  });
+  const operation=path==="/transaction/initialize"?"initialize":path.startsWith("/transaction/verify/")?"verify":"other";
+  let result:Response;
+  try{
+    // Paystack documents Cloudflare API filtering without an explicit User-Agent.
+    result=await fetch("https://api.paystack.co"+path,{
+      ...options,
+      headers:{
+        authorization:"Bearer "+env.PAYSTACK_SECRET_KEY,
+        accept:"application/json",
+        "user-agent":"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        ...(options?.body?{"content-type":"application/json"}:{})
+      },
+      redirect:"error"
+    });
+  }catch{
+    // Lost outbound responses are ambiguous. Never retry a checkout
+    // automatically or mark its reference as terminally failed.
+    console.warn(JSON.stringify({event:"paystack_transport_failure",operation}));
+    throw fail("Paystack could not be reached. The checkout request was preserved for verification; do not retry until its payment status is checked.","payment_provider_transport_failure",502);
+  }
   const payload:any=await result.json().catch(()=>({}));
-  if(!result.ok||payload?.status!==true)throw fail("The payment provider could not complete this operation","payment_provider_unavailable",502);
+  if(!result.ok||payload?.status!==true){
+    // Log only the safe HTTP status, never provider response, secret or PII.
+    console.warn(JSON.stringify({event:"paystack_api_rejected",operation,httpStatus:result.status}));
+    throw fail("Paystack could not initialize or verify this transaction. The request is preserved for verification.","payment_provider_unavailable",502);
+  }
   return payload.data;
 }
-
 async function confirmPaidOrder(env:Env,sql:any,reference:string){
   if(!REF.test(reference))throw fail("Invalid payment reference");
   const rows=await sql`select id,reference,amount_minor,currency,status from platform.billing_orders
@@ -286,7 +304,7 @@ export async function handleSchoolBilling(request:Request,env:Env,sql:any,ctx:Se
       // Never mark an uncertain payment terminal or retry with a new reference.
       try{await sql`insert into platform.billing_events(order_id,event_type,details)
         values(${id}::uuid,'checkout_initialization_uncertain',
-          ${JSON.stringify({providerInitialized})}::jsonb)`;}
+          ${JSON.stringify({providerInitialized,errorCategory:(e as any)?.code==="payment_provider_transport_failure"?"transport":(e as any)?.code==="payment_provider_unavailable"?"provider_rejected":"other"})}::jsonb)`;}
       catch{console.warn(JSON.stringify({event:"billing_checkout_recovery_audit_deferred",orderId:id}));}
       throw e;
     }
