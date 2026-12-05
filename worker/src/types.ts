@@ -7,6 +7,8 @@ export interface Env {
   APP_ORIGIN: string;
   ADDITIONAL_APP_ORIGINS?: string;
   APP_BASE_PATH?: string;
+  /** Exact canonical HTTPS applicant setup page, authorized against allowed app origins. */
+  APPLICANT_SETUP_URL?: string;
   SESSION_PEPPER: string;
   BOOTSTRAP_ADMIN_SECRET: string;
   PLATFORM_BOOTSTRAP_SECRET?: string;
