@@ -61,6 +61,11 @@ test("Cloudflare app deployment targets existing production Pages project, never
  assert.match(workflow,/\.result\.production_branch == "main"/);
  assert.match(workflow,/pages deploy frontend --project-name=/);
  assert.match(workflow,/verify-enterprise-ui-release-assets\.mjs --live --attempts=18/);
+ assert.match(workflow,/id: publish/);
+ assert.match(workflow,/cloudflare-pages-publish\.log/);
+ assert.match(workflow,/steps\.publish\.outputs\.preview_url/);
+ assert.match(workflow,/Immutable Wrangler preview provenance matches/);
+ assert.doesNotMatch(workflow,/https:\/\/app\.edusentia\.com\/cloudflare-app-release\.json/);
  assert.match(workflow,/GET \/api\/platform\/license-renewals|api\/platform\/license-renewals/);
  assert.doesNotMatch(workflow,/wrangler\s+deploy\s+--env|pages projects create|ALTER DATABASE|drop database/i);
 });
