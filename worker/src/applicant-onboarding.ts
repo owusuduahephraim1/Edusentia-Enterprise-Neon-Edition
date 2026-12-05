@@ -27,10 +27,30 @@ async function sessionHash(env:Env,token:string){
   return sha256Hex(`edusentia:applicant-session:v1:${token}:${env.SESSION_PEPPER}`);
 }
 function linkFor(env:Env,token:string){
-  const base=String(env.APP_ORIGIN||"").replace(/\/+$/,"");
-  const path=String(env.APP_BASE_PATH||"").replace(/\/+$/,"");
-  if(!base.startsWith("https://"))throw fail("applicant_configuration_error","Applicant verification is unavailable",503);
-  return `${base}${path}/applicant-setup.html?token=${encodeURIComponent(token)}`;
+  // CORS's legacy APP_ORIGIN may point to GitHub Pages, while verified school
+  // applicants must receive their links on the actual production app domain.
+  // Require an explicit HTTPS setup page in the configured allowed-origin list.
+  const configured=String(env.APPLICANT_SETUP_URL||"").trim();
+  let url:URL;
+  try{url=new URL(configured);}catch{
+    throw fail("applicant_configuration_error","Applicant verification is unavailable",503);
+  }
+  const approvedOrigins=[
+    String(env.APP_ORIGIN||""),
+    ...String(env.ADDITIONAL_APP_ORIGINS||"").split(",")
+  ].map(s=>s.trim()).filter(Boolean).flatMap(value=>{
+    try{
+      const candidate=new URL(value);
+      return candidate.protocol==="https:"&&candidate.username===""&&candidate.password===""?
+        [candidate.origin]:[];
+    }catch{return [];}
+  });
+  if(url.protocol!=="https:"||url.username||url.password||url.search||url.hash||
+      url.pathname!=="/applicant-setup.html"||!approvedOrigins.includes(url.origin)){
+    throw fail("applicant_configuration_error","Applicant verification is unavailable",503);
+  }
+  url.searchParams.set("token",token);
+  return url.toString();
 }
 async function sendVerification(env:Env,email:string,school:string,token:string,registrationId:string){
   if(!env.RESEND_API_KEY||!env.EMAIL_FROM)
