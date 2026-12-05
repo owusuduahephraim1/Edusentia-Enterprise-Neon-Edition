@@ -6,6 +6,9 @@ alter table platform.tenant_control
   add column license_status text not null default 'active',
   add column license_expires_at timestamptz not null default (now()+interval '12 days'),
   add column tenant_code text not null default 'TEST-000001';
+-- Existing restricted Worker-login wrapper, tested as the active renewal role.
+create role edusentia_worker_login login nosuperuser nocreatedb nocreaterole inherit nobypassrls;
+grant edusentia_worker_runtime to edusentia_worker_login with admin false, inherit true, set true;
 -- The production plan authorization record includes code expiry; fixture keeps it explicit.
 alter table platform.plan_authorizations add column expires_at timestamptz not null default (now()+interval '72 hours');
 alter table platform.admin_audit_events add column actor_user_id uuid;

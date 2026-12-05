@@ -8,6 +8,9 @@ on:
       - 'tests/fixtures/license-renewal-*.sql'
       - 'tests/license-renewal-policy.test.mjs'
       - 'worker/src/platform-routes.ts'
+      - 'worker/src/renewal-db.ts'
+      - 'worker/src/types.ts'
+      - 'tests/restricted-renewal-identity.test.mjs'
       - 'frontend/platform-saas-admin.js'
       - 'frontend/api-client.js'
       - '.github/workflows/license-renewal-sql-ci.yml'
@@ -52,4 +55,4 @@ jobs:
           node --check frontend/license-renewal-centre.js
           node --check frontend/platform-saas-admin.js
           node --check frontend/api-client.js
-          node --test tests/license-renewal-policy.test.mjs
+          node --test tests/license-renewal-policy.test.mjs tests/restricted-renewal-identity.test.mjs

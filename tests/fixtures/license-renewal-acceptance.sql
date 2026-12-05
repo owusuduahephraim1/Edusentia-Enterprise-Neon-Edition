@@ -131,3 +131,37 @@ set role edusentia_runtime;
 select count(*) as expected_zero_proposals from platform.license_renewal_proposals;
 reset role;
 select 'Real Worker runtime role least-privilege access passed' as outcome;
+
+do $restricted_login$
+declare rpc_count integer;
+begin
+  if not exists(select 1 from pg_roles where rolname='edusentia_worker_login'
+      and rolcanlogin and rolinherit and not rolsuper and not rolcreatedb
+      and not rolcreaterole and not rolbypassrls) then
+    raise exception 'restricted worker login has privileged attributes';
+  end if;
+  if not exists(select 1 from pg_auth_members m
+      join pg_roles r on r.oid=m.roleid
+      join pg_roles u on u.oid=m.member
+      where r.rolname='edusentia_worker_runtime'
+        and u.rolname='edusentia_worker_login'
+        and m.inherit_option and m.set_option and not m.admin_option) then
+    raise exception 'restricted login has wrong role membership';
+  end if;
+  if not has_table_privilege('edusentia_worker_login','platform.license_renewal_proposals','SELECT')
+     or has_table_privilege('edusentia_worker_login','platform.license_renewal_proposals','INSERT,UPDATE,DELETE,TRUNCATE') then
+    raise exception 'restricted login renewal table permissions violated';
+  end if;
+  select count(*) into rpc_count from pg_proc p
+    join pg_namespace n on n.oid=p.pronamespace
+    where n.nspname='platform'
+     and p.proname in ('save_license_renewal_proposal','approve_license_renewal_proposal',
+       'cancel_license_renewal_proposal','issue_approved_license_renewal')
+     and has_function_privilege('edusentia_worker_login',p.oid,'EXECUTE');
+  if rpc_count<>4 then raise exception 'restricted login missing approved renewal RPCs'; end if;
+end
+$restricted_login$;
+set role edusentia_worker_login;
+select count(*) as expected_no_proposals from platform.license_renewal_proposals;
+reset role;
+select 'Restricted login role can only read renewal data and execute approved RPCs' outcome;

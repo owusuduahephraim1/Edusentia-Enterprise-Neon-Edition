@@ -100,6 +100,27 @@ jobs:
             echo "No subscription billing code or migrations changed in this production push."
           fi
 
+      - name: Require isolated renewal database secret before Worker publication
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        working-directory: worker
+        shell: bash
+        run: |
+          set -euo pipefail
+          # This action lists NAMES only, never the secret value.
+          # Cloudflare secret put triggers a new Worker version, so prepare it
+          # in a separately approved release window before merging this PR.
+          npx wrangler secret list --format json > /tmp/edusentia-secret-names.json
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const secrets=JSON.parse(fs.readFileSync('/tmp/edusentia-secret-names.json','utf8'));
+          if(!Array.isArray(secrets)||!secrets.some(s=>s?.name==='LICENSE_RENEWAL_DATABASE_URL'))
+            throw Error('Missing restricted LICENSE_RENEWAL_DATABASE_URL secret. Do not publish Worker.');
+          console.log('Restricted renewal secret name verified; secret value was not read.');
+          NODE
+          rm -f /tmp/edusentia-secret-names.json
+
       - name: Install dependencies
         run: npm install --ignore-scripts
 
@@ -234,16 +255,29 @@ jobs:
               not has_table_privilege('edusentia_worker_runtime','platform.license_renewal_proposals','INSERT,UPDATE,DELETE,TRUNCATE'),
               has_function_privilege('edusentia_worker_runtime',
                 'platform.issue_approved_license_renewal(uuid,uuid,text,text,timestamptz)','EXECUTE'),
-              has_table_privilege('edusentia_runtime','platform.license_renewal_proposals','SELECT'),
-              not has_table_privilege('edusentia_runtime','platform.license_renewal_proposals','INSERT,UPDATE,DELETE,TRUNCATE'),
-              has_function_privilege('edusentia_runtime','platform.save_license_renewal_proposal(uuid,uuid,text,text,text,timestamptz,timestamptz,integer,text)','EXECUTE'),
-              has_function_privilege('edusentia_runtime','platform.approve_license_renewal_proposal(uuid,uuid)','EXECUTE'),
-              has_function_privilege('edusentia_runtime','platform.cancel_license_renewal_proposal(uuid,uuid,text)','EXECUTE'),
-              has_function_privilege('edusentia_runtime','platform.issue_approved_license_renewal(uuid,uuid,text,text,timestamptz)','EXECUTE');
+              -- Renewal APIs use a SEPARATE restricted database secret and
+              -- existing edusentia_worker_login wrapper. CI maintenance still
+              -- connects as privileged edusentia_runtime, which must not be
+              -- mistaken for the active renewal execution identity.
+              has_table_privilege('edusentia_worker_login','platform.license_renewal_proposals','SELECT'),
+              not has_table_privilege('edusentia_worker_login','platform.license_renewal_proposals','INSERT,UPDATE,DELETE,TRUNCATE'),
+              has_function_privilege('edusentia_worker_login','platform.save_license_renewal_proposal(uuid,uuid,text,text,text,timestamptz,timestamptz,integer,text)','EXECUTE'),
+              has_function_privilege('edusentia_worker_login','platform.approve_license_renewal_proposal(uuid,uuid)','EXECUTE'),
+              has_function_privilege('edusentia_worker_login','platform.cancel_license_renewal_proposal(uuid,uuid,text)','EXECUTE'),
+              has_function_privilege('edusentia_worker_login','platform.issue_approved_license_renewal(uuid,uuid,text,text,timestamptz)','EXECUTE'),
+              (select count(*)=1 from pg_roles where rolname='edusentia_worker_login'
+                and rolcanlogin and rolinherit and not rolsuper and not rolcreatedb
+                and not rolcreaterole and not rolbypassrls),
+              (select count(*)=1 from pg_auth_members m
+                join pg_roles member_role on member_role.oid=m.member
+                join pg_roles granted on granted.oid=m.roleid
+                where member_role.rolname='edusentia_worker_login'
+                  and granted.rolname='edusentia_worker_runtime'
+                  and m.inherit_option and m.set_option and not m.admin_option);
             SQL
             )" || { echo '::error::Owner-issued renewal schema verification query failed.'; exit 1; }
-            if [ "$renewal_verified" != 't|t|t|t|t|t|t|t|t|t|t|t|t' ]; then
-              echo '::error::Renewal master migration 0025l or restricted RPC grants are missing. Install owner-approved 0025l and 0025m with edusentia_owner before deploying; refuse runtime or tenant migrations.'
+            if [ "$renewal_verified" != 't|t|t|t|t|t|t|t|t|t|t|t|t|t|t' ]; then
+              echo '::error::Renewal master migrations or restricted edusentia_worker_login ACLs are missing. Do not deploy or switch credentials; confirm 0025l/0025m and the dedicated login security.'
               exit 1
             fi
             echo 'Owner-installed renewal schema and least-privilege RPCs verified.'
