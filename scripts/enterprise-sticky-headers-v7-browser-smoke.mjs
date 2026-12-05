@@ -9,7 +9,7 @@ const read=p=>readFileSync(path.join(root,p));
 const school=["style.css","enterprise-design-system.css","enterprise-academic-roles-v3.css",
  "enterprise-finance-family-student-v4.css","enterprise-accessibility-v5.css","enterprise-sticky-headers-v7.css"];
 const platform=["style.css","platform-saas-admin.css","platform-r40-mobile.css",
- "enterprise-design-system.css","enterprise-admin-detail.css","enterprise-accessibility-v5.css","enterprise-sticky-headers-v7.css"];
+ "enterprise-design-system.css","enterprise-admin-detail.css","enterprise-accessibility-v5.css","enterprise-sticky-headers-v7.css","license-renewal-centre.css"];
 const scenarios=[
  {role:"principal",title:"Principal Dashboard",actions:["Review Lesson Plans","Review Report Cards","Emergency Delegation"]},
  {role:"teacher",title:"Student Directory",actions:[]},
