@@ -21,7 +21,7 @@ test("Worker Paystack API requests carry an explicit provider-recommended User-A
  const api=mk(async(url,options)=>{
    requests++;
    assert.equal(url,"https://api.paystack.co/transaction/initialize");
-   assert.equal(options.redirect,"error");
+   assert.equal(options.redirect,"manual");
    assert.equal(options.headers.authorization,"Bearer "+env.PAYSTACK_SECRET_KEY);
    assert.ok(options.headers["user-agent"].includes("Mozilla/5.0"));
    assert.equal(options.headers["content-type"],"application/json");
@@ -30,6 +30,25 @@ test("Worker Paystack API requests carry an explicit provider-recommended User-A
  const output=await api(env,"/transaction/initialize",{method:"POST",body:JSON.stringify({amount:100})});
  assert.ok(output.authorization_url.startsWith("https://checkout.paystack.com/"));
  assert.equal(requests,1);
+});
+
+
+test("Paystack redirects never forward the secret or create a second request",async()=>{
+ let requests=0;
+ const logs=[];
+ const api=mk(async(url,options)=>{
+   requests++;
+   assert.equal(url,"https://api.paystack.co/transaction/initialize");
+   assert.equal(options.redirect,"manual");
+   return new Response(null,{status:302,headers:{location:"https://untrusted.example/checkout"}});
+ },logs);
+ await assert.rejects(api(env,"/transaction/initialize",{method:"POST",body:"{}"}),
+   e=>e.code==="payment_provider_redirect_refused"&&e.status===502);
+ assert.equal(requests,1);
+ assert.deepEqual(JSON.parse(logs[0]),{
+   event:"paystack_redirect_refused",operation:"initialize",httpStatus:302
+ });
+ assert.doesNotMatch(logs.join(" "),/sk_test_|untrusted/);
 });
 
 test("Network failure is safely classified as a 502 and does not retry uncertain payment",async()=>{
