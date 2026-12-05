@@ -194,3 +194,32 @@ test("Licensing blue E-banner is nonsticky at every viewport while other page he
  assert.ok(platformHtml.includes("platform-saas-admin.js?v=platform-licensing-flow-v1"),
    "Platform HTML must invalidate the previous unscoped Licensing header cache");
 });
+
+test("production release workflow closes owner schema heredoc without Bash indentation errors",()=>{
+ const start=deployGate.indexOf('renewal_verified="$(psql');
+ const end=deployGate.indexOf("Owner-installed renewal schema and least-privilege RPCs verified.",start);
+ assert.ok(start>=0&&end>start,"owner migration preflight must remain installed");
+ const segment=deployGate.slice(start,end);
+ assert.match(segment,/<<'SQL'/);
+ assert.match(segment,/^          SQL$/m,
+   "YAML must strip ten spaces so SQL heredoc terminator begins at column zero in Bash");
+ assert.doesNotMatch(segment,/^            SQL$/m,
+   "indentation within the run script must not break the SQL heredoc");
+ assert.match(segment,/Owner-issued renewal schema verification query failed/);
+});
+
+test("disposable CI-only migration and lifecycle gates preserve production owner security",()=>{
+ const installer=fs.readFileSync("database/install-master.sh","utf8");
+ const smoke=fs.readFileSync(".github/workflows/schema-smoke.yml","utf8");
+ const lifecycle=fs.readFileSync("database/synthetic-school-lifecycle-smoke.sh","utf8");
+ assert.match(installer,/EDUSENTIA_CI_RUNTIME_SMOKE/);
+ assert.match(installer,/GITHUB_ACTIONS/);
+ assert.match(installer,/edusentia_ci_\*/);
+ assert.match(installer,/ci_user.*edusentia_runtime/);
+ assert.match(smoke,/EDUSENTIA_CI_RUNTIME_SMOKE=1/);
+ assert.match(smoke,/master_renewal_runtime_grants_require_owner/);
+ assert.match(runtimeGrants,/current_user<>'edusentia_owner' and current_user<>'postgres'/);
+ assert.match(lifecycle,/create database "\$db_name" owner edusentia_provisioner/);
+ assert.match(lifecycle,/grant connect,create,temp on database "\$db_name" to edusentia_runtime/);
+ assert.match(lifecycle,/grant usage,create on schema public to edusentia_runtime/);
+});

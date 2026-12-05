@@ -17,8 +17,13 @@ drop database if exists "$BASIC_DB" with (force);
 drop database if exists "$SHS_DB" with (force);
 SQL
   else
-    psql "$BOOTSTRAP_DATABASE_URL" -v ON_ERROR_STOP=1 -c "drop database if exists \"$BASIC_DB\" with (force);" >/dev/null 2>&1 || true
-    psql "$BOOTSTRAP_DATABASE_URL" -v ON_ERROR_STOP=1 -c "drop database if exists \"$SHS_DB\" with (force);" >/dev/null 2>&1 || true
+    # CI-created databases are explicitly owned by the provisioner, not the
+    # production application login. Always use the provisioner for cleanup.
+    psql "$BOOTSTRAP_DATABASE_URL" -v ON_ERROR_STOP=1 >/dev/null 2>&1 <<SQL || true
+set role edusentia_provisioner;
+drop database if exists "$BASIC_DB" with (force);
+drop database if exists "$SHS_DB" with (force);
+SQL
   fi
 }
 trap cleanup EXIT
@@ -38,14 +43,23 @@ create database "$db_name" owner edusentia_provisioner template "$CI_TEMPLATE_DA
 grant connect,create,temp on database "$db_name" to edusentia_runtime;
 SQL
   else
-    psql "$BOOTSTRAP_DATABASE_URL" -v ON_ERROR_STOP=1 -c "create database \"$db_name\";"
+    # Neon defaults can differ from local Postgres for a role with CREATEDB.
+    # Explicit disposable provisioner ownership + runtime CREATE permissions
+    # avoids granting anything new on the real master or school databases.
+    psql "$BOOTSTRAP_DATABASE_URL" -v ON_ERROR_STOP=1 <<SQL
+set role edusentia_provisioner;
+create database "$db_name" owner edusentia_provisioner;
+grant connect,create,temp on database "$db_name" to edusentia_runtime;
+SQL
   fi
   local db_url
   db_url="$(url_for "$db_name")"
   echo "::add-mask::$db_url"
-  if [ -n "${CI_TEMPLATE_DATABASE:-}" ]; then
-    psql "$db_url" -v ON_ERROR_STOP=1 -c "set role edusentia_provisioner; grant usage,create on schema public to edusentia_runtime; reset role;"
-  fi
+  psql "$db_url" -v ON_ERROR_STOP=1 -c "set role edusentia_provisioner; grant usage,create on schema public to edusentia_runtime; reset role;"
+  test "$(psql "$db_url" -XqAt -v ON_ERROR_STOP=1 -c "select has_database_privilege(current_user,current_database(),'CREATE') and has_schema_privilege(current_user,'public','CREATE')")" = "t" || {
+    echo "Disposable synthetic tenant database lacks runtime CREATE permissions." >&2
+    exit 1
+  }
 
   for migration in \
     database/migrations/0001_platform_and_context.sql \
