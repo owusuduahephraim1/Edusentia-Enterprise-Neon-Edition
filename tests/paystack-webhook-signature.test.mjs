@@ -18,10 +18,10 @@ function modern(payload=body,timestamp=liveTimestamp,secret=whsec){
  return new Headers({"Paystack-Signature":`t=${timestamp},v1=whk_test_qa: ${digest}`.replace(": ",":")});
 }
 test("valid synthetic modern signature is accepted for exact body",async()=>{
- assert.equal(await signatureValid({PAYSTACK_WEBHOOK_SECRET:whsec,PAYSTACK_SECRET_KEY:sk},body,modern()),true);
+ assert.equal(await signatureValid({PAYSTACK_WEBHOOK_SIGNING_MODE:"modern",PAYSTACK_WEBHOOK_SECRET:whsec,PAYSTACK_SECRET_KEY:sk},body,modern()),true);
 });
 test("modified body, wrong signing key, stale timestamp and key ID are all rejected",async()=>{
- const env={PAYSTACK_WEBHOOK_SECRET:whsec,PAYSTACK_SECRET_KEY:sk};
+ const env={PAYSTACK_WEBHOOK_SIGNING_MODE:"modern",PAYSTACK_WEBHOOK_SECRET:whsec,PAYSTACK_SECRET_KEY:sk};
  assert.equal(await signatureValid(env,body+" ",modern()),false);
  assert.equal(await signatureValid(env,body,modern(body,liveTimestamp,"whsec_wrong")),false);
  assert.equal(await signatureValid(env,body,modern(body,liveTimestamp-301)),false);
@@ -29,14 +29,15 @@ test("modified body, wrong signing key, stale timestamp and key ID are all rejec
  assert.equal(await signatureValid(env,body,bad),false);
 });
 test("invalid modern signature never falls back to a valid legacy signature",async()=>{
- const env={PAYSTACK_WEBHOOK_SECRET:whsec,PAYSTACK_SECRET_KEY:sk};
+ const env={PAYSTACK_WEBHOOK_SIGNING_MODE:"modern",PAYSTACK_WEBHOOK_SECRET:whsec,PAYSTACK_SECRET_KEY:sk};
  const headers=modern(body,liveTimestamp,"whsec_wrong");
  headers.set("X-Paystack-Signature",createHmac("sha512",sk).update(body).digest("hex"));
  assert.equal(await signatureValid(env,body,headers),false);
 });
-test("legacy key-signature authentication works only without modern header",async()=>{
- const env={PAYSTACK_WEBHOOK_SECRET:whsec,PAYSTACK_SECRET_KEY:sk};
+test("Explicit legacy mode validates deprecated HMAC even when Paystack includes a modern header",async()=>{
+ const env={PAYSTACK_WEBHOOK_SIGNING_MODE:"legacy",PAYSTACK_WEBHOOK_SECRET:"",PAYSTACK_SECRET_KEY:sk};
  const headers=new Headers({"X-Paystack-Signature":createHmac("sha512",sk).update(body).digest("hex")});
+ headers.set("Paystack-Signature",modern().get("Paystack-Signature"));
  assert.equal(await signatureValid(env,body,headers),true);
  headers.set("X-Paystack-Signature","00".repeat(64));
  assert.equal(await signatureValid(env,body,headers),false);
