@@ -67,12 +67,20 @@ for(const order of orders){
 // checkout. Only an exact QA reference or matching synthetic tenant metadata
 // can be associated with this isolated school.
 let recentMatched=0,recentSuccessful=0,recentExternal=0;
+let dashboardTestReferenceCount=0,dashboardSuccessful=false,dashboardGhsOne=false;
+const screenshotRefPrefix="EDSQA-257ed1660a7b44";
 const recent=await request("/transaction?perPage=100");
 if(recent.valid&&Array.isArray(recent.data)){
  const references=new Set(orders.map(x=>x.reference));
  for(const item of recent.data){
   if(!item||typeof item!=="object")continue;
   const ref=String(item.reference||"");
+  if(ref.startsWith(screenshotRefPrefix)){
+    dashboardTestReferenceCount++;
+    dashboardSuccessful ||= item.domain==="test"&&item.status==="success";
+    dashboardGhsOne ||= item.domain==="test"&&
+      Number(item.amount)===100&&String(item.currency).toUpperCase()==="GHS";
+  }
   const matched=references.has(ref)||
     (item.metadata&&item.metadata.edusentia_tenant_id===TENANT&&
      /^EDS-[0-9a-f-]{36}$/i.test(ref));
@@ -86,6 +94,10 @@ if(recent.valid&&Array.isArray(recent.data)){
 console.log("Recent Paystack TEST Edusentia-linked transactions (counts only): "+
  JSON.stringify({matched:recentMatched,successful:recentSuccessful,
   taggedWithoutLocalOrder:recentExternal,apiReadSucceeded:recent.valid}));
+console.log("Screenshot TEST transaction match (no PII): "+
+  JSON.stringify({prefix:screenshotRefPrefix,found:dashboardTestReferenceCount,
+    success:dashboardSuccessful,exactGHS1:dashboardGhsOne,
+    associatedWithEdusentia:orders.some(o=>o.reference.startsWith(screenshotRefPrefix))}));
 console.log("READ-ONLY synthetic QA Paystack verification results:");
 for(const result of results)console.log(JSON.stringify(result));
 console.log("No order, webhook, licence, payment or permission was modified.");
