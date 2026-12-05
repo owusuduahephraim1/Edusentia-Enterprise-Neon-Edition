@@ -13,6 +13,19 @@ test("QA payment closeout requires a separately approved one-time staging gate",
  assert.match(yaml,/PAYSTACK_QA_WEBHOOK_REPAIR_PR_ENABLED/);
  assert.doesNotMatch(yaml,/workflow_dispatch:/);
 });
+test("Shared staging Worker lock is acquired only after each protected opt-in gate admits its job",()=>{
+ for(const [file,job] of [
+  [".github/workflows/paystack-qa-staging-closeout.yml","staging-closeout"],
+  [".github/workflows/paystack-qa-sandbox-e2e-stage.yml","qa-test-paystack-stage"],
+  [".github/workflows/paystack-qa-postactivation-webhook-repair.yml","qa-webhook-repair"]
+ ]){
+  const source=fs.readFileSync(file,"utf8");
+  assert.doesNotMatch(source,/^concurrency:/m);
+  const section=source.slice(source.indexOf("jobs:\n"));
+  assert.ok(section.includes("  "+job+":\n    concurrency:\n      group: edusentia-isolated-qa-test-paystack-worker\n      cancel-in-progress: false"));
+ }
+});
+
 test("QA closeout refuses active production collections and is restricted to the exact staging Worker",()=>{
  assert.match(yaml,/PAYSTACK_MODE="disabled"/);
  assert.match(yaml,/PAYSTACK_WEBHOOK_SIGNING_MODE="disabled"/);
