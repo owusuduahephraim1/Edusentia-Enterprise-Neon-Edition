@@ -14,7 +14,9 @@ test("production merge containing billing code requires explicit one-time approv
  assert.match(pipeline,/billing_changed=true/);
  assert.match(pipeline,/billing code\/migrations require/);
  assert.match(pipeline,/\(subscription-billing\|billing-reconciliation\)/);
- assert.match(pipeline,/\[g-k\]/);
+ assert.match(pipeline,/\[g-l\]/);
+ assert.match(pipeline,/license-renewal-centre/);
+ assert.match(pipeline,/license-activation-window/);
 });
 test("manual Worker release cannot bypass the billing source-tree hold",()=>{
  assert.match(pipeline,/GITHUB_EVENT_NAME" = "workflow_dispatch"/);
@@ -44,4 +46,14 @@ test("owner-only master migrations and catalogue ACL are required before runtime
  assert.match(pipeline,/current_user=\x27edusentia_runtime\x27/);
  assert.match(pipeline,/has_table_privilege\(\x27edusentia_worker_runtime\x27/);
  assert.match(pipeline,/Owner-required billing master migrations or least-privilege ACL missing/);
+});
+
+test("owner-only renewal migration gate runs before runtime and remains in a separate release",()=>{
+ const gate=pipeline.indexOf("Renewal master migration 0025l");
+ const installer=pipeline.indexOf("Install production Neon schema and verify all tenants");
+ assert.ok(gate>0&&installer>gate);
+ assert.match(pipeline,/0025l_license_renewal_management/);
+ assert.match(pipeline,/has_function_privilege\('edusentia_worker_runtime'/);
+ assert.match(pipeline,/license_renewal_proposals/);
+ assert.match(pipeline,/edusentia_owner/);
 });
