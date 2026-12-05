@@ -159,7 +159,10 @@ function setView(view){
     window.scrollTo({top:0,left:0,behavior:"auto"});
   });
 }
-function pageHead(title,subtitle,actions=""){return `<div class="pa-page-head"><div><h3>${esc(title)}</h3><p>${esc(subtitle)}</p></div><div class="pa-actions">${actions}</div></div>`;}
+function pageHead(title,subtitle,actions="",variant=""){
+  const extra=variant==="licensing"?" pa-licensing-head":"";
+  return `<div class="pa-page-head${extra}"><div><h3>${esc(title)}</h3><p>${esc(subtitle)}</p></div><div class="pa-actions">${actions}</div></div>`;
+}
 function empty(text){return `<div class="pa-empty">${esc(text)}</div>`;}
 let paTableFilterSerial=0;
 // Non-destructive client-side search for sizeable Super Admin record tables.
@@ -303,7 +306,7 @@ function renderLicensing(m){
   const auths=(m.planAuthorizations||[]),tenants=new Map((m.tenants||[]).map(t=>[String(t.tenant_id),t]));
   const tenantRows=(m.tenants||[]).filter(t=>t.database_state==="isolated_ready").map(t=>{const current=planByCode(t.plan_code),canUpgrade=(m.plans||[]).some(p=>p.active!==false&&Number(p.sort_order)>Number(current?.sort_order||0));return `<tr><td><strong>${esc(t.school_name)}</strong><br><code>${esc(t.tenant_code)}</code></td><td>${esc(t.plan_code)}</td><td>${badge(t.license_status)}</td><td>${esc(t.license_period_label||"—")}</td><td>${fmt(t.license_expires_at)}</td><td><div class="pa-actions">${canUpgrade?`<button class="pa-btn secondary small" data-action="license" data-id="${esc(t.tenant_id)}">Plan upgrade</button>`:""}<span class="muted">Renewal Centre below</span></div></td></tr>`;});
   const authRows=auths.map(a=>{const t=tenants.get(String(a.tenant_id));return `<tr><td><strong>${esc(t?.school_name||"Tenant")}</strong><br><code>${esc(t?.tenant_code||"")}</code></td><td>${esc(a.authorization_type)}</td><td>${esc(a.from_plan_code)} → ${esc(a.to_plan_code)}</td><td>••••-${esc(a.code_hint||"")}</td><td>${badge(a.status)}</td><td>${fmt(a.expires_at)}</td><td><div class="pa-actions">${a.status==="issued"?`<button class="pa-btn warning small" data-action="revoke-license" data-id="${a.tenant_id}" data-authorization="${a.id}">Revoke</button>`:""}${a.status==="revoked"?`<button class="pa-btn danger small" data-action="delete-license" data-id="${a.tenant_id}" data-authorization="${a.id}">Delete permanently</button>`:""}</div></td></tr>`});
-  $("#paContent").innerHTML=`${pageHead("Licensing","Academic-term and academic-year licence authorization codes")}
+  $("#paContent").innerHTML=`${pageHead("Licensing","Academic-term and academic-year licence authorization codes","","licensing")}
   <section class="pa-panel"><header class="pa-panel-head"><h4>School licence register</h4></header><div class="pa-panel-body">${tenantRows.length?table(["School","Plan","Status","Period","Expires","Actions"],tenantRows):empty("No isolated tenant licences are ready.")}</div></section>
   <div id="paRenewalPanel" style="margin-top:16px"><section class="pa-panel"><div class="pa-panel-body">Loading renewal proposals…</div></section></div>
   <section class="pa-panel pa-upgrade-register"><header class="pa-panel-head"><div><h4>Licence authorizations</h4><small>Plaintext codes are shown once; only hashes and the last four characters are retained.</small></div></header><div class="pa-panel-body">${authRows.length?table(["School","Type","Plan","Code","Status","Valid until","Actions"],authRows):empty("No licence authorization codes have been issued.")}</div></section><div id="paBillingPanel" style="margin-top:16px"><section class="pa-panel"><div class="pa-panel-body">Loading subscription payments…</div></section></div>`;
