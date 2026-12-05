@@ -81,6 +81,7 @@ if(setup){
     const accepted=["pending","provisioning","active"].includes(status);
     loginSection.classList.add("hidden");details.classList.remove("hidden");
     byId("applicantPublicLinks")?.classList.add("hidden");
+    byId("applicantResendPanel")?.classList.add("hidden");
     details.dataset.phase=accepted?status:"closed";
     byId("applicantStatusSchool").textContent=record.schoolName||"School application";
     byId("applicantStatusReference").textContent="Application reference: "+String(record.registrationId||"");
@@ -123,7 +124,7 @@ if(setup){
   }
   async function restore(){
     try{const data=await api("/api/public/applicant/session","GET");if(data.session)showStatus(data.session);}
-    catch{loginSection.classList.remove("hidden");details.classList.add("hidden");byId("applicantPublicLinks")?.classList.remove("hidden");}
+    catch{loginSection.classList.remove("hidden");details.classList.add("hidden");byId("applicantPublicLinks")?.classList.remove("hidden");byId("applicantResendPanel")?.classList.remove("hidden");}
   }
   byId("applicantStatusForm").addEventListener("submit",async event=>{
     event.preventDefault();message("");
@@ -146,6 +147,7 @@ if(setup){
     catch(e){message(e.message,"error");return;}
     details.classList.add("hidden");loginSection.classList.remove("hidden");
     byId("applicantPublicLinks")?.classList.remove("hidden");
+    byId("applicantResendPanel")?.classList.remove("hidden");
     resetChallenge();
   });
   byId("applicantResendForm").addEventListener("submit",async event=>{
