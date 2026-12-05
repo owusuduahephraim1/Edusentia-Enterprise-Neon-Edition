@@ -10,6 +10,8 @@ const client=fs.readFileSync("frontend/api-client.js","utf8");
 const platform=fs.readFileSync("frontend/platform-saas-admin.js","utf8");
 const routes=fs.readFileSync("worker/src/platform-routes.ts","utf8");
 const migration=fs.readFileSync("database/migrations/0025l_license_renewal_management.sql","utf8");
+const runtimeGrants=fs.readFileSync("database/migrations/0025m_license_renewal_runtime_grants.sql","utf8");
+const deployGate=fs.readFileSync(".github/workflows/deploy-worker.yml","utf8");
 
 function renderWith(proposals=[],tenants=[]){
   const calls={read:0,save:0,approve:0,issue:0};
@@ -115,4 +117,19 @@ test("school licence activation enforces start and expiry on the SERVER before a
  const release=schoolRoutes.indexOf("release_plan_authorization_claim(",claim);
  assert.ok(claim>=0&&check>claim&&apply>check&&release>apply,
    "Activation guard must execute after protected claim and before tenant changes, and release a rejected claim");
+});
+
+test("production master runtime grants match actual authenticated Neon Worker role",()=>{
+  assert.match(runtimeGrants,/grant select on platform\.license_renewal_proposals to edusentia_runtime/i);
+  assert.equal((runtimeGrants.match(/grant execute on function platform\./gi)||[]).length,4);
+  assert.match(runtimeGrants,/grant execute on function platform\.save_license_renewal_proposal/);
+  assert.match(runtimeGrants,/grant execute on function platform\.approve_license_renewal_proposal/);
+  assert.match(runtimeGrants,/grant execute on function platform\.cancel_license_renewal_proposal/);
+  assert.match(runtimeGrants,/grant execute on function platform\.issue_approved_license_renewal/);
+  assert.doesNotMatch(runtimeGrants,/grant (insert|update|delete|truncate|all) on platform\.license_renewal_proposals/i);
+  assert.doesNotMatch(runtimeGrants,/grant .* to public/i);
+  assert.match(runtimeGrants,/installed_0025l_required/);
+  assert.match(deployGate,/0025m_license_renewal_runtime_grants/);
+  assert.match(deployGate,/has_function_privilege\('edusentia_runtime'/);
+  assert.match(deployGate,/not has_table_privilege\('edusentia_runtime'/);
 });

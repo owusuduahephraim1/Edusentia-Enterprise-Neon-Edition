@@ -49,3 +49,14 @@ Existing production master/tenant data is authoritative. Nipe's verified dashboa
 - [ ] Separate owner authorization for one-time production master migration, release window and code-only rollout, with the release variable reset to false after completion.
 
 No automatic renewal, Paystack charge, phone/email message, or school licence update is included in this development change.
+
+
+## Independent production-release review: actual Worker role correction
+
+The first production master-only migration **0025l** was applied on December 5, 2026 after an explicit user approval. The subsequent code-release preflight found that the real production `worker/src/db.ts` connects via `DATABASE_URL` as **`edusentia_runtime`**. Migration 0025l had granted four renewal RPCs only to the separate **`edusentia_worker_runtime`** role, which is not inherited by the actual runtime account.
+
+Therefore the code **MUST NOT** be deployed based on 0025l alone. The additive **0025m_license_renewal_runtime_grants.sql** makes only these changes in the production master: grants `SELECT` on renewal proposals and `EXECUTE` for exactly four MFA-checked SECURITY DEFINER renewal RPCs to `edusentia_runtime`, and inserts its schema-migration marker. It does not grant raw write privileges, create or redeem codes, change any school licence or tenant data, or enable Paystack. Existing `edusentia_worker_runtime` ACLs remain unchanged.
+
+**0025m requires its own explicit owner approval and separate production owner-mode installation.** The production deployment gate now refuses deployment until both 0025l and 0025m exist and all actual `edusentia_runtime` rights pass least-privilege checks. The synthetic PostgreSQL acceptance now uses both roles, tests real Worker runtime role SELECT and four RPC EXECUTE grants, and rejects broad table writes.
+
+Do **not** modify the already-applied 0025l history, elevate runtime to CREATE on platform, rotate Neon credentials, merge PR #118 or enable Paystack to sidestep this gate. Follow the existing pre-migration snapshot and backup verification procedure for separately approved 0025m.

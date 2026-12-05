@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - 'database/migrations/0025l_license_renewal_management.sql'
+      - 'database/migrations/0025m_license_renewal_runtime_grants.sql'
+      - 'tests/fixtures/subscription-billing-schema-foundation.sql'
       - 'tests/fixtures/license-renewal-*.sql'
       - 'tests/license-renewal-policy.test.mjs'
       - 'worker/src/platform-routes.ts'
@@ -43,6 +45,7 @@ jobs:
           set -euo pipefail
           psql -v ON_ERROR_STOP=1 -f tests/fixtures/license-renewal-foundation.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0025l_license_renewal_management.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0025m_license_renewal_runtime_grants.sql
           psql -v ON_ERROR_STOP=1 -f tests/fixtures/license-renewal-acceptance.sql
       - name: Verify no licence/payment bypass through the UI and API
         run: |

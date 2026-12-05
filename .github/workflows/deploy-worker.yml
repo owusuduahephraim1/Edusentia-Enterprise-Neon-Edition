@@ -71,7 +71,7 @@ jobs:
             fi
             # Avoid grep -q's SIGPIPE false negative under pipefail.
             changed_files="$(git diff --name-only "$PUSH_BEFORE" "$GITHUB_SHA")"
-            if grep -Eq '^(worker/src/(subscription-billing|billing-reconciliation)\.ts|worker/src/(routes|platform-routes|school-access|license-activation-window|applicant-onboarding|provisioning|backup-service|restore-service|tenant-db|index|types)\.ts|worker/wrangler\.jsonc|database/migrations/0025[g-l]_[^/]+\.sql|frontend/(license-renewal-centre|edusentia-billing|payment-return|applicant-onboarding|applicant-setup|applicant-status|register|platform-saas-admin|parity-enterprise-workspaces)(\.[^/]+)?|\.github/workflows/deploy-worker\.yml)$' <<< "$changed_files"; then
+            if grep -Eq '^(worker/src/(subscription-billing|billing-reconciliation)\.ts|worker/src/(routes|platform-routes|school-access|license-activation-window|applicant-onboarding|provisioning|backup-service|restore-service|tenant-db|index|types)\.ts|worker/wrangler\.jsonc|database/migrations/0025[g-m]_[^/]+\.sql|frontend/(license-renewal-centre|edusentia-billing|payment-return|applicant-onboarding|applicant-setup|applicant-status|register|platform-saas-admin|parity-enterprise-workspaces)(\.[^/]+)?|\.github/workflows/deploy-worker\.yml)$' <<< "$changed_files"; then
               billing_changed=true
             fi
           elif [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] &&
@@ -227,15 +227,23 @@ jobs:
               current_database()='edusentia' and current_user='edusentia_runtime',
               (select count(*) from app.schema_migrations
                 where version='0025l_license_renewal_management')=1,
+              (select count(*) from app.schema_migrations
+                where version='0025m_license_renewal_runtime_grants')=1,
               to_regclass('platform.license_renewal_proposals') is not null,
               has_table_privilege('edusentia_worker_runtime','platform.license_renewal_proposals','SELECT'),
               not has_table_privilege('edusentia_worker_runtime','platform.license_renewal_proposals','INSERT,UPDATE,DELETE,TRUNCATE'),
               has_function_privilege('edusentia_worker_runtime',
-                'platform.issue_approved_license_renewal(uuid,uuid,text,text,timestamptz)','EXECUTE');
+                'platform.issue_approved_license_renewal(uuid,uuid,text,text,timestamptz)','EXECUTE'),
+              has_table_privilege('edusentia_runtime','platform.license_renewal_proposals','SELECT'),
+              not has_table_privilege('edusentia_runtime','platform.license_renewal_proposals','INSERT,UPDATE,DELETE,TRUNCATE'),
+              has_function_privilege('edusentia_runtime','platform.save_license_renewal_proposal(uuid,uuid,text,text,text,timestamptz,timestamptz,integer,text)','EXECUTE'),
+              has_function_privilege('edusentia_runtime','platform.approve_license_renewal_proposal(uuid,uuid)','EXECUTE'),
+              has_function_privilege('edusentia_runtime','platform.cancel_license_renewal_proposal(uuid,uuid,text)','EXECUTE'),
+              has_function_privilege('edusentia_runtime','platform.issue_approved_license_renewal(uuid,uuid,text,text,timestamptz)','EXECUTE');
             SQL
             )" || { echo '::error::Owner-issued renewal schema verification query failed.'; exit 1; }
-            if [ "$renewal_verified" != 't|t|t|t|t|t' ]; then
-              echo '::error::Renewal master migration 0025l or restricted RPC grants are missing. Install once as edusentia_owner with an independently approved maintenance change; refuse runtime or tenant migrations.'
+            if [ "$renewal_verified" != 't|t|t|t|t|t|t|t|t|t|t|t|t' ]; then
+              echo '::error::Renewal master migration 0025l or restricted RPC grants are missing. Install owner-approved 0025l and 0025m with edusentia_owner before deploying; refuse runtime or tenant migrations.'
               exit 1
             fi
             echo 'Owner-installed renewal schema and least-privilege RPCs verified.'

@@ -100,3 +100,34 @@ begin
 end
 $acl$;
 select 'Renewal draft, approval, cancellation, protected issuance, audit and ACL acceptance passed' AS outcome;
+do $runtime_acl$
+declare n integer;
+begin
+  if not has_schema_privilege('edusentia_runtime','platform','USAGE')
+      or not has_table_privilege('edusentia_runtime','platform.license_renewal_proposals','SELECT')
+      or has_table_privilege('edusentia_runtime','platform.license_renewal_proposals','INSERT')
+      or has_table_privilege('edusentia_runtime','platform.license_renewal_proposals','UPDATE')
+      or has_table_privilege('edusentia_runtime','platform.license_renewal_proposals','DELETE')
+      or has_table_privilege('edusentia_runtime','platform.license_renewal_proposals','TRUNCATE')
+  then raise exception 'real Worker runtime privileges violate SELECT-only policy'; end if;
+  select count(*) into n
+    from pg_proc p join pg_namespace ns on ns.oid=p.pronamespace
+    where ns.nspname='platform' and p.proname in (
+      'save_license_renewal_proposal','approve_license_renewal_proposal',
+      'cancel_license_renewal_proposal','issue_approved_license_renewal'
+    ) and has_function_privilege('edusentia_runtime',p.oid,'EXECUTE');
+  if n<>4 then raise exception 'actual Worker runtime lacks a protected renewal RPC'; end if;
+  select count(*) into n
+    from pg_proc p join pg_namespace ns on ns.oid=p.pronamespace
+    join lateral aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) acl on true
+    where ns.nspname='platform' and p.proname in (
+      'save_license_renewal_proposal','approve_license_renewal_proposal',
+      'cancel_license_renewal_proposal','issue_approved_license_renewal'
+    ) and acl.grantee=0 and acl.privilege_type='EXECUTE';
+  if n<>0 then raise exception 'Public execute permission exposed'; end if;
+end
+$runtime_acl$;
+set role edusentia_runtime;
+select count(*) as expected_zero_proposals from platform.license_renewal_proposals;
+reset role;
+select 'Real Worker runtime role least-privilege access passed' as outcome;
