@@ -5,6 +5,7 @@
 <title>School application status | Edusentia</title>
 <link rel="icon" href="assets/edusentia-mark.svg">
 <link rel="stylesheet" href="platform-saas-admin.css">
+<link rel="stylesheet" href="applicant-status.css?v=onboarding-four-stage-v1">
 </head><body class="pa-page">
 <main class="pa-auth-view">
 <img class="pa-auth-scene" src="assets/edusentia-workspace-canvas.svg" alt="" aria-hidden="true">
@@ -21,12 +22,34 @@
 <div id="applicantTurnstile" class="pa-turnstile"></div>
 <button class="pa-primary" type="submit">View my application</button>
 </form></section>
-<section id="applicantStatusDetails" class="hidden" aria-live="polite">
-<div class="pa-info"><strong id="applicantStatusSchool"></strong>
-<span id="applicantStatusLabel"></span><span id="applicantStatusReference"></span>
+<section id="applicantStatusDetails" class="hidden" aria-live="polite" data-phase="pending">
+<div class="pa-info applicant-status-summary">
+<span class="applicant-status-pill" id="applicantStatusLabel" role="status">Checking your application</span>
+<strong id="applicantStatusSchool"></strong>
+<span id="applicantStatusReference"></span>
 <span id="applicantStatusNote"></span></div>
-<a id="applicantSchoolSignIn" class="pa-primary hidden" href="./index.html" style="display:block;text-align:center;text-decoration:none">Continue to school sign in</a>
+<ol class="applicant-steps" aria-label="School activation stages">
+<li data-step="identity" data-state="complete"><span class="applicant-step-number">1</span><span><strong>Email verified</strong><small>Your own password protects your application.</small></span></li>
+<li data-step="review" data-state="current"><span class="applicant-step-number">2</span><span><strong>School review</strong><small>Platform Super Administrator approval is required.</small></span></li>
+<li data-step="activation" data-state="locked"><span class="applicant-step-number">3</span><span><strong>Plan and activation</strong><small>Available after approval and secure school setup.</small></span></li>
+</ol>
+<section id="applicantPlanPreview" class="applicant-plan-preview" aria-label="Available school plans">
+<div class="applicant-section-heading"><strong>Explore school plans</strong><p>Preview features while your application is reviewed. Checkout is unavailable until approval and provisioning.</p></div>
+<div class="applicant-plan-grid">
+<article class="applicant-plan-card"><strong>Starter</strong><p>Core school records, attendance, assessments and report cards.</p></article>
+<article class="applicant-plan-card"><strong>Professional</strong><p>Starter features plus certificates, scheduled backups and priority support.</p></article>
+<article class="applicant-plan-card"><strong>Enterprise School</strong><p>Professional features plus payroll and custom branding.</p></article>
+</div>
+<p class="applicant-plan-note">Plan prices and payment options are provided only when approved and enabled by the platform. Viewing plans does not activate a licence.</p>
+</section>
+<section class="applicant-support" aria-label="Approval and access assistance">
+<strong>Need assistance?</strong>
+<p id="applicantStatusSupport">Contact the Edusentia Platform Super Administrator through your school's approved support channel for a registration or approval enquiry.</p>
+</section>
+<div class="applicant-status-actions">
+<a id="applicantSchoolSignIn" class="pa-primary applicant-school-signin hidden" href="./index.html">Continue to school sign in</a>
 <button id="applicantLogout" type="button" class="pa-btn secondary">Sign out</button>
+</div>
 </section>
 <details id="applicantResendPanel">
 <summary>Didn't receive your verification email?</summary>
@@ -36,8 +59,8 @@
 <button class="pa-btn secondary" type="submit">Request a new verification link</button>
 </form></details>
 <p id="applicantMessage" class="pa-message" role="alert" aria-live="polite"></p>
-<nav class="pa-public-links"><a href="register.html">Register school</a><a href="index.html">School sign in</a></nav>
+<nav id="applicantPublicLinks" class="pa-public-links"><a href="register.html">Register school</a><a href="index.html">School sign in</a></nav>
 </div></main>
-<script src="config.js"></script><script src="applicant-onboarding.js"></script>
+<script src="config.js"></script><script src="applicant-onboarding.js?v=onboarding-four-stage-v1"></script>
 <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?onload=onApplicantTurnstileLoad&render=explicit" async defer></script>
 </body></html>
