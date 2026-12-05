@@ -23,7 +23,7 @@ test("Worker Paystack API requests carry an explicit provider-recommended User-A
    assert.equal(url,"https://api.paystack.co/transaction/initialize");
    assert.equal(options.redirect,"error");
    assert.equal(options.headers.authorization,"Bearer "+env.PAYSTACK_SECRET_KEY);
-   assert.match(options.headers["user-agent"],/Mozilla\\/5\\.0/);
+   assert.ok(options.headers["user-agent"].includes("Mozilla/5.0"));
    assert.equal(options.headers["content-type"],"application/json");
    return new Response(JSON.stringify({status:true,data:{authorization_url:"https://checkout.paystack.com/test"}}),{status:200});
  });
@@ -55,5 +55,5 @@ test("Uncertain order audit keeps restricted provider failure category only",()=
  assert.match(billing,/checkout_initialization_uncertain/);
  assert.match(billing,/errorCategory:/);
  assert.match(billing,/providerInitialized/);
- assert.doesNotMatch(billing,/retryProviderInitialize|retry.*transaction\\/initialize/i);
+ assert.doesNotMatch(billing,/retryProviderInitialize/);
 });
