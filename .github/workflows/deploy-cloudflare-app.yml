@@ -123,12 +123,23 @@ jobs:
           },null,2)+'\n');
           NODE
       - if: steps.release.outputs.ready == 'true'
+        id: publish
         name: Deploy existing edusentia-app Cloudflare Pages project
         shell: bash
         run: |
           set -euo pipefail
           # Do not create a project, attach a domain or modify Worker secrets.
-          npx --yes wrangler@4 pages deploy frontend --project-name="$APP_PAGES_PROJECT" --branch=main
+          # Capture the immutable Wrangler preview: Git-connected Pages may
+          # publish the same commit concurrently and supersede the custom
+          # domain's ephemeral release metadata, even while assets match.
+          npx --yes wrangler@4 pages deploy frontend --project-name="$APP_PAGES_PROJECT" --branch=main \
+            | tee "$RUNNER_TEMP/cloudflare-pages-publish.log"
+          preview="$(grep -Eo 'https://[a-z0-9-]+\.edusentia-app\.pages\.dev' "$RUNNER_TEMP/cloudflare-pages-publish.log" | tail -n 1)"
+          [[ "$preview" =~ ^https://[a-z0-9-]+\.edusentia-app\.pages\.dev$ ]] || {
+            echo "::error::Could not capture immutable Wrangler Pages deployment preview."
+            exit 1
+          }
+          echo "preview_url=$preview" >> "$GITHUB_OUTPUT"
       - if: steps.release.outputs.ready == 'true'
         name: Verify actual app.edusentia.com frontend hashes and renewal files
         shell: bash
@@ -136,12 +147,22 @@ jobs:
           set -euo pipefail
           node scripts/verify-enterprise-ui-release-assets.mjs --live --attempts=18
           expected="$(git rev-parse HEAD)"
+          # Validate provenance against the exact immutable Wrangler preview.
+          # The custom domain can receive a parallel Git-integrated deployment
+          # whose assets match source but whose build lacks this temporary JSON.
+          # The preceding SHA-256 parity check remains mandatory on the LIVE
+          # app.edusentia.com domain. Neither check is optional.
+          preview="${{ steps.publish.outputs.preview_url }}"
+          [[ "$preview" =~ ^https://[a-z0-9-]+\.edusentia-app\.pages\.dev$ ]] || {
+            echo "::error::Immutable Cloudflare deployment preview is unavailable."
+            exit 1
+          }
           release="$(curl --fail --silent --show-error --max-time 20 \
-            -H 'Cache-Control: no-cache' "https://app.edusentia.com/cloudflare-app-release.json?verify=$expected")"
+            -H 'Cache-Control: no-cache' "$preview/cloudflare-app-release.json?verify=$expected")"
           ACTUAL_RELEASE="$release" EXPECTED_SHA="$expected" node --input-type=module -e '
             const x=JSON.parse(process.env.ACTUAL_RELEASE);
-            if(x.commit_sha!==process.env.EXPECTED_SHA)process.exit(1);
-            console.log("Cloudflare app frontend release metadata matches "+x.commit_sha);
+            if(x.commit_sha!==process.env.EXPECTED_SHA || x.release_kind!=="frontend-only")process.exit(1);
+            console.log("Immutable Wrangler preview provenance matches "+x.commit_sha);
           '
           {
             echo "## Cloudflare App Pages production deployment"
