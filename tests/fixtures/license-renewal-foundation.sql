@@ -6,6 +6,8 @@ alter table platform.tenant_control
   add column license_status text not null default 'active',
   add column license_expires_at timestamptz not null default (now()+interval '12 days'),
   add column tenant_code text not null default 'TEST-000001';
+-- The production plan authorization record includes code expiry; fixture keeps it explicit.
+alter table platform.plan_authorizations add column expires_at timestamptz not null default (now()+interval '72 hours');
 alter table platform.admin_audit_events add column actor_user_id uuid;
 alter table platform.admin_audit_events add column target_type text;
 alter table platform.admin_audit_events add column target_id text;

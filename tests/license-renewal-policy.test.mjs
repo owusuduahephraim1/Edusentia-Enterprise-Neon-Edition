@@ -68,7 +68,7 @@ test("browser and API contracts distinguish save, approval and issuance",()=>{
  assert.match(client,/saveLicenseRenewalProposal/);
  assert.match(client,/approveLicenseRenewalProposal/);
  assert.match(client,/issueApprovedLicenseRenewal/);
- assert.match(routes,/if\(method==="GET"&&p==="/api\/platform\/license-renewals"\)/);
+ assert.ok(routes.includes('if(method==="GET"&&p==="/api/platform/license-renewals"){'));
  assert.match(routes,/platform\.save_license_renewal_proposal/);
  assert.match(routes,/platform\.approve_license_renewal_proposal/);
  assert.match(routes,/platform\.issue_approved_license_renewal/);
