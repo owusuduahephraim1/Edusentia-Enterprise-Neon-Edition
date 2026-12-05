@@ -23,7 +23,13 @@ const isReady=(env:Env)=>{
   // gating, a test/live-specific key or explicit live-payment approval.
   const signingReady=signatureMode==="legacy"||
     (signatureMode==="modern"&&/^whsec_[A-Za-z0-9_-]{8,}$/.test(String(env.PAYSTACK_WEBHOOK_SECRET||"")));
-  const modeReady=(mode==="test"&&key.startsWith("sk_test_"))||
+  const now=Date.now();
+  const testExpiry=Date.parse(String(env.PAYSTACK_QA_TEST_CHECKOUT_EXPIRES_AT||""));
+  // QA checkout auto-closes after its short protected rollout window even if
+  // the owner forgets to redeploy the disabled Worker. Never permit open-ended
+  // test checkout in any environment.
+  const testWindow=Number.isFinite(testExpiry)&&testExpiry>now&&testExpiry<=now+48*60*60*1000;
+  const modeReady=(mode==="test"&&key.startsWith("sk_test_")&&testWindow)||
     (mode==="live"&&key.startsWith("sk_live_")&&env.PAYSTACK_LIVE_APPROVED==="true");
   return env.BILLING_CHECKOUT_ENABLED==="true"&&signingReady&&modeReady;
 };
