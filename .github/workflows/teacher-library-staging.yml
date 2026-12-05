@@ -152,7 +152,7 @@ jobs:
       - name: Refuse staging deployment containing cloned production school records
         run: node scripts/verify-teacher-staging-data.mjs
       - name: Require restricted renewal QA identity and owner-installed migrations before staging publish
-        if: github.event_name == 'pull_request' && github.head_ref == 'feat/license-renewal-management-centre'
+        if: (github.event_name == 'pull_request' && github.head_ref == 'feat/license-renewal-management-centre') || (github.event_name == 'workflow_dispatch' && github.ref_name == 'feat/license-renewal-management-centre')
         shell: bash
         run: |
           set -euo pipefail
@@ -246,7 +246,8 @@ jobs:
             };
             // Do not insert an empty renewal secret on other staging branches,
             // and do not publish PR #118 unless its protected QA secret exists.
-            if(process.env.GITHUB_HEAD_REF==="feat/license-renewal-management-centre"){
+            if(process.env.GITHUB_HEAD_REF==="feat/license-renewal-management-centre"||
+               process.env.GITHUB_REF_NAME==="feat/license-renewal-management-centre"){
               if(!process.env.LICENSE_RENEWAL_STAGING_NEON_URL)
                 throw Error("Missing protected restricted renewal staging secret");
               secrets.LICENSE_RENEWAL_DATABASE_URL=process.env.LICENSE_RENEWAL_STAGING_NEON_URL;
@@ -265,7 +266,7 @@ jobs:
       - name: Black-box HTTP, CORS and authentication tests against deployed staging Worker
         run: node scripts/smoke-teacher-staging.mjs
       - name: Confirm unauthenticated renewal route rejects access on staging
-        if: github.event_name == 'pull_request' && github.head_ref == 'feat/license-renewal-management-centre'
+        if: (github.event_name == 'pull_request' && github.head_ref == 'feat/license-renewal-management-centre') || (github.event_name == 'workflow_dispatch' && github.ref_name == 'feat/license-renewal-management-centre')
         shell: bash
         run: |
           set -euo pipefail
