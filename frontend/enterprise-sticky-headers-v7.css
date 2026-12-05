@@ -91,17 +91,6 @@
     white-space:nowrap;
   }
 }
-/* Licensing is a long, horizontally scrollable administration workspace.
- * The blue E-logo hero must scroll out naturally instead of covering the
- * school register and renewal controls on small screens. Keep the other
- * approved sticky workspace headers unchanged. */
-.eds-enterprise-ui #paContent .pa-page-head.pa-licensing-head {
-  position:static;
-  top:auto;
-  z-index:auto;
-  scroll-margin-top:0;
-}
-
 @media print {
   .eds-enterprise-ui #content .page-head,
   .eds-enterprise-ui #paContent .pa-page-head {
