@@ -23,6 +23,10 @@ test("Phase 8 release verifier checks the actual Cloudflare custom domain, rejec
  assert(script.includes('"license-renewal-centre.js"'));
  assert(script.includes('"license-renewal-centre.css"'));
  assert(script.includes('"api-client.js"'));
+ assert(script.includes('"applicant-onboarding.js"'));
+ assert(script.includes('"applicant-status.css"'));
+ assert(script.includes('Live Applicant Status HTML lacks source revision'));
+ assert(script.includes('Pending applicant portal must include plan preview'));
  assert(script.includes('Platform login must load the renewal feature bundle'));
  assert(script.includes('Production Licensing must mount the Renewal Management Centre'));
  assert(script.includes('"platform-saas-admin.css"'));
