@@ -1,0 +1,183 @@
+# Post-payment QA only. Never changes production, issues a code, or starts a checkout.
+name: Paystack QA webhook signature repair (protected post-activation)
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/paystack-qa-postactivation-webhook-repair.yml'
+      - 'worker/src/subscription-billing.ts'
+      - 'scripts/paystack-qa-staging-webhook-smoke.mjs'
+permissions:
+  contents: read
+concurrency:
+  group: edusentia-isolated-qa-test-paystack-worker
+  cancel-in-progress: false
+jobs:
+  qa-webhook-repair:
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.head_ref == 'feat/school-subscription-paystack-checkout' &&
+      vars.PAYSTACK_QA_WEBHOOK_REPAIR_PR_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    environment: teacher-library-staging
+    timeout-minutes: 20
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.TEACHER_STAGING_CF_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.TEACHER_STAGING_CF_ACCOUNT_ID }}
+      TEACHER_STAGING_WORKER_NEON_URL: ${{ secrets.TEACHER_STAGING_WORKER_NEON_URL }}
+      TEACHER_STAGING_ADMIN_NEON_URL: ${{ secrets.TEACHER_STAGING_ADMIN_NEON_URL }}
+      TEACHER_STAGING_SESSION_PEPPER: ${{ secrets.TEACHER_STAGING_SESSION_PEPPER }}
+      TEACHER_STAGING_EXPECTED_HOST: ${{ vars.TEACHER_STAGING_NEON_HOST }}
+      TEACHER_STAGING_TENANT: ${{ vars.TEACHER_STAGING_TENANT_DB }}
+      TEACHER_STAGING_NEON_HOST: ${{ vars.TEACHER_STAGING_NEON_HOST }}
+      TEACHER_STAGING_TENANT_DB: ${{ vars.TEACHER_STAGING_TENANT_DB }}
+      TEACHER_STAGING_WORKER_URL: https://edusentia-enterprise-neon-api-staging.edusentia-enterprise-neon.workers.dev
+      PAYSTACK_QA_TEST_SECRET_KEY: ${{ secrets.PAYSTACK_QA_TEST_SECRET_KEY }}
+      PAYSTACK_QA_SANDBOX_PR_ENABLED: ${{ vars.PAYSTACK_QA_SANDBOX_PR_ENABLED }}
+      PAYSTACK_STAGING_API_PR_ENABLED: ${{ vars.PAYSTACK_STAGING_API_PR_ENABLED }}
+      PAYSTACK_STAGING_PAGES_PR_ENABLED: ${{ vars.PAYSTACK_STAGING_PAGES_PR_ENABLED }}
+      PAYSTACK_QA_PROVIDER_PR_ENABLED: ${{ vars.PAYSTACK_QA_PROVIDER_PR_ENABLED }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Refuse production and unisolated configurations
+        shell: bash
+        run: |
+          set -euo pipefail
+          for secret in "$CLOUDFLARE_API_TOKEN" "$CLOUDFLARE_ACCOUNT_ID" "$TEACHER_STAGING_WORKER_NEON_URL" "$TEACHER_STAGING_ADMIN_NEON_URL" "$TEACHER_STAGING_SESSION_PEPPER" "$PAYSTACK_QA_TEST_SECRET_KEY"; do
+            test -n "$secret" || { echo "::error::Required isolated QA secret is missing."; exit 1; }
+          done
+          [[ "$PAYSTACK_QA_TEST_SECRET_KEY" =~ ^sk_test_[A-Za-z0-9_-]{8,}$ ]] ||
+            { echo "::error::A TEST-only merchant secret is required."; exit 1; }
+          for flag in "$PAYSTACK_QA_SANDBOX_PR_ENABLED" "$PAYSTACK_STAGING_API_PR_ENABLED" "$PAYSTACK_STAGING_PAGES_PR_ENABLED" "$PAYSTACK_QA_PROVIDER_PR_ENABLED"; do
+            test "$flag" != "true" || { echo "::error::Other deployment gates must remain closed."; exit 1; }
+          done
+          test "$TEACHER_STAGING_EXPECTED_HOST" = "ep-dark-band-bebb71rp.c-9.us-east-2.aws.neon.tech"
+          test "$TEACHER_STAGING_TENANT" = "edusentia_qa_000001"
+          test "${#TEACHER_STAGING_SESSION_PEPPER}" -ge 32
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const cfg=JSON.parse(fs.readFileSync("worker/wrangler.jsonc","utf8"));
+          const stage=cfg.env?.staging?.vars;
+          if(!stage||stage.APP_ORIGIN!=="https://edusentia-library-staging.pages.dev"||
+             stage.BILLING_CHECKOUT_ENABLED!=="false"||stage.PAYSTACK_MODE!=="disabled"||
+             stage.PAYSTACK_WEBHOOK_SIGNING_MODE!=="legacy"||stage.PAYSTACK_LIVE_APPROVED!=="false"||
+             stage.SCHOOL_ACCESS_GATE_ENABLED!=="true"||
+             cfg.vars.BILLING_CHECKOUT_ENABLED!=="false"||cfg.vars.PAYSTACK_MODE!=="disabled"||
+             cfg.vars.PAYSTACK_WEBHOOK_SIGNING_MODE!=="disabled"||cfg.vars.PAYSTACK_LIVE_APPROVED!=="false"||
+             cfg.env.staging.r2_buckets?.[0]?.bucket_name!=="edusentia-teacher-library-staging")
+            throw Error("A staging-only, disabled-checkout source configuration is required");
+          NODE
+      - name: Install test and SQL dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --ignore-scripts
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
+          fi
+      - name: Protect already active QA school and settled payment
+        shell: bash
+        run: |
+          set -euo pipefail
+          result="$(psql "$TEACHER_STAGING_ADMIN_NEON_URL" -XqAt -v ON_ERROR_STOP=1 -F '|' <<'SQL'
+            select
+              current_user='edusentia_qa_auditor',
+              current_database()='edusentia',
+              (select count(*) from platform.tenant_control where tenant_code='QA_EDUSENTIA_BILLING' and
+                 tenant_id='10000000-0000-4000-8000-000000000001'::uuid and
+                 database_name='edusentia_qa_000001' and status='active' and
+                 license_status='active' and requires_paid_activation and
+                 plan_code='starter' and license_expires_at>now())=1,
+              (select count(*) from platform.tenant_control where tenant_code<>'QA_EDUSENTIA_BILLING')=0,
+              (select count(*) from platform.admins where active and role='platform_super_admin' and mfa_required)=1,
+              (select count(*) from authn.mfa_totp_factors where verified_at is not null and disabled_at is null)=1,
+              (select count(*) from platform.billing_orders)=5,
+              (select count(*) from platform.billing_orders where
+                tenant_id='10000000-0000-4000-8000-000000000001'::uuid and
+                status='initiating' and verified_at is null and authorization_id is null and
+                amount_minor=100 and currency='GHS' and plan_code='starter' and period_type='academic_term')=4,
+              (select count(*) from platform.billing_orders where
+                tenant_id='10000000-0000-4000-8000-000000000001'::uuid and
+                status='active' and verified_at is not null and authorized_at is not null and
+                authorization_id is not null and amount_minor=100 and currency='GHS' and
+                plan_code='starter' and period_type='academic_term')=1,
+              (select count(*) from platform.plan_authorizations where
+                tenant_id='10000000-0000-4000-8000-000000000001'::uuid and
+                status='used' and redeemed_at is not null and used_at is not null and revoked_at is null)=1,
+              (select count(*) from platform.plan_authorizations)=1
+          SQL
+          )"
+          if [ "$result" != "t|t|t|t|t|t|t|t|t|t|t" ]; then
+            echo "::error::Existing paid QA school state changed. Refusing webhook-only deployment."
+            exit 1
+          fi
+      - name: Check actual Worker cryptography and security regressions
+        shell: bash
+        run: |
+          npm run check:worker
+          node scripts/paystack-qa-legacy-webhook-signature-smoke.mjs
+      - name: Build staging-only TEST webhook configuration with checkout disabled
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const file="worker/wrangler.jsonc",cfg=JSON.parse(fs.readFileSync(file,'utf8'));
+          cfg.env.staging.vars.PAYSTACK_MODE="test";
+          cfg.env.staging.vars.BILLING_CHECKOUT_ENABLED="false";
+          cfg.env.staging.vars.PAYSTACK_WEBHOOK_SIGNING_MODE="legacy";
+          cfg.env.staging.vars.PAYSTACK_LIVE_APPROVED="false";
+          cfg.env.staging.vars.PAYSTACK_QA_TEST_CHECKOUT_EXPIRES_AT="2000-01-01T00:00:00.000Z";
+          if(cfg.vars.PAYSTACK_MODE!=="disabled"||cfg.vars.BILLING_CHECKOUT_ENABLED!=="false")
+            throw Error("Unexpected production source configuration");
+          fs.writeFileSync(file,JSON.stringify(cfg,null,2)+"\n");
+          console.log("Prepared TEST-only webhook Worker, with checkout permanently disabled in this QA deployment.");
+          NODE
+          (cd worker && npx wrangler deploy --env staging --dry-run --outdir dist-qa-webhook-repair --experimental-provision=false --experimental-auto-create=false)
+      - name: Deploy only isolated QA webhook repair to Cloudflare staging
+        shell: bash
+        run: |
+          set -euo pipefail
+          file="$(mktemp "$RUNNER_TEMP/qa-webhook-worker-secrets.XXXXXX")"
+          chmod 600 "$file"
+          trap 'rm -f "$file"' EXIT
+          SECRETS_FILE="$file" node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          fs.writeFileSync(process.env.SECRETS_FILE,JSON.stringify({
+            DATABASE_URL:process.env.TEACHER_STAGING_WORKER_NEON_URL,
+            SESSION_PEPPER:process.env.TEACHER_STAGING_SESSION_PEPPER,
+            PAYSTACK_SECRET_KEY:process.env.PAYSTACK_QA_TEST_SECRET_KEY
+          }),{mode:0o600});
+          NODE
+          (cd worker && npx wrangler deploy --env staging --secrets-file "$file" --experimental-provision=false --experimental-auto-create=false) 2>&1 | tee "$RUNNER_TEMP/paystack-qa-webhook-deploy.log"
+          grep -Fq 'https://edusentia-enterprise-neon-api-staging.edusentia-enterprise-neon.workers.dev' "$RUNNER_TEMP/paystack-qa-webhook-deploy.log" ||
+            { echo "::error::Wrong Worker target. Release cannot be verified."; exit 1; }
+      - name: Verify actual QA HTTPS signature handling without a new payment
+        shell: bash
+        run: |
+          node scripts/smoke-teacher-staging.mjs
+          node scripts/paystack-qa-staging-webhook-smoke.mjs
+          echo "### Protected QA post-activation webhook repair deployed" >> "$GITHUB_STEP_SUMMARY"
+          echo "No checkout enabled. Production untouched. Active QA licence preserved." >> "$GITHUB_STEP_SUMMARY"
+          echo "Reset PAYSTACK_QA_WEBHOOK_REPAIR_PR_ENABLED=false immediately after this deployment." >> "$GITHUB_STEP_SUMMARY"
+      - name: Check completed paid order and licence remained untouched
+        shell: bash
+        run: |
+          set -euo pipefail
+          result="$(psql "$TEACHER_STAGING_ADMIN_NEON_URL" -XqAt -v ON_ERROR_STOP=1 -F '|' <<'SQL'
+            select
+              (select count(*) from platform.billing_orders)=5,
+              (select count(*) from platform.billing_orders where status='active' and
+                verified_at is not null and authorized_at is not null)=1,
+              (select count(*) from platform.plan_authorizations where status='used' and
+                redeemed_at is not null and used_at is not null)=1,
+              (select count(*) from platform.tenant_control where tenant_code='QA_EDUSENTIA_BILLING'
+                and license_status='active' and plan_code='starter')=1
+          SQL
+          )"
+          if [ "$result" != "t|t|t|t" ]; then
+            echo "::error::QA payment or licence changed unexpectedly after webhook-only verification."
+            exit 1
+          fi
