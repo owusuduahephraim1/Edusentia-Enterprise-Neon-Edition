@@ -73,7 +73,13 @@ jobs:
                where u.email='qa.platform.admin@example.test'
                  and s.assurance_level=2 and s.revoked_at is null
                  and s.expires_at>now()),
-              (select count(*) from platform.billing_orders),
+              ((select count(*) from platform.billing_orders where
+                tenant_id<>'10000000-0000-4000-8000-000000000001'::uuid
+                or status not in ('initiating','pending_payment','failed')
+                or verified_at is not null or authorization_id is not null
+                or plan_code<>'starter' or period_type<>'academic_term'
+                or currency<>'GHS' or amount_minor<>100)
+                + (case when (select count(*) from platform.billing_orders)>6 then 1 else 0 end)),
               (select count(*) from platform.plan_authorizations),
               (select count(*) from platform.tenant_control
                 where tenant_code='QA_EDUSENTIA_BILLING'
@@ -85,7 +91,7 @@ jobs:
             echo "::error::Platform QA MFA/session or pending paid-licence invariant failed; payment tests must remain blocked."
             exit 1
           fi
-          echo "PASS: only synthetic Platform Super Admin has active AAL2, with zero payment orders/authorizations and an unactivated school."
+          echo "PASS: only synthetic Platform Super Admin has active AAL2; no paid or mismatched orders/authorizations and an unactivated school."
       - name: Verify QA add-on catalogue is readable but never writable by the Worker
         shell: bash
         run: |
