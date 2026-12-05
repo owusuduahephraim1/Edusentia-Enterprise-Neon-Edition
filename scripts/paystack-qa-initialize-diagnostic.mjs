@@ -47,7 +47,7 @@ async function diagnostic(email,tag){
  const body={
   email,amount:100,currency:"GHS",reference:ref,
   callback_url:"https://edusentia-library-staging.pages.dev/payment-return.html",
-  metadata:{qa_diagnostic_only:true,not_an_edusentia_order:true}
+  metadata:{edusentia_order_id:randomUUID(),edusentia_tenant_id:"10000000-0000-4000-8000-000000000001",license_period_type:"academic_term",plan_code:"starter",qa_diagnostic_only:true,not_an_edusentia_order:true}
  };
  const response=await fetch("https://api.paystack.co/transaction/initialize",{
   method:"POST",redirect:"error",signal:AbortSignal.timeout(20000),
@@ -75,9 +75,9 @@ async function diagnostic(email,tag){
  console.log("Paystack TEST initialize diagnostic: "+JSON.stringify(result));
  return result;
 }
-const synthetic=await diagnostic("qa.admin@example.test","synthetic_account_email");
+const synthetic=await diagnostic("edusentia-test+qa-admin@example.com","exact_staging_payment_contact");
 if(!synthetic.initialized){
  await diagnostic("edusentia-test+"+randomUUID().slice(0,8)+"@example.com",
-   "documentation_style_email");
+   "unique_staging_style_email");
 }
 console.log("QA diagnostic completed. No payment was made; none of these provider-only links was published. No Edusentia order, licence or payment was altered.");
