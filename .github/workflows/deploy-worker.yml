@@ -218,6 +218,28 @@ jobs:
             exit 1
           fi
           echo 'Owner-installed subscription master schema and least-privilege catalogue access verified.'
+          # 0025l also contains owner-only CREATE / SECURITY DEFINER grants.
+          # Install it with edusentia_owner in a separately approved window.
+          # Never grant CREATE on platform to edusentia_runtime to bypass this.
+          if [ -f database/migrations/0025l_license_renewal_management.sql ]; then
+            renewal_verified="$(psql "$ADMIN_DATABASE_URL" -XqAt -v ON_ERROR_STOP=1 -F '|' <<'SQL'
+            select
+              current_database()='edusentia' and current_user='edusentia_runtime',
+              (select count(*) from app.schema_migrations
+                where version='0025l_license_renewal_management')=1,
+              to_regclass('platform.license_renewal_proposals') is not null,
+              has_table_privilege('edusentia_worker_runtime','platform.license_renewal_proposals','SELECT'),
+              not has_table_privilege('edusentia_worker_runtime','platform.license_renewal_proposals','INSERT,UPDATE,DELETE,TRUNCATE'),
+              has_function_privilege('edusentia_worker_runtime',
+                'platform.issue_approved_license_renewal(uuid,uuid,text,text,timestamptz)','EXECUTE');
+            SQL
+            )" || { echo '::error::Owner-issued renewal schema verification query failed.'; exit 1; }
+            if [ "$renewal_verified" != 't|t|t|t|t|t' ]; then
+              echo '::error::Renewal master migration 0025l or restricted RPC grants are missing. Install once as edusentia_owner with an independently approved maintenance change; refuse runtime or tenant migrations.'
+              exit 1
+            fi
+            echo 'Owner-installed renewal schema and least-privilege RPCs verified.'
+          fi
       - name: Install production Neon schema and verify all tenants without rotating live credentials
         if: steps.deployment_config.outputs.ready == 'true'
         env:
