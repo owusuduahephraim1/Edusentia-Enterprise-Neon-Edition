@@ -6,6 +6,8 @@ import {stripTypeScriptTypes} from "node:module";
 
 const root="frontend/license-renewal-centre.js";
 const ui=fs.readFileSync(root,"utf8");
+const renewalStyle=fs.readFileSync("frontend/license-renewal-centre.css","utf8");
+const platformHtml=fs.readFileSync("frontend/platform-saas-admin.html","utf8");
 const client=fs.readFileSync("frontend/api-client.js","utf8");
 const platform=fs.readFileSync("frontend/platform-saas-admin.js","utf8");
 const routes=fs.readFileSync("worker/src/platform-routes.ts","utf8");
@@ -161,4 +163,22 @@ test("refreshing Licensing never duplicates renewal code or draft event listener
  await ctx.window.EdusentiaRenewalCenter.mount(replacement,{tenants:[tenant]});
  assert.equal(counts.remove,2,"old root listeners must be detached");
  assert.equal(counts.add,4,"new root must receive exactly one handler per action");
+});
+
+test("renewal workspace metric cards are scoped and responsive; tables stay keyboard scrollable",async()=>{
+ const {panel}=await renderWith([], [tenant]);
+ assert.match(panel.innerHTML,/class="pa-panel pa-renewal-centre"/);
+ assert.equal((panel.innerHTML.match(/class="pa-metric"/g)||[]).length,3);
+ assert.match(panel.innerHTML,/role="region" tabindex="0" aria-label="Active school licences"/);
+ assert.match(renewalStyle,/\.pa-renewal-centre \.pa-metric-grid\s*\{/);
+ assert.match(renewalStyle,/grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);
+ assert.match(renewalStyle,/@media\(max-width:800px\)/);
+ assert.match(renewalStyle,/@media\(max-width:520px\)/);
+ assert.match(renewalStyle,/overflow-x:auto/);
+ assert.match(renewalStyle,/max-height:none/);
+ assert.doesNotMatch(renewalStyle,/^\.pa-metric\s*\{/m,"Do not alter metric styling outside the renewal centre");
+ const cssTag='license-renewal-centre.css?v=renewal-layout-v2';
+ assert.ok(platformHtml.includes(cssTag),"Renewal CSS must be linked in Platform Admin");
+ assert.ok(platformHtml.indexOf(cssTag)>platformHtml.indexOf("enterprise-design-system.css"),"Renewal styling must follow shared design system");
+ assert.ok(platformHtml.includes("license-renewal-centre.js?v=renewal-layout-v2"),"Updated JS must invalidate cached renewal markup");
 });
