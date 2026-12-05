@@ -8,6 +8,7 @@ const helper=fs.readFileSync("worker/src/renewal-db.ts","utf8");
 const platform=fs.readFileSync("worker/src/platform-routes.ts","utf8");
 const types=fs.readFileSync("worker/src/types.ts","utf8");
 const release=fs.readFileSync(".github/workflows/deploy-worker.yml","utf8");
+const staging=fs.readFileSync(".github/workflows/teacher-library-staging.yml","utf8");
 const schoolRoutes=fs.readFileSync("worker/src/routes.ts","utf8");
 const tenantDb=fs.readFileSync("worker/src/tenant-db.ts","utf8");
 const source=stripTypeScriptTypes(helper,{mode:"transform"})
@@ -86,4 +87,21 @@ test("never expose secrets in error messages, logs or repository source",()=>{
  assert.doesNotMatch(helper,/throw .*restrictedRaw/);
  assert.doesNotMatch(helper,/throw .*primaryRaw/);
  assert.doesNotMatch(helper,/return neon\(env\.DATABASE_URL\)/);
+});
+
+
+test("renewal PR staging deployment is opt-in, QA-credentialed and denied to anonymous users",()=>{
+ assert.match(staging,/vars\.LICENSE_RENEWAL_STAGING_PR_ENABLED == 'true'/);
+ assert.match(staging,/github\.head_ref == 'feat\/license-renewal-management-centre'/);
+ assert.match(staging,/secrets\.LICENSE_RENEWAL_STAGING_NEON_URL/);
+ assert.match(staging,/LICENSE_RENEWAL_STAGING_NEON_URL/);
+ assert.match(staging,/direct\(renewal\.hostname\)!==direct\(primary\.hostname\)/);
+ assert.match(staging,/current_user='edusentia_worker_login'/);
+ assert.match(staging,/0025l_license_renewal_management/);
+ assert.match(staging,/0025m_license_renewal_runtime_grants/);
+ assert.match(staging,/secrets\.LICENSE_RENEWAL_DATABASE_URL=process\.env\.LICENSE_RENEWAL_STAGING_NEON_URL/);
+ assert.match(staging,/code.*!= 401|\[ "\$code" != 401 \]|\[ "\$code" != '401' \]/);
+ assert.match(staging,/--env staging --secrets-file/);
+ assert.match(staging,/--experimental-auto-create=false/);
+ assert.doesNotMatch(staging,/wrangler secret put LICENSE_RENEWAL_DATABASE_URL(?!.*--env staging)/);
 });
