@@ -100,27 +100,6 @@ jobs:
             echo "No subscription billing code or migrations changed in this production push."
           fi
 
-      - name: Require isolated renewal database secret before Worker publication
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        working-directory: worker
-        shell: bash
-        run: |
-          set -euo pipefail
-          # This action lists NAMES only, never the secret value.
-          # Cloudflare secret put triggers a new Worker version, so prepare it
-          # in a separately approved release window before merging this PR.
-          npx wrangler secret list --format json > /tmp/edusentia-secret-names.json
-          node --input-type=module <<'NODE'
-          import fs from 'node:fs';
-          const secrets=JSON.parse(fs.readFileSync('/tmp/edusentia-secret-names.json','utf8'));
-          if(!Array.isArray(secrets)||!secrets.some(s=>s?.name==='LICENSE_RENEWAL_DATABASE_URL'))
-            throw Error('Missing restricted LICENSE_RENEWAL_DATABASE_URL secret. Do not publish Worker.');
-          console.log('Restricted renewal secret name verified; secret value was not read.');
-          NODE
-          rm -f /tmp/edusentia-secret-names.json
-
       - name: Install dependencies
         run: npm install --ignore-scripts
 
@@ -335,6 +314,28 @@ jobs:
           # Cloudflare retains secret_text bindings across normal code deploys.
           echo "Restricted Worker and provisioner identities verified. Preserving production database passwords, sessions and existing Worker secrets."
 
+
+      - name: Require isolated renewal database secret before Worker publication
+        if: steps.deployment_config.outputs.ready == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        working-directory: worker
+        shell: bash
+        run: |
+          set -euo pipefail
+          # This action lists NAMES only, never the secret value.
+          # Cloudflare secret put triggers a new Worker version, so prepare it
+          # in a separately approved release window before merging this PR.
+          npx wrangler secret list --format json > /tmp/edusentia-secret-names.json
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const secrets=JSON.parse(fs.readFileSync('/tmp/edusentia-secret-names.json','utf8'));
+          if(!Array.isArray(secrets)||!secrets.some(s=>s?.name==='LICENSE_RENEWAL_DATABASE_URL'))
+            throw Error('Missing restricted LICENSE_RENEWAL_DATABASE_URL secret. Do not publish Worker.');
+          console.log('Restricted renewal secret name verified; secret value was not read.');
+          NODE
+          rm -f /tmp/edusentia-secret-names.json
 
       - name: Final deploy and live health check
         id: live
