@@ -1,6 +1,28 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# Historical name retained for compatibility; this script mutates ONLY the
+# owner-confirmed synthetic QA project. It MUST NEVER target production.
+# The guard is intentionally before the first psql invocation.
+if [[ "${EDUSENTIA_SYNTHETIC_QA_CONFIRM:-}" != "I_CONFIRM_SYNTHETIC_QA_ONLY" ]]; then
+  echo "Refused: isolated synthetic QA confirmation is required before provisioning validation." >&2
+  exit 1
+fi
 : "${BOOTSTRAP_DATABASE_URL:?BOOTSTRAP_DATABASE_URL is required}"
+if ! BOOTSTRAP_DATABASE_URL="$BOOTSTRAP_DATABASE_URL" node --input-type=module -e '
+  const u=new URL(process.env.BOOTSTRAP_DATABASE_URL);
+  const host=u.hostname.replace("-pooler.",".");
+  if(!["postgresql:","postgres:"].includes(u.protocol) ||
+     host!=="ep-dark-band-bebb71rp.c-9.us-east-2.aws.neon.tech" ||
+     u.pathname!=="/edusentia"){
+    console.error("Refused: only dedicated synthetic QA Neon host and edusentia master are allowed.");
+    process.exit(1);
+  }
+'; then exit 1; fi
+EXPECTED_QA_API="https://edusentia-enterprise-neon-api-staging.edusentia-enterprise-neon.workers.dev"
+if [[ "${EDUSENTIA_API_BASE:-}" != "$EXPECTED_QA_API" ]]; then
+  echo "Refused: synthetic onboarding requires the dedicated staging Worker." >&2
+  exit 1
+fi
 
 MASTER_URL="$BOOTSTRAP_DATABASE_URL"
 TEMPLATE_DB="${TENANT_TEMPLATE_DATABASE:-edusentia_tenant_template}"
@@ -13,7 +35,7 @@ CONTACT_PHONE="+233000000000"
 COUNTRY="Ghana"
 API_BASE="${EDUSENTIA_API_BASE:-https://edusentia-enterprise-neon-api.edusentia-enterprise-neon.workers.dev}"
 
-echo "Starting production multi-school onboarding validation for: $SCHOOL_NAME"
+echo "Starting isolated synthetic multi-school onboarding validation for: $SCHOOL_NAME"
 
 ACTOR_ID="$(psql "$MASTER_URL" -Atc "select user_id from platform.admins where active and role='platform_super_admin' order by created_at limit 1")"
 test -n "$ACTOR_ID"
