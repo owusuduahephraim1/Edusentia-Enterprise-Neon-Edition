@@ -31,7 +31,13 @@ function harness({signature=true,key="sk_test_synthetic_only"}={}){
     headers:{"content-type":"application/json"},
     ...(method==="POST"?{body}: {})
   });
-  return {calls,handle,request,env:{PAYSTACK_SECRET_KEY:key}};
+  return {calls,handle,request,env:{
+    PAYSTACK_SECRET_KEY:key,
+    PAYSTACK_MODE:"test",
+    PAYSTACK_WEBHOOK_SIGNING_MODE:"legacy",
+    PAYSTACK_LIVE_APPROVED:"false",
+    BILLING_CHECKOUT_ENABLED:"false"
+  }};
 }
 
 test("A validly signed but malformed webhook is rejected before payment verification",async()=>{
@@ -43,6 +49,22 @@ test("A validly signed but malformed webhook is rejected before payment verifica
     assert.equal(body.error.code,"invalid_webhook_payload");
   }
   assert.deepEqual(h.calls,[]);
+});
+
+test("A disabled provider rejects even correctly signed incoming events, with no reconciliation",async()=>{
+  const h=harness();
+  const signed=JSON.stringify({event:"charge.success",
+    data:{reference:"EDS-11111111-1111-4111-8111-111111111111"}});
+  for(const override of [
+    {PAYSTACK_MODE:"disabled"},
+    {PAYSTACK_MODE:"live",PAYSTACK_SECRET_KEY:"sk_test_synthetic_only"},
+    {PAYSTACK_WEBHOOK_SIGNING_MODE:"disabled"},
+    {PAYSTACK_MODE:"live",PAYSTACK_SECRET_KEY:"sk_live_synthetic_only",PAYSTACK_LIVE_APPROVED:"false"}
+  ]){
+    const response=await h.handle(h.request(signed),{...h.env,...override},null,"qa-test");
+    assert.equal(response.status,503);
+    assert.deepEqual(h.calls,[]);
+  }
 });
 
 test("Signature and merchant-key gates fail closed even when event bytes are malformed",async()=>{
