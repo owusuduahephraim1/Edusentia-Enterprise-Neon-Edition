@@ -22,6 +22,8 @@ export interface Env {
   BILLING_CHECKOUT_ENABLED?: string;
   /** Test and live collection require distinct explicitly configured modes. */
   PAYSTACK_MODE?: string;
+  /** Explicit webhook signing method: disabled, legacy (sk_*), or modern (whsec_*). */
+  PAYSTACK_WEBHOOK_SIGNING_MODE?: string;
   PAYSTACK_LIVE_APPROVED?: string;
   PAYSTACK_SECRET_KEY?: string;
   PAYSTACK_WEBHOOK_SECRET?: string;
