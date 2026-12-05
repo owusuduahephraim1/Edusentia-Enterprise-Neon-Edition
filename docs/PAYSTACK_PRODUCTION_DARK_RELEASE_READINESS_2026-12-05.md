@@ -1,4 +1,15 @@
 # Edusentia subscription billing: production dark-release readiness
+
+## Verified checkpoint: staging closeout and recoverability (2026-12-05, 07:48 UTC)
+
+- The protected QA closeout workflow **passed all steps** in [run #47495540858](https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/47495540858). The isolated staging Worker now has checkout/provider/webhook signing disabled, its `PAYSTACK_SECRET_KEY` binding is confirmed absent from the Cloudflare settings API, essential school database/session bindings remain, school smoke passed, and the existing QA payment/licence ledger remained intact.
+- Scheduling correction `a9436b5f` moved the shared staging Worker concurrency lock into the three conditional jobs. A skipped opt-in workflow no longer holds the shared workflow-level lock. The latest Worker Quality Gate and release-asset checks passed.
+- **Owner follow-up:** reset GitHub Actions variable `PAYSTACK_QA_CLOSEOUT_PR_ENABLED=false`, and remove or disable only the TEST webhook destination in the Paystack TEST merchant dashboard. Repository Actions variables and Paystack merchant dashboard settings are not readable through the current GitHub connector; their final state is **unconfirmed**.
+- A fresh manual Neon production-main snapshot `edusentia-pre-subscription-dark-release-2026-12-05` was created at 07:47 UTC and restored, **without finalize**, to a separate protected recovery-validation branch `recovery/validate-subscription-dark-release-20261205`. Read-only checks matched the live master on 48 database entries, six disabled GHS plan prices, zero billing orders, zero billing events, one historical authorization, and two tenant-control records. The original production main branch was not replaced or deployed.
+- This establishes a Neon snapshot recovery checkpoint and **basic** restored schema/ledger consistency, not an independently encrypted off-platform backup or complete tenant recovery acceptance. A fresh verified encrypted full school backup and passed recovery test are mandatory for all operational schools under `scripts/verify-teacher-production-backup-readiness.mjs`. The current connector database role was denied SELECT on tenant `public.backup_exports`, so no successful tenant-backup assertion is made.
+- Production master currently records `0025g_platform_subscription_billing`; migrations `0025h` through `0025k` are still pending. They must be independently reviewed and validated before the protected production deployment.
+- **Decision unchanged:** PR #115 remains unmerged. `PAYSTACK_PROD_CODE_RELEASE_APPROVED` has not been enabled. Live Paystack collections remain disabled. Full code review, encrypted tenant backups/restore evidence, explicit code-release authorization, rollback owner and maintenance window remain required.
+
 Date: December 5, 2026
 Change: PR #115, school subscriptions with Paystack checkout, controlled approval and licence redemption.
 
