@@ -14,7 +14,7 @@ function makeHarness(record){
     "applicantStatusForm","applicantStatusLogin","applicantStatusDetails",
     "applicantStatusSchool","applicantStatusLabel","applicantStatusReference",
     "applicantStatusNote","applicantSchoolSignIn","applicantLogout",
-    "applicantResendForm","applicantPublicLinks","applicantPlanPreview",
+    "applicantResendForm","applicantResendPanel","applicantPublicLinks","applicantPlanPreview",
     "applicantStatusSupport","applicantMessage","applicantLoginPassword",
     "applicantLoginEmail","applicantLoginReference",
     "applicantResendEmail"
@@ -65,6 +65,7 @@ test("pending verified applicant only sees application review and non-purchasabl
   assert.equal(n.applicantStatusDetails.dataset.phase,"pending");
   assert.equal(n.applicantStatusLogin.classList.contains("hidden"),true);
   assert.equal(n.applicantPublicLinks.classList.contains("hidden"),true);
+  assert.equal(n.applicantResendPanel.classList.contains("hidden"),true);
   assert.equal(n.applicantPlanPreview.classList.contains("hidden"),false);
   assert.equal(n.applicantSchoolSignIn.classList.contains("hidden"),true);
   assert.equal(n.review.dataset.state,"current");
@@ -118,6 +119,7 @@ test("applicant sign-out closes status portal and restores public registration l
   assert.equal(x.nodes.applicantStatusDetails.classList.contains("hidden"),true);
   assert.equal(x.nodes.applicantStatusLogin.classList.contains("hidden"),false);
   assert.equal(x.nodes.applicantPublicLinks.classList.contains("hidden"),false);
+  assert.equal(x.nodes.applicantResendPanel.classList.contains("hidden"),false);
 });
 
 test("status portal is informational only and cannot initiate payment or academic operations",()=>{
