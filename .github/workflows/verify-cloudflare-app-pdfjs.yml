@@ -8,13 +8,13 @@ on:
       - 'scripts/verify-enterprise-ui-release-assets.mjs'
       - 'tests/enterprise-ui-release-assets.test.mjs'
       - '.github/workflows/verify-cloudflare-app-pdfjs.yml'
-  push:
+      - '.github/workflows/deploy-cloudflare-app.yml'
+  # Verify the custom domain only after its actual Pages publisher completes.
+  # A main push alone deploys GitHub Pages, NOT the separate Cloudflare app.
+  workflow_run:
+    workflows: ["Deploy Cloudflare Application Pages"]
+    types: [completed]
     branches: [main]
-    paths:
-      - 'frontend/**'
-      - 'scripts/verify-enterprise-ui-release-assets.mjs'
-      - 'tests/enterprise-ui-release-assets.test.mjs'
-      - '.github/workflows/verify-cloudflare-app-pdfjs.yml'
   workflow_dispatch:
 permissions:
   contents: read
@@ -24,6 +24,8 @@ jobs:
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -37,12 +39,19 @@ jobs:
           echo "feabdf309770ed24bba31a5467836cdc8cf639c705af27d52b585b041bb8527b  frontend/assets/vendor/pdfjs-3.11.174.worker.min.js" | sha256sum --check --status
           node --test tests/cloudflare-app-pdfjs-release.test.mjs tests/enterprise-ui-release-assets.test.mjs
   verify-live-cloudflare-app:
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'workflow_run' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_repository.full_name == github.repository &&
+       github.event.workflow_run.head_branch == 'main')
     needs: [verify-source]
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
