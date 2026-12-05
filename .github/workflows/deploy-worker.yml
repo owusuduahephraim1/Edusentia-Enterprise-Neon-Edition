@@ -71,7 +71,7 @@ jobs:
             fi
             # Avoid grep -q's SIGPIPE false negative under pipefail.
             changed_files="$(git diff --name-only "$PUSH_BEFORE" "$GITHUB_SHA")"
-            if grep -Eq '^(worker/src/(subscription-billing|billing-reconciliation)\.ts|worker/src/(routes|platform-routes|school-access|applicant-onboarding|provisioning|backup-service|restore-service|tenant-db|index|types)\.ts|worker/wrangler\.jsonc|database/migrations/0025[g-k]_[^/]+\.sql|frontend/(edusentia-billing|payment-return|applicant-onboarding|applicant-setup|applicant-status|register|platform-saas-admin|parity-enterprise-workspaces)(\.[^/]+)?|\.github/workflows/deploy-worker\.yml)$' <<< "$changed_files"; then
+            if grep -Eq '^(worker/src/(subscription-billing|billing-reconciliation)\.ts|worker/src/(routes|platform-routes|school-access|license-activation-window|applicant-onboarding|provisioning|backup-service|restore-service|tenant-db|index|types)\.ts|worker/wrangler\.jsonc|database/migrations/0025[g-l]_[^/]+\.sql|frontend/(license-renewal-centre|edusentia-billing|payment-return|applicant-onboarding|applicant-setup|applicant-status|register|platform-saas-admin|parity-enterprise-workspaces)(\.[^/]+)?|\.github/workflows/deploy-worker\.yml)$' <<< "$changed_files"; then
               billing_changed=true
             fi
           elif [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] &&

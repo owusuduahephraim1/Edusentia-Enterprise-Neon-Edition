@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
+import {stripTypeScriptTypes} from "node:module";
 
 const root="frontend/license-renewal-centre.js";
 const ui=fs.readFileSync(root,"utf8");
@@ -87,4 +88,31 @@ test("master schema is fail-closed and Worker has no renewal-table write privile
  assert.match(migration,/renewal_must_preserve_current_plan/);
  assert.doesNotMatch(migration,/update platform\.tenant_control set license_/);
  assert.doesNotMatch(migration,/PAYSTACK_MODE\s*=\s*live/);
+});
+
+test("school licence activation enforces start and expiry on the SERVER before applying changes",()=>{
+ const guardSource=fs.readFileSync("worker/src/license-activation-window.ts","utf8");
+ const js=stripTypeScriptTypes(guardSource,{mode:"transform"})
+   .replace(/^export /gm,"");
+ const {licenseActivationWindowFailure}=vm.runInNewContext(
+   js+"\n({licenseActivationWindowFailure})",{Date,Number,String,NaN},
+   {filename:"license-activation-window-guard.test.js"}
+ );
+ const start="2026-12-18T00:00:00.000Z",end="2027-03-26T23:59:59.999Z";
+ const at=iso=>Date.parse(iso);
+ assert.equal(licenseActivationWindowFailure(start,end,at("2026-12-17T23:59:59.999Z")),"not_started");
+ assert.equal(licenseActivationWindowFailure(start,end,at(start)),null);
+ assert.equal(licenseActivationWindowFailure(start,end,at("2026-12-18T23:59:59.999Z")),null);
+ assert.equal(licenseActivationWindowFailure(start,end,at("2027-03-26T23:59:59.999Z")),"expired");
+ assert.equal(licenseActivationWindowFailure(start,end,at("2027-04-01T00:00:00Z")),"expired");
+ assert.equal(licenseActivationWindowFailure("",end,at(start)),"invalid");
+ assert.equal(licenseActivationWindowFailure(start,start,at(start)),"invalid");
+ assert.equal(licenseActivationWindowFailure(null,end,at(start)),"invalid");
+ const schoolRoutes=fs.readFileSync("worker/src/routes.ts","utf8");
+ const claim=schoolRoutes.indexOf("const claimedRows=await master");
+ const check=schoolRoutes.indexOf("licenseActivationWindowFailure(claim.starts_at,claim.expires_at)",claim);
+ const apply=schoolRoutes.indexOf("const appliedRows=await sql",claim);
+ const release=schoolRoutes.indexOf("release_plan_authorization_claim(",claim);
+ assert.ok(claim>=0&&check>claim&&apply>check&&release>apply,
+   "Activation guard must execute after protected claim and before tenant changes, and release a rejected claim");
 });

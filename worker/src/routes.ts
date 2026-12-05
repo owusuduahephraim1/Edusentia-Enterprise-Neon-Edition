@@ -19,6 +19,7 @@ import { handleTeachingLibrary } from "./teaching-library";
 import { handleSbaScores } from "./sba-scores";
 import { handleGhanaStandards } from "./ghana-standards";
 import { schoolAccessForSession, restrictedRouteAllowed } from "./school-access";
+import { licenseActivationWindowFailure } from "./license-activation-window";
 import { handleSchoolBilling } from "./subscription-billing";
 
 // Authentication and authorization routes fail closed before tenant data access. Users, Reports, and Operations include the 0061 Neon production parity repairs.
@@ -301,6 +302,22 @@ export async function route(request:Request,env:Env,requestId:string):Promise<Re
     const hash=await sha256Hex(`edusentia:licence-authorization:v1:${code}:${env.SESSION_PEPPER}`);
     const claimedRows=await master`select platform.claim_plan_authorization(${ctx.tenantId}::uuid,${hash},${ctx.userId}) result`,claim=(claimedRows[0] as any)?.result||{};
     try{
+      // A one-time code can be issued 48h before coverage starts, but it must
+      // not replace the current licence until that coverage is actually valid.
+      // The claim is released by the catch below, so the code stays usable
+      // after its approved start without a new authorization or payment.
+      const windowFailure=licenseActivationWindowFailure(claim.starts_at,claim.expires_at);
+      if(windowFailure){
+        const reason=windowFailure==="not_started"
+          ?"This licence starts in the future. Redeem it on or after the approved coverage start date."
+          :windowFailure==="expired"
+            ?"The approved licence coverage has expired; request an updated authorization."
+            :"This licence authorization has an invalid coverage window.";
+        throw Object.assign(new Error(reason),{
+          code:windowFailure==="not_started"?"license_not_yet_valid":"invalid_license_coverage",
+          status:409
+        });
+      }
       const appliedRows=await sql`select app.platform_apply_license(
         ${ctx.tenantId}::uuid,${ctx.userId}::uuid,${String(claim.plan_code)},
         ${claim.starts_at}::timestamptz,${claim.expires_at}::timestamptz,${Number(claim.grace_days||0)}::integer,
