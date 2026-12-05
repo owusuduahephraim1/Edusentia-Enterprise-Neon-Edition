@@ -69,6 +69,13 @@ test("secure verification tokens are encoded in query parameters, never the host
   assert.equal(url.pathname,"/applicant-setup.html");
 });
 
+test("invalid verification URL fails before a pending registration or applicant account is inserted",()=>{
+  const registration=src.slice(src.indexOf('if(method==="POST"&&path==="/api/public/school-registration")'),src.indexOf('if(method==="POST"&&path==="/api/public/applicant/resend")'));
+  const preflight=registration.indexOf("linkFor(env,token);");
+  const write=registration.indexOf("await sql.transaction([");
+  assert.ok(preflight>0&&write>preflight,"Invalid setup configuration must reject before SQL writes.");
+});
+
 test("cannot silently reactivate production applicant registration as part of canonical URL fix",()=>{
   const s=fs.readFileSync("worker/src/applicant-onboarding.ts","utf8");
   assert.match(s,/SCHOOL_APPLICANT_LOGIN_ENABLED==="true"/);
