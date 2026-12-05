@@ -94,3 +94,13 @@
     font-size:27px;
   }
 }
+
+/* Nonsticky Platform Licensing hero: normal document flow at every viewport.
+ * Overrides Phase 7 sticky header only for the Licensing view. The school's
+ * certified E-logo headers and other platform sections remain untouched. */
+.eds-enterprise-ui #paContent .pa-page-head.pa-licensing-head{
+  position:static;
+  top:auto;
+  z-index:auto;
+  scroll-margin-top:0;
+}
