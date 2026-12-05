@@ -10,10 +10,15 @@ const auditorUrl="postgresql://edusentia_qa_auditor:synthetic-only-test@ep-dark-
 
 test("QA staging auditor allows exactly one MFA Administrator and no teacher or pupils before paid activation",()=>{
   assert.deepEqual(assertAdminStagingState(master,tenant),{
-    ok:true,adminCount:1,teacherCount:0,pupilCount:0,orderCount:0,licence:"pending_activation"
+    ok:true,adminCount:1,teacherCount:0,pupilCount:0,unexpectedOrderCount:0,licence:"pending_activation"
   });
   assert.match(MASTER_SQL,/license_status='pending_activation'/);
   assert.match(MASTER_SQL,/requires_paid_activation=true/);
+  assert.match(MASTER_SQL,/tenant_id<>'10000000-0000-4000-8000-000000000001'/);
+  assert.match(MASTER_SQL,/status not in \('initiating','pending_payment','failed'\)/);
+  assert.match(MASTER_SQL,/verified_at is not null/);
+  assert.match(MASTER_SQL,/amount_minor<>100/);
+  assert.match(MASTER_SQL,/billing_orders\)>6/);
   assert.match(TENANT_SQL,/role='system_admin'/);
   assert.match(TENANT_SQL,/mfa_required=true/);
   assert.match(TENANT_SQL,/public\.students/);
