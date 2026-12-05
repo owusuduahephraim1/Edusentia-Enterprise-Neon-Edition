@@ -1,5 +1,7 @@
 export interface Env {
   DATABASE_URL: string;
+  /** Separate master-only restricted login for renewal proposal operations. Never fall back to DATABASE_URL. */
+  LICENSE_RENEWAL_DATABASE_URL?: string;
   PROVISIONER_DATABASE_URL?: string;
   TENANT_TEMPLATE_DATABASE?: string;
   APP_ORIGIN: string;

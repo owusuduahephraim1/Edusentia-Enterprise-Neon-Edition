@@ -1,6 +1,7 @@
 // Reference-parity Platform Administration routes: master control plane + isolated tenant databases.
 import type { Env } from "./types";
 import { db } from "./db";
+import { restrictedRenewalDb } from "./renewal-db";
 import { readJson, json, error } from "./http";
 import { passwordHash, randomToken, sha256Hex } from "./crypto";
 import { authenticatePlatform, platformLogin, completePlatformMfa, logoutPlatform, setPlatformCookie, clearPlatformCookie } from "./platform-auth";
@@ -218,6 +219,66 @@ export async function platformRoute(request:Request,env:Env,requestId:string):Pr
     return json({ok:true,summary,registrations,tenants,plans,jobs,events,tenantHealth:health,auditEvents:audit,recoveryRequests:recovery,planAuthorizations:authorizations,deletionJobs:deletions,releaseGate:(releaseRows[0] as any)?.result||null,checkedAt:new Date().toISOString()});
   }
 
+  // Master-only licence renewal preparation. AAL2 Platform Super Admin only.
+  if(method==="GET"&&p==="/api/platform/license-renewals"){
+    const renewalSql=await restrictedRenewalDb(env);
+    const proposals=await renewalSql`select p.id,p.tenant_id,p.plan_code,p.period_type,p.period_label,
+      p.starts_at,p.expires_at,p.grace_days,p.reason,p.status,p.created_at,p.updated_at,
+      p.approved_at,p.issued_at,p.authorization_id,
+      t.tenant_code,t.school_name,t.license_expires_at as current_expires_at,
+      a.status as authorization_status,a.expires_at as code_valid_until
+      from platform.license_renewal_proposals p
+      join platform.tenant_control t on t.tenant_id=p.tenant_id
+      left join platform.plan_authorizations a on a.id=p.authorization_id
+      order by p.updated_at desc limit 250`;
+    return json({ok:true,proposals});
+  }
+  if(method==="POST"&&p==="/api/platform/license-renewals"){
+    const renewalSql=await restrictedRenewalDb(env);
+    const b=await readJson<any>(request);
+    const days=Number(b.graceDays);
+    if(!Number.isInteger(days)||days<0||days>90)
+      return error("invalid_grace_days","Select an explicit grace period from 0 to 90 days",422,requestId);
+    const tenantId=String(b.tenantId||"");
+    if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(tenantId))
+      return error("invalid_tenant","A valid existing school is required",422,requestId);
+    const rows=await renewalSql`select platform.save_license_renewal_proposal(
+      ${tenantId}::uuid,${ctx.userId}::uuid,
+      ${String(b.planCode||"")},${String(b.periodType||"")},${String(b.periodLabel||"")},
+      ${asIso(b.startsAt)}::timestamptz,${asIso(b.expiresAt)}::timestamptz,
+      ${days}::integer,${String(b.reason||"")}
+    ) result`;
+    return json((rows[0] as any)?.result||{ok:false});
+  }
+  const renewalAction=p.match(/^\/api\/platform\/license-renewals\/([0-9a-f-]{36})\/(approve|cancel|issue)$/i);
+  if(method==="POST"&&renewalAction){
+    const renewalSql=await restrictedRenewalDb(env);
+    const [,proposalId,action]=renewalAction;
+    if(action==="approve"){
+      const rows=await renewalSql`select platform.approve_license_renewal_proposal(
+        ${proposalId}::uuid,${ctx.userId}::uuid
+      ) result`;
+      return json((rows[0] as any)?.result||{ok:false});
+    }
+    if(action==="cancel"){
+      const b=await readJson<any>(request);
+      const rows=await renewalSql`select platform.cancel_license_renewal_proposal(
+        ${proposalId}::uuid,${ctx.userId}::uuid,${String(b.reason||"")}
+      ) result`;
+      return json((rows[0] as any)?.result||{ok:false});
+    }
+    // Code generation is separate from planning and approval, and the SQL RPC
+    // refuses issuance outside the 48-hour window before coverage starts.
+    const code=licenseAuthorizationCode();
+    const hash=await licenseAuthorizationHash(env,code);
+    const validUntil=new Date(Date.now()+72*60*60*1000).toISOString();
+    const rows=await renewalSql`select platform.issue_approved_license_renewal(
+      ${proposalId}::uuid,${ctx.userId}::uuid,${hash},${code.slice(-4)},
+      ${validUntil}::timestamptz
+    ) result`;
+    return json({...((rows[0] as any)?.result||{}),authorizationCode:code});
+  }
+
   let id=uuidPath(p,/^\/api\/platform\/registrations\/([0-9a-f-]{36})\/license$/i);
   if(method==="POST"&&id){
     const b=await readJson<any>(request),rows=await sql`select platform.configure_initial_license(${id}::uuid,${ctx.userId}::uuid,${String(b.periodType||"")},${String(b.periodLabel||"")},${asIso(b.startsAt)}::timestamptz,${asIso(b.expiresAt)}::timestamptz,${Number(b.graceDays??14)}::integer) result`;
@@ -283,7 +344,11 @@ export async function platformRoute(request:Request,env:Env,requestId:string):Pr
 
   id=uuidPath(p,/^\/api\/platform\/tenants\/([0-9a-f-]{36})\/license$/i);
   if(method==="POST"&&id){
-    const b=await readJson<any>(request),code=licenseAuthorizationCode(),hash=await licenseAuthorizationHash(env,code),validUntil=new Date(Date.now()+72*60*60*1000).toISOString();
+    const b=await readJson<any>(request),tenant=await tenantControl(sql,id);
+    // Same-plan renewals must not bypass the separately approved proposal.
+    if(String(b.planCode||"").trim().toLowerCase()===String(tenant.plan_code||"").trim().toLowerCase())
+      return error("renewal_approval_required","Prepare and approve a renewal before generating a one-time code",409,requestId);
+    const code=licenseAuthorizationCode(),hash=await licenseAuthorizationHash(env,code),validUntil=new Date(Date.now()+72*60*60*1000).toISOString();
     const rows=await sql`select platform.issue_plan_authorization(
       ${id}::uuid,${ctx.userId}::uuid,${String(b.planCode||"")},${String(b.periodType||"")},${String(b.periodLabel||"")},
       ${asIso(b.startsAt)}::timestamptz,${asIso(b.expiresAt)}::timestamptz,${Number(b.graceDays??14)}::integer,

@@ -3,6 +3,9 @@ create schema app;
 create schema authn;
 create schema platform;
 create role edusentia_worker_runtime;
+-- Production Worker DATABASE_URL uses this role, not edusentia_worker_runtime.
+create role edusentia_runtime;
+grant usage on schema platform to edusentia_runtime, edusentia_worker_runtime;
 create table app.tenants(id uuid primary key);
 create table authn.users(id uuid primary key);
 create table app.schema_migrations(version text primary key);

@@ -9,6 +9,7 @@ on:
       - 'tests/**'
       - 'scripts/teacher-library-*.mjs'
       - 'scripts/subscription-billing-browser-smoke.mjs'
+      - 'scripts/license-renewal-browser-smoke.mjs'
       - 'scripts/enterprise-design-system-browser-smoke.mjs'
       - 'scripts/enterprise-admin-detail-browser-smoke.mjs'
       - 'scripts/enterprise-finance-family-student-browser-smoke.mjs'
@@ -57,6 +58,16 @@ jobs:
         run: |
           npm install --no-save --ignore-scripts playwright@1.65.1
           npx playwright install --with-deps chromium
+      - name: Verify Renewal Centre desktop, tablet and mobile metric cards in real Chromium
+        run: node scripts/license-renewal-browser-smoke.mjs
+      - name: Save synthetic Renewal Centre desktop/mobile screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: licence-renewal-responsive-qa
+          path: artifacts/renewal-layout/*.png
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Run real Chromium Teacher Library and A4 PDF smoke
         run: node scripts/teacher-library-browser-smoke.mjs
       - name: Run real Chromium SBA desktop and mobile flows (synthetic, no live accounts)

@@ -1,0 +1,106 @@
+/* Licence Renewal Management Centre: isolated, responsive, accessible UI.
+   These rules are scoped to the Platform Admin renewal panel only.
+   Existing school workspaces, SBA, tenant tables and PDF layouts are untouched. */
+.eds-enterprise-ui #paConsole .pa-renewal-centre .pa-panel-head{
+  align-items:flex-start;
+  flex-wrap:wrap;
+}
+.eds-enterprise-ui #paConsole .pa-renewal-centre .pa-panel-head small{
+  display:block;
+  margin-top:5px;
+  max-width:72ch;
+  font-size:12px;
+  line-height:1.5;
+  color:#526985;
+}
+.eds-enterprise-ui #paConsole .pa-renewal-centre .pa-panel-body{
+  min-width:0;
+}
+.eds-enterprise-ui #paConsole .pa-renewal-centre .pa-metric-grid{
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:clamp(10px,1.2vw,16px);
+  margin:0 0 18px;
+}
+.eds-enterprise-ui #paConsole .pa-renewal-centre .pa-metric{
+  display:flex;
+  min-width:0;
+  min-height:99px;
+  flex-direction:column;
+  justify-content:space-between;
+  gap:12px;
+  padding:17px 19px;
+  border:1px solid #dce6f3;
+  border-radius:14px;
+  background:linear-gradient(165deg,#fff 0%,#f5f9ff 100%);
+  box-shadow:0 4px 14px rgba(20,54,96,.04);
+}
+.eds-enterprise-ui #paConsole .pa-renewal-centre .pa-metric span{
+  display:block;
+  overflow-wrap:anywhere;
+  color:#526985;
+  font-size:12px;
+  font-weight:750;
+  line-height:1.4;
+}
+.eds-enterprise-ui #paConsole .pa-renewal-centre .pa-metric strong{
+  display:block;
+  color:#123961;
+  font-size:clamp(25px,2.3vw,32px);
+  line-height:1;
+  font-weight:850;
+  letter-spacing:-.035em;
+  font-variant-numeric:tabular-nums;
+}
+.eds-enterprise-ui #paConsole .pa-renewal-centre .pa-health-scroll{
+  max-width:100%;
+  max-height:none;
+  padding:0;
+  overflow-x:auto;
+  overflow-y:visible;
+  overscroll-behavior-x:contain;
+  scrollbar-gutter:auto;
+  scrollbar-width:thin;
+  scrollbar-color:#b9c9da transparent;
+}
+.eds-enterprise-ui #paConsole .pa-renewal-centre .pa-health-scroll .pa-table{
+  width:100%;
+  min-width:720px;
+}
+.eds-enterprise-ui #paConsole .pa-renewal-centre .pa-health-scroll:focus-visible{
+  outline:2px solid #1e74c6;
+  outline-offset:2px;
+}
+@media(max-width:800px){
+  .eds-enterprise-ui #paConsole .pa-renewal-centre .pa-metric-grid{
+    grid-template-columns:repeat(2,minmax(0,1fr));
+  }
+}
+@media(max-width:520px){
+  .eds-enterprise-ui #paConsole .pa-renewal-centre .pa-metric-grid{
+    grid-template-columns:minmax(0,1fr);
+    gap:9px;
+    margin-bottom:14px;
+  }
+  .eds-enterprise-ui #paConsole .pa-renewal-centre .pa-metric{
+    min-height:70px;
+    padding:13px 15px;
+    flex-direction:row;
+    align-items:center;
+    gap:16px;
+  }
+  .eds-enterprise-ui #paConsole .pa-renewal-centre .pa-metric strong{
+    flex:0 0 auto;
+    font-size:27px;
+  }
+}
+
+/* Nonsticky Platform Licensing hero: normal document flow at every viewport.
+ * Overrides Phase 7 sticky header only for the Licensing view. The school's
+ * certified E-logo headers and other platform sections remain untouched. */
+.eds-enterprise-ui #paContent .pa-page-head.pa-licensing-head{
+  position:static;
+  top:auto;
+  z-index:auto;
+  scroll-margin-top:0;
+}

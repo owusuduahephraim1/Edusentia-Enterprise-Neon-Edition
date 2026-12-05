@@ -71,7 +71,7 @@ jobs:
             fi
             # Avoid grep -q's SIGPIPE false negative under pipefail.
             changed_files="$(git diff --name-only "$PUSH_BEFORE" "$GITHUB_SHA")"
-            if grep -Eq '^(worker/src/(subscription-billing|billing-reconciliation)\.ts|worker/src/(routes|platform-routes|school-access|applicant-onboarding|provisioning|backup-service|restore-service|tenant-db|index|types)\.ts|worker/wrangler\.jsonc|database/migrations/0025[g-k]_[^/]+\.sql|frontend/(edusentia-billing|payment-return|applicant-onboarding|applicant-setup|applicant-status|register|platform-saas-admin|parity-enterprise-workspaces)(\.[^/]+)?|\.github/workflows/deploy-worker\.yml)$' <<< "$changed_files"; then
+            if grep -Eq '^(worker/src/(subscription-billing|billing-reconciliation)\.ts|worker/src/(routes|platform-routes|school-access|license-activation-window|applicant-onboarding|provisioning|backup-service|restore-service|tenant-db|index|types)\.ts|worker/wrangler\.jsonc|database/migrations/0025[g-m]_[^/]+\.sql|frontend/(license-renewal-centre|edusentia-billing|payment-return|applicant-onboarding|applicant-setup|applicant-status|register|platform-saas-admin|parity-enterprise-workspaces)(\.[^/]+)?|\.github/workflows/deploy-worker\.yml)$' <<< "$changed_files"; then
               billing_changed=true
             fi
           elif [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] &&
@@ -218,6 +218,49 @@ jobs:
             exit 1
           fi
           echo 'Owner-installed subscription master schema and least-privilege catalogue access verified.'
+          # 0025l also contains owner-only CREATE / SECURITY DEFINER grants.
+          # Install it with edusentia_owner in a separately approved window.
+          # Never grant CREATE on platform to edusentia_runtime to bypass this.
+          if [ -f database/migrations/0025l_license_renewal_management.sql ]; then
+            renewal_verified="$(psql "$ADMIN_DATABASE_URL" -XqAt -v ON_ERROR_STOP=1 -F '|' <<'SQL'
+            select
+              current_database()='edusentia' and current_user='edusentia_runtime',
+              (select count(*) from app.schema_migrations
+                where version='0025l_license_renewal_management')=1,
+              (select count(*) from app.schema_migrations
+                where version='0025m_license_renewal_runtime_grants')=1,
+              to_regclass('platform.license_renewal_proposals') is not null,
+              has_table_privilege('edusentia_worker_runtime','platform.license_renewal_proposals','SELECT'),
+              not has_table_privilege('edusentia_worker_runtime','platform.license_renewal_proposals','INSERT,UPDATE,DELETE,TRUNCATE'),
+              has_function_privilege('edusentia_worker_runtime',
+                'platform.issue_approved_license_renewal(uuid,uuid,text,text,timestamptz)','EXECUTE'),
+              -- Renewal APIs use a SEPARATE restricted database secret and
+              -- existing edusentia_worker_login wrapper. CI maintenance still
+              -- connects as privileged edusentia_runtime, which must not be
+              -- mistaken for the active renewal execution identity.
+              has_table_privilege('edusentia_worker_login','platform.license_renewal_proposals','SELECT'),
+              not has_table_privilege('edusentia_worker_login','platform.license_renewal_proposals','INSERT,UPDATE,DELETE,TRUNCATE'),
+              has_function_privilege('edusentia_worker_login','platform.save_license_renewal_proposal(uuid,uuid,text,text,text,timestamptz,timestamptz,integer,text)','EXECUTE'),
+              has_function_privilege('edusentia_worker_login','platform.approve_license_renewal_proposal(uuid,uuid)','EXECUTE'),
+              has_function_privilege('edusentia_worker_login','platform.cancel_license_renewal_proposal(uuid,uuid,text)','EXECUTE'),
+              has_function_privilege('edusentia_worker_login','platform.issue_approved_license_renewal(uuid,uuid,text,text,timestamptz)','EXECUTE'),
+              (select count(*)=1 from pg_roles where rolname='edusentia_worker_login'
+                and rolcanlogin and rolinherit and not rolsuper and not rolcreatedb
+                and not rolcreaterole and not rolbypassrls),
+              (select count(*)=1 from pg_auth_members m
+                join pg_roles member_role on member_role.oid=m.member
+                join pg_roles granted on granted.oid=m.roleid
+                where member_role.rolname='edusentia_worker_login'
+                  and granted.rolname='edusentia_worker_runtime'
+                  and m.inherit_option and m.set_option and not m.admin_option);
+            SQL
+            )" || { echo '::error::Owner-issued renewal schema verification query failed.'; exit 1; }
+            if [ "$renewal_verified" != 't|t|t|t|t|t|t|t|t|t|t|t|t|t|t' ]; then
+              echo '::error::Renewal master migrations or restricted edusentia_worker_login ACLs are missing. Do not deploy or switch credentials; confirm 0025l/0025m and the dedicated login security.'
+              exit 1
+            fi
+            echo 'Owner-installed renewal schema and least-privilege RPCs verified.'
+          fi
       - name: Install production Neon schema and verify all tenants without rotating live credentials
         if: steps.deployment_config.outputs.ready == 'true'
         env:
@@ -271,6 +314,28 @@ jobs:
           # Cloudflare retains secret_text bindings across normal code deploys.
           echo "Restricted Worker and provisioner identities verified. Preserving production database passwords, sessions and existing Worker secrets."
 
+
+      - name: Require isolated renewal database secret before Worker publication
+        if: steps.deployment_config.outputs.ready == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        working-directory: worker
+        shell: bash
+        run: |
+          set -euo pipefail
+          # This action lists NAMES only, never the secret value.
+          # Cloudflare secret put triggers a new Worker version, so prepare it
+          # in a separately approved release window before merging this PR.
+          npx wrangler secret list --format json > /tmp/edusentia-secret-names.json
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const secrets=JSON.parse(fs.readFileSync('/tmp/edusentia-secret-names.json','utf8'));
+          if(!Array.isArray(secrets)||!secrets.some(s=>s?.name==='LICENSE_RENEWAL_DATABASE_URL'))
+            throw Error('Missing restricted LICENSE_RENEWAL_DATABASE_URL secret. Do not publish Worker.');
+          console.log('Restricted renewal secret name verified; secret value was not read.');
+          NODE
+          rm -f /tmp/edusentia-secret-names.json
 
       - name: Final deploy and live health check
         id: live
