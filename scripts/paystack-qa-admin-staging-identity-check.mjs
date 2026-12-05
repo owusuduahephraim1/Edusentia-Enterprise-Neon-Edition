@@ -14,7 +14,13 @@ select
  (select count(*) from platform.login_directory where email_normalized='qa.admin@example.test'
     and tenant_code='QA_EDUSENTIA_BILLING' and database_name='edusentia_qa_000001' and active),
  (select count(*) from platform.login_directory where email_normalized<>'qa.admin@example.test'),
- (select count(*) from platform.billing_orders)`.replaceAll("\n"," ").replace(/^select /,"select ").replace(/\s*,\s*\(/g,",(").replace(/\s*$/,"");
+ ((select count(*) from platform.billing_orders
+   where tenant_id<>'10000000-0000-4000-8000-000000000001'::uuid
+     or status not in ('initiating','pending_payment','failed')
+     or verified_at is not null or authorization_id is not null
+     or plan_code<>'starter' or period_type<>'academic_term'
+     or currency<>'GHS' or amount_minor<>100)
+   + (case when (select count(*) from platform.billing_orders)>6 then 1 else 0 end))`.replaceAll("\n"," ").replace(/^select /,"select ").replace(/\s*,\s*\(/g,",(").replace(/\s*$/,"");
 export const TENANT_SQL=`
 select
  (select count(*) from authn.users where id='${ADMIN_ID}'::uuid and email='qa.admin@example.test'),
@@ -56,10 +62,10 @@ export function assertAdminStagingState(master,tenant){
   };
   const m=parse(master,4),t=parse(tenant,9);
   if(m.some((v,i)=>v!==[1,1,0,0][i]))
-    throw Error("QA control plane has unexpected login, payment, or licence state");
+    throw Error("QA control plane has unexpected login, paid/mismatched order, or licence state");
   if(t.some((v,i)=>v!==[1,1,1,1,0,0,0,1,1][i]))
     throw Error("QA tenant must contain only the MFA-required Administrator and reference class/subject");
-  return {ok:true,adminCount:1,teacherCount:0,pupilCount:0,orderCount:0,licence:"pending_activation"};
+  return {ok:true,adminCount:1,teacherCount:0,pupilCount:0,unexpectedOrderCount:0,licence:"pending_activation"};
 }
 export function checkQaAdminStaging({auditorUrl,run=query}){
   const u=expectedConnection(auditorUrl);
@@ -70,5 +76,5 @@ export function checkQaAdminStaging({auditorUrl,run=query}){
 }
 if(process.argv[1]&&fileURLToPath(import.meta.url)===process.argv[1]){
   checkQaAdminStaging({auditorUrl:process.env.TEACHER_STAGING_ADMIN_NEON_URL});
-  console.log("PASS: isolated QA administrator-only staged identity, mandatory MFA, pending paid licence, no Teacher/pupils/orders.");
+  console.log("PASS: isolated QA administrator-only staging, mandatory MFA, no Teacher/pupils or paid/mismatched orders; checkout attempts may remain initiating.");
 }
