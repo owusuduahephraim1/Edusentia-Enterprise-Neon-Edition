@@ -31,7 +31,7 @@ const recent=Math.floor(fixedNow/1000);
 const modern=(timestamp=recent,message=raw,token=secret)=>new Headers({
   "Paystack-Signature":"t="+timestamp+",v1="+keyId+":"+digest(token,String(timestamp)+"."+message)
 });
-const env={PAYSTACK_WEBHOOK_SECRET:secret,PAYSTACK_SECRET_KEY:legacy};
+const env={PAYSTACK_WEBHOOK_SIGNING_MODE:"modern",PAYSTACK_WEBHOOK_SECRET:secret,PAYSTACK_SECRET_KEY:legacy};
 
 test("Paystack modern timestamped HMAC SHA512 accepts the unchanged raw event body",async()=>{
   assert.equal(await check(env,raw,modern()),true);
@@ -55,8 +55,13 @@ test("A bad modern signature cannot bypass validation using a valid deprecated h
   });
   assert.equal(await check(env,raw,headers),false);
 });
-test("Deprecated legacy HMAC SHA512 uses API secret, never webhook signing secret",async()=>{
-  assert.equal(await check(env,raw,new Headers({"X-Paystack-Signature":digest(legacy,raw)})),true);
-  assert.equal(await check(env,raw,new Headers({"X-Paystack-Signature":digest(secret,raw)})),false);
-  assert.equal(await check(env,raw,new Headers()),false);
+test("Explicit legacy mode validates HMAC SHA512, including a real dual-header event",async()=>{
+  const legacyEnv={...env,PAYSTACK_WEBHOOK_SIGNING_MODE:"legacy",PAYSTACK_WEBHOOK_SECRET:""};
+  const h=modern();
+  h.set("X-Paystack-Signature",digest(legacy,raw));
+  assert.equal(await check(legacyEnv,raw,h),true);
+  h.set("X-Paystack-Signature",digest(secret,raw));
+  assert.equal(await check(legacyEnv,raw,h),false);
+  assert.equal(await check(legacyEnv,raw,new Headers()),false);
+  assert.equal(await check({...legacyEnv,PAYSTACK_WEBHOOK_SIGNING_MODE:"disabled"},raw,h),false);
 });
