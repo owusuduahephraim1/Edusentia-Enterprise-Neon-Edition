@@ -1,5 +1,14 @@
 # Edusentia commercial subscription release tracker
 
+## Latest verified release state: master migrations installed (December 5, 2026)
+
+- The repository owner **explicitly approved** production master migrations `0025h` to `0025k` with live Paystack disabled. All 16 SQL statements were applied to the Neon production `main` branch **master database `edusentia` only**, in one transaction as `edusentia_owner`; PR #115 code was not deployed or merged.
+- Independent postcommit read-back found all five migration markers (`0025g` through `0025k`), two preserved existing active school records, **zero** existing schools requiring paid activation, zero billing orders/events, zero enabled subscription or add-on prices, zero applicant accounts, two disabled/nonfulfillable add-on catalogue entries, and read-only Worker add-on catalogue grants. The historical single authorization is unchanged.
+- NIS has a qualifying encrypted full backup and passed recovery check. WWM's precise onboarding-only exemption passed a scan of all 142 public tables. A recoverable Neon production snapshot `snap-delicate-frost-b5mzoid4` was created and tested in an isolated branch. Offsite project-wide export was not verified.
+- The latest tested code head `1c01f52c` passed Worker, Teacher Library, billing SQL, applicant SQL, Ghana CASS and Cloudflare asset checks; current release adjustments require new CI before merge. The frontend deployment change detection is being hardened to guarantee backend-first publication.
+- **Hold remains:** PR #115 is open, live Paystack is disabled, and no new production Worker/Pages code has been released. No independent PR review has been submitted. Before merging, complete the controlled code-release sign-off, set the short-lived owner-managed repository approval `PAYSTACK_PROD_CODE_RELEASE_APPROVED=true`, verify source payment flags are disabled, and identify the rollback owner and release window. Set that approval back to `false` after code publication. Activating real payments requires a separate commercial authorization.
+
+
 ## Verified checkpoint: staging closeout and recoverability (2026-12-05, 07:48 UTC)
 
 - The protected QA closeout workflow **passed all steps** in [run #47495540858](https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/47495540858). The isolated staging Worker now has checkout/provider/webhook signing disabled, its `PAYSTACK_SECRET_KEY` binding is confirmed absent from the Cloudflare settings API, essential school database/session bindings remain, school smoke passed, and the existing QA payment/licence ledger remained intact.

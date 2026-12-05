@@ -39,3 +39,11 @@ test("CI always verifies real synthetic PostgreSQL migrations and local R2",()=>
   assert.match(ci,/teacher-library-postgres-rpc-test\.sql/);
   assert.match(ci,/teacher-library-free-local-smoke\.mjs/);
 });
+
+test("Pages never publishes backend-affecting merge before the Worker, even with pipefail",()=>{
+  assert.match(pages,/changed_files="\$\(git diff --name-only/);
+  assert.match(pages,/grep -Eq '[^']*worker\//);
+  assert.match(pages,/<<< "\$changed_files"/);
+  assert.doesNotMatch(pages,/if git diff --name-only "\$base" "\$GITHUB_SHA" \|/);
+  assert.match(pages,/Backend-changing push: Pages will deploy after the Worker workflow succeeds/);
+});

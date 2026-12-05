@@ -1,5 +1,10 @@
 # Edusentia self-service school onboarding and licence access plan
 
+## Current production schema status, December 5, 2026
+
+The approved database-only maintenance installed `0025h_registration_contact_email` and `0025j_registration_applicant_identity` in the production **master** database. Existing schools retain their active licences and `requires_paid_activation=false`; the applicant and school-access Worker features remain disabled pending a separate code release and tested email provider. Do not interpret historical notes saying these schema migrations are QA-only as current status. New school approval is held until the application release has been independently verified. No live payments are enabled.
+
+
 **Stage:** security-gated implementation foundation in PR #115. **Do not merge or enable** the new school-access gate in production until all tests and required services are complete.
 
 ## Agreed policy

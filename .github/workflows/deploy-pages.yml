@@ -51,8 +51,10 @@ jobs:
                ! git cat-file -e "$base^{commit}" 2>/dev/null; then
               base="$(git rev-parse "$GITHUB_SHA^")"
             fi
-            if git diff --name-only "$base" "$GITHUB_SHA" | \
-               grep -Eq '^(worker/|database/migrations/|database/reference-compat/|database/tenant-template/|database/install-master\.sh$|database/runtime-role\.sql$|database/provisioner-role\.sql$|database/service-login-roles\.sql$|scripts/update-isolated-operational-tenants\.sh$|scripts/verify-teacher-production-readiness\.mjs$|\.github/workflows/deploy-worker\.yml$)'; then
+            # Capture the complete diff first: grep -q in a pipefail pipeline
+            # can close git diff's stdout early and miss backend changes.
+            changed_files="$(git diff --name-only "$base" "$GITHUB_SHA")"
+            if grep -Eq '^(worker/|database/migrations/|database/reference-compat/|database/tenant-template/|database/install-master\.sh$|database/runtime-role\.sql$|database/provisioner-role\.sql$|database/service-login-roles\.sql$|scripts/update-isolated-operational-tenants\.sh$|scripts/verify-teacher-production-readiness\.mjs$|\.github/workflows/deploy-worker\.yml$)' <<< "$changed_files"; then
               echo "configured=false" >> "$GITHUB_OUTPUT"
               echo "Backend-changing push: Pages will deploy after the Worker workflow succeeds."
               exit 0
