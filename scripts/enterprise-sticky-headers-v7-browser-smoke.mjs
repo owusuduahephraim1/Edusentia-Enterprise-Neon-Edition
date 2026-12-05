@@ -63,11 +63,11 @@ try{
    const logo=await heading.evaluate(x=>getComputedStyle(x,"::before").backgroundImage);
    assert(logo.includes("edusentia-mark.svg"),"E-logo must be retained");
    const barHeight=await bar.evaluate(x=>x.getBoundingClientRect().height);
-   await page.waitForFunction(kind=>{
-     const el=document.getElementById(kind==="super-admin"?"paConsole":"appShell");
-     return parseFloat(el.style.getPropertyValue("--eds-sticky-topbar-height"))>0;
-   },s.role);
-   const setHeight=await page.evaluate(kind=>parseFloat(document.getElementById(kind==="super-admin"?"paConsole":"appShell").style.getPropertyValue("--eds-sticky-topbar-height")),s.role);
+   await page.waitForFunction(isPlatform=>{
+     const el=document.getElementById(isPlatform?"paConsole":"appShell");
+     return !!el&&parseFloat(el.style.getPropertyValue("--eds-sticky-topbar-height"))>0;
+   },Boolean(s.platform));
+   const setHeight=await page.evaluate(isPlatform=>parseFloat(document.getElementById(isPlatform?"paConsole":"appShell").style.getPropertyValue("--eds-sticky-topbar-height")),Boolean(s.platform));
    assert(Math.abs(setHeight-barHeight)<3,"Actual topbar height must be measured");
    await page.evaluate(()=>scrollTo(0,750));
    await page.waitForFunction(()=>scrollY>600);
