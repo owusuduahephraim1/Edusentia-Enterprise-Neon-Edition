@@ -166,9 +166,10 @@ async function assertPaidOrderStillSettled(env:Env,sql:any,orderId:string){
   }
 }
 
-// Prefer Paystack's modern replay-resistant Paystack-Signature signing secret.
-// Legacy X-Paystack-Signature is accepted only when the new header is absent;
-// the legacy signature uses the merchant API secret key, not the whsec_ secret.
+// Paystack may send BOTH headers during migration. Use only the explicitly
+// configured verification mode: legacy validates the raw-body X-Paystack-
+// Signature with the merchant key; modern validates the timestamped
+// Paystack-Signature with whsec_. Modern mode NEVER falls back to legacy.
 async function verifyHmac(secret:string,message:string,digestHex:string){
   if(!/^[a-f0-9]{128}$/i.test(digestHex))return false;
   const bytes=new Uint8Array(digestHex.match(/../g)!.map(pair=>parseInt(pair,16)));
@@ -176,9 +177,20 @@ async function verifyHmac(secret:string,message:string,digestHex:string){
   return crypto.subtle.verify("HMAC",key,bytes,new TextEncoder().encode(message));
 }
 async function signatureValid(env:Env,body:string,headers:Headers){
+  const mode=String(env.PAYSTACK_WEBHOOK_SIGNING_MODE||"disabled");
+  if(mode==="legacy"){
+    // During Paystack's dual-header migration, validate ONLY the configured
+    // deprecated header with the known merchant key. An unconfigured modern
+    // signing secret must never block a correctly signed legacy-mode event.
+    return Boolean(env.PAYSTACK_SECRET_KEY)&&verifyHmac(
+      String(env.PAYSTACK_SECRET_KEY),body,
+      String(headers.get("x-paystack-signature")||"").trim()
+    );
+  }
+  if(mode!=="modern")return false;
   const modern=String(headers.get("paystack-signature")||"").trim();
   if(modern){
-    if(!env.PAYSTACK_WEBHOOK_SECRET?.startsWith("whsec_"))return false;
+    if(!/^whsec_[A-Za-z0-9_-]{8,}$/.test(String(env.PAYSTACK_WEBHOOK_SECRET||"")))return false;
     const fields=modern.split(",").map(x=>x.trim()),timestampFields=fields.filter(x=>x.startsWith("t="));
     if(timestampFields.length!==1||!/^[0-9]{10,13}$/.test(timestampFields[0].slice(2)))return false;
     const timestamp=Number(timestampFields[0].slice(2));
@@ -192,9 +204,9 @@ async function signatureValid(env:Env,body:string,headers:Headers){
     }
     return false;
   }
-  return Boolean(env.PAYSTACK_SECRET_KEY)&&verifyHmac(
-    String(env.PAYSTACK_SECRET_KEY),body,String(headers.get("x-paystack-signature")||"").trim()
-  );
+  // Modern signing is fail-closed, even if an attacker supplies a valid
+  // deprecated signature alongside an absent/invalid modern signature.
+  return false;
 }
 
 export async function handleBillingWebhook(request:Request,env:Env,sql:any,requestId:string):Promise<Response|null>{
