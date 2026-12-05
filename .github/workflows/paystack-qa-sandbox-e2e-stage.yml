@@ -105,7 +105,7 @@ jobs:
               (select count(*) from platform.billing_orders)=2,
               (select count(*) from platform.billing_orders where
                 tenant_id='10000000-0000-4000-8000-000000000001'::uuid and
-                reference ~ '^EDS-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' and
+                reference ~ '^EDS-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' and
                 contact_email ~ '^[A-Za-z0-9._+%-]+@example[.]test$' and
                 status='initiating' and amount_minor=100 and currency='GHS' and
                 coalesce(provider_transaction_id,'')='' and coalesce(checkout_url,'')='' and
