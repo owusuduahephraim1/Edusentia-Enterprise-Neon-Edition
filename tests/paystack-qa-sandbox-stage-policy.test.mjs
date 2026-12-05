@@ -58,7 +58,6 @@ test("Synthetic HTTP probe tests raw-body legacy HMAC, no downgrade and no payme
    const valid=createHmac("sha512",key).update(body).digest("hex");
    calls.push({method:options.method,raw:body,signed:signed===valid,modern:!!modern});
    const response=(status,body)=>new Response(JSON.stringify(body),{status});
-   if(modern)return response(403,{error:{code:"invalid_signature"}});
    if(signed!==valid)return response(403,{error:{code:"invalid_signature"}});
    let payload;
    try{payload=JSON.parse(body);}catch{return response(400,{error:{code:"invalid_webhook_payload"}});}
@@ -68,10 +67,10 @@ test("Synthetic HTTP probe tests raw-body legacy HMAC, no downgrade and no payme
  };
  const result=await probeQaStagingWebhook({key,fetchFn:mock});
  assert.equal(result.ok,true);
- assert.equal(result.checks,6);
+ assert.equal(result.checks,7);
  assert.equal(result.paid,false);
  assert.equal(result.realProviderDeliveryVerified,false);
- assert.equal(calls.length,6);
+ assert.equal(calls.length,7);
  assert.ok(calls.some(c=>c.modern&&c.signed));
  assert.ok(calls.some(c=>c.raw.includes("EDS-INVALID-QA-FIXTURE")&&c.signed));
 });
