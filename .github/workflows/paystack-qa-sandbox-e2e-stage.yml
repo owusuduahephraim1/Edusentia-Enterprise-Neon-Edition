@@ -90,7 +90,7 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/paystack-staging-connections-check.mjs
-          result="$(psql "$TEACHER_STAGING_ADMIN_NEON_URL" -XqAt -v ON_ERROR_STOP=1 -F '|' -c "
+          result="$(psql "$TEACHER_STAGING_ADMIN_NEON_URL" -XqAt -v ON_ERROR_STOP=1 -F '|' <<'SQL'
             select
               current_user='edusentia_qa_auditor',
               current_database()='edusentia',
@@ -117,7 +117,8 @@ jobs:
                 join platform.billing_orders o on o.id=e.order_id
                 where e.event_type='checkout_initialization_uncertain' and
                 e.details=jsonb_build_object('providerInitialized',false))=2
-          ")"
+          SQL
+          )"
           if [ "$result" != "t|t|t|t|t|t|t|t|t|t|t" ]; then
             safe_vector="$(printf '%s' "$result" | LC_ALL=C tr -cd 'tf|')"
             echo "::error::QA invariant checks failed (boolean vector: ${safe_vector:-empty}). No test checkout Worker will be deployed."
@@ -185,7 +186,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          result="$(psql "$TEACHER_STAGING_ADMIN_NEON_URL" -XqAt -v ON_ERROR_STOP=1 -F '|' -c "
+          result="$(psql "$TEACHER_STAGING_ADMIN_NEON_URL" -XqAt -v ON_ERROR_STOP=1 -F '|' <<'SQL'
             select
               -- Final check: TEST-only webhook ping cannot add or modify financial records.
               (select count(*) from platform.billing_orders)=2,
@@ -205,7 +206,8 @@ jobs:
               (select count(*) from platform.plan_authorizations)=0,
               (select license_status='pending_activation' from platform.tenant_control where tenant_code='QA_EDUSENTIA_BILLING'),
               (select requires_paid_activation from platform.tenant_control where tenant_code='QA_EDUSENTIA_BILLING')
-          ")"
+          SQL
+          )"
           if [ "$result" != "t|t|t|t|t|t|t" ]; then
             echo "::error::Synthetic ping must never create a payment, authorization or licence"; exit 1
           fi
