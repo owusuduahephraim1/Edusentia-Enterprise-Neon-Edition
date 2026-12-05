@@ -101,6 +101,11 @@ test("renewal PR staging deployment is opt-in, QA-credentialed and denied to ano
  assert.match(staging,/0025m_license_renewal_runtime_grants/);
  assert.match(staging,/secrets\.LICENSE_RENEWAL_DATABASE_URL=process\.env\.LICENSE_RENEWAL_STAGING_NEON_URL/);
  assert.match(staging,/code.*!= 401|\[ "\$code" != 401 \]|\[ "\$code" != '401' \]/);
+ assert.match(staging,/RENEWAL_STAGING:/);
+ assert.match(staging,/if \[ "\$RENEWAL_STAGING" != "true" \]; then/);
+ assert.match(staging,/if: env\.RENEWAL_STAGING != 'true'/);
+ assert.match(staging,/Teacher Library sign-in checks excluded/);
+ assert.match(staging,/Pending:.*Platform Super Admin MFA/);
  assert.match(staging,/--env staging --secrets-file/);
  assert.match(staging,/--experimental-auto-create=false/);
  assert.doesNotMatch(staging,/wrangler secret put LICENSE_RENEWAL_DATABASE_URL(?!.*--env staging)/);
