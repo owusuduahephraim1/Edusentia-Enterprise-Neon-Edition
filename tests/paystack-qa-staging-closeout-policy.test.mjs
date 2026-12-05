@@ -31,7 +31,7 @@ test("TEST secret deletion occurs only after disabled Worker and school smoke ch
  const deletion=yaml.indexOf("Retire only the staging Worker Paystack TEST secret");
  const binding=yaml.indexOf("Verify staging script has no Paystack secret");
  assert.ok(deploy>0&&smoke>deploy&&deletion>smoke&&binding>deletion);
- assert.match(yaml,/workers\\/scripts\\/\\$script_name\\/secrets\\/PAYSTACK_SECRET_KEY\\?url_encoded=true/);
+ assert.ok(yaml.includes("/workers/scripts/$script_name/secrets/PAYSTACK_SECRET_KEY?url_encoded=true"));
  assert.match(yaml,/curl --silent --show-error --max-time 30 -X DELETE/);
  assert.match(yaml,/Staging-only TEST credential deletion requested/);
  assert.doesNotMatch(yaml,/wrangler secret delete PAYSTACK_SECRET_KEY --env staging --yes/);
