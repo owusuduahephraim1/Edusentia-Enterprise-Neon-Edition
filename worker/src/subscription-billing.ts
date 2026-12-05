@@ -16,10 +16,16 @@ const clean=(value:unknown,max=300)=>String(value??"").trim().slice(0,max);
 const isReady=(env:Env)=>{
   const mode=String(env.PAYSTACK_MODE||"disabled");
   const key=String(env.PAYSTACK_SECRET_KEY||"");
-  const providerReady=String(env.PAYSTACK_WEBHOOK_SECRET||"").startsWith("whsec_");
+  const signatureMode=String(env.PAYSTACK_WEBHOOK_SIGNING_MODE||"disabled");
+  // Legacy Paystack webhooks use the existing API secret to authenticate the
+  // X-Paystack-Signature HMAC-SHA512 header. Modern webhooks additionally
+  // require the distinct whsec_ signing secret. Neither mode bypasses checkout
+  // gating, a test/live-specific key or explicit live-payment approval.
+  const signingReady=signatureMode==="legacy"||
+    (signatureMode==="modern"&&/^whsec_[A-Za-z0-9_-]{8,}$/.test(String(env.PAYSTACK_WEBHOOK_SECRET||"")));
   const modeReady=(mode==="test"&&key.startsWith("sk_test_"))||
     (mode==="live"&&key.startsWith("sk_live_")&&env.PAYSTACK_LIVE_APPROVED==="true");
-  return env.BILLING_CHECKOUT_ENABLED==="true"&&providerReady&&modeReady;
+  return env.BILLING_CHECKOUT_ENABLED==="true"&&signingReady&&modeReady;
 };
 function paymentCallbackUrl(env:Env,request:Request){
   // Redirect destinations must be exact approved application origins, never
@@ -139,7 +145,18 @@ async function signatureValid(env:Env,body:string,headers:Headers){
 export async function handleBillingWebhook(request:Request,env:Env,sql:any,requestId:string):Promise<Response|null>{
   if(new URL(request.url).pathname!=="/api/billing/paystack/webhook")return null;
   if(request.method!=="POST")return error("method_not_allowed","POST required",405,requestId);
-  if(!env.PAYSTACK_SECRET_KEY)return error("billing_not_configured","Payment provider is not configured",503,requestId);
+  // Webhooks are allowed when checkout is later paused so already-initialized
+  // orders can settle. They are NEVER accepted in a disabled/wrong-key
+  // provider environment. A valid HMAC alone cannot override this gate.
+  const providerMode=String(env.PAYSTACK_MODE||"disabled");
+  const providerKey=String(env.PAYSTACK_SECRET_KEY||"");
+  const signingMode=String(env.PAYSTACK_WEBHOOK_SIGNING_MODE||"disabled");
+  const modeValid=(providerMode==="test"&&providerKey.startsWith("sk_test_"))||
+    (providerMode==="live"&&providerKey.startsWith("sk_live_")&&env.PAYSTACK_LIVE_APPROVED==="true");
+  const signingValid=signingMode==="legacy"||
+    (signingMode==="modern"&&/^whsec_[A-Za-z0-9_-]{8,}$/.test(String(env.PAYSTACK_WEBHOOK_SECRET||"")));
+  if(!modeValid||!signingValid)
+    return error("billing_not_configured","Payment provider is not configured",503,requestId);
   const raw=await request.text();
   if(raw.length>100_000)return error("payload_too_large","Webhook is too large",413,requestId);
   if(!await signatureValid(env,raw,request.headers))
