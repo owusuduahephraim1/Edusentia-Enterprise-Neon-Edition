@@ -125,6 +125,10 @@ jobs:
           config.env.staging.vars.BILLING_CHECKOUT_ENABLED="true";
           config.env.staging.vars.PAYSTACK_WEBHOOK_SIGNING_MODE="legacy";
           config.env.staging.vars.PAYSTACK_LIVE_APPROVED="false";
+          // Maximum 24-hour sandbox checkout window. Worker runtime refuses
+          // any missing, expired or more-than-48-hour QA test cutoff.
+          config.env.staging.vars.PAYSTACK_QA_TEST_CHECKOUT_EXPIRES_AT=
+            new Date(Date.now()+24*60*60*1000).toISOString();
           if(config.vars.PAYSTACK_MODE!=="disabled"||
              config.vars.BILLING_CHECKOUT_ENABLED!=="false"||
              config.vars.PAYSTACK_WEBHOOK_SIGNING_MODE!=="disabled")
@@ -174,6 +178,6 @@ jobs:
           fi
           echo "### Protected TEST-mode QA Worker deployed" >> "$GITHUB_STEP_SUMMARY"
           echo "Exact synthetic school only. No live Paystack keys or checkout." >> "$GITHUB_STEP_SUMMARY"
-          echo "TEST checkout is ready for manual provider sandbox payment, but no payment has occurred." >> "$GITHUB_STEP_SUMMARY"
+          echo "TEST checkout is available only for the next 24 hours, then automatically closes. No payment has occurred." >> "$GITHUB_STEP_SUMMARY"
           echo "Immediately reset PAYSTACK_QA_SANDBOX_PR_ENABLED=false after this deployment." >> "$GITHUB_STEP_SUMMARY"
           echo "After QA, redeploy the standard disabled-checkout Worker and delete its PAYSTACK_SECRET_KEY secret." >> "$GITHUB_STEP_SUMMARY"
