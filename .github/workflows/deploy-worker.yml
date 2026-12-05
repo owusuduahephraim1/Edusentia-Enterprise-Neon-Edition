@@ -253,7 +253,7 @@ jobs:
                 where member_role.rolname='edusentia_worker_login'
                   and granted.rolname='edusentia_worker_runtime'
                   and m.inherit_option and m.set_option and not m.admin_option);
-            SQL
+          SQL
             )" || { echo '::error::Owner-issued renewal schema verification query failed.'; exit 1; }
             if [ "$renewal_verified" != 't|t|t|t|t|t|t|t|t|t|t|t|t|t|t' ]; then
               echo '::error::Renewal master migrations or restricted edusentia_worker_login ACLs are missing. Do not deploy or switch credentials; confirm 0025l/0025m and the dedicated login security.'
