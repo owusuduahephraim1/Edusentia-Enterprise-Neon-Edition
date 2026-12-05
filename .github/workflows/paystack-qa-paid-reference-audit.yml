@@ -1,3 +1,5 @@
+# Pre-payment diagnostics are intentionally disabled once the QA school is paid
+# and active; a future isolated pre-payment audit requires a separate opt-in.
 name: Audit synthetic Paystack TEST references (read-only)
 on:
   pull_request:
@@ -14,7 +16,8 @@ jobs:
   audit-qa-paid-references:
     if: >-
       github.event.pull_request.head.repo.full_name == github.repository &&
-      github.head_ref == 'feat/school-subscription-paystack-checkout'
+      github.head_ref == 'feat/school-subscription-paystack-checkout' &&
+      vars.PAYSTACK_QA_PREPAYMENT_AUDIT_PR_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 6
     environment: teacher-library-staging
