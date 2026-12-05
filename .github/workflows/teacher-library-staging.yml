@@ -52,6 +52,10 @@ jobs:
           github.event.pull_request.head.repo.full_name == github.repository &&
           github.head_ref == 'feat/school-subscription-paystack-checkout' &&
           vars.PAYSTACK_STAGING_PR_ENABLED == 'true')
+      || (github.event_name == 'pull_request' &&
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          github.head_ref == 'feat/license-renewal-management-centre' &&
+          vars.LICENSE_RENEWAL_STAGING_PR_ENABLED == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: teacher-library-staging
@@ -60,6 +64,9 @@ jobs:
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.TEACHER_STAGING_CF_ACCOUNT_ID }}
       TEACHER_STAGING_WORKER_NEON_URL: ${{ secrets.TEACHER_STAGING_WORKER_NEON_URL }}
       TEACHER_STAGING_ADMIN_NEON_URL: ${{ secrets.TEACHER_STAGING_ADMIN_NEON_URL }}
+      # Staging-only second master connection. Provision in protected GitHub
+      # environment, never as source text or a production Cloudflare secret.
+      LICENSE_RENEWAL_STAGING_NEON_URL: ${{ secrets.LICENSE_RENEWAL_STAGING_NEON_URL }}
       TEACHER_STAGING_SESSION_PEPPER: ${{ secrets.TEACHER_STAGING_SESSION_PEPPER }}
       TEACHER_STAGING_QA_TEACHER_EMAIL: ${{ secrets.TEACHER_STAGING_QA_TEACHER_EMAIL }}
       TEACHER_STAGING_QA_TEACHER_PASSWORD: ${{ secrets.TEACHER_STAGING_QA_TEACHER_PASSWORD }}
@@ -144,6 +151,52 @@ jobs:
           fi
       - name: Refuse staging deployment containing cloned production school records
         run: node scripts/verify-teacher-staging-data.mjs
+      - name: Require restricted renewal QA identity and owner-installed migrations before staging publish
+        if: github.event_name == 'pull_request' && github.head_ref == 'feat/license-renewal-management-centre'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$LICENSE_RENEWAL_STAGING_NEON_URL" || {
+            echo "::error::Set LICENSE_RENEWAL_STAGING_NEON_URL in protected teacher-library-staging environment; staging publication blocked."
+            exit 1
+          }
+          # Never echo or print the connection URL; compare URLs in memory.
+          node --input-type=module <<'NODE'
+          const primary=new URL(process.env.TEACHER_STAGING_WORKER_NEON_URL);
+          const renewal=new URL(process.env.LICENSE_RENEWAL_STAGING_NEON_URL);
+          const direct=host=>host.toLowerCase().replace("-pooler.",".");
+          if(!["postgresql:","postgres:"].includes(renewal.protocol)||
+             renewal.username!=="edusentia_worker_login"||!renewal.password||
+             renewal.pathname!=="/edusentia"||
+             !["require","verify-full"].includes(renewal.searchParams.get("sslmode")||"")||
+             direct(renewal.hostname)!==direct(primary.hostname)||
+             direct(renewal.hostname)!==process.env.TEACHER_STAGING_EXPECTED_HOST)
+            throw Error("Restricted renewal QA URL is not on approved synthetic Neon host and role.");
+          console.log("Restricted renewal QA URL identity and hostname matched; credentials were not exposed.");
+          NODE
+          verified="$(psql "$LICENSE_RENEWAL_STAGING_NEON_URL" -XqAt -v ON_ERROR_STOP=1 -F '|' <<'SQL'
+          select
+            current_user='edusentia_worker_login' and current_database()='edusentia',
+            (select count(*) from app.schema_migrations where version in (
+              '0025l_license_renewal_management','0025m_license_renewal_runtime_grants'
+            ))=2,
+            to_regclass('platform.license_renewal_proposals') is not null,
+            has_table_privilege(current_user,'platform.license_renewal_proposals','SELECT'),
+            not has_table_privilege(current_user,'platform.license_renewal_proposals','INSERT,UPDATE,DELETE,TRUNCATE'),
+            (select count(*) from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+              where n.nspname='platform' and p.proname in (
+                'save_license_renewal_proposal','approve_license_renewal_proposal',
+                'cancel_license_renewal_proposal','issue_approved_license_renewal'
+              ) and has_function_privilege(current_user,p.oid,'EXECUTE'))=4,
+            (select not rolbypassrls and not rolcreatedb and not rolcreaterole
+              from pg_roles where rolname=current_user);
+          SQL
+          )"
+          if [ "$verified" != 't|t|t|t|t|t|t' ]; then
+            echo "::error::Restricted staging renewal schema or least-privilege ACL failed; refusing deployment."
+            exit 1
+          fi
+          echo "Staging restricted renewal login, 0025l/0025m and four audited RPCs verified."
       - name: Seed one synthetic school learner only after the inherited-data quarantine passes
         if: github.event_name == 'pull_request' && github.head_ref == 'feature/ghana-wassce-2027-evidence-audit'
         shell: bash
@@ -187,10 +240,18 @@ jobs:
           trap 'rm -f "$SECRETS_FILE"' EXIT
           SECRETS_FILE="$SECRETS_FILE" node --input-type=module -e '
             import fs from "node:fs";
-            fs.writeFileSync(process.env.SECRETS_FILE,JSON.stringify({
+            const secrets={
               DATABASE_URL:process.env.TEACHER_STAGING_WORKER_NEON_URL,
               SESSION_PEPPER:process.env.TEACHER_STAGING_SESSION_PEPPER
-            }),{mode:0o600});
+            };
+            // Do not insert an empty renewal secret on other staging branches,
+            // and do not publish PR #118 unless its protected QA secret exists.
+            if(process.env.GITHUB_HEAD_REF==="feat/license-renewal-management-centre"){
+              if(!process.env.LICENSE_RENEWAL_STAGING_NEON_URL)
+                throw Error("Missing protected restricted renewal staging secret");
+              secrets.LICENSE_RENEWAL_DATABASE_URL=process.env.LICENSE_RENEWAL_STAGING_NEON_URL;
+            }
+            fs.writeFileSync(process.env.SECRETS_FILE,JSON.stringify(secrets),{mode:0o600});
           '
           (cd worker && npx wrangler deploy --env staging --secrets-file "$SECRETS_FILE" --experimental-provision=false --experimental-auto-create=false) 2>&1 | tee "$RUNNER_TEMP/teacher-staging-deploy.log"
           WORKER_URL="$(grep -Eo 'https://[^[:space:]]+\.workers\.dev' "$RUNNER_TEMP/teacher-staging-deploy.log" | tail -1)"
@@ -203,6 +264,17 @@ jobs:
           echo "TEACHER_STAGING_WORKER_URL=$WORKER_URL" >> "$GITHUB_ENV"
       - name: Black-box HTTP, CORS and authentication tests against deployed staging Worker
         run: node scripts/smoke-teacher-staging.mjs
+      - name: Confirm unauthenticated renewal route rejects access on staging
+        if: github.event_name == 'pull_request' && github.head_ref == 'feat/license-renewal-management-centre'
+        shell: bash
+        run: |
+          set -euo pipefail
+          code="$(curl --silent --show-error --max-time 15 -o /dev/null -w '%{http_code}' "$TEACHER_STAGING_WORKER_URL/api/platform/license-renewals")"
+          if [ "$code" != 401 ]; then
+            echo "::error::Staging renewal endpoint did not reject anonymous access (HTTP $code)."
+            exit 1
+          fi
+          echo "Unauthenticated renewal route rejected (HTTP 401); real AAL2 acceptance remains manual."
       - name: Real Cloudflare R2 round-trip in dedicated staging bucket
         shell: bash
         run: |
