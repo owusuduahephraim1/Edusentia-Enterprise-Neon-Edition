@@ -116,7 +116,7 @@ jobs:
               (select count(*) from platform.billing_events e
                 join platform.billing_orders o on o.id=e.order_id
                 where e.event_type='checkout_initialization_uncertain' and
-                e.details='{"providerInitialized":false}'::jsonb)=2
+                e.details=jsonb_build_object('providerInitialized',false))=2
           ")"
           if [ "$result" != "t|t|t|t|t|t|t|t|t|t|t" ]; then
             echo "::error::Isolation, MFA, unpaid or licence state changed. No test checkout Worker will be deployed."
