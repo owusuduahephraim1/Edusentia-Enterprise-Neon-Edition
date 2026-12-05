@@ -62,7 +62,30 @@ for(const order of orders){
   exactTestReferenceAndAmountMatch:!!matches
  });
 }
-// A transaction outside Edusentia cannot be joined to a synthetic order.
+// Search the latest TEST transactions without displaying any customer data.
+// A payment completed separately in Paystack is not automatically an Edusentia
+// checkout. Only an exact QA reference or matching synthetic tenant metadata
+// can be associated with this isolated school.
+let recentMatched=0,recentSuccessful=0,recentExternal=0;
+const recent=await request("/transaction?perPage=100");
+if(recent.valid&&Array.isArray(recent.data)){
+ const references=new Set(orders.map(x=>x.reference));
+ for(const item of recent.data){
+  if(!item||typeof item!=="object")continue;
+  const ref=String(item.reference||"");
+  const matched=references.has(ref)||
+    (item.metadata&&item.metadata.edusentia_tenant_id===TENANT&&
+     /^EDS-[0-9a-f-]{36}$/i.test(ref));
+  if(matched){
+    recentMatched++;
+    if(item.domain==="test"&&item.status==="success")recentSuccessful++;
+    if(!references.has(ref))recentExternal++;
+  }
+ }
+}
+console.log("Recent Paystack TEST Edusentia-linked transactions (counts only): "+
+ JSON.stringify({matched:recentMatched,successful:recentSuccessful,
+  taggedWithoutLocalOrder:recentExternal,apiReadSucceeded:recent.valid}));
 console.log("READ-ONLY synthetic QA Paystack verification results:");
 for(const result of results)console.log(JSON.stringify(result));
 console.log("No order, webhook, licence, payment or permission was modified.");
