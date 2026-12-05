@@ -69,8 +69,235 @@ jobs:
               echo "::error::Cannot inspect production push change range; refusing unreviewed deployment."
               exit 1
             fi
-            if git diff --name-only "$PUSH_BEFORE" "$GITHUB_SHA" |
-               grep -Eq '^(worker/src/(subscription-billing|billing-reconciliation)\.ts|database/migrations/0025[g-k]_[^/]+\.sql|frontend/(edusentia-billing|payment-return)(\.[^/]+)?)$'; then
+            # A grep -q pipeline under pipefail can report SIGPIPE on the
+            # producer and accidentally bypass this security gate. Capture
+            # the whole verified change range first and then inspect it.
+            changed_files="$(git diff --name-only "$PUSH_BEFORE" "$GITHUB_SHA")"
+            if grep -Eq '^(worker/src/(subscription-billing|billing-reconciliation)\.ts|worker/src/(routes|platform-routes|school-access|applicant-onboarding|provisioning|backup-service|restore-service|tenant-db|index|types)\.ts|worker/wrangler\.jsonc|database/migrations/0025[g-k]_[^/]+\.sql|frontend/(edusentia-billing|payment-return|applicant-onboarding|applicant-setup|applicant-status|register|platform-saas-admin|parity-enterprise-workspaces)(\.[^/]+)?|\.github/workflows/deploy-worker\.yml)
+          elif [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] &&
+               [ -f worker/src/subscription-billing.ts ]; then
+            # Explicit manual deployments on a billing-enabled source tree
+            # must also be intentional; do not allow manual-gate bypasses.
+            billing_changed=true
+          fi
+          if [ "$billing_changed" = true ]; then
+            if [ "$PAYSTACK_PROD_CODE_RELEASE_APPROVED" != "true" ]; then
+              echo "::error::Production billing code/migrations require an explicitly reviewed one-time PAYSTACK_PROD_CODE_RELEASE_APPROVED=true repository variable."
+              exit 1
+            fi
+            node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const cfg=JSON.parse(fs.readFileSync('worker/wrangler.jsonc','utf8'));
+          const vars=cfg.vars||{};
+          if(vars.BILLING_CHECKOUT_ENABLED!=='false'||
+             vars.PAYSTACK_MODE!=='disabled'||
+             vars.PAYSTACK_LIVE_APPROVED!=='false'||
+             vars.PAYSTACK_WEBHOOK_SIGNING_MODE!=='disabled')
+            throw Error('Production code release must preserve disabled live payments and webhooks');
+          console.log('Production billing code release approved; live collections remain explicitly disabled.');
+          NODE
+          else
+            echo "No subscription billing code or migrations changed in this production push."
+          fi
+
+      - name: Install dependencies
+        run: npm install --ignore-scripts
+
+      - name: Quality gates
+        run: |
+          npm run check
+          npm test
+
+      - id: deployment_config
+        name: Check deployment configuration
+        env:
+          BOOTSTRAP_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL || secrets.DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          ready=true
+          [ -n "$CLOUDFLARE_API_TOKEN" ] || { echo "CLOUDFLARE_API_TOKEN is not configured for this repository."; ready=false; }
+          [ -n "$CLOUDFLARE_ACCOUNT_ID" ] || { echo "CLOUDFLARE_ACCOUNT_ID is not configured for this repository."; ready=false; }
+          [ -n "$BOOTSTRAP_DATABASE_URL" ] || { echo "::error::DATABASE_URL or NEON_DATABASE_URL is not configured for this repository."; ready=false; }
+          echo "ready=$ready" >> "$GITHUB_OUTPUT"
+          if [ "$ready" != true ]; then
+            echo "::error::Production deployment requires the Neon maintenance connection and Cloudflare credentials. Existing Worker secrets are verified separately."
+            exit 1
+          fi
+
+      - name: Require completed production owner bootstrap
+        if: steps.deployment_config.outputs.ready == 'true'
+        env:
+          BOOTSTRAP_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL || secrets.DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y postgresql-client
+          fi
+          ADMIN_DATABASE_URL="$(BOOTSTRAP_DATABASE_URL="$BOOTSTRAP_DATABASE_URL" node --input-type=module -e '
+            const u=new URL(process.env.BOOTSTRAP_DATABASE_URL);
+            u.hostname=u.hostname.replace("-pooler.",".");
+            u.pathname="/edusentia";
+            process.stdout.write(u.toString());
+          ')"
+          echo "::add-mask::$ADMIN_DATABASE_URL"
+          test "$(psql "$ADMIN_DATABASE_URL" -Atc "select current_database()")" = "edusentia"
+          test "$(psql "$ADMIN_DATABASE_URL" -Atc "select current_user")" = "edusentia_runtime"
+          test "$(psql "$ADMIN_DATABASE_URL" -Atc "select schema_version from app.release_identity where edition='Edusentia Enterprise Neon Edition' limit 1")" = "0025" || {
+            echo "::error::Production owner bootstrap is incomplete. Run database/production-owner-bootstrap.sh with edusentia_owner before deployment."
+            exit 1
+          }
+          test "$(psql "$ADMIN_DATABASE_URL" -Atc "select version from app.release_identity where edition='Edusentia Enterprise Neon Edition' limit 1")" = "neon-v1.0.0-r42"
+          test "$(psql "$ADMIN_DATABASE_URL" -Atc "select count(*)=2 from pg_roles where rolname in('edusentia_worker_login','edusentia_provisioner_login') and rolcanlogin and not rolsuper and not rolcreaterole and not rolbypassrls")" = "t"
+          echo "Production owner bootstrap readiness verified before code deployment."
+
+      - name: Ensure private R2 bucket and verify existing production Cloudflare Worker without creating resources
+        if: steps.deployment_config.outputs.ready == 'true'
+        working-directory: worker
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx wrangler r2 bucket info edusentia-enterprise-neon --json >/dev/null
+          curl --fail --silent --show-error \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/edusentia-enterprise-neon-api/settings" \
+            -o "$RUNNER_TEMP/worker-existing-settings.json"
+          node ../scripts/verify-worker-secret-bindings.mjs "$RUNNER_TEMP/worker-existing-settings.json"
+          echo "Existing production Worker and R2 confirmed. No paid resources created."
+
+      - name: Require current verified encrypted school backups and non-destructive recovery tests
+        if: steps.deployment_config.outputs.ready == 'true'
+        env:
+          NEON_PRODUCTION_MASTER_URL: ${{ secrets.NEON_DATABASE_URL || secrets.DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          node scripts/verify-teacher-production-backup-readiness.mjs
+          echo "Current school backup and in-memory recovery readiness verified. Production migrations may proceed."
+
+      # Runtime has no CREATE privilege on the production master platform
+      # schema. New billing tables and registration functions must be installed
+      # in a separately approved database-owner session before runtime deployment.
+      # This fails before ANY master or tenant schema writes if the owner step
+      # was not completed. Never grant broad CREATE to the runtime role.
+      - name: Require owner-installed subscription master migrations before runtime deployment
+        if: steps.deployment_config.outputs.ready == 'true'
+        env:
+          BOOTSTRAP_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL || secrets.DATABASE_URL }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ ! -f database/migrations/0025k_platform_billing_addon_catalog_read.sql ]; then
+            echo 'No subscription master add-on release in this source tree.'
+            exit 0
+          fi
+          ADMIN_DATABASE_URL="$(BOOTSTRAP_DATABASE_URL="$BOOTSTRAP_DATABASE_URL" node --input-type=module -e '
+            const u=new URL(process.env.BOOTSTRAP_DATABASE_URL);
+            u.hostname=u.hostname.replace("-pooler.",".");
+            u.pathname="/edusentia";
+            process.stdout.write(u.toString());
+          ')"
+          echo "::add-mask::$ADMIN_DATABASE_URL"
+          verified="$(psql "$ADMIN_DATABASE_URL" -XqAt -v ON_ERROR_STOP=1 -F '|' <<'SQL'
+          select
+            current_database()='edusentia' and current_user='edusentia_runtime',
+            (select count(*) from app.schema_migrations where version in (
+              '0025g_platform_subscription_billing',
+              '0025h_registration_contact_email',
+              '0025i_platform_billing_addons',
+              '0025j_registration_applicant_identity',
+              '0025k_platform_billing_addon_catalog_read'
+            ))=5,
+            to_regclass('platform.billing_addon_prices') is not null,
+            to_regclass('platform.registration_applicant_accounts') is not null,
+            has_table_privilege('edusentia_worker_runtime','platform.billing_addon_prices','SELECT'),
+            not has_table_privilege('edusentia_worker_runtime','platform.billing_addon_prices','INSERT,UPDATE,DELETE,TRUNCATE');
+          SQL
+          )" || { echo '::error::Subscription owner-schema verification query failed.'; exit 1; }
+          if [ "$verified" != 't|t|t|t|t|t' ]; then
+            echo '::error::Owner-required billing master migrations or least-privilege ACL missing; refuse any runtime/tenant migration. Apply approved 0025h-0025k migrations with edusentia_owner through a separately authorized maintenance step.'
+            exit 1
+          fi
+          echo 'Owner-installed subscription master schema and least-privilege catalogue access verified.'
+      - name: Install production Neon schema and verify all tenants without rotating live credentials
+        if: steps.deployment_config.outputs.ready == 'true'
+        env:
+          BOOTSTRAP_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL || secrets.DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y postgresql-client
+          fi
+
+          ADMIN_DATABASE_URL="$(BOOTSTRAP_DATABASE_URL="$BOOTSTRAP_DATABASE_URL" node --input-type=module -e '
+            const u=new URL(process.env.BOOTSTRAP_DATABASE_URL);
+            u.hostname=u.hostname.replace("-pooler.",".");
+            u.pathname="/edusentia";
+            process.stdout.write(u.toString());
+          ')"
+          echo "::add-mask::$ADMIN_DATABASE_URL"
+
+          test "$(psql "$ADMIN_DATABASE_URL" -Atc "select current_database()")" = "edusentia"
+          test "$(psql "$ADMIN_DATABASE_URL" -Atc "select current_user")" = "edusentia_runtime"
+
+          BOOTSTRAP_DATABASE_URL="$ADMIN_DATABASE_URL" bash database/install-master.sh
+
+          # Owner-only role grants are established once by production-owner-bootstrap.sh.
+          # Production deployment runs as edusentia_runtime and verifies those roles below
+          # instead of replaying owner-only GRANT statements.
+          BOOTSTRAP_DATABASE_URL="$ADMIN_DATABASE_URL" TENANT_TEMPLATE_DATABASE="edusentia_tenant_template" bash database/tenant-template/install.sh
+
+          # Existing isolated-ready schools must receive additive compatibility upgrades too.
+          # This is idempotent and fails closed unless every tenant reaches the full 258-operation surface.
+          BOOTSTRAP_DATABASE_URL="$ADMIN_DATABASE_URL" bash scripts/update-isolated-operational-tenants.sh
+
+          # Fail closed on any unmigrated tenant before changing live Worker secrets or code.
+          # This is read-only. It checks all isolated_ready schools, RLS and restricted RPC ACLs.
+          NEON_PRODUCTION_MASTER_URL="$ADMIN_DATABASE_URL" node scripts/verify-teacher-production-readiness.mjs
+          # Stage 3 is an additive school upgrade; check every isolated school
+          # before any Worker code or secret binding is deployed.
+          NEON_PRODUCTION_MASTER_URL="$ADMIN_DATABASE_URL" node scripts/verify-ghana-production-readiness.mjs
+
+          # Wrapper roles are created or revalidated by the controlled production bootstrap.
+          # Runtime has ADMIN only on these password-bearing wrappers, never on the fixed service roles.
+          test "$(psql "$ADMIN_DATABASE_URL" -Atc "select count(*)=2 from pg_roles where rolname in('edusentia_worker_login','edusentia_provisioner_login') and rolcanlogin and not rolsuper and not rolcreaterole and not rolbypassrls")" = "t"
+          test "$(psql "$ADMIN_DATABASE_URL" -Atc "select count(*)=2 from pg_auth_members m join pg_roles granted on granted.oid=m.roleid join pg_roles member_role on member_role.oid=m.member where member_role.rolname='edusentia_runtime' and granted.rolname in('edusentia_worker_login','edusentia_provisioner_login') and m.admin_option and not m.inherit_option and not m.set_option")" = "t"
+          test "$(psql "$ADMIN_DATABASE_URL" -Atc "select count(*)=2 from pg_auth_members m join pg_roles granted on granted.oid=m.roleid join pg_roles member_role on member_role.oid=m.member where member_role.rolname in('edusentia_worker_login','edusentia_provisioner_login') and granted.rolname in('edusentia_worker_runtime','edusentia_provisioner') and not m.admin_option and m.inherit_option and m.set_option")" = "t"
+
+          # Ordinary feature deployments NEVER rotate service login passwords:
+          # Cloudflare wrangler secret put triggers immediate live deployments.
+          # The existing restricted database wrappers and required Worker secrets
+          # were verified above, before any tenant migration or Worker change.
+          # Cloudflare retains secret_text bindings across normal code deploys.
+          echo "Restricted Worker and provisioner identities verified. Preserving production database passwords, sessions and existing Worker secrets."
+
+
+      - name: Final deploy and live health check
+        id: live
+        if: steps.deployment_config.outputs.ready == 'true'
+        working-directory: worker
+        run: |
+          set -euo pipefail
+          npx wrangler deploy --experimental-provision=false --experimental-auto-create=false 2>&1 | tee /tmp/final-worker-deploy.log
+          WORKER_URL="$(grep -Eo 'https://[^[:space:]]+\.workers\.dev' /tmp/final-worker-deploy.log | tail -1)"
+          test -n "$WORKER_URL" || { echo "Could not determine workers.dev URL"; exit 1; }
+          echo "worker_url=$WORKER_URL" >> "$GITHUB_OUTPUT"
+          curl --fail --silent --show-error --retry 5 --retry-delay 2 "$WORKER_URL/api/health" | tee /tmp/health.json
+          node -e 'const fs=require("node:fs"); const h=JSON.parse(fs.readFileSync("/tmp/health.json","utf8")); if(!h.ok || !h.database || !h.storage) process.exit(1); console.log("Live Worker health check passed.")'
+          # Release proof: anonymous users must reach the new Teacher Library
+          # route but must never be permitted to read school workspace data.
+          if test -f ../database/reference-compat/0089_teacher_planning_library.sql; then
+            WORKER_URL="${WORKER_URL%/}"
+            http_code="$(curl --silent --show-error --max-time 12 \
+              -o /tmp/teacher-production-anonymous.json -w '%{http_code}' \
+              "$WORKER_URL/api/teaching-library/context")"
+            test "$http_code" = 401 || {
+              echo "::error::Live Teacher Library route failed anonymous 401 authorization check (HTTP $http_code)."
+              exit 1
+            }
+            echo "Live Teacher Library route is deployed and rejects anonymous requests."
+          fi
+ <<< "$changed_files"; then
               billing_changed=true
             fi
           elif [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] &&

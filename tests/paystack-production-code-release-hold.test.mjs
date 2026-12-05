@@ -27,3 +27,21 @@ test("source-level production payment and signing switches remain disabled",()=>
  assert.equal(prod.PAYSTACK_WEBHOOK_SIGNING_MODE,"disabled");
  assert.match(pipeline,/Production code release must preserve disabled live payments/);
 });
+
+test("billing push detection is not vulnerable to grep -q SIGPIPE under pipefail",()=>{
+ assert.match(pipeline,/changed_files="\$\(git diff --name-only/);
+ assert.match(pipeline,/<<< "\$changed_files"/);
+ assert.doesNotMatch(pipeline,/if git diff --name-only "\$PUSH_BEFORE" "\$GITHUB_SHA" \|/);
+ assert.match(pipeline,/worker\/src\/\(routes\|platform-routes\|school-access/);
+});
+test("owner-only master migrations and catalogue ACL are required before runtime migration",()=>{
+ const prerequisite=pipeline.indexOf("Require owner-installed subscription master migrations before runtime deployment");
+ const installer=pipeline.indexOf("Install production Neon schema and verify all tenants without rotating live credentials");
+ assert.ok(prerequisite>0&&installer>prerequisite);
+ for(const migration of ["0025g_platform_subscription_billing","0025h_registration_contact_email","0025i_platform_billing_addons","0025j_registration_applicant_identity","0025k_platform_billing_addon_catalog_read"]){
+   assert.ok(pipeline.includes(migration));
+ }
+ assert.match(pipeline,/current_user=\x27edusentia_runtime\x27/);
+ assert.match(pipeline,/has_table_privilege\(\x27edusentia_worker_runtime\x27/);
+ assert.match(pipeline,/Owner-required billing master migrations or least-privilege ACL missing/);
+});

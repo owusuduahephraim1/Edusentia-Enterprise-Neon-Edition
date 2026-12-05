@@ -1,5 +1,14 @@
 # Edusentia subscription billing: production dark-release readiness
 
+## Production migration ownership preflight (December 5, 2026)
+
+- **Private validation passed:** all 16 statements from migrations `0025h` to `0025k` were applied together as `edusentia_owner` in the already private `validation/subscription-billing-20261204` Neon branch. Read-only validation found five migration markers, two unchanged tenant-control records, no billing orders, zero enabled base/add-on prices, and `SELECT`-only Worker access to the add-on catalogue. Production `main` still has only `0025g` and has not changed.
+- **Critical privilege boundary:** production deployment uses `edusentia_runtime`, which has **no CREATE privilege** on the master `platform` or `app` schemas. Running new owner-only DDL with that identity would fail, possibly after partially applying earlier migrations.
+- Updated the protected deployment workflow to require owner-applied versions `0025g` through `0025k`, both new master tables, and read-only Worker catalogue grants **before any master/tenant database installation**. Missing prerequisites abort the code release with no schema writes. `edusentia_runtime` must not receive broad CREATE.
+- A separately approved, audited owner-maintenance session must install pending master migrations `0025h` through `0025k` in order before enabling the one-time production code-release approval variable. The production owner credential stays protected, never copied into GitHub code or chat.
+- Hardened push-change inspection by capturing `git diff --name-only` before `grep -Eq`, avoiding a `pipefail`/SIGPIPE false negative. Also includes the new school-access routes and operational integration files in the sensitive change set.
+
+
 ## Verified checkpoint: staging closeout and recoverability (2026-12-05, 07:48 UTC)
 
 - The protected QA closeout workflow **passed all steps** in [run #47495540858](https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/47495540858). The isolated staging Worker now has checkout/provider/webhook signing disabled, its `PAYSTACK_SECRET_KEY` binding is confirmed absent from the Cloudflare settings API, essential school database/session bindings remain, school smoke passed, and the existing QA payment/licence ledger remained intact.
