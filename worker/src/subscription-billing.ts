@@ -46,7 +46,29 @@ function paymentCallbackUrl(env:Env,request:Request){
 }
 
 
-function emailFor(ctx:SessionContext){const e=clean(ctx.email,254).toLowerCase();if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e))throw fail("Your administrator email address must be valid before checkout");return e;}
+function emailFor(ctx:SessionContext,env:Env){
+  const email=clean(ctx.email,254).toLowerCase();
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
+    throw fail("Your administrator email address must be valid before checkout","invalid_checkout_email",422);
+  // The isolated QA identity intentionally uses .test (RFC 2606), which
+  // Paystack rejects during transaction initialization. Substitute only a
+  // known synthetic *payment contact*, never the account/login identity.
+  // No production domain or other school can enter this special case.
+  if(env.PAYSTACK_MODE==="test"&&
+    env.APP_ORIGIN==="https://edusentia-library-staging.pages.dev"&&
+    ctx.tenantId==="10000000-0000-4000-8000-000000000001"&&
+    email==="qa.admin@example.test"){
+    const contact=clean(env.PAYSTACK_QA_TEST_CONTACT_EMAIL,254).toLowerCase();
+    if(!/^edusentia-test\+[a-z0-9_-]{2,40}@example\.com$/.test(contact))
+      throw fail("The synthetic QA payment contact has not been configured","billing_not_configured",503);
+    return contact;
+  }
+  // Reserved testing domains may authenticate a QA user, but they cannot be
+  // sent to a real payment provider as a billable customer identity.
+  if(/\.(?:test|invalid|example)$/i.test(email.split("@")[1]||""))
+    throw fail("Please set a valid billing email address before checkout","invalid_checkout_email",422);
+  return email;
+}
 function requireSchoolMfa(ctx:SessionContext){if(ctx.role!=="system_admin")throw fail("Only the School System Administrator can purchase plans","forbidden",403);if(ctx.assuranceLevel<2)throw fail("Verify MFA before creating or verifying a payment","mfa_required",403);}
 
 async function paystack(env:Env,path:string,options?:RequestInit){
@@ -221,7 +243,7 @@ export async function handleSchoolBilling(request:Request,env:Env,sql:any,ctx:Se
         where tc.tenant_id=${ctx.tenantId}::uuid and tc.status='active' limit 1
       ) limit 1`;
     if(!quoted[0])return error("price_not_authorized","This plan and licence period cannot currently be purchased",409,requestId);
-    const amount=Number((quoted[0] as any).amount_minor),contact=emailFor(ctx);
+    const amount=Number((quoted[0] as any).amount_minor),contact=emailFor(ctx,env);
     const old=await sql`select * from platform.billing_orders
       where tenant_id=${ctx.tenantId}::uuid and request_key=${requestKey}::uuid limit 1`;
     if(old[0]){
