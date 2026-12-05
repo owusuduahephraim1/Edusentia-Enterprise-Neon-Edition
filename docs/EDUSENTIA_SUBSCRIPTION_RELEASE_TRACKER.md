@@ -1,5 +1,19 @@
 # Edusentia commercial subscription release tracker
 
+
+## Verified TEST E2E and production dark-release HOLD, December 5, 2026
+
+- **Paystack TEST payment, one-time licence and authentic webhook accepted.** QA order: one verified Starter / Term GH₵1.00 transaction; Platform Super Admin MFA approval, single-use code redemption, master and isolated school licence activation, and unlocked QA dashboard all confirmed. Paystack event 6830366912 was resent once after the strict signing-mode correction and the dashboard displayed **Delivered / HTTP 200** with Worker response `{"ok":true}`.
+- Read-only QA financial ledger after the webhook: five orders, exactly one verified active paid order, four older unpaid attempts, one consumed authorization, no unused codes, no duplicate payment verification events.
+- Protected post-activation webhook-only deployment passed run [47491571168](https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/47491571168). TEST checkout is disabled. The deployed temporary Paystack TEST secret remains until an explicit closeout.
+- **Production status: NO LIVE BILLING.** Six GHS subscription prices in the production master remain disabled, and there are zero production billing orders. The master has one pre-existing authorization unrelated to the new isolated QA transaction; review before go-live. Add-on table `platform.billing_addon_prices` is not yet in production.
+- The production deployment workflow now has an explicit `PAYSTACK_PROD_CODE_RELEASE_APPROVED` hold for billing-code pushes and manual dispatch. This is a **code** approval only; all four production collection/signing switches must remain disabled.
+- Added optional QA secret closeout workflow `.github/workflows/paystack-qa-staging-closeout.yml` gated by `PAYSTACK_QA_CLOSEOUT_PR_ENABLED`, with exact paid-order and licence invariants; not executed. Retire the staging TEST Paystack webhook URL in the Paystack TEST dashboard after closeout.
+- Obsolete diagnostics that require a *pending/unpaid* school now require `PAYSTACK_QA_PREPAYMENT_AUDIT_PR_ENABLED=true` and are skipped in the already activated test environment. Their old failures are not evidence of a new payment defect.
+- **Do not merge PR #115 yet:** merging would invoke production migration/deployment and must wait for verified production backup/restore, complete PR review, additive migration validation, approved code-release window and explicit opt-in. Live collection additionally requires merchant, price, settlement, refunds, receipts and operational approvals.
+- Complete change evidence, risk analysis, rollback and separated go-live criteria: [Paystack production dark-release readiness](PAYSTACK_PRODUCTION_DARK_RELEASE_READINESS_2026-12-05.md).
+
+
 ## Paystack QA checkout initialization defect reproduced and fixed, December 5, 2026
 
 - User provided a Paystack Test Mode dashboard screenshot showing one successful **GH₵1.00 Mobile Money** transaction with reference prefix `EDSQA-257ed1660a7b44` and a synthetic `@example.com` contact. Protected [read-only provider audit #47483859022](https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/47483859022) independently confirmed **one genuine successful GHS 100-pesewa TEST transaction** with the same prefix, and confirmed that it **does not match** either of the two local `EDS-` checkout references. The payment was an independent Paystack test and must never be adopted as an Edusentia subscription.
