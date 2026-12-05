@@ -22,6 +22,30 @@ for migration in "${migrations[@]}"; do
     continue
   fi
 
+  # The disposable GitHub Actions runtime schema smoke has no production
+  # schema-owner session. Migration 0025m deliberately refuses runtime login.
+  # Skip it ONLY for the isolated edusentia_ci_* database in that test.
+  # Owner execution and grants are covered by Licence Renewal SQL Acceptance.
+  if [ "$version" = "0025m_license_renewal_runtime_grants" ] &&
+     [ "${EDUSENTIA_CI_RUNTIME_SMOKE:-}" = "1" ]; then
+    [ "${GITHUB_ACTIONS:-}" = "true" ] || {
+      echo "CI-only migration deferment requires GitHub Actions." >&2
+      exit 1
+    }
+    ci_database="$(psql "$BOOTSTRAP_DATABASE_URL" -XqAt -v ON_ERROR_STOP=1 -c "select current_database()")"
+    ci_user="$(psql "$BOOTSTRAP_DATABASE_URL" -XqAt -v ON_ERROR_STOP=1 -c "select current_user")"
+    case "$ci_database" in
+      edusentia_ci_*) ;;
+      *) echo "Refusing owner-only migration deferment outside disposable CI database." >&2; exit 1 ;;
+    esac
+    [ "$ci_user" = "edusentia_runtime" ] || {
+      echo "CI-only migration deferment requires a runtime smoke identity." >&2
+      exit 1
+    }
+    echo "==> CI runtime-only smoke: deferring owner-required 0025m; owner SQL acceptance runs separately"
+    continue
+  fi
+
   echo "==> applying $migration"
   psql "$BOOTSTRAP_DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration"
 done
