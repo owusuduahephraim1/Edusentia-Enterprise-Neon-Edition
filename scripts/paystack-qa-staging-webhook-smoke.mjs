@@ -40,9 +40,17 @@ export async function probeQaStagingWebhook({baseUrl=STAGE_ORIGIN,key,fetchFn=fe
   if(wrong.status!==403)throw Error("Tampered signature was accepted");
   events.push("signature_tamper_rejected");
   const modern="t="+Math.floor(Date.now()/1000)+",v1=whk_qa_fake:"+"0".repeat(128);
-  const downgrade=await request(ping,sign(ping),"POST",modern);
-  if(downgrade.status!==403)throw Error("Invalid modern header was downgraded to valid legacy signature");
-  events.push("modern_downgrade_rejected");
+  // Paystack now delivers BOTH headers. In explicit legacy mode, only a
+  // cryptographically correct legacy signature is trusted; modern mode is
+  // separately required to validate its timestamped signing secret.
+  const dualHeader=await request(ping,sign(ping),"POST",modern);
+  if(dualHeader.status!==200||!dualHeader.ignored)
+    throw Error("Valid dual-header Paystack delivery rejected in legacy QA mode");
+  events.push("legacy_dual_header_accepted");
+  const invalidDual=await request(ping,sign(ping+"tampered"),"POST",modern);
+  if(invalidDual.status!==403)
+    throw Error("Dual-header webhook with invalid legacy signature was accepted");
+  events.push("legacy_dual_header_invalid_signature_rejected");
   const malformed="{malformed fixture";
   const badJson=await request(malformed,sign(malformed));
   if(badJson.status!==400||badJson.errorCode!=="invalid_webhook_payload")
