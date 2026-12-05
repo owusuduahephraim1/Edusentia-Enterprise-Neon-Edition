@@ -70,6 +70,7 @@ jobs:
           if(!stage||stage.APP_ORIGIN!=="https://edusentia-library-staging.pages.dev"||
             stage.BILLING_CHECKOUT_ENABLED!=="false"||stage.PAYSTACK_MODE!=="disabled"||
             stage.PAYSTACK_WEBHOOK_SIGNING_MODE!=="legacy"||
+            stage.PAYSTACK_QA_TEST_CONTACT_EMAIL!=="edusentia-test+qa-admin@example.com"||
             stage.PAYSTACK_LIVE_APPROVED!=="false"||stage.SCHOOL_ACCESS_GATE_ENABLED!=="true"||
             cfg.vars.BILLING_CHECKOUT_ENABLED!=="false"||cfg.vars.PAYSTACK_MODE!=="disabled"||
             cfg.vars.PAYSTACK_WEBHOOK_SIGNING_MODE!=="disabled"||
@@ -127,6 +128,7 @@ jobs:
           config.env.staging.vars.BILLING_CHECKOUT_ENABLED="true";
           config.env.staging.vars.PAYSTACK_WEBHOOK_SIGNING_MODE="legacy";
           config.env.staging.vars.PAYSTACK_LIVE_APPROVED="false";
+          config.env.staging.vars.PAYSTACK_QA_TEST_CONTACT_EMAIL="edusentia-test+qa-admin@example.com";
           // Maximum 24-hour sandbox checkout window. Worker runtime refuses
           // any missing, expired or more-than-48-hour QA test cutoff.
           config.env.staging.vars.PAYSTACK_QA_TEST_CHECKOUT_EXPIRES_AT=
