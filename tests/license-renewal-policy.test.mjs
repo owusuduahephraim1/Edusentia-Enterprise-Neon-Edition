@@ -130,7 +130,7 @@ test("production master runtime grants match actual authenticated Neon Worker ro
   assert.doesNotMatch(runtimeGrants,/grant .* to public/i);
   assert.match(runtimeGrants,/installed_0025l_required/);
   assert.match(deployGate,/0025m_license_renewal_runtime_grants/);
-  assert.match(deployGate,/has_function_privilege\('edusentia_runtime'/);
+  assert.match(deployGate,/has_function_privilege\('edusentia_worker_login'/);
   assert.match(deployGate,/not has_table_privilege\('edusentia_worker_login'/);
   assert.match(deployGate,/LICENSE_RENEWAL_DATABASE_URL/);
 });

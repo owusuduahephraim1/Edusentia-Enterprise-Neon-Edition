@@ -50,7 +50,7 @@ test("owner-only master migrations and catalogue ACL are required before runtime
 });
 
 test("owner-only renewal migration gate runs before runtime and remains in a separate release",()=>{
- const gate=pipeline.indexOf("Renewal master migration 0025l");
+ const gate=pipeline.indexOf("Require owner-installed subscription master migrations before runtime deployment");
  const installer=pipeline.indexOf("Install production Neon schema and verify all tenants");
  assert.ok(gate>0&&installer>gate);
  assert.match(pipeline,/0025l_license_renewal_management/);

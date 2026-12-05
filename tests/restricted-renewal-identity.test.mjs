@@ -18,8 +18,7 @@ const {validatedRenewalDatabaseUrl}=vm.runInNewContext(
   {URL,Error,Object,String,Number},
   {filename:"restricted-renewal-identity.js"}
 );
-const root="ep-restricted-pool.neon.tech";
-const legacy="postgresql://edusentia_runtime:maintenance@ep-restricted-pool.neon.tech/edusentia?sslmode=require";
+const legacy="postgresql://edusentia_runtime:maintenance@ep-restricted.neon.tech/edusentia?sslmode=require";
 const restricted="postgresql://edusentia_worker_login:synthetic@ep-restricted-pooler.neon.tech/edusentia?sslmode=require";
 
 test("separate restricted URL accepts only same Neon host, existing login wrapper and master database",()=>{
