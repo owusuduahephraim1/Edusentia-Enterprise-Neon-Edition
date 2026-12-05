@@ -36,6 +36,6 @@ test("Previous deployed UI functionality, source reference, role access and repo
  const shared="enterprise-sticky-headers-v7.css?v=20261203-sticky-v7";
  assert(school.includes(shared)&&platform.includes(shared));
  assert(school.includes('official-report-card-template.js?v=20261203-pdfjs-recovery-v3'));
- assert(platform.includes('platform-saas-admin.js?v=platform-admin-tables-v2'));
+ assert(platform.includes('platform-saas-admin.js?v=platform-licensing-flow-v1'));
  assert(read("docs/CERTIFIED_UI_PARITY.md").includes("reference/certified-ui/"));
 });
