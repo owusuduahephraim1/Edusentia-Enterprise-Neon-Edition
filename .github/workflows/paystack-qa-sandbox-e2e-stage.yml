@@ -186,12 +186,26 @@ jobs:
           set -euo pipefail
           result="$(psql "$TEACHER_STAGING_ADMIN_NEON_URL" -XqAt -v ON_ERROR_STOP=1 -F '|' -c "
             select
-              (select count(*) from platform.billing_orders)=0,
-              (select count(*) from platform.billing_events)=0,
+              -- Final check: TEST-only webhook ping cannot add or modify financial records.
+              (select count(*) from platform.billing_orders)=2,
+              (select count(*) from platform.billing_orders where
+                tenant_id='10000000-0000-4000-8000-000000000001'::uuid and
+                reference ~ '^EDS-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' and
+                contact_email ~ '^[A-Za-z0-9._+%-]+@example[.]test$' and
+                status='initiating' and amount_minor=100 and currency='GHS' and
+                coalesce(provider_transaction_id,'')='' and coalesce(checkout_url,'')='' and
+                coalesce(provider_summary,'{}'::jsonb)='{}'::jsonb and
+                verified_at is null and authorization_id is null and authorized_at is null)=2,
+              (select count(*) from platform.billing_events)=2,
+              (select count(*) from platform.billing_events e
+                join platform.billing_orders o on o.id=e.order_id
+                where e.event_type='checkout_initialization_uncertain' and
+                e.details=jsonb_build_object('providerInitialized',false))=2,
               (select count(*) from platform.plan_authorizations)=0,
-              (select license_status='pending_activation' from platform.tenant_control where tenant_code='QA_EDUSENTIA_BILLING')
+              (select license_status='pending_activation' from platform.tenant_control where tenant_code='QA_EDUSENTIA_BILLING'),
+              (select requires_paid_activation from platform.tenant_control where tenant_code='QA_EDUSENTIA_BILLING')
           ")"
-          if [ "$result" != "t|t|t|t" ]; then
+          if [ "$result" != "t|t|t|t|t|t|t" ]; then
             echo "::error::Synthetic ping must never create a payment, authorization or licence"; exit 1
           fi
           echo "### Protected TEST-mode QA Worker deployed" >> "$GITHUB_STEP_SUMMARY"
