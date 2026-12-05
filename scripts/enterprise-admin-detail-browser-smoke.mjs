@@ -14,7 +14,7 @@ assert.match(platformJs,/function filterPlatformTable\(event\)/);
 assert.match(read("tenant-institution-academics-v1.js"),/institution-table-scroll-hint/);
 assert.match(platformHtml,/enterprise-admin-detail\.css\?v=20261203-admin-detail-v2/);
 assert.match(schoolHtml,/enterprise-admin-detail\.css\?v=20261203-admin-detail-v2/);
-assert.match(platformHtml,/platform-saas-admin\.js\?v=platform-admin-tables-v2/);
+assert.match(platformHtml,/platform-saas-admin\.js\?v=platform-licensing-flow-v1/);
 assert.match(sw,/edusentia-neon-v54-subscription-billing-v1/);
 assert.match(sw,/enterprise-admin-detail\.css\?v=20261203-admin-detail-v2/);
 assert(!css.includes("!important"),"V2 CSS must not use destructive global priority overrides");
