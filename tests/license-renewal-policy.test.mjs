@@ -178,7 +178,7 @@ test("renewal workspace metric cards are scoped and responsive; tables stay keyb
  assert.match(renewalStyle,/overflow-x:auto/);
  assert.match(renewalStyle,/max-height:none/);
  assert.doesNotMatch(renewalStyle,/^\.pa-metric\s*\{/m,"Do not alter metric styling outside the renewal centre");
- const cssTag='license-renewal-centre.css?v=renewal-layout-v2';
+ const cssTag='license-renewal-centre.css?v=renewal-hero-flow-v3';
  assert.ok(platformHtml.includes(cssTag),"Renewal CSS must be linked in Platform Admin");
  assert.ok(platformHtml.indexOf(cssTag)>platformHtml.indexOf("enterprise-design-system.css"),"Renewal styling must follow shared design system");
  assert.ok(platformHtml.includes("license-renewal-centre.js?v=renewal-layout-v2"),"Updated JS must invalidate cached renewal markup");
@@ -187,10 +187,10 @@ test("renewal workspace metric cards are scoped and responsive; tables stay keyb
 test("Licensing blue E-banner is nonsticky at every viewport while other page headers stay sticky",()=>{
  assert.match(platform,/variant==="licensing"\?" pa-licensing-head":""/);
  assert.match(platform,/pageHead\("Licensing","Academic-term and academic-year licence authorization codes","","licensing"\)/);
- assert.match(headerStyle,/\.eds-enterprise-ui #paContent \.pa-page-head\.pa-licensing-head\s*\{\s*position:static;/);
+ assert.match(renewalStyle,/\.eds-enterprise-ui #paContent \.pa-page-head\.pa-licensing-head\s*\{\s*position:static;/);
  assert.match(headerStyle,/\.eds-enterprise-ui #paContent \.pa-page-head\s*\{[\s\S]*?z-index:12;/);
- assert.ok(platformHtml.includes("enterprise-sticky-headers-v7.css?v=20261205-licensing-flow-v1"),
-   "Platform HTML must invalidate the previous sticky CSS cache");
+ assert.ok(platformHtml.includes("enterprise-sticky-headers-v7.css?v=20261203-sticky-v7"),
+   "Platform HTML must preserve school/platform sticky header URL parity");
  assert.ok(platformHtml.includes("platform-saas-admin.js?v=platform-licensing-flow-v1"),
    "Platform HTML must invalidate the previous unscoped Licensing header cache");
 });
