@@ -76,27 +76,55 @@ if(setup){
 }else if(byId("applicantStatusForm")){
   const loginSection=byId("applicantStatusLogin"),details=byId("applicantStatusDetails");
   function showStatus(record){
+    const status=String(record.status||"unknown").toLowerCase();
+    const ready=status==="active"&&Boolean(record.readyToSignIn&&record.tenantCode);
+    const accepted=["pending","provisioning","active"].includes(status);
     loginSection.classList.add("hidden");details.classList.remove("hidden");
+    byId("applicantPublicLinks")?.classList.add("hidden");
+    byId("applicantResendPanel")?.classList.add("hidden");
+    details.dataset.phase=accepted?status:"closed";
     byId("applicantStatusSchool").textContent=record.schoolName||"School application";
     byId("applicantStatusReference").textContent="Application reference: "+String(record.registrationId||"");
     const statuses={pending:"Pending Super Administrator review",
       provisioning:"Approved, secure school setup in progress",
-      active:"School registration approved",
+      active:ready?"School account ready for sign-in":"Approved, school setup in progress",
       denied:"Registration denied",rejected:"Registration rejected",
       cancelled:"Registration cancelled"};
-    byId("applicantStatusLabel").textContent=statuses[record.status]||"Application status: "+String(record.status||"unknown");
-    const ready=record.readyToSignIn&&record.tenantCode;
+    byId("applicantStatusLabel").textContent=statuses[status]||"Application status: "+status;
     byId("applicantStatusNote").textContent=ready
-      ?"You may now sign in using the same email and password. Administrator MFA and a valid activated licence remain mandatory."
-      :"Applicant sessions cannot access teaching, academic, finance, student or administration features.";
+      ?"Your registered email and self-created password will also sign you in to the approved school account. Complete administrator MFA, then choose a plan and activate an authorized licence. No academic access is granted before activation."
+      :status==="pending"
+        ?"You may review application progress and available plans. School modules and payment are not available until approval and secure provisioning."
+        :status==="provisioning"||status==="active"
+          ?"Your application is approved. Secure school provisioning must complete before you can sign in, purchase a plan or activate a licence."
+          :"Your application does not currently permit school sign-in, payment or access to school records.";
+    const review=byId("applicantStatusDetails")?.querySelector('[data-step="review"]');
+    const activation=byId("applicantStatusDetails")?.querySelector('[data-step="activation"]');
+    const update=(step,value)=>{
+      if(!step)return;
+      step.dataset.state=value;
+      if(value==="current")step.setAttribute("aria-current","step");
+      else step.removeAttribute("aria-current");
+    };
+    update(review,ready||status==="provisioning"||status==="active"?"complete":status==="pending"?"current":"locked");
+    update(activation,ready?"current":"locked");
+    byId("applicantPlanPreview")?.classList.toggle("hidden",!accepted);
+    byId("applicantStatusSupport").textContent=accepted
+      ?"Questions about approval or plans? Contact the Edusentia Platform Super Administrator through your school's approved support channel. Payment is never required before school approval."
+      :"Contact the Edusentia Platform Super Administrator through your school's approved support channel if you need to discuss this decision.";
     const link=byId("applicantSchoolSignIn");
-    if(ready){link.href="./index.html?school="+encodeURIComponent(record.tenantCode);link.classList.remove("hidden");}
-    else link.classList.add("hidden");
+    if(ready){
+      link.href="./index.html?school="+encodeURIComponent(String(record.tenantCode));
+      link.classList.remove("hidden");
+    }else{
+      link.classList.add("hidden");
+      link.removeAttribute("href");
+    }
     message("");
   }
   async function restore(){
     try{const data=await api("/api/public/applicant/session","GET");if(data.session)showStatus(data.session);}
-    catch{loginSection.classList.remove("hidden");details.classList.add("hidden");}
+    catch{loginSection.classList.remove("hidden");details.classList.add("hidden");byId("applicantPublicLinks")?.classList.remove("hidden");byId("applicantResendPanel")?.classList.remove("hidden");}
   }
   byId("applicantStatusForm").addEventListener("submit",async event=>{
     event.preventDefault();message("");
@@ -118,6 +146,8 @@ if(setup){
     try{await api("/api/public/applicant/logout");}
     catch(e){message(e.message,"error");return;}
     details.classList.add("hidden");loginSection.classList.remove("hidden");
+    byId("applicantPublicLinks")?.classList.remove("hidden");
+    byId("applicantResendPanel")?.classList.remove("hidden");
     resetChallenge();
   });
   byId("applicantResendForm").addEventListener("submit",async event=>{

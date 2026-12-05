@@ -1,5 +1,30 @@
 # Edusentia self-service school onboarding and licence access plan
 
+## Approved four-stage user experience, December 5, 2026
+
+**User-approved lifecycle:** Registration and verified applicant password → Super Administrator review → approved, provisioned but unactivated school with locked modules → provider-confirmed paid authorization and MFA-verified redemption → normal licensed operation. Expiry or revocation restricts academic modules again without erasing data.
+
+### Visual and security contract
+
+1. **Registered, pending approval:** The `applicant-status.html` portal displays a three-step timeline, the applicant's own school and reference, an accurate *read-only* Starter, Professional and Enterprise School overview, support guidance and sign-out. There is **no plan purchase**, tenant session, teacher/finance records or academic dashboard before approval. A denied/cancelled applicant sees decision/support and sign-out, not plan selection.
+2. **Approved, provisioned, awaiting payment:** The very same verified email and password hash is transferred **once** into the isolated school admin account; first school login requires MFA. The server-enforced licence policy returns a restricted session. The real School System Administrator sees faded disabled school navigation, a professional notice, an actionable Upgrade Plan and protected one-time licence activation. Other school roles see the restricted notice and logout, without billing controls.
+3. **Paid, authorized and activated:** Independently verified Paystack payment, Super Admin approval, one-time code issuance and School System Administrator MFA redemption are all required before the *currently licensed* plan/coverage is granted. The normal academic role and feature entitlements apply. A browser redirect or bare transaction callback never grants access.
+4. **Expired, unactivated, suspended or revoked:** Business API, protected uploads, downloaded files, academic record writes and privileged modules must be restricted for **all school roles** when the server gate is enabled. Approved school administrators retain only the permitted renewal/activation endpoints; suspended/denied schools cannot bypass platform review via checkout. Logout remains accessible. Suspended-user *restricted login* is not available yet and remains a separate authentication-policy enhancement.
+
+The standalone applicant portal deliberately differs visually from a faded school workspace because an unapproved school has **not** been provisioned and must not receive an active school session. Billing for a pending application is also deliberately **not** allowed. Current approved ordering avoids collecting money from a school that may later be rejected.
+
+The portal's plan previews use the currently configured production feature flags: Starter includes core records, attendance, assessment and report cards; Professional adds certificates, scheduled backup and priority support; Enterprise School adds payroll and custom branding. **No price or payment is shown without an approved enabled price list.**
+
+### Implementation / acceptance
+
+- `frontend/applicant-status.html`, `applicant-status.css` and `applicant-onboarding.js` now implement accessible mobile-responsive review steps, informative plan previews, decision-specific messages, verified handoff, support guidance and logout.
+- `tests/applicant-four-stage-portal.test.mjs` covers pending, provisioning, approved and denied/cancelled states, the sign-out transition and backend access separation. The repository's existing `tests/school-access-policy.test.mjs` asserts all-role expiration and unpaid blocking.
+- **These assets do not activate applicant registration or Paystack:** production `SCHOOL_APPLICANT_LOGIN_ENABLED` remains disabled; `SCHOOL_ACCESS_GATE_ENABLED=false`, `BILLING_CHECKOUT_ENABLED=false`, `PAYSTACK_MODE=disabled`.
+- The canonical production email verification URL is being fixed separately under PR #124, which remains subject to protected Worker release approval and provider checks.
+- A complete end-to-end verified-email/real-provider, isolated Basic/JHS/SHS onboarding, Paystack sandbox/payment-reconciliation, backup/restore and first real school pilot still require separate acceptance. Do not switch the production server gate on while the email sender, pricing and merchant are inactive.
+
+
+
 ## Current production schema status, December 5, 2026
 
 The approved database-only maintenance installed `0025h_registration_contact_email` and `0025j_registration_applicant_identity` in the production **master** database. Existing schools retain their active licences and `requires_paid_activation=false`; the applicant and school-access Worker features remain disabled pending a separate code release and tested email provider. Do not interpret historical notes saying these schema migrations are QA-only as current status. New school approval is held until the application release has been independently verified. No live payments are enabled.

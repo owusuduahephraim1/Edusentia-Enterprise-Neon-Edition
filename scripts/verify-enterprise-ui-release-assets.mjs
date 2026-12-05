@@ -7,7 +7,7 @@ import {readFileSync,statSync} from "node:fs";
 import {createHash} from "node:crypto";
 
 const origin="https://app.edusentia.com/";
-const schoolPage="index.html",platformPage="platform-saas-admin.html";
+const schoolPage="index.html",platformPage="platform-saas-admin.html",applicantPage="applicant-status.html";
 const schoolAssets=[
   "app.js",
   "enterprise-design-system.css",
@@ -35,6 +35,7 @@ const platformAssets=[
   "enterprise-sticky-headers-v7.css",
   "enterprise-sticky-headers-v7.js"
 ];
+const applicantAssets=["applicant-onboarding.js","applicant-status.css"];
 const independentAssets=["assets/vendor/pdfjs-3.11.174.worker.min.js"];
 const file=path=>readFileSync("frontend/"+path);
 const hash=bytes=>createHash("sha256").update(bytes).digest("hex");
@@ -48,6 +49,7 @@ function locate(html,name){
 function manifest(){
   const school=file(schoolPage).toString("utf8"),
     platform=file(platformPage).toString("utf8"),
+    applicant=file(applicantPage).toString("utf8"),
     worker=file("service-worker.js").toString("utf8");
   const selected=new Map();
   for(const [page,names,html] of [[schoolPage,schoolAssets,school],[platformPage,platformAssets,platform]]){
@@ -64,6 +66,14 @@ function manifest(){
       selected.set(name,{name,ref,sha256:hash(bytes),size:bytes.length});
     }
   }
+  for(const name of applicantAssets){
+    const ref=locate(applicant,name);
+    const bytes=file(name);
+    assert(bytes.length>100,"Missing applicant portal asset: "+name);
+    selected.set(name,{name,ref,sha256:hash(bytes),size:bytes.length});
+  }
+  assert(applicant.includes('id="applicantPlanPreview"'),"Pending applicant portal must include plan preview");
+  assert(applicant.includes('id="applicantLogout"'),"Pending applicant portal must retain logout");
   for(const name of independentAssets){
     const bytes=file(name);
     assert(bytes.length>500000,"Pinned PDF.js worker missing in frontend source");
@@ -77,7 +87,7 @@ function manifest(){
   assert(file("platform-saas-admin.js").toString("utf8").includes("window.EdusentiaRenewalCenter?.mount"),
     "Production Licensing must mount the Renewal Management Centre");
   assert(school.includes("20261203-pdfjs-recovery-v3"),"Missing pinned report PDF renderer");
-  return {school,platform,assets:[...selected.values()]};
+  return {school,platform,applicant,assets:[...selected.values()]};
 }
 function classify(bytes,expected){
   if(bytes.length===0)return "empty response";
@@ -111,6 +121,9 @@ async function verifyLive(data,group,attempt){
     const livePlatform=(await fetchBytes(platformPage,attempt)).toString("utf8");
     for(const name of platformAssets)
       assert(refs(livePlatform).has(locate(data.platform,name)),"Live Platform Super Admin HTML lacks source revision "+name);
+    const liveApplicant=(await fetchBytes(applicantPage,attempt)).toString("utf8");
+    for(const name of applicantAssets)
+      assert(refs(liveApplicant).has(locate(data.applicant,name)),"Live Applicant Status HTML lacks source revision "+name);
   }
   const failures=[];
   await Promise.all(wanted.map(async entry=>{
