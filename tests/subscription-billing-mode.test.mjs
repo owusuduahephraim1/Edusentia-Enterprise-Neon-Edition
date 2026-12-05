@@ -11,6 +11,7 @@ const isReady=new Function(text+"\nreturn isReady;")();
 const valid={
  BILLING_CHECKOUT_ENABLED:"true",
  PAYSTACK_WEBHOOK_SECRET:"whsec_synthetic_signing_key",
+ PAYSTACK_WEBHOOK_SIGNING_MODE:"modern",
  PAYSTACK_MODE:"test",
  PAYSTACK_LIVE_APPROVED:"false",
  PAYSTACK_SECRET_KEY:"sk_test_synthetic_merchant_key"
@@ -23,7 +24,7 @@ test("Checkout is explicitly disabled by default in all configured Worker enviro
  assert.equal(wrangler.env.staging.vars.PAYSTACK_MODE,"disabled");
  assert.equal(wrangler.env.staging.vars.PAYSTACK_LIVE_APPROVED,"false");
 });
-test("Sandbox checkout requires separate test-mode switch, test key, and whsec signing secret",()=>{
+test("Sandbox checkout accepts explicitly configured signing modes but never a missing signature guard",()=>{
  assert.equal(isReady(valid),true);
  for(const invalid of [
   {BILLING_CHECKOUT_ENABLED:"false"},
@@ -32,14 +33,26 @@ test("Sandbox checkout requires separate test-mode switch, test key, and whsec s
   {PAYSTACK_SECRET_KEY:""},
   {PAYSTACK_WEBHOOK_SECRET:""},
   {PAYSTACK_WEBHOOK_SECRET:"secret_test"},
+  {PAYSTACK_WEBHOOK_SIGNING_MODE:"disabled"},
+  {PAYSTACK_WEBHOOK_SIGNING_MODE:"random"},
  ]){
    assert.equal(isReady({...valid,...invalid}),false,JSON.stringify(invalid));
  }
 });
+test("Legacy Test Mode uses sk_test_ for signed webhooks without requiring whsec_",()=>{
+ const legacy={...valid,PAYSTACK_WEBHOOK_SIGNING_MODE:"legacy",PAYSTACK_WEBHOOK_SECRET:""};
+ assert.equal(isReady(legacy),true);
+ assert.equal(isReady({...legacy,PAYSTACK_MODE:"disabled"}),false);
+ assert.equal(isReady({...legacy,PAYSTACK_SECRET_KEY:"sk_live_wrong"}),false);
+ assert.equal(isReady({...legacy,BILLING_CHECKOUT_ENABLED:"false"}),false);
+ assert.equal(isReady({...legacy,PAYSTACK_WEBHOOK_SIGNING_MODE:"modern"}),false);
+});
+
 test("Live billing cannot start without independent live-mode approval",()=>{
  const live={...valid,PAYSTACK_MODE:"live",PAYSTACK_SECRET_KEY:"sk_live_synthetic_merchant_key"};
  assert.equal(isReady(live),false);
  assert.equal(isReady({...live,PAYSTACK_LIVE_APPROVED:"true"}),true);
+ assert.equal(isReady({...live,PAYSTACK_WEBHOOK_SIGNING_MODE:"legacy",PAYSTACK_WEBHOOK_SECRET:"",PAYSTACK_LIVE_APPROVED:"true"}),true);
  assert.equal(isReady({...live,PAYSTACK_LIVE_APPROVED:"true",PAYSTACK_SECRET_KEY:"sk_test_wrong_mode"}),false);
 });
 test("Neither mode can bypass the enabled feature switch",()=>{
