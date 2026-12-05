@@ -8,6 +8,7 @@ const root="frontend/license-renewal-centre.js";
 const ui=fs.readFileSync(root,"utf8");
 const renewalStyle=fs.readFileSync("frontend/license-renewal-centre.css","utf8");
 const platformHtml=fs.readFileSync("frontend/platform-saas-admin.html","utf8");
+const headerStyle=fs.readFileSync("frontend/enterprise-sticky-headers-v7.css","utf8");
 const client=fs.readFileSync("frontend/api-client.js","utf8");
 const platform=fs.readFileSync("frontend/platform-saas-admin.js","utf8");
 const routes=fs.readFileSync("worker/src/platform-routes.ts","utf8");
@@ -181,4 +182,15 @@ test("renewal workspace metric cards are scoped and responsive; tables stay keyb
  assert.ok(platformHtml.includes(cssTag),"Renewal CSS must be linked in Platform Admin");
  assert.ok(platformHtml.indexOf(cssTag)>platformHtml.indexOf("enterprise-design-system.css"),"Renewal styling must follow shared design system");
  assert.ok(platformHtml.includes("license-renewal-centre.js?v=renewal-layout-v2"),"Updated JS must invalidate cached renewal markup");
+});
+
+test("Licensing blue E-banner is nonsticky at every viewport while other page headers stay sticky",()=>{
+ assert.match(platform,/variant==="licensing"\?" pa-licensing-head":""/);
+ assert.match(platform,/pageHead\("Licensing","Academic-term and academic-year licence authorization codes","","licensing"\)/);
+ assert.match(headerStyle,/\.eds-enterprise-ui #paContent \.pa-page-head\.pa-licensing-head\s*\{\s*position:static;/);
+ assert.match(headerStyle,/\.eds-enterprise-ui #paContent \.pa-page-head\s*\{[\s\S]*?z-index:12;/);
+ assert.ok(platformHtml.includes("enterprise-sticky-headers-v7.css?v=20261205-licensing-flow-v1"),
+   "Platform HTML must invalidate the previous sticky CSS cache");
+ assert.ok(platformHtml.includes("platform-saas-admin.js?v=platform-licensing-flow-v1"),
+   "Platform HTML must invalidate the previous unscoped Licensing header cache");
 });
