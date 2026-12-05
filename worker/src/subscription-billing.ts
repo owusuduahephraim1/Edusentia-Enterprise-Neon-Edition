@@ -85,13 +85,22 @@ async function paystack(env:Env,path:string,options?:RequestInit){
         "user-agent":"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
         ...(options?.body?{"content-type":"application/json"}:{})
       },
-      redirect:"error"
+      // This Worker uses compatibility_date 2026-09-20. "error" needs a
+      // newer opt-in flag; "manual" returns redirects without following them.
+      redirect:"manual"
     });
   }catch{
     // Lost outbound responses are ambiguous. Never retry a checkout
     // automatically or mark its reference as terminally failed.
     console.warn(JSON.stringify({event:"paystack_transport_failure",operation}));
     throw fail("Paystack could not be reached. The checkout request was preserved for verification; do not retry until its payment status is checked.","payment_provider_transport_failure",502);
+  }
+  // Never follow a redirect when sending a Paystack Authorization header.
+  // Explicit fail-closed policy matches the intended redirect:"error" behavior
+  // without requiring the fetch_redirect_error compatibility flag.
+  if(result.status>=300&&result.status<400){
+    console.warn(JSON.stringify({event:"paystack_redirect_refused",operation,httpStatus:result.status}));
+    throw fail("Payment provider returned an unexpected redirect. No payment was confirmed.","payment_provider_redirect_refused",502);
   }
   const payload:any=await result.json().catch(()=>({}));
   if(!result.ok||payload?.status!==true){
