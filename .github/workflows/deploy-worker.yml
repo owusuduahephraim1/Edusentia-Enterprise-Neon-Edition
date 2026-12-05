@@ -46,9 +46,58 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+
+      # Billing feature deployment is NOT the same as enabling live collection.
+      # Merging PR #115 must never silently run master migrations and publish
+      # new billing routes without a separate, explicit code-release approval.
+      - name: Require explicit approval for production billing code changes
+        shell: bash
+        env:
+          PAYSTACK_PROD_CODE_RELEASE_APPROVED: ${{ vars.PAYSTACK_PROD_CODE_RELEASE_APPROVED }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          billing_changed=false
+          if [ "$GITHUB_EVENT_NAME" = "push" ]; then
+            if ! [[ "$PUSH_BEFORE" =~ ^[0-9a-f]{40}$ ]] ||
+               ! git cat-file -e "$PUSH_BEFORE^{commit}" 2>/dev/null; then
+              echo "::error::Cannot inspect production push change range; refusing unreviewed deployment."
+              exit 1
+            fi
+            if git diff --name-only "$PUSH_BEFORE" "$GITHUB_SHA" |
+               grep -Eq '^(worker/src/(subscription-billing|billing-reconciliation)\.ts|database/migrations/0025[g-k]_[^/]+\.sql|frontend/(edusentia-billing|payment-return)(\.[^/]+)?)$'; then
+              billing_changed=true
+            fi
+          elif [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] &&
+               [ -f worker/src/subscription-billing.ts ]; then
+            # Explicit manual deployments on a billing-enabled source tree
+            # must also be intentional; do not allow manual-gate bypasses.
+            billing_changed=true
+          fi
+          if [ "$billing_changed" = true ]; then
+            if [ "$PAYSTACK_PROD_CODE_RELEASE_APPROVED" != "true" ]; then
+              echo "::error::Production billing code/migrations require an explicitly reviewed one-time PAYSTACK_PROD_CODE_RELEASE_APPROVED=true repository variable."
+              exit 1
+            fi
+            node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const cfg=JSON.parse(fs.readFileSync('worker/wrangler.jsonc','utf8'));
+          const vars=cfg.vars||{};
+          if(vars.BILLING_CHECKOUT_ENABLED!=='false'||
+             vars.PAYSTACK_MODE!=='disabled'||
+             vars.PAYSTACK_LIVE_APPROVED!=='false'||
+             vars.PAYSTACK_WEBHOOK_SIGNING_MODE!=='disabled')
+            throw Error('Production code release must preserve disabled live payments and webhooks');
+          console.log('Production billing code release approved; live collections remain explicitly disabled.');
+          NODE
+          else
+            echo "No subscription billing code or migrations changed in this production push."
+          fi
 
       - name: Install dependencies
         run: npm install --ignore-scripts
