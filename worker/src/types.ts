@@ -24,6 +24,8 @@ export interface Env {
   PAYSTACK_MODE?: string;
   /** Explicit webhook signing method: disabled, legacy (sk_*), or modern (whsec_*). */
   PAYSTACK_WEBHOOK_SIGNING_MODE?: string;
+  /** Expiring test-only checkout gate; never used to authorize live payments. */
+  PAYSTACK_QA_TEST_CHECKOUT_EXPIRES_AT?: string;
   PAYSTACK_LIVE_APPROVED?: string;
   PAYSTACK_SECRET_KEY?: string;
   PAYSTACK_WEBHOOK_SECRET?: string;
