@@ -18,7 +18,7 @@ spec.loader.exec_module(qa)
 
 KEY = hashlib.sha256(b"edusentia-qa-fixture-synthetic-and-disposable-2026").digest()
 BACKUP_KEY = "qa-only-zip-test"
-TENANT = "QA_000001"
+TENANT = "SCH-000000"
 
 
 def seal(plain):
