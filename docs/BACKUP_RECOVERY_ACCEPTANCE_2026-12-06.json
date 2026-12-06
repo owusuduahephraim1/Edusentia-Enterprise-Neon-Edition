@@ -52,7 +52,7 @@
     },
     "nipe_independently_recoverable_offsite_backup": {
       "passed": false,
-      "evidence": "Connected audit identity denied SELECT on live backup_exports"
+      "evidence": "Owner-provided Nipe administrator screenshot 2026-12-06 shows newest completed full backup Not Tested, older checksums Verified, and automatic mode Off. Screenshot does not include successful independent recovery history or offsite copy proof; current connector role lacks a certified scoped offsite recovery report."
     },
     "owner_signed_protected_release": {
       "passed": false,
@@ -68,5 +68,30 @@
     "PAYSTACK_LIVE_APPROVED": "false",
     "BILLING_CHECKOUT_ENABLED": "false",
     "SCHOOL_APPLICANT_LOGIN_ENABLED": "default_disabled"
+  },
+  "nipe_administrator_backup_ui_observation": {
+    "observation_date": "2026-12-06",
+    "evidence": "Owner-provided screenshot of Nipe International School Backup & Restore administrator page",
+    "latest_full_backup_date": "2026-12-06",
+    "latest_full_backup_status": "completed",
+    "latest_full_backup_integrity_status": "not_tested",
+    "earlier_visible_integrity_statuses": [
+      {
+        "date": "2026-12-03",
+        "status": "verified"
+      },
+      {
+        "date": "2026-11-29",
+        "status": "verified"
+      },
+      {
+        "date": "2026-09-27",
+        "status": "verified"
+      }
+    ],
+    "automatic_schedule_setting": "off",
+    "screenshot_proves_independent_recovery": false,
+    "screenshot_proves_offsite_copies": false,
+    "evidence_boundary": "Historical Verified indicators reflect existing in-memory checksum validation, not independent Neon and R2 restoration. No recovery history entries or offsite inventory are visible."
   }
 }
