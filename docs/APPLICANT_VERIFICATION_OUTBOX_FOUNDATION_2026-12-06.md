@@ -1,39 +1,42 @@
-# Applicant verification delivery outbox: inactive design foundation
+# Durable applicant verification delivery: gated implementation and release checklist
 
-**Date:** 2026-12-06. **Status:** PROPOSAL ONLY. Not deployed, not installed, not wired to registration, not approved for production or live staging registration.
+**Updated:** 2026-12-06. **Status:** Draft PR #139, feature OFF. Source is implemented and offline-tested; SQL remains uninstalled, staging end-to-end proof and production approval pending. This is **not** a production go-live certificate.
 
-## Problem and invariants
+## Root cause and required safety
 
-As confirmed in issue #130, the active `worker/src/applicant-onboarding.ts` creates a pending registration before obtaining verified acceptance from Resend. The separate resend route rotates the token and consumes attempts before provider acknowledgement. Dropped responses, 429s, 5xx errors and timeouts may leave accounts stuck without a working email, and repeated attempts can invalidate already-delivered links.
+Issue #130 established that the older verified-applicant handler could create a pending school registration and consume a verification attempt before Resend confirmed email acceptance. During 429/5xx, lost responses and ambiguous timeouts, users could become stuck. Separately, PR #138 closes a legacy school-registration POST fallback that can bypass the newer login flag. Historical Supabase registration handlers are the comparison reference only, never a basis for allowing unverified Neon registration.
 
-Preserve: disabled public signup by default; registration-scoped cookie only; captcha and anti-enumeration; original 90-second human resend throttle; max five human requests with a reviewed next-day recovery policy; 30-minute single-use tokens; 12+ character password; verified account gating; strict tenant/licence separation; no live Paystack. Production Nipe database and credentials are out of scope.
+## Implemented in this draft PR
 
-## Phase 1 contained in this PR
+- `worker/src/applicant-onboarding.ts` rejects applicant endpoints unless **both** the applicant login flag and independent `APPLICANT_VERIFICATION_OUTBOX_ENABLED` flag are set, and the paid-school access gate remains enabled. For creation, it prevalidates the HTTPS link, inserts registration, pending applicant and queued email in **one Neon SQL transaction**, then attempts delivery. Provider outages cannot orphan a registration with no retryable job.
+- `worker/src/applicant-outbox.ts` uses a per-delivery deterministic single-use token derived from registration UUID, delivery UUID and `SESSION_PEPPER`; only its digest is stored. The same provider idempotency key and message body are used for every retry. Atomic `UPDATE ... FROM (SELECT ... FOR UPDATE SKIP LOCKED)` claims a bounded lease with a UUID lease token. A stale worker cannot overwrite another worker's result. Automatic 429/5xx/timeout retry is bounded to five provider attempts and to the token validity window, with expired queue cleanup.
+- Human-requested resend uses generic anti-enumeration responses, Turnstile, 90-second cooldown and five requests per 24-hour recovery window, without invalidating a queued/inflight delivery. Verified or email-suppressed applicants cannot obtain new verification jobs.
+- `worker/src/applicant-resend-webhook.ts` verifies Resend's Svix HMAC-SHA256 over the **raw signed body**, `svix-id`, and `svix-timestamp` with a five-minute skew allowance. Provider events are indexed by unique event ID and opaque email ID; bounce, complaint and suppression updates do not store raw emails, tokens or body. Only the exact `POST /api/applicant/resend/webhook` route skips browser Origin checking, and it requires signature validation.
+- `worker/src/index.ts` invokes due-job dispatch on the existing production five-minute Cron **only when the separate outbox flag is explicitly true**. Both production and staging configurations leave it unset.
+- Offline tests cover stable idempotency, bounded retries, network timeouts, 403/429/5xx, no provider ID, duplicate claim refusal, schema gates, raw-body signature verification and expired/replayed/tampered webhooks.
+- Owner-only candidate schema is `database/proposed/0025n_applicant_verification_outbox.sql`. It is deliberately **not** under `database/migrations`, and is not installed by the normal release workflow. It creates delivery lease and suppression metadata with least-privilege grants.
 
-- `worker/src/applicant-delivery-policy.ts`: pure deterministic verification-token derivation from two UUIDs and existing `SESSION_PEPPER`, stable Resend idempotency key per delivery, provider disposition and capped retry schedule. **No export is invoked by a live route.**
-- `tests/applicant-delivery-policy-foundation.test.mjs`: offline tests for stable replay, independent delivery IDs, retry statuses, ambiguous timeout, terminal 4xx/suppression, five-attempt ceiling and token lifetime.
-- `database/proposed/0025n_applicant_verification_outbox.sql`: master-only schema candidate with unique active-row constraint, due index, optional provider ID, lease, and current-delivery pointer. It is intentionally outside `database/migrations`, so the standard master installer will not apply it.
+## Readiness gates not yet satisfied
 
-## Phase 2 needed before any integration or activation
+1. **Merge/deploy PR #138 through protected code release first.** Until then the live legacy registration POST fallback may still accept unverified writes independently of applicant flags. Do not simulate a real registration on that endpoint.
+2. **Independent synthetic QA SQL acceptance:** review the proposed schema with the correct QA database owner. Explicitly authorize any install, then prove transaction behavior, foreign keys, owner privileges, resend CTE execution and concurrent two-worker delivery locking in a disposable QA branch. Inspect that no existing QA school DB or production Nipe data is altered. Do not automatically apply it to prod.
+3. **Controlled Resend integration:** configure staging-only encrypted `RESEND_WEBHOOK_SECRET` and subscribe the QA webhook to `email.bounced`, `email.complained`, `email.suppressed` and `email.failed`; verify raw HMAC and replay using live provider QA only, with an owner-controlled test mailbox. Do not upload secrets to GitHub/issues/logs.
+4. **Staging retry schedule:** the staging Wrangler environment currently has no crons. Before enabling the flag, authorize and configure an isolated five-minute retry trigger or equivalent authenticated QA-only scheduler. Never assume email retries occur merely because the HTTP dispatcher exists.
+5. **Close outstanding edge cases:** ensure suppression events received before the provider's success response still result in suppression once provider IDs are linked, add a privacy-safe verified-email correction flow for hard-bounced addresses, and test disconnected network/delayed webhook/drift. Verify anti-enumeration and controlled recovery without support intervention.
+6. **End-to-end synthetic QA:** signed webhook, real controlled inbox, one synthetic school admission, email-verified password creation, pending approval and licence gate, and an isolated synthetic tenant provision from the certified locked template. Test denied/expired/no-plan states and protect Nipe.
+7. **Production release:** evidence of qualified encrypted recent backups, restore proof, Nipe license and service check, protected `PAYSTACK_PROD_CODE_RELEASE_APPROVED` one-time owner approval, signed deployment and smoke, flag reset. Production rollout must be gradual. No automatic activation of public signup or live Paystack.
 
-1. Review schema ownership, compatibility and least-privilege SQL on a disposable QA master; add an explicit authenticated Worker role grant for the **actual** staging database login, as appropriate. Never copy the live school's data or use its provisioning credentials. Independently prove initial registration and outbox row are written atomically, not one without the other.
-2. Record a single outbox row per email attempt and derive the token from the outbox ID. Store only the existing salted/hash-bound verification-token digest, never the raw URL or token; derive the same token on uncertain replay. Require a current-delivery ID comparison before sending. Do not rotate a token while a previous delivery is still in flight. On a human-requested resend, handle existing queued, retry, accepted and terminal deliveries explicitly, with concurrency-safe SQL.
-3. Claim due rows using a single transaction with row locking (`FOR UPDATE SKIP LOCKED` or equivalent atomic `UPDATE ... RETURNING`). Set a bounded lease; recover abandoned leases safely; release status atomically and never mark a different delivery as accepted. Enforce a small dispatch batch and work budget. **A schema index is not a worker queue or a claim function.**
-4. Call Resend with a stable `Idempotency-Key` for the same delivery, with identical recipient/from/subject/text. Resend documents 24-hour idempotency retention; the local policy stops automated retries before the 30-minute verification-link expiry. Treat a lost response as ambiguous, not as definitive rejection. A received 2xx response still requires validated provider response data before recording a provider message ID. Log opaque outbox IDs and error categories only, never tokens, links or recipient addresses.
-5. Retry 408/425/429/5xx and ambiguous network failures using bounded 90s, 180s, 360s, and 480s delays, subject to link lifetime and max five actual provider attempts. Provider 400/401/403/409/422 and suppressed or hard-bounced outcomes require terminal handling or investigated remediation, not blind repeat sending. Add backpressure and transient service outage tests. Human resend caps and worker transport-attempt caps must be distinct.
-6. Build authenticated and replay-protected Resend webhook intake for `email.bounced`, `email.complained` and `email.suppressed`. Do not accept unsigned provider event claims. Correlate by opaque Resend email ID and enforce recipient suppression without exposing applicant existence. Add operator-only remediation for a mis-entered or blocked address with verified ownership checks.
-7. Stage synthetic end-to-end verification (single email, user-controlled test mailbox, password setup, pending status, MFA/approval and tenant provisioning), then examine duplicates, expired tokens, concurrent retry claims, failure recovery, a fake bounce, final suppression and privacy-safe logs. Never use a production school or a payment operation to test.
+## Feature controls
 
-## Release safety
+- Production `SCHOOL_APPLICANT_LOGIN_ENABLED`: absent/off.
+- Production `SCHOOL_ACCESS_GATE_ENABLED`: false until separately approved.
+- Production `APPLICANT_VERIFICATION_OUTBOX_ENABLED`: absent/off.
+- Staging `APPLICANT_VERIFICATION_OUTBOX_ENABLED`: absent/off.
+- Live `BILLING_CHECKOUT_ENABLED=false`, `PAYSTACK_MODE=disabled`, and `PAYSTACK_LIVE_APPROVED=false` remain unchanged.
+- `RESEND_WEBHOOK_SECRET`: future separately provisioned encrypted secret, never in repo.
 
-The active code remains **unfixed** until the above integration, schema installation and CI are independently certified. PR #138 is a separate critical protection against the old unverified registration fallback; it must be released under its existing guarded path before opening signup. Do not merge this outbox foundation expecting the email problem to be resolved.
+**Do not merge the draft or close issue #130 solely because offline unit tests pass.** A successful syntax/CI check is not actual provider delivery, SQL installation, safe recovery or production readiness.
 
-Worker changes trigger protected code release: `PAYSTACK_PROD_CODE_RELEASE_APPROVED=true` only after an owner-reviewed snapshot/restore, Nipe read-only checks, and operator approval. Reset the variable after a successful approved release. No automatic activation of `SCHOOL_APPLICANT_LOGIN_ENABLED`, billing checkout or Paystack Live.
+## Technical references
 
-## External provider references
-
-- Resend 24-hour send-idempotency behavior: https://resend.com/changelog/idempotency-keys
-- Suppression events and visibility: https://resend.com/changelog/email-suppression-visibility
-- Recipient-specific webhook event outcomes: https://resend.com/changelog/webhook-event-visibility
-
-This proposal must not be interpreted as proof of successful Worker-originated mail, verified webhook signatures, installed QA schema or live signup readiness.
+Resend provides Svix-signed webhook delivery and supports bounce, complaint and suppression event types: https://github.com/resend/resend-skills/blob/main/skills/resend/references/webhooks.md . Resend send idempotency is documented at https://resend.com/changelog/idempotency-keys .
