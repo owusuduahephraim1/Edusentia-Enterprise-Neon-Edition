@@ -193,7 +193,8 @@ def extract_metadata(zf: zipfile.ZipFile, key: bytes, work: Path,
              str(u.get("email", "")), re.I) for u in users), "non-synthetic user identity")
     settings = tables.get("school_settings") or []
     require(len(settings) == 1 and settings[0].get("tenant_code") == expected_school_code and
-            expected_school_code.startswith("QA_"), "archive school not the approved QA tenant")
+            str(settings[0].get("school_name", "")).startswith("QA "),
+            "archive school not the approved synthetic QA tenant")
     require(set((db.get("row_counts") or {}).keys()) == BACKUP_TABLES | {"auth_users"},
             "missing required 64-table + auth inventory")
     require(manifest.get("auth_users", {}).get("count") == len(users) and
@@ -207,12 +208,12 @@ def extract_metadata(zf: zipfile.ZipFile, key: bytes, work: Path,
 
 
 def verify_and_stage(archive: Path, derived_key: bytes, candidate_root: Path,
-                     *, expected_school_code="QA_000001", fail_after_objects: int | None = None) -> dict:
+                     *, expected_school_code="SCH-000000", fail_after_objects: int | None = None) -> dict:
     require(archive.is_file() and not archive.is_symlink(), "ZIP archive must be a local regular file")
     require(archive.stat().st_size <= MAX_ARCHIVE and archive.stat().st_size > 0,
             "ZIP archive size out of bounds")
-    require(re.fullmatch(r"QA_[A-Z0-9_]{4,20}", expected_school_code) is not None,
-            "only synthetic QA school codes allowed")
+    require(expected_school_code == "SCH-000000",
+            "only schema-valid synthetic QA school codes allowed")
     require(not candidate_root.exists(), "candidate namespace must not already exist")
     require(candidate_root.parent.is_dir(), "candidate parent directory is not provisioned")
     require(not candidate_root.parent.is_symlink(), "candidate parent must not be a symlink")
