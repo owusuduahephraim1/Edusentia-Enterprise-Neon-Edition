@@ -1,0 +1,83 @@
+name: Backup R2 QA isolated 167MB transport acceptance (owner opt-in)
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/backup-r2-staging-qa.yml'
+      - 'scripts/backup-r2-staging-load.mjs'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup-r2-staging-only
+  cancel-in-progress: false
+
+jobs:
+  backup-r2-transport:
+    # No Worker or Pages deployment and no Neon access. Dedicated synthetic R2 only.
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.head_ref == 'fix/backup-verify-cpu-resumable-20261206' &&
+      vars.BACKUP_VERIFY_STAGING_PR_ENABLED == 'true'
+    environment: teacher-library-staging
+    runs-on: ubuntu-latest
+    timeout-minutes: 23
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.TEACHER_STAGING_CF_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.TEACHER_STAGING_CF_ACCOUNT_ID }}
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Require protected QA Cloudflare identity and nonproduction fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_ACCOUNT_ID"
+          test "${#CLOUDFLARE_API_TOKEN}" -ge 20
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          const w=JSON.parse(fs.readFileSync("worker/wrangler.jsonc","utf8"));
+          if(w.name!=="edusentia-enterprise-neon-api"||
+             w.r2_buckets?.[0]?.bucket_name!=="edusentia-enterprise-neon"||
+             w.env?.staging?.r2_buckets?.[0]?.bucket_name!=="edusentia-teacher-library-staging"||
+             w.env?.staging?.limits?.cpu_ms!==30000||
+             w.env?.staging?.triggers?.crons?.length!==0||
+             w.vars?.PAYSTACK_MODE!=="disabled"||
+             w.vars?.PAYSTACK_LIVE_APPROVED!=="false"||
+             w.vars?.BACKUP_ASYNC_VERIFY_ENABLED==="true"||
+             w.env?.staging?.vars?.BACKUP_ASYNC_VERIFY_ENABLED==="true")
+            throw Error("Fail-closed: backup QA fixture configuration violates production isolation");
+          console.log("Approved staging-only R2 fixture; NO Worker deployment.");
+          NODE
+      - name: Install pinned CI dependencies without application scripts
+        run: npm ci --ignore-scripts
+      - name: Validate fixture locally before any Cloudflare API calls
+        run: node scripts/backup-r2-staging-load.mjs --self-test
+      - name: Require the existing nonproduction R2 bucket
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx wrangler r2 bucket info edusentia-teacher-library-staging --json > "$RUNNER_TEMP/backup-qa-bucket-metadata.json"
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          const x=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+"/backup-qa-bucket-metadata.json","utf8"));
+          const data=x.result||x;
+          if(data.name!=="edusentia-teacher-library-staging")
+            throw Error("Cloudflare R2 QA bucket name did not match the exact allowlist");
+          console.log("Dedicated staging R2 bucket attested (no production access).");
+          NODE
+      - name: Run 167MB and 93 encrypted object synthetic R2 remote transfer + cleanup
+        timeout-minutes: 17
+        run: node scripts/backup-r2-staging-load.mjs
+      - name: Summarize synthetic-only evidence limitations
+        if: success()
+        run: |
+          echo "### 167MB / 93-object staging R2 transport accepted" >> "$GITHUB_STEP_SUMMARY"
+          echo "Only dedicated synthetic staging R2 PUT/GET/decrypt/checksum/DELETE tested." >> "$GITHUB_STEP_SUMMARY"
+          echo "No Worker CPU load, Neon database import, disaster restore or production deployment tested." >> "$GITHUB_STEP_SUMMARY"
