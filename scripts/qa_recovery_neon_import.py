@@ -17,10 +17,11 @@ from urllib.parse import urlsplit, parse_qs
 
 from qa_recovery_archive import RESTORE_TABLES, BACKUP_TABLES, CHUNK, RecoveryRejected, require
 
-TARGET_DB = "edusentia_backup_restore_atomic_qa"
+TARGET_DB = "edusentia_backup_restore_zip_qa"
 TARGET_ROLE = "edusentia_owner"
 QA_BRANCH_HOST = "ep-noisy-dew-bedzb6ni-pooler.c-9.us-east-2.aws.neon.tech"
 QA_SCHOOL_CODE = "QA_000001"
+QA_PLATFORM_TENANT_CODE = "QA_EDUSENTIA_BILLING"
 
 
 def digest_file(path: Path) -> str:
@@ -70,7 +71,7 @@ def validated_payload(candidate: Path, bootstrap: Path) -> tuple[dict, dict, dic
     require(isinstance(bootstrap_rows, list) and len(bootstrap_rows) == 1,
             "one synthetic tenant bootstrap row required")
     tenant = bootstrap_rows[0]
-    require(tenant.get("code") == QA_SCHOOL_CODE and
+    require(tenant.get("code") == QA_PLATFORM_TENANT_CODE and
             re.fullmatch("[0-9a-fA-F-]{36}", str(tenant.get("id", ""))) is not None,
             "bootstrap tenant identity invalid")
     require(all(isinstance(tables[n], list) for n in RESTORE_TABLES),
