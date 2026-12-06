@@ -41,6 +41,14 @@ export async function deliveryVerificationDigest(env:Env,registrationId:string,d
 export async function enqueueApplicantResend(
   env:Env,sql:any,email:string,registrationId:string,deliveryId:string,digest:string
 ):Promise<boolean>{
+  // Recover an abandoned, expired delivery before attempting any new token.
+  // A current unexpired sender lease is never cancelled by a public caller.
+  await sql`update platform.applicant_verification_deliveries
+    set status='expired',lease_until=null,lease_token=null,updated_at=now()
+    where registration_id=${registrationId}::uuid
+      and status in ('queued','retry','sending')
+      and created_at<now()-interval '30 minutes'
+      and (status<>'sending' or lease_until<now())`;
   const rows=await sql`
     with eligible as (
       select a.registration_id
@@ -148,8 +156,14 @@ export async function attemptApplicantDelivery(
       return "skipped";
     }
     const row=rows[0] as any;
-    const token=await deriveApplicantDeliveryToken(claim.registration_id,claim.id,env.SESSION_PEPPER);
-    const url=makeLink(token);
+    let url:string;
+    try{
+      const token=await deriveApplicantDeliveryToken(claim.registration_id,claim.id,env.SESSION_PEPPER);
+      url=makeLink(token);
+    }catch{
+      await finalize(sql,claim,"failed",0,null,"invalid_link_configuration");
+      return "terminal";
+    }
     if(!env.RESEND_API_KEY||!env.EMAIL_FROM){
       await finalize(sql,claim,"failed",0,null,"provider_unconfigured");
       return "terminal";
@@ -207,6 +221,19 @@ export async function dispatchDueApplicantDeliveries(env:Env,sql:any,makeLink:Li
   if(!applicantOutboxEnabled(env))return {enabled:false,processed:0};
   if(!await applicantOutboxInstalled(sql))
     throw new Error("Applicant outbox schema is not installed; dispatch disabled");
+  // Bounded expiry cleanup also prevents permanently stuck queued rows from
+  // blocking a fresh, CAPTCHA-approved resend after token expiration.
+  await sql`with old as (
+    select id from platform.applicant_verification_deliveries
+    where status in ('queued','retry','sending')
+      and created_at<now()-interval '30 minutes'
+      and (status<>'sending' or lease_until<now())
+    order by created_at limit 100
+    for update skip locked
+  )
+  update platform.applicant_verification_deliveries d
+    set status='expired',lease_until=null,lease_token=null,updated_at=now()
+    from old where d.id=old.id`;
   const due=await sql`select id
     from platform.applicant_verification_deliveries
     where attempts<5
