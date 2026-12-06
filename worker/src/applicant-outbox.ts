@@ -39,14 +39,15 @@ export async function deliveryVerificationDigest(env:Env,registrationId:string,d
 // A queued or retry delivery is intentionally reused (generic 202 to caller),
 // preserving its original idempotency identity rather than changing the token.
 export async function enqueueApplicantResend(
-  env:Env,sql:any,email:string,deliveryId:string,digest:string
+  env:Env,sql:any,email:string,registrationId:string,deliveryId:string,digest:string
 ):Promise<boolean>{
   const rows=await sql`
     with eligible as (
       select a.registration_id
         from platform.registration_applicant_accounts a
         join platform.school_registrations r on r.id=a.registration_id
-       where a.email_normalized=${email} and a.verified_at is null
+       where a.email_normalized=${email} and a.registration_id=${registrationId}::uuid
+         and a.verified_at is null
          and a.password_hash is null and r.status='pending'
          and (a.verification_send_count<5
            or a.verification_sent_at<now()-interval '24 hours')
