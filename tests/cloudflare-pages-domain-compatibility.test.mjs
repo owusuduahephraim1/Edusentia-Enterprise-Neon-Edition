@@ -63,8 +63,8 @@ test("Only explicitly authorized HTTPS application origins pass Worker CORS and 
   assert.match(corsSource,/access-control-allow-credentials/);
   assert.match(workerSource,/unsafe && !bootstrapCli && !verifiedWebhookRoute && !verifiedResendWebhookRoute && !isAllowedAppOrigin\(env,origin\)/);
   assert.match(workerSource,/verifiedWebhookRoute=pathname===\x27\/api\/billing\/paystack\/webhook\x27 && request.method===\x27POST\x27/);
-  assert.match(workerSource,/verifiedResendWebhookRoute=pathname===\x27\\/api\\/applicant\\/resend\\/webhook\x27 && request.method===\x27POST\x27/);
-  assert.match(workerSource,/handleApplicantResendWebhook\\(request,env\\)/);
+  assert.ok(workerSource.includes("verifiedResendWebhookRoute=pathname==='/api/applicant/resend/webhook' && request.method==='POST'"));
+  assert.ok(workerSource.includes("handleApplicantResendWebhook(request,env)"));
   const billingSource=fs.readFileSync("worker/src/subscription-billing.ts","utf8");
   assert.match(billingSource,/crypto\.subtle\.verify\("HMAC"/);
   assert.match(billingSource,/confirmPaidOrder\(env,sql,reference\)/);
