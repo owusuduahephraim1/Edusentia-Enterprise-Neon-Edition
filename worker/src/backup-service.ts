@@ -579,7 +579,7 @@ export async function dispatchScheduledBackups(env:Env){
         email:String(raw.email||""),
         displayName:String(raw.display_name||"System Administrator")
       };
-      const policy=await schedulePolicy(sql,ctx);
+      const policy=await schedulePolicy(env,sql,ctx);
       const mode=String(policy.mode||"off");
       if(!policy.scheduled_available||!["weekly","monthly"].includes(mode)){skipped++;return;}
       const nextAt=Date.parse(String(policy.next_scheduled_backup_at||""));
