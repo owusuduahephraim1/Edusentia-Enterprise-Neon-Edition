@@ -134,8 +134,10 @@ class IsolatedQARecovery(unittest.TestCase):
         self.assertEqual(evidence["encrypted_bytes"],167_369_898)
         self.assertEqual(evidence["objects"],93)
         self.assertEqual(evidence["plaintext_bytes"],manifest["storage"]["total_bytes"])
+        self.assertEqual(evidence["qa_database_sha256"],manifest["database"]["checksum"])
         print(json.dumps({"qa_167mb_archive":"PASSED","encrypted_bytes":evidence["encrypted_bytes"],
-                          "objects":evidence["objects"],"cutover_authorized":False}))
+                          "objects":evidence["objects"],"qa_database_sha256":evidence["qa_database_sha256"],
+                          "cutover_authorized":False}))
 
 
 if __name__ == "__main__": unittest.main()
