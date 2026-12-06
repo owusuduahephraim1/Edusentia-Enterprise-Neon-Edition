@@ -725,7 +725,7 @@ async function processBackupVerificationStage(
       tables++;rows+=source.length;
     }
     if(tables<1)fail("Database manifest declares no verified tables","backup_manifest_invalid",422);
-    await advanceBackupJob(sql,claim,"database","objects",0,inventory.length,tables,rows);
+    await advanceBackupJob(sql,claim,"database",inventory.length===0?"finalize":"objects",0,inventory.length,tables,rows);
     return "progress";
   }
   if(phase==="objects"){
