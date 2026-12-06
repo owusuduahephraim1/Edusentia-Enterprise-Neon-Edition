@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {guardChecks,assertSyntheticStaging,verifyStagingData,EMPTY_INHERITED_DB_SQL,QA_AUDITOR_ROLE_SQL}
+import {guardChecks,assertSyntheticStaging,verifyStagingData,EMPTY_INHERITED_DB_SQL,QA_AUDITOR_ROLE_SQL,
+  CERTIFIED_QA_TEMPLATE_SQL,CERTIFIED_QA_HOST,CERTIFIED_QA_TEMPLATE_NAME}
   from "../scripts/verify-teacher-staging-data.mjs";
 
 const adminUrl="postgresql://edusentia_runtime:synthetic-test-only@ep-tiny-firefly-b5oqym1l.c-7.us-east-2.aws.neon.tech/edusentia";
@@ -114,4 +115,48 @@ test("Staging refuses an auditor who could mistake RLS-hidden school rows for an
     adminUrl,tenantDatabase:tenant,listDatabases:()=>[],
     run:(_url,sql)=>sql===QA_AUDITOR_ROLE_SQL?1:0
   }),/cannot inspect RLS-protected tables/);
+});
+
+
+test("Only the exact certified, locked QA template can be catalog-attested without a table scan",()=>{
+  const qaAdmin="postgresql://edusentia_qa_auditor:synthetic-test-only@"+CERTIFIED_QA_HOST+"/edusentia";
+  const calls=[];
+  const result=verifyStagingData({
+    adminUrl:qaAdmin,tenantDatabase:"edusentia_qa_000001",
+    listDatabases:()=>[CERTIFIED_QA_TEMPLATE_NAME],
+    run:(url,sql)=>{calls.push({url,sql});return 0;}
+  });
+  assert.equal(result.safe,true);
+  assert.equal(result.inherited_databases_checked,1);
+  assert.equal(result.certified_locked_templates_attested,1);
+  assert.equal(calls.filter(v=>v.sql===CERTIFIED_QA_TEMPLATE_SQL).length,1);
+  assert.equal(calls.filter(v=>v.sql===EMPTY_INHERITED_DB_SQL).length,0);
+  assert.match(CERTIFIED_QA_TEMPLATE_SQL,/d\.datallowconn=false/);
+  assert.match(CERTIFIED_QA_TEMPLATE_SQL,/d\.datistemplate=false/);
+  assert.match(CERTIFIED_QA_TEMPLATE_SQL,/pg_get_userbyid\(d\.datdba\)='edusentia_provisioner'/);
+  assert.match(CERTIFIED_QA_TEMPLATE_SQL,/not exists\(select 1 from pg_catalog\.pg_stat_activity/);
+  assert.match(CERTIFIED_QA_TEMPLATE_SQL,/not r\.rolcreatedb/);
+});
+test("Locked QA template exception fails closed on bad catalog status, unsafe host or extra school database",()=>{
+  const qaAdmin="postgresql://edusentia_qa_auditor:synthetic-test-only@"+CERTIFIED_QA_HOST+"/edusentia";
+  assert.throws(()=>verifyStagingData({
+    adminUrl:qaAdmin,tenantDatabase:"edusentia_qa_000001",
+    listDatabases:()=>[CERTIFIED_QA_TEMPLATE_NAME],
+    run:(_url,sql)=>sql===CERTIFIED_QA_TEMPLATE_SQL?1:0
+  }),/lock cannot be attested/);
+  assert.throws(()=>verifyStagingData({
+    adminUrl:qaAdmin,tenantDatabase:"edusentia_qa_000001",
+    listDatabases:()=>[CERTIFIED_QA_TEMPLATE_NAME],
+    run:(_url,sql)=>{if(sql===CERTIFIED_QA_TEMPLATE_SQL)throw Error("role cannot attest");return 0;}
+  }),/lock cannot be attested/);
+  assert.throws(()=>verifyStagingData({
+    adminUrl,tenantDatabase:"edusentia_qa_000001",
+    listDatabases:()=>[CERTIFIED_QA_TEMPLATE_NAME],
+    run:(_url,sql)=>{if(sql===EMPTY_INHERITED_DB_SQL)throw Error("locked");return 0;}
+  }),/not provably empty/);
+  assert.throws(()=>verifyStagingData({
+    adminUrl:qaAdmin,tenantDatabase:"edusentia_qa_000001",
+    listDatabases:()=>[CERTIFIED_QA_TEMPLATE_NAME,"edusentia_nis_000001"],
+    run:(_url,sql)=>sql===EMPTY_INHERITED_DB_SQL?1:0
+  }),/unexpected_databases/);
 });
