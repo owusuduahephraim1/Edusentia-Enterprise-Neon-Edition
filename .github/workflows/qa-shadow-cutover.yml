@@ -1,0 +1,53 @@
+name: QA recovery shadow pointer PostgreSQL CAS rollback (synthetic only)
+
+on:
+  pull_request:
+    paths:
+      - 'database/proposed/0094_qa_shadow_recovery_cutover.sql'
+      - 'tests/qa-shadow-cutover-smoke.sh'
+      - '.github/workflows/qa-shadow-cutover.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  shadow-pointer-cas:
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.head_ref == 'fix/backup-verify-cpu-resumable-20261206'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: synthetic-only-no-production
+          POSTGRES_USER: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      TEST_DATABASE_URL: postgresql://postgres:synthetic-only-no-production@127.0.0.1:5432/postgres
+    steps:
+      - uses: actions/checkout@v5
+      - name: Verify disposable container boundary
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$TEST_DATABASE_URL" = "postgresql://postgres:synthetic-only-no-production@127.0.0.1:5432/postgres"
+          command -v psql || (sudo apt-get update && sudo apt-get install -y postgresql-client)
+      - name: Exercise QA-only shadow pointers, stale generation and rollback
+        run: bash tests/qa-shadow-cutover-smoke.sh
+      - name: Record simulation-only evidence
+        if: success()
+        run: |
+          echo "### QA shadow pointer and rollback PASS" >> "$GITHUB_STEP_SUMMARY"
+          echo "One transaction switched two SIMULATED pointers; stale and bad evidence rejected; rollback audited." >> "$GITHUB_STEP_SUMMARY"
+          echo "No real tenant routing, R2, Neon, Worker or production changes." >> "$GITHUB_STEP_SUMMARY"
