@@ -23,7 +23,8 @@ function safeName(value){
   return text;
 }
 function toRemote(prefix,key){
-  safeName(prefix);safeName(key);
+  assert.ok(prefix.endsWith("/"),"QA candidate prefix must be a directory");
+  safeName(prefix.slice(0,-1));safeName(key);
   const bucket=key.split("/")[0];
   assert.ok(BUCKETS.has(bucket),"R2 candidate bucket is not allowlisted");
   return BUCKET+"/"+prefix+key;
