@@ -185,3 +185,79 @@ end
 $check$;
 select 'Synthetic backup verification journal SQL acceptance passed' as result;
 SQL
+
+# MFA-only per-ID reconciliation. Never infer corruption from a killed Worker.
+psql "$TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 <<'SQL'
+do $review$
+declare
+ actor constant uuid:='22222222-2222-4222-8222-222222222222';
+ b constant uuid:='11111111-1111-4111-8111-111111111111';
+ old_id uuid;started timestamptz;active_run uuid;jobid uuid;
+ recent_id uuid;response jsonb;refused boolean;
+begin
+ perform set_config('app.user_id',actor::text,true);
+ perform set_config('app.role','system_admin',true);
+ perform set_config('app.aal','2',true);
+ select id,started_at into old_id,started from public.recovery_test_runs
+  where notes='Legacy synthetic worker started' limit 1;
+ if old_id is null then raise exception 'Missing synthetic historical run';end if;
+ response:=public.backup_recovery_review_candidates(actor);
+ if jsonb_array_length(response->'candidates')<>1 or
+    response->'candidates'->0->>'recovery_test_id'<>old_id::text then
+   raise exception 'Stale candidate preview incorrect: %',response;end if;
+ select recovery_test_id,id into active_run,jobid from public.backup_verification_jobs
+  where status in ('queued','processing') and kind='recovery' limit 1;
+ if active_run is null then raise exception 'Active recovery job missing';end if;
+ insert into public.recovery_test_runs(backup_export_id,status,started_at,test_type)
+ values(b,'processing',now()-interval '10 minutes','encrypted_restore_rehearsal')
+ returning id into recent_id;
+ refused:=false;
+ begin
+  perform public.backup_recovery_reconcile_one(recent_id,actor,now()-interval '10 minutes','legacy_worker_exit_unconfirmed');
+ exception when sqlstate '55000' then refused:=true;end;
+ if not refused then raise exception 'Recent run incorrectly reconciled';end if;
+ refused:=false;
+ begin
+  perform public.backup_recovery_reconcile_one(old_id,
+    '33333333-3333-4333-8333-333333333333',started,'legacy_worker_exit_unconfirmed');
+ exception when sqlstate '42501' then refused:=true;end;
+ if not refused then raise exception 'Mismatched operator accepted';end if;
+ perform set_config('app.aal','1',true);
+ refused:=false;
+ begin
+  perform public.backup_recovery_reconcile_one(old_id,actor,started,'legacy_worker_exit_unconfirmed');
+ exception when sqlstate '42501' then refused:=true;end;
+ if not refused then raise exception 'No-MFA review accepted';end if;
+ perform set_config('app.aal','2',true);
+ response:=public.backup_recovery_reconcile_one(old_id,actor,started,'legacy_worker_exit_unconfirmed');
+ if response->>'status'<>'interrupted' or response->>'classification'<>'execution_incomplete'
+    or (response->>'backup_integrity_unmodified')::boolean is distinct from true then
+   raise exception 'Reconciliation misclassified execution: %',response;end if;
+ if (select verification_status from public.backup_exports where id=b)<>'passed' then
+   raise exception 'Reconciliation modified actual backup integrity status';end if;
+ if (select count(*) from public.backup_recovery_reconciliation_events
+  where recovery_test_id=old_id and outcome_classification='execution_incomplete')<>1
+ or (select count(*) from public.audit_log
+  where record_id=old_id and action='BACKUP_RECOVERY_REHEARSAL_INTERRUPTED')<>1 then
+   raise exception 'Missing unique dual audit evidence';end if;
+ refused:=false;
+ begin
+  perform public.backup_recovery_reconcile_one(old_id,actor,started,'legacy_worker_exit_unconfirmed');
+ exception when sqlstate '55000' then refused:=true;end;
+ if not refused then raise exception 'Duplicate reconciliation succeeded';end if;
+ if (select status from public.recovery_test_runs where id=active_run)<>'processing'
+ or (select status from public.recovery_test_runs where id=recent_id)<>'processing' then
+   raise exception 'Active or fresh history was changed';end if;
+ -- Simulate a Worker that exceeded retry budget after an expired lease.
+ update public.backup_verification_jobs set attempts=7,next_attempt_at=now()-interval '1 minute'
+ where id=jobid and status='queued';
+ response:=public.backup_async_claim();
+ if response is not null or
+    (select status from public.backup_verification_jobs where id=jobid)<>'interrupted'
+ or (select status from public.recovery_test_runs where id=active_run)<>'interrupted'
+ or (select verification_status from public.backup_exports where id=b)<>'not_tested' then
+   raise exception 'Retry exhaustion incorrectly marked backup corrupt';end if;
+end
+$review$;
+select 'MFA, stale-only audit, retry exhaustion and integrity preservation PASS' as result;
+SQL
