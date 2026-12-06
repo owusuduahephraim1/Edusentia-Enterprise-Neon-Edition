@@ -31,6 +31,7 @@ create table if not exists platform.applicant_verification_deliveries (
   attempts integer not null default 0 check (attempts between 0 and 5),
   next_attempt_at timestamptz not null default now(),
   lease_until timestamptz,
+  lease_token uuid,
   provider_email_id text,
   accepted_at timestamptz,
   terminal_code text check (char_length(terminal_code)<=48),
