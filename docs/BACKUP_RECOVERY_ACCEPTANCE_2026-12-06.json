@@ -30,10 +30,6 @@
       "passed": true,
       "evidence": "Disposable QA shadow 0→1→2 CAS, no live tenant mapping changes"
     },
-    "staging_two_stage_scheduler_compiles": {
-      "passed": false,
-      "evidence": "Draft Worker CI passed after update; real CPU and queue load not yet measured"
-    },
     "same_authenticated_archive_r2_and_neon_cutover": {
       "passed": false,
       "evidence": "The R2 acceptance used an earlier synthetic ZIP snapshot; the SHA-bound Neon replay used a newer schema-complete ZIP"
@@ -61,12 +57,16 @@
     "owner_signed_protected_release": {
       "passed": false,
       "evidence": "PR #141 remains draft and unmerged; production changes require separate approval"
+    },
+    "staging_two_stage_scheduler_runtime_load_test": {
+      "passed": false,
+      "evidence": "Draft Worker CI passed after update; real CPU and queue load not yet measured"
     }
   },
   "commercial_flags": {
     "PAYSTACK_MODE": "disabled",
     "PAYSTACK_LIVE_APPROVED": "false",
     "BILLING_CHECKOUT_ENABLED": "false",
-    "SCHOOL_APPLICANT_LOGIN_ENABLED": "false"
+    "SCHOOL_APPLICANT_LOGIN_ENABLED": "default_disabled"
   }
 }
