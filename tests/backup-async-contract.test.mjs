@@ -122,3 +122,18 @@ test("backup staging deployment is owner-opt-in and targets only the isolated QA
   assert.notEqual(settings.vars.BACKUP_ASYNC_VERIFY_ENABLED,"true");
   assert.notEqual(settings.env.staging.vars.BACKUP_ASYNC_VERIFY_ENABLED,"true");
 });
+
+test("R2 staging transport manual and PR runs require an explicit exact-branch opt-in",()=>{
+  const workflow=load(".github/workflows/backup-r2-staging-qa.yml");
+  const script=load("scripts/backup-r2-staging-load.mjs");
+  assert.ok(workflow.includes("github.event_name == 'pull_request'"));
+  assert.ok(workflow.includes("github.event_name == 'workflow_dispatch'"));
+  assert.ok(workflow.includes("github.ref == 'refs/heads/fix/backup-verify-cpu-resumable-20261206'"));
+  assert.ok(workflow.includes("vars.BACKUP_VERIFY_STAGING_PR_ENABLED == 'true'"));
+  assert.ok(workflow.includes("vars.BACKUP_R2_RETEST_APPROVED == 'true'"));
+  assert.ok(workflow.includes("environment: teacher-library-staging"));
+  assert.ok(script.includes("GITHUB_EVENT_NAME"));
+  assert.ok(script.includes("GITHUB_HEAD_REF:process.env.GITHUB_REF_NAME"));
+  assert.doesNotMatch(workflow,/wrangler deploy/);
+  assert.doesNotMatch(workflow,/PAYSTACK_PROD_CODE_RELEASE_APPROVED/);
+});
