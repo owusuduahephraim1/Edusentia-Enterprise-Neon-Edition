@@ -56,7 +56,7 @@ jobs:
           console.log("Approved staging-only R2 fixture; NO Worker deployment.");
           NODE
       - name: Install pinned CI dependencies without application scripts
-        run: npm ci --ignore-scripts
+        run: npm install --ignore-scripts
       - name: Validate fixture locally before any Cloudflare API calls
         run: node scripts/backup-r2-staging-load.mjs --self-test
       - name: Require the existing nonproduction R2 bucket
