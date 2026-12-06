@@ -6,7 +6,7 @@ const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
 test("Paystack webhook skips Origin check only on its exact endpoint and verifies HMAC",()=>{
   const index=read("worker/src/index.ts"),billing=read("worker/src/subscription-billing.ts"),platform=read("worker/src/platform-routes.ts");
   assert.match(index,/pathname==='\/api\/billing\/paystack\/webhook'/);
-  assert.match(index,/!verifiedWebhookRoute && !isAllowedAppOrigin/);
+  assert.match(index,/!verifiedWebhookRoute && !verifiedResendWebhookRoute && !isAllowedAppOrigin/);
   assert.match(platform,/handleBillingWebhook\(request,env,sql,requestId\)/);
   assert.match(billing,/crypto\.subtle\.verify\("HMAC"/);
   assert.match(billing,/PAYSTACK_WEBHOOK_SECRET/);

@@ -37,6 +37,10 @@ export interface Env {
   PAYSTACK_WEBHOOK_SECRET?: string;
   RESEND_API_KEY?: string;
   EMAIL_FROM?: string;
+  /** Explicitly require an independently certified master outbox schema. Defaults off. */
+  APPLICANT_VERIFICATION_OUTBOX_ENABLED?: string;
+  /** Separate authenticated Svix webhook secret. Never a plaintext variable. */
+  RESEND_WEBHOOK_SECRET?: string;
   BACKUP_ENCRYPTION_KEY?: string;
   BACKUP_SIGNING_SECRET?: string;
   RESTORE_IMPORT_KEY?: string;

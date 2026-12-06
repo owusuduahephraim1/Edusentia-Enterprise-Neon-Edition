@@ -4,6 +4,8 @@ import type { Env } from "./types";
 import { cookieValue, error, json, readJson } from "./http";
 import { passwordHash, randomToken, sha256Hex, verifyPassword } from "./crypto";
 import { verifyTurnstile } from "./turnstile";
+import { applicantOutboxEnabled,applicantOutboxInstalled,deliveryVerificationDigest,
+  enqueueApplicantResend,attemptApplicantDelivery } from "./applicant-outbox";
 
 const COOKIE="__Host-edusentia_applicant_session";
 const SESSION_SECONDS=8*60*60;
@@ -26,7 +28,7 @@ async function verificationHash(env:Env,token:string){
 async function sessionHash(env:Env,token:string){
   return sha256Hex(`edusentia:applicant-session:v1:${token}:${env.SESSION_PEPPER}`);
 }
-function linkFor(env:Env,token:string){
+export function linkFor(env:Env,token:string){
   // CORS's legacy APP_ORIGIN may point to GitHub Pages, while verified school
   // applicants must receive their links on the actual production app domain.
   // Require an explicit HTTPS setup page in the configured allowed-origin list.
@@ -93,10 +95,14 @@ export async function handleApplicantOnboarding(
     return (applicantRoute||path==="/api/public/school-registration")
       ?error("applicant_access_gate_required","Verified applicant onboarding requires the protected school licence gate",503,requestId)
       :null;
+  // A login flag alone must never enable a flow without durable delivery state.
+  if((applicantRoute||path==="/api/public/school-registration") &&
+      !applicantOutboxEnabled(env))
+    return error("applicant_delivery_not_ready","Verified applicant email recovery is not enabled",503,requestId);
 
   if(method==="POST"&&path==="/api/public/school-registration"){
-    if(!env.RESEND_API_KEY||!env.EMAIL_FROM)
-      return error("applicant_email_unavailable","School registration email verification is not configured",503,requestId);
+    if(!env.RESEND_API_KEY||!env.EMAIL_FROM||!env.RESEND_WEBHOOK_SECRET)
+      return error("applicant_email_unavailable","School registration email verification is not fully configured",503,requestId);
     const b=await readJson<any>(request);
     await verifyTurnstile(env,String(b.turnstileToken||""),request,"school_registration");
     const school=String(b.schoolName||"").trim().slice(0,200),
@@ -108,28 +114,35 @@ export async function handleApplicantOnboarding(
     if(school.length<2||contact.length<2||!validEmail(email)||
        !["basic_jhs","senior_high"].includes(institutionType))
       return error("invalid_registration","Enter valid school and contact details",422,requestId);
-    const id=crypto.randomUUID(),token=randomToken(32),hash=await verificationHash(env,token);
-    // Reject an unusable or untrusted email destination BEFORE inserting a
-    // pending registration that would otherwise block a retry for this email.
+    if(!await applicantOutboxInstalled(sql))
+      return error("applicant_delivery_not_ready","Applicant email recovery schema is not certified",503,requestId);
+    const id=crypto.randomUUID(),deliveryId=crypto.randomUUID();
+    const {token,digest}=await deliveryVerificationDigest(env,id,deliveryId);
+    // Link and secret policy validation MUST precede any master DB insert.
     linkFor(env,token);
     try{
       await sql.transaction([
         sql`insert into platform.school_registrations
           (id,school_name,contact_name,contact_email,contact_phone,country,requested_plan_code,institution_type,status)
           values(${id}::uuid,${school},${contact},${email},${phone},${country},'starter',${institutionType},'pending')`,
+        sql`insert into platform.applicant_verification_deliveries(id,registration_id,status)
+          values(${deliveryId}::uuid,${id}::uuid,'queued')`,
         sql`insert into platform.registration_applicant_accounts
-          (registration_id,email_normalized,verification_token_hash,verification_expires_at,verification_sent_at,verification_send_count)
-          values(${id}::uuid,${email},${hash},now()+interval '30 minutes',now(),1)`
+          (registration_id,email_normalized,verification_token_hash,verification_expires_at,
+            verification_sent_at,verification_send_count,verification_delivery_id)
+          values(${id}::uuid,${email},${digest},now()+interval '30 minutes',now(),1,${deliveryId}::uuid)`
       ]);
     }catch(e:any){
       if(String(e?.code||"")==="23505")
         return error("registration_already_open","A registration is already open for this contact email",409,requestId);
       throw e;
     }
-    // The verification secret exists only in the inbox. Never return it to a client.
-    await sendVerification(env,email,school,token,id);
+    // Dispatch is best effort. A provider outage does not orphan the verified
+    // applicant: the same outbox delivery is replayed by the scheduler.
+    await attemptApplicantDelivery(env,sql,deliveryId,token=>linkFor(env,token))
+      .catch(()=>{console.warn(JSON.stringify({event:"applicant.delivery_queued"}));});
     return json({ok:true,registration:{id,status:"pending",requested_plan_code:"starter",institution_type:institutionType},
-      emailVerificationRequired:true,message:"Check the registered email to verify ownership and create your password."},201);
+      emailVerificationRequired:true,message:"Verification email has been queued. Check your inbox; delivery can be retried safely if temporarily unavailable."},201);
   }
 
   if(method==="POST"&&path==="/api/public/applicant/resend"){
@@ -137,24 +150,25 @@ export async function handleApplicantOnboarding(
     await verifyTurnstile(env,String(b.turnstileToken||""),request,"applicant_resend");
     const email=normalizedEmail(b.email);
     if(!validEmail(email))return json(ACCEPTED,202);
-    const found=await sql`select a.registration_id,r.school_name from platform.registration_applicant_accounts a
-       join platform.school_registrations r on r.id=a.registration_id
-       where a.email_normalized=${email} and a.verified_at is null and r.status='pending'
-         and a.verification_send_count<5
-         and (a.verification_sent_at is null or a.verification_sent_at<now()-interval '90 seconds')
-       order by a.created_at desc limit 1`;
+    if(!await applicantOutboxInstalled(sql))return json(ACCEPTED,202);
+    // The public response is deliberately generic. A queued/inflight retry
+    // keeps the original token. Only a qualified human resend creates a new
+    // delivery, with independent 90-second/5-per-day counters.
+    const found=await sql`select a.registration_id
+      from platform.registration_applicant_accounts a
+      join platform.school_registrations r on r.id=a.registration_id
+      where a.email_normalized=${email} and a.verified_at is null
+        and a.password_hash is null and a.email_suppressed_at is null and r.status='pending'
+      order by a.created_at desc limit 1`;
     if(found[0]){
-      const row=found[0] as any,token=randomToken(32),hash=await verificationHash(env,token);
-      const updated=await sql`update platform.registration_applicant_accounts
-         set verification_token_hash=${hash},verification_expires_at=now()+interval '30 minutes',
-             verification_sent_at=now(),verification_send_count=verification_send_count+1,updated_at=now()
-         where registration_id=${row.registration_id}::uuid and verified_at is null
-           and verification_send_count<5
-           and verification_sent_at<now()-interval '90 seconds'
-         returning registration_id`;
-      if(updated[0]){
-        try{await sendVerification(env,email,String(row.school_name),token,String(row.registration_id));}
-        catch(e){console.warn(JSON.stringify({event:"applicant.verification_send_failed"}));}
+      const registrationId=String((found[0] as any).registration_id);
+      const deliveryId=crypto.randomUUID();
+      const {token,digest}=await deliveryVerificationDigest(env,registrationId,deliveryId);
+      linkFor(env,token);
+      const enqueued=await enqueueApplicantResend(env,sql,email,registrationId,deliveryId,digest);
+      if(enqueued){
+        await attemptApplicantDelivery(env,sql,deliveryId,token=>linkFor(env,token))
+          .catch(()=>{console.warn(JSON.stringify({event:"applicant.delivery_queued"}));});
       }
     }
     return json(ACCEPTED,202);

@@ -81,7 +81,10 @@ test("cannot silently reactivate production applicant registration as part of ca
   assert.match(s,/SCHOOL_APPLICANT_LOGIN_ENABLED==="true"/);
   assert.match(s,/SCHOOL_ACCESS_GATE_ENABLED!=="true"/);
   assert.match(s,/!env\.RESEND_API_KEY\|\|!env\.EMAIL_FROM/);
-  assert.match(s,/verification_expires_at=now\(\)\+interval '30 minutes'/);
+  assert.match(s,/now\(\)\+interval '30 minutes'/);
+  assert.match(s,/verification_delivery_id/);
+  assert.match(s,/!applicantOutboxEnabled\(env\)/);
+  assert.match(s,/applicantOutboxInstalled\(sql\)/);
   assert.match(s,/verified_at is null and password_hash is null/);
   assert.match(s,/const url=linkFor\(env,token\)/);
 });
