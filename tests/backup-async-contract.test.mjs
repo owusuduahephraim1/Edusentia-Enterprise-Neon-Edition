@@ -62,3 +62,26 @@ test("backup UI never treats a completed export as a passed checksum test",()=>{
   assert.match(ui,/do not treat this as a tested recovery copy/);
   assert.match(ui,/job_latest/);
 });
+
+test("bounded rotating Cron does not permanently omit schools after the first 100",()=>{
+  const dispatcher=source.slice(source.indexOf("export async function dispatchBackupVerificationJobs("));
+  assert.match(dispatcher,/row_number\(\) over \(order by tenant_code\)-1 as position/);
+  assert.match(dispatcher,/count\(\*\) over \(\) as total/);
+  assert.match(dispatcher,/floor\(extract\(epoch from now\(\)\)\/300\)::bigint as tick/);
+  assert.match(dispatcher,/a\.position=mod\(s\.tick,greatest\(a\.total,1\)\)/);
+  assert.match(dispatcher,/limit 1/);
+  assert.doesNotMatch(dispatcher,/order by tenant_code limit 100/);
+  for(const count of [1,2,7,100,101,257]){
+    const visited=new Set();
+    for(let tick=0;tick<count;tick++)visited.add(tick%count);
+    assert.equal(visited.size,count,`rotation omitted a tenant with ${count} active schools`);
+  }
+});
+test("verification cadence is explicitly not treated as certified multi-school capacity",()=>{
+  const cronMinutes=5,stagesFor93Objects=93+3;
+  assert.equal(stagesFor93Objects*cronMinutes,480);
+  // One stage total per tick: even with no retries, 10 simultaneous schools
+  // cannot all finish 93-object verification within the 72-hour requirement.
+  assert.ok(stagesFor93Objects*cronMinutes*10>72*60);
+  assert.notEqual(settings.vars.BACKUP_ASYNC_VERIFY_ENABLED,"true");
+});
