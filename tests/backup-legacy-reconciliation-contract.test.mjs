@@ -17,6 +17,9 @@ test("resumable journal claims expire and stale workers cannot overwrite checkpo
   assert.match(journal,/set status='interrupted'/);
   assert.match(journal,/when terminal then 'interrupted' else 'queued'/);
   assert.match(journal,/case when target_integrity_failure then 'failed' else 'interrupted' end/);
+  // A failed rehearsal is not grounds to erase an earlier successful checksum.
+  assert.doesNotMatch(journal,/backup_worker_set_verification\(j\.backup_export_id,'not_tested'/);
+  assert.match(journal,/backup_worker_set_verification\(j\.backup_export_id,'failed'/);
   assert.match(journal,/backup_async_reconcile_legacy\(\)/);
   assert.match(journal,/returns integer language plpgsql security definer set search_path=public,pg_catalog\s+as \$fn\$\s*begin\s*return 0;/);
 });
