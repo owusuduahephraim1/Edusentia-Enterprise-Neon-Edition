@@ -56,7 +56,8 @@ test("automatic backups are plan gated and obey weekly or monthly tenant policy"
   assert.match(worker,/next_scheduled_backup_at/);
   assert.match(worker,/\["weekly","monthly"\]\.includes\(mode\)/);
   assert.match(worker,/performFullBackup\(env,sql,ctx,"scheduled"\)/);
-  assert.match(worker,/verifyBackup\(env,sql,ctx,String\(backup\.id\)\)/);
+  assert.match(worker,/queueBackupVerification\(env,sql,ctx,String\(backup\.id\),"verification"\)/);
+  assert.doesNotMatch(worker,/if\(backup\?\.id\)await verifyBackup\(env,sql,ctx,String\(backup\.id\)\)/);
   assert.match(worker,/action==="delete_failed"/);
   assert.match(worker,/deleteFailedBackup/);
 });
@@ -91,7 +92,7 @@ test("backup workspace provides simple one-click backup and protected one-confir
   assert.match(enterprise,/Create backup/);
   assert.match(enterprise,/scheduledBackup\("backup_now"\)/);
   assert.match(worker,/action==="backup_now"/);
-  assert.match(worker,/verifyBackup\(env,sql,ctx,String\(backup\.id\)\)/);
+  assert.match(worker,/queueBackupVerification\(env,sql,ctx,String\(backup\.id\),"verification"\)/);
   assert.match(enterprise,/Automatic backup & advanced tools/);
   assert.match(enterprise,/Weekly/);
   assert.match(enterprise,/Monthly/);
@@ -169,7 +170,9 @@ test("recovery verification batches R2 checks within a memory budget without wea
 
 test("recovery interface verifies server result and distinguishes interrupted requests from confirmed failures",()=>{
   const ui=read("frontend/parity-enterprise-workspaces.js");
-  assert.match(ui,/result\?\.recovery_status!=="passed"/);
+  assert.match(ui,/!result\?\.job_id/);
+  assert.match(ui,/scheduleBackupProgress\(result\.job_id,"recovery"\)/);
+  assert.match(ui,/Verification in progress/);
   assert.match(ui,/get_recovery_console/);
   assert.match(ui,/latest\?\.status==="processing"/);
   assert.match(ui,/latest\?\.status==="failed"/);
