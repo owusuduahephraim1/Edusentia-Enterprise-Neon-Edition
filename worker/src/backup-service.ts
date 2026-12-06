@@ -487,7 +487,7 @@ async function runRecoveryTest(env:Env,sql:TenantSql,ctx:SessionContext,backupId
   }
 }
 
-async function schedulePolicy(sql:TenantSql,ctx:SessionContext){
+async function schedulePolicy(env:Env,sql:TenantSql,ctx:SessionContext){
   const [policyRows,featureRows,snapshotRows]=await tenantTx<any[]>(sql,ctx,txn=>[
     txn`select public.backup_worker_schedule_policy() result`,
     txn`select public.license_feature_enabled('scheduled_backup') enabled`,
@@ -497,11 +497,15 @@ async function schedulePolicy(sql:TenantSql,ctx:SessionContext){
   return {
     ...policy,
     scheduled_available:(featureRows[0] as any)?.enabled===true,
+    // Controls are disabled until both rollout flag and tenant journal schema
+    // are ready. A "recovery" job is currently an integrity rehearsal only.
+    integrity_verification_available:backupAsyncEnabled(env)&&await backupAsyncSchemaInstalled(sql),
+    independent_restore_certified:false,
     plan_code:String(snapshot?.plan?.code||snapshot?.plan_code||"")
   };
 }
 
-async function setSchedulePolicy(sql:TenantSql,ctx:SessionContext,mode:string){
+async function setSchedulePolicy(env:Env,sql:TenantSql,ctx:SessionContext,mode:string){
   if(ctx.assuranceLevel<2)fail("Multi-factor authentication is required to change automatic backup settings","mfa_required",403);
   const normalized=String(mode||"").trim().toLowerCase();
   if(!["off","weekly","monthly"].includes(normalized))fail("Backup schedule must be Off, Weekly, or Monthly","validation_error",422);
@@ -510,7 +514,7 @@ async function setSchedulePolicy(sql:TenantSql,ctx:SessionContext,mode:string){
     txn`select public.backup_worker_set_schedule_policy(${normalized},${ctx.userId}::uuid) result`
   ]);
   const policy=(rows[0] as any)?.result||{};
-  return {...policy,scheduled_available:normalized!=="off"?true:(await schedulePolicy(sql,ctx)).scheduled_available};
+  return {...policy,scheduled_available:normalized!=="off"?true:(await schedulePolicy(env,sql,ctx)).scheduled_available};
 }
 
 export async function handleScheduledBackupCompat(env:Env,sql:TenantSql,ctx:SessionContext,body:Record<string,unknown>){
@@ -530,8 +534,8 @@ export async function handleScheduledBackupCompat(env:Env,sql:TenantSql,ctx:Sess
       ready:false,verification_status:"not_tested"};
   }
   if(action==="create")return performFullBackup(env,sql,ctx,"manual");
-  if(action==="policy")return schedulePolicy(sql,ctx);
-  if(action==="set_schedule")return setSchedulePolicy(sql,ctx,String(body.mode||""));
+  if(action==="policy")return schedulePolicy(env,sql,ctx);
+  if(action==="set_schedule")return setSchedulePolicy(env,sql,ctx,String(body.mode||""));
   if(action==="verify")return queueBackupVerification(env,sql,ctx,String(body.backup_id||""),"verification");
   if(action==="verify_latest"){
     const latest=await getBackup(sql,ctx,null);
