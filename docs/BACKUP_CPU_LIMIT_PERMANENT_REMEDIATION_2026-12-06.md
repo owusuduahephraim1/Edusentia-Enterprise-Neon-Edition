@@ -1,0 +1,49 @@
+# Production incident remediation: encrypted backup verification CPU exhaustion
+
+**Date:** 2026-12-06 (UTC)  
+**Issue:** #140  
+**Draft PR:** #141  
+**Deployment:** NOT AUTHORIZED  
+**Database schema installation:** NOT PERFORMED  
+**Production feature flag:** `BACKUP_ASYNC_VERIFY_ENABLED` ABSENT/OFF
+
+## Confirmed incident
+
+The user provided a production Cloudflare Worker log export `logs-2026-12-06T16_28_09.184Z.txt`.
+It records `edusentia-enterprise-neon-api` failing `POST /api/compat/functions/scheduled-backup` with HTTP 503, Cloudflare outcome `exceededCpu`, and exception `Worker exceeded CPU time limit` at 16:17:03, 16:17:51 and 16:19:58 UTC.
+
+The latest full backup completed at 16:15:45 UTC with 93 completed encrypted object records and approximately 167 MB of protected data. Its `verification_status` was still `not_tested`, with `verification_notes='Verification started'`. A recovery test was left `processing` at 16:17:49 UTC. The last passed recovery test was December 3, outside the 72-hour launch gate.
+
+These are confirmed **Worker execution failures**, not proof that the encrypted backup is corrupt. A 503 must NEVER be interpreted as a checksum failure or an intact restore.
+
+The log also contains 117 HTTP 401 responses at `/api/compat/rpc/get_bootstrap_data`, indicating a repeated unauthenticated legacy RPC request pattern, and repeated informational cron entries `email_provider_not_configured`.
+
+## Protected changes implemented in PR #141
+
+- Full backup creation returns the persisted encrypted backup record without synchronously verifying it in the same request.
+- An independent `BACKUP_ASYNC_VERIFY_ENABLED=true` flag, disabled by default, gates the resumable verification engine.
+- The tenant-only, owner-review SQL candidate `database/proposed/0092_backup_async_verify_jobs.sql` creates a CAS leased journal, prevents concurrent active jobs per backup, records stages, preserves checksum counters, retries limited interruptions, and finalizes recovery evidence ONLY after every stage is complete. It **must not be installed automatically**.
+- `dispatchBackupVerificationJobs` runs only under the existing five-minute Cron when flag and journal are present. It does one stage per tenant per invocation: manifest identity and metadata, database decrypted digest/row counts, one object decrypted/checksummed per stage, then final success. There is no browser-side processing dependency.
+- Schema-backed status and latest-job RPCs allow the UI to display queued, processing, passed, failed and interrupted states. An HTTP disconnect cannot generate another recovery test inadvertently.
+- Stale legacy `processing` recovery rows older than 20 minutes are conservatively marked failed by an audited, separately gated reconciliation. **Never mark them passed.**
+- `frontend/api-client.js` applies a 15-second 401 backoff for `get_bootstrap_data` until an authenticated session/login revalidates, reducing tight repeated unauthenticated request loops. Confirm that the offending deployed caller uses the Edusentia API client. Further instrumentation may be necessary for alternate legacy clients.
+- The notification dispatcher rejects work when `RESEND_API_KEY` or `EMAIL_FROM` are absent and now also requires explicit `NOTIFICATION_EMAIL_LIVE_APPROVED=true` before releasing queued production notifications. Installing a new secret alone must not trigger bulk delivery. Owner must separately audit the production Worker secret names and sender domain.
+
+## Installation / release safeguards
+
+Do not merge PR #141, run the proposed SQL on Nipe, or activate the feature solely because unit tests pass. Before release:
+
+1. **Source parity:** inspect the certified Supabase backup implementation from the preserved reference archive, if available. The old GitHub reference URL `nduah385/Edusentia-Enterprise` currently returns 404 to the connector; do not assert a comparison occurred until access is restored. Keep Supabase and Neon deployments separate.
+2. **Disposable QA DB:** run `bash tests/backup-async-sql-smoke.sh` only against a disposable local PostgreSQL instance. GitHub workflow `backup-async-journal-qa.yml` provisions an isolated PostgreSQL service and never uses Neon. It checks stable leases, duplicate requests, premature pass rejection, counters, reduced grants and legacy reconciliation.
+3. **Synthetic integration:** install the reviewed migration on a disposable isolated synthetic Neon tenant and provision synthetic protected R2 fixtures at least 167 MB total, at least 93 objects, without Nipe identifiers or copied school records. Test 500/503, simulated CPU termination, corrupt SHA-256, invalid key, failed decryption, network disconnect, expired session, duplicate clicks, 0-object backup and concurrent claims. Collect integrity and recovery proof.
+4. **Resource plan:** verify the actual production Cloudflare Workers account CPU plan and R2 object sizes. Free Workers can be too CPU-limited to hash/decrypt even a single item; current source conservatively refuses >64 MB encrypted DB blobs, >96 MB decompressed DB and >32 MB single storage items rather than risk 128 MB memory exhaustion. If fixture exceeds those limits, use a suitable approved dedicated verifier/worker architecture. **Do not silently upgrade a paid plan or assume five-minute Cron can finish 93 items quickly.**
+5. **Recoverable production hotfix gate:** backup freshness is currently NO-GO. The exact remediation release needs owner-reviewed emergency approval and independent R2/Neon restore evidence. If there is no current passed encrypted backup and restore proof, leave production unchanged. Do not create a fake pass, reduce the release gate, or unilaterally adjust `PAYSTACK_PROD_CODE_RELEASE_APPROVED`.
+6. **Controlled rollout:** test the staging Worker with its own credentials first. Enable the flag only when schema, CPU capacity and functionality are verified. Run a Nipe pilot with read-only verification of the completed encrypted backup and check every R2 checksum. Only then enable normal recovery testing, and record a passed post-backup rehearsal as release evidence.
+7. **Notifications:** the verified sender subdomain is `notify.edusentia.com`. Audit production Worker `RESEND_API_KEY` as a Secret and `EMAIL_FROM` as an environment variable; never copy the key into GitHub, logs or files. Verify one controlled recipient delivery, bounce suppression and sender alignment then set `NOTIFICATION_EMAIL_LIVE_APPROVED=true` only with explicit owner approval before enabling automatic notification dispatch. This configuration is separate from applicant email outbox approval and Paystack.
+8. **Public signup and Paystack:** keep both disabled until the independent multi-school production gates are satisfied.
+
+## Remaining engineering limitation
+
+Even with a durable journal and one object per Cron, the current architecture still must read and decrypt a complete AES-GCM database blob in one isolated stage. A very large database may exceed a Free Worker quota or the bounded memory guard. The staging fixture and CPU configuration must prove that this stage succeeds. A dedicated Paid Worker/Queue consumer or a new chunked encrypted export format may be required for unusually large school backups.
+
+**Do not claim permanent production resolution without this real-environment evidence.** This draft hardens the design and supplies a safe implementation to certify.

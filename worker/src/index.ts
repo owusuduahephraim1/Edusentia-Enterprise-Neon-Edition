@@ -2,7 +2,7 @@ import type { Env } from "./types";
 import { route } from "./routes";
 import { corsHeaders, error, isAllowedAppOrigin, withHeaders } from "./http";
 import { dispatchScheduledNotifications } from "./notification-dispatcher";
-import { dispatchScheduledBackups } from "./backup-service";
+import { dispatchScheduledBackups,dispatchBackupVerificationJobs } from "./backup-service";
 import { platformPackageMaintenance } from "./platform-package-service";
 import { db } from "./db";
 export default { async fetch(request:Request,env:Env):Promise<Response>{
@@ -29,6 +29,10 @@ export default { async fetch(request:Request,env:Env):Promise<Response>{
 },
   async scheduled(controller:ScheduledController,env:Env,ctx:ExecutionContext):Promise<void>{
     ctx.waitUntil(dispatchScheduledNotifications(env));
+    // Separate journal and CAS leases prevent lost HTTP responses from leaving
+    // indefinite processing states. Gated off until synthetic QA certification.
+    if(controller.cron==="*/5 * * * *")
+      ctx.waitUntil(dispatchBackupVerificationJobs(env));
     if(controller.cron==="0 2 * * *"){
       ctx.waitUntil(dispatchScheduledBackups(env));
       ctx.waitUntil(platformPackageMaintenance(env,db(env)));
