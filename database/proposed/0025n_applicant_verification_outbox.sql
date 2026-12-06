@@ -62,6 +62,33 @@ create index if not exists applicant_verification_due_idx
 alter table platform.registration_applicant_accounts
   add column if not exists verification_delivery_id uuid
     references platform.applicant_verification_deliveries(id) on delete set null;
+alter table platform.registration_applicant_accounts
+  add column if not exists email_suppressed_at timestamptz;
+alter table platform.registration_applicant_accounts
+  add column if not exists email_suppression_reason text;
+
+-- Svix message IDs are unique. Do not save signed payload contents, personal
+-- email addresses, verification URLs, verification tokens or provider secrets.
+create table if not exists platform.applicant_verification_webhook_events (
+  event_id text primary key,
+  provider_email_id text not null,
+  event_type text not null check (
+    event_type in ('email.bounced','email.complained','email.suppressed','email.failed')
+  ),
+  received_at timestamptz not null default now(),
+  constraint applicant_delivery_webhook_id_len check (
+    char_length(event_id) between 1 and 180 and char_length(provider_email_id) between 1 and 160
+  )
+);
+create index if not exists applicant_webhook_provider_id_idx
+  on platform.applicant_verification_webhook_events(provider_email_id);
+
+revoke all on platform.applicant_verification_webhook_events from public;
+grant select,insert on platform.applicant_verification_webhook_events
+  to edusentia_worker_runtime;
+revoke update,delete,truncate on platform.applicant_verification_webhook_events
+  from edusentia_worker_runtime;
+
 
 revoke all on platform.applicant_verification_deliveries from public;
 grant select,insert,update on platform.applicant_verification_deliveries
