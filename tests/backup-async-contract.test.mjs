@@ -85,3 +85,17 @@ test("verification cadence is explicitly not treated as certified multi-school c
   assert.ok(stagesFor93Objects*cronMinutes*10>72*60);
   assert.notEqual(settings.vars.BACKUP_ASYNC_VERIFY_ENABLED,"true");
 });
+
+test("paid-plan staging CPU ceiling stays isolated and cannot activate production",()=>{
+  assert.equal(settings.env.staging.limits.cpu_ms,30000);
+  assert.equal(Object.hasOwn(settings,"limits"),false);
+  assert.deepEqual(settings.env.staging.triggers.crons,[]);
+  assert.notEqual(settings.env.staging.vars.BACKUP_ASYNC_VERIFY_ENABLED,"true");
+  assert.notEqual(settings.vars.BACKUP_ASYNC_VERIFY_ENABLED,"true");
+  assert.equal(settings.vars.BILLING_CHECKOUT_ENABLED,"false");
+  assert.equal(settings.vars.PAYSTACK_MODE,"disabled");
+  assert.equal(settings.vars.PAYSTACK_LIVE_APPROVED,"false");
+  assert.equal(settings.env.staging.vars.PAYSTACK_MODE,"disabled");
+  assert.equal(settings.env.staging.vars.PAYSTACK_LIVE_APPROVED,"false");
+  assert.notEqual(settings.r2_buckets[0].bucket_name,settings.env.staging.r2_buckets[0].bucket_name);
+});
