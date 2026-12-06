@@ -9,6 +9,13 @@ const EVENT_TYPES=new Set(["email.bounced","email.complained","email.suppressed"
 const MAX_BODY=64*1024;
 const MAX_CLOCK_SKEW_SECONDS=300;
 
+function exactBuffer(bytes:Uint8Array):ArrayBuffer{
+  // WebCrypto in Workers expects an ArrayBuffer, not the wider
+  // ArrayBufferLike (which can include SharedArrayBuffer).
+  const buffer=new ArrayBuffer(bytes.byteLength);
+  new Uint8Array(buffer).set(bytes);
+  return buffer;
+}
 function decodeBase64(value:string):Uint8Array|null{
   try{
     const decoded=atob(value);
@@ -33,12 +40,12 @@ export async function verifyResendSignature(
   const keyBytes=decodeBase64(secret.slice(6));
   if(!keyBytes||keyBytes.length<24)return false;
   const content=new TextEncoder().encode(`${id}.${ts}.${rawBody}`);
-  const key=await crypto.subtle.importKey("raw",keyBytes,{name:"HMAC",hash:"SHA-256"},false,["verify"]);
+  const key=await crypto.subtle.importKey("raw",exactBuffer(keyBytes),{name:"HMAC",hash:"SHA-256"},false,["verify"]);
   for(const part of signatures.trim().split(/\s+/).slice(0,8)){
     if(!part.startsWith("v1,"))continue;
     const signature=decodeBase64(part.slice(3));
     if(!signature||signature.length!==32)continue;
-    if(await crypto.subtle.verify("HMAC",key,signature,content))return true;
+    if(await crypto.subtle.verify("HMAC",key,exactBuffer(signature),exactBuffer(content)))return true;
   }
   return false;
 }
