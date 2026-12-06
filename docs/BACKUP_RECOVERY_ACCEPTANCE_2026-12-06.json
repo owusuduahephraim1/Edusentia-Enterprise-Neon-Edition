@@ -1,0 +1,72 @@
+{
+  "schema_version": 1,
+  "project": "Edusentia-Enterprise-Neon-Edition",
+  "release_scope": "Draft PR #141. Production Worker, database, R2 and live secrets unchanged.",
+  "qa_source": "Neon disposable branch br-wandering-waterfall-be97d8zz",
+  "recovery_snapshot_sha256": "0b7762b4994ce5c894ab9746ebb53742031ec158fabbea8802243e8faafee852",
+  "checks": {
+    "workers_paid_active": {
+      "passed": true,
+      "evidence": "Owner dashboard, 2026-12-06"
+    },
+    "staging_worker_cpu_binding": {
+      "passed": true,
+      "evidence": "https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/47689897993"
+    },
+    "verified_r2_archive_93_objects": {
+      "passed": true,
+      "evidence": "https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/47703840489",
+      "cleanup_objects": 93
+    },
+    "qa_atomic_neon_54_table_replay": {
+      "passed": true,
+      "evidence": "Disposable QA: edusentia_backup_restore_archive_qa, 54/54 tables, 2 rows, admin identity"
+    },
+    "qa_archive_sha_bound_to_neon": {
+      "passed": true,
+      "evidence": "CI run #47706711486 decrypted snapshot SHA-256 matched read-only QA pgcrypto hash"
+    },
+    "qa_shadow_cas_rollback": {
+      "passed": true,
+      "evidence": "Disposable QA shadow 0→1→2 CAS, no live tenant mapping changes"
+    },
+    "staging_two_stage_scheduler_compiles": {
+      "passed": false,
+      "evidence": "Draft Worker CI passed after update; real CPU and queue load not yet measured"
+    },
+    "same_authenticated_archive_r2_and_neon_cutover": {
+      "passed": false,
+      "evidence": "The R2 acceptance used an earlier synthetic ZIP snapshot; the SHA-bound Neon replay used a newer schema-complete ZIP"
+    },
+    "actual_cloudflare_worker_cpu_memory": {
+      "passed": false,
+      "evidence": "Staging Worker paid CPU configuration verified, but authentic 167MB application Worker invocation not instrumented"
+    },
+    "production_r2_namespace_routing_and_rollback": {
+      "passed": false,
+      "evidence": "Only synthetic QA shadow pointer exists; active Worker object namespace routing not migrated"
+    },
+    "privacy_and_audit_tables_controlled_restore": {
+      "passed": false,
+      "evidence": "64 exported / 54 operational restored; ten evidence/retention tables still need controlled reconciliation"
+    },
+    "multischool_72h_load_acceptance": {
+      "passed": false,
+      "evidence": "Single-school default; staging-only two-tenant batch awaits real Worker load and CPU acceptance"
+    },
+    "nipe_independently_recoverable_offsite_backup": {
+      "passed": false,
+      "evidence": "Connected audit identity denied SELECT on live backup_exports"
+    },
+    "owner_signed_protected_release": {
+      "passed": false,
+      "evidence": "PR #141 remains draft and unmerged; production changes require separate approval"
+    }
+  },
+  "commercial_flags": {
+    "PAYSTACK_MODE": "disabled",
+    "PAYSTACK_LIVE_APPROVED": "false",
+    "BILLING_CHECKOUT_ENABLED": "false",
+    "SCHOOL_APPLICANT_LOGIN_ENABLED": "false"
+  }
+}
