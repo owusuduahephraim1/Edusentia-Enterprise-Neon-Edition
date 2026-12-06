@@ -278,6 +278,28 @@ jobs:
             exit 1
           fi
           echo "TEACHER_STAGING_WORKER_URL=$WORKER_URL" >> "$GITHUB_ENV"
+      - name: Confirm deployed QA Worker CPU cap and R2 isolation via read-only Cloudflare API
+        if: github.head_ref == 'fix/backup-verify-cpu-resumable-20261206'
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --max-time 25 \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/edusentia-enterprise-neon-api-staging/settings" \
+            -o "$RUNNER_TEMP/qa-backup-worker-settings.json"
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          const response=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+"/qa-backup-worker-settings.json","utf8"));
+          if(response.success!==true)throw Error("Cloudflare Worker settings could not be attested");
+          const config=response.result||{};
+          if(Number(config.limits?.cpu_ms)!==30000)
+            throw Error("Staging CPU limit is not the reviewed 30000 ms; deployment requires investigation");
+          const objects=(config.bindings||[]).filter(x=>x.name==="OBJECTS");
+          if(objects.length!==1||objects[0].type!=="r2_bucket"||
+             objects[0].bucket_name!=="edusentia-teacher-library-staging")
+            throw Error("Staging Worker R2 binding is not isolated to the approved QA bucket");
+          console.log("QA Worker settings attested: CPU 30000 ms, dedicated R2 bucket");
+          NODE
       - name: Black-box HTTP, CORS and authentication tests against deployed staging Worker
         run: node scripts/smoke-teacher-staging.mjs
       - name: Confirm unauthenticated renewal route rejects access on staging
