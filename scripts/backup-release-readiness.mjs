@@ -12,6 +12,8 @@ const required=[
   "qa_atomic_neon_54_table_replay",
   "qa_archive_sha_bound_to_neon",
   "qa_shadow_cas_rollback",
+  "resumable_checkpoint_resume_and_retry_exhaustion_qa",
+  "explicit_mfa_legacy_reconciliation_qa",
   "staging_two_stage_scheduler_runtime_load_test",
   "same_authenticated_archive_r2_and_neon_cutover",
   "actual_cloudflare_worker_cpu_memory",
