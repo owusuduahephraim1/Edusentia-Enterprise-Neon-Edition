@@ -67,14 +67,15 @@ async function verifyCandidate(root){
   assert.match(evidence.qa_manifest_sha256,/^[a-f0-9]{64}$/);
   assert.equal(await sha256(join(root,"QA_DATABASE.json")),evidence.qa_database_sha256,
     "Recovered database changed after authenticated archive verification");
-  assert.equal(evidence.synthetic_school_code,"QA_000001");
+  assert.equal(evidence.synthetic_school_code,"SCH-000000");
   assert.equal(evidence.backed_up_tables_checked,64);
   assert.equal(evidence.audit_and_privacy_tables_preserved_in_qa_snapshot,10);
   assert.equal(evidence.database_imported,false);
   assert.equal(evidence.real_r2_uploaded,false);
   assert.equal(evidence.cutover_authorized,false);
   assert.equal(database.tables.students.length,0);
-  assert.equal(database.tables.school_settings[0].tenant_code,"QA_000001");
+  assert.equal(database.tables.school_settings[0].tenant_code,"SCH-000000");
+  assert.match(database.tables.school_settings[0].school_name,/^QA /);
   assert.ok(database.auth_users.every(u=>/^[^@]+@example\.(test|invalid)$/i.test(u.email)));
   const files=await list(root);
   assert.equal(files.length,evidence.objects);
