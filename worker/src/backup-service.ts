@@ -750,13 +750,15 @@ async function processBackupVerificationStage(
 export async function dispatchBackupVerificationJobs(env:Env){
   if(!backupAsyncEnabled(env))return {disabled:true,processed:0};
   const master=db(env);
-  // Safety-first dispatcher: exactly one tenant verification stage per Cron.
-  // Never walk 100 school databases in a single invocation: the per-invocation
-  // CPU budget is shared across all tenant work and can terminate the Worker.
-  // Rotate across the COMPLETE active roster by UTC five-minute slot instead
-  // of permanently excluding every school after the first 100.
-  // This does not prove 72-hour freshness at multi-school scale: additional
-  // fan-out/capacity acceptance remains a hard prerequisite for rollout.
+  // DEFAULT: one tenant stage per five-minute Cron. Two stages is an
+  // explicitly controlled QA capacity experiment, never a production default.
+  // Sequential processing bounds peak isolate memory; scheduled invocations
+  // still share one CPU budget, so this is NOT a production SLA certification.
+  const stagesPerTick=env.APP_ORIGIN==="https://edusentia-library-staging.pages.dev" &&
+    env.BACKUP_VERIFY_STAGE_BATCH_STAGING==="2" ? 2 : 1;
+  // The rotated contiguous window advances by batch size. Every eligible
+  // school appears in the full roster, including positions after the first
+  // 100. No tenant is processed twice within the same Cron tick.
   const tenants=await master`
     with active as (
       select tenant_code,database_name,
@@ -770,8 +772,10 @@ export async function dispatchBackupVerificationJobs(env:Env){
     )
     select a.tenant_code,a.database_name
     from active a cross join slot s
-    where a.position=mod(s.tick,greatest(a.total,1))
-    limit 1`;
+    where mod(a.position-mod(s.tick*${stagesPerTick}::bigint,a.total)+a.total,a.total)
+      <${stagesPerTick}::bigint
+    order by mod(a.position-mod(s.tick*${stagesPerTick}::bigint,a.total)+a.total,a.total)
+    limit ${stagesPerTick}`;
   let processed=0,failed=0,skipped=0;
   // One stage total per invocation, including any eligible school. The
   // existing per-tenant journal retains progress independently of the browser.
