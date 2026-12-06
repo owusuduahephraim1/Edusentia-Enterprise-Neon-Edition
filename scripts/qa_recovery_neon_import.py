@@ -53,12 +53,13 @@ def validated_payload(candidate: Path, bootstrap: Path) -> tuple[dict, dict, dic
             "candidate plaintext has changed since authenticated ZIP validation")
     payload = json.loads(database_path.read_text(encoding="utf8"))
     tables = payload.get("tables")
-    require(isinstance(tables, dict) and set(tables) == BACKUP_TABLES,
+    require(isinstance(tables, dict) and set(tables) == set(BACKUP_TABLES),
             "complete 64-table snapshot required")
     require(all(isinstance(tables[name], list) for name in BACKUP_TABLES),
             "invalid QA table collection")
-    require(len(tables["students"]) == 0 and len(tables["school_settings"]) == 1,
-            "live student or unexpected school settings data prohibited")
+    require(len(tables["students"]) == 0 and len(tables["school_settings"]) == 1
+            and len(tables["profiles"]) == 1,
+            "live student or incomplete synthetic school/admin identity prohibited")
     require(tables["school_settings"][0].get("tenant_code") == QA_SCHOOL_CODE and
             str(tables["school_settings"][0].get("school_name","")).startswith("QA "),
             "synthetic school code or school identity not supported")
@@ -68,12 +69,18 @@ def validated_payload(candidate: Path, bootstrap: Path) -> tuple[dict, dict, dic
             "invalid synthetic auth user")
     require(re.fullmatch("[0-9a-fA-F-]{36}", str(users[0].get("id", ""))) is not None,
             "synthetic user ID invalid")
+    admin = tables["profiles"][0]
+    require(admin.get("id") == users[0]["id"] and admin.get("role") == "system_admin"
+            and admin.get("active") is True and admin.get("mfa_required") is True
+            and str(admin.get("full_name", "")).startswith("QA "),
+            "synthetic administrator profile must match authenticated user and require MFA")
     bootstrap_rows = json.loads(bootstrap.read_text(encoding="utf8"))
     require(isinstance(bootstrap_rows, list) and len(bootstrap_rows) == 1,
             "one synthetic tenant bootstrap row required")
     tenant = bootstrap_rows[0]
     require(tenant.get("code") == QA_PLATFORM_TENANT_CODE and
-            re.fullmatch("[0-9a-fA-F-]{36}", str(tenant.get("id", ""))) is not None,
+            re.fullmatch("[0-9a-fA-F-]{36}", str(tenant.get("id", ""))) is not None
+            and str(tenant.get("name","")).startswith("QA "),
             "bootstrap tenant identity invalid")
     require(all(isinstance(tables[n], list) for n in RESTORE_TABLES),
             "54-table operational replay inventory invalid")
@@ -126,10 +133,24 @@ def execute(candidate: Path, bootstrap: Path, connection_url: str) -> dict:
                 require(cur.fetchone() == (0,0,0,0,1),
                         "isolated recovery database must be pristine and contain QA migration 0093")
                 cur.execute("select pg_advisory_xact_lock(hashtext(%s))",("qa_atomic_restore_"+TARGET_DB,))
-                cur.execute("insert into app.tenants select * from jsonb_populate_recordset(null::app.tenants,%s::jsonb)",
+                # Insert only explicitly approved bootstrap columns and permit the
+                # certified schema's NOT NULL defaults to populate every other
+                # field. A full row-type projection would supply NULLs instead.
+                cur.execute("""insert into app.tenants(id,code,name)
+                    select r.id,r.code,r.name
+                    from jsonb_to_recordset(%s::jsonb) as r(id uuid,code text,name text)""",
                             (json.dumps([tenant]),))
-                cur.execute("insert into authn.users select * from jsonb_populate_recordset(null::authn.users,%s::jsonb)",
+                cur.execute("""insert into authn.users(id,email,display_name)
+                    select r.id,r.email,r.display_name
+                    from jsonb_to_recordset(%s::jsonb) as r(id uuid,email text,display_name text)""",
                             (json.dumps(payload["auth_users"]),))
+                # The isolated QA authn trigger initially grants an ordinary
+                # viewer profile. Establish the specifically validated synthetic
+                # system administrator only inside this pristine recovery DB.
+                cur.execute("""update public.profiles
+                    set role='system_admin',full_name=%s,mfa_required=true
+                    where id=%s::uuid""",(admin["full_name"],actor))
+                require(cur.rowcount==1,"QA synthetic administrator was not initialized")
                 for key,value in (("app.user_id",actor),("app.role","system_admin"),
                                   ("app.aal","2"),("app.tenant_id",str(tenant["id"]))):
                     cur.execute("select set_config(%s,%s,true)",(key,value))
