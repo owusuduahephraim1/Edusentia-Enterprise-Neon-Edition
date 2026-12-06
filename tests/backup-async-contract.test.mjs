@@ -54,7 +54,7 @@ test("durable job SQL rejects wrong lease, premature passed and concurrent reque
   assert.equal(fs.readdirSync("database/reference-compat").some(x=>x==="0092_backup_async_verify_jobs.sql"),false);
 });
 test("backup UI never treats a completed export as a passed checksum test",()=>{
-  assert.match(ui,/verification_status:"not_tested"/);
+  assert.match(ui,/Verification in progress/);
   assert.match(ui,/scheduleBackupProgress\(result.job_id,"recovery"\)/);
   assert.match(ui,/job\.status==="passed"/);
   assert.match(ui,/job\.status==="failed"\|\|job.status==="interrupted"/);
