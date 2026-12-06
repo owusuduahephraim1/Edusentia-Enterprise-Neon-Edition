@@ -750,13 +750,31 @@ async function processBackupVerificationStage(
 export async function dispatchBackupVerificationJobs(env:Env){
   if(!backupAsyncEnabled(env))return {disabled:true,processed:0};
   const master=db(env);
-  const tenants=await master`select tenant_code,database_name
-    from platform.tenant_control where status='active'
-      and database_state='isolated_ready' and database_name is not null
-    order by tenant_code limit 100`;
+  // Safety-first dispatcher: exactly one tenant verification stage per Cron.
+  // Never walk 100 school databases in a single invocation: the per-invocation
+  // CPU budget is shared across all tenant work and can terminate the Worker.
+  // Rotate across the COMPLETE active roster by UTC five-minute slot instead
+  // of permanently excluding every school after the first 100.
+  // This does not prove 72-hour freshness at multi-school scale: additional
+  // fan-out/capacity acceptance remains a hard prerequisite for rollout.
+  const tenants=await master`
+    with active as (
+      select tenant_code,database_name,
+        row_number() over (order by tenant_code)-1 as position,
+        count(*) over () as total
+      from platform.tenant_control
+      where status='active' and database_state='isolated_ready'
+        and database_name is not null
+    ), slot as (
+      select floor(extract(epoch from now())/300)::bigint as tick
+    )
+    select a.tenant_code,a.database_name
+    from active a cross join slot s
+    where a.position=mod(s.tick,greatest(a.total,1))
+    limit 1`;
   let processed=0,failed=0,skipped=0;
-  // At most one stage per invocation per tenant; conservative default CPU
-  // behavior. The durable queue progresses without the user's browser.
+  // One stage total per invocation, including any eligible school. The
+  // existing per-tenant journal retains progress independently of the browser.
   for(const tenant of tenants as any[]){
     try{
       const sql=tenantDb(env,String(tenant.database_name));
