@@ -63,6 +63,10 @@ async function verifyCandidate(root){
   const evidence=JSON.parse(await readFile(join(root,"QA_RECOVERY_EVIDENCE.json"),"utf8"));
   const database=JSON.parse(await readFile(join(root,"QA_DATABASE.json"),"utf8"));
   assert.equal(evidence.status,"ISOLATED_QA_CANDIDATE_VERIFIED");
+  assert.match(evidence.qa_database_sha256,/^[a-f0-9]{64}$/);
+  assert.match(evidence.qa_manifest_sha256,/^[a-f0-9]{64}$/);
+  assert.equal(await sha256(join(root,"QA_DATABASE.json")),evidence.qa_database_sha256,
+    "Recovered database changed after authenticated archive verification");
   assert.equal(evidence.synthetic_school_code,"QA_000001");
   assert.equal(evidence.backed_up_tables_checked,64);
   assert.equal(evidence.audit_and_privacy_tables_preserved_in_qa_snapshot,10);
