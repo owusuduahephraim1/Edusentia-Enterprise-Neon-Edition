@@ -43,6 +43,9 @@ async function sha256(path){
 async function list(root,folder=root){
   const result=[];
   for(const entry of await readdir(folder,{withFileTypes:true})){
+    // Local recovery metadata is validated separately, never uploaded to R2.
+    if(folder===root && ["QA_DATABASE.json","QA_RECOVERY_EVIDENCE.json"].includes(entry.name))
+      continue;
     const file=join(folder,entry.name),info=await lstat(file);
     assert.ok(!info.isSymbolicLink(),"Symbolic links cannot be staged");
     if(info.isDirectory())result.push(...await list(root,file));
