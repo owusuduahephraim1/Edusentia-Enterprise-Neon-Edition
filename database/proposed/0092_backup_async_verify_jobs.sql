@@ -82,6 +82,19 @@ exception when unique_violation then
 end
 $fn$;
 
+create or replace function public.backup_async_latest(
+  target_backup uuid,target_actor uuid)
+returns jsonb language sql security definer set search_path=public,pg_catalog
+as $fn$
+ select jsonb_build_object(
+   'job_id',j.id,'backup_id',j.backup_export_id,
+   'kind',j.kind,'status',j.status,'phase',j.phase,
+   'checked_objects',j.checked_objects,'total_objects',j.total_objects,
+   'error_code',j.error_code,'updated_at',j.updated_at)
+ from public.backup_verification_jobs j
+ where j.backup_export_id=target_backup and j.requested_by=target_actor
+ order by j.created_at desc limit 1
+$fn$;
 create or replace function public.backup_async_status(
   target_job uuid,target_actor uuid)
 returns jsonb language sql security definer set search_path=public,pg_catalog
@@ -156,7 +169,7 @@ begin
      or j.checked_objects+added_objects<>target_next_object
      or next_phase not in ('manifest','database','objects','finalize') then return false; end if;
   if (j.phase='manifest' and next_phase<>'database')
-     or (j.phase='database' and next_phase<>'objects')
+     or (j.phase='database' and next_phase not in ('objects','finalize'))
      or (j.phase='objects' and next_phase not in ('objects','finalize'))
      or (j.phase='finalize') then return false; end if;
   if (j.phase='objects' and added_objects<>1)
@@ -165,6 +178,7 @@ begin
   update public.backup_verification_jobs
      set phase=next_phase,next_object=target_next_object,total_objects=target_total_objects,
        checked_tables=checked_tables+added_tables,checked_rows=checked_rows+added_rows,
+       attempts=0, -- completed checkpoint resets consecutive retry allowance
        checked_objects=checked_objects+added_objects,checked_bytes=checked_bytes+added_bytes,
        status='queued',next_attempt_at=now(),lease_token=null,lease_until=null,
        updated_at=now()
@@ -257,6 +271,7 @@ $fn$;
 revoke all on public.backup_verification_jobs from public;
 revoke all on function public.backup_async_begin(uuid,uuid,text) from public;
 revoke all on function public.backup_async_status(uuid,uuid) from public;
+revoke all on function public.backup_async_latest(uuid,uuid) from public;
 revoke all on function public.backup_async_claim() from public;
 revoke all on function public.backup_async_advance(uuid,uuid,text,text,integer,integer,integer,bigint,integer,bigint) from public;
 revoke all on function public.backup_async_finish(uuid,uuid) from public;
@@ -264,6 +279,7 @@ revoke all on function public.backup_async_release(uuid,uuid,text,boolean) from 
 revoke all on function public.backup_async_reconcile_legacy() from public;
 grant execute on function public.backup_async_begin(uuid,uuid,text),
   public.backup_async_status(uuid,uuid),
+  public.backup_async_latest(uuid,uuid),
   public.backup_async_claim(),
   public.backup_async_advance(uuid,uuid,text,text,integer,integer,integer,bigint,integer,bigint),
   public.backup_async_finish(uuid,uuid),
