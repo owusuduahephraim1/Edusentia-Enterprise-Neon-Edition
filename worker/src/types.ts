@@ -37,6 +37,8 @@ export interface Env {
   PAYSTACK_WEBHOOK_SECRET?: string;
   RESEND_API_KEY?: string;
   EMAIL_FROM?: string;
+  /** Separate owner-approved gate to prevent bulk sends on first credential install. */
+  NOTIFICATION_EMAIL_LIVE_APPROVED?: string;
   /** Protected rollout. Requires independently installed tenant-only job schema. */
   BACKUP_ASYNC_VERIFY_ENABLED?: string;
   BACKUP_ENCRYPTION_KEY?: string;
