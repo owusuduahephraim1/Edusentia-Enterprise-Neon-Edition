@@ -57,7 +57,8 @@
         "TENANT_TEMPLATE_DATABASE": "edusentia_tenant_template",
         "TURNSTILE_TEST_MODE": "true",
         "PAYSTACK_WEBHOOK_SIGNING_MODE": "legacy",
-        "PAYSTACK_QA_TEST_CONTACT_EMAIL": "edusentia-test+qa-admin@example.com"
+        "PAYSTACK_QA_TEST_CONTACT_EMAIL": "edusentia-test+qa-admin@example.com",
+        "BACKUP_VERIFY_STAGE_BATCH_STAGING": "2"
       },
       "r2_buckets": [
         {
