@@ -1,0 +1,68 @@
+name: QA certified tenant-template maintenance (manual only)
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: Select preflight first; install creates and certifies the QA-only template.
+        required: true
+        type: choice
+        options:
+          - preflight
+          - install
+      approval:
+        description: For install only, type QA_ONLY_INSTALL_EDUSENTIA_TENANT_TEMPLATE exactly.
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: synthetic-qa-template-maintenance
+  cancel-in-progress: false
+
+jobs:
+  qa-template:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: qa-template-maintenance
+    env:
+      BOOTSTRAP_DATABASE_URL: ${{ secrets.QA_TENANT_TEMPLATE_OWNER_URL }}
+      EDUSENTIA_QA_PROJECT: damp-bird-25634962
+      EDUSENTIA_QA_BRANCH: br-cool-sun-be6i7z3v
+      TENANT_TEMPLATE_DATABASE: edusentia_tenant_template
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Confirm PostgreSQL tools
+        shell: bash
+        run: |
+          if ! command -v psql >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y postgresql-client
+          fi
+          command -v psql >/dev/null
+          test -n "$BOOTSTRAP_DATABASE_URL" || { echo "::error::QA owner connection environment secret is missing."; exit 1; }
+      - name: Read-only QA exact-host and schema preflight
+        if: inputs.action == 'preflight'
+        run: node scripts/qa-tenant-template-preflight.mjs --pre
+      - name: Refuse unapproved schema changes
+        if: inputs.action == 'install'
+        env:
+          CONFIRMATION: ${{ inputs.approval }}
+        shell: bash
+        run: |
+          if [[ "$CONFIRMATION" != "QA_ONLY_INSTALL_EDUSENTIA_TENANT_TEMPLATE" ]]; then
+            echo "::error::QA template installation requires the exact confirmation phrase."
+            exit 1
+          fi
+      - name: Install and certify QA-only tenant template
+        if: inputs.action == 'install'
+        env:
+          QA_TENANT_TEMPLATE_INSTALL_APPROVED: ${{ inputs.approval }}
+        shell: bash
+        run: bash scripts/install-certified-qa-tenant-template.sh
