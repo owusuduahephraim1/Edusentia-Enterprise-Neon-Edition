@@ -37,6 +37,8 @@ test("per-ID reconciliation demands MFA, old timestamp, absent live lease and ap
   assert.doesNotMatch(audit,/update public\.backup_exports/i);
   assert.doesNotMatch(audit,/delete from public\.recovery_test_runs/i);
   assert.match(audit,/alter table public\.backup_recovery_reconciliation_events enable row level security/);
+  assert.match(audit,/trg_backup_recovery_reconciliation_immutable/);
+  assert.match(audit,/before update or delete on public\.backup_recovery_reconciliation_events/);
 });
 
 test("Cron avoids bulk legacy mutation; operator must inspect and confirm action",()=>{
