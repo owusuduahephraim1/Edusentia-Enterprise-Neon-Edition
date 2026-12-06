@@ -138,7 +138,7 @@ begin
         lease_until=null,lease_token=null,completed_at=now(),updated_at=now()
       where id=j.id;
     if j.recovery_test_id is not null then
-      perform public.backup_worker_recovery_test_complete(j.recovery_test_id,'failed',
+      perform public.backup_worker_recovery_test_complete(j.recovery_test_id,'interrupted',
         0,0,0,0,'Recovery test interrupted and automatic retry budget exhausted.',
         'Verification worker interrupted before checksum completion.');
     end if;
@@ -235,7 +235,8 @@ begin
      or j.lease_token is distinct from target_lease then return false; end if;
   terminal:=target_integrity_failure or j.attempts>=7;
   update public.backup_verification_jobs
-     set status=case when terminal then 'failed' else 'queued' end,
+     set status=case when terminal and target_integrity_failure then 'failed'
+                     when terminal then 'interrupted' else 'queued' end,
        next_attempt_at=now()+make_interval(secs=>least(900,30*(2^least(j.attempts,5))::integer)),
        lease_token=null,lease_until=null,error_code=left(coalesce(target_error,'job_error'),140),
        completed_at=case when terminal then now() else null end,updated_at=now()
@@ -249,7 +250,8 @@ begin
         'Verification interrupted before completion; no checksum proof.');
     end if;
     if j.recovery_test_id is not null then
-      perform public.backup_worker_recovery_test_complete(j.recovery_test_id,'failed',
+      perform public.backup_worker_recovery_test_complete(j.recovery_test_id,
+        case when target_integrity_failure then 'failed' else 'interrupted' end,
         0,0,0,0,'Recovery rehearsal did not complete. No production data overwritten.',
         'Job terminated without a completed checksum proof.');
     end if;
@@ -258,23 +260,13 @@ begin
 end
 $fn$;
 
--- Reconcile only abandoned legacy recovery tests. Never mark them as passed;
--- preserve their audit history and the underlying encrypted backup objects.
+-- Disabled-by-default legacy entrypoint. Never bulk-edit historical runs.
+-- Explicit MFA-reviewed per-ID reconciliation is provided by migration 0095.
 create or replace function public.backup_async_reconcile_legacy()
 returns integer language plpgsql security definer set search_path=public,pg_catalog
 as $fn$
-declare n integer;
 begin
-  update public.recovery_test_runs t
-    set status='failed',completed_at=now(),
-      notes='Earlier recovery rehearsal interrupted; no restoration was performed.',
-      error_message='Worker exited before checksum verification completed.'
-    where t.status='processing'
-      and t.started_at<now()-interval '20 minutes'
-      and not exists(select 1 from public.backup_verification_jobs j
-        where j.recovery_test_id=t.id and j.status in ('queued','processing'));
-  get diagnostics n=row_count;
-  return n;
+  return 0;
 end
 $fn$;
 
