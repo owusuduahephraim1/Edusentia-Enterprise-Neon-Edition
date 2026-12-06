@@ -49,8 +49,11 @@ if(process.argv.includes("--self-test")){
   const attempt=String(process.env.GITHUB_RUN_ATTEMPT||"");
   if(!/^[0-9]{3,20}$/.test(run)||!/^[0-9]{1,5}$/.test(attempt))
     throw Error("Refusing R2 work without an authenticated GitHub Actions run identity");
-  if(process.env.GITHUB_HEAD_REF!=="fix/backup-verify-cpu-resumable-20261206")
-    throw Error("Refusing R2 work outside the approved draft QA branch");
+  const event=String(process.env.GITHUB_EVENT_NAME||"");
+  const qaBranch=event==="pull_request"?process.env.GITHUB_HEAD_REF:process.env.GITHUB_REF_NAME;
+  if(!["pull_request","workflow_dispatch"].includes(event)||
+     qaBranch!=="fix/backup-verify-cpu-resumable-20261206")
+    throw Error("Refusing R2 work outside the approved draft QA branch and event");
   if(!process.env.CLOUDFLARE_API_TOKEN||process.env.CLOUDFLARE_API_TOKEN.length<20||!process.env.CLOUDFLARE_ACCOUNT_ID)
     throw Error("Protected staging Cloudflare credentials are required");
   const prefix="qa/backup-verification-stress/"+run+"-"+attempt+"/";
