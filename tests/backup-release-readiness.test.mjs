@@ -8,7 +8,9 @@ test("official backup recovery release refuses production while required real pr
   assert.equal(out.decision,"NO_GO");
   assert.equal(out.production_changed,false);
   assert.equal(out.unsafeConfig,false);
-  assert.equal(out.checked,14);
+  assert.equal(out.checked,16);
+  assert.ok(!out.remaining.includes("resumable_checkpoint_resume_and_retry_exhaustion_qa"));
+  assert.ok(!out.remaining.includes("explicit_mfa_legacy_reconciliation_qa"));
   assert.ok(out.remaining.includes("actual_cloudflare_worker_cpu_memory"));
   assert.ok(out.remaining.includes("same_authenticated_archive_r2_and_neon_cutover"));
   assert.ok(out.remaining.includes("nipe_independently_recoverable_offsite_backup"));
