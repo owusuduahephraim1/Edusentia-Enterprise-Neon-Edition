@@ -269,8 +269,9 @@ begin
  if response is not null or
     (select status from public.backup_verification_jobs where id=jobid)<>'interrupted'
  or (select status from public.recovery_test_runs where id=active_run)<>'interrupted'
- or (select verification_status from public.backup_exports where id=b)<>'not_tested' then
-   raise exception 'Retry exhaustion incorrectly marked backup corrupt';end if;
+ or (select verification_status from public.backup_exports where id=b)<>'passed'
+ or (select verification_checked_at from public.backup_exports where id=b) is null then
+   raise exception 'Retry exhaustion erased earlier successful verification evidence';end if;
 end
 $review$;
 select 'MFA, stale-only audit, retry exhaustion and integrity preservation PASS' as result;
