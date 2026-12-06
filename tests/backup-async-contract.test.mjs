@@ -99,3 +99,22 @@ test("paid-plan staging CPU ceiling stays isolated and cannot activate productio
   assert.equal(settings.env.staging.vars.PAYSTACK_LIVE_APPROVED,"false");
   assert.notEqual(settings.r2_buckets[0].bucket_name,settings.env.staging.r2_buckets[0].bucket_name);
 });
+
+// The backup PR cannot implicitly publish anything to Cloudflare. Enabling the
+// staging workflow requires an independently controlled repository variable;
+// production deployment is owned by a separate workflow and remains gated.
+test("backup staging deployment is owner-opt-in and targets only the isolated QA Worker",()=>{
+  const workflow=load(".github/workflows/teacher-library-staging.yml");
+  const deploy=workflow.slice(workflow.indexOf("jobs:"));
+  assert.match(workflow,/github\.head_ref == 'fix\/backup-verify-cpu-resumable-20261206'/);
+  assert.match(workflow,/vars\.BACKUP_VERIFY_STAGING_PR_ENABLED == 'true'/);
+  assert.match(deploy,/environment: teacher-library-staging/);
+  assert.match(deploy,/verify-teacher-staging-config\.mjs/);
+  assert.match(deploy,/verify-teacher-staging-data\.mjs/);
+  assert.match(deploy,/wrangler deploy --env staging --secrets-file/);
+  assert.match(deploy,/edusentia-enterprise-neon-api-staging/);
+  assert.match(deploy,/edusentia-teacher-library-staging/);
+  assert.doesNotMatch(deploy,/wrangler deploy --env production/);
+  assert.notEqual(settings.vars.BACKUP_ASYNC_VERIFY_ENABLED,"true");
+  assert.notEqual(settings.env.staging.vars.BACKUP_ASYNC_VERIFY_ENABLED,"true");
+});
