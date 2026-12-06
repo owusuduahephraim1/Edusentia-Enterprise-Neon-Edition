@@ -1113,7 +1113,15 @@
       await renderBackup();
     }catch(e){notify("Failed backup not deleted",friendly(e),"error");button.disabled=false;button.textContent=previous;}
   }
+  // Server intentionally refuses legacy in-place restores until an isolated,
+  // rollback-safe cutover engine passes full disaster-recovery acceptance.
+  const RESTORE_UI_CERTIFIED=false;
   function openRestoreZip(file){
+    if(!RESTORE_UI_CERTIFIED){
+      notify("Restore temporarily unavailable",
+        "Encrypted backups remain downloadable. Full-school restoration is awaiting isolated, rollback-safe certification.","warning");
+      return;
+    }
     if(!file){notify("Choose a backup ZIP","Select an Edusentia encrypted backup ZIP first.","warning");return;}
     if(!/\.zip$/i.test(String(file.name||""))){notify("Invalid restore file","Only Edusentia ZIP backup packages can be restored.","error");return;}
     if(Number(file.size||0)<=0||file.size>500*1024*1024){notify("Invalid restore file","The ZIP must be between 1 byte and 500 MB.","error");return;}
@@ -1165,12 +1173,12 @@
           (canDeleteFailed?'<button class="button danger small" type="button" data-backup-delete-failed="'+esc(row.id)+'">Delete failed</button>':"")+'</div></td></tr>';
       }).join(""):'<tr><td colspan="5"><div class="empty"><strong>No backups yet</strong><span>Select Create backup to protect the school now.</span></div></td></tr>';
       const scheduleOption=(value,label,description,locked=false)=>'<label class="check-field"><input type="radio" name="backup_schedule_mode" value="'+value+'" '+(mode===value?"checked":"")+' '+(locked?"disabled":"")+'><span><strong>'+label+'</strong><small>'+description+'</small></span></label>';
-      const scheduleNotice=scheduledAvailable?'<div class="template-information success"><strong>Automatic backup available</strong><span>Weekly or Monthly backup can run automatically in the background.</span></div>':'<div class="template-information warning"><strong>Automatic backup requires Professional or Enterprise</strong><span>Manual Create backup and Restore backup remain available.</span></div>';
-      byId("content").innerHTML=sectionHead("Backup & Restore","Two simple actions: create a protected backup or restore one safely")+
+      const scheduleNotice=scheduledAvailable?'<div class="template-information success"><strong>Automatic backup available</strong><span>Weekly or Monthly backup can run automatically in the background.</span></div>':'<div class="template-information warning"><strong>Automatic backup requires Professional or Enterprise</strong><span>Manual Create backup remains available. Full-school restore is unavailable pending certified rollback-safe recovery.</span></div>';
+      byId("content").innerHTML=sectionHead("Backup & Restore","Create and download encrypted backups. Full-school restore is temporarily unavailable during safety certification.")+
         jobNote+
         '<section class="grid two backup-simple-grid">'+
           '<article class="panel pad"><div class="section-title"><div><h4>Create backup</h4><p>Creates a complete encrypted backup. Verification is a separate durable job; only a passed recovery test certifies restoration readiness.</p></div></div><div class="detail-grid"><div><span>Latest backup</span><strong>'+(last?formatDateTime(last.completed_at||last.created_at):"None yet")+'</strong></div><div><span>Verification</span><strong>'+(last?esc(String(last.verification_status||"not tested").replaceAll("_"," ")):"Ready to create")+'</strong></div></div><div class="button-row" style="margin-top:18px"><button class="button primary" id="backupNow" type="button">Create backup</button>'+(last?'<button class="button ghost" type="button" data-backup-download="'+esc(last.id)+'">Download latest ZIP</button>':"")+'</div></article>'+
-          '<article class="panel pad"><div class="section-title"><div><h4>Restore backup</h4><p>Select a downloaded Edusentia ZIP. The system checks the school identity and creates a safety backup before restoring.</p></div></div><label class="field"><span>Backup ZIP</span><input id="restoreZipFile" type="file" accept=".zip,application/zip,application/x-zip-compressed"></label><div class="button-row" style="margin-top:18px"><button class="button danger" id="restoreZipOpen" type="button">Restore backup</button></div></article>'+
+          '<article class="panel pad"><div class="section-title"><div><h4>Restore backup</h4><p>Temporarily unavailable. Complete encrypted backups remain downloadable, but restoring a school requires independently tested, isolated rollback-safe recovery.</p></div></div><label class="field"><span>Backup ZIP</span><input id="restoreZipFile" type="file" accept=".zip,application/zip,application/x-zip-compressed" disabled></label><div class="button-row" style="margin-top:18px"><button class="button danger" id="restoreZipOpen" type="button" disabled title="Restore requires certified isolated recovery">Restore backup</button></div></article>'+
         '</section>'+
         '<details class="panel pad" style="margin-top:18px"><summary><strong>Automatic backup & advanced tools</strong><span class="muted"> Schedule, history, verification and recovery tests</span></summary><div style="margin-top:16px">'+scheduleNotice+'<div class="grid three" style="margin-top:14px">'+scheduleOption("off","Off","Only create backups manually.")+scheduleOption("weekly","Weekly","Create a protected backup every 7 days; verification is tracked separately.",!scheduledAvailable)+scheduleOption("monthly","Monthly","Create a protected backup monthly; verification is tracked separately.",!scheduledAvailable)+'</div><div class="table-wrap" style="margin-top:18px"><table><thead><tr><th>Backup</th><th>Type</th><th>Status</th><th>Verification</th><th></th></tr></thead><tbody>'+rows+'</tbody></table></div></div></details>'+
         '<details class="panel pad" style="margin-top:18px"><summary><strong>Recovery history</strong></summary><div style="margin-top:16px">'+(restoreJobs.length?recordTable(restoreJobs,["created_at","source_filename","status","completed_at"]):objectPanels(recovery))+'</div></details>';
