@@ -52,7 +52,7 @@
     },
     "nipe_independently_recoverable_offsite_backup": {
       "passed": false,
-      "evidence": "Owner-provided Nipe administrator screenshot 2026-12-06 shows newest completed full backup Not Tested, older checksums Verified, and automatic mode Off. Screenshot does not include successful independent recovery history or offsite copy proof; current connector role lacks a certified scoped offsite recovery report."
+      "evidence": "Nipe owner screenshot #1 shows newest Dec 6 backup Completed/Not Tested and schedule Off. Screenshot #2 Recovery history shows latest passed integrity rehearsal Dec 3 05:57 UTC, no latest failed timestamp, two visible passed notes and three 'started' notes without status/completion columns. This proves no independent Neon/R2 restoration or offsite recovery point. Connector identity has no SELECT privilege on live backup_exports/recovery_test_runs."
     },
     "owner_signed_protected_release": {
       "passed": false,
@@ -92,6 +92,16 @@
     "automatic_schedule_setting": "off",
     "screenshot_proves_independent_recovery": false,
     "screenshot_proves_offsite_copies": false,
-    "evidence_boundary": "Historical Verified indicators reflect existing in-memory checksum validation, not independent Neon and R2 restoration. No recovery history entries or offsite inventory are visible."
+    "evidence_boundary": "The two screenshots establish backup completion, old verification badges and passed in-memory integrity rehearsals through Dec 3. Newest Dec 6 backup still Not Tested. Recovery history status/completion columns, independent Neon and R2 restoration, and offsite-copy attestation are not evidenced.",
+    "recovery_history": {
+      "evidence": "Owner-provided second screenshot, expanded Recovery history",
+      "latest_passed_at_utc": "2026-12-03T05:57:14.381883+00:00",
+      "latest_failed_summary": "dash / no latest failed timestamp displayed",
+      "visible_passed_notes": 2,
+      "visible_started_notes": 3,
+      "statuses_of_started_notes": "not established: status and completed_at columns are outside captured area",
+      "independent_restore_proven": false,
+      "interpretation": "Passed records describe decrypted database and R2 checksum-verification in memory only; started notes cannot establish completion."
+    }
   }
 }
