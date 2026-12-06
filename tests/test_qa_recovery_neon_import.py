@@ -28,10 +28,8 @@ class NeonArchiveImportGuards(unittest.TestCase):
         self.bootstrap = self.root / "QA_BOOTSTRAP.json"
         fixture(self.archive,objects=4)
         archive.verify_and_stage(self.archive,KEY,self.candidate)
-        self.bootstrap.write_text(json.dumps([{
-            "id":"11111111-1111-4111-8111-111111111111",
-            "code":"QA_EDUSENTIA_BILLING"
-        }]),encoding="utf8")
+        self.bootstrap.write_bytes((BASE / "tests" / "fixtures" /
+                                     "qa_recovery_platform_bootstrap.json").read_bytes())
 
     def test_verified_64_table_candidate_and_checksum(self):
         e,p,t = importer.validated_payload(self.candidate,self.bootstrap)
@@ -50,7 +48,7 @@ class NeonArchiveImportGuards(unittest.TestCase):
 
     def test_mismatched_bootstrap_rejected(self):
         self.bootstrap.write_text(json.dumps([{"id":"11111111-1111-4111-8111-111111111111",
-                                               "code":"NIS_000001"}]),encoding="utf8")
+                                               "code":"NIS_000001", "name":"QA Unsafe"}]),encoding="utf8")
         with self.assertRaisesRegex(archive.RecoveryRejected,"bootstrap tenant identity invalid"):
             importer.validated_payload(self.candidate,self.bootstrap)
 
