@@ -58,7 +58,8 @@
         "TURNSTILE_TEST_MODE": "true",
         "PAYSTACK_WEBHOOK_SIGNING_MODE": "legacy",
         "PAYSTACK_QA_TEST_CONTACT_EMAIL": "edusentia-test+qa-admin@example.com",
-        "BACKUP_VERIFY_STAGE_BATCH_STAGING": "2"
+        "BACKUP_VERIFY_STAGE_BATCH_STAGING": "2",
+        "BACKUP_RECOVERY_RECONCILIATION_ENABLED": "false"
       },
       "r2_buckets": [
         {
