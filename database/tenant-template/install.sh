@@ -28,15 +28,27 @@ set_template_connections() {
   template_exists || return 0
   local owner
   owner="$(template_owner)"
-  if [ "$owner" = "edusentia_provisioner" ]; then
-    psql "$MASTER_URL" -v ON_ERROR_STOP=1 -c "set role edusentia_provisioner;" -c "alter database \"$TEMPLATE_DB\" with allow_connections $value;"
-  else
-    psql "$MASTER_URL" -v ON_ERROR_STOP=1 -c "alter database \"$TEMPLATE_DB\" with allow_connections $value;"
-  fi
+  case "$owner" in
+    edusentia_provisioner|edusentia_runtime)
+      # The QA maintenance login can SET ROLE but does not inherit role ownership rights.
+      psql "$MASTER_URL" -v ON_ERROR_STOP=1 -c "set role $owner;" -c "alter database \"$TEMPLATE_DB\" with allow_connections $value;"
+      ;;
+    edusentia_owner)
+      psql "$MASTER_URL" -v ON_ERROR_STOP=1 -c "alter database \"$TEMPLATE_DB\" with allow_connections $value;"
+      ;;
+    *)
+      echo "Unexpected tenant-template owner; refusing to change connection policy." >&2
+      return 1
+      ;;
+  esac
 }
 
 relock_template() {
-  set_template_connections false >/dev/null 2>&1 || true
+  # Never silently abandon a failed installation with an unlocked partial template.
+  if ! set_template_connections false >/dev/null; then
+    echo "CRITICAL: tenant template could not be locked. Stop provisioning and inspect QA-only database state." >&2
+    return 1
+  fi
 }
 trap relock_template EXIT
 
@@ -44,7 +56,9 @@ set_template_connections true
 psql "$MASTER_URL" -v ON_ERROR_STOP=1 -c "select pg_terminate_backend(pid) from pg_stat_activity where datname='$TEMPLATE_DB' and pid<>pg_backend_pid();" >/dev/null 2>&1 || true
 
 if ! template_exists; then
-  psql "$MASTER_URL" -v ON_ERROR_STOP=1 -c "create database \"$TEMPLATE_DB\" owner edusentia_runtime;"
+  # Subsequent migrations run as edusentia_owner and require CREATE to install pgcrypto.
+  # Transfer database ownership to edusentia_provisioner only after certification.
+  psql "$MASTER_URL" -v ON_ERROR_STOP=1 -c "create database \"$TEMPLATE_DB\" owner edusentia_owner;"
   for migration in     database/migrations/0001_platform_and_context.sql     database/migrations/0002_identity_auth.sql     database/migrations/0003_school_people.sql     database/migrations/0004_academics_reporting.sql     database/migrations/0005_finance_hr_admissions.sql     database/migrations/0006_audit_storage_security.sql     database/migrations/0007_rls_and_runtime_grants.sql     database/migrations/0008_bootstrap_and_retention.sql     database/migrations/0009_academic_models.sql     database/migrations/0010_student_services.sql     database/migrations/0011_finance_enterprise.sql     database/migrations/0012_documents_and_identity.sql     database/migrations/0013_operations_compliance.sql     database/migrations/0014_bootstrap_auth_hardening.sql     database/migrations/0016_mfa_login_challenges.sql
   do
     psql "$TEMPLATE_URL" -v ON_ERROR_STOP=1 -f "$migration"
@@ -140,7 +154,7 @@ test "$user_workspace_parity_ok" = "t"
 test "$backup_schedule_ok" = "t"
 test "$grading_scale_contract_ok" = "t"
 
-if [ "$(template_owner)" = "edusentia_runtime" ]; then
+if [ "$(template_owner)" = "edusentia_runtime" ] || [ "$(template_owner)" = "edusentia_owner" ]; then
   psql "$MASTER_URL" -v ON_ERROR_STOP=1 -c "alter database \"$TEMPLATE_DB\" owner to edusentia_provisioner;"
 fi
 test "$(template_owner)" = "edusentia_provisioner"
