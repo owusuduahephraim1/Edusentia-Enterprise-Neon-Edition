@@ -16,7 +16,7 @@ test("QA atomic recovery SQL replays every approved table in one PostgreSQL func
   assert.deepEqual(entries,allowed,"SQL and Worker restore inventory must remain in identical dependency order");
   assert.match(sql,/create or replace function public\.qa_restore_atomic_replay\(/);
   assert.match(sql,/current_database\(\) !~ '\^edusentia_backup_restore_/);
-  assert.match(sql,/pg_get_userbyid\(datdba\).*'edusentia_provisioner'/);
+  assert.match(sql,/pg_get_userbyid\(datdba\)[\s\S]*?'edusentia_provisioner'/);
   assert.match(sql,/target\.id is null/);
   assert.match(sql,/from jsonb_object_keys\(target_tables\)/);
   assert.match(sql,/from jsonb_object_keys\(target_expected_counts\)/);
