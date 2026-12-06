@@ -144,7 +144,10 @@ test("routine production deploy preserves previously provisioned backup encrypti
   const workflow=read(".github/workflows/deploy-worker.yml");
   const wrangler=read("worker/wrangler.jsonc");
   const secretGate=read("scripts/verify-worker-secret-bindings.mjs");
-  assert.doesNotMatch(wrangler,/"cpu_ms"/);
+  const config=JSON.parse(wrangler);
+  assert.equal(Object.hasOwn(config,"limits"),false,"production CPU limits must not change");
+  assert.equal(config.env?.staging?.limits?.cpu_ms,30000,
+    "staging-only CPU limit must be explicitly isolated");
   assert.match(workflow,/verify-worker-secret-bindings\.mjs/);
   assert.match(secretGate,/BACKUP_ENCRYPTION_KEY/);
   assert.match(secretGate,/BACKUP_SIGNING_SECRET/);
