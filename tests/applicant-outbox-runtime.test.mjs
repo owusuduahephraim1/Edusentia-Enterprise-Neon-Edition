@@ -40,7 +40,7 @@ function testHarness(responseFactory,options={}){
       return [{id:delivery}];
     }
     if(source.includes("to_regclass("))
-      return [{delivery_table:true,migration_recorded:true,account_link:true}];
+      return [{delivery_table:true,webhook_table:true,migration_recorded:true,account_link:true}];
     if(source.includes("from platform.applicant_verification_deliveries")&&source.includes("limit"))
       return [{id:delivery}];
     throw Error("Unexpected SQL in offline harness");
