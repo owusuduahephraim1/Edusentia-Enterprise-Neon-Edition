@@ -56,6 +56,10 @@ jobs:
           github.event.pull_request.head.repo.full_name == github.repository &&
           github.head_ref == 'feat/license-renewal-management-centre' &&
           vars.LICENSE_RENEWAL_STAGING_PR_ENABLED == 'true')
+      || (github.event_name == 'pull_request' &&
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          github.head_ref == 'fix/backup-verify-cpu-resumable-20261206' &&
+          vars.BACKUP_VERIFY_STAGING_PR_ENABLED == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: teacher-library-staging
