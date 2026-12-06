@@ -777,9 +777,19 @@ export async function dispatchBackupVerificationJobs(env:Env){
     order by mod(a.position-mod(s.tick*${stagesPerTick}::bigint,a.total)+a.total,a.total)
     limit ${stagesPerTick}`;
   let processed=0,failed=0,skipped=0;
-  // One stage total per invocation, including any eligible school. The
-  // existing per-tenant journal retains progress independently of the browser.
+  const stagingTelemetry=env.APP_ORIGIN==="https://edusentia-library-staging.pages.dev";
+  const batchStarted=stagingTelemetry?performance.now():0;
+  // One stage per selected tenant, maximum two only in explicitly opted-in
+  // staging. A 15s elapsed-time cutoff prevents starting a second large
+  // stage late in a shared 30s CPU-budget invocation; Cloudflare's own
+  // cpuTimeMs and exceededMemory must still be checked independently.
   for(const tenant of tenants as any[]){
+    if(stagesPerTick>1&&performance.now()-batchStarted>15000){
+      skipped++;
+      console.warn(JSON.stringify({service:"backup-async-verify",
+        event:"qa_stage_batch_wall_budget_reached",stage_batch:stagesPerTick}));
+      break;
+    }
     try{
       const sql=tenantDb(env,String(tenant.database_name));
       if(!await backupAsyncSchemaInstalled(sql)){skipped++;continue;}
@@ -799,16 +809,26 @@ export async function dispatchBackupVerificationJobs(env:Env){
       const claimRows=await sql`select public.backup_async_claim() claim`;
       const claim=(claimRows[0] as any)?.claim as VerificationClaim|null;
       if(!claim?.id){skipped++;continue;}
+      const stageStarted=stagingTelemetry?performance.now():0;
       try{
         await processBackupVerificationStage(env,sql,ctx,claim);
         processed++;
+        if(stagingTelemetry)console.info(JSON.stringify({
+          service:"backup-async-verify",event:"qa_checkpoint_verified",
+          phase:claim.phase,stage_batch:stagesPerTick,
+          elapsed_wall_ms:Math.round(performance.now()-stageStarted)
+        }));
       }catch(err:any){
         const code=String(err?.code||"backup_job_execution_error");
         const integrity=Number(err?.status)===422||Number(err?.status)===404;
         await sql`select public.backup_async_release(
           ${claim.id}::uuid,${claim.lease_token}::uuid,${code},${integrity})`.catch(()=>undefined);
         failed++;
-        console.error(JSON.stringify({service:"backup-async-verify",code,tenant:ctx.tenantCode}));
+        console.error(JSON.stringify({service:"backup-async-verify",code,
+          phase:claim.phase,...(stagingTelemetry?{
+            event:"qa_checkpoint_failed",stage_batch:stagesPerTick,
+            elapsed_wall_ms:Math.round(performance.now()-stageStarted)
+          }:{})}));
       }
     }catch(err:any){
       failed++;
