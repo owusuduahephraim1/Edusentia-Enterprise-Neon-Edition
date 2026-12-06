@@ -156,8 +156,8 @@ def execute(candidate: Path, bootstrap: Path, connection_url: str) -> dict:
                         # The restore's normal trigger refreshes this one field.
                         for row in got:row.pop("updated_at",None)
                         before=[{k:v for k,v in row.items() if k!="updated_at"} for row in before]
-                    require(json.dumps(got,sort_keys=True,default=str)==
-                            json.dumps(before,sort_keys=True,default=str),
+                    normalized=lambda records: sorted(json.dumps(row,sort_keys=True,default=str) for row in records)
+                    require(normalized(got)==normalized(before),
                             "QA restored row mismatch: "+name)
                 cur.execute("select status from public.school_restore_jobs where id=%s::uuid",(job,))
                 require(cur.fetchone()[0]=="completed","QA recovery audit not committed")
