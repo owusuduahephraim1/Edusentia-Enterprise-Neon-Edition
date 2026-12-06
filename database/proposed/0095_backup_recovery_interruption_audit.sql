@@ -29,6 +29,25 @@ create table if not exists public.backup_recovery_reconciliation_events (
 revoke all on public.backup_recovery_reconciliation_events from public;
 alter table public.backup_recovery_reconciliation_events enable row level security;
 
+-- Once recorded, the per-run reconciliation evidence is append-only even to
+-- accidental owner UPDATE/DELETE paths. Administrative repair requires a
+-- separate explicitly reviewed migration rather than silent history edits.
+create or replace function public.backup_recovery_reconciliation_immutable()
+returns trigger language plpgsql security invoker
+set search_path=public,pg_catalog
+as $fn$
+begin
+  raise exception 'Historical recovery reconciliation evidence is append-only'
+    using errcode='42501';
+end
+$fn$;
+drop trigger if exists trg_backup_recovery_reconciliation_immutable
+  on public.backup_recovery_reconciliation_events;
+create trigger trg_backup_recovery_reconciliation_immutable
+before update or delete on public.backup_recovery_reconciliation_events
+for each row execute function public.backup_recovery_reconciliation_immutable();
+revoke all on function public.backup_recovery_reconciliation_immutable() from public;
+
 -- Legacy helper signature is retained. The journal may now mark interruption
 -- separately from a real checksum failure. Do not imply object corruption.
 create or replace function public.backup_worker_recovery_test_complete(
