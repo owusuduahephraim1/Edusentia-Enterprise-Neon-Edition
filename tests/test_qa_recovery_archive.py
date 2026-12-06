@@ -30,7 +30,14 @@ def fixture(path, *, objects=93, encrypted_bytes=None, tamper=False, bad_path=Fa
     payload = {"metadata": {"backup_key": BACKUP_KEY},
                "tables": {table: [] for table in qa.BACKUP_TABLES},
                "auth_users": [{"id": "10000000-0000-4000-8000-000000000011", "email": "qa@example.test"}]}
-    payload["tables"]["school_settings"] = [{"tenant_code":TENANT,"school_name":"QA Test School"}]
+    # Complete synthetic QA rows are required by the real PostgreSQL restore SQL.
+    # Never include real school, pupil, staff or password-hash records here.
+    full_rows = json.loads((BASE / "tests" / "fixtures" / "qa_restore_full_schema.json").read_text(encoding="utf8"))
+    assert set(full_rows) == {"school_settings", "profiles"}
+    assert full_rows["school_settings"][0]["tenant_code"] == TENANT
+    assert full_rows["profiles"][0]["id"] == payload["auth_users"][0]["id"]
+    for name, rows in full_rows.items():
+        payload["tables"][name] = rows
     db = json.dumps(payload, separators=(",", ":")).encode()
     encdb = seal(gzip.compress(db))
     manifest = {"format_version":2,"schema_version":"7.4.0","backup_id":"11111111-1111-4111-8111-111111111111",
