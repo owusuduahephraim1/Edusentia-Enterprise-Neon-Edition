@@ -525,7 +525,9 @@ export async function handleScheduledBackupCompat(env:Env,sql:TenantSql,ctx:Sess
       return {...backup,ready:false,verification_status:"not_tested",
         verification_message:"Encrypted backup saved. Resumable verification is not enabled."};
     const job=await queueBackupVerification(env,sql,ctx,String(backup.id),"verification");
-    return {...backup,...job,ready:false,verification_status:"not_tested"};
+    // Do not let queued job.status shadow backup.status='completed'!
+    return {...backup,...job,status:"completed",job_status:String(job.status),
+      ready:false,verification_status:"not_tested"};
   }
   if(action==="create")return performFullBackup(env,sql,ctx,"manual");
   if(action==="policy")return schedulePolicy(sql,ctx);
