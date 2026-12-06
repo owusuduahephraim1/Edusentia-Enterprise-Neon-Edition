@@ -20,6 +20,15 @@ create table public.backup_exports(
   verification_status text default 'not_tested',
   verification_notes text,verification_checked_at timestamptz
 );
+create table public.profiles(
+  id uuid primary key,role text not null,active boolean not null,
+  mfa_required boolean not null
+);
+create table public.audit_log(
+  id uuid primary key default gen_random_uuid(),
+  actor_id uuid,table_name text,record_id uuid,action text,
+  old_data jsonb,new_data jsonb,reason text
+);
 create table public.recovery_test_runs(
   id uuid primary key default gen_random_uuid(),
   backup_export_id uuid not null,
@@ -39,14 +48,15 @@ begin
 end
 $stub$;
 create or replace function public.backup_worker_recovery_test_complete(
-  i uuid,s text,t integer,r bigint,o integer,b bigint,n text,e text
+  target_run uuid,target_status text,target_tables integer,target_rows bigint,
+  target_objects integer,target_bytes bigint,target_notes text,target_error text
 ) returns void language plpgsql as $stub$
 begin
  update public.recovery_test_runs
- set status=s,checked_tables=t,checked_rows=r,
-     checked_storage_objects=o,checked_storage_bytes=b,
-     notes=n,error_message=e,completed_at=now()
- where id=i;
+ set status=target_status,checked_tables=target_tables,checked_rows=target_rows,
+     checked_storage_objects=target_objects,checked_storage_bytes=target_bytes,
+     notes=target_notes,error_message=target_error,completed_at=now()
+ where id=target_run;
 end
 $stub$;
 create or replace function public.backup_worker_set_verification(
@@ -61,8 +71,11 @@ end
 $stub$;
 insert into public.backup_exports(id,backup_type,status)
 values('11111111-1111-4111-8111-111111111111','full','completed');
+insert into public.profiles(id,role,active,mfa_required)
+values('22222222-2222-4222-8222-222222222222','system_admin',true,true);
 SQL
 psql "${TEST_DATABASE_URL}" -X -v ON_ERROR_STOP=1 -f database/proposed/0092_backup_async_verify_jobs.sql >/dev/null
+psql "${TEST_DATABASE_URL}" -X -v ON_ERROR_STOP=1 -f database/proposed/0095_backup_recovery_interruption_audit.sql >/dev/null
 psql "${TEST_DATABASE_URL}" -X -v ON_ERROR_STOP=1 <<'SQL'
 do $check$
 declare b constant uuid:='11111111-1111-4111-8111-111111111111';
@@ -148,13 +161,17 @@ begin
       join public.backup_verification_jobs x on x.recovery_test_id=r.id
       where x.id=jobid)<>'processing' then
     raise exception 'Reclaimed recovery attempt lost its audit record';end if;
-  insert into public.recovery_test_runs(backup_export_id,status,started_at)
-  values(b,'processing',now()-interval '30 minutes');
+  -- A bulk reconciliation is forbidden. Every old run requires MFA and
+  -- explicit review by ID; the backup remains untouched.
+  insert into public.recovery_test_runs(
+    backup_export_id,status,started_at,test_type,notes)
+  values(b,'processing',now()-interval '2 hours',
+    'encrypted_restore_rehearsal','Legacy synthetic worker started');
   k:=public.backup_async_reconcile_legacy();
-  if k<>1 then raise exception 'Legacy abandoned test not closed: %',k;end if;
+  if k<>0 then raise exception 'Legacy bulk reconciliation should be disabled';end if;
   if not exists(select 1 from public.recovery_test_runs
-    where status='failed' and notes like 'Earlier recovery rehearsal%')then
-    raise exception 'Legacy interrupted record failed to reconcile';end if;
+    where status='processing' and notes='Legacy synthetic worker started')then
+    raise exception 'Automatic reconciliation unexpectedly rewrote historical evidence';end if;
   if not exists(select 1 from public.recovery_test_runs r
     join public.backup_verification_jobs j on j.recovery_test_id=r.id
     where j.id=jobid and r.status='processing') then
