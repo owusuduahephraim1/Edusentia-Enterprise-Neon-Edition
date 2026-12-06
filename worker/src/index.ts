@@ -5,6 +5,8 @@ import { dispatchScheduledNotifications } from "./notification-dispatcher";
 import { dispatchScheduledBackups } from "./backup-service";
 import { platformPackageMaintenance } from "./platform-package-service";
 import { db } from "./db";
+import { dispatchDueApplicantDeliveries } from "./applicant-outbox";
+import { linkFor } from "./applicant-onboarding";
 export default { async fetch(request:Request,env:Env):Promise<Response>{
   const requestId=request.headers.get("x-request-id")||crypto.randomUUID();
   if(request.method==="OPTIONS") return withHeaders(new Response(null,{status:204,headers:corsHeaders(request,env)}),request,env);
@@ -29,6 +31,9 @@ export default { async fetch(request:Request,env:Env):Promise<Response>{
 },
   async scheduled(controller:ScheduledController,env:Env,ctx:ExecutionContext):Promise<void>{
     ctx.waitUntil(dispatchScheduledNotifications(env));
+    if(env.APPLICANT_VERIFICATION_OUTBOX_ENABLED==="true"){
+      ctx.waitUntil(dispatchDueApplicantDeliveries(env,db(env),token=>linkFor(env,token)));
+    }
     if(controller.cron==="0 2 * * *"){
       ctx.waitUntil(dispatchScheduledBackups(env));
       ctx.waitUntil(platformPackageMaintenance(env,db(env)));
