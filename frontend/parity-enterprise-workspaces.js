@@ -1170,20 +1170,36 @@
           '</td><td>'+esc(row.status)+'</td><td><button type="button" class="button outline small" data-review-reconcile="'+
           esc(row.recovery_test_id)+'" data-review-started="'+esc(row.started_at)+'">Mark execution interrupted</button></td></tr>').join("")+
         '</tbody></table></div>';
-      target.querySelectorAll("[data-review-reconcile]").forEach(action=>action.onclick=async()=>{
+      target.querySelectorAll("[data-review-reconcile]").forEach(action=>action.onclick=()=>{
         const id=action.dataset.reviewReconcile,started=action.dataset.reviewStarted;
-        if(!window.confirm("Record this older unfinished rehearsal as INTERRUPTED? This does not delete any backup or claim its checksum failed. An administrator audit event will be preserved."))return;
-        action.disabled=true;
-        try{
-          const outcome=await api().scheduledBackup("recovery_reconcile_one",{
-            recovery_test_id:id,expected_started_at:started,
-            reason_code:"legacy_worker_exit_unconfirmed"
-          });
-          if(outcome?.status!=="interrupted"||outcome?.backup_integrity_unmodified!==true)
-            throw new Error("Audited reconciliation was not confirmed.");
-          notify("Historical rehearsal reviewed","Recorded as an interrupted execution. Backup integrity remains unchanged.","success");
-          await renderBackup();
-        }catch(e){notify("Reconciliation refused",friendly(e),"error");action.disabled=false;}
+        openModal("Review unfinished rehearsal",
+          "Only execution interruption is being classified. The encrypted backup is not marked corrupted or restored.",
+          '<div class="detail-grid"><div><span>Rehearsal ID</span><strong>'+esc(id)+'</strong></div>'+
+          '<div><span>Original start</span><strong>'+esc(formatDateTime(started))+'</strong></div></div>'+
+          '<p>This decision is permanent audit evidence. No backup data will be deleted and no checksum result will be invented.</p>'+
+          '<p id="backupReconMessage" class="form-message hidden"></p>',
+          '<button class="button ghost" id="backupReconCancel" type="button">Cancel</button>'+
+          '<button class="button danger" id="backupReconSubmit" type="button">Confirm interrupted execution</button>');
+        byId("backupReconCancel").onclick=closeModal;
+        byId("backupReconSubmit").onclick=async()=>{
+          const confirmButton=byId("backupReconSubmit");
+          confirmButton.disabled=true;
+          try{
+            const outcome=await api().scheduledBackup("recovery_reconcile_one",{
+              recovery_test_id:id,expected_started_at:started,
+              reason_code:"legacy_worker_exit_unconfirmed"
+            });
+            if(outcome?.status!=="interrupted"||outcome?.backup_integrity_unmodified!==true)
+              throw new Error("Audited reconciliation was not confirmed.");
+            closeModal();
+            notify("Historical rehearsal reviewed",
+              "Recorded as an interrupted execution. Backup integrity remains unchanged.","success");
+            await renderBackup();
+          }catch(e){
+            showMessage("backupReconMessage",friendly(e));
+            confirmButton.disabled=false;
+          }
+        };
       });
     }catch(e){
       target.innerHTML='<p class="muted">'+esc(friendly(e))+'</p>';
