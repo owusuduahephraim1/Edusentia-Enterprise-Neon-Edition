@@ -28,7 +28,7 @@ def seal(plain):
 
 def fixture(path, *, objects=93, encrypted_bytes=None, tamper=False, bad_path=False):
     payload = {"metadata": {"backup_key": BACKUP_KEY},
-               "tables": {table: [] for table in qa.RESTORE_TABLES},
+               "tables": {table: [] for table in qa.BACKUP_TABLES},
                "auth_users": [{"id": "10000000-0000-4000-8000-000000000011", "email": "qa@example.test"}]}
     payload["tables"]["school_settings"] = [{"tenant_code":TENANT,"school_name":"QA Test School"}]
     db = json.dumps(payload, separators=(",", ":")).encode()
@@ -36,7 +36,7 @@ def fixture(path, *, objects=93, encrypted_bytes=None, tamper=False, bad_path=Fa
     manifest = {"format_version":2,"schema_version":"7.4.0","backup_id":"11111111-1111-4111-8111-111111111111",
                 "backup_key":BACKUP_KEY,"encryption":{"algorithm":"AES-256-GCM","key_hint":hashlib.sha256(KEY).hexdigest()[:16]},
                 "database":{"path":f"full/{BACKUP_KEY}/database/database.json.gz.nisb",
-                            "checksum":hashlib.sha256(db).hexdigest(),"row_counts":{**{t:len(payload["tables"][t]) for t in qa.RESTORE_TABLES},"auth_users":1},
+                            "checksum":hashlib.sha256(db).hexdigest(),"row_counts":{**{t:len(payload["tables"][t]) for t in qa.BACKUP_TABLES},"auth_users":1},
                             "encrypted_size":len(encdb)},
                 "storage":{"buckets":list(qa.SOURCE_BUCKETS),"object_counts":{b:0 for b in qa.SOURCE_BUCKETS},
                            "total_bytes":0,"objects":[]},
@@ -81,6 +81,8 @@ class IsolatedQARecovery(unittest.TestCase):
         evidence=qa.verify_and_stage(self.archive,KEY,self.candidate)
         self.assertEqual(evidence["objects"],93)
         self.assertEqual(evidence["tables"],54)
+        self.assertEqual(evidence["backed_up_tables_checked"],64)
+        self.assertEqual(evidence["audit_and_privacy_tables_preserved_in_qa_snapshot"],10)
         self.assertEqual(evidence["plaintext_bytes"],manifest["storage"]["total_bytes"])
         self.assertFalse(evidence["cutover_authorized"])
         self.assertFalse(evidence["real_r2_uploaded"])
