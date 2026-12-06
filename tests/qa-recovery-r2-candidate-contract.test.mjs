@@ -18,7 +18,8 @@ test("QA candidate remote transport has no production bucket, tenant cutover or 
   assert.match(src,/const BUCKET="edusentia-teacher-library-staging"/);
   assert.doesNotMatch(src,/const BUCKET="edusentia-enterprise-neon"/);
   assert.match(src,/BACKUP_RECOVERY_QA_ENABLED,"true"/);
-  assert.match(src,/GITHUB_HEAD_REF,BRANCH/);
+  assert.match(src,/GITHUB_EVENT_NAME/);
+  assert.match(src,/GITHUB_HEAD_REF:process\.env\.GITHUB_REF_NAME,BRANCH/);
   assert.match(src,/real_r2_uploaded,false/);
   assert.match(src,/cutover_authorized,false/);
   assert.match(src,/objects_deleted:deleted/);
