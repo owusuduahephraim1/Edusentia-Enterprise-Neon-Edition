@@ -500,6 +500,7 @@ async function schedulePolicy(env:Env,sql:TenantSql,ctx:SessionContext){
     // Controls are disabled until both rollout flag and tenant journal schema
     // are ready. A "recovery" job is currently an integrity rehearsal only.
     integrity_verification_available:backupAsyncEnabled(env)&&await backupAsyncSchemaInstalled(sql),
+    recovery_reconciliation_available:env.BACKUP_RECOVERY_RECONCILIATION_ENABLED==="true"&&await backupReconciliationSchemaInstalled(sql),
     independent_restore_certified:false,
     plan_code:String(snapshot?.plan?.code||snapshot?.plan_code||"")
   };
@@ -545,6 +546,8 @@ export async function handleScheduledBackupCompat(env:Env,sql:TenantSql,ctx:Sess
   if(action==="recovery_test")return queueBackupVerification(env,sql,ctx,String(body.backup_id||""),"recovery");
   if(action==="job_status")return backupJobStatus(env,sql,ctx,String(body.job_id||""));
   if(action==="job_latest")return latestBackupJob(env,sql,ctx,String(body.backup_id||""));
+  if(action==="recovery_review_candidates")return recoveryReconciliationPreview(env,sql,ctx);
+  if(action==="recovery_reconcile_one")return reconcileLegacyRecoveryAttempt(env,sql,ctx,body);
   if(action==="delete_failed")return deleteFailedBackup(env,sql,ctx,String(body.backup_id||""));
   if(action==="storage_maintenance")return performStorageMaintenance(env,sql,ctx);
   fail("Unsupported backup action","unsupported_action",400);
@@ -612,14 +615,61 @@ type VerificationClaim={
   checked_objects:number;checked_bytes:number;lease_token:string;attempts:number;
 };
 function backupAsyncEnabled(env:Env){return env.BACKUP_ASYNC_VERIFY_ENABLED==="true";}
+async function backupReconciliationSchemaInstalled(sql:TenantSql){
+  const rows=await sql`select
+    to_regclass('public.backup_recovery_reconciliation_events') is not null as ledger,
+    to_regprocedure('public.backup_recovery_reconcile_one(uuid,uuid,timestamp with time zone,text)') is not null as reconcile,
+    to_regprocedure('public.backup_recovery_review_candidates(uuid)') is not null as preview`;
+  return (rows[0] as any)?.ledger===true&&(rows[0] as any)?.reconcile===true&&
+    (rows[0] as any)?.preview===true;
+}
+async function requireRecoveryReconciliation(env:Env,sql:TenantSql,ctx:SessionContext){
+  if(env.BACKUP_RECOVERY_RECONCILIATION_ENABLED!=="true"||
+     !await backupReconciliationSchemaInstalled(sql))
+    fail("Historical recovery review is unavailable until the protected audit schema is certified",
+      "recovery_reconciliation_not_configured",503);
+  if(ctx.role!=="system_admin"||ctx.assuranceLevel<2)
+    fail("MFA-qualified system administrator required","mfa_required",403);
+  await licence(sql,ctx,"manual_backup",false);
+}
+async function recoveryReconciliationPreview(env:Env,sql:TenantSql,ctx:SessionContext){
+  await requireRecoveryReconciliation(env,sql,ctx);
+  const [rows]=await tenantTx<any[]>(sql,ctx,txn=>[
+    txn`select public.backup_recovery_review_candidates(${ctx.userId}::uuid) result`
+  ]);
+  return (rows[0] as any)?.result||{candidates:[]};
+}
+async function reconcileLegacyRecoveryAttempt(
+  env:Env,sql:TenantSql,ctx:SessionContext,body:Record<string,unknown>
+){
+  await requireRecoveryReconciliation(env,sql,ctx);
+  const id=String(body.recovery_test_id||"");
+  const startedAt=String(body.expected_started_at||"");
+  const reason=String(body.reason_code||"");
+  if(!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id))
+    fail("A valid recovery rehearsal ID is required","validation_error",422);
+  if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(startedAt)||
+     !Number.isFinite(Date.parse(startedAt)))
+    fail("Original rehearsal timestamp is required","validation_error",422);
+  if(!["legacy_worker_exit_unconfirmed","legacy_cpu_limit_suspected",
+        "operator_confirmed_worker_exit"].includes(reason))
+    fail("Select a documented interruption reason","validation_error",422);
+  const [rows]=await tenantTx<any[]>(sql,ctx,txn=>[
+    txn`select public.backup_recovery_reconcile_one(
+      ${id}::uuid,${ctx.userId}::uuid,${startedAt}::timestamptz,${reason}) result`
+  ]);
+  return (rows[0] as any)?.result||{status:"not_reconciled"};
+}
 function backupAsyncUnavailable():never{
   fail("Resumable verification is not yet certified on this Worker. No backup data was modified. Contact the platform administrator.","backup_verification_not_configured",503);
 }
 async function backupAsyncSchemaInstalled(sql:TenantSql){
   const rows=await sql`select
     to_regclass('public.backup_verification_jobs') is not null as jobs,
-    to_regprocedure('public.backup_async_claim()') is not null as claim`;
-  return (rows[0] as any)?.jobs===true&&(rows[0] as any)?.claim===true;
+    to_regprocedure('public.backup_async_claim()') is not null as claim,
+    to_regprocedure('public.backup_recovery_reconcile_one(uuid,uuid,timestamp with time zone,text)') is not null as audited_reconciliation`;
+  return (rows[0] as any)?.jobs===true&&(rows[0] as any)?.claim===true&&
+    (rows[0] as any)?.audited_reconciliation===true;
 }
 async function queueBackupVerification(
   env:Env,sql:TenantSql,ctx:SessionContext,backupId:string,kind:VerificationKind
@@ -808,8 +858,9 @@ export async function dispatchBackupVerificationJobs(env:Env){
         role:"system_admin",assuranceLevel:2,email:String(raw.email||""),
         displayName:"Backup verification service"
       };
-      // Older interrupted recovery rows cannot remain processing forever.
-      await sql`select public.backup_async_reconcile_legacy()`;
+      // Historical incomplete rehearsals are NEVER bulk-updated by Cron.
+      // An MFA-qualified administrator may review and reconcile one ID at a
+      // time through the audited 0095 operator workflow.
       const claimRows=await sql`select public.backup_async_claim() claim`;
       const claim=(claimRows[0] as any)?.claim as VerificationClaim|null;
       if(!claim?.id){skipped++;continue;}
