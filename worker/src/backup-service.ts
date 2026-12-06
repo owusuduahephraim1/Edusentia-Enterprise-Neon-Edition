@@ -581,3 +581,192 @@ export async function dispatchScheduledBackups(env:Env){
   console.log(JSON.stringify({level:"info",service:"scheduled-backup",...summary}));
   return summary;
 }
+
+// Release-gated durable verification, designed for Workers with sufficient CPU
+// quota. Each Cron invocation verifies at most ONE bounded stage/one R2 item.
+// No API request performs the whole restore rehearsal anymore.
+type VerificationKind="verification"|"recovery";
+type VerificationClaim={
+  id:string;backup_id:string;kind:VerificationKind;phase:"manifest"|"database"|"objects"|"finalize";
+  next_object:number;total_objects:number;checked_tables:number;checked_rows:number;
+  checked_objects:number;checked_bytes:number;lease_token:string;attempts:number;
+};
+function backupAsyncEnabled(env:Env){return env.BACKUP_ASYNC_VERIFY_ENABLED==="true";}
+function backupAsyncUnavailable():never{
+  fail("Resumable verification is not yet certified on this Worker. No backup data was modified. Contact the platform administrator.","backup_verification_not_configured",503);
+}
+async function backupAsyncSchemaInstalled(sql:TenantSql){
+  const rows=await sql`select
+    to_regclass('public.backup_verification_jobs') is not null as jobs,
+    to_regprocedure('public.backup_async_claim()') is not null as claim`;
+  return (rows[0] as any)?.jobs===true&&(rows[0] as any)?.claim===true;
+}
+async function queueBackupVerification(
+  env:Env,sql:TenantSql,ctx:SessionContext,backupId:string,kind:VerificationKind
+){
+  if(!backupAsyncEnabled(env))backupAsyncUnavailable();
+  await licence(sql,ctx,"manual_backup",false);
+  if(ctx.assuranceLevel<2)fail("MFA required to verify school backups","mfa_required",403);
+  if(!/^[0-9a-f-]{36}$/i.test(backupId))fail("A valid backup ID is required","validation_error",422);
+  if(!await backupAsyncSchemaInstalled(sql))backupAsyncUnavailable();
+  const [rows]=await tenantTx<any[]>(sql,ctx,txn=>[
+    txn`select public.backup_async_begin(${backupId}::uuid,${ctx.userId}::uuid,${kind}) result`
+  ]);
+  const job=(rows[0] as any)?.result;
+  if(!job?.job_id)fail("Unable to enqueue backup verification","backup_job_enqueue_failed",503);
+  return {...job,backup_id:backupId,ready:false,queued:true};
+}
+async function backupJobStatus(env:Env,sql:TenantSql,ctx:SessionContext,jobId:string){
+  if(!backupAsyncEnabled(env))backupAsyncUnavailable();
+  await licence(sql,ctx,"manual_backup",false);
+  if(ctx.assuranceLevel<2)fail("MFA required","mfa_required",403);
+  if(!/^[0-9a-f-]{36}$/i.test(jobId))fail("Invalid verification job","validation_error",422);
+  const [rows]=await tenantTx<any[]>(sql,ctx,txn=>[
+    txn`select public.backup_async_status(${jobId}::uuid,${ctx.userId}::uuid) result`
+  ]);
+  const job=(rows[0] as any)?.result;
+  if(!job)fail("Verification job not found","backup_job_missing",404);
+  return job;
+}
+async function verifyStageManifest(
+  env:Env,sql:TenantSql,ctx:SessionContext,backup:BackupRow,material:{key:CryptoKey;hint:string}
+){
+  const manifest=JSON.parse(dec.decode(await decryptPayload(await readBackupBytes(env,ctx,backup.manifest_path),material.key))) as BackupManifest;
+  if(manifest.format_version!==FORMAT_VERSION||manifest.backup_id!==backup.id||manifest.backup_key!==backup.backup_key||
+      manifest.encryption?.key_hint!==material.hint)
+    fail("Encrypted manifest identity or encryption key is invalid","backup_manifest_invalid",422);
+  if(manifest.database.path!==backup.database_path||!manifest.database.checksum)
+    fail("Encrypted backup database path or checksum is invalid","backup_manifest_invalid",422);
+  const inventory=await getInventory(sql,ctx,backup.id);
+  const items=asArray<StoredObject>(manifest.storage?.objects);
+  if(inventory.length!==items.length)
+    fail("Encrypted R2 inventory count does not match the manifest","backup_inventory_failed",422);
+  const index=new Map(items.map(item=>[item.backup_path,item]));
+  if(index.size!==items.length)
+    fail("Encrypted R2 manifest contains duplicate backup object paths","backup_inventory_failed",422);
+  for(const item of inventory){
+    const original=index.get(item.backup_path);
+    if(!original||original.checksum!==item.checksum||Number(original.original_size)!==Number(item.original_size)
+        ||original.source_bucket!==item.source_bucket||original.source_path!==item.source_path)
+      fail("Encrypted R2 inventory disagrees with the signed manifest","backup_inventory_failed",422);
+  }
+  return {manifest,inventory};
+}
+async function advanceBackupJob(sql:TenantSql,claim:VerificationClaim,phase:string,
+  nextPhase:string,nextObject:number,total:number,tables=0,rows=0,objects=0,bytes=0){
+  const r=await sql`select public.backup_async_advance(
+    ${claim.id}::uuid,${claim.lease_token}::uuid,${phase},${nextPhase},
+    ${nextObject},${total},${tables},${rows}::bigint,${objects},${bytes}::bigint
+  ) advanced`;
+  if((r[0] as any)?.advanced!==true)
+    fail("Verification lease expired or checkpoint moved","backup_job_lease_lost",409);
+}
+async function processBackupVerificationStage(
+  env:Env,sql:TenantSql,ctx:SessionContext,claim:VerificationClaim
+){
+  const backup=await getBackup(sql,ctx,claim.backup_id);
+  if(!backup||backup.status!=="completed"||backup.backup_type!=="full")
+    fail("Completed full backup is unavailable","backup_not_found",404);
+  const material=await encryptionMaterial(env);
+  const phase=claim.phase;
+  if(phase==="finalize"){
+    const rows=await sql`select public.backup_async_finish(
+      ${claim.id}::uuid,${claim.lease_token}::uuid) finished`;
+    if((rows[0] as any)?.finished!==true)
+      fail("Final checksum checkpoint or lease is incomplete","backup_job_lease_lost",409);
+    return "passed";
+  }
+  const {manifest,inventory}=await verifyStageManifest(env,sql,ctx,backup,material);
+  if(phase==="manifest"){
+    await advanceBackupJob(sql,claim,"manifest","database",0,inventory.length);
+    return "progress";
+  }
+  if(phase==="database"){
+    // This is one isolated stage, not combined with 93+ stored objects.
+    // Never automatically downgrade a too-large or unverified snapshot.
+    const sealed=await readBackupBytes(env,ctx,manifest.database.path);
+    if(sealed.byteLength>64*1024*1024)
+      fail("Database encrypted snapshot exceeds the staged Worker memory budget","backup_job_resource_limit",503);
+    const databaseBytes=await gunzip(await decryptPayload(sealed,material.key));
+    if(databaseBytes.byteLength>96*1024*1024)
+      fail("Decompressed database exceeds the staged Worker memory budget","backup_job_resource_limit",503);
+    if(await sha256Bytes(databaseBytes)!==manifest.database.checksum)
+      fail("Database snapshot checksum failed","backup_checksum_failed",422);
+    const payload=JSON.parse(dec.decode(databaseBytes)) as any;
+    let tables=0,rows=0;
+    for(const [table,count] of Object.entries(manifest.database.row_counts||{})){
+      const source=table==="auth_users"?payload.auth_users:payload.tables?.[table];
+      if(!Array.isArray(source)||source.length!==Number(count))
+        fail("Database table row count is inconsistent","backup_row_count_failed",422);
+      tables++;rows+=source.length;
+    }
+    if(tables<1)fail("Database manifest declares no verified tables","backup_manifest_invalid",422);
+    await advanceBackupJob(sql,claim,"database","objects",0,inventory.length,tables,rows);
+    return "progress";
+  }
+  if(phase==="objects"){
+    const offset=Number(claim.next_object);
+    if(!Number.isInteger(offset)||offset<0||offset>=inventory.length||inventory.length!==claim.total_objects)
+      fail("Verification journal offset or inventory changed","backup_job_state_invalid",422);
+    const item=inventory[offset];
+    if(Number(item.encrypted_size||0)>32*1024*1024)
+      fail("Single encrypted object exceeds the staged Worker memory budget","backup_job_resource_limit",503);
+    const original=await decryptPayload(await readBackupBytes(env,ctx,item.backup_path),material.key);
+    if(original.byteLength!==Number(item.original_size)||await sha256Bytes(original)!==item.checksum)
+      fail("Protected storage object failed checksum validation","backup_storage_checksum_failed",422);
+    const next=offset+1;
+    await advanceBackupJob(sql,claim,"objects",next===inventory.length?"finalize":"objects",
+      next,inventory.length,0,0,1,original.byteLength);
+    return "progress";
+  }
+  fail("Unsupported persisted verification phase","backup_job_state_invalid",422);
+}
+export async function dispatchBackupVerificationJobs(env:Env){
+  if(!backupAsyncEnabled(env))return {disabled:true,processed:0};
+  const master=db(env);
+  const tenants=await master`select tenant_code,database_name
+    from platform.tenant_control where status='active'
+      and database_state='isolated_ready' and database_name is not null
+    order by tenant_code limit 100`;
+  let processed=0,failed=0,skipped=0;
+  // At most one stage per invocation per tenant; conservative default CPU
+  // behavior. The durable queue progresses without the user's browser.
+  for(const tenant of tenants as any[]){
+    try{
+      const sql=tenantDb(env,String(tenant.database_name));
+      if(!await backupAsyncSchemaInstalled(sql)){skipped++;continue;}
+      // Exact school/administrator context, never access another school's DB.
+      const rows=await sql`select public.backup_worker_scheduled_context() context`;
+      const raw=(rows[0] as any)?.context;
+      if(!raw){skipped++;continue;}
+      const ctx:SessionContext={
+        sessionId:"backup-verify-cron",userId:String(raw.user_id),
+        tenantId:String(raw.tenant_id),tenantCode:String(raw.tenant_code),
+        tenantName:String(raw.tenant_name),databaseName:String(tenant.database_name),
+        role:"system_admin",assuranceLevel:2,email:String(raw.email||""),
+        displayName:"Backup verification service"
+      };
+      // Older interrupted recovery rows cannot remain processing forever.
+      await sql`select public.backup_async_reconcile_legacy()`;
+      const claimRows=await sql`select public.backup_async_claim() claim`;
+      const claim=(claimRows[0] as any)?.claim as VerificationClaim|null;
+      if(!claim?.id){skipped++;continue;}
+      try{
+        await processBackupVerificationStage(env,sql,ctx,claim);
+        processed++;
+      }catch(err:any){
+        const code=String(err?.code||"backup_job_execution_error");
+        const integrity=Number(err?.status)===422||Number(err?.status)===404;
+        await sql`select public.backup_async_release(
+          ${claim.id}::uuid,${claim.lease_token}::uuid,${code},${integrity})`.catch(()=>undefined);
+        failed++;
+        console.error(JSON.stringify({service:"backup-async-verify",code,tenant:ctx.tenantCode}));
+      }
+    }catch(err:any){
+      failed++;
+      console.error(JSON.stringify({service:"backup-async-verify",
+        code:String(err?.code||"dispatch_error")}));
+    }
+  }
+  return {disabled:false,processed,failed,skipped};
+}
