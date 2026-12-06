@@ -67,7 +67,7 @@ psql "${TEST_DATABASE_URL}" -X -v ON_ERROR_STOP=1 <<'SQL'
 do $check$
 declare b constant uuid:='11111111-1111-4111-8111-111111111111';
 declare a constant uuid:='22222222-2222-4222-8222-222222222222';
-declare init jsonb; same jsonb;j jsonb; lease uuid;jobid uuid;
+declare init jsonb; same jsonb;j jsonb; lease uuid; prior_lease uuid;jobid uuid;
 declare result boolean; k integer;
 begin
   init:=public.backup_async_begin(b,a,'verification');
@@ -125,6 +125,29 @@ begin
   result:=public.backup_async_release(jobid,lease,'synthetic_timeout',false);
   if not result or (select status from public.backup_verification_jobs where id=jobid)<>'queued' then
     raise exception 'Transient failure not retryable';end if;
+  -- Simulate a Worker dying without releasing a claimed lease, and confirm
+  -- the next Cron resumes the SAME durable job and rejects stale credentials.
+  update public.backup_verification_jobs
+    set next_attempt_at=now()-interval '1 second' where id=jobid;
+  j:=public.backup_async_claim();prior_lease:=(j->>'lease_token')::uuid;
+  if (j->>'id')::uuid is distinct from jobid then
+    raise exception 'Recovery job not reclaimed from queued retry';end if;
+  update public.backup_verification_jobs
+    set lease_until=now()-interval '1 second' where id=jobid;
+  j:=public.backup_async_claim();lease:=(j->>'lease_token')::uuid;
+  if (j->>'id')::uuid is distinct from jobid
+     or lease is null or lease=prior_lease
+     or (j->>'phase')<>'manifest'
+     or (j->>'next_object')::integer<>0 then
+    raise exception 'Expired lease failed to resume persisted job';end if;
+  if public.backup_async_advance(jobid,prior_lease,'manifest','database',0,0,0,0,0,0) then
+    raise exception 'Old interrupted Worker lease was accepted';end if;
+  if not public.backup_async_release(jobid,lease,'synthetic_worker_kill',false) then
+    raise exception 'Reclaimed lease did not release cleanly';end if;
+  if (select r.status from public.recovery_test_runs r
+      join public.backup_verification_jobs x on x.recovery_test_id=r.id
+      where x.id=jobid)<>'processing' then
+    raise exception 'Reclaimed recovery attempt lost its audit record';end if;
   insert into public.recovery_test_runs(backup_export_id,status,started_at)
   values(b,'processing',now()-interval '30 minutes');
   k:=public.backup_async_reconcile_legacy();
