@@ -1,20 +1,20 @@
 #!/usr/bin/env bash
 # PostgreSQL 17 disposable CI only. No Neon, Cloudflare, or production.
 set -euo pipefail
-: "\${TEST_DATABASE_URL:?Disposable localhost Postgres is required}"
+: "${TEST_DATABASE_URL:?Disposable localhost Postgres is required}"
 expected='postgresql://postgres:synthetic-only-no-production@127.0.0.1:5432/postgres'
-if [[ "\${TEST_DATABASE_URL}" != "\${expected}" ]]; then
+if [[ "${TEST_DATABASE_URL}" != "${expected}" ]]; then
   echo 'Refusing non-disposable database URL' >&2
   exit 3
 fi
-psql "\${TEST_DATABASE_URL}" -X -v ON_ERROR_STOP=1 <<'SQL'
+psql "${TEST_DATABASE_URL}" -X -v ON_ERROR_STOP=1 <<'SQL'
 create role edusentia_owner login;
 create role edusentia_provisioner login;
 SQL
-psql "\${TEST_DATABASE_URL}" -X -v ON_ERROR_STOP=1 -c 'create database edusentia owner edusentia_owner'
-psql "\${TEST_DATABASE_URL}" -X -v ON_ERROR_STOP=1 -c 'create database edusentia_backup_restore_atomic_qa owner edusentia_provisioner'
-qa_db="\${TEST_DATABASE_URL%/postgres}/edusentia"
-psql "\${qa_db}" -X -v ON_ERROR_STOP=1 <<'SQL'
+psql "${TEST_DATABASE_URL}" -X -v ON_ERROR_STOP=1 -c 'create database edusentia owner edusentia_owner'
+psql "${TEST_DATABASE_URL}" -X -v ON_ERROR_STOP=1 -c 'create database edusentia_backup_restore_atomic_qa owner edusentia_provisioner'
+qa_db="${TEST_DATABASE_URL%/postgres}/edusentia"
+psql "${qa_db}" -X -v ON_ERROR_STOP=1 <<'SQL'
 set role edusentia_owner;
 create schema platform authorization edusentia_owner;
 create table platform.tenant_control(
