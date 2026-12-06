@@ -102,7 +102,12 @@ test("renewal PR staging deployment is opt-in, QA-credentialed and denied to ano
  assert.match(staging,/secrets\.LICENSE_RENEWAL_DATABASE_URL=process\.env\.LICENSE_RENEWAL_STAGING_NEON_URL/);
  assert.match(staging,/code.*!= 401|\[ "\$code" != 401 \]|\[ "\$code" != '401' \]/);
  assert.match(staging,/RENEWAL_STAGING:/);
- assert.match(staging,/if \[ "\$RENEWAL_STAGING" != "true" \]; then/);
+ // Renewal must keep MFA-only access while backup-only staging may exclude
+ // unrelated teacher login. Both alternatives still use protected QA bindings.
+ assert.match(staging,/if \[ "\$RENEWAL_STAGING" = "true" \]; then/);
+ assert.match(staging,/RENEWAL_STAGING.*===? "true"|Renewal-only staging: Teacher Library sign-in checks excluded/);
+ assert.match(staging,/elif \[ "\$\{GITHUB_HEAD_REF:-\}" = "fix\/backup-verify-cpu-resumable-20261206" \]; then/);
+ assert.match(staging,/Synthetic QA teacher account configuration is required before staging deployment/);
  assert.match(staging,/if: env\.RENEWAL_STAGING != 'true'/);
  assert.match(staging,/Teacher Library sign-in checks excluded/);
  assert.match(staging,/Pending:.*Platform Super Admin MFA/);
