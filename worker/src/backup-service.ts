@@ -519,15 +519,26 @@ export async function handleScheduledBackupCompat(env:Env,sql:TenantSql,ctx:Sess
   if(action==="backup_now"){
     const backup=await performFullBackup(env,sql,ctx,"manual");
     if(!backup?.id)fail("The school backup could not be created","backup_create_failed",500);
-    const verified=await verifyBackup(env,sql,ctx,String(backup.id));
-    return {...backup,...verified,ready:true};
+    // Creation is complete independently of verification. Never run a full
+    // 167MB+ decrypt/checksum workload inside a browser HTTP request.
+    if(!backupAsyncEnabled(env))
+      return {...backup,ready:false,verification_status:"not_tested",
+        verification_message:"Encrypted backup saved. Resumable verification is not enabled."};
+    const job=await queueBackupVerification(env,sql,ctx,String(backup.id),"verification");
+    return {...backup,...job,ready:false,verification_status:"not_tested"};
   }
   if(action==="create")return performFullBackup(env,sql,ctx,"manual");
   if(action==="policy")return schedulePolicy(sql,ctx);
   if(action==="set_schedule")return setSchedulePolicy(sql,ctx,String(body.mode||""));
-  if(action==="verify")return verifyBackup(env,sql,ctx,String(body.backup_id||""));
-  if(action==="verify_latest")return verifyBackup(env,sql,ctx,null);
-  if(action==="recovery_test")return runRecoveryTest(env,sql,ctx,String(body.backup_id||""));
+  if(action==="verify")return queueBackupVerification(env,sql,ctx,String(body.backup_id||""),"verification");
+  if(action==="verify_latest"){
+    const latest=await getBackup(sql,ctx,null);
+    if(!latest)fail("No completed backup exists","backup_not_found",404);
+    return queueBackupVerification(env,sql,ctx,latest.id,"verification");
+  }
+  if(action==="recovery_test")return queueBackupVerification(env,sql,ctx,String(body.backup_id||""),"recovery");
+  if(action==="job_status")return backupJobStatus(env,sql,ctx,String(body.job_id||""));
+  if(action==="job_latest")return latestBackupJob(env,sql,ctx,String(body.backup_id||""));
   if(action==="delete_failed")return deleteFailedBackup(env,sql,ctx,String(body.backup_id||""));
   if(action==="storage_maintenance")return performStorageMaintenance(env,sql,ctx);
   fail("Unsupported backup action","unsupported_action",400);
@@ -569,7 +580,10 @@ export async function dispatchScheduledBackups(env:Env){
       if(Number.isFinite(nextAt)&&nextAt>Date.now()){skipped++;return;}
       await performStorageMaintenance(env,sql,ctx);
       const backup=await performFullBackup(env,sql,ctx,"scheduled");
-      if(backup?.id)await verifyBackup(env,sql,ctx,String(backup.id));
+      if(backup?.id&&backupAsyncEnabled(env))
+        await queueBackupVerification(env,sql,ctx,String(backup.id),"verification");
+      else if(backup?.id)
+        console.warn(JSON.stringify({service:"scheduled-backup",event:"verification_not_configured",tenant:ctx.tenantCode}));
       completed++;
     }));
     for(const result of results)if(result.status==="rejected"){
@@ -615,6 +629,16 @@ async function queueBackupVerification(
   const job=(rows[0] as any)?.result;
   if(!job?.job_id)fail("Unable to enqueue backup verification","backup_job_enqueue_failed",503);
   return {...job,backup_id:backupId,ready:false,queued:true};
+}
+async function latestBackupJob(env:Env,sql:TenantSql,ctx:SessionContext,backupId:string){
+  if(!backupAsyncEnabled(env))return {status:"not_configured"};
+  await licence(sql,ctx,"manual_backup",false);
+  if(ctx.assuranceLevel<2)fail("MFA required","mfa_required",403);
+  if(!/^[0-9a-f-]{36}$/i.test(backupId))fail("Invalid backup ID","validation_error",422);
+  const [rows]=await tenantTx<any[]>(sql,ctx,txn=>[
+    txn`select public.backup_async_latest(${backupId}::uuid,${ctx.userId}::uuid) result`
+  ]);
+  return (rows[0] as any)?.result||{status:"none"};
 }
 async function backupJobStatus(env:Env,sql:TenantSql,ctx:SessionContext,jobId:string){
   if(!backupAsyncEnabled(env))backupAsyncUnavailable();
