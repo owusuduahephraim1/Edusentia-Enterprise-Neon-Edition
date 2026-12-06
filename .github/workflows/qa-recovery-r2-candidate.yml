@@ -21,9 +21,11 @@ jobs:
     # This job only stages SYNTHETIC files into a unique throwaway R2 prefix.
     # Database credentials, production secrets and deployed Worker are inaccessible.
     if: >-
-      github.event_name == 'pull_request' &&
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      github.head_ref == 'fix/backup-verify-cpu-resumable-20261206' &&
+      ((github.event_name == 'pull_request' &&
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        github.head_ref == 'fix/backup-verify-cpu-resumable-20261206') ||
+       (github.event_name == 'workflow_dispatch' &&
+        github.ref == 'refs/heads/fix/backup-verify-cpu-resumable-20261206')) &&
       vars.BACKUP_VERIFY_STAGING_PR_ENABLED == 'true' &&
       vars.BACKUP_RECOVERY_QA_ENABLED == 'true'
     runs-on: ubuntu-latest
@@ -48,7 +50,7 @@ jobs:
           set -euo pipefail
           test -n "$CLOUDFLARE_ACCOUNT_ID"
           test "${#CLOUDFLARE_API_TOKEN}" -ge 20
-          test "$GITHUB_HEAD_REF" = "fix/backup-verify-cpu-resumable-20261206"
+          test "${GITHUB_HEAD_REF:-${GITHUB_REF_NAME:-}}" = "fix/backup-verify-cpu-resumable-20261206"
           test "$BACKUP_RECOVERY_QA_ENABLED" = "true"
           node --input-type=module <<'NODE'
           import fs from "node:fs";
