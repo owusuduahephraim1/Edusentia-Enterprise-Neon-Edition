@@ -142,8 +142,8 @@ begin
         0,0,0,0,'Recovery test interrupted and automatic retry budget exhausted.',
         'Verification worker interrupted before checksum completion.');
     end if;
-    perform public.backup_worker_set_verification(j.backup_export_id,'not_tested',
-      'Verification interrupted; no successful checksum proof is recorded.');
+    -- Retry exhaustion is an execution failure, not new integrity evidence.
+    -- Preserve a previously verified backup and its original checked_at.
     return null;
   end if;
   update public.backup_verification_jobs
@@ -245,10 +245,9 @@ begin
     if target_integrity_failure then
       perform public.backup_worker_set_verification(j.backup_export_id,'failed',
         'Encrypted backup integrity validation failed. Review without deleting backup.');
-    else
-      perform public.backup_worker_set_verification(j.backup_export_id,'not_tested',
-        'Verification interrupted before completion; no checksum proof.');
     end if;
+    -- Transient/CPU interruptions must never erase older successful checksum
+    -- evidence. New backups remain not_tested unless a job completes.
     if j.recovery_test_id is not null then
       perform public.backup_worker_recovery_test_complete(j.recovery_test_id,
         case when target_integrity_failure then 'failed' else 'interrupted' end,
