@@ -18,9 +18,11 @@ jobs:
   backup-r2-transport:
     # No Worker or Pages deployment and no Neon access. Dedicated synthetic R2 only.
     if: >-
-      github.event_name == 'pull_request' &&
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      github.head_ref == 'fix/backup-verify-cpu-resumable-20261206' &&
+      ((github.event_name == 'pull_request' &&
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        github.head_ref == 'fix/backup-verify-cpu-resumable-20261206') ||
+       (github.event_name == 'workflow_dispatch' &&
+        github.ref == 'refs/heads/fix/backup-verify-cpu-resumable-20261206')) &&
       vars.BACKUP_VERIFY_STAGING_PR_ENABLED == 'true' &&
       vars.BACKUP_R2_RETEST_APPROVED == 'true'
     environment: teacher-library-staging
