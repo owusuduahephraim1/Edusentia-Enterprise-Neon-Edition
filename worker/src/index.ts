@@ -7,6 +7,7 @@ import { platformPackageMaintenance } from "./platform-package-service";
 import { db } from "./db";
 import { dispatchDueApplicantDeliveries } from "./applicant-outbox";
 import { linkFor } from "./applicant-onboarding";
+import { handleApplicantResendWebhook } from "./applicant-resend-webhook";
 export default { async fetch(request:Request,env:Env):Promise<Response>{
   const requestId=request.headers.get("x-request-id")||crypto.randomUUID();
   if(request.method==="OPTIONS") return withHeaders(new Response(null,{status:204,headers:corsHeaders(request,env)}),request,env);
@@ -18,8 +19,16 @@ export default { async fetch(request:Request,env:Env):Promise<Response>{
   // Only this exact endpoint bypasses Origin checking; signature and payment
   // status are checked independently before accepting a billing event.
   const verifiedWebhookRoute=pathname==='/api/billing/paystack/webhook' && request.method==='POST';
-  if(unsafe && !bootstrapCli && !verifiedWebhookRoute && !isAllowedAppOrigin(env,origin)) return withHeaders(error('origin_denied','Request origin is not allowed',403,requestId),request,env);
-  try{return withHeaders(await route(request,env,requestId),request,env);}catch(e:any){
+  const verifiedResendWebhookRoute=pathname==='/api/applicant/resend/webhook' && request.method==='POST';
+  if(unsafe && !bootstrapCli && !verifiedWebhookRoute && !verifiedResendWebhookRoute && !isAllowedAppOrigin(env,origin)) return withHeaders(error('origin_denied','Request origin is not allowed',403,requestId),request,env);
+  try{
+    if(verifiedResendWebhookRoute){
+      // Provider-to-provider request; signature and five-minute replay window
+      // are validated over the exact raw request before any master SQL writes.
+      return await handleApplicantResendWebhook(request,env);
+    }
+    return withHeaders(await route(request,env,requestId),request,env);
+  }catch(e:any){
     const sqlState=String(e?.code||"");
     const sqlStatus:Record<string,number>={"22023":422,"22001":422,"23514":422,"23505":409,"23503":409,"40001":409,"42501":403,"55000":409,"P0001":422,"P0002":404};
     const status=Number(e?.status||sqlStatus[sqlState]||500);
