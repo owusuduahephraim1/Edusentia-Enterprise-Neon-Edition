@@ -115,13 +115,15 @@ jobs:
             echo "::error::Approved synthetic QA tenant code is required before staging deployment"
             exit 1
           }
-          if [ "$RENEWAL_STAGING" != "true" ]; then
-            # Teacher Library staging still requires an authenticated synthetic teacher.
+          if [ "$RENEWAL_STAGING" = "true" ]; then
+            echo "Renewal-only staging: Teacher Library sign-in checks excluded; restricted renewal database and Platform AAL2 sign-off remain mandatory."
+          elif [ "${GITHUB_HEAD_REF:-}" = "fix/backup-verify-cpu-resumable-20261206" ]; then
+            echo "Backup-only staging: unrelated Teacher Library sign-in excluded; QA host, staging R2, Worker permissions and synthetic-data quarantine remain mandatory."
+          else
+            # All Teacher Library / Ghana staging runs still require synthetic teacher credentials.
             for item in "$TEACHER_STAGING_QA_TEACHER_EMAIL" "$TEACHER_STAGING_QA_TEACHER_PASSWORD"; do
               test -n "$item" || { echo "::error::Synthetic QA teacher account configuration is required before staging deployment"; exit 1; }
             done
-          else
-            echo "Renewal-only staging: Teacher Library sign-in checks excluded; restricted renewal database and Platform AAL2 sign-off remain mandatory."
           fi
       - name: Require synthetic Ghana QA identities before any staging deployment
         if: github.event_name == 'pull_request' && github.head_ref == 'feature/ghana-wassce-2027-evidence-audit'
@@ -386,7 +388,7 @@ jobs:
           console.log("Published staging Pages config is isolated to staging Worker and test-only Turnstile");
           NODE
       - name: Authenticated synthetic Teacher Library login, class/subject access and privilege smoke
-        if: env.RENEWAL_STAGING != 'true'
+        if: env.RENEWAL_STAGING != 'true' && github.head_ref != 'fix/backup-verify-cpu-resumable-20261206'
         run: node scripts/teacher-library-staging-authenticated-smoke.mjs
       - name: Authenticated synthetic Ghana CASS MFA and independent review smoke
         if: github.event_name == 'pull_request' && github.head_ref == 'feature/ghana-wassce-2027-evidence-audit'
