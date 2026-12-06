@@ -51,7 +51,7 @@ if(process.argv.includes("--self-test")){
     throw Error("Refusing R2 work without an authenticated GitHub Actions run identity");
   if(process.env.GITHUB_HEAD_REF!=="fix/backup-verify-cpu-resumable-20261206")
     throw Error("Refusing R2 work outside the approved draft QA branch");
-  if(process.env.CLOUDFLARE_API_TOKEN?.length<20||!process.env.CLOUDFLARE_ACCOUNT_ID)
+  if(!process.env.CLOUDFLARE_API_TOKEN||process.env.CLOUDFLARE_API_TOKEN.length<20||!process.env.CLOUDFLARE_ACCOUNT_ID)
     throw Error("Protected staging Cloudflare credentials are required");
   const prefix="qa/backup-verification-stress/"+run+"-"+attempt+"/";
   const work=await mkdtemp(join(tmpdir(),"eds-r2-qa-"));
@@ -75,6 +75,7 @@ if(process.argv.includes("--self-test")){
     assert.equal(inventory.reduce((n,item)=>n+item.size,0),TOTAL_ENCRYPTED);
     for(const item of inventory){
       const path=join(work,"download.sealed");
+      await rm(path,{force:true});
       wrangler(["get",objectName(item.key),"--file",path,"--remote"]);
       const encrypted=await readFile(path);
       assert.equal(encrypted.length,item.size,"Staging R2 object length mismatch");
