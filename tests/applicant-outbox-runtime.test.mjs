@@ -22,7 +22,7 @@ const env={
 };
 
 function testHarness(responseFactory,options={}){
-  const calls=[],queries=[],finalized=[];
+  const calls=[],queries=[],finalized=[],reconciled=[];
   let claims=0;
   const mockSql=async(strings,...params)=>{
     const source=strings.join("$").replace(/\s+/g," ");
@@ -38,6 +38,10 @@ function testHarness(responseFactory,options={}){
     if(source.includes("update platform.applicant_verification_deliveries")){
       finalized.push({source,params});
       return [{id:delivery}];
+    }
+    if(source.includes("with prior_event as")){
+      reconciled.push(params);
+      return [{suppressed:0}];
     }
     if(source.includes("to_regclass("))
       return [{delivery_table:true,webhook_table:true,migration_recorded:true,account_link:true}];
@@ -69,7 +73,7 @@ function testHarness(responseFactory,options={}){
   const api=vm.runInNewContext(js+
     "\n({attemptApplicantDelivery,dispatchDueApplicantDeliveries,applicantOutboxInstalled,applicantOutboxEnabled})",
     context,{filename:"applicant-outbox-smoke.cjs"});
-  return {api,sql:mockSql,calls,queries,finalized};
+  return {api,sql:mockSql,calls,queries,finalized,reconciled};
 }
 const link=token=>"https://staging.example.test/applicant-setup.html?token="+token;
 
@@ -88,6 +92,7 @@ test("valid 201 with provider ID accepts one and only one delivery, with a stabl
   assert.equal(result,"accepted");
   assert.equal(h.calls.length,1);
   assert.equal(h.finalized.length,1);
+  assert.equal(h.reconciled.length,1,"Check signed early provider suppression events after acceptance");
   assert.equal(h.finalized[0].params[0],"accepted");
   assert.equal(h.finalized[0].params[2],"email_synthetic_001");
   assert.equal(h.calls[0].options.headers["idempotency-key"],"qa-outbox-"+delivery);
