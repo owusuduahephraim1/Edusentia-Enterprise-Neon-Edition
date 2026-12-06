@@ -52,7 +52,7 @@
     },
     "nipe_independently_recoverable_offsite_backup": {
       "passed": false,
-      "evidence": "Nipe owner screenshot #1 shows newest Dec 6 backup Completed/Not Tested and schedule Off. Screenshot #2 Recovery history shows latest passed integrity rehearsal Dec 3 05:57 UTC, no latest failed timestamp, two visible passed notes and three 'started' notes without status/completion columns. This proves no independent Neon/R2 restoration or offsite recovery point. Connector identity has no SELECT privilege on live backup_exports/recovery_test_runs."
+      "evidence": "Owner screenshots show Dec 6 backup Completed/Not Tested, three Processing legacy integrity rehearsals with 0 rows and no Completed At, older Dec 3 and Nov 29 passed in-memory checks. This is NOT a verified offsite Neon/R2 restore."
     },
     "owner_signed_protected_release": {
       "passed": false,
@@ -61,6 +61,14 @@
     "staging_two_stage_scheduler_runtime_load_test": {
       "passed": false,
       "evidence": "Draft Worker CI passed after update; real CPU and queue load not yet measured"
+    },
+    "resumable_checkpoint_resume_and_retry_exhaustion_qa": {
+      "passed": true,
+      "evidence": "2026-12-06 disposable Neon database edusentia_backup_verify_interruption_qa: 0092 and 0095 installed, manifest/database/two-object/finalize checkpoint replay, expired lease CAS rejection and resumed stage, terminal retry exhaustion classified interrupted with backup status not_tested. Separate CI: backup-async-journal-qa.yml."
+    },
+    "explicit_mfa_legacy_reconciliation_qa": {
+      "passed": true,
+      "evidence": "Disposable Neon QA migration 0095: MFA denied, 2-hour stale rehearsal reviewed and changed to interrupted, duplicate denied, 1 immutable reconciliation event and 1 administrator audit log entry, source backup status unchanged; no production migration. Current staging and production feature flag disabled."
     }
   },
   "commercial_flags": {
@@ -92,16 +100,46 @@
     "automatic_schedule_setting": "off",
     "screenshot_proves_independent_recovery": false,
     "screenshot_proves_offsite_copies": false,
-    "evidence_boundary": "The two screenshots establish backup completion, old verification badges and passed in-memory integrity rehearsals through Dec 3. Newest Dec 6 backup still Not Tested. Recovery history status/completion columns, independent Neon and R2 restoration, and offsite-copy attestation are not evidenced.",
+    "evidence_boundary": "Current Nipe screen: latest Dec 6 full backup Completed / Not Tested; three unfinished Processing recovery rehearsals with zero rows and no completion timestamp; two passed in-memory checksum rehearsals. Neither verified offsite restore nor archived object namespace cutover is evidenced.",
     "recovery_history": {
-      "evidence": "Owner-provided second screenshot, expanded Recovery history",
+      "evidence": "Third owner screenshot, scrolled to STATUS, TEST TYPE, CREATED AT, STARTED AT, CHECKED ROWS, COMPLETED AT",
       "latest_passed_at_utc": "2026-12-03T05:57:14.381883+00:00",
-      "latest_failed_summary": "dash / no latest failed timestamp displayed",
-      "visible_passed_notes": 2,
-      "visible_started_notes": 3,
-      "statuses_of_started_notes": "not established: status and completed_at columns are outside captured area",
+      "latest_failed_summary": "no latest failed timestamp shown",
+      "visible_status_counts": {
+        "processing": 3,
+        "passed": 2
+      },
+      "processing_rehearsals": [
+        {
+          "date": "2026-12-06",
+          "checked_rows": 0,
+          "completed_at": null
+        },
+        {
+          "date": "2026-12-03",
+          "checked_rows": 0,
+          "completed_at": null
+        },
+        {
+          "date": "2026-12-03",
+          "checked_rows": 0,
+          "completed_at": null
+        }
+      ],
+      "passed_rehearsals": [
+        {
+          "date": "2026-12-03",
+          "checked_rows": 1558,
+          "completed_at_present": true
+        },
+        {
+          "date": "2026-11-29",
+          "checked_rows": 1223,
+          "completed_at_present": true
+        }
+      ],
       "independent_restore_proven": false,
-      "interpretation": "Passed records describe decrypted database and R2 checksum-verification in memory only; started notes cannot establish completion."
+      "interpretation": "Three legacy in-memory integrity rehearsals show Processing, zero checked rows and no completed timestamp. They are candidates for controlled reconciliation but the associated production table is not readable by available connector role. Passed checksums are not independent Neon+R2 restorations."
     }
   }
 }
