@@ -77,6 +77,12 @@ begin
   same:=public.backup_async_begin(b,a,'verification');
   if same->>'job_id'<>init->>'job_id' or same->>'reused'<>'true' then
     raise exception 'Repeated start was not idempotent';end if;
+  -- A verification job cannot be falsely presented as a recovery rehearsal.
+  begin
+    perform public.backup_async_begin(b,a,'recovery');
+    raise exception 'Different job kind was silently reused';
+  exception when sqlstate '55000' then null;
+  end;
   j:=public.backup_async_claim();lease:=(j->>'lease_token')::uuid;
   if j->>'phase'<>'manifest' then raise exception 'Invalid initial phase';end if;
   if public.backup_async_finish(jobid,lease) then
