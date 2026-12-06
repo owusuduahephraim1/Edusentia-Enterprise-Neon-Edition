@@ -15,7 +15,7 @@ import qa_recovery_neon_import as importer
 
 FAKE_SAFE_URL = ("postgresql://edusentia_owner:synthetic-test-only-not-a-real-password"
                  "@ep-noisy-dew-bedzb6ni-pooler.c-9.us-east-2.aws.neon.tech/"
-                 "edusentia_backup_restore_atomic_qa?sslmode=require")
+                 "edusentia_backup_restore_zip_qa?sslmode=require")
 
 
 class NeonArchiveImportGuards(unittest.TestCase):
@@ -30,7 +30,7 @@ class NeonArchiveImportGuards(unittest.TestCase):
         archive.verify_and_stage(self.archive,KEY,self.candidate)
         self.bootstrap.write_text(json.dumps([{
             "id":"11111111-1111-4111-8111-111111111111",
-            "code":"QA_000001"
+            "code":"QA_EDUSENTIA_BILLING"
         }]),encoding="utf8")
 
     def test_verified_64_table_candidate_and_checksum(self):
@@ -39,7 +39,7 @@ class NeonArchiveImportGuards(unittest.TestCase):
         self.assertEqual(e["backed_up_tables_checked"],64)
         self.assertEqual(len(p["tables"]),64)
         self.assertEqual(len(p["auth_users"]),1)
-        self.assertEqual(t["code"],"QA_000001")
+        self.assertEqual(t["code"],"QA_EDUSENTIA_BILLING")
         self.assertEqual(importer.digest_file(self.candidate / "QA_DATABASE.json"),e["qa_database_sha256"])
 
     def test_tampered_candidate_prevents_import(self):
@@ -57,15 +57,15 @@ class NeonArchiveImportGuards(unittest.TestCase):
     def test_url_is_pinned_to_synthetic_db_role_branch_and_tls(self):
         accepted=importer.validated_connection_url(FAKE_SAFE_URL)
         self.assertEqual(accepted["role"],"edusentia_owner")
-        self.assertEqual(accepted["database"],"edusentia_backup_restore_atomic_qa")
+        self.assertEqual(accepted["database"],"edusentia_backup_restore_zip_qa")
         self.assertNotIn("password",accepted)
         for bad in [
             FAKE_SAFE_URL.replace("ep-noisy-dew-bedzb6ni-pooler","ep-production-database"),
             FAKE_SAFE_URL.replace("edusentia_owner:","edusentia_worker_login:"),
-            FAKE_SAFE_URL.replace("edusentia_backup_restore_atomic_qa","edusentia_nis_000001"),
+            FAKE_SAFE_URL.replace("edusentia_backup_restore_zip_qa","edusentia_nis_000001"),
             FAKE_SAFE_URL.replace("sslmode=require","sslmode=disable"),
             FAKE_SAFE_URL.replace("synthetic-test-only-not-a-real-password","short"),
-            "postgresql://edusentia_owner:password@localhost/edusentia_backup_restore_atomic_qa"
+            "postgresql://edusentia_owner:password@localhost/edusentia_backup_restore_zip_qa"
         ]:
             with self.subTest(value=bad.split("@")[-1]):
                 with self.assertRaises(archive.RecoveryRejected):
