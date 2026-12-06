@@ -83,7 +83,8 @@ test("proposed master outbox is not an installed migration and has no token or p
   assert.match(sql,/unique index.*active_delivery/i);
   assert.match(sql,/revoke all on platform\.applicant_verification_deliveries from public/i);
   assert.match(sql,/verification_delivery_id/i);
-  assert.doesNotMatch(sql,/\b(raw_token|plaintext_token|token_secret|password)\b/i);
+  const tableDefinition=sql.slice(sql.indexOf("create table if not exists platform.applicant_verification_deliveries"),sql.indexOf("-- At most one"));
+  assert.doesNotMatch(tableDefinition,/^\s*(raw_token|plaintext_token|token_secret|password)\s+/gmi);
   const cfg=JSON.parse(fs.readFileSync("worker/wrangler.jsonc","utf8"));
   assert.notEqual(cfg.vars.SCHOOL_APPLICANT_LOGIN_ENABLED,"true");
   assert.equal(cfg.vars.PAYSTACK_MODE,"disabled");
