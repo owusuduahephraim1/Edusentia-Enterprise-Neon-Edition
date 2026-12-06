@@ -986,13 +986,13 @@
         const message=byId("backupJobNotice");
         if(message){
           const phase=String(job.phase||"queued").replaceAll("_"," ");
-          message.textContent="Backup "+(kind==="recovery"?"recovery test":"verification")+": "+
+          message.textContent="Backup "+(kind==="recovery"?"integrity rehearsal":"checksum verification")+": "+
             String(job.status||"queued")+" • "+phase+
             " • "+Number(job.checked_objects||0)+" of "+Number(job.total_objects||0)+" protected files checked.";
         }
         if(job.status==="passed"){
-          backupJobPollId="";notify("Backup verification passed",
-            "The durable encrypted backup checksum and recovery checks were completed.","success");
+          backupJobPollId="";notify("Backup integrity verification passed",
+            "Encrypted database and file checks passed. Independent restoration remains unverified.","success");
           await renderBackup();return;
         }
         if(job.status==="failed"||job.status==="interrupted"){
@@ -1056,7 +1056,7 @@
       const result=await api().scheduledBackup("recovery_test",{backup_id:id});
       if(!result?.job_id)
         throw new Error("The recovery test was not recorded as a durable job.");
-      notify("Recovery test queued","The encrypted backup will be checked without overwriting production data.","success");
+      notify("Integrity rehearsal queued","Encrypted backup integrity will be checked without restoring or overwriting school data.","success");
       await renderBackup();
       scheduleBackupProgress(result.job_id,"recovery");
       return;
@@ -1082,7 +1082,7 @@
           const recovery=await certified("get_recovery_console",{});
           const latest=arr(recovery?.tests).find(test=>String(test.backup_export_id)===String(id));
           if(latest?.status==="passed"){
-            notify("Recovery test passed","The school recovery history confirms successful verification.","success");
+            notify("Integrity rehearsal passed","The recovery history confirms checksum verification, not an independent school restoration.","success");
             await renderBackup();return;
           }
           if(latest?.status==="processing"){
@@ -1157,7 +1157,7 @@
         certified("backup_dashboard",{}),certified("get_recovery_console",{}),
         certified("school_restore_dashboard",{}).catch(()=>({})),api().scheduledBackup("policy")
       ]);
-      const backups=arr(dashboard?.backups),completed=backups.filter(row=>String(row.status)==="completed"),last=completed[0]||null,mode=String(policy?.mode||"off"),scheduledAvailable=policy?.scheduled_available===true;
+      const backups=arr(dashboard?.backups),completed=backups.filter(row=>String(row.status)==="completed"),last=completed[0]||null,mode=String(policy?.mode||"off"),scheduledAvailable=policy?.scheduled_available===true,verificationAvailable=policy?.integrity_verification_available===true;
       const restoreJobs=arr(restoreConsole?.jobs||restoreConsole?.restores||restoreConsole?.restore_jobs);
       const latestJob=last?.id?await api().scheduledBackup("job_latest",{backup_id:last.id}).catch(()=>({status:"unknown"})):null;
       const jobActive=["queued","processing"].includes(String(latestJob?.status||""));
@@ -1169,7 +1169,8 @@
         const active=jobActive&&String(row.id)===String(latestJob?.backup_id);
         const displayVerification=active?"in progress":verified==="passed"?"verified":verified==="failed"?"failed":"not tested";
         return '<tr><td><div class="cell-copy"><strong>'+esc(row.backup_key||"School backup")+'</strong><small>'+formatDateTime(row.completed_at||row.created_at)+'</small></div></td><td>'+esc(backupTriggerLabel(row))+'</td><td>'+status(row.status||"unknown")+'</td><td>'+status(displayVerification)+'</td><td><div class="table-actions">'+
-          (canDownload?'<button class="button primary small" type="button" data-backup-download="'+esc(row.id)+'">Download ZIP</button><button class="button ghost small" type="button" data-backup-verify="'+esc(row.id)+'">Verify</button><button class="button outline small" type="button" data-backup-recovery-test="'+esc(row.id)+'">Recovery test</button>':"")+
+          (canDownload?'<button class="button primary small" type="button" data-backup-download="'+esc(row.id)+'">Download ZIP</button>'+
+            (verificationAvailable?'<button class="button ghost small" type="button" data-backup-verify="'+esc(row.id)+'">Verify checksums</button><button class="button outline small" type="button" data-backup-recovery-test="'+esc(row.id)+'">Integrity rehearsal</button>':'<span class="muted" title="Resumable checksum verification is not configured">Integrity checks unavailable</span>'):"")+
           (canDeleteFailed?'<button class="button danger small" type="button" data-backup-delete-failed="'+esc(row.id)+'">Delete failed</button>':"")+'</div></td></tr>';
       }).join(""):'<tr><td colspan="5"><div class="empty"><strong>No backups yet</strong><span>Select Create backup to protect the school now.</span></div></td></tr>';
       const scheduleOption=(value,label,description,locked=false)=>'<label class="check-field"><input type="radio" name="backup_schedule_mode" value="'+value+'" '+(mode===value?"checked":"")+' '+(locked?"disabled":"")+'><span><strong>'+label+'</strong><small>'+description+'</small></span></label>';
@@ -1177,11 +1178,11 @@
       byId("content").innerHTML=sectionHead("Backup & Restore","Create and download encrypted backups. Full-school restore is temporarily unavailable during safety certification.")+
         jobNote+
         '<section class="grid two backup-simple-grid">'+
-          '<article class="panel pad"><div class="section-title"><div><h4>Create backup</h4><p>Creates a complete encrypted backup. Verification is a separate durable job; only a passed recovery test certifies restoration readiness.</p></div></div><div class="detail-grid"><div><span>Latest backup</span><strong>'+(last?formatDateTime(last.completed_at||last.created_at):"None yet")+'</strong></div><div><span>Verification</span><strong>'+(last?esc(String(last.verification_status||"not tested").replaceAll("_"," ")):"Ready to create")+'</strong></div></div><div class="button-row" style="margin-top:18px"><button class="button primary" id="backupNow" type="button">Create backup</button>'+(last?'<button class="button ghost" type="button" data-backup-download="'+esc(last.id)+'">Download latest ZIP</button>':"")+'</div></article>'+
+          '<article class="panel pad"><div class="section-title"><div><h4>Create backup</h4><p>Creates an encrypted backup. A Verified badge or integrity rehearsal checks encrypted data, but does not certify an independent Neon and R2 restoration.</p></div></div><div class="detail-grid"><div><span>Latest backup</span><strong>'+(last?formatDateTime(last.completed_at||last.created_at):"None yet")+'</strong></div><div><span>Verification</span><strong>'+(last?esc(String(last.verification_status||"not tested").replaceAll("_"," ")):"Ready to create")+'</strong></div></div><div class="button-row" style="margin-top:18px"><button class="button primary" id="backupNow" type="button">Create backup</button>'+(last?'<button class="button ghost" type="button" data-backup-download="'+esc(last.id)+'">Download latest ZIP</button>':"")+'</div></article>'+
           '<article class="panel pad"><div class="section-title"><div><h4>Restore backup</h4><p>Temporarily unavailable. Complete encrypted backups remain downloadable, but restoring a school requires independently tested, isolated rollback-safe recovery.</p></div></div><label class="field"><span>Backup ZIP</span><input id="restoreZipFile" type="file" accept=".zip,application/zip,application/x-zip-compressed" disabled></label><div class="button-row" style="margin-top:18px"><button class="button danger" id="restoreZipOpen" type="button" disabled title="Restore requires certified isolated recovery">Restore backup</button></div></article>'+
         '</section>'+
-        '<details class="panel pad" style="margin-top:18px"><summary><strong>Automatic backup & advanced tools</strong><span class="muted"> Schedule, history, verification and recovery tests</span></summary><div style="margin-top:16px">'+scheduleNotice+'<div class="grid three" style="margin-top:14px">'+scheduleOption("off","Off","Only create backups manually.")+scheduleOption("weekly","Weekly","Create a protected backup every 7 days; verification is tracked separately.",!scheduledAvailable)+scheduleOption("monthly","Monthly","Create a protected backup monthly; verification is tracked separately.",!scheduledAvailable)+'</div><div class="table-wrap" style="margin-top:18px"><table><thead><tr><th>Backup</th><th>Type</th><th>Status</th><th>Verification</th><th></th></tr></thead><tbody>'+rows+'</tbody></table></div></div></details>'+
-        '<details class="panel pad" style="margin-top:18px"><summary><strong>Recovery history</strong></summary><div style="margin-top:16px">'+(restoreJobs.length?recordTable(restoreJobs,["created_at","source_filename","status","completed_at"]):objectPanels(recovery))+'</div></details>';
+        '<details class="panel pad" style="margin-top:18px"><summary><strong>Automatic backup & advanced tools</strong><span class="muted"> Schedule, history and integrity checks</span></summary><div style="margin-top:16px">'+scheduleNotice+(verificationAvailable?'<div class="template-information warning"><strong>Integrity checks only</strong><span>A passed checksum check or integrity rehearsal does not prove that a school can be recovered into a separate database and R2 namespace.</span></div>':'<div class="template-information warning"><strong>Verification temporarily unavailable</strong><span>Resumable verification is not enabled. Your completed encrypted backups remain downloadable. Do not retry large integrity checks until staging certification is complete.</span></div>')+'<div class="grid three" style="margin-top:14px">'+scheduleOption("off","Off","Only create backups manually.")+scheduleOption("weekly","Weekly","Create a protected backup every 7 days; verification is tracked separately.",!scheduledAvailable)+scheduleOption("monthly","Monthly","Create a protected backup monthly; verification is tracked separately.",!scheduledAvailable)+'</div><div class="table-wrap" style="margin-top:18px"><table><thead><tr><th>Backup</th><th>Type</th><th>Status</th><th>Verification</th><th></th></tr></thead><tbody>'+rows+'</tbody></table></div></div></details>'+
+        '<details class="panel pad" style="margin-top:18px"><summary><strong>Recovery history</strong></summary><div style="margin-top:16px"><p class="muted">Historical recovery-test records represent in-memory integrity rehearsals, not independent disaster recovery certification.</p>'+(restoreJobs.length?recordTable(restoreJobs,["created_at","source_filename","status","completed_at"]):objectPanels(recovery))+'</div></details>';
       byId("backupNow").onclick=backupNow;
       if(jobActive&&latestJob?.job_id)
         scheduleBackupProgress(latestJob.job_id,String(latestJob.kind||"verification"));
