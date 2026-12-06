@@ -251,3 +251,15 @@ The operator-readable evidence manifest `docs/BACKUP_RECOVERY_ACCEPTANCE_2026-12
 Owner independently verified GitHub Actions `BACKUP_RECOVERY_QA_ENABLED=false` after the protected 93-object recovered R2 acceptance run completed and cleaned up all objects. The staging QA batch flag cannot activate automatic work because its Cron is empty and the async feature is disabled.
 
 **Still NO-GO:** (1) same encrypted archive used by both isolated Neon import and private R2 reconstruction with persisted signed/common provenance, (2) actual application Worker CPU/memory and injected interrupts, (3) production-safe versioned object namespace and reversible real tenant DB+R2 pointer routing, (4) controlled recovery of the ten audited privacy/security/retention tables, (5) real multi-school queue load/72-hour freshness, (6) a current independently verified Nipe offsite recovery point by an authorized admin/auditor, (7) signed commit-specific production approval and rollback readiness. No production Worker, Neon, R2, secrets or Paystack Live activation was modified by these tests.
+
+## 14. Staging-only Worker runtime telemetry for CPU and memory acceptance
+
+The draft Worker dispatcher now emits **sanitized staging-only** `qa_checkpoint_verified`/`qa_checkpoint_failed` events with phase, selected stage batch and **wall-clock elapsed milliseconds**. No school name, student record, email, user ID, backup key, object path or encryption secret is emitted by these checkpoint-completion events. A 15-second elapsed-time guard prevents beginning a *second* staging QA stage late in a shared invocation; it is **not** a CPU hard limit. The feature stays OFF and staging has no Cron triggers.
+
+**CPU is not wall time.** When an authorized synthetic staging load is eventually enabled, correlate each Cron invocation in Cloudflare Workers Logs to the platform's `$workers.cpuTimeMs`, wall duration, invocation outcome and `exceededCpu`/`exceededMemory`. Record percentile and maximum CPU values, memory allocation profiles (128 MB *isolate-wide* budget), step throughput, retry events, queue delay and a 72-hour completion simulation. Query/filter documentation:
+- https://developers.cloudflare.com/workers/observability/logs/workers-logs/
+- https://developers.cloudflare.com/workers/observability/query-builder/
+- https://developers.cloudflare.com/workers/observability/profiling-in-production/
+- https://developers.cloudflare.com/workers/platform/limits/
+
+Do **not** enable `BACKUP_ASYNC_VERIFY_ENABLED` on production, install proposed migration 0092 on Nipe, enable staging Cron or promote the QA two-tenant batch solely because code compiles. Required protected authorizations are distinct from the completed R2 transfer opt-in. An acceptance report must establish zero resource exceptions and sufficient per-school recovery margin under representative, isolated synthetic workload, not simply the theoretical 40-hour ten-school model.
