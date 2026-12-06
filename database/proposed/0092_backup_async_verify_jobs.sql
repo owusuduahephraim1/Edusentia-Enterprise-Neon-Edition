@@ -58,6 +58,12 @@ begin
       and status in ('queued','processing')
     order by created_at desc limit 1 for update;
   if j.id is not null then
+    -- Never describe a plain verification as a passed recovery rehearsal.
+    -- Different operation kinds must be requested after the active job ends.
+    if j.kind<>target_kind then
+      raise exception 'Another verification job is active for this backup'
+        using errcode='55000';
+    end if;
     -- Preserve an active job. Repeated HTTP requests cannot produce a second
     -- recovery-test row or overwrite a valid lease.
     return jsonb_build_object('job_id',j.id,'status',j.status,
