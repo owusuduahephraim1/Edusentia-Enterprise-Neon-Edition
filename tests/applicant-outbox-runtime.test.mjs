@@ -35,13 +35,13 @@ function testHarness(responseFactory,options={}){
     }
     if(source.includes("select a.email_normalized,r.school_name"))
       return [{email_normalized:"owner@example.test",school_name:"Synthetic Academy"}];
-    if(source.includes("update platform.applicant_verification_deliveries")){
-      finalized.push({source,params});
-      return [{id:delivery}];
-    }
     if(source.includes("with prior_event as")){
       reconciled.push(params);
       return [{suppressed:0}];
+    }
+    if(source.includes("update platform.applicant_verification_deliveries")){
+      finalized.push({source,params});
+      return [{id:delivery}];
     }
     if(source.includes("to_regclass("))
       return [{delivery_table:true,webhook_table:true,migration_recorded:true,account_link:true}];
