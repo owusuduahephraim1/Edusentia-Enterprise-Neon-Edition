@@ -95,7 +95,10 @@ if(process.argv.includes("--self-test")){
   const attempt=String(process.env.GITHUB_RUN_ATTEMPT||"");
   assert.match(run,/^[0-9]{3,20}$/);
   assert.match(attempt,/^[0-9]{1,5}$/);
-  assert.equal(process.env.GITHUB_HEAD_REF,BRANCH);
+  const event=String(process.env.GITHUB_EVENT_NAME||"");
+  assert.ok(event==="pull_request"||event==="workflow_dispatch",
+    "QA R2 transport must be a reviewed PR or explicit manual workflow");
+  assert.equal(event==="pull_request"?process.env.GITHUB_HEAD_REF:process.env.GITHUB_REF_NAME,BRANCH);
   assert.equal(process.env.BACKUP_RECOVERY_QA_ENABLED,"true");
   assert.ok(process.env.CLOUDFLARE_API_TOKEN?.length>=20);
   assert.ok(process.env.CLOUDFLARE_ACCOUNT_ID?.length>=16);
