@@ -33,13 +33,13 @@
         /status/i.test(k)?status(row[k]):/(_at|_date|date_|expires_on|issued_on)$/i.test(k)?formatDate(row[k]):esc(text(row[k]))
       )+'</td>').join("")+'</tr>').join("")+'</tbody></table></div></section>';
   }
-  function objectPanels(data){
+  function objectPanels(data,preferredColumns={}){
     data=obj(data);
     const blocks=[];
     const scalar=Object.fromEntries(Object.entries(data).filter(([,v])=>simple(v)));
     if(Object.keys(scalar).length)blocks.push(metrics(scalar));
     for(const [key,value] of Object.entries(data)){
-      if(Array.isArray(value))blocks.push('<div class="section-title"><h4>'+esc(title(key))+'</h4></div>'+recordTable(value));
+      if(Array.isArray(value))blocks.push('<div class="section-title"><h4>'+esc(title(key))+'</h4></div>'+recordTable(value,preferredColumns[key]||[]));
       else if(value&&typeof value==="object"&&!Array.isArray(value)){
         const entries=Object.entries(value).filter(([,v])=>simple(v)).slice(0,16);
         if(entries.length)blocks.push('<section class="panel pad"><div class="section-title"><h4>'+esc(title(key))+'</h4></div><div class="detail-grid">'+entries.map(([k,v])=>'<div><span>'+esc(title(k))+'</span><strong>'+esc(text(v))+'</strong></div>').join("")+'</div></section>');
@@ -1182,7 +1182,7 @@
           '<article class="panel pad"><div class="section-title"><div><h4>Restore backup</h4><p>Temporarily unavailable. Complete encrypted backups remain downloadable, but restoring a school requires independently tested, isolated rollback-safe recovery.</p></div></div><label class="field"><span>Backup ZIP</span><input id="restoreZipFile" type="file" accept=".zip,application/zip,application/x-zip-compressed" disabled></label><div class="button-row" style="margin-top:18px"><button class="button danger" id="restoreZipOpen" type="button" disabled title="Restore requires certified isolated recovery">Restore backup</button></div></article>'+
         '</section>'+
         '<details class="panel pad" style="margin-top:18px"><summary><strong>Automatic backup & advanced tools</strong><span class="muted"> Schedule, history and integrity checks</span></summary><div style="margin-top:16px">'+scheduleNotice+(verificationAvailable?'<div class="template-information warning"><strong>Integrity checks only</strong><span>A passed checksum check or integrity rehearsal does not prove that a school can be recovered into a separate database and R2 namespace.</span></div>':'<div class="template-information warning"><strong>Verification temporarily unavailable</strong><span>Resumable verification is not enabled. Your completed encrypted backups remain downloadable. Do not retry large integrity checks until staging certification is complete.</span></div>')+'<div class="grid three" style="margin-top:14px">'+scheduleOption("off","Off","Only create backups manually.")+scheduleOption("weekly","Weekly","Create a protected backup every 7 days; verification is tracked separately.",!scheduledAvailable)+scheduleOption("monthly","Monthly","Create a protected backup monthly; verification is tracked separately.",!scheduledAvailable)+'</div><div class="table-wrap" style="margin-top:18px"><table><thead><tr><th>Backup</th><th>Type</th><th>Status</th><th>Verification</th><th></th></tr></thead><tbody>'+rows+'</tbody></table></div></div></details>'+
-        '<details class="panel pad" style="margin-top:18px"><summary><strong>Recovery history</strong></summary><div style="margin-top:16px"><p class="muted">Historical recovery-test records represent in-memory integrity rehearsals, not independent disaster recovery certification.</p>'+(restoreJobs.length?recordTable(restoreJobs,["created_at","source_filename","status","completed_at"]):objectPanels(recovery))+'</div></details>';
+        '<details class="panel pad" style="margin-top:18px"><summary><strong>Recovery history</strong></summary><div style="margin-top:16px"><p class="muted">Historical recovery-test records represent in-memory integrity rehearsals, not independent disaster recovery certification. Read the Status and Completed At columns before treating a started note as a final result.</p>'+objectPanels(recovery,{tests:["status","started_at","completed_at","notes","test_type","backup_export_id"]})+(restoreJobs.length?'<div class="section-title"><h4>Independent restore attempts</h4></div>'+recordTable(restoreJobs,["status","created_at","completed_at","source_filename"]):"")+'</div></details>';
       byId("backupNow").onclick=backupNow;
       if(jobActive&&latestJob?.job_id)
         scheduleBackupProgress(latestJob.job_id,String(latestJob.kind||"verification"));
