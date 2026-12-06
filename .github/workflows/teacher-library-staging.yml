@@ -37,6 +37,8 @@ concurrency:
 jobs:
   deploy-staging:
     # A pre-merge PR staging run requires explicit repository opt-in and same-repository provenance.
+    # Backup QA opt-in confirmed by owner; this PR synchronization evaluates the protected gate.
+    # Do not run a production deploy, bypass environment approval, or copy production data.
     # The manual dispatch becomes available once this workflow exists on the default branch.
     if: >-
       (github.event_name == 'workflow_dispatch' && inputs.confirm_nonproduction == true)
