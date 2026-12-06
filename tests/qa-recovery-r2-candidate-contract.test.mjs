@@ -29,6 +29,9 @@ test("QA candidate remote transport has no production bucket, tenant cutover or 
   assert.match(workflow,/vars\.BACKUP_RECOVERY_QA_ENABLED == 'true'/);
   assert.match(workflow,/environment: teacher-library-staging/);
   assert.match(workflow,/GITHUB_HEAD_REF/);
+  assert.ok(workflow.includes("github.event_name == 'workflow_dispatch'"));
+  assert.ok(workflow.includes("github.ref == 'refs/heads/fix/backup-verify-cpu-resumable-20261206'"));
+  assert.ok(workflow.includes("vars.BACKUP_RECOVERY_QA_ENABLED == 'true'"));
   assert.doesNotMatch(workflow,/wrangler deploy/);
   assert.doesNotMatch(workflow,/DATABASE_URL/);
   assert.doesNotMatch(workflow,/PAYSTACK_PROD_CODE_RELEASE_APPROVED/);
