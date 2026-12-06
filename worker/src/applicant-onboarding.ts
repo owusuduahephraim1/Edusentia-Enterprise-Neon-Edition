@@ -101,8 +101,8 @@ export async function handleApplicantOnboarding(
     return error("applicant_delivery_not_ready","Verified applicant email recovery is not enabled",503,requestId);
 
   if(method==="POST"&&path==="/api/public/school-registration"){
-    if(!env.RESEND_API_KEY||!env.EMAIL_FROM)
-      return error("applicant_email_unavailable","School registration email verification is not configured",503,requestId);
+    if(!env.RESEND_API_KEY||!env.EMAIL_FROM||!env.RESEND_WEBHOOK_SECRET)
+      return error("applicant_email_unavailable","School registration email verification is not fully configured",503,requestId);
     const b=await readJson<any>(request);
     await verifyTurnstile(env,String(b.turnstileToken||""),request,"school_registration");
     const school=String(b.schoolName||"").trim().slice(0,200),
@@ -158,7 +158,7 @@ export async function handleApplicantOnboarding(
       from platform.registration_applicant_accounts a
       join platform.school_registrations r on r.id=a.registration_id
       where a.email_normalized=${email} and a.verified_at is null
-        and a.password_hash is null and r.status='pending'
+        and a.password_hash is null and a.email_suppressed_at is null and r.status='pending'
       order by a.created_at desc limit 1`;
     if(found[0]){
       const registrationId=String((found[0] as any).registration_id);
