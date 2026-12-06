@@ -47,7 +47,7 @@ AUDIT_AND_PRIVACY_TABLES = (
     "recovery_test_runs", "audit_log", "audit_log_archives", "audit_log_archive_entries",
     "client_error_events", "system_maintenance_log",
 )
-BACKUP_TABLES = frozenset(RESTORE_TABLES + AUDIT_AND_PRIVACY_TABLES)
+BACKUP_TABLES = RESTORE_TABLES + AUDIT_AND_PRIVACY_TABLES
 assert len(RESTORE_TABLES) == 54 and len(BACKUP_TABLES) == 64
 
 
@@ -195,7 +195,7 @@ def extract_metadata(zf: zipfile.ZipFile, key: bytes, work: Path,
     require(len(settings) == 1 and settings[0].get("tenant_code") == expected_school_code and
             str(settings[0].get("school_name", "")).startswith("QA "),
             "archive school not the approved synthetic QA tenant")
-    require(set((db.get("row_counts") or {}).keys()) == BACKUP_TABLES | {"auth_users"},
+    require(set((db.get("row_counts") or {}).keys()) == set(BACKUP_TABLES) | {"auth_users"},
             "missing required 64-table + auth inventory")
     require(manifest.get("auth_users", {}).get("count") == len(users) and
             manifest.get("auth_users", {}).get("password_hashes_included") is False,
