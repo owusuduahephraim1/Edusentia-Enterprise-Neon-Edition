@@ -183,6 +183,8 @@ jobs:
           node-version: 22
       - name: Probe staging Worker and Pages publicly; report pending without failing CI
         run: node scripts/teacher-library-staging-public-probe.mjs
+      - name: Probe staging versus production school resolver publicly without credentials
+        run: node scripts/staging-neon-isolation-public-probe.mjs
   teacher-library-postgres-integration:
     name: Real PostgreSQL Teacher Library RPCs (synthetic data only)
     runs-on: ubuntu-latest
