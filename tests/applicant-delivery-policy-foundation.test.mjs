@@ -32,13 +32,13 @@ test("one outbox row deterministically regenerates its original token, without s
   assert.equal(source.includes(pepper),false);
 });
 
-test("stable provider idempotency key for the same delivery and rejects malformed identifiers",()=>{
+test("stable provider idempotency key for the same delivery and rejects malformed identifiers",async()=>{
   const key=policy.applicantDeliveryIdempotencyKey(job);
   assert.equal(key,policy.applicantDeliveryIdempotencyKey(job));
   assert.notEqual(key,policy.applicantDeliveryIdempotencyKey(different));
   for(const value of ["","unexpected","undefined","0".repeat(36)])
     assert.throws(()=>policy.applicantDeliveryIdempotencyKey(value));
-  assert.throws(()=>policy.deriveApplicantDeliveryToken(registration,job,"weak"));
+  await assert.rejects(policy.deriveApplicantDeliveryToken(registration,job,"weak"));
 });
 
 test("provider 429, 5xx, timeout and lost response remain retryable or ambiguous",()=>{
