@@ -72,20 +72,11 @@ export async function platformRoute(request:Request,env:Env,requestId:string):Pr
   const packageTransfer=await handlePlatformPackageTransfer(request,env);if(packageTransfer)return packageTransfer;
   const applicant=await handleApplicantOnboarding(request,env,sql,requestId);if(applicant)return applicant;
 
+  // No legacy bypass: only the verified applicant handler above can accept
+  // school registration. When applicant onboarding is disabled or has not
+  // handled the request, fail closed without reading a form or writing SQL.
   if(method==="POST"&&p==="/api/public/school-registration"){
-    const b=await readJson<any>(request);
-    await verifyTurnstile(env,String(b.turnstileToken||""),request,"school_registration");
-    const school=String(b.schoolName||"").trim().slice(0,200),name=String(b.contactName||"").trim().slice(0,160),email=String(b.contactEmail||"").trim().toLowerCase().slice(0,254);
-    const phone=String(b.contactPhone||"").trim().slice(0,60),country=String(b.country||"").trim().slice(0,100),institutionType=String(b.institutionType||"basic_jhs").trim().toLowerCase();
-    const allowed=new Set(["basic_jhs","senior_high"]);
-    if(school.length<2||name.length<2||!/^\S+@\S+\.\S+$/.test(email)||!allowed.has(institutionType))return error("invalid_registration","Enter valid school and contact details",422,requestId);
-    try{
-      const rows=await sql`insert into platform.school_registrations(school_name,contact_name,contact_email,contact_phone,country,requested_plan_code,institution_type,status) values(${school},${name},${email},${phone},${country},'starter',${institutionType},'pending') returning id,status,created_at,requested_plan_code,institution_type`;
-      return json({ok:true,registration:rows[0]},201);
-    }catch(e:any){
-      if(String(e?.code||"")==="23505")return error("registration_already_open","A registration is already open for this contact email",409,requestId);
-      throw e;
-    }
+    return error("applicant_login_disabled","Verified school registration is not currently enabled",503,requestId);
   }
 
   const schoolCode=p.match(/^\/api\/public\/schools\/([A-Za-z]{3}-\d{6})$/)?.[1];
