@@ -20,7 +20,7 @@ from qa_recovery_archive import RESTORE_TABLES, BACKUP_TABLES, CHUNK, RecoveryRe
 TARGET_DB = "edusentia_backup_restore_zip_qa"
 TARGET_ROLE = "edusentia_owner"
 QA_BRANCH_HOST = "ep-noisy-dew-bedzb6ni-pooler.c-9.us-east-2.aws.neon.tech"
-QA_SCHOOL_CODE = "QA_000001"
+QA_SCHOOL_CODE = "SCH-000000"
 QA_PLATFORM_TENANT_CODE = "QA_EDUSENTIA_BILLING"
 
 
@@ -59,8 +59,9 @@ def validated_payload(candidate: Path, bootstrap: Path) -> tuple[dict, dict, dic
             "invalid QA table collection")
     require(len(tables["students"]) == 0 and len(tables["school_settings"]) == 1,
             "live student or unexpected school settings data prohibited")
-    require(tables["school_settings"][0].get("tenant_code") == QA_SCHOOL_CODE,
-            "synthetic school code not supported")
+    require(tables["school_settings"][0].get("tenant_code") == QA_SCHOOL_CODE and
+            str(tables["school_settings"][0].get("school_name","")).startswith("QA "),
+            "synthetic school code or school identity not supported")
     users = payload.get("auth_users")
     require(isinstance(users, list) and len(users) == 1 and
             re.fullmatch("[^@]+@example\\.(test|invalid)", str(users[0].get("email", "")), re.I) is not None,
