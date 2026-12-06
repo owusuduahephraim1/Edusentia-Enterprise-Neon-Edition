@@ -5,6 +5,7 @@ on:
     paths:
       - 'worker/src/backup-service.ts'
       - 'database/proposed/0092_backup_async_verify_jobs.sql'
+      - 'database/proposed/0095_backup_recovery_interruption_audit.sql'
       - 'tests/backup-async-sql-smoke.sh'
       - 'tests/backup-167mb-synthetic-acceptance.mjs'
       - 'scripts/backup-r2-staging-load.mjs'
