@@ -36,6 +36,8 @@ test("notification dispatcher fails closed on unconfigured production sender",()
   const s=fs.readFileSync("worker/src/notification-dispatcher.ts","utf8");
   assert.match(s,/if\(!env.RESEND_API_KEY\|\|!env.EMAIL_FROM\)/);
   assert.match(s,/email_provider_not_configured/);
+  assert.match(s,/NOTIFICATION_EMAIL_LIVE_APPROVED!=="true"/);
+  assert.match(s,/email_delivery_not_approved/);
   assert.match(s,/idempotency-key/);
   const cfg=JSON.parse(fs.readFileSync("worker/wrangler.jsonc","utf8"));
   assert.equal(cfg.vars.PAYSTACK_LIVE_APPROVED,"false");
