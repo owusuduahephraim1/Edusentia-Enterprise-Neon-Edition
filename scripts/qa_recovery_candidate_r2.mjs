@@ -1,0 +1,129 @@
+// External QA runner ONLY. Accepts fully verified *synthetic* restore candidates.
+// Publishes to a throwaway R2 QA candidate prefix, checks each returned digest,
+// and deletes every attempt. NEVER points to an active tenant object namespace.
+import assert from "node:assert/strict";
+import {createHash,randomUUID} from "node:crypto";
+import {readFile,realpath,readdir,lstat,mkdtemp,rm} from "node:fs/promises";
+import {createReadStream} from "node:fs";
+import {execFileSync} from "node:child_process";
+import {join,relative,resolve,sep} from "node:path";
+import {tmpdir} from "node:os";
+
+const BUCKET="edusentia-teacher-library-staging";
+const BRANCH="fix/backup-verify-cpu-resumable-20261206";
+const BUCKETS=new Set([
+  "student-photos","staff-photos","school-branding","report-pdfs",
+  "headteacher-signatures","report-card-templates","certificate-pdfs","certificate-templates"
+]);
+function safeName(value){
+  const text=String(value||"");
+  assert.ok(text && !text.startsWith("/") && !text.includes("\\") &&
+    !text.includes("\0") && !text.split("/").some(x=>!x||x==="."||x==="..") &&
+    text.length<=1024,"Unsafe QA R2 candidate path");
+  return text;
+}
+function toRemote(prefix,key){
+  safeName(prefix);safeName(key);
+  const bucket=key.split("/")[0];
+  assert.ok(BUCKETS.has(bucket),"R2 candidate bucket is not allowlisted");
+  return BUCKET+"/"+prefix+key;
+}
+function wrangler(args){
+  return execFileSync("npx",["wrangler","r2","object",...args],{
+    encoding:"utf8",stdio:["ignore","pipe","pipe"],timeout:120000,
+    env:{...process.env,WRANGLER_SEND_METRICS:"false"}
+  });
+}
+async function sha256(path){
+  const h=createHash("sha256");
+  for await(const chunk of createReadStream(path))h.update(chunk);
+  return h.digest("hex");
+}
+async function list(root,folder=root){
+  const result=[];
+  for(const entry of await readdir(folder,{withFileTypes:true})){
+    const file=join(folder,entry.name),info=await lstat(file);
+    assert.ok(!info.isSymbolicLink(),"Symbolic links cannot be staged");
+    if(info.isDirectory())result.push(...await list(root,file));
+    else{
+      assert.ok(info.isFile(),"Only regular synthetic objects are allowed");
+      const key=safeName(relative(root,file).split(sep).join("/"));
+      assert.ok(BUCKETS.has(key.split("/")[0]),"Unexpected candidate file");
+      result.push({file,key,size:info.size});
+    }
+  }
+  return result;
+}
+async function verifyCandidate(root){
+  assert.ok((await lstat(root)).isDirectory() && !(await lstat(root)).isSymbolicLink());
+  const evidence=JSON.parse(await readFile(join(root,"QA_RECOVERY_EVIDENCE.json"),"utf8"));
+  const database=JSON.parse(await readFile(join(root,"QA_DATABASE.json"),"utf8"));
+  assert.equal(evidence.status,"ISOLATED_QA_CANDIDATE_VERIFIED");
+  assert.equal(evidence.synthetic_school_code,"QA_000001");
+  assert.equal(evidence.backed_up_tables_checked,64);
+  assert.equal(evidence.audit_and_privacy_tables_preserved_in_qa_snapshot,10);
+  assert.equal(evidence.database_imported,false);
+  assert.equal(evidence.real_r2_uploaded,false);
+  assert.equal(evidence.cutover_authorized,false);
+  assert.equal(database.tables.students.length,0);
+  assert.equal(database.tables.school_settings[0].tenant_code,"QA_000001");
+  assert.ok(database.auth_users.every(u=>/^[^@]+@example\.(test|invalid)$/i.test(u.email)));
+  const files=await list(root);
+  assert.equal(files.length,evidence.objects);
+  assert.equal(files.reduce((n,x)=>n+x.size,0),evidence.plaintext_bytes);
+  return {files,evidence};
+}
+if(process.argv.includes("--self-test")){
+  for(const bad of ["../escape","/absolute","objects\\file","", "bucket//file"]){
+    assert.throws(()=>safeName(bad));
+  }
+  assert.equal(toRemote("qa/recovery-candidates/99-1/","student-photos/test.bin"),
+    BUCKET+"/qa/recovery-candidates/99-1/student-photos/test.bin");
+  assert.throws(()=>toRemote("qa/recovery-candidates/99-1/","system-backups/secret"));
+  console.log(JSON.stringify({status:"QA_R2_CANDIDATE_PATH_GUARDS_PASSED",remote:false}));
+}else{
+  const run=String(process.env.GITHUB_RUN_ID||"");
+  const attempt=String(process.env.GITHUB_RUN_ATTEMPT||"");
+  assert.match(run,/^[0-9]{3,20}$/);
+  assert.match(attempt,/^[0-9]{1,5}$/);
+  assert.equal(process.env.GITHUB_HEAD_REF,BRANCH);
+  assert.equal(process.env.BACKUP_RECOVERY_QA_ENABLED,"true");
+  assert.ok(process.env.CLOUDFLARE_API_TOKEN?.length>=20);
+  assert.ok(process.env.CLOUDFLARE_ACCOUNT_ID?.length>=16);
+  const root=resolve(process.argv[2]||"");
+  assert.ok(root.startsWith(resolve(process.env.RUNNER_TEMP||"/tmp")+sep),
+    "Synthetic candidate must live within the GitHub runner temporary directory");
+  const {files,evidence}=await verifyCandidate(root);
+  const prefix="qa/recovery-candidates/"+run+"-"+attempt+"-"+randomUUID()+"/";
+  const attempted=[],work=await mkdtemp(join(tmpdir(),"edusentia-r2-readback-"));
+  let deleted=0,cleanupFailed=0,verified=0;
+  try{
+    for(const {file,key,size} of files){
+      const remote=toRemote(prefix,key);
+      // Register *before* PUT so even a partially failed request is cleaned.
+      attempted.push(remote);
+      const digest=await sha256(file);
+      wrangler(["put",remote,"--file",file,"--content-type","application/octet-stream","--remote","--force"]);
+      const downloaded=join(work,"readback.bin");
+      await rm(downloaded,{force:true});
+      wrangler(["get",remote,"--file",downloaded,"--remote"]);
+      assert.equal((await lstat(downloaded)).size,size,"R2 size mismatched");
+      assert.equal(await sha256(downloaded),digest,"R2 restored plaintext checksum mismatch");
+      verified++;
+    }
+    assert.equal(verified,evidence.objects);
+    console.log(JSON.stringify({status:"ISOLATED_QA_R2_CANDIDATES_VERIFIED",
+      bucket:BUCKET,objects:verified,plaintext_bytes:evidence.plaintext_bytes,
+      database_imported:false,cutover_authorized:false,
+      limitation:"Synthetic candidate R2 transport only, no live tenant namespace or Neon cutover."}));
+  }finally{
+    for(const remote of attempted){
+      try{wrangler(["delete",remote,"--remote","--force"]);deleted++;}
+      catch{cleanupFailed++;}
+    }
+    await rm(work,{recursive:true,force:true});
+    console.log(JSON.stringify({status:cleanupFailed?"QA_CANDIDATE_CLEANUP_REQUIRED":"QA_CANDIDATE_CLEANUP_OK",
+      bucket:BUCKET,prefix,objects_deleted:deleted,cleanup_failed:cleanupFailed}));
+    if(cleanupFailed)process.exitCode=1;
+  }
+}
