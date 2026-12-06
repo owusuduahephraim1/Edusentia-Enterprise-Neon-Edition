@@ -9,9 +9,9 @@ const config=JSON.parse(fs.readFileSync("worker/wrangler.jsonc","utf8"));
 const stagesPerBackup=96; // 1 manifest + 1 database + 93 R2 + 1 finalize.
 const minutesBetweenTicks=5;
 assert.match(worker,/exactly one tenant verification stage per Cron/);
-assert.match(worker,/limit 1\`;/);
+assert.ok(worker.includes("limit 1`"));
 assert.match(worker,/floor\(extract\(epoch from now\(\)\)\/300\)/);
-assert.match(cron,/controller\.cron==="\\*\/5 \\* \\* \\* \\*"/);
+assert.ok(cron.includes('controller.cron==="*/5 * * * *"'));
 assert.ok(config.triggers.crons.includes("*/5 * * * *"));
 assert.equal(config.env.staging.triggers.crons.length,0);
 function estimate(schools){
