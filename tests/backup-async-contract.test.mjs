@@ -68,8 +68,12 @@ test("bounded rotating Cron does not permanently omit schools after the first 10
   assert.match(dispatcher,/row_number\(\) over \(order by tenant_code\)-1 as position/);
   assert.match(dispatcher,/count\(\*\) over \(\) as total/);
   assert.match(dispatcher,/floor\(extract\(epoch from now\(\)\)\/300\)::bigint as tick/);
-  assert.match(dispatcher,/a\.position=mod\(s\.tick,greatest\(a\.total,1\)\)/);
-  assert.match(dispatcher,/limit 1/);
+  assert.match(dispatcher,/mod\(a\.position-mod\(s\.tick\*\$\{stagesPerTick\}::bigint,a\.total\)\+a\.total,a\.total\)/);
+  assert.match(dispatcher,/limit \$\{stagesPerTick\}/);
+  assert.match(dispatcher,/env\.APP_ORIGIN==="https:\/\/edusentia-library-staging\.pages\.dev"/);
+  assert.match(dispatcher,/BACKUP_VERIFY_STAGE_BATCH_STAGING==="2" \? 2 : 1/);
+  assert.equal(settings.vars.BACKUP_VERIFY_STAGE_BATCH_STAGING,undefined);
+  assert.equal(settings.env.staging.vars.BACKUP_VERIFY_STAGE_BATCH_STAGING,"2");
   assert.doesNotMatch(dispatcher,/order by tenant_code limit 100/);
   for(const count of [1,2,7,100,101,257]){
     const visited=new Set();
