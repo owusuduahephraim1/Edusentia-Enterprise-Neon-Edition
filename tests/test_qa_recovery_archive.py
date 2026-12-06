@@ -26,7 +26,8 @@ def seal(plain):
     return b"NISB2" + iv + AESGCM(KEY).encrypt(iv, plain, None)
 
 
-def fixture(path, *, objects=93, encrypted_bytes=None, tamper=False, bad_path=False):
+def fixture(path, *, objects=93, encrypted_bytes=None, tamper=False, bad_path=False,
+            protected_audit_rows=False):
     payload = {"metadata": {"backup_key": BACKUP_KEY},
                "tables": {table: [] for table in qa.BACKUP_TABLES},
                "auth_users": [{"id": "10000000-0000-4000-8000-000000000011", "email": "qa@example.test"}]}
@@ -38,6 +39,17 @@ def fixture(path, *, objects=93, encrypted_bytes=None, tamper=False, bad_path=Fa
     assert full_rows["profiles"][0]["id"] == payload["auth_users"][0]["id"]
     for name, rows in full_rows.items():
         payload["tables"][name] = rows
+    if protected_audit_rows:
+        # These are isolated archive-only JSON examples, NOT schema-valid live
+        # privacy/audit records and must NEVER be applied to a school database.
+        payload["tables"]["privacy_requests"] = [{
+            "id":"30000000-0000-4000-8000-000000000031",
+            "requester_email":"qa@example.test","status":"QA_ARCHIVE_EVIDENCE_ONLY"
+        }]
+        payload["tables"]["audit_log"] = [{
+            "id":"30000000-0000-4000-8000-000000000032",
+            "event_type":"QA_ARCHIVE_EVIDENCE_ONLY"
+        }]
     db = json.dumps(payload, separators=(",", ":")).encode()
     encdb = seal(gzip.compress(db))
     manifest = {"format_version":2,"schema_version":"7.4.0","backup_id":"11111111-1111-4111-8111-111111111111",
@@ -102,6 +114,19 @@ class IsolatedQARecovery(unittest.TestCase):
         with self.assertRaises(Exception):
             qa.verify_and_stage(self.archive,KEY,self.candidate)
         self.assertFalse(self.candidate.exists())
+
+    def test_nonempty_privacy_and_audit_records_are_archived_not_operationally_replayed(self):
+        fixture(self.archive,objects=4,protected_audit_rows=True)
+        evidence=qa.verify_and_stage(self.archive,KEY,self.candidate)
+        payload=json.loads((self.candidate/"QA_DATABASE.json").read_text(encoding="utf8"))
+        self.assertEqual(evidence["backed_up_tables_checked"],64)
+        self.assertEqual(len(payload["tables"]["privacy_requests"]),1)
+        self.assertEqual(len(payload["tables"]["audit_log"]),1)
+        self.assertNotIn("privacy_requests",qa.RESTORE_TABLES)
+        self.assertNotIn("audit_log",qa.RESTORE_TABLES)
+        self.assertIn("privacy_requests",qa.AUDIT_AND_PRIVACY_TABLES)
+        self.assertIn("audit_log",qa.AUDIT_AND_PRIVACY_TABLES)
+        self.assertEqual(payload["tables"]["students"],[])
 
     def test_wrong_key_denied_before_candidate_creation(self):
         fixture(self.archive)
