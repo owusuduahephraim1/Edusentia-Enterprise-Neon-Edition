@@ -61,7 +61,8 @@ jobs:
       || (github.event_name == 'pull_request' &&
           github.event.pull_request.head.repo.full_name == github.repository &&
           github.head_ref == 'fix/backup-verify-cpu-resumable-20261206' &&
-          vars.BACKUP_VERIFY_STAGING_PR_ENABLED == 'true')
+          vars.BACKUP_VERIFY_STAGING_PR_ENABLED == 'true' &&
+          vars.BACKUP_WORKER_QUARANTINE_CLEARED == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: teacher-library-staging
