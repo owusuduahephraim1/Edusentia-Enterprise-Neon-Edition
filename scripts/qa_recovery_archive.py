@@ -42,7 +42,13 @@ RESTORE_TABLES = (
     "report_workflow_events", "report_revisions", "report_publications", "report_card_templates", "notifications",
     "notification_outbox", "import_batches", "import_errors",
 )
-assert len(RESTORE_TABLES) == 54 and len(set(RESTORE_TABLES)) == 54
+AUDIT_AND_PRIVACY_TABLES = (
+    "data_retention_policies", "privacy_requests", "security_events", "security_verification_runs",
+    "recovery_test_runs", "audit_log", "audit_log_archives", "audit_log_archive_entries",
+    "client_error_events", "system_maintenance_log",
+)
+BACKUP_TABLES = frozenset(RESTORE_TABLES + AUDIT_AND_PRIVACY_TABLES)
+assert len(RESTORE_TABLES) == 54 and len(BACKUP_TABLES) == 64
 
 
 class RecoveryRejected(ValueError):
@@ -171,8 +177,8 @@ def extract_metadata(zf: zipfile.ZipFile, key: bytes, work: Path,
     require(payload.get("metadata", {}).get("backup_key") == backup_key,
             "database identity does not match manifest")
     tables = payload.get("tables", {})
-    require(isinstance(tables, dict) and all(isinstance(tables.get(t), list) for t in RESTORE_TABLES),
-            "incomplete 54-table recovery snapshot")
+    require(isinstance(tables, dict) and all(isinstance(tables.get(t), list) for t in BACKUP_TABLES),
+            "incomplete 64-table full-backup snapshot")
     require(tables.get("students") == [], "not an empty synthetic QA student dataset")
     users = payload.get("auth_users")
     require(isinstance(users, list) and all(re.fullmatch(r"[^@]+@example\.(test|invalid)",
@@ -180,8 +186,8 @@ def extract_metadata(zf: zipfile.ZipFile, key: bytes, work: Path,
     settings = tables.get("school_settings") or []
     require(len(settings) == 1 and settings[0].get("tenant_code") == expected_school_code and
             expected_school_code.startswith("QA_"), "archive school not the approved QA tenant")
-    require(set(RESTORE_TABLES).issubset((db.get("row_counts") or {}).keys()),
-            "missing required table count inventory")
+    require(set((db.get("row_counts") or {}).keys()) == BACKUP_TABLES | {"auth_users"},
+            "missing required 64-table + auth inventory")
     require(manifest.get("auth_users", {}).get("count") == len(users) and
             manifest.get("auth_users", {}).get("password_hashes_included") is False,
             "invalid auth identity inventory")
@@ -261,6 +267,8 @@ def verify_and_stage(archive: Path, derived_key: bytes, candidate_root: Path,
                         raise RecoveryRejected("injected mid-recovery object failure")
                 shutil.copyfile(work / "database.json", candidate_root / "QA_DATABASE.json")
                 evidence = {"status": "ISOLATED_QA_CANDIDATE_VERIFIED", "tables": len(RESTORE_TABLES),
+                            "backed_up_tables_checked": len(BACKUP_TABLES),
+                            "audit_and_privacy_tables_preserved_in_qa_snapshot": len(AUDIT_AND_PRIVACY_TABLES),
                             "objects": copied, "plaintext_bytes": total_bytes,
                             "encrypted_bytes": sum(o["encrypted_size"] for o in objects),
                             "synthetic_school_code": expected_school_code,
