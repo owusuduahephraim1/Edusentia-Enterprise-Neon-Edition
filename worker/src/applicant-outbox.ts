@@ -21,11 +21,12 @@ export async function applicantOutboxInstalled(sql:any):Promise<boolean>{
     to_regclass('platform.applicant_verification_deliveries') is not null as delivery_table,
     exists(select 1 from app.schema_migrations
       where version='0025n_applicant_verification_outbox') as migration_recorded,
+    to_regclass('platform.applicant_verification_webhook_events') is not null as webhook_table,
     exists(select 1 from information_schema.columns
       where table_schema='platform' and table_name='registration_applicant_accounts'
         and column_name='verification_delivery_id') as account_link`;
   const r=rows[0] as any;
-  return r?.delivery_table===true&&r?.migration_recorded===true&&r?.account_link===true;
+  return r?.delivery_table===true&&r?.webhook_table===true&&r?.migration_recorded===true&&r?.account_link===true;
 }
 
 export async function deliveryVerificationDigest(env:Env,registrationId:string,deliveryId:string){
@@ -56,7 +57,7 @@ export async function enqueueApplicantResend(
         join platform.school_registrations r on r.id=a.registration_id
        where a.email_normalized=${email} and a.registration_id=${registrationId}::uuid
          and a.verified_at is null
-         and a.password_hash is null and r.status='pending'
+         and a.password_hash is null and a.email_suppressed_at is null and r.status='pending'
          and (a.verification_send_count<5
            or a.verification_sent_at<now()-interval '24 hours')
          and (a.verification_sent_at is null
@@ -99,7 +100,7 @@ async function claimById(sql:any,id:string):Promise<Claim|null>{
         a.registration_id=d.registration_id and a.verification_delivery_id=d.id
       join platform.school_registrations r on r.id=d.registration_id
       where d.id=${id}::uuid and a.verified_at is null
-        and a.password_hash is null and r.status='pending'
+        and a.password_hash is null and a.email_suppressed_at is null and r.status='pending'
         and a.verification_expires_at>now()+interval '15 seconds'
         and d.attempts<5
         and ( (d.status in ('queued','retry') and d.next_attempt_at<=now())
