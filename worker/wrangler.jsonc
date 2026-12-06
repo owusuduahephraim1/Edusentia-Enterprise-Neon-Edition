@@ -39,6 +39,9 @@
   "env": {
     "staging": {
       "workers_dev": true,
+      "limits": {
+        "cpu_ms": 30000
+      },
       "vars": {
         "APP_ORIGIN": "https://edusentia-library-staging.pages.dev",
         "ADDITIONAL_APP_ORIGINS": "",
