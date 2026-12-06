@@ -1,0 +1,64 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+
+const load=path=>fs.readFileSync(path,"utf8");
+const source=load("worker/src/backup-service.ts");
+const proposed=load("database/proposed/0092_backup_async_verify_jobs.sql");
+const ui=load("frontend/parity-enterprise-workspaces.js");
+const cron=load("worker/src/index.ts");
+const settings=JSON.parse(load("worker/wrangler.jsonc"));
+
+test("backup creation does not verify 93 files in an HTTP request",()=>{
+  const route=source.slice(source.indexOf("export async function handleScheduledBackupCompat("),
+    source.indexOf("export async function dispatchScheduledBackups("));
+  assert.match(route,/action==="backup_now"/);
+  assert.match(route,/performFullBackup\(env,sql,ctx,"manual"\)/);
+  assert.match(route,/queueBackupVerification\(env,sql,ctx,String\(backup.id\),"verification"\)/);
+  assert.match(route,/action==="verify"\)return queueBackupVerification/);
+  assert.match(route,/action==="recovery_test"\)return queueBackupVerification/);
+  assert.match(route,/action==="job_status"/);
+  assert.match(route,/action==="job_latest"/);
+  assert.doesNotMatch(route,/await verifyBackup\(/);
+  assert.doesNotMatch(route,/return runRecoveryTest\(/);
+});
+test("job runner is feature-disabled by default and never runs on other cron",()=>{
+  assert.match(cron,/controller.cron==="\*\/5 \* \* \* \*"/);
+  assert.match(cron,/dispatchBackupVerificationJobs\(env\)/);
+  assert.match(source,/BACKUP_ASYNC_VERIFY_ENABLED==="true"/);
+  assert.notEqual(settings.vars.BACKUP_ASYNC_VERIFY_ENABLED,"true");
+  assert.notEqual(settings.env.staging.vars.BACKUP_ASYNC_VERIFY_ENABLED,"true");
+  assert.match(source,/backupAsyncSchemaInstalled/);
+});
+test("staged verification requires every manifest, database and object checksum",()=>{
+  assert.match(source,/manifest.encryption\?\.key_hint!==material.hint/);
+  assert.match(source,/manifest.database.path!==backup.database_path/);
+  assert.match(source,/index.size!==items.length/);
+  assert.match(source,/sha256Bytes\(databaseBytes\)!==manifest.database.checksum/);
+  assert.match(source,/Array.isArray\(source\)\|\|source.length!==Number\(count\)/);
+  assert.match(source,/sha256Bytes\(original\)!==item.checksum/);
+  assert.match(source,/await advanceBackupJob\(sql,claim,"objects"/);
+  assert.match(source,/backup_async_finish/);
+  assert.match(source,/Number\(item.encrypted_size\|\|0\)>32\*1024\*1024/);
+});
+test("durable job SQL rejects wrong lease, premature passed and concurrent requests",()=>{
+  assert.match(proposed,/unique index if not exists backup_verification_one_active_per_backup/);
+  assert.match(proposed,/for update skip locked/);
+  assert.match(proposed,/j.lease_token is distinct from target_lease/);
+  assert.match(proposed,/j.checked_objects<>j.total_objects/);
+  assert.match(proposed,/j.checked_tables<1/);
+  assert.match(proposed,/backup_worker_set_verification\(j.backup_export_id,'passed',note\)/);
+  assert.match(proposed,/status='interrupted'/);
+  assert.match(proposed,/backup_async_reconcile_legacy/);
+  assert.match(proposed,/revoke all on public.backup_verification_jobs from public/);
+  assert.equal(fs.readdirSync("database/reference-compat").some(x=>x==="0092_backup_async_verify_jobs.sql"),false);
+});
+test("backup UI never treats a completed export as a passed checksum test",()=>{
+  assert.match(ui,/verification_status:"not_tested"/);
+  assert.match(ui,/scheduleBackupProgress\(result.job_id,"recovery"\)/);
+  assert.match(ui,/job\.status==="passed"/);
+  assert.match(ui,/job\.status==="failed"\|\|job.status==="interrupted"/);
+  assert.match(ui,/Verification in progress/);
+  assert.match(ui,/do not treat this as a tested recovery copy/);
+  assert.match(ui,/job_latest/);
+});
