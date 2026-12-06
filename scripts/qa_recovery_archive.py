@@ -69,6 +69,14 @@ def safe_parts(value: str) -> tuple[str, ...]:
     return parts
 
 
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        while chunk := stream.read(CHUNK):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def load_key(path: Path) -> bytes:
     require(path.is_file() and not path.is_symlink(), "missing or linked QA-only key file")
     # Avoid command-line key material or use of production secret binding names.
@@ -272,7 +280,10 @@ def verify_and_stage(archive: Path, derived_key: bytes, candidate_root: Path,
                             "objects": copied, "plaintext_bytes": total_bytes,
                             "encrypted_bytes": sum(o["encrypted_size"] for o in objects),
                             "synthetic_school_code": expected_school_code,
-                            "candidate_root": str(candidate_root), "database_imported": False,
+                            "candidate_root": str(candidate_root),
+                            "qa_database_sha256": sha256_file(work / "database.json"),
+                            "qa_manifest_sha256": sha256_file(work / "manifest.json"),
+                            "database_imported": False,
                             "real_r2_uploaded": False, "cutover_authorized": False}
                 (candidate_root / "QA_RECOVERY_EVIDENCE.json").write_text(json.dumps(evidence), encoding="utf8")
                 return evidence
