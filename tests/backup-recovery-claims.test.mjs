@@ -35,3 +35,11 @@ test("legacy integrity rehearsal still does NOT perform separate database or R2 
   assert.notEqual(wrangler.vars.BACKUP_ASYNC_VERIFY_ENABLED,"true");
   assert.notEqual(wrangler.env.staging.vars.BACKUP_ASYNC_VERIFY_ENABLED,"true");
 });
+
+test("recovery history foregrounds authoritative status and completion rather than misleading started notes",()=>{
+  assert.match(ui,/function objectPanels\(data,preferredColumns=\{\}\)/);
+  assert.match(ui,/recordTable\(value,preferredColumns\[key\]\|\|\[\]\)/);
+  assert.match(ui,/objectPanels\(recovery,\{tests:\["status","started_at","completed_at","notes","test_type","backup_export_id"\]\}\)/);
+  assert.match(ui,/Read the Status and Completed At columns before treating a started note as a final result/);
+  assert.match(ui,/Independent restore attempts/);
+});
