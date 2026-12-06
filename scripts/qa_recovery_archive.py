@@ -298,7 +298,7 @@ def main() -> None:
     parser.add_argument("--archive", required=True, type=Path)
     parser.add_argument("--derived-key-file", required=True, type=Path)
     parser.add_argument("--candidate-root", required=True, type=Path)
-    parser.add_argument("--synthetic-school-code", default="QA_000001")
+    parser.add_argument("--synthetic-school-code", default="SCH-000000")
     parser.add_argument("--inject-failure-after-objects", type=int)
     args = parser.parse_args()
     evidence = verify_and_stage(args.archive, load_key(args.derived_key_file), args.candidate_root,
