@@ -83,6 +83,10 @@ exception when unique_violation then
     where backup_export_id=target_backup and status in ('queued','processing')
     order by created_at desc limit 1;
   if j.id is null then raise; end if;
+  if j.kind<>target_kind then
+    raise exception 'Another verification job is active for this backup'
+      using errcode='55000';
+  end if;
   return jsonb_build_object('job_id',j.id,'status',j.status,
     'kind',j.kind,'phase',j.phase,'reused',true);
 end
