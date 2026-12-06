@@ -1150,6 +1150,47 @@
       }
     };
   }
+  // Never mutate historical recovery records merely because a page loaded.
+  // The operator must request a preview, inspect one stale ID and confirm it.
+  async function reviewIncompleteRecoveryAttempts(button){
+    if(button)button.disabled=true;
+    const target=byId("backupReconciliationCandidates");
+    if(!target)return;
+    target.innerHTML='<p class="muted">Checking eligible unfinished rehearsals…</p>';
+    try{
+      const result=await api().scheduledBackup("recovery_review_candidates",{});
+      const rows=arr(result?.candidates);
+      if(!rows.length){
+        target.innerHTML='<p class="muted">No expired, reviewable rehearsals were found. No records changed.</p>';
+        return;
+      }
+      target.innerHTML='<p class="muted">Only records older than one hour with no active verification lease are eligible. Review each record independently. A reconciliation records execution interruption, never backup corruption.</p>'+
+        '<div class="table-wrap"><table><thead><tr><th>Rehearsal ID</th><th>Started</th><th>Status</th><th>Action</th></tr></thead><tbody>'+
+        rows.map(row=>'<tr><td><code>'+esc(row.recovery_test_id)+'</code></td><td>'+esc(formatDateTime(row.started_at))+
+          '</td><td>'+esc(row.status)+'</td><td><button type="button" class="button outline small" data-review-reconcile="'+
+          esc(row.recovery_test_id)+'" data-review-started="'+esc(row.started_at)+'">Mark execution interrupted</button></td></tr>').join("")+
+        '</tbody></table></div>';
+      target.querySelectorAll("[data-review-reconcile]").forEach(action=>action.onclick=async()=>{
+        const id=action.dataset.reviewReconcile,started=action.dataset.reviewStarted;
+        if(!window.confirm("Record this older unfinished rehearsal as INTERRUPTED? This does not delete any backup or claim its checksum failed. An administrator audit event will be preserved."))return;
+        action.disabled=true;
+        try{
+          const outcome=await api().scheduledBackup("recovery_reconcile_one",{
+            recovery_test_id:id,expected_started_at:started,
+            reason_code:"legacy_worker_exit_unconfirmed"
+          });
+          if(outcome?.status!=="interrupted"||outcome?.backup_integrity_unmodified!==true)
+            throw new Error("Audited reconciliation was not confirmed.");
+          notify("Historical rehearsal reviewed","Recorded as an interrupted execution. Backup integrity remains unchanged.","success");
+          await renderBackup();
+        }catch(e){notify("Reconciliation refused",friendly(e),"error");action.disabled=false;}
+      });
+    }catch(e){
+      target.innerHTML='<p class="muted">'+esc(friendly(e))+'</p>';
+    }finally{
+      if(button&&button.isConnected)button.disabled=false;
+    }
+  }
   async function renderBackup(){
     byId("content").innerHTML=sectionHead("Backup & Restore","Create a complete encrypted school backup or restore one safely")+loading("Loading backup and restore");
     try{
@@ -1159,6 +1200,7 @@
       ]);
       const backups=arr(dashboard?.backups),completed=backups.filter(row=>String(row.status)==="completed"),last=completed[0]||null,mode=String(policy?.mode||"off"),scheduledAvailable=policy?.scheduled_available===true,verificationAvailable=policy?.integrity_verification_available===true;
       const restoreJobs=arr(restoreConsole?.jobs||restoreConsole?.restores||restoreConsole?.restore_jobs);
+      const reconciliationAvailable=policy?.recovery_reconciliation_available===true;
       const latestJob=last?.id?await api().scheduledBackup("job_latest",{backup_id:last.id}).catch(()=>({status:"unknown"})):null;
       const jobActive=["queued","processing"].includes(String(latestJob?.status||""));
       const jobNote=jobActive?'<div class="template-information warning" id="backupJobNotice"><strong>Verification in progress</strong><span>The server is verifying the encrypted backup in durable stages. You can navigate away safely.</span></div>':
@@ -1182,8 +1224,13 @@
           '<article class="panel pad"><div class="section-title"><div><h4>Restore backup</h4><p>Temporarily unavailable. Complete encrypted backups remain downloadable, but restoring a school requires independently tested, isolated rollback-safe recovery.</p></div></div><label class="field"><span>Backup ZIP</span><input id="restoreZipFile" type="file" accept=".zip,application/zip,application/x-zip-compressed" disabled></label><div class="button-row" style="margin-top:18px"><button class="button danger" id="restoreZipOpen" type="button" disabled title="Restore requires certified isolated recovery">Restore backup</button></div></article>'+
         '</section>'+
         '<details class="panel pad" style="margin-top:18px"><summary><strong>Automatic backup & advanced tools</strong><span class="muted"> Schedule, history and integrity checks</span></summary><div style="margin-top:16px">'+scheduleNotice+(verificationAvailable?'<div class="template-information warning"><strong>Integrity checks only</strong><span>A passed checksum check or integrity rehearsal does not prove that a school can be recovered into a separate database and R2 namespace.</span></div>':'<div class="template-information warning"><strong>Verification temporarily unavailable</strong><span>Resumable verification is not enabled. Your completed encrypted backups remain downloadable. Do not retry large integrity checks until staging certification is complete.</span></div>')+'<div class="grid three" style="margin-top:14px">'+scheduleOption("off","Off","Only create backups manually.")+scheduleOption("weekly","Weekly","Create a protected backup every 7 days; verification is tracked separately.",!scheduledAvailable)+scheduleOption("monthly","Monthly","Create a protected backup monthly; verification is tracked separately.",!scheduledAvailable)+'</div><div class="table-wrap" style="margin-top:18px"><table><thead><tr><th>Backup</th><th>Type</th><th>Status</th><th>Verification</th><th></th></tr></thead><tbody>'+rows+'</tbody></table></div></div></details>'+
-        '<details class="panel pad" style="margin-top:18px"><summary><strong>Recovery history</strong></summary><div style="margin-top:16px"><p class="muted">Historical recovery-test records represent in-memory integrity rehearsals, not independent disaster recovery certification. Read the Status and Completed At columns before treating a started note as a final result.</p>'+objectPanels(recovery,{tests:["status","started_at","completed_at","notes","test_type","backup_export_id"]})+(restoreJobs.length?'<div class="section-title"><h4>Independent restore attempts</h4></div>'+recordTable(restoreJobs,["status","created_at","completed_at","source_filename"]):"")+'</div></details>';
+        '<details class="panel pad" style="margin-top:18px"><summary><strong>Recovery history</strong></summary><div style="margin-top:16px"><p class="muted">Historical recovery-test records represent in-memory integrity rehearsals, not independent disaster recovery certification. Read the Status and Completed At columns before treating a started note as a final result.</p>'+objectPanels(recovery,{tests:["status","started_at","completed_at","notes","test_type","backup_export_id"]})+(restoreJobs.length?'<div class="section-title"><h4>Independent restore attempts</h4></div>'+recordTable(restoreJobs,["status","created_at","completed_at","source_filename"]):"")+
+          (reconciliationAvailable?'<div class="section-title"><h4>Review unfinished historical rehearsals</h4></div><p class="muted">Administrator approval and MFA are required. No record is modified during preview.</p><button id="backupReconciliationReview" type="button" class="button outline small">Review eligible attempts</button><div id="backupReconciliationCandidates"></div>':"")+
+          '</div></details>';
       byId("backupNow").onclick=backupNow;
+      if(reconciliationAvailable)byId("backupReconciliationReview").onclick=function(){
+        reviewIncompleteRecoveryAttempts(this);
+      };
       if(jobActive&&latestJob?.job_id)
         scheduleBackupProgress(latestJob.job_id,String(latestJob.kind||"verification"));
       byId("content").querySelectorAll('input[name="backup_schedule_mode"]').forEach(input=>input.addEventListener("change",()=>changeBackupSchedule(input.value,input)));
