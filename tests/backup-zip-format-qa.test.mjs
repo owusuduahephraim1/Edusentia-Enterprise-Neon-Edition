@@ -25,7 +25,7 @@ test("synthetic Edusentia ZIP contract reassembles manifest, database and 93 sea
   assert.equal(names.length,54);
   const zip=new JSZip(),backupKey="qa-only-zip-167mb-transfer-contract";
   const tables=Object.fromEntries(names.map(name=>[name,[]]));
-  tables.school_settings=[{school_name:"Edusentia Synthetic ZIP QA School",tenant_code:"QA_000001"}];
+  tables.school_settings=[{school_name:"QA Synthetic ZIP School",tenant_code:"SCH-000000"}];
   tables.profiles=[{id:"10000000-0000-4000-8000-000000000011",role:"system_admin",full_name:"QA Administrator"}];
   const authUsers=[{id:"10000000-0000-4000-8000-000000000011",email:"backup-qa@example.test"}];
   const database=Buffer.from(JSON.stringify({metadata:{format_version:2,schema_version:"7.4.0",
