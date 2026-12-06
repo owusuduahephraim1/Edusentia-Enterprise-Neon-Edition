@@ -47,7 +47,9 @@ test("Cron avoids bulk legacy mutation; operator must inspect and confirm action
   assert.match(worker,/recovery_review_candidates/);
   assert.match(worker,/recovery_reconcile_one/);
   assert.match(ui,/reviewIncompleteRecoveryAttempts/);
-  assert.match(ui,/window\.confirm\("Record this older unfinished rehearsal as INTERRUPTED/);
+  assert.match(ui,/openModal\("Review unfinished rehearsal"/);
+  assert.match(ui,/Confirm interrupted execution/);
+  assert.doesNotMatch(ui,/window\.confirm\(/);
   assert.match(ui,/legacy_worker_exit_unconfirmed/);
   assert.match(ui,/backup_integrity_unmodified!==true/);
   assert.match(ui,/reconciliationAvailable=policy\?\.recovery_reconciliation_available===true/);
