@@ -248,6 +248,20 @@ begin
  if (select status from public.recovery_test_runs where id=active_run)<>'processing'
  or (select status from public.recovery_test_runs where id=recent_id)<>'processing' then
    raise exception 'Active or fresh history was changed';end if;
+ refused:=false;
+ begin
+  update public.backup_recovery_reconciliation_events set reason_code='operator_confirmed_worker_exit'
+   where recovery_test_id=old_id;
+ exception when sqlstate '42501' then refused:=true;end;
+ if not refused then raise exception 'Audited evidence accepted an UPDATE';end if;
+ refused:=false;
+ begin delete from public.backup_recovery_reconciliation_events
+    where recovery_test_id=old_id;
+ exception when sqlstate '42501' then refused:=true;end;
+ if not refused then raise exception 'Audited evidence accepted a DELETE';end if;
+ if has_table_privilege('edusentia_worker_runtime',
+    'public.backup_recovery_reconciliation_events','SELECT') then
+    raise exception 'Worker can read raw reconciliation audit';end if;
  -- Simulate a Worker that exceeded retry budget after an expired lease.
  update public.backup_verification_jobs set attempts=7,next_attempt_at=now()-interval '1 minute'
  where id=jobid and status='queued';
