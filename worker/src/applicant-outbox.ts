@@ -132,6 +132,36 @@ async function finalize(sql:any,claim:Claim,status:string,delayMs:number,
   return rows.length===1;
 }
 
+// Resend may deliver a terminal webhook before the API's 201 response is
+// persisted. Reconcile that authenticated early event once the provider
+// message ID is known, rather than allowing a bounced address to be resent.
+async function reconcileEarlyProviderEvent(sql:any,claim:Claim,providerId:string){
+  await sql`with prior_event as (
+    select event_type from platform.applicant_verification_webhook_events
+    where provider_email_id=${providerId}
+      and event_type in ('email.bounced','email.complained','email.suppressed','email.failed')
+    order by received_at desc limit 1
+  ), affected as (
+    update platform.applicant_verification_deliveries d
+       set status=case when e.event_type='email.failed' then 'failed' else 'suppressed' end,
+           terminal_code=e.event_type,updated_at=now()
+      from prior_event e
+     where d.id=${claim.id}::uuid and d.provider_email_id=${providerId}
+       and d.status='accepted'
+    returning d.id,d.registration_id,d.terminal_code
+  ), suppressed_accounts as (
+    update platform.registration_applicant_accounts a
+       set email_suppressed_at=now(),email_suppression_reason=affected.terminal_code,
+           updated_at=now()
+      from affected
+     where affected.terminal_code<>'email.failed'
+       and a.registration_id=affected.registration_id
+       and a.verification_delivery_id=affected.id
+       and a.verified_at is null
+    returning a.registration_id
+  ) select (select count(*) from suppressed_accounts) as suppressed`;
+}
+
 export async function attemptApplicantDelivery(
   env:Env,sql:any,deliveryId:string,makeLink:LinkBuilder
 ):Promise<"accepted"|"retry"|"terminal"|"skipped">{
@@ -195,7 +225,13 @@ export async function attemptApplicantDelivery(
     }catch{status=null;}
     const outcome=classifyApplicantProviderOutcome(status);
     if(outcome==="accepted"){
-      await finalize(sql,claim,"accepted",0,providerId);
+      const persisted=await finalize(sql,claim,"accepted",0,providerId);
+      if(persisted&&providerId){
+        // A replay/late webhook is safe: unique event IDs remain immutable.
+        await reconcileEarlyProviderEvent(sql,claim,providerId).catch(()=>{
+          console.warn(JSON.stringify({event:"applicant.delivery_webhook_reconcile_pending"}));
+        });
+      }
       return "accepted";
     }
     if(outcome==="terminal"){
