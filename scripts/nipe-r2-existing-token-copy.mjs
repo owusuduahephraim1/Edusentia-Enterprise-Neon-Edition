@@ -69,12 +69,16 @@ export async function copyEncryptedArchive(cfg,io){
     if(existing){
       if(!same(ciphertext,existing))throw Error('Existing recovery bytes differ; immutable-copy stop');
     }else{
-      await io.put(DEST,obj.key,ciphertext);
+      await io.put(DEST,obj.key,ciphertext,obj.contentType);
       const reloaded=await io.get(DEST,obj.key);
       if(!reloaded||!same(ciphertext,reloaded))throw Error('New recovery object failed full remote SHA256 readback');
     }
     digests.push(obj.key+':'+obj.size+':'+sha(ciphertext));
   }
+  const stableSource=await io.list(SOURCE,p.prefix);
+  if(JSON.stringify(stableSource.map(x=>[x.key,x.size,x.etag]).sort())!==
+     JSON.stringify(original.map(x=>[x.key,x.size,x.etag]).sort()))
+    throw Error('Production encrypted source inventory changed during transfer');
   const after=await io.list(DEST,p.prefix);
   const dst=validateInventory(after,p);
   if(dst.total!==src.total||
@@ -116,7 +120,8 @@ function client(account,token){
       const json=await res.json().catch(()=>null);
       if(!res.ok||json?.success!==true||!Array.isArray(json.result))
         throw Error('Cloudflare R2 REST inventory request denied for '+bucket+' (HTTP '+res.status+')');
-      for(const obj of json.result)objects.push({key:obj.key,size:obj.size});
+      for(const obj of json.result)objects.push({key:obj.key,size:obj.size,etag:obj.etag,
+        contentType:obj.http_metadata?.contentType==='application/json'?'application/json':'application/octet-stream'});
       if(!json.result_info?.is_truncated)return objects;
       if(!json.result_info?.cursor)throw Error('Cloudflare R2 continuation cursor missing');
       cursor=json.result_info.cursor;
@@ -131,10 +136,10 @@ function client(account,token){
     if(bytes.length>300000000)throw Error('Encrypted object exceeds permitted single-transfer ceiling');
     return bytes;
   }
-  async function put(bucket,key,bytes){
+  async function put(bucket,key,bytes,contentType){
     if(bucket!==DEST)throw Error('Only pre-approved recovery bucket may be written');
     const res=await request(endpoint(bucket,key),{
-      method:'PUT',headers:{'Content-Type':'application/octet-stream'},body:bytes});
+      method:'PUT',headers:{'Content-Type':contentType==='application/json'?'application/json':'application/octet-stream'},body:bytes});
     if(!res.ok)throw Error('R2 encrypted destination PUT denied (HTTP '+res.status+')');
     const json=await res.json().catch(()=>null);
     if(json?.success!==true||json.result?.key!==key)
