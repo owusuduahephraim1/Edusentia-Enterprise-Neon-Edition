@@ -38,7 +38,7 @@
     },
     "same_authenticated_archive_r2_and_neon_cutover": {
       "passed": false,
-      "evidence": "2026-12-07 protected run #47804937799: isolated real cloud-Neon import of exactly the SAME authenticated synthetic ZIP verified from dedicated R2 succeeded. SHA-256 e0a913e34ff6ab8d930cca2fbf6c946c1d383d9520bc3e4b0bb0a7cacf9c272d; 54 operational table inventories, 2 validated rows, 10 protected archived table inventories, 4 private R2 objects plus sealed ZIP SHA readback and 5/5 QA object cleanup; immutable receipts/rollback in disposable local PostgreSQL. Independent Neon read confirmed 1 synthetic user/profile/tenant/completed restore and zero students. This target is now occupied and cannot be reused. The persisted QA restore-job package_checksum is a synthetic placeholder rather than the actual ZIP SHA; durable same-source audit provenance and live cross-resource namespace cutover/rollback are NOT certified. No production namespace routing or Nipe data changed."
+      "evidence": "2026-12-07 protected run #47804937799: isolated real cloud-Neon import of exactly the SAME authenticated synthetic ZIP verified from dedicated R2 succeeded. SHA-256 e0a913e34ff6ab8d930cca2fbf6c946c1d383d9520bc3e4b0bb0a7cacf9c272d; 54 operational table inventories, 2 validated rows, 10 protected archived table inventories, 4 private R2 objects plus sealed ZIP SHA readback and 5/5 QA object cleanup; immutable receipts/rollback in disposable local PostgreSQL. Independent Neon read confirmed 1 synthetic user/profile/tenant/completed restore and zero students. This target is now occupied and cannot be reused. The persisted QA restore-job package_checksum is a synthetic placeholder rather than the actual ZIP SHA; durable same-source audit provenance and live cross-resource namespace cutover/rollback are NOT certified. No production namespace routing or Nipe data changed. Additional QA 2026-12-07: clean separate current-template Neon database edusentia_backup_restore_provenance_qa completed 54-table/two-row SQL replay and retained supplied SHA/14226 bytes in the committed restore job. This establishes database source-provenance propagation but does not authenticate the ZIP in this new test or implement atomic R2 routing. Still NO GO."
     },
     "actual_cloudflare_worker_cpu_memory": {
       "passed": false,
@@ -54,11 +54,11 @@
     },
     "multischool_72h_load_acceptance": {
       "passed": false,
-      "evidence": "Single-school default; staging-only two-tenant batch awaits real Worker load and CPU acceptance"
+      "evidence": "Single-school default; staging-only two-tenant batch awaits real Worker load and CPU acceptance 2026-12-07 new explicit 20%-reserve capacity model CI: 10 schools need optimistic 80h at one tenant-stage per five-minute Cron, which exceeds 72h; staging-only 2-per-tick projects 40h, but its Cron is off and actual Worker load is unmeasured. No capacity certification."
     },
     "nipe_independently_recoverable_offsite_backup": {
       "passed": false,
-      "evidence": "Owner screenshots show Dec 6 backup Completed/Not Tested, three Processing legacy integrity rehearsals with 0 rows and no Completed At, older Dec 3 and Nov 29 passed in-memory checks. This is NOT a verified offsite Neon/R2 restore. 2026-12-07: Live Neon master read-only registry shows one active isolated tenant, but linked administrative and provisioner roles lack SELECT on this tenant's backup/recovery tables (SQLSTATE 42501). No privileges elevated; current Nipe checksum/offsite-restore status could not be revalidated, so production certification remains FALSE."
+      "evidence": "Owner screenshots show Dec 6 backup Completed/Not Tested, three Processing legacy integrity rehearsals with 0 rows and no Completed At, older Dec 3 and Nov 29 passed in-memory checks. This is NOT a verified offsite Neon/R2 restore. 2026-12-07: Live Neon master read-only registry shows one active isolated tenant, but linked administrative and provisioner roles lack SELECT on this tenant's backup/recovery tables (SQLSTATE 42501). No privileges elevated; current Nipe checksum/offsite-restore status could not be revalidated, so production certification remains FALSE. 2026-12-07 direct read-only connection with existing edusentia_owner role to real edusentia_nis_000001 was denied at database CONNECT with SQLSTATE 42501. No data access granted, no privilege escalation or independent offsite recovery claimed."
     },
     "owner_signed_protected_release": {
       "passed": false,
@@ -172,7 +172,7 @@
       "interpretation": "Three legacy in-memory integrity rehearsals show Processing, zero checked rows and no completed timestamp. They are candidates for controlled reconciliation but the associated production table is not readable by available connector role. Passed checksums are not independent Neon+R2 restorations."
     }
   },
-  "last_validated_at_utc": "2026-12-07T10:57:07Z",
+  "last_validated_at_utc": "2026-12-07T11:20:00Z",
   "production_neon_read_only_review": {
     "review_date": "2026-12-07",
     "project": "calm-grass-25059501",
@@ -271,5 +271,66 @@
     "qa_restore_job_checksum_observed": "SHA-256 placeholder, not original source SHA (requires separate fix before durable source-bound audit certification)",
     "production_changed": false,
     "release_approved": false
+  },
+  "qa_provenance_second_disposable_neon_20261207": {
+    "passed": true,
+    "scope": "real cloud Neon SQL-only synthetic replay; NOT authenticated ZIP reimport and NOT production",
+    "project": "damp-bird-25634962",
+    "branch": "br-sweet-glitter-bego4og5",
+    "database": "edusentia_backup_restore_provenance_qa",
+    "current_template_cloned": true,
+    "qa_only_atomic_migration_0093_installed": true,
+    "temporary_owner_create_privilege_revoked": true,
+    "worker_can_execute_privileged_helper": false,
+    "operational_tables_replayed": 54,
+    "operational_rows_replayed": 2,
+    "completed_restore_job_persisted": true,
+    "supplied_test_checksum": "300852a7f4f7f4d4ee1c2a08cdead87e3dc9f40a930884bfc92c86c512dfc089",
+    "supplied_test_bytes": 14226,
+    "stored_job_checksum_matched": true,
+    "stored_job_bytes_matched": true,
+    "no_r2_restore": true,
+    "no_live_namespace_cutover": true,
+    "no_real_student_records": true,
+    "current_qa_db_consumed": true,
+    "limitations": "Testing input SHA and source size against the job record confirms database propagation, not that a ZIP uploaded to this separate SQL-only test was authenticated. A new integrated source-matched ZIP+Neon replay on another pristine target is still needed."
+  },
+  "qa_multischool_capacity_envelope_20261207": {
+    "passed_model_only": true,
+    "policy": "Analytical planning reserve 20%; not an operational guarantee",
+    "cron_minutes": 5,
+    "stages_per_backup": 96,
+    "production_default_stages_per_tick": 1,
+    "ten_school_optimistic_hours": 80,
+    "ten_school_with_staging_two_per_tick_optimistic_hours": 40,
+    "maximum_production_schools_at_20pct_planning_reserve": 7,
+    "owner_target_hours": 72,
+    "observed_worker_cpu_memory": false,
+    "observed_real_scheduler_72h": false,
+    "production_batch_unchanged": true,
+    "actual_release_capacity_certified": false,
+    "workflow": "https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/47808256567"
+  },
+  "production_commercial_readonly_20261207": {
+    "verified": true,
+    "scope": "Neon production master count-only read through existing owner identity; no writes",
+    "project": "calm-grass-25059501",
+    "branch": "main",
+    "active_school_tenants": 1,
+    "live_billing_orders": 0,
+    "live_billing_events": 0,
+    "enabled_subscription_prices": 0,
+    "enabled_addon_prices": 0,
+    "existing_authorizations": 1,
+    "owner_billing_migrations_through": "0025m",
+    "currently_enabled_for_new_paid_schools": false,
+    "live_paystack_activation_approved": false
+  },
+  "nipe_offsite_backup_readonly_20261207": {
+    "status": "NOT_AUTHORIZED",
+    "target_database": "edusentia_nis_000001",
+    "sqlstate": "42501",
+    "detail": "Existing authorized master owner role lacks CONNECT on this private tenant database; no other role, credential, or privilege bypass was attempted.",
+    "independent_offsite_backup_read_or_restore_performed": false
   }
 }
