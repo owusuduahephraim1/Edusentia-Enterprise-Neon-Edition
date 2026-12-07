@@ -21,7 +21,7 @@ from qa_recovery_archive import (RESTORE_TABLES, BACKUP_TABLES, AUDIT_AND_PRIVAC
 
 TARGET_DB = "edusentia_backup_restore_zip_qa"
 TARGET_ROLE = "edusentia_owner"
-QA_BRANCH_HOST = "ep-noisy-dew-bedzb6ni-pooler.c-9.us-east-2.aws.neon.tech"
+QA_BRANCH_HOST = "ep-super-grass-bejvb072-pooler.c-9.us-east-2.aws.neon.tech"
 QA_SCHOOL_CODE = "SCH-000000"
 QA_PLATFORM_TENANT_CODE = "QA_EDUSENTIA_BILLING"
 

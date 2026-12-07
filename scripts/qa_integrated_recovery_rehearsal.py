@@ -24,6 +24,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"tests"))
 from test_qa_recovery_archive import KEY, fixture
 
 BRANCH="fix/backup-verify-cpu-resumable-20261206"
+RECOVERY_NEON_BRANCH="br-sweet-glitter-bego4og5"  # fresh disposable QA, never the live tenant
 PINNED_BUCKET="edusentia-teacher-library-staging"
 BOOTSTRAP=Path(__file__).resolve().parents[1]/"tests/fixtures/qa_recovery_platform_bootstrap.json"
 

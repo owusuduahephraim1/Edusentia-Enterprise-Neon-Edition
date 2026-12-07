@@ -110,6 +110,12 @@ class NeonArchiveImportGuards(unittest.TestCase):
         self.assertFalse(evidence["real_r2_uploaded"])
         self.assertEqual(payload["tables"]["students"],[])
 
+    def test_single_certified_restoration_branch_host_is_pinned(self):
+        self.assertEqual(importer.QA_BRANCH_HOST,
+          "ep-super-grass-bejvb072-pooler.c-9.us-east-2.aws.neon.tech")
+        self.assertEqual(importer.TARGET_DB,"edusentia_backup_restore_zip_qa")
+        self.assertEqual(importer.TARGET_ROLE,"edusentia_owner")
+
     def test_importer_resolves_verified_synthetic_admin_before_replay(self):
         import ast
         tree = ast.parse((BASE/"scripts"/"qa_recovery_neon_import.py").read_text(encoding="utf8"))
