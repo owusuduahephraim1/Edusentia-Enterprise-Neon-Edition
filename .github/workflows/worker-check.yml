@@ -24,3 +24,35 @@ jobs:
       - run: bash -n scripts/paystack-qa-tenant-bootstrap.sh
       - run: npm run check
       - run: npm test
+
+  staging-worker-metrics-readonly:
+    name: Observe actual staging Worker CPU/memory, without code or storage writes
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.head_ref == 'fix/backup-verify-cpu-resumable-20261206' &&
+      vars.BACKUP_RECOVERY_QA_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    environment: teacher-library-staging
+    timeout-minutes: 8
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.TEACHER_STAGING_CF_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.TEACHER_STAGING_CF_ACCOUNT_ID }}
+      BACKUP_RECOVERY_QA_ENABLED: ${{ vars.BACKUP_RECOVERY_QA_ENABLED }}
+      QA_TELEMETRY_REPORT_FILE: ${{ runner.temp }}/staging-worker-metrics.json
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Validate read-only metrics contracts and staging-only scope
+        run: node --test tests/qa-staging-worker-telemetry.test.mjs
+      - name: Query Cloudflare staging Worker 24-hour CPU and isolate memory
+        run: node scripts/qa-staging-worker-telemetry.mjs
+      - name: Attach measured staging metrics without credentials
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: staging-worker-measured-cpu-memory
+          path: ${{ runner.temp }}/staging-worker-metrics.json
+          retention-days: 14
