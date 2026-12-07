@@ -65,7 +65,7 @@ jobs:
       EXPECTED_ENCRYPTED_STORAGE_OBJECTS: ${{ inputs.encrypted_storage_objects }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      R2_EVIDENCE_PATH: ${{ runner.temp }}/nipe-r2-copy-readback.json
+      R2_EVIDENCE_PATH: /tmp/nipe-r2-copy-readback.json
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -83,7 +83,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: nipe-encrypted-r2-copy-proof
-          path: ${{ runner.temp }}/nipe-r2-copy-readback.json
+          path: /tmp/nipe-r2-copy-readback.json
           retention-days: 14
           if-no-files-found: error
       - name: Record release boundary
