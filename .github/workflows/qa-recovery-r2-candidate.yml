@@ -17,6 +17,37 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  backup-qa-opt-in-preflight:
+    name: Backup QA approval flags (read-only, no secrets)
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.head_ref == 'fix/backup-verify-cpu-resumable-20261206'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      QA_STAGING_PR: ${{ vars.BACKUP_VERIFY_STAGING_PR_ENABLED }}
+      QA_RECOVERY: ${{ vars.BACKUP_RECOVERY_QA_ENABLED }}
+      QA_R2_RETEST: ${{ vars.BACKUP_R2_RETEST_APPROVED }}
+      QA_STAGING_REDEPLOY: ${{ vars.BACKUP_VERIFY_STAGING_REDEPLOY_APPROVED }}
+    steps:
+      - name: Explain staging opt-in status without credentials or network
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            echo "### Nonproduction backup QA gates (repository-level variables)"
+            for item in QA_STAGING_PR QA_RECOVERY QA_R2_RETEST QA_STAGING_REDEPLOY; do
+              case "${!item:-}" in
+                true) echo "- ${item}: ENABLED" ;;
+                *) echo "- ${item}: OFF or UNSET" ;;
+              esac
+            done
+            echo
+            echo "No staging, Worker, Neon, R2 or production service was accessed by this diagnostic."
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
   isolated-r2-candidate:
     # This job only stages SYNTHETIC files into a unique throwaway R2 prefix.
     # Database credentials, production secrets and deployed Worker are inaccessible.
