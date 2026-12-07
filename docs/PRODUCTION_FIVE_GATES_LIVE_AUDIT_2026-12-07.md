@@ -41,3 +41,15 @@ Connected tools can verify the existing GitHub, Neon and Cloudflare resources, b
 
 ### Security and governance
 No production configuration switches, school account roles, retention locks, payment states or database rows were changed by this audit. Same-account R2 recovery protects only against a subset of bucket failures and is not account-independent. The repository is **not** certified for unrestricted real-school paid onboarding on this evidence.
+
+## Updated email verification, 7 December 2026, 22:06 UTC
+
+**Live CI evidence:** [run #47930076918](https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/47930076918). Additional independent checks and regression suite are in draft PR #145.
+
+- **Business email, PASS:** Owner-completed Zoho Mail Lite 5 GB with **one mailbox only**, `info@edusentia.com`. Screenshot evidence demonstrated active annual subscription, domain ownership, single Zoho account, three verified MX records, SPF, DKIM, DMARC (monitoring `p=none`), Gmail-to-Zoho inbox receipt, Zoho-to-Gmail inbox receipt and authenticator-app MFA.
+- **Independent public DNS, PASS:** Node-based CI resolved expected MX priorities 10/20/50 with no unexpected MX, exactly one SPF `v=spf1 include:zohomail.com ~all`, the `zmail._domainkey` DKIM key and monitoring DMARC `_dmarc`. Test fixtures cover duplicate SPF, conflicting MX, absent DKIM and unsafe DMARC changes. No Cloudflare secret or DNS write was needed.
+- **Automated application email, BLOCKED:** Cloudflare Worker settings read-only inspection: staging Worker `edusentia-enterprise-neon-api-staging` has a `RESEND_API_KEY` encrypted secret but **no matching `EMAIL_FROM` binding**; production Worker `edusentia-enterprise-neon-api` has **neither `RESEND_API_KEY` nor `EMAIL_FROM`**. The existing GitHub Actions `RESEND_API_KEY` secret is **absent**. No secret was viewed, exported, created, emailed, or printed.
+- **Security limitation:** Stored Cloudflare Worker `secret_text` values are not extractable through a read-only binding listing. Do not attempt to move the staging secret by scraping or logging its contents. Reuse a working credential from the existing Resend account only if accessible within its secure owner interface; otherwise request one minimal-scope Resend sending key for the same account, then add it to the authorized production Worker settings without posting it in chat or GitHub.
+- **Next engineering gates:** Set reviewed sender name `Edusentia <no-reply@notify.edusentia.com>` in staging and production with a protected config rollout; test with a synthetic controlled recipient after key installation. Preserve applicant login, public onboarding and Paystack Live disabled until their own gates pass.
+- **Commercial release remains NO-GO:** A working Zoho business inbox alone does not establish production applicant email, real archive restore, verified merchant payment or approved protected deployment.
+
