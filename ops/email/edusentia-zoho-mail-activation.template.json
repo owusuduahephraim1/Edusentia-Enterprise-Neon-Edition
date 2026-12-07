@@ -13,12 +13,6 @@
       "type": "independent_user_mailbox",
       "display_name": "Edusentia Business Enquiries",
       "verified": false
-    },
-    {
-      "address": "support@edusentia.com",
-      "type": "independent_user_mailbox",
-      "display_name": "Edusentia Technical Support",
-      "verified": false
     }
   ],
   "mail_records_to_confirm_with_provider": {
@@ -65,14 +59,14 @@
   "approval_gates": [
     "mailbox_plan_subscribed",
     "zoho_domain_ownership_verified",
-    "both_accounts_provisioned_with_mfa",
+    "info_account_provisioned_with_mfa",
     "inbound_mx_zoho_verified",
     "single_spf_policy_verified",
     "dkim_signing_activated",
     "dmarc_monitoring_policy_verified",
     "external_gmail_to_info_inbound_passed",
-    "external_outlook_to_support_inbound_passed",
-    "both_mailboxes_sent_outbound_and_replies_received",
+    "external_outlook_to_info_inbound_passed",
+    "info_mailbox_sent_outbound_and_replies_received",
     "spf_or_dkim_aligned_dmarc_pass_confirmed",
     "business_email_public_site_release_approved"
   ],
@@ -81,13 +75,18 @@
     "Do not deploy these placeholders as DNS entries.",
     "MX and SPF must come from the account's selected Zoho data center; generic help examples are not authoritative.",
     "Outgoing mail delivery, domain alignment and support workflows require independent testing.",
-    "Owner explicitly selected Zoho Mail Lite 5GB for info@edusentia.com and support@edusentia.com on 2026-12-07.",
     "Prefer Zoho Cloudflare one-click/Domain Connect owner consent using EXISTING Cloudflare account; do not automatically widen the GitHub API token.",
-    "All six mailbox ownership, domain verification, DNS mapping, genuine mailbox delivery and activation gates remain NOT CONFIGURED until provider and inbox evidence exists."
+    "LATEST owner decision: exactly ONE paid Zoho Mail Lite 5GB user, info@edusentia.com; previous two-mailbox proposal superseded.",
+    "Do NOT create support@edusentia.com as account, alias or forwarding destination unless later requested.",
+    "Account purchase, DNS records and delivery tests remain pending; use only Zoho-generated region-specific DNS values."
   ],
-  "owner_provider_choice": "APPROVED_ZOHO_MAIL_LITE_5GB_2_USERS_2026-12-07",
+  "owner_provider_choice": "APPROVED_ZOHO_MAIL_LITE_5GB_1_USER_INFO_ONLY_2026-12-07",
   "owner_selection_date": "2026-12-07",
-  "owner_approved_seats": 2,
+  "owner_approved_seats": 1,
   "cloudflare_one_click_domain_connect": "OWNER_CONSENT_REQUIRED_IN_ZOHO_ADMIN_CONSOLE_NO_NEW_ACCOUNT",
-  "dns_update_permission_status": "EXISTING_GITHUB_CLOUDFLARE_TOKEN_DNS_READ_HTTP_403_NO_RIGHTS_EXPANSION"
+  "dns_update_permission_status": "EXISTING_GITHUB_CLOUDFLARE_TOKEN_DNS_READ_HTTP_403_NO_RIGHTS_EXPANSION",
+  "single_business_mailbox": "info@edusentia.com",
+  "excluded_without_further_owner_approval": [
+    "support@edusentia.com"
+  ]
 }
