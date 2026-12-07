@@ -24,7 +24,7 @@ test('extra MX routing or missing DKIM prevents false mail DNS certification',()
  assert.equal(assessEmailDns({...healthy,dkimTxt:[]}).full_public_dns_match,false);
 });
 test('DMARC enforcement cannot be silently substituted or reported as monitoring',()=>{
- assert.equal(assessEmailDns({...healthy,dmarcTxt:['v=DMARC1; p=reject; sp=none; adkim=r; aspf=r; pct=100']}).dmarc_monitoring_policy_present,false);
+ assert.equal(assessEmailDns({...healthy,dmarcTxt:['v=DMARC1; p=reject; sp=none; adkim=r; aspf=r; pct=100']}).monitoring_dmarc_policy_present,false);
  assert.equal(assessEmailDns({...healthy,dmarcTxt:[...healthy.dmarcTxt,healthy.dmarcTxt[0]]}).full_public_dns_match,false);
 });
 test('DNS TXT multi-chunk replies reassemble correctly',()=>{
