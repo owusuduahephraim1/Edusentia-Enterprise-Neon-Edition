@@ -87,8 +87,10 @@
       "cleanup_failed": 0
     },
     "protected_staging_backup_schema_qa": {
-      "passed": false,
-      "evidence": "2026-12-07 read-only protected staging CI #47776858867, certified qa-main br-cool-sun-be6i7z3v / edusentia_qa_000001. Migration 0092 and 0095 absent; backup_async_claim, MFA per-ID reconciliation, immutable event table/RLS, worker execute grant absent. Actual staging QA cannot exercise resumable verification until explicitly approved QA-only owner install and rerun. No production data changed."
+      "passed": true,
+      "evidence": "2026-12-07 protected read-only GitHub Actions staging attestation https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/47778612980 ; schema 0092 + 0095 installed only on Neon qa-main branch br-cool-sun-be6i7z3v, database edusentia_qa_000001; all 10 independent migration/function/audit-trigger/RLS/restricted-access conditions passed; no production data or Worker changed.",
+      "verified_conditions": 10,
+      "target": "br-cool-sun-be6i7z3v/edusentia_qa_000001"
     }
   },
   "commercial_flags": {
@@ -162,5 +164,5 @@
       "interpretation": "Three legacy in-memory integrity rehearsals show Processing, zero checked rows and no completed timestamp. They are candidates for controlled reconciliation but the associated production table is not readable by available connector role. Passed checksums are not independent Neon+R2 restorations."
     }
   },
-  "last_validated_at_utc": "2026-12-07T08:04:00Z"
+  "last_validated_at_utc": "2026-12-07T08:15:06Z"
 }

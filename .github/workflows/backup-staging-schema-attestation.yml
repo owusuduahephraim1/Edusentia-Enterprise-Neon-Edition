@@ -6,6 +6,7 @@ on:
       - 'scripts/backup-staging-schema-attestation.mjs'
       - 'tests/backup-staging-schema-attestation.test.mjs'
       - '.github/workflows/backup-staging-schema-attestation.yml'
+      - 'docs/BACKUP_RECOVERY_ACCEPTANCE_2026-12-06.json'
       - 'database/proposed/0092_backup_async_verify_jobs.sql'
       - 'database/proposed/0095_backup_recovery_interruption_audit.sql'
   workflow_dispatch:
