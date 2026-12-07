@@ -70,3 +70,12 @@ test('refuses incomplete remote write readback or extra destination',async()=>{
   f.io.put=async()=>{};
   await assert.rejects(copyEncryptedArchive(config,f.io),/remote SHA256 readback/);
 });
+
+test('one-time owner-authorized path rejects even identical preexisting recovery ciphertext',async()=>{
+  const f=fixture();
+  f.dest.set(prefix+'index.json',Buffer.from('index'));
+  await assert.rejects(
+    copyEncryptedArchive({...config,requireEmptyDest:true},f.io),
+    /Recovery prefix must be empty/);
+  assert.equal(f.writes.length,0);
+});
