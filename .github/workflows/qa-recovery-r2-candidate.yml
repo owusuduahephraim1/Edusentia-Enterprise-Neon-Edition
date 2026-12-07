@@ -6,6 +6,7 @@ on:
       - 'scripts/qa_recovery_archive.py'
       - 'scripts/qa_recovery_candidate_r2.mjs'
       - 'tests/test_qa_recovery_archive.py'
+      - 'tests/test_qa_recovery_r2_candidate.py'
       - '.github/workflows/qa-recovery-r2-candidate.yml'
   workflow_dispatch:
 
@@ -102,6 +103,8 @@ jobs:
           npm install --ignore-scripts --no-audit --no-fund
       - name: Validate synthetic recovered-object path guards before Cloudflare calls
         run: node scripts/qa_recovery_candidate_r2.mjs --self-test
+      - name: Validate ZIP-bound local object integrity before Cloudflare calls
+        run: python -m unittest discover -s tests -p 'test_qa_recovery_r2_candidate.py' -v
       - name: Require dedicated existing staging R2 bucket
         run: |
           set -euo pipefail
