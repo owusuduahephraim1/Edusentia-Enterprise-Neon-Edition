@@ -60,6 +60,8 @@ async function main(){
   const latest=await sql.query("SELECT id::text,backup_key,completed_at,expires_at,encrypted,status,backup_type,verification_status,manifest_path,database_path,storage_bytes,(SELECT count(*)::int FROM public.backup_storage_objects o WHERE o.backup_export_id=b.id) AS encrypted_count FROM public.backup_exports b WHERE backup_type='full' AND status='completed' ORDER BY completed_at DESC NULLS LAST, created_at DESC, id DESC LIMIT 1");
   assert(latest.length===1,'no completed full backup');
   const b=latest[0];
+  if(process.env.NIPE_APPROVED_BACKUP_ID)
+    assert(b.id===process.env.NIPE_APPROVED_BACKUP_ID,'latest Nipe backup differs from authorized exact backup UUID');
   assert(b.encrypted===true&&typeof b.backup_key==='string'&&/^[A-Za-z0-9_-]{8,80}$/.test(b.backup_key),
     'archive encryption or key format invalid');
   assert(new Date(b.expires_at)>new Date()&&Number(b.encrypted_count)>0,
@@ -80,6 +82,8 @@ async function main(){
     assert(srcMap.has(obj.key)&&srcMap.get(obj.key).size===obj.size,
       'unexpected or conflicting recovery object; do not overwrite');
   }
+  if(process.env.NIPE_REQUIRE_EMPTY_DEST==='true')
+    assert(dest.length===0,'recovery prefix not empty; refuse one-time copy');
   const srcBytes=source.reduce((s,x)=>s+x.size,0);
   assert(srcBytes>Number(b.storage_bytes)&&srcBytes<=1073741824,'full archive size outside approved range');
   const info={
@@ -97,6 +101,14 @@ async function main(){
     recovery_modified:false,
     restored:false
   };
+  if(process.env.NIPE_R2_SELECTED_CONFIG_PATH){
+    assert(process.env.NIPE_R2_SELECTED_CONFIG_PATH==='/tmp/nipe-r2-approved-selection.json',
+      'selected backup config must use restricted temporary path');
+    writeFileSync(process.env.NIPE_R2_SELECTED_CONFIG_PATH,JSON.stringify({
+      tenantId:registered[0].tenant_id,backupId:b.id,backupKey:b.backup_key,
+      accountId:process.env.CLOUDFLARE_ACCOUNT_ID,encryptedObjects:Number(b.encrypted_count)
+    }),{mode:0o600});
+  }
   if(process.env.NIPE_R2_PREFLIGHT_OUTPUT)
     writeFileSync(process.env.NIPE_R2_PREFLIGHT_OUTPUT,JSON.stringify(info,null,2)+'\n',{mode:0o600});
   console.log('NIPE_R2_INVENTORY_PASS '+JSON.stringify({
