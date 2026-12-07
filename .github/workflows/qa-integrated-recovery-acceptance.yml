@@ -73,7 +73,8 @@ jobs:
     if: >-
       needs.local-archive-and-remote-scope.outputs.remote_approved_source == 'true' &&
       vars.BACKUP_VERIFY_STAGING_PR_ENABLED == 'true' &&
-      vars.BACKUP_RECOVERY_QA_ENABLED == 'true'
+      vars.BACKUP_RECOVERY_QA_ENABLED == 'true' &&
+      vars.BACKUP_INTEGRATED_RESTORE_QA_APPROVED != 'true'
     runs-on: ubuntu-latest
     environment: teacher-library-staging
     timeout-minutes: 14
@@ -173,14 +174,51 @@ jobs:
           python-version: '3.13'
       - run: python -m pip install --disable-pip-version-check --no-input cryptography==46.0.4 'psycopg[binary]==3.2.13'
       - run: npm install --ignore-scripts --no-audit --no-fund
-      - name: Import only into a pristine, pinned recovery database with source SHA equal to QA R2
-        run: python scripts/qa_integrated_recovery_rehearsal.py --mode integrated
-      - name: Record precise nonproduction certification limit
-        if: success()
+      - name: Require existing dedicated QA R2 bucket before any Neon import
         run: |
-          {
-            echo "### Synthetic same-archive Neon + QA R2 replay PASS"
-            echo "One AES-GCM ZIP, 54 operational tables and 10 protected archived inventories; encrypted ZIP + 4 objects read back from isolated R2; immutable receipt/rollback tested on localhost Postgres."
-            echo "Separate atomic SQL import committed in pristine QA Neon; no cross-resource atomic cutover or live-school restore."
-            echo "No production worker, tenant registry, payment, live bucket or deployment modified."
-          } >> "$GITHUB_STEP_SUMMARY"
+          set -euo pipefail
+          npx wrangler r2 bucket info edusentia-teacher-library-staging --json > "$RUNNER_TEMP/integrated-r2-bucket.json"
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          const payload=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+"/integrated-r2-bucket.json","utf8"));
+          if((payload.result||payload).name!=="edusentia-teacher-library-staging")
+            throw Error("Dedicated isolated QA R2 bucket not attested");
+          NODE
+      - name: Import only into a pristine, pinned recovery database with source SHA equal to QA R2
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$QA_RECOVERY_DATABASE_URL" || { echo "Protected QA recovery URL is not configured"; exit 1; }
+          python scripts/qa_integrated_recovery_rehearsal.py --mode integrated | tee "$RUNNER_TEMP/qa-integrated-receipt.json"
+      - name: Confirm one-archive receipt for R2, Neon, protected audits and cleanup
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          const r=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+"/qa-integrated-receipt.json","utf8"));
+          if(r.status!=="QA_ONE_ARCHIVE_NEON_AND_R2_VERIFIED" ||
+             r.database_imported!==true || r.r2_verified!==true ||
+             r.protected_audit_ledger_verified!==true ||
+             r.protected_audit_rollback_verified!==true ||
+             r.protected_receipts!==10 || r.r2_cleanup_objects!==5 ||
+             r.r2_cleanup_failed!==0 || r.operational_tables!==54 ||
+             r.protected_tables_archived_not_replayed!==10 ||
+             r.cutover_authorized!==false ||
+             !/^[a-f0-9]{64}$/.test(r.source_archive_sha256))
+            throw Error("Same-archive recovery receipt incomplete or unsafe");
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,
+            "### Synthetic one-archive Neon + QA R2 replay VERIFIED\\n"+
+            "One authenticated ZIP SHA-256: \`"+r.source_archive_sha256+"\`\\n"+
+            "Cloud Neon: 54 operational tables; sealed R2 ZIP + 4 private objects SHA-256 readback PASS.\\n"+
+            "10 protected-table audit receipts in disposable local Postgres, mutation denial + rollback PASS.\\n"+
+            "5/5 staging R2 objects removed, zero cleanup failures.\\n"+
+            "Original live namespace, production Worker, school records and payments untouched.\\n"+
+            "No production cross-resource cutover or independent Nipe restore certified.\\n");
+          NODE
+      - name: Attach exact synthetic integration receipt (no credentials)
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-one-archive-neon-r2-verification
+          path: ${{ runner.temp }}/qa-integrated-receipt.json
+          retention-days: 14
