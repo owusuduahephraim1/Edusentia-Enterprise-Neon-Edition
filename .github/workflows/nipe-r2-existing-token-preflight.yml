@@ -31,7 +31,7 @@ jobs:
       - name: Verify EXISTING token can list only the two R2 bucket metadata pages
         run: node scripts/nipe-r2-existing-token-preflight.mjs
       - name: Install pinned workspace dependencies for read-only Neon inspection
-        run: npm ci --ignore-scripts --no-audit --no-fund
+        run: npm install --ignore-scripts --no-audit --no-fund
       - name: Cross-check Nipe's exact latest encrypted archive and private recovery destination
         run: node scripts/nipe-r2-live-inventory.mjs
       - name: Retain count-only original-to-recovery inventory proof
