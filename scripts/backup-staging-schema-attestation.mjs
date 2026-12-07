@@ -26,8 +26,11 @@ export const STAGING_SCHEMA_SQL=`select
   exists(select 1 from pg_catalog.pg_class c join pg_catalog.pg_namespace n on n.oid=c.relnamespace
     where n.nspname='public' and c.relname='backup_recovery_reconciliation_events'
       and c.relrowsecurity) as reconciliation_rls,
-  coalesce(has_function_privilege('edusentia_worker_runtime',
-    'public.backup_recovery_reconcile_one(uuid,uuid,timestamp with time zone,text)','EXECUTE'),false)
+  exists(select 1 from pg_catalog.pg_proc p
+    join pg_catalog.pg_namespace n on n.oid=p.pronamespace
+    where n.nspname='public'
+      and p.oid=to_regprocedure('public.backup_recovery_reconcile_one(uuid,uuid,timestamp with time zone,text)')
+      and has_function_privilege('edusentia_worker_runtime',p.oid,'EXECUTE'))
      as worker_execute;`;
 
 function queryReadOnly(url,sql){

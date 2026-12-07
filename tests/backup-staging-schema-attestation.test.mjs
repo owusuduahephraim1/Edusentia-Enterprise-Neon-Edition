@@ -35,6 +35,8 @@ test("staging script never executes SQL writes or prints database connection cre
   const code=readFileSync("scripts/backup-staging-schema-attestation.mjs","utf8");
   assert.match(STAGING_SCHEMA_SQL,/to_regprocedure/);
   assert.match(STAGING_SCHEMA_SQL,/relrowsecurity/);
+  assert.match(STAGING_SCHEMA_SQL,/p\.oid=to_regprocedure/);
+  assert.match(STAGING_SCHEMA_SQL,/has_function_privilege\('edusentia_worker_runtime',p\.oid/);
   assert.match(code,/default_transaction_read_only=on/);
   assert.doesNotMatch(STAGING_SCHEMA_SQL,/\b(insert|update|delete|alter|create|drop|truncate)\b/i);
   assert.doesNotMatch(code,/console\.log\(.*adminUrl/);
