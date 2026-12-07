@@ -6,7 +6,7 @@
   "dns_host": "Cloudflare",
   "provider": "Zoho Mail",
   "plan": "Mail Lite 5GB",
-  "plan_purchase_state": "NOT_PURCHASED_OR_VERIFIED",
+  "plan_purchase_state": "OWNER_SELECTED_NOT_PURCHASED_OR_PROVISIONED",
   "expected_mailboxes": [
     {
       "address": "info@edusentia.com",
@@ -80,6 +80,14 @@
     "This file contains no API keys or passwords.",
     "Do not deploy these placeholders as DNS entries.",
     "MX and SPF must come from the account's selected Zoho data center; generic help examples are not authoritative.",
-    "Outgoing mail delivery, domain alignment and support workflows require independent testing."
-  ]
+    "Outgoing mail delivery, domain alignment and support workflows require independent testing.",
+    "Owner explicitly selected Zoho Mail Lite 5GB for info@edusentia.com and support@edusentia.com on 2026-12-07.",
+    "Prefer Zoho Cloudflare one-click/Domain Connect owner consent using EXISTING Cloudflare account; do not automatically widen the GitHub API token.",
+    "All six mailbox ownership, domain verification, DNS mapping, genuine mailbox delivery and activation gates remain NOT CONFIGURED until provider and inbox evidence exists."
+  ],
+  "owner_provider_choice": "APPROVED_ZOHO_MAIL_LITE_5GB_2_USERS_2026-12-07",
+  "owner_selection_date": "2026-12-07",
+  "owner_approved_seats": 2,
+  "cloudflare_one_click_domain_connect": "OWNER_CONSENT_REQUIRED_IN_ZOHO_ADMIN_CONSOLE_NO_NEW_ACCOUNT",
+  "dns_update_permission_status": "EXISTING_GITHUB_CLOUDFLARE_TOKEN_DNS_READ_HTTP_403_NO_RIGHTS_EXPANSION"
 }
