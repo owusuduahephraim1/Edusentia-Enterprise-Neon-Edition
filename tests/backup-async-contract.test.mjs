@@ -24,7 +24,8 @@ test("backup creation does not verify 93 files in an HTTP request",()=>{
 });
 test("job runner is feature-disabled by default and never runs on other cron",()=>{
   assert.match(cron,/controller.cron==="\*\/5 \* \* \* \*"/);
-  assert.match(cron,/dispatchBackupVerificationJobs\(env\)/);
+  assert.match(cron,/controller\.cron==="\*\/2 \* \* \* \*"/);
+  assert.match(cron,/dispatchBackupVerificationJobs\(env,controller\.scheduledTime\)/);
   assert.match(source,/BACKUP_ASYNC_VERIFY_ENABLED==="true"/);
   assert.notEqual(settings.vars.BACKUP_ASYNC_VERIFY_ENABLED,"true");
   assert.notEqual(settings.env.staging.vars.BACKUP_ASYNC_VERIFY_ENABLED,"true");
@@ -79,7 +80,9 @@ test("bounded rotating Cron does not permanently omit schools after the first 10
   const dispatcher=source.slice(source.indexOf("export async function dispatchBackupVerificationJobs("));
   assert.match(dispatcher,/row_number\(\) over \(order by tenant_code\)-1 as position/);
   assert.match(dispatcher,/count\(\*\) over \(\) as total/);
-  assert.match(dispatcher,/floor\(extract\(epoch from now\(\)\)\/300\)::bigint as tick/);
+  assert.match(dispatcher,/select floor\(\$\{scheduledEpoch\}::bigint\/120\)::bigint as tick/);
+  assert.match(dispatcher,/Number\.isFinite\(scheduledTime\)/);
+  assert.match(dispatcher,/Math\.floor\(Number\(scheduledTime\)\/1000\)/);
   assert.match(dispatcher,/mod\(a\.position-mod\(s\.tick\*\$\{stagesPerTick\}::bigint,a\.total\)\+a\.total,a\.total\)/);
   assert.match(dispatcher,/limit \$\{stagesPerTick\}/);
   assert.match(dispatcher,/env\.APP_ORIGIN==="https:\/\/edusentia-library-staging\.pages\.dev"/);
@@ -93,13 +96,16 @@ test("bounded rotating Cron does not permanently omit schools after the first 10
     assert.equal(visited.size,count,`rotation omitted a tenant with ${count} active schools`);
   }
 });
-test("verification cadence is explicitly not treated as certified multi-school capacity",()=>{
-  const cronMinutes=5,stagesFor93Objects=93+3;
-  assert.equal(stagesFor93Objects*cronMinutes,480);
-  // One stage total per tick: even with no retries, 10 simultaneous schools
-  // cannot all finish 93-object verification within the 72-hour requirement.
-  assert.ok(stagesFor93Objects*cronMinutes*10>72*60);
+test("dedicated 2-minute verification improves planning but is not a measured SLA",()=>{
+  const cronMinutes=2,stagesFor93Objects=93+3;
+  assert.equal(stagesFor93Objects*cronMinutes,192);
+  // One tenant stage per tick means 10 backups are mathematically bounded
+  // below the 72-hour target with zero retries, but this is NOT measured.
+  assert.equal(stagesFor93Objects*cronMinutes*10/60,32);
+  assert.ok(stagesFor93Objects*cronMinutes*23>72*60);
   assert.notEqual(settings.vars.BACKUP_ASYNC_VERIFY_ENABLED,"true");
+  assert.ok(settings.triggers.crons.includes("*/2 * * * *"));
+  assert.ok(settings.triggers.crons.includes("*/5 * * * *"));
 });
 
 test("paid-plan staging CPU ceiling stays isolated and cannot activate production",()=>{
