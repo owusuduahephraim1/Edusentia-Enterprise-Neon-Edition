@@ -28,10 +28,10 @@ class AuthenticatedR2CandidateGuard(unittest.TestCase):
         fixture(self.archive, objects=4)
         recovery.verify_and_stage(self.archive, KEY, self.candidate)
 
-    def inspect(self):
-        return subprocess.run(
-            ["node", str(SCRIPT), "--inspect-candidate", str(self.candidate)],
-            capture_output=True, text=True, timeout=30, check=False)
+    def inspect(self, source=None):
+        args=["node",str(SCRIPT),"--inspect-candidate",str(self.candidate)]
+        if source is not None:args.append(str(source))
+        return subprocess.run(args,capture_output=True,text=True,timeout=30,check=False)
 
     def test_unmodified_authenticated_candidate_passes_offline(self):
         result = self.inspect()
@@ -41,6 +41,20 @@ class AuthenticatedR2CandidateGuard(unittest.TestCase):
         self.assertEqual(report["objects"], 4)
         self.assertEqual(report["source_archive_sha256"], recovery.sha256_file(self.archive))
         self.assertFalse(report["remote"])
+
+    def test_sealed_archive_sha_and_protected_contents_checked_before_r2(self):
+        result=self.inspect(self.archive)
+        self.assertEqual(result.returncode,0,result.stderr)
+        receipt=json.loads(result.stdout.strip())
+        self.assertTrue(receipt["sealed_source_verified"])
+        assert receipt["source_archive_sha256"]==recovery.sha256_file(self.archive)
+        corrupted=self.root/"same-size-corrupted.zip"
+        raw=bytearray(self.archive.read_bytes())
+        raw[len(raw)//2]^=1
+        corrupted.write_bytes(raw)
+        result=self.inspect(corrupted)
+        self.assertNotEqual(result.returncode,0)
+        self.assertIn("Encrypted source ZIP does not match",result.stderr)
 
     def test_same_length_content_change_rejected_before_r2(self):
         path = sorted((self.candidate / "student-photos").glob("*.bin"))[0]

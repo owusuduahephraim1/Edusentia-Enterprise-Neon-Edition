@@ -23,6 +23,9 @@ test("QA candidate remote transport has no production bucket, tenant cutover or 
   assert.match(src,/real_r2_uploaded,false/);
   assert.match(src,/cutover_authorized,false/);
   assert.match(src,/objects_deleted:deleted/);
+  assert.match(src,/sealed_archive_verified:sealedArchiveVerified/);
+  assert.match(src,/Encrypted source ZIP does not match/);
+  assert.match(src,/sealed-source-archive.zip/);
   assert.match(src,/source_archive_sha256:evidence\.source_archive_sha256/);
   assert.match(src,/cleanup_failed:cleanupFailed/);
   assert.match(src,/realpath|lstat/);

@@ -40,6 +40,15 @@ async function sha256(path){
   for await(const chunk of createReadStream(path))h.update(chunk);
   return h.digest("hex");
 }
+async function verifySealedSourceArchive(path,evidence){
+  if(!path)return null;
+  const file=resolve(path),meta=await lstat(file);
+  assert.ok(meta.isFile()&&!meta.isSymbolicLink(),"Only regular sealed QA ZIP is permitted");
+  assert.ok(meta.size>0&&meta.size<=525000000,"Synthetic encrypted source ZIP size unsafe");
+  assert.equal(await sha256(file),evidence.source_archive_sha256,
+    "Encrypted source ZIP does not match the authenticated candidate provenance");
+  return {file,size:meta.size};
+}
 async function list(root,folder=root){
   const result=[];
   for(const entry of await readdir(folder,{withFileTypes:true})){
@@ -119,7 +128,9 @@ if(process.argv.includes("--self-test")){
 }else if(process.argv[2]==="--inspect-candidate"){
   // Offline CI preflight only, with no Cloudflare credentials or network calls.
   const {files,evidence}=await verifyCandidate(resolve(process.argv[3]||""));
+  const source=await verifySealedSourceArchive(process.argv[4]||"",evidence);
   console.log(JSON.stringify({status:"QA_CANDIDATE_MANIFEST_BOUND",objects:files.length,
+    sealed_source_verified:Boolean(source),
     source_archive_sha256:evidence.source_archive_sha256,remote:false}));
 }else{
   const run=String(process.env.GITHUB_RUN_ID||"");
@@ -137,10 +148,32 @@ if(process.argv.includes("--self-test")){
   assert.ok(root.startsWith(resolve(process.env.RUNNER_TEMP||"/tmp")+sep),
     "Synthetic candidate must live within the GitHub runner temporary directory");
   const {files,evidence,expectedByKey}=await verifyCandidate(root);
+  const sourceFlag=process.argv.indexOf("--source-archive");
+  assert.ok(sourceFlag<0||(sourceFlag===3&&process.argv.length===5),
+    "Sealed source ZIP must be a single explicit QA CLI argument");
+  const source=sourceFlag<0?null:await verifySealedSourceArchive(process.argv[4],evidence);
+  if(source)assert.ok(source.file.startsWith(resolve(process.env.RUNNER_TEMP||"/tmp")+sep),
+    "Sealed ZIP must remain inside the protected runner temporary directory");
   const prefix="qa/recovery-candidates/"+run+"-"+attempt+"-"+randomUUID()+"/";
   const attempted=[],work=await mkdtemp(join(tmpdir(),"edusentia-r2-readback-"));
-  let deleted=0,cleanupFailed=0,verified=0;
+  let deleted=0,cleanupFailed=0,verified=0,sealedArchiveVerified=false;
   try{
+    if(source){
+      // The original ZIP carries all 64 tables, including private audit
+      // evidence. It is encrypted and authenticated, never extracted in R2.
+      const archiveKey=BUCKET+"/"+prefix+"sealed-source-archive.zip";
+      attempted.push(archiveKey);
+      wrangler(["put",archiveKey,"--file",source.file,
+        "--content-type","application/octet-stream","--remote","--force"]);
+      const archiveReadback=join(work,"sealed-source-readback.zip");
+      wrangler(["get",archiveKey,"--file",archiveReadback,"--remote"]);
+      assert.equal((await lstat(archiveReadback)).size,source.size,
+        "R2 sealed archive byte length mismatched");
+      assert.equal(await sha256(archiveReadback),evidence.source_archive_sha256,
+        "R2 sealed archive SHA-256 mismatch; protected audit archive invalid");
+      sealedArchiveVerified=true;
+      await rm(archiveReadback,{force:true});
+    }
     for(const {file,key,size} of files){
       const remote=toRemote(prefix,key);
       // Register *before* PUT so even a partially failed request is cleaned.
@@ -161,6 +194,7 @@ if(process.argv.includes("--self-test")){
       bucket:BUCKET,objects:verified,plaintext_bytes:evidence.plaintext_bytes,
       source_archive_sha256:evidence.source_archive_sha256,
       qa_database_sha256:evidence.qa_database_sha256,
+      sealed_archive_verified:sealedArchiveVerified,
       database_imported:false,cutover_authorized:false,
       limitation:"Synthetic candidate R2 transport only, no live tenant namespace or Neon cutover."}));
   }finally{
