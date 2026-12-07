@@ -1,0 +1,75 @@
+name: Protected production Resend key, one owner-inbox provider test
+
+# Deliberately NOT a production Worker deployment. Pull requests run only unit tests.
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/resend-production-provider-qa.yml'
+      - 'scripts/resend-production-key-provider-qa.mjs'
+      - 'tests/resend-production-key-provider-qa.test.mjs'
+  workflow_dispatch:
+    inputs:
+      confirm_send_one_owner_mail:
+        description: 'Send exactly one QA email to info@edusentia.com using the protected key'
+        required: true
+        type: choice
+        options: [SEND_ONE_QA_EMAIL]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: edusentia-prod-resend-provider-qa
+  cancel-in-progress: false
+
+jobs:
+  contract-tests:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Verify one-send and no-deployment safety requirements
+        run: node --test tests/resend-production-key-provider-qa.test.mjs
+
+  manual-main-guard:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Reject unapproved branch or send intent
+        env:
+          REQUESTED: ${{ inputs.confirm_send_one_owner_mail }}
+          TARGET_REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          if [ "$TARGET_REF" != 'refs/heads/main' ] || [ "$REQUESTED" != 'SEND_ONE_QA_EMAIL' ]; then
+            echo '::error::QA send requires main and explicit SEND_ONE_QA_EMAIL'
+            exit 1
+          fi
+          echo 'Single provider-only QA send authorized by manual main dispatch; Cloudflare Worker unchanged.'
+
+  send-one-controlled-mail:
+    if: github.event_name == 'workflow_dispatch'
+    needs: manual-main-guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    environment:
+      name: edusentia-worker-production
+    env:
+      RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+      EDUSENTIA_QA_CONFIRM: ${{ inputs.confirm_send_one_owner_mail }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Send one controlled provider-only QA message to verified owner Zoho inbox
+        run: node scripts/resend-production-key-provider-qa.mjs
+      - name: State strict acceptance boundary
+        if: success()
+        run: |
+          echo 'This checks Resend API acceptance using the protected production key.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Confirm the message reaches info@edusentia.com before treating provider delivery as passed.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'The production Cloudflare Worker and payment/onboarding switches were NOT changed.' >> "$GITHUB_STEP_SUMMARY"
