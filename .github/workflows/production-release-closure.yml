@@ -6,6 +6,8 @@ on:
       - 'scripts/final-eight-release-audit.mjs'
       - 'tests/final-eight-release-audit.test.mjs'
       - 'scripts/qa-backup-capacity-gate.mjs'
+      - 'scripts/qa-staging-worker-telemetry.mjs'
+      - 'tests/qa-staging-worker-telemetry.test.mjs'
       - 'tests/qa-backup-capacity-gate.test.mjs'
       - 'docs/BACKUP_RECOVERY_ACCEPTANCE_2026-12-06.json'
       - '.github/workflows/production-release-closure.yml'
@@ -15,6 +17,38 @@ permissions:
   contents: read
 
 jobs:
+  staging-cpu-memory-observation:
+    name: Query actual staging Worker CPU and memory (read-only, not a stress certification)
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.head_ref == 'fix/backup-verify-cpu-resumable-20261206' &&
+      vars.BACKUP_RECOVERY_QA_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    environment: teacher-library-staging
+    timeout-minutes: 8
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.TEACHER_STAGING_CF_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.TEACHER_STAGING_CF_ACCOUNT_ID }}
+      BACKUP_RECOVERY_QA_ENABLED: ${{ vars.BACKUP_RECOVERY_QA_ENABLED }}
+      QA_TELEMETRY_REPORT_FILE: ${{ runner.temp }}/staging-worker-metrics.json
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Validate staging scope, sampled-group bounds and fail-closed metrics
+        run: node --test tests/qa-staging-worker-telemetry.test.mjs
+      - name: Observe Cloudflare staging Worker Analytics only
+        run: node scripts/qa-staging-worker-telemetry.mjs
+      - name: Preserve read-only measurements
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: staging-worker-runtime-observation
+          path: ${{ runner.temp }}/staging-worker-metrics.json
+          retention-days: 14
+
   release-closure-matrix:
     name: Check all eight independent production release controls
     runs-on: ubuntu-latest
