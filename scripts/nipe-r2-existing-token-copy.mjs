@@ -5,7 +5,7 @@
  * Protect any actual run behind an owner-reviewed, manually approved workflow.
  */
 import {createHash} from 'node:crypto';
-import {writeFileSync} from 'node:fs';
+import {writeFileSync,readFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
 
 const SOURCE='edusentia-enterprise-neon';
@@ -139,7 +139,7 @@ function client(account,token){
   async function put(bucket,key,bytes,contentType){
     if(bucket!==DEST)throw Error('Only pre-approved recovery bucket may be written');
     const res=await request(endpoint(bucket,key),{
-      method:'PUT',headers:{'Content-Type':contentType==='application/json'?'application/json':'application/octet-stream'},body:bytes});
+      method:'PUT',headers:{'Content-Type':contentType==='application/json'?'application/json':'application/octet-stream','If-None-Match':'*'},body:bytes});
     if(!res.ok)throw Error('R2 encrypted destination PUT denied (HTTP '+res.status+')');
     const json=await res.json().catch(()=>null);
     if(json?.success!==true||json.result?.key!==key)
@@ -160,9 +160,17 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   }else{
     const token=String(e.CLOUDFLARE_API_TOKEN||'');
     if(token.length<20)throw Error('Existing protected Cloudflare token missing');
-    const cfg={tenantId:e.NIPE_TENANT_ID,backupId:e.NIPE_BACKUP_ID,
+    const cfg=e.NIPE_R2_SELECTED_CONFIG_PATH?(()=>{
+      if(e.NIPE_R2_SELECTED_CONFIG_PATH!=='/tmp/nipe-r2-approved-selection.json')
+        throw Error('Invalid protected backup selection path');
+      return JSON.parse(readFileSync(e.NIPE_R2_SELECTED_CONFIG_PATH,'utf8'));
+    })():{
+      tenantId:e.NIPE_TENANT_ID,backupId:e.NIPE_BACKUP_ID,
       backupKey:e.NIPE_BACKUP_KEY,accountId:e.CLOUDFLARE_ACCOUNT_ID,
-      encryptedObjects:Number(e.EXPECTED_ENCRYPTED_STORAGE_OBJECTS)};
+      encryptedObjects:Number(e.EXPECTED_ENCRYPTED_STORAGE_OBJECTS)
+    };
+    if(e.NIPE_APPROVED_BACKUP_ID&&cfg.backupId!==e.NIPE_APPROVED_BACKUP_ID)
+      throw Error('Backup ID changed after owner authorization');
     const proof=await copyEncryptedArchive(cfg,client(cfg.accountId,token));
     if(e.R2_EVIDENCE_PATH)writeFileSync(e.R2_EVIDENCE_PATH,JSON.stringify(proof,null,2)+'\n',{mode:0o600});
     console.log('R2 ciphertext copy READBACK PASS, '+proof.objects_verified+' archive objects and '+proof.bytes_verified+' bytes. Isolated restore still unverified.');
