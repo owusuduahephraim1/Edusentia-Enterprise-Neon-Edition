@@ -122,6 +122,9 @@ def execute(candidate: Path, bootstrap: Path, connection_url: str) -> dict:
 
     actor = str(payload["auth_users"][0]["id"])
     tables = payload["tables"]
+    # This record is authenticated against the archive's QA identity during
+    # validated_payload(). The actual replay must use the same checked row.
+    admin = tables["profiles"][0]
     expected = {name:len(tables[name]) for name in RESTORE_TABLES}
 
     with psycopg.connect(connection_url, connect_timeout=15) as conn:

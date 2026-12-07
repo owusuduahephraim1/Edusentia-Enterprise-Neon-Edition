@@ -110,6 +110,19 @@ class NeonArchiveImportGuards(unittest.TestCase):
         self.assertFalse(evidence["real_r2_uploaded"])
         self.assertEqual(payload["tables"]["students"],[])
 
+    def test_importer_resolves_verified_synthetic_admin_before_replay(self):
+        import ast
+        tree = ast.parse((BASE/"scripts"/"qa_recovery_neon_import.py").read_text(encoding="utf8"))
+        execute = next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=="execute")
+        assignments = [n for n in ast.walk(execute) if isinstance(n,ast.Assign) and
+                       any(isinstance(x,ast.Name) and x.id=="admin" for x in n.targets)]
+        self.assertEqual(len(assignments),1)
+        self.assertIn('tables["profiles"][0]',ast.unparse(assignments[0].value))
+        self.assertLess(assignments[0].lineno,
+                        next(n.lineno for n in ast.walk(execute)
+                             if isinstance(n,ast.Subscript) and
+                             isinstance(n.value,ast.Name) and n.value.id=="admin"))
+
     def test_importer_has_no_live_tenant_registry_mutation(self):
         code=(BASE/"scripts"/"qa_recovery_neon_import.py").read_text(encoding="utf8").lower()
         self.assertNotIn("update platform.tenant_control",code)
