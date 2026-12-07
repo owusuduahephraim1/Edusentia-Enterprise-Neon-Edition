@@ -1,0 +1,33 @@
+name: Probe existing GitHub Cloudflare credential for same-account R2 (read only)
+
+on:
+  pull_request:
+    paths:
+      - 'scripts/nipe-r2-existing-token-preflight.mjs'
+      - '.github/workflows/nipe-r2-existing-token-preflight.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  token-scope-readonly:
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.head_ref == 'ops/nipe-r2-same-account-recovery-20261207'
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify EXISTING token can list only the two R2 bucket metadata pages
+        run: node scripts/nipe-r2-existing-token-preflight.mjs
+      - name: State permitted results
+        if: success()
+        run: |
+          echo 'Existing GitHub Cloudflare bearer token has R2 REST List access to both buckets.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'No object body, R2 write, backup copy, Neon mutation, or Worker deploy was performed.' >> "$GITHUB_STEP_SUMMARY"
