@@ -29,6 +29,10 @@ test("over-limit metrics cannot be reported as within resource limits",()=>{
  assert.equal(r.resource_limits_within_observed_quantiles,false);
  assert.equal(r.cpu_time_p99_ms,50000);
 });
+test("only the canonical QA script may be reported, not the production Worker",()=>{
+ assert.equal(STAGING_WORKER,"edusentia-enterprise-neon-api-staging");
+ assert.notEqual(STAGING_WORKER,"edusentia-enterprise-neon-api");
+});
 test("no traffic is not a pass and never certifies 167MB",()=>{
  const r=summarizeTelemetry({data:{viewer:{accounts:[{workersInvocationsAdaptive:[]}]}}},{
   since:"2026-12-06",until:"2026-12-07"});
