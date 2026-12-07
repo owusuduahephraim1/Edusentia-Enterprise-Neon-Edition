@@ -7,12 +7,12 @@ import {neon} from '@neondatabase/serverless';
 import {writeFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 
-const TENANT_ID='9830da5f-6b7c-4dc4-8920-1a57bc8df242';
+const TENANT_CODE='NIS-000001';
 const DB='edusentia_nis_000001';
 const SOURCE='edusentia-enterprise-neon';
 const DEST='edusentia-nipe-disaster-recovery';
 const REQUIRED=['index.json','manifest.json.nisb','database/database.json.gz.nisb'];
-const prefixFor=key=>'tenants/'+TENANT_ID+'/system-backups/full/'+key+'/';
+const prefixFor=(tenantId,key)=>'tenants/'+tenantId+'/system-backups/full/'+key+'/';
 const digest=text=>createHash('sha256').update(text).digest('hex');
 function stop(reason){throw Error('Nipe R2 preflight blocked: '+reason);}
 function assert(x,message){if(!x)stop(message);}
@@ -53,8 +53,8 @@ async function listR2(bucket,prefix){
 }
 async function main(){
   const master=sqlConnect('edusentia');
-  const registered=await master.query("SELECT tenant_id::text AS tenant_id, database_name FROM platform.tenant_control WHERE database_name='edusentia_nis_000001' LIMIT 2");
-  assert(registered.length===1&&registered[0].tenant_id===TENANT_ID&&registered[0].database_name===DB,
+  const registered=await master.query("SELECT tenant_id::text AS tenant_id, tenant_code, database_name FROM platform.tenant_control WHERE tenant_code=$1 AND database_name=$2 LIMIT 2",[TENANT_CODE,DB]);
+  assert(registered.length===1&&/^[a-f0-9-]{36}$/i.test(registered[0].tenant_id)&&registered[0].tenant_code===TENANT_CODE&&registered[0].database_name===DB,
     'Nipe production tenant master mapping changed');
   const sql=sqlConnect(DB);
   const latest=await sql.query("SELECT id::text,backup_key,completed_at,expires_at,encrypted,status,backup_type,verification_status,manifest_path,database_path,storage_bytes,(SELECT count(*)::int FROM public.backup_storage_objects o WHERE o.backup_export_id=b.id) AS encrypted_count FROM public.backup_exports b WHERE backup_type='full' AND status='completed' ORDER BY completed_at DESC NULLS LAST, created_at DESC, id DESC LIMIT 1");
@@ -67,7 +67,7 @@ async function main(){
   assert(b.manifest_path==='full/'+b.backup_key+'/manifest.json.nisb'&&
     b.database_path==='full/'+b.backup_key+'/database/database.json.gz.nisb',
     'encrypted backup manifest or DB path mismatch');
-  const p=prefixFor(b.backup_key);
+  const p=prefixFor(registered[0].tenant_id,b.backup_key);
   const source=await listR2(SOURCE,p);
   const dest=await listR2(DEST,p);
   const names=new Set(source.map(x=>x.key.slice(p.length)));
