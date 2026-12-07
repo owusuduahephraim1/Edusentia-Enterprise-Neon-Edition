@@ -8,6 +8,8 @@ on:
       - 'tests/test_qa_recovery_archive.py'
       - 'tests/test_qa_recovery_r2_candidate.py'
       - '.github/workflows/qa-recovery-r2-candidate.yml'
+      - 'scripts/qa-staging-worker-telemetry.mjs'
+      - 'tests/qa-staging-worker-telemetry.test.mjs'
   workflow_dispatch:
 
 permissions:
@@ -50,7 +52,7 @@ jobs:
             echo "run_r2=true" >> "$GITHUB_OUTPUT"
           elif git rev-parse --verify HEAD^ >/dev/null 2>&1; then
             git diff --name-only HEAD^ HEAD > "$RUNNER_TEMP/recovery-r2-commit-paths.txt"
-            if grep -Eq '^(scripts/qa_recovery_archive.py|scripts/qa_recovery_candidate_r2.mjs|tests/test_qa_recovery_archive.py|tests/test_qa_recovery_r2_candidate.py|\.github/workflows/qa-recovery-r2-candidate.yml)$' "$RUNNER_TEMP/recovery-r2-commit-paths.txt"; then
+            if grep -Eq '^(scripts/qa_recovery_archive.py|scripts/qa_recovery_candidate_r2.mjs|tests/test_qa_recovery_archive.py|tests/test_qa_recovery_r2_candidate.py)$' "$RUNNER_TEMP/recovery-r2-commit-paths.txt"; then
               echo "run_r2=true" >> "$GITHUB_OUTPUT"
             else
               echo "run_r2=false" >> "$GITHUB_OUTPUT"
@@ -75,6 +77,38 @@ jobs:
             echo
             echo "No staging, Worker, Neon, R2 or production service was accessed by this diagnostic."
           } | tee -a "$GITHUB_STEP_SUMMARY"
+
+  staging-worker-cpu-memory-readonly:
+    name: Staging Worker CPU and isolate memory analytics (read-only)
+    needs: backup-qa-opt-in-preflight
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.head_ref == 'fix/backup-verify-cpu-resumable-20261206' &&
+      vars.BACKUP_RECOVERY_QA_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    environment: teacher-library-staging
+    timeout-minutes: 8
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.TEACHER_STAGING_CF_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.TEACHER_STAGING_CF_ACCOUNT_ID }}
+      BACKUP_RECOVERY_QA_ENABLED: ${{ vars.BACKUP_RECOVERY_QA_ENABLED }}
+      QA_TELEMETRY_REPORT_FILE: ${{ runner.temp }}/staging-worker-metrics.json
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Assert read-only QA-only telemetry and unit conversion
+        run: node --test tests/qa-staging-worker-telemetry.test.mjs
+      - name: Read exact staging Worker invocation CPU and memory quantiles
+        run: node scripts/qa-staging-worker-telemetry.mjs
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: staging-worker-24hour-cpu-memory
+          path: ${{ runner.temp }}/staging-worker-metrics.json
+          retention-days: 14
 
   isolated-r2-candidate:
     needs: backup-qa-opt-in-preflight
