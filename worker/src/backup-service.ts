@@ -846,7 +846,15 @@ export async function dispatchBackupVerificationJobs(env:Env){
     }
     try{
       const sql=tenantDb(env,String(tenant.database_name));
-      if(!await backupAsyncSchemaInstalled(sql)){skipped++;continue;}
+      if(!await backupAsyncSchemaInstalled(sql)){
+        // When verification is enabled, missing migrations or functions are a
+        // configuration failure, NOT an idle queue. Never silently consume
+        // the tenant's scheduling slot and mask a broken recovery SLA.
+        failed++;
+        console.error(JSON.stringify({service:"backup-async-verify",
+          event:"configuration_error",code:"backup_verification_schema_not_certified"}));
+        continue;
+      }
       // Exact school/administrator context, never access another school's DB.
       const rows=await sql`select public.backup_worker_scheduled_context() context`;
       const raw=(rows[0] as any)?.context;

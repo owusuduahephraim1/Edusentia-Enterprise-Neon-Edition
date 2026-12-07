@@ -30,6 +30,18 @@ test("job runner is feature-disabled by default and never runs on other cron",()
   assert.notEqual(settings.env.staging.vars.BACKUP_ASYNC_VERIFY_ENABLED,"true");
   assert.match(source,/backupAsyncSchemaInstalled/);
 });
+test("enabled verification refuses to hide incomplete tenant migrations as idle Cron work",()=>{
+  const dispatcher=source.slice(source.indexOf("export async function dispatchBackupVerificationJobs("));
+  assert.match(dispatcher,/if\(!await backupAsyncSchemaInstalled\(sql\)\)\{/);
+  assert.match(dispatcher,/event:"configuration_error",code:"backup_verification_schema_not_certified"/);
+  const block=dispatcher.slice(dispatcher.indexOf("if(!await backupAsyncSchemaInstalled(sql))"),
+    dispatcher.indexOf("const rows=await sql",dispatcher.indexOf("if(!await backupAsyncSchemaInstalled(sql))")));
+  assert.match(block,/failed\+\+/);
+  assert.doesNotMatch(block,/skipped\+\+/);
+  for(const sensitive of ["tenantId","tenantCode","databaseName","userId","email","backup_key"])
+    assert.ok(!block.includes(sensitive),"Configuration error must not identify tenants");
+});
+
 test("staged verification requires every manifest, database and object checksum",()=>{
   assert.match(source,/manifest.encryption\?\.key_hint!==material.hint/);
   assert.match(source,/manifest.database.path!==backup.database_path/);
