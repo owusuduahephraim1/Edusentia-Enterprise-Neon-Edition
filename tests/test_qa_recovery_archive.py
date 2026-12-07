@@ -127,6 +127,21 @@ class IsolatedQARecovery(unittest.TestCase):
         self.assertIn("privacy_requests",qa.AUDIT_AND_PRIVACY_TABLES)
         self.assertIn("audit_log",qa.AUDIT_AND_PRIVACY_TABLES)
         self.assertEqual(payload["tables"]["students"],[])
+        inventory=evidence["protected_evidence_inventory"]
+        self.assertEqual(set(inventory),set(qa.PROTECTED_RECOVERY_CATEGORIES))
+        self.assertEqual(evidence["protected_evidence_rows"],2)
+        self.assertEqual(inventory["privacy_retention_review_required"]["privacy_requests"]["rows"],1)
+        self.assertEqual(inventory["security_audit_immutable_archive"]["audit_log"]["rows"],1)
+        self.assertEqual(inventory["diagnostics_retention_review_required"]["client_error_events"]["rows"],0)
+        for category, tables in inventory.items():
+            self.assertEqual(set(tables),set(qa.PROTECTED_RECOVERY_CATEGORIES[category]))
+            for name, item in tables.items():
+                self.assertEqual(item["disposition"],"ARCHIVED_NOT_REPLAYED")
+                self.assertEqual(len(item["sha256"]),64)
+        # The sidecar is a checksum/count ledger, never a duplicate source
+        # of private record content or synthetic email addresses.
+        self.assertNotIn("qa@example.test",json.dumps(inventory))
+        self.assertNotIn("requester_email",json.dumps(inventory))
 
     def test_wrong_key_denied_before_candidate_creation(self):
         fixture(self.archive)
