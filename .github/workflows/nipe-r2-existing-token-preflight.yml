@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - 'scripts/nipe-r2-existing-token-preflight.mjs'
+      - 'scripts/nipe-r2-live-inventory.mjs'
       - 'scripts/nipe-r2-existing-token-write-probe.mjs'
       - '.github/workflows/nipe-r2-existing-token-preflight.yml'
 
@@ -20,6 +21,8 @@ jobs:
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL || secrets.DATABASE_URL }}
+      NIPE_R2_PREFLIGHT_OUTPUT: ${{ runner.temp }}/nipe-readonly-r2-inventory.json
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -27,6 +30,18 @@ jobs:
           node-version: '22'
       - name: Verify EXISTING token can list only the two R2 bucket metadata pages
         run: node scripts/nipe-r2-existing-token-preflight.mjs
+      - name: Install pinned workspace dependencies for read-only Neon inspection
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Cross-check Nipe's exact latest encrypted archive and private recovery destination
+        run: node scripts/nipe-r2-live-inventory.mjs
+      - name: Retain count-only original-to-recovery inventory proof
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nipe-encrypted-r2-readonly-inventory
+          path: ${{ runner.temp }}/nipe-readonly-r2-inventory.json
+          retention-days: 7
+          if-no-files-found: error
       - name: State permitted results
         if: success()
         run: |
