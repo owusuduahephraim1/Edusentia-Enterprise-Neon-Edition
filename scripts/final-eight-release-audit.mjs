@@ -39,13 +39,14 @@ export const releaseRequirements=Object.freeze([
   ],next:"Exercise real staging Worker 2-stage queue, lease recovery, retry exhaustion and telemetry"}
 ]);
 const ASSESSMENT_FILE="docs/BACKUP_RECOVERY_ACCEPTANCE_2026-12-06.json";
-const evidenceRegex=/^https:\/\/github\.com\/[^\s]+\/actions\/runs\/[0-9]+$/;
+const evidenceRegex=/^https:\/\/github\.com\/owusuduahephraim1\/Edusentia-Enterprise-Neon-Edition\/actions\/runs\/[0-9]+$/;
 function proofReady(key,proof){
   if(typeof proof==="number")return Number.isFinite(proof)&&proof>=0;
   if(typeof proof==="boolean")return proof===true;
   if(typeof proof!=="string"||!proof.trim())return false;
   if(key.endsWith("_url"))return evidenceRegex.test(proof);
   if(key.endsWith("_sha256"))return /^[a-f0-9]{64}$/.test(proof);
+  if(key==="approved_commit_sha")return /^[a-f0-9]{40}$/.test(proof);
   return proof.trim().length>4;
 }
 export function assessReleaseEvidence(data,{pullRequest=true}={}){
@@ -57,23 +58,38 @@ export function assessReleaseEvidence(data,{pullRequest=true}={}){
       "Missing independent release evidence context: "+r.key);
     const proof=e.proof&&typeof e.proof==="object"?e.proof:{};
     const missing=r.proof.filter(k=>!proofReady(k,proof[k]));
-    const verified=e.passed===true&&missing.length===0&&!pullRequest;
-    // A checked box on a draft PR can never be production authorization.
+    // Numbers and links are never independently certified by a code-only
+    // checklist. Reject invalid bounds before human verification.
+    if(r.key==="privacy_and_audit_tables_controlled_restore"&&proof.protected_table_count!==10)
+      missing.push("protected_table_count_exactly_10");
+    if(r.key==="actual_cloudflare_worker_cpu_memory"&&
+       (!(Number(proof.cpu_ms_max)>0)||proof.cpu_ms_max>30000||
+        !(Number(proof.peak_memory_bytes)>0)||proof.peak_memory_bytes>128*1024*1024))
+      missing.push("paid_worker_resource_limits");
+    if(r.key==="multischool_72h_load_acceptance"&&
+       (!(Number(proof.schools_tested)>=2)||!(Number(proof.worst_case_elapsed_hours)>0)||
+        proof.worst_case_elapsed_hours>72||proof.successful_verification_fraction!==1))
+      missing.push("72h_multischool_measured_SLA");
+    const evidenceFieldsPresent=e.passed===true&&missing.length===0&&!pullRequest;
+    // Independent reviewers must still validate real GitHub runs, backup
+    // identity, resource telemetry and owner-signed approval.
     return {key:r.key,category:r.category,claimed_passed:e.passed,
-      independently_attested:verified,missing_proof_fields:missing,
+      evidence_fields_present:evidenceFieldsPresent,
+      independently_certified:false,missing_proof_fields:[...new Set(missing)],
       next:r.next,evidence:e.evidence};
   });
-  const awaiting=checks.filter(x=>!x.independently_attested);
+  const awaiting=checks.filter(x=>!x.evidence_fields_present);
   const commercial=data.commercial_flags||{};
   const commercial_open=[
     commercial.PAYSTACK_MODE!=="live"?"Live Paystack provisioning, settlement and failure/reversal acceptance":"",
     commercial.BILLING_CHECKOUT_ENABLED!=="true"?"Verified school plan checkout and payment webhook recovery":"",
     commercial.SCHOOL_APPLICANT_LOGIN_ENABLED!=="true"?"School registration, approval, sign-in and paid activation end to end":""
   ].filter(Boolean);
-  return {status:awaiting.length?"NO_GO":"REQUIRES_FINAL_INDEPENDENT_REVIEW",
+  return {status:awaiting.length?"NO_GO":"PENDING_INDEPENDENT_REVIEW",
     release_scope:pullRequest?"draft_pr_nonproduction":"final_release_evidence_review",
     production_changed:false,control_count:checks.length,
-    independently_attested:checks.length-awaiting.length,
+    structured_evidence_complete:checks.length-awaiting.length,
+    independently_certified:0,
     remaining_count:awaiting.length,controls:checks,commercial_activation_open:commercial_open,
     next_action:"Complete missing measured proofs and independent authorization; never infer GO from an all-green CI suite"};
 }
@@ -89,13 +105,14 @@ if(current){
     fs.writeFileSync(target,JSON.stringify(result,null,2)+"\n",{flag:"w"});
   }
   console.log(JSON.stringify({status:result.status,
-    independently_attested:result.independently_attested,
+    structured_evidence_complete:result.structured_evidence_complete,
+    independently_certified:result.independently_certified,
     remaining_count:result.remaining_count,
-    missing:result.controls.filter(x=>!x.independently_attested).map(x=>x.key),
+    missing:result.controls.filter(x=>!x.evidence_fields_present).map(x=>x.key),
     commercial_activation_open:result.commercial_activation_open,
     production_changed:false}));
   if(process.argv.includes("--expect-no-go"))
     assert.equal(result.status,"NO_GO","Release evidence unexpectedly claimed ready");
-  else if(result.status!=="REQUIRES_FINAL_INDEPENDENT_REVIEW")
+  else if(result.status!=="PENDING_INDEPENDENT_REVIEW")
     process.exitCode=2;
 }

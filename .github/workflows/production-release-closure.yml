@@ -37,7 +37,7 @@ jobs:
             "", "| Independent requirement | Status | Unverified evidence fields |",
             "|---|---|---|"];
           for(const c of report.controls)lines.push(
-            "| "+c.key+" | "+(c.independently_attested?"CERTIFIED":"BLOCKED")+
+            "| "+c.key+" | "+(c.evidence_fields_present?"REVIEW REQUIRED":"BLOCKED")+
             " | "+c.missing_proof_fields.join(", ")+" |");
           lines.push("","**Commercial activation outstanding:** "+report.commercial_activation_open.length+
             " independent enrollment and payment validation areas.","",
