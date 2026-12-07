@@ -53,3 +53,14 @@ No production configuration switches, school account roles, retention locks, pay
 - **Next engineering gates:** Set reviewed sender name `Edusentia <no-reply@notify.edusentia.com>` in staging and production with a protected config rollout; test with a synthetic controlled recipient after key installation. Preserve applicant login, public onboarding and Paystack Live disabled until their own gates pass.
 - **Commercial release remains NO-GO:** A working Zoho business inbox alone does not establish production applicant email, real archive restore, verified merchant payment or approved protected deployment.
 
+
+
+## Owner Resend dashboard evidence, 7 December 2026, 22:15 UTC
+
+Two owner-supplied screenshots from the **existing** Resend account confirm:
+- Resend **Emails → Sending** lists two provider messages, each with subject `Edusentia transactional sender QA`, each marked **Delivered**. One destination is an owner-controlled Gmail account and the other is Resend's `delivered@resend.dev` QA address.
+- Resend **API keys** lists exactly **one** existing key named `Edusentia-Staging-Email`, with **Sending access** (not full access) and last-used approximately one day earlier. The UI displays only a **masked token**; no reusable plaintext token is present in the screenshot.
+- This updates the prior provider-only acceptance from UNVERIFIED to **owner-evidenced provider delivery PASS**, but **does not** prove that the production Cloudflare Worker holds the key or that its applicant verification flow sends successfully.
+- Independently verified Worker inventory on 7 December still shows staging `RESEND_API_KEY` present but `EMAIL_FROM` absent, production `RESEND_API_KEY` and `EMAIL_FROM` both absent, and repository GitHub Actions `RESEND_API_KEY` absent. Retain that fail-closed evidence.
+- Avoid deleting or rotating the existing staging key until an authorized replacement has passed staged and live sender tests. If its plaintext key has been securely saved, use it only within the approved scope. Otherwise create a **distinct domain-scoped sending-only production key in the same Resend account**, and install it in a **protected GitHub Actions environment** or protected production Worker secret through the account owner's secure UI. Never expose key values in chat, PR comments or logs.
+- Do not create another Resend, Cloudflare or Zoho account, enable Paystack Live, or authorize public applicant onboarding simply because provider emails were delivered.
