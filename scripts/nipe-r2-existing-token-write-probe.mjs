@@ -19,20 +19,21 @@ let created=false;
 try {
   const existing=await fetch(url,{headers:auth});
   if(existing.status!==404)throw Error('Diagnostic object already exists or cannot be preflighted (HTTP '+existing.status+')');
-  const res=await fetch(url,{method:'PUT',headers:{...auth,'Content-Type':'application/octet-stream','If-None-Match':'*'},body});
+  const res=await fetch(url,{method:'PUT',headers:{...auth,'Content-Type':'application/octet-stream'},body});
   if(!res.ok)throw Error('R2 REST write not authorized (HTTP '+res.status+')');
   created=true;
   const parsed=await res.json();
   if(parsed.success!==true||parsed.result?.key!==key)
     throw Error('R2 REST upload was not acknowledged');
-  const overwrite=await fetch(url,{method:'PUT',headers:{...auth,'Content-Type':'application/octet-stream','If-None-Match':'*'},body});
-  if(overwrite.status!==412)throw Error('Conditional non-overwrite safeguard NOT enforced (HTTP '+overwrite.status+')');
+  // Cloudflare REST bearer Upload Object did not enforce conditional PUT in the prior
+  // live test. Never claim immutability; check 404, perform a single upload, verify
+  // the raw ciphertext bytes, and delete this unique diagnostic only.
   const read=await fetch(url,{headers:auth});
   if(!read.ok)throw Error('R2 REST readback failed (HTTP '+read.status+')');
   const result=Buffer.from(await read.arrayBuffer());
   if(createHash('sha256').update(body).digest('hex')!==createHash('sha256').update(result).digest('hex'))
     throw Error('Diagnostic object SHA256 mismatch');
-  console.log('R2 conditional no-overwrite 412 + SHA256 readback PASS (synthetic recovery object only)');
+  console.log('R2 recovery PUT + SHA256 full readback PASS on one isolated synthetic object; REST PUT is not atomic.');
 } finally {
   if(created){
     const rm=await fetch(url,{method:'DELETE',headers:auth});
