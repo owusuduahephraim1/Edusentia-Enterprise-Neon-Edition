@@ -15,6 +15,8 @@ export function summarizeMailBindings(bindings){
     accessible:true,
     transactional_secret_present:names.has('RESEND_API_KEY'),
     correct_sender_present:sender?.text===FROM,
+    sender_binding_present:bindings.some(x=>x?.name==='EMAIL_FROM'),
+    sender_binding_type:bindings.find(x=>x?.name==='EMAIL_FROM')?.type||'absent',
     app_applicant_login_enabled:bindings.some(x=>x?.type==='plain_text'&&x?.name==='SCHOOL_APPLICANT_LOGIN_ENABLED'&&x.text==='true'),
     payment_live_enabled:bindings.some(x=>x?.type==='plain_text'&&x?.name==='PAYSTACK_LIVE_APPROVED'&&x.text==='true')
   };
@@ -39,6 +41,7 @@ export async function inspect({fetchImpl=fetch,env=process.env}={}){
     schema:'edusentia-mail-worker-binding-presence-v1',
     observed_at:new Date().toISOString(),
     staging:status[WORKERS[0]],production:status[WORKERS[1]],
+    github_actions_resend_secret_present:env.RESEND_GITHUB_KEY_PRESENT==='true',
     secret_values_read:false,provider_email_sent:false,worker_deployed:false,
     production_checkout_enabled_by_this_audit:false,
     production_transactional_email_ready:
