@@ -48,6 +48,7 @@ class AuthenticatedR2CandidateGuard(unittest.TestCase):
         receipt=json.loads(result.stdout.strip())
         self.assertTrue(receipt["sealed_source_verified"])
         assert receipt["source_archive_sha256"]==recovery.sha256_file(self.archive)
+        self.assertEqual(self.evidence["source_archive_bytes"],self.archive.stat().st_size)
         corrupted=self.root/"same-size-corrupted.zip"
         raw=bytearray(self.archive.read_bytes())
         raw[len(raw)//2]^=1
@@ -55,6 +56,14 @@ class AuthenticatedR2CandidateGuard(unittest.TestCase):
         result=self.inspect(corrupted)
         self.assertNotEqual(result.returncode,0)
         self.assertIn("Encrypted source ZIP does not match",result.stderr)
+
+    def test_sealed_zip_size_ledger_mutation_rejected_before_r2(self):
+        evidence=json.loads(self.evidence_path.read_text())
+        evidence["source_archive_bytes"]+=1
+        self.evidence_path.write_text(json.dumps(evidence))
+        result=self.inspect(self.archive)
+        self.assertNotEqual(result.returncode,0)
+        self.assertIn("Encrypted source ZIP length differs",result.stderr)
 
     def test_same_length_content_change_rejected_before_r2(self):
         path = sorted((self.candidate / "student-photos").glob("*.bin"))[0]

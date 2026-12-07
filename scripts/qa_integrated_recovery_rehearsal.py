@@ -84,12 +84,14 @@ def run(mode):
         evidence=verify_and_stage(source,KEY,candidate)
         certified,payload,_=validated_payload(candidate,BOOTSTRAP)
         assert certified["source_archive_sha256"]==sha256_file(source)
+        assert certified["source_archive_bytes"]==source.stat().st_size
         assert certified["protected_evidence_rows"]==2
         assert certified["backed_up_tables_checked"]==64
         assert set(payload["tables"])==set(RESTORE_TABLES)|set(AUDIT_AND_PRIVACY_TABLES)
         assert certified["cutover_authorized"] is False
         receipt={"status":"QA_ONE_ARCHIVE_OFFLINE_CERTIFIED",
                  "source_archive_sha256":certified["source_archive_sha256"],
+                 "source_archive_bytes":certified["source_archive_bytes"],
                  "operational_tables":54,"protected_tables_archived_not_replayed":10,
                  "protected_evidence_rows":2,"private_r2_objects":4,
                  "database_imported":False,"r2_verified":False,
@@ -129,10 +131,16 @@ def run(mode):
             if (neon["source_archive_sha256"]!=receipt["source_archive_sha256"]
                 or neon["operational_tables"]!=54
                 or neon["archived_privacy_and_security_tables"]!=10
+                or neon["durable_job_archive_sha256"]!=receipt["source_archive_sha256"]
+                or neon["durable_job_archive_bytes"]!=receipt["source_archive_bytes"]
+                or neon["durable_archive_provenance_verified"] is not True
                 or neon["cutover_authorized"] is not False):
                 raise RecoveryRejected("Same encrypted archive Neon/R2 evidence mismatch")
             receipt.update(status="QA_ONE_ARCHIVE_NEON_AND_R2_VERIFIED",
-                           database_imported=True,neon_verified_rows=neon["verified_rows"])
+                           database_imported=True,neon_verified_rows=neon["verified_rows"],
+                           durable_archive_provenance_verified=True,
+                           neon_job_archive_sha256=neon["durable_job_archive_sha256"],
+                           neon_job_archive_bytes=neon["durable_job_archive_bytes"])
         return receipt
 
 

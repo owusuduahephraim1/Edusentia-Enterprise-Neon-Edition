@@ -16,7 +16,7 @@ from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
 
 from qa_recovery_archive import (RESTORE_TABLES, BACKUP_TABLES, AUDIT_AND_PRIVACY_TABLES,
-                                 CHUNK, RecoveryRejected, require,
+                                 CHUNK, MAX_ARCHIVE, RecoveryRejected, require,
                                  protected_evidence_inventory)
 
 TARGET_DB = "edusentia_backup_restore_zip_qa"
@@ -53,6 +53,9 @@ def validated_payload(candidate: Path, bootstrap: Path) -> tuple[dict, dict, dic
             "missing bound database SHA-256")
     require(re.fullmatch("[a-f0-9]{64}", str(evidence.get("source_archive_sha256", ""))) is not None,
             "source encrypted archive SHA-256 provenance missing")
+    require(type(evidence.get("source_archive_bytes")) is int and
+            0 < evidence["source_archive_bytes"] <= MAX_ARCHIVE,
+            "authenticated source ZIP byte length missing or invalid")
     require(digest_file(database_path) == evidence["qa_database_sha256"],
             "candidate plaintext has changed since authenticated ZIP validation")
     payload = json.loads(database_path.read_text(encoding="utf8"))
@@ -175,10 +178,14 @@ def execute(candidate: Path, bootstrap: Path, connection_url: str) -> dict:
                 for key,value in (("app.user_id",actor),("app.role","system_admin"),
                                   ("app.aal","2"),("app.tenant_id",str(tenant["id"]))):
                     cur.execute("select set_config(%s,%s,true)",(key,value))
+                # Persist the same authenticated original ZIP fingerprint and
+                # byte length verified by the R2 readback and SHA-verified
+                # source archive. Never put placeholder data in the audit job.
                 cur.execute("""select public.school_restore_begin(
-                    'qa-archive-candidate.zip',
+                    'qa-authenticated-source-archive.zip',
                     'restore-imports/11111111-1111-4111-8111-111111111111.zip',
-                    repeat('c',64),1024,%s::uuid)""",(actor,))
+                    %s,%s,%s::uuid)""",
+                    (evidence["source_archive_sha256"],evidence["source_archive_bytes"],actor))
                 job = cur.fetchone()[0]
                 cur.execute("select public.school_restore_set_status(%s::uuid,'validating','','')",(job,))
                 cur.execute("""select public.qa_restore_atomic_replay(
@@ -203,8 +210,12 @@ def execute(candidate: Path, bootstrap: Path, connection_url: str) -> dict:
                     normalized=lambda records: sorted(json.dumps(row,sort_keys=True,default=str) for row in records)
                     require(normalized(got)==normalized(before),
                             "QA restored row mismatch: "+name)
-                cur.execute("select status from public.school_restore_jobs where id=%s::uuid",(job,))
-                require(cur.fetchone()[0]=="completed","QA recovery audit not committed")
+                cur.execute("""select status,package_checksum,package_size
+                    from public.school_restore_jobs where id=%s::uuid""",(job,))
+                persisted=cur.fetchone()
+                require(persisted == ("completed",evidence["source_archive_sha256"],
+                                     evidence["source_archive_bytes"]),
+                        "Durable restore-job archive checksum/byte count mismatch")
         # With-block commits the entire import; exceptions roll back identity bootstrap and 54-table replay.
 
     return {"status":"ISOLATED_QA_ARCHIVE_TO_NEON_ATOMIC_IMPORT_VERIFIED",
@@ -212,7 +223,11 @@ def execute(candidate: Path, bootstrap: Path, connection_url: str) -> dict:
             "archived_privacy_and_security_tables":10,
             "verified_rows":sum(expected.values()),"cutover_authorized":False,
             "candidate_sha256":evidence["qa_database_sha256"],
-            "source_archive_sha256":evidence["source_archive_sha256"]}
+            "source_archive_sha256":evidence["source_archive_sha256"],
+            "source_archive_bytes":evidence["source_archive_bytes"],
+            "durable_job_archive_sha256":persisted[1],
+            "durable_job_archive_bytes":persisted[2],
+            "durable_archive_provenance_verified":True}
 
 
 def main() -> None:

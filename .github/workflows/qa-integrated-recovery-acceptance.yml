@@ -205,6 +205,11 @@ jobs:
              r.r2_cleanup_failed!==0 || r.operational_tables!==54 ||
              r.protected_tables_archived_not_replayed!==10 ||
              r.cutover_authorized!==false ||
+             r.durable_archive_provenance_verified!==true ||
+             r.neon_job_archive_sha256!==r.source_archive_sha256 ||
+             r.neon_job_archive_bytes!==r.source_archive_bytes ||
+             !Number.isSafeInteger(r.source_archive_bytes) ||
+             r.source_archive_bytes<=0 ||
              !/^[a-f0-9]{64}$/.test(r.source_archive_sha256))
             throw Error("Same-archive recovery receipt incomplete or unsafe");
           fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,

@@ -36,6 +36,7 @@ class NeonArchiveImportGuards(unittest.TestCase):
         self.assertEqual(e["tables"],54)
         self.assertEqual(e["backed_up_tables_checked"],64)
         self.assertEqual(e["source_archive_sha256"],archive.sha256_file(self.archive))
+        self.assertEqual(e["source_archive_bytes"],self.archive.stat().st_size)
         self.assertEqual(len(p["tables"]),64)
         self.assertEqual(len(p["auth_users"]),1)
         self.assertEqual(t["code"],"QA_EDUSENTIA_BILLING")
@@ -50,7 +51,8 @@ class NeonArchiveImportGuards(unittest.TestCase):
     def test_protected_evidence_ledger_cannot_be_omitted_or_falsified(self):
         evidence_file=self.candidate/"QA_RECOVERY_EVIDENCE.json"
         original=json.loads(evidence_file.read_text(encoding="utf8"))
-        for corrupt in ("missing_category", "wrong_digest", "wrong_row_total", "missing_archive_sha"):
+        for corrupt in ("missing_category", "wrong_digest", "wrong_row_total", "missing_archive_sha",
+                        "missing_archive_bytes", "oversize_archive_bytes", "bool_archive_bytes"):
             changed=json.loads(json.dumps(original))
             if corrupt=="missing_category":
                 del changed["protected_evidence_inventory"]["security_audit_immutable_archive"]
@@ -58,12 +60,18 @@ class NeonArchiveImportGuards(unittest.TestCase):
                 changed["protected_evidence_inventory"]["privacy_retention_review_required"]["privacy_requests"]["sha256"]="0"*64
             elif corrupt=="wrong_row_total":
                 changed["protected_evidence_rows"]=999
-            else:
+            elif corrupt=="missing_archive_sha":
                 del changed["source_archive_sha256"]
+            elif corrupt=="missing_archive_bytes":
+                del changed["source_archive_bytes"]
+            elif corrupt=="oversize_archive_bytes":
+                changed["source_archive_bytes"]=525000001
+            else:
+                changed["source_archive_bytes"]=True
             evidence_file.write_text(json.dumps(changed),encoding="utf8")
             with self.subTest(corrupt=corrupt):
                 with self.assertRaisesRegex(archive.RecoveryRejected,
-                                            "source encrypted archive|protected"):
+                                            "source encrypted archive|protected|source ZIP byte length"):
                     importer.validated_payload(self.candidate,self.bootstrap)
         evidence_file.write_text(json.dumps(original),encoding="utf8")
         e,_,_=importer.validated_payload(self.candidate,self.bootstrap)
@@ -143,6 +151,14 @@ class NeonArchiveImportGuards(unittest.TestCase):
                         next(n.lineno for n in ast.walk(execute)
                              if isinstance(n,ast.Subscript) and
                              isinstance(n.value,ast.Name) and n.value.id=="admin"))
+
+    def test_atomic_import_persists_authenticated_zip_checksum_and_length(self):
+        source=(BASE/"scripts"/"qa_recovery_neon_import.py").read_text(encoding="utf8")
+        self.assertIn('(evidence["source_archive_sha256"],evidence["source_archive_bytes"],actor)',source)
+        self.assertIn("select status,package_checksum,package_size",source)
+        self.assertIn("Durable restore-job archive checksum/byte count mismatch",source)
+        self.assertNotIn("repeat('c',64),1024",source)
+        self.assertIn('durable_archive_provenance_verified":True',source)
 
     def test_importer_has_no_live_tenant_registry_mutation(self):
         code=(BASE/"scripts"/"qa_recovery_neon_import.py").read_text(encoding="utf8").lower()

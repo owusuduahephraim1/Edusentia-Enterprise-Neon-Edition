@@ -45,6 +45,11 @@ async function verifySealedSourceArchive(path,evidence){
   const file=resolve(path),meta=await lstat(file);
   assert.ok(meta.isFile()&&!meta.isSymbolicLink(),"Only regular sealed QA ZIP is permitted");
   assert.ok(meta.size>0&&meta.size<=525000000,"Synthetic encrypted source ZIP size unsafe");
+  assert.ok(Number.isSafeInteger(evidence.source_archive_bytes) &&
+    evidence.source_archive_bytes>0 && evidence.source_archive_bytes<=525000000,
+    "Missing valid authenticated source ZIP byte length");
+  assert.equal(meta.size,evidence.source_archive_bytes,
+    "Encrypted source ZIP length differs from authenticated candidate evidence");
   assert.equal(await sha256(file),evidence.source_archive_sha256,
     "Encrypted source ZIP does not match the authenticated candidate provenance");
   return {file,size:meta.size};
@@ -75,6 +80,9 @@ async function verifyCandidate(root){
   assert.match(evidence.qa_database_sha256,/^[a-f0-9]{64}$/);
   assert.match(evidence.source_archive_sha256,/^[a-f0-9]{64}$/,
     "Missing source encrypted ZIP SHA-256 provenance");
+  assert.ok(Number.isSafeInteger(evidence.source_archive_bytes) &&
+    evidence.source_archive_bytes>0 && evidence.source_archive_bytes<=525000000,
+    "Missing authenticated source ZIP byte count");
   assert.match(evidence.qa_manifest_sha256,/^[a-f0-9]{64}$/);
   assert.equal(await sha256(join(root,"QA_DATABASE.json")),evidence.qa_database_sha256,
     "Recovered database changed after authenticated archive verification");

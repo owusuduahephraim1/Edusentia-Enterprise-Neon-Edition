@@ -22,6 +22,7 @@ class IntegratedRecoveryContract(unittest.TestCase):
         self.assertFalse(result["database_imported"])
         self.assertFalse(result["cutover_authorized"])
         self.assertRegex(result["source_archive_sha256"],r"^[a-f0-9]{64}$")
+        self.assertGreater(result["source_archive_bytes"],0)
 
     def test_integrated_neon_refuses_missing_explicit_qa_approval_without_r2_call(self):
         previous={k:os.environ.get(k) for k in
