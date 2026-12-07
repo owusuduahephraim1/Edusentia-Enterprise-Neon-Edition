@@ -9,6 +9,7 @@ const required=[
   "workers_paid_active",
   "staging_worker_cpu_binding",
   "verified_r2_archive_93_objects",
+  "qa_r2_cleanup_fail_closed",
   "qa_atomic_neon_54_table_replay",
   "qa_archive_sha_bound_to_neon",
   "qa_shadow_cas_rollback",
@@ -29,6 +30,20 @@ for(const key of required){
   assert.ok(typeof checks[key].evidence==="string"&&checks[key].evidence.length>10,
     "Missing evidence context: "+key);
 }
+// Do not treat a CI success banner as proof of safe R2 cleanup: a zero
+// cleanup-failure receipt and full 93-object deletion are mandatory.
+assert.equal(checks.verified_r2_archive_93_objects.uploaded_objects,93,
+  "Synthetic R2 object upload receipt incomplete");
+assert.equal(checks.verified_r2_archive_93_objects.checksum_verified_objects,93,
+  "Synthetic R2 object readback receipt incomplete");
+assert.equal(checks.verified_r2_archive_93_objects.cleanup_objects,93,
+  "Synthetic R2 cleanup receipt incomplete");
+assert.equal(checks.verified_r2_archive_93_objects.cleanup_failed,0,
+  "Synthetic R2 cleanup reported unremoved objects");
+assert.equal(checks.qa_r2_cleanup_fail_closed.objects_deleted,93,
+  "Independent QA R2 cleanup receipt incomplete");
+assert.equal(checks.qa_r2_cleanup_fail_closed.cleanup_failed,0,
+  "QA R2 cleanup evidence reports residual objects");
 const outstanding=required.filter(k=>checks[k].passed!==true);
 const unsafeConfig=[
   wrangler.vars?.PAYSTACK_MODE!=="disabled",
