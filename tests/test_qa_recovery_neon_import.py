@@ -14,7 +14,7 @@ import qa_recovery_archive as archive
 import qa_recovery_neon_import as importer
 
 FAKE_SAFE_URL = ("postgresql://edusentia_owner:synthetic-test-only-not-a-real-password"
-                 "@ep-noisy-dew-bedzb6ni-pooler.c-9.us-east-2.aws.neon.tech/"
+                 "@ep-super-grass-bejvb072-pooler.c-9.us-east-2.aws.neon.tech/"
                  "edusentia_backup_restore_zip_qa?sslmode=require")
 
 
