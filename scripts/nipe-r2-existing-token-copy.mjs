@@ -56,6 +56,8 @@ export async function copyEncryptedArchive(cfg,io){
   const p=plan(cfg);
   const original=await io.list(SOURCE,p.prefix),src=validateInventory(original,p);
   const before=await io.list(DEST,p.prefix);
+  if(cfg.requireEmptyDest===true&&before.length!==0)
+    throw Error('Recovery prefix must be empty for the one-time owner-approved transfer');
   if(before.length>p.expected)throw Error('Recovery prefix has unexpected object count');
   const sourceByKey=new Map(original.map(o=>[o.key,o]));
   for(const item of before){
@@ -138,11 +140,17 @@ function client(account,token){
   }
   async function put(bucket,key,bytes,contentType){
     if(bucket!==DEST)throw Error('Only pre-approved recovery bucket may be written');
+    // Cloudflare REST bearer Upload Object did NOT enforce If-None-Match in live QA.
+    // This is a guarded copy into an empty uniquely scoped recovery prefix, NOT
+    // an atomic immutable PUT. Recheck immediately and stop on any existing key.
+    const prior=await request(endpoint(bucket,key));
+    if(prior.status!==404)throw Error('Recovery key already present or inaccessible; refusing write (HTTP '+prior.status+')');
     const res=await request(endpoint(bucket,key),{
-      method:'PUT',headers:{'Content-Type':contentType==='application/json'?'application/json':'application/octet-stream','If-None-Match':'*'},body:bytes});
+      method:'PUT',headers:{'Content-Type':contentType==='application/json'?'application/json':'application/octet-stream'},body:bytes});
     if(!res.ok)throw Error('R2 encrypted destination PUT denied (HTTP '+res.status+')');
     const json=await res.json().catch(()=>null);
-    if(json?.success!==true||json.result?.key!==key)
+    if(json?.success!==true||json.result?.key!==key||
+       (json.result?.size!==undefined&&Number(json.result.size)!==bytes.length))
       throw Error('R2 recovery PUT acknowledgement mismatch');
   }
   return {list,get,put};
