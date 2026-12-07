@@ -73,7 +73,10 @@ if(process.argv[1]&&import.meta.url==="file://"+process.argv[1]){
   assert.equal(process.env.BACKUP_RECOVERY_QA_ENABLED,"true","Isolated recovery QA approval required");
   const report=await collectTelemetry({token:process.env.CLOUDFLARE_API_TOKEN,
     accountId:process.env.CLOUDFLARE_ACCOUNT_ID});
-  const output=process.env.QA_TELEMETRY_REPORT_FILE;
+  const output=process.env.QA_TELEMETRY_REPORT_FILE ||
+    (process.env.RUNNER_TEMP ? process.env.RUNNER_TEMP+"/staging-worker-metrics.json" : "");
+  // RUNNER_TEMP exists only after a real GitHub runner starts. Never resolve
+  // runner.temp in job-level workflow env: GitHub rejects those YAML files.
   if(output){
     assert.ok(output.startsWith(process.env.RUNNER_TEMP+"/")&&output.endsWith(".json"),
       "Read-only QA report must remain in runner temp");
