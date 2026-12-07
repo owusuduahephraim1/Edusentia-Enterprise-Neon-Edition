@@ -47,3 +47,25 @@ jobs:
           echo '### Edusentia five-gate assessment: actual read-only evidence collected' >> "$GITHUB_STEP_SUMMARY"
           echo 'This workflow does not grant production GO, merge, deployment, live merchant activation or backup restore approval.' >> "$GITHUB_STEP_SUMMARY"
           echo 'Independent same-archive isolated Neon restore, live merchant/settlement, complete mail authentication and signed production release are separate gates.' >> "$GITHUB_STEP_SUMMARY"
+
+  production-code-regression:
+    # Runs all existing offline tests without any production credentials.
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Install dependencies without lifecycle scripts
+        run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Verify Neon-only runtime, Pages asset contracts and Worker TypeScript
+        run: npm run check
+      - name: Execute full nonproduction regression including billing and access policies
+        run: npm test
+      - name: State QA-only boundary
+        if: success()
+        run: |
+          echo 'Offline static and simulated regression PASSED.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'This cannot prove real Nipe isolated restore, live merchant settlement, mailbox delivery, or live production Worker CPU.' >> "$GITHUB_STEP_SUMMARY"
