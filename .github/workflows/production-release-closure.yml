@@ -1,0 +1,52 @@
+name: One-run production release closure matrix (read-only, fail-closed)
+
+on:
+  pull_request:
+    paths:
+      - 'scripts/final-eight-release-audit.mjs'
+      - 'tests/final-eight-release-audit.test.mjs'
+      - 'docs/BACKUP_RECOVERY_ACCEPTANCE_2026-12-06.json'
+      - '.github/workflows/production-release-closure.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  release-closure-matrix:
+    name: Check all eight independent production release controls
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Verify that synthetic success and toggled booleans never imply production readiness
+        run: node --test tests/final-eight-release-audit.test.mjs
+      - name: Generate single eight-control audit and human-readable summary
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/final-eight-release-audit.mjs --pull-request --expect-no-go --write-report "$RUNNER_TEMP/production-release-closure.json"
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          const report=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+"/production-release-closure.json","utf8"));
+          const lines=["### Edusentia Enterprise production release: "+report.status,
+            "", "This is a READ-ONLY evidence audit. An all-green CI is NOT approval to deploy.",
+            "", "| Independent requirement | Status | Unverified evidence fields |",
+            "|---|---|---|"];
+          for(const c of report.controls)lines.push(
+            "| "+c.key+" | "+(c.independently_attested?"CERTIFIED":"BLOCKED")+
+            " | "+c.missing_proof_fields.join(", ")+" |");
+          lines.push("","**Commercial activation outstanding:** "+report.commercial_activation_open.length+
+            " independent enrollment and payment validation areas.","",
+            "**No production deployment, Neon data mutation, R2 object change, or release authorization.**");
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,lines.join("\n")+"\n");
+          NODE
+      - name: Attach one complete release evidence report
+        uses: actions/upload-artifact@v4
+        with:
+          name: production-release-closure-audit
+          path: ${{ runner.temp }}/production-release-closure.json
+          retention-days: 14
