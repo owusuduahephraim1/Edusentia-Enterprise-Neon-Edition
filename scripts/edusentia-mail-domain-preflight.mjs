@@ -60,6 +60,7 @@ async function main(){
     return;
   }
   const records=[],types=['MX','TXT','CNAME'];
+  try{
   for(const type of types){
     for(let page=1;page<=5;page++){
       const data=await api('https://api.cloudflare.com/client/v4/zones/'+zone+
@@ -68,6 +69,20 @@ async function main(){
       records.push(...data);
       if(data.length<100)break;
     }
+  }
+  }catch{
+    const publicRecords=await Promise.allSettled([
+      dns.resolveMx('edusentia.com'),dns.resolveTxt('edusentia.com'),
+      dns.resolveTxt('_dmarc.edusentia.com')
+    ]);
+    const txt=i=>publicRecords[i].status==='fulfilled'?publicRecords[i].value.map(a=>a.join('')):[];
+    console.log(JSON.stringify({status:'PUBLIC_DNS_ONLY_NO_DNS_RECORD_READ',
+      mx_root_present:publicRecords[0].status==='fulfilled'&&publicRecords[0].value.length>0,
+      spf_root_present:txt(1).some(s=>s.startsWith('v=spf1')),
+      dmarc_root_present:txt(2).some(s=>s.startsWith('v=DMARC1')),
+      existing_token_zone_list_pass:true,existing_token_dns_records_permission:false,
+      dns_write_performed:false,mail_sent:false}));
+    return;
   }
   const report=summarizeDns(records);
   console.log(JSON.stringify({status:'READONLY_DNS_INVENTORY_PASS',
