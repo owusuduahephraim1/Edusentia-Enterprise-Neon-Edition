@@ -22,7 +22,7 @@ jobs:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL || secrets.DATABASE_URL }}
-      NIPE_R2_PREFLIGHT_OUTPUT: ${{ runner.temp }}/nipe-readonly-r2-inventory.json
+      NIPE_R2_PREFLIGHT_OUTPUT: /tmp/nipe-readonly-r2-inventory.json
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -39,7 +39,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: nipe-encrypted-r2-readonly-inventory
-          path: ${{ runner.temp }}/nipe-readonly-r2-inventory.json
+          path: /tmp/nipe-readonly-r2-inventory.json
           retention-days: 7
           if-no-files-found: error
       - name: State permitted results
