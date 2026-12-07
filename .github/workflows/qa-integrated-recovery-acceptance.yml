@@ -7,6 +7,7 @@ on:
       - 'scripts/qa_recovery_archive.py'
       - 'scripts/qa_recovery_neon_import.py'
       - 'scripts/qa_recovery_candidate_r2.mjs'
+      - 'scripts/qa_protected_recovery_ledger.py'
       - 'tests/test_qa_integrated_recovery_rehearsal.py'
       - 'tests/test_qa_recovery_neon_import.py'
       - 'tests/test_qa_recovery_r2_candidate.py'
@@ -57,7 +58,7 @@ jobs:
           set -euo pipefail
           if git rev-parse --verify HEAD^ >/dev/null 2>&1; then
             git diff --name-only HEAD^ HEAD > "$RUNNER_TEMP/qa-archive-changed.txt"
-            if grep -Eq '^(scripts/qa_integrated_recovery_rehearsal.py|scripts/qa_recovery_archive.py|scripts/qa_recovery_neon_import.py|scripts/qa_recovery_candidate_r2.mjs|tests/test_qa_integrated_recovery_rehearsal.py|tests/test_qa_recovery_neon_import.py|tests/test_qa_recovery_r2_candidate.py|\.github/workflows/qa-integrated-recovery-acceptance.yml)$' "$RUNNER_TEMP/qa-archive-changed.txt"; then
+            if grep -Eq '^(scripts/qa_integrated_recovery_rehearsal.py|scripts/qa_recovery_archive.py|scripts/qa_recovery_neon_import.py|scripts/qa_recovery_candidate_r2.mjs|scripts/qa_protected_recovery_ledger.py|tests/test_qa_integrated_recovery_rehearsal.py|tests/test_qa_recovery_neon_import.py|tests/test_qa_recovery_r2_candidate.py|\.github/workflows/qa-integrated-recovery-acceptance.yml)$' "$RUNNER_TEMP/qa-archive-changed.txt"; then
               echo 'remote_approved_source=true' >> "$GITHUB_OUTPUT"
             else
               echo 'remote_approved_source=false' >> "$GITHUB_OUTPUT"
@@ -76,7 +77,22 @@ jobs:
     runs-on: ubuntu-latest
     environment: teacher-library-staging
     timeout-minutes: 14
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: synthetic-only-no-production
+          POSTGRES_USER: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
     env:
+      QA_LOCAL_PG_ACCEPTANCE_URL: postgresql://postgres:synthetic-only-no-production@127.0.0.1:5432/postgres
       CLOUDFLARE_API_TOKEN: ${{ secrets.TEACHER_STAGING_CF_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.TEACHER_STAGING_CF_ACCOUNT_ID }}
       BACKUP_RECOVERY_QA_ENABLED: ${{ vars.BACKUP_RECOVERY_QA_ENABLED }}
@@ -90,7 +106,7 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.13'
-      - run: python -m pip install --disable-pip-version-check --no-input cryptography==46.0.4
+      - run: python -m pip install --disable-pip-version-check --no-input cryptography==46.0.4 'psycopg[binary]==3.2.13'
       - run: npm install --ignore-scripts --no-audit --no-fund
       - name: Require existing dedicated QA R2 bucket; no resource creation
         run: |
@@ -102,7 +118,7 @@ jobs:
           if((payload.result||payload).name!=="edusentia-teacher-library-staging")
             throw Error("Isolated staging R2 bucket was not attested");
           NODE
-      - name: Confirm encrypted ZIP (including audit rows) and 4 private R2 objects, all deleted
+      - name: Confirm same encrypted ZIP in R2 and protected PostgreSQL immutable ledger with rollback
         run: python scripts/qa_integrated_recovery_rehearsal.py --mode sealed-r2
       - name: Record isolated QA scope
         if: success()
@@ -110,7 +126,7 @@ jobs:
           {
             echo "### Same encrypted archive / staging R2 PASS"
             echo "Protected 64-table encrypted archive (2 nonempty protected synthetic rows) and 4 private objects verified from remote R2."
-            echo "5/5 temporary QA objects deleted; no Neon import, cutover or production binding."
+            echo "5/5 temporary QA R2 objects deleted; 10 protected archive receipts tested for immutability and rollback in disposable localhost Postgres."
           } >> "$GITHUB_STEP_SUMMARY"
 
   same-archive-neon-r2-replay:
@@ -124,7 +140,22 @@ jobs:
     runs-on: ubuntu-latest
     environment: teacher-library-staging
     timeout-minutes: 14
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: synthetic-only-no-production
+          POSTGRES_USER: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
     env:
+      QA_LOCAL_PG_ACCEPTANCE_URL: postgresql://postgres:synthetic-only-no-production@127.0.0.1:5432/postgres
       CLOUDFLARE_API_TOKEN: ${{ secrets.TEACHER_STAGING_CF_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.TEACHER_STAGING_CF_ACCOUNT_ID }}
       QA_RECOVERY_DATABASE_URL: ${{ secrets.QA_RECOVERY_DATABASE_URL }}
@@ -149,7 +180,7 @@ jobs:
         run: |
           {
             echo "### Synthetic same-archive Neon + QA R2 replay PASS"
-            echo "One AES-GCM ZIP, 54 operational tables and 10 protected archived inventories; encrypted ZIP + 4 objects read back from isolated R2."
+            echo "One AES-GCM ZIP, 54 operational tables and 10 protected archived inventories; encrypted ZIP + 4 objects read back from isolated R2; immutable receipt/rollback tested on localhost Postgres."
             echo "Separate atomic SQL import committed in pristine QA Neon; no cross-resource atomic cutover or live-school restore."
             echo "No production worker, tenant registry, payment, live bucket or deployment modified."
           } >> "$GITHUB_STEP_SUMMARY"

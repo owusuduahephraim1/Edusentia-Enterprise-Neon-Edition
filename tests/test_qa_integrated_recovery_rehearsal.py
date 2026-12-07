@@ -48,6 +48,14 @@ class IntegratedRecoveryContract(unittest.TestCase):
                 if v is None:os.environ.pop(k,None)
                 else:os.environ[k]=v
 
+    def test_protected_audit_ledger_rejects_unsafe_targets_and_falsified_receipts(self):
+        from qa_protected_recovery_ledger import test_recovery_receipts, PINNED_LOCAL_URL
+        with self.assertRaisesRegex(Exception,"localhost PostgreSQL"):
+            test_recovery_receipts("0"*64,{},"postgresql://user:password@production.invalid/data")
+        with self.assertRaisesRegex(Exception,"All protected recovery categories"):
+            test_recovery_receipts("0"*64,{},PINNED_LOCAL_URL)
+        self.assertIn("@127.0.0.1:5432/postgres",PINNED_LOCAL_URL)
+
     def test_integrated_runner_pins_staging_and_never_contains_production_actions(self):
         code=(BASE/"scripts"/"qa_integrated_recovery_rehearsal.py").read_text()
         self.assertIn("source_archive_sha256",code)

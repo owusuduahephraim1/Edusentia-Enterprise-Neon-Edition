@@ -114,6 +114,15 @@ def run(mode):
             raise RecoveryRejected("Staging sealed archive/object R2 readback or full cleanup failed")
         receipt.update(status="QA_ONE_ARCHIVE_SEALED_R2_VERIFIED",
                        r2_verified=True,r2_cleanup_objects=5,r2_cleanup_failed=0)
+        local_pg=os.getenv("QA_LOCAL_PG_ACCEPTANCE_URL","")
+        if local_pg:
+            from qa_protected_recovery_ledger import test_recovery_receipts
+            audit=test_recovery_receipts(receipt["source_archive_sha256"],
+                                         certified["protected_evidence_inventory"],local_pg)
+            assert audit["encrypted_source_archive_sha256"]==receipt["source_archive_sha256"]
+            receipt.update(protected_audit_ledger_verified=True,
+                           protected_audit_rollback_verified=True,
+                           protected_receipts=audit["durable_receipts"])
         if mode=="integrated":
             neon=execute(candidate,BOOTSTRAP,url)
             if (neon["source_archive_sha256"]!=receipt["source_archive_sha256"]
