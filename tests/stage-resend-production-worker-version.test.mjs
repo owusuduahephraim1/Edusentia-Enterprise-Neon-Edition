@@ -106,3 +106,14 @@ test('manual protected Actions job uses only versions secret bulk and never perf
  assert.doesNotMatch(yaml,/wrangler\s+deploy|wrangler\s+secret\s+put|versions\s+deploy/);
  assert.doesNotMatch(yaml,/NEON_DATABASE_URL|PAYSTACK_SECRET_KEY/);
 });
+
+test('lockfile-free dependency install honors project-pinned Wrangler and cannot rerun npm ci',()=>{
+  const workflow=readFileSync('.github/workflows/resend-worker-undeployed-candidate.yml','utf8');
+  const packageJson=JSON.parse(readFileSync('worker/package.json','utf8'));
+  assert.equal(packageJson.devDependencies.wrangler,'4.135.0');
+  assert.match(workflow,/npm install --ignore-scripts --no-audit --no-fund --package-lock=false/);
+  assert.doesNotMatch(workflow,/^\s*npm ci(?:\s|$)/m);
+  assert.match(workflow,/p\.devDependencies\?\.wrangler!=="4\.135\.0"/);
+  assert.match(workflow,/\.\x2fnode_modules\x2f\.bin\x2fwrangler --version/);
+  assert.doesNotMatch(workflow,/\bnpx\s+wrangler\s+deploy\b/);
+});
