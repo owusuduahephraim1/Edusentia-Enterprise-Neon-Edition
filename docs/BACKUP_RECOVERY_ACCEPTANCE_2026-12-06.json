@@ -58,7 +58,7 @@
     },
     "nipe_independently_recoverable_offsite_backup": {
       "passed": false,
-      "evidence": "Owner screenshots show Dec 6 backup Completed/Not Tested, three Processing legacy integrity rehearsals with 0 rows and no Completed At, older Dec 3 and Nov 29 passed in-memory checks. This is NOT a verified offsite Neon/R2 restore."
+      "evidence": "Owner screenshots show Dec 6 backup Completed/Not Tested, three Processing legacy integrity rehearsals with 0 rows and no Completed At, older Dec 3 and Nov 29 passed in-memory checks. This is NOT a verified offsite Neon/R2 restore. 2026-12-07: Live Neon master read-only registry shows one active isolated tenant, but linked administrative and provisioner roles lack SELECT on this tenant's backup/recovery tables (SQLSTATE 42501). No privileges elevated; current Nipe checksum/offsite-restore status could not be revalidated, so production certification remains FALSE."
     },
     "owner_signed_protected_release": {
       "passed": false,
@@ -91,6 +91,14 @@
       "evidence": "2026-12-07 protected read-only GitHub Actions staging attestation https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/47778612980 ; schema 0092 + 0095 installed only on Neon qa-main branch br-cool-sun-be6i7z3v, database edusentia_qa_000001; all 10 independent migration/function/audit-trigger/RLS/restricted-access conditions passed; no production data or Worker changed.",
       "verified_conditions": 10,
       "target": "br-cool-sun-be6i7z3v/edusentia_qa_000001"
+    },
+    "staging_sql_transaction_rollback_smoke": {
+      "passed": true,
+      "evidence": "2026-12-07 read-write Neon QA transaction on br-cool-sun-be6i7z3v/edusentia_qa_000001: ephemeral synthetic completed full backup created, backup_async_begin and lease claim accepted, manifest checkpoint advanced, wrong lease and premature finish both rejected, legacy bulk-reconciliation returned 0; savepoint rolled back; final verification 0 backup_exports and 0 backup_verification_jobs. This proves SQL state-machine behavior only, not Cloudflare CPU budget or full archive restore.",
+      "all_synthetic": true,
+      "rollback_verified": true,
+      "persisted_smoke_jobs": 0,
+      "persisted_smoke_backups": 0
     }
   },
   "commercial_flags": {
@@ -164,5 +172,17 @@
       "interpretation": "Three legacy in-memory integrity rehearsals show Processing, zero checked rows and no completed timestamp. They are candidates for controlled reconciliation but the associated production table is not readable by available connector role. Passed checksums are not independent Neon+R2 restorations."
     }
   },
-  "last_validated_at_utc": "2026-12-07T08:15:06Z"
+  "last_validated_at_utc": "2026-12-07T08:15:06Z",
+  "production_neon_read_only_review": {
+    "review_date": "2026-12-07",
+    "project": "calm-grass-25059501",
+    "main_branch": "br-billowing-sun-b5jctvmk",
+    "active_isolated_registered_tenants": 1,
+    "source": "Neon read-only master tenant registry",
+    "tenant_backup_inspection": "BLOCKED_BY_INTENTIONAL_ACL",
+    "permission_sqlstate": "42501",
+    "backup_integrity_evidence_updated": false,
+    "tenant_acl_changed": false,
+    "production_data_changed": false
+  }
 }
