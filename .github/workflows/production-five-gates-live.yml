@@ -1,0 +1,49 @@
+name: Live five-gate Edusentia production readiness (read-only)
+
+# Deliberately no push or workflow_dispatch path; this audit cannot deploy.
+on:
+  pull_request:
+    paths:
+      - 'scripts/production-five-gates-live-audit.mjs'
+      - 'tests/production-five-gates-live-audit.test.mjs'
+      - '.github/workflows/production-five-gates-live.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  live-five-gates:
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.head_ref == 'ops/production-five-gates-readonly-20261207'
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    env:
+      NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL || secrets.DATABASE_URL }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      PRODUCTION_FIVE_GATE_REPORT_PATH: /tmp/edusentia-five-gate-evidence.json
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Install dependencies without lifecycle scripts
+        run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Test impossible release claims fail closed
+        run: node --test tests/production-five-gates-live-audit.test.mjs
+      - name: Perform read-only Nipe/Cloudflare/Paystack-config/public-DNS/Worker audit
+        run: node scripts/production-five-gates-live-audit.mjs
+      - name: Save factual release status and evidence
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: edusentia-five-gates-factual-readonly-evidence
+          path: /tmp/edusentia-five-gate-evidence.json
+          retention-days: 14
+          if-no-files-found: error
+      - name: Explicitly prohibit production release from this audit
+        if: success()
+        run: |
+          echo '### Edusentia five-gate assessment: actual read-only evidence collected' >> "$GITHUB_STEP_SUMMARY"
+          echo 'This workflow does not grant production GO, merge, deployment, live merchant activation or backup restore approval.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Independent same-archive isolated Neon restore, live merchant/settlement, complete mail authentication and signed production release are separate gates.' >> "$GITHUB_STEP_SUMMARY"
