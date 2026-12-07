@@ -8,6 +8,8 @@ on:
       - 'scripts/qa_recovery_neon_import.py'
       - 'scripts/qa_recovery_candidate_r2.mjs'
       - 'scripts/qa_protected_recovery_ledger.py'
+      - 'scripts/qa-staging-worker-telemetry.mjs'
+      - 'tests/qa-staging-worker-telemetry.test.mjs'
       - 'tests/test_qa_integrated_recovery_rehearsal.py'
       - 'tests/test_qa_recovery_neon_import.py'
       - 'tests/test_qa_recovery_r2_candidate.py'
@@ -66,6 +68,39 @@ jobs:
           else
             echo 'remote_approved_source=false' >> "$GITHUB_OUTPUT"
           fi
+
+  qa-worker-analytics-readonly:
+    name: Staging Worker measured CPU and memory (read-only)
+    needs: local-archive-and-remote-scope
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.head_ref == 'fix/backup-verify-cpu-resumable-20261206' &&
+      vars.BACKUP_RECOVERY_QA_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    environment: teacher-library-staging
+    timeout-minutes: 8
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.TEACHER_STAGING_CF_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.TEACHER_STAGING_CF_ACCOUNT_ID }}
+      BACKUP_RECOVERY_QA_ENABLED: ${{ vars.BACKUP_RECOVERY_QA_ENABLED }}
+      QA_TELEMETRY_REPORT_FILE: ${{ runner.temp }}/staging-worker-metrics.json
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Validate staging-only scope and grouped metrics
+        run: node --test tests/qa-staging-worker-telemetry.test.mjs
+      - name: Query 24-hour staging Worker CPU and memory only
+        run: node scripts/qa-staging-worker-telemetry.mjs
+      - name: Save non-secret metrics artifact
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: staging-worker-cpu-memory-observed
+          path: ${{ runner.temp }}/staging-worker-metrics.json
+          retention-days: 14
 
   sealed-r2-four-object-acceptance:
     name: QA encrypted archive + protected private R2 transport and cleanup

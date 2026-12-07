@@ -29,6 +29,18 @@ test("over-limit metrics cannot be reported as within resource limits",()=>{
  assert.equal(r.resource_limits_within_observed_quantiles,false);
  assert.equal(r.cpu_time_p99_ms,50000);
 });
+test("multiple analytics groups cannot hide high CPU or undercount requests",()=>{
+ const data={data:{viewer:{accounts:[{workersInvocationsAdaptive:[
+ {sum:{requests:10,errors:0},quantiles:{cpuTimeP50:100,cpuTimeP99:200,memoryUsageBytesP99:300}},
+ {sum:{requests:12,errors:1},quantiles:{cpuTimeP50:1000,cpuTimeP99:50000,memoryUsageBytesP99:20000000}}
+ ]}]}}};
+ const r=summarizeTelemetry(data,{since:"a",until:"b"});
+ assert.equal(r.requests,22);
+ assert.equal(r.errors,1);
+ assert.equal(r.cpu_time_p99_ms,50);
+ assert.equal(r.sampled_groups,2);
+ assert.equal(r.full_archive_worker_load_certified,false);
+});
 test("only the canonical QA script may be reported, not the production Worker",()=>{
  assert.equal(STAGING_WORKER,"edusentia-enterprise-neon-api-staging");
  assert.notEqual(STAGING_WORKER,"edusentia-enterprise-neon-api");

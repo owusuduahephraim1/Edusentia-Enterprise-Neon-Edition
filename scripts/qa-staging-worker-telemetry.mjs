@@ -8,7 +8,7 @@ export const QUERY=`query WorkerSafety($accountTag: string!, $scriptName: string
   viewer {
     accounts(filter: { accountTag: $accountTag }) {
       workersInvocationsAdaptive(
-        limit: 1
+        limit: 100
         filter: { scriptName: $scriptName, datetime_geq: $start, datetime_leq: $end }
       ) {
         sum { requests errors }
@@ -22,22 +22,34 @@ export function summarizeTelemetry(data,{since,until}){
   const account=data.data.viewer.accounts[0];
   assert.ok(account&&Array.isArray(account.workersInvocationsAdaptive),"Staging dataset missing");
   const records=account.workersInvocationsAdaptive;
-  const counts=records.reduce((a,r)=>({requests:a.requests+Number(r.sum?.requests||0),
-    errors:a.errors+Number(r.sum?.errors||0)}),{requests:0,errors:0});
-  if(!records.length||counts.requests===0)
-    return {status:"NO_STAGING_INVOCATIONS",worker:STAGING_WORKER,requests:0,errors:0,
-      full_archive_worker_load_certified:false,production_changed:false,since,until};
-  const c=records[0].quantiles||{};
-  const cpuP50=Number(c.cpuTimeP50),cpuP99=Number(c.cpuTimeP99),memoryP99=Number(c.memoryUsageBytesP99);
-  if(![cpuP50,cpuP99,memoryP99].every(Number.isFinite)||
-     [cpuP50,cpuP99,memoryP99].some(x=>x<0))
-     throw Error("Staging runtime quantiles incomplete");
-  return {status:"STAGING_INVOCATION_TELEMETRY_COLLECTED",
-    worker:STAGING_WORKER,since,until,requests:counts.requests,errors:counts.errors,
-    cpu_time_p50_ms:cpuP50/1000,cpu_time_p99_ms:cpuP99/1000,
-    isolate_memory_p99_bytes:memoryP99,
+  if(records.length>100)throw Error("Analytics response exceeded query bound");
+  const groups=records.map(r=>{
+    const requests=Number(r?.sum?.requests),errors=Number(r?.sum?.errors);
+    const q=r?.quantiles||{};
+    const cpuP50=Number(q.cpuTimeP50),cpuP99=Number(q.cpuTimeP99),
+      memoryP99=Number(q.memoryUsageBytesP99);
+    assert.ok([requests,errors,cpuP50,cpuP99,memoryP99].every(x=>Number.isFinite(x)&&x>=0),
+      "Staging metric record incomplete");
+    assert.ok(errors<=requests,"Cloudflare errors exceeded requests");
+    return {requests,errors,cpuP50,cpuP99,memoryP99};
+  });
+  const total=groups.reduce((v,x)=>({requests:v.requests+x.requests,errors:v.errors+x.errors}),
+    {requests:0,errors:0});
+  const truncated=groups.length===100;
+  if(total.requests===0)return {status:"NO_STAGING_INVOCATIONS",worker:STAGING_WORKER,
+    requests:0,errors:0,analytics_group_limit_reached:truncated,
+    full_archive_worker_load_certified:false,production_changed:false,since,until};
+  // Conservatively report largest returned group quantile, not global p99.
+  const p50=Math.max(...groups.map(x=>x.cpuP50)),
+    p99=Math.max(...groups.map(x=>x.cpuP99)),
+    memory=Math.max(...groups.map(x=>x.memoryP99));
+  return {status:"STAGING_INVOCATION_TELEMETRY_COLLECTED",worker:STAGING_WORKER,
+    since,until,requests:total.requests,errors:total.errors,
+    sampled_groups:groups.length,analytics_group_limit_reached:truncated,
+    quantile_scope:"max_returned_group_not_global_distribution",
+    cpu_time_p50_ms:p50/1000,cpu_time_p99_ms:p99/1000,isolate_memory_p99_bytes:memory,
     configured_cpu_limit_ms:30000,isolate_memory_limit_bytes:134217728,
-    resource_limits_within_observed_quantiles:cpuP99/1000<=30000&&memoryP99<=134217728,
+    resource_limits_within_observed_quantiles:p99/1000<=30000&&memory<=134217728,
     full_archive_worker_load_certified:false,multischool_72h_certified:false,
     production_changed:false};
 }
