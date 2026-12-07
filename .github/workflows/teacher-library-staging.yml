@@ -169,6 +169,11 @@ jobs:
              [ "${{ github.head_ref }}" = "feature/ghana-wassce-2027-evidence-audit" ]; then
             psql "$TENANT_URL" -X -v ON_ERROR_STOP=1 -f database/reference-compat/verify-ghana-stage3-after-readonly.sql
           fi
+      - name: Require certified 0092/0095 backup migrations and audited ACL on isolated staging
+        if: github.event_name == 'pull_request' && github.head_ref == 'fix/backup-verify-cpu-resumable-20261206'
+        env:
+          BACKUP_RECOVERY_QA_ENABLED: ${{ vars.BACKUP_RECOVERY_QA_ENABLED }}
+        run: node scripts/backup-staging-schema-attestation.mjs
       - name: Refuse staging deployment containing cloned production school records
         run: node scripts/verify-teacher-staging-data.mjs
       - name: Require restricted renewal QA identity and owner-installed migrations before staging publish
