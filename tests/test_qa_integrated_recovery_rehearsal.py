@@ -57,6 +57,16 @@ class IntegratedRecoveryContract(unittest.TestCase):
             test_recovery_receipts("0"*64,{},PINNED_LOCAL_URL)
         self.assertIn("@127.0.0.1:5432/postgres",PINNED_LOCAL_URL)
 
+    def test_new_recovery_target_uses_only_preapproved_qa_pooler_and_consumed_source_secret(self):
+        from qa_recovery_neon_import import TARGET_DB
+        self.assertEqual(TARGET_DB,"edusentia_backup_restore_finalqa_20261207")
+        self.assertEqual(integrated.RECOVERY_NEON_BRANCH,"br-sweet-glitter-bego4og5")
+        code=(BASE/"scripts"/"qa_integrated_recovery_rehearsal.py").read_text()
+        self.assertIn("pinned_fresh_neon_url",code)
+        self.assertIn('p.path!="/edusentia_backup_restore_zip_qa"',code)
+        self.assertIn("preflight_neon(url)",code)
+        self.assertNotIn("ALTER ROLE edusentia_owner",code)
+
     def test_integrated_runner_pins_staging_and_never_contains_production_actions(self):
         code=(BASE/"scripts"/"qa_integrated_recovery_rehearsal.py").read_text()
         self.assertIn("source_archive_sha256",code)

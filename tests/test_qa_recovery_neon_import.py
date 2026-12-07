@@ -15,7 +15,7 @@ import qa_recovery_neon_import as importer
 
 FAKE_SAFE_URL = ("postgresql://edusentia_owner:synthetic-test-only-not-a-real-password"
                  "@ep-super-grass-bejvb072-pooler.c-9.us-east-2.aws.neon.tech/"
-                 "edusentia_backup_restore_zip_qa?sslmode=require")
+                 "edusentia_backup_restore_finalqa_20261207?sslmode=require")
 
 
 class NeonArchiveImportGuards(unittest.TestCase):
@@ -98,15 +98,15 @@ class NeonArchiveImportGuards(unittest.TestCase):
     def test_url_is_pinned_to_synthetic_db_role_branch_and_tls(self):
         accepted=importer.validated_connection_url(FAKE_SAFE_URL)
         self.assertEqual(accepted["role"],"edusentia_owner")
-        self.assertEqual(accepted["database"],"edusentia_backup_restore_zip_qa")
+        self.assertEqual(accepted["database"],"edusentia_backup_restore_finalqa_20261207")
         self.assertNotIn("password",accepted)
         for bad in [
             FAKE_SAFE_URL.replace("ep-super-grass-bejvb072-pooler","ep-production-database"),
             FAKE_SAFE_URL.replace("edusentia_owner:","edusentia_worker_login:"),
-            FAKE_SAFE_URL.replace("edusentia_backup_restore_zip_qa","edusentia_nis_000001"),
+            FAKE_SAFE_URL.replace("edusentia_backup_restore_finalqa_20261207","edusentia_nis_000001"),
             FAKE_SAFE_URL.replace("sslmode=require","sslmode=disable"),
             FAKE_SAFE_URL.replace("synthetic-test-only-not-a-real-password","short"),
-            "postgresql://edusentia_owner:password@localhost/edusentia_backup_restore_zip_qa"
+            "postgresql://edusentia_owner:password@localhost/edusentia_backup_restore_finalqa_20261207"
         ]:
             with self.subTest(value=bad.split("@")[-1]):
                 with self.assertRaises(archive.RecoveryRejected):
@@ -118,10 +118,26 @@ class NeonArchiveImportGuards(unittest.TestCase):
         self.assertFalse(evidence["real_r2_uploaded"])
         self.assertEqual(payload["tables"]["students"],[])
 
+    def test_source_recovery_secret_cannot_authorize_an_occupied_database_import(self):
+        import qa_integrated_recovery_rehearsal as rehearsal
+        from urllib.parse import urlsplit
+        old=("postgresql://edusentia_owner:synthetic_password_not_real"
+             "@ep-super-grass-bejvb072-pooler.c-9.us-east-2.aws.neon.tech"
+             "/edusentia_backup_restore_zip_qa?sslmode=require")
+        transformed=rehearsal.pinned_fresh_neon_url(old)
+        self.assertEqual(urlsplit(transformed).path,"/"+importer.TARGET_DB)
+        importer.validated_connection_url(transformed)
+        with self.assertRaisesRegex(Exception,"consumed isolated QA target"):
+            rehearsal.pinned_fresh_neon_url(transformed)
+        with self.assertRaisesRegex(Exception,"consumed isolated QA target"):
+            rehearsal.pinned_fresh_neon_url(old.replace("ep-super-grass","ep-production"))
+        with self.assertRaisesRegex(Exception,"consumed isolated QA target"):
+            rehearsal.pinned_fresh_neon_url(old.replace("sslmode=require","sslmode=disable"))
+
     def test_single_certified_restoration_branch_host_is_pinned(self):
         self.assertEqual(importer.QA_BRANCH_HOST,
           "ep-super-grass-bejvb072-pooler.c-9.us-east-2.aws.neon.tech")
-        self.assertEqual(importer.TARGET_DB,"edusentia_backup_restore_zip_qa")
+        self.assertEqual(importer.TARGET_DB,"edusentia_backup_restore_finalqa_20261207")
         self.assertEqual(importer.TARGET_ROLE,"edusentia_owner")
 
     def test_archive_identity_without_display_name_gets_verified_mfa_profile_name(self):

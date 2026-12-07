@@ -14,11 +14,12 @@ import os
 import subprocess
 import tempfile
 from pathlib import Path
+from urllib.parse import urlsplit, urlunsplit, parse_qs
 
 from qa_recovery_archive import (verify_and_stage, sha256_file, RecoveryRejected,
                                   AUDIT_AND_PRIVACY_TABLES, RESTORE_TABLES)
 from qa_recovery_neon_import import (validated_connection_url, validated_payload,
-                                     execute, TARGET_DB, TARGET_ROLE)
+                                     execute, TARGET_DB, TARGET_ROLE, QA_BRANCH_HOST)
 import sys
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"tests"))
 from test_qa_recovery_archive import KEY, fixture
@@ -41,6 +42,30 @@ def require_safe_runner(mode):
         raise RecoveryRejected("Dedicated staging R2 credentials required")
     if mode=="integrated" and os.getenv("BACKUP_INTEGRATED_RESTORE_QA_APPROVED")!="true":
         raise RecoveryRejected("Separate integrated Neon restore QA approval required")
+
+
+def pinned_fresh_neon_url(existing_secret):
+    """Reuse only the existing QA cluster login with a NEW pristine QA DB.
+
+    No production host/role, other source DB, or arbitrary destination can be
+    substituted. Never print or persist the password. The old DB is CONSUMED.
+    """
+    if not existing_secret:
+        raise RecoveryRejected("Protected QA recovery owner secret not configured")
+    try:
+        p=urlsplit(existing_secret)
+        if (p.scheme!="postgresql" or p.hostname!=QA_BRANCH_HOST or
+            p.username!=TARGET_ROLE or p.path!="/edusentia_backup_restore_zip_qa" or
+            not p.password or len(p.password)<=10 or p.fragment or
+            parse_qs(p.query).get("sslmode")!=["require"]):
+            raise RecoveryRejected("Protected source secret must belong to the consumed isolated QA target")
+        target=urlunsplit((p.scheme,p.netloc,"/"+TARGET_DB,p.query,""))
+        validated_connection_url(target)
+        return target
+    except RecoveryRejected:
+        raise
+    except Exception as exc:
+        raise RecoveryRejected("Invalid protected QA database secret") from exc
 
 
 def preflight_neon(url):
@@ -71,9 +96,8 @@ def preflight_neon(url):
 
 def run(mode):
     require_safe_runner(mode)
-    url=os.getenv("QA_RECOVERY_DATABASE_URL","") if mode=="integrated" else ""
+    url=pinned_fresh_neon_url(os.getenv("QA_RECOVERY_DATABASE_URL","")) if mode=="integrated" else ""
     if mode=="integrated":
-        if not url:raise RecoveryRejected("Protected dedicated QA recovery database URL not configured")
         preflight_neon(url)
     directory=Path(os.getenv("RUNNER_TEMP") or tempfile.gettempdir())
     with tempfile.TemporaryDirectory(prefix="edusentia-isolated-disaster-qa-",dir=directory) as temp:

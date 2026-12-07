@@ -19,7 +19,7 @@ from qa_recovery_archive import (RESTORE_TABLES, BACKUP_TABLES, AUDIT_AND_PRIVAC
                                  CHUNK, MAX_ARCHIVE, RecoveryRejected, require,
                                  protected_evidence_inventory)
 
-TARGET_DB = "edusentia_backup_restore_zip_qa"
+TARGET_DB = "edusentia_backup_restore_finalqa_20261207"
 TARGET_ROLE = "edusentia_owner"
 QA_BRANCH_HOST = "ep-super-grass-bejvb072-pooler.c-9.us-east-2.aws.neon.tech"
 QA_SCHOOL_CODE = "SCH-000000"
