@@ -2,7 +2,10 @@ name: Nipe ONE-TIME owner-authorized 96-file ciphertext recovery copy
 
 # Owner authorized proceeding on 2026-12-07. This is ONLY a passive encrypted
 # replica into an existing PRIVATE bucket on the SAME Cloudflare account.
-# It never restores live school data, changes SQL rows, or deploys a Worker.
+# REST bearer PUT did NOT enforce If-None-Match in a real synthetic probe.
+# Use a unique empty archive prefix and per-object GET 404 guard; this is NOT
+# an atomic immutable write. No other writer may target this recovery prefix.
+# The job never restores live school data, changes SQL rows or deploys a Worker.
 on:
   pull_request:
     paths:
@@ -42,7 +45,7 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 2
-      - name: Refuse unless this commit ADDS the one-time workflow
+      - name: Refuse unless this commit explicitly updates the one-time workflow
         id: owner
         shell: bash
         run: |
@@ -66,7 +69,7 @@ jobs:
         run: |
           node --test tests/nipe-r2-existing-token-copy.test.mjs tests/nipe-r2-recovery-copy.test.mjs
           node scripts/nipe-r2-existing-token-copy.mjs --self-test
-      - name: Prove atomic no-overwrite header and cleanup on one synthetic object
+      - name: Verify one synthetic recovery PUT, SHA256 readback and cleanup
         if: steps.owner.outputs.run == 'true'
         run: node scripts/nipe-r2-existing-token-write-probe.mjs
       - name: Select latest exact Nipe encrypted backup from restricted Neon metadata
@@ -75,12 +78,12 @@ jobs:
           node scripts/nipe-r2-live-inventory.mjs
           test -s "$NIPE_R2_SELECTED_CONFIG_PATH"
           test "$(stat -c '%a' "$NIPE_R2_SELECTED_CONFIG_PATH")" = '600'
-      - name: Transfer encrypted 96-file archive without overwriting existing objects
+      - name: Copy into the confirmed-empty backup prefix and verify 96 ciphertext objects
         if: steps.owner.outputs.run == 'true'
         run: |
           node scripts/nipe-r2-existing-token-copy.mjs
           test -s "$R2_EVIDENCE_PATH"
-      - name: Re-attest exact source and destination inventory without school data
+      - name: Re-attest actual source and destination inventories without reading student records
         if: steps.owner.outputs.run == 'true'
         env:
           NIPE_REQUIRE_EMPTY_DEST: 'false'
