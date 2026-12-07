@@ -72,3 +72,15 @@ Owner configured and saved required-reviewer protections on GitHub environment `
 GitHub [Actions run #47936765265](https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/47936765265), triggered by `workflow_dispatch` on `main`, **completed success**. Job `guard-main` passed and job `verify-production-secret-presence` passed. The latter logged only `Production Resend key: PRESENT (value was not accessed)` and expressly confirmed no email sent, Worker mutation, or other secret changes. The PR-context regression job was correctly skipped on manual dispatch.
 
 **Precise scope:** protected GitHub Environment `RESEND_API_KEY` exists and can be resolved by authorized Actions jobs. This does **not** prove the key's real Resend validity or authorize installing it into production Cloudflare Worker. Previous production Worker inspection found **no** `RESEND_API_KEY` or `EMAIL_FROM` bindings; do not conflate with this newly verified **GitHub Actions** credential. Production application email remains deployment-pending and overall five-gate release remains **NO_GO** pending isolated Nipe restore, live merchant settlement, payment and role acceptance and exact-commit owner release authorization.
+
+
+## Protected Resend production-key provider/inbox QA passed, 7 December 2026, 22:51 UTC
+
+**Actions evidence:** [Run #47938384126](https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/47938384126) on `main`, workflow introduced by merged PR #147, commit `53d1b38fcbb9a52019050da3f370a20af6e557b7`.
+
+- Manual owner-approved branch/intent guard passed. Protected environment `edusentia-worker-production` approval and one-message job passed; the PR-only synthetic test job was correctly skipped on manual dispatch.
+- Sanitized Actions job log reported `category=OWNER_INBOX_PROVIDER_ONLY_QA`, `sender=Edusentia <no-reply@notify.edusentia.com>`, masked recipient `in***@edusentia.com`, `requested=true`, `accepted=true`. GitHub did not log a Resend API key.
+- **Owner independently confirmed** the expected message **"Edusentia transactional sender QA"** was received in the real `info@edusentia.com` Zoho inbox.
+- **Acceptance:** protected **PRODUCTION Resend API credential → Resend provider → owner Zoho business inbox** is **PASSED** for one controlled provider-only QA message. Resend accepted the request and owner confirmed inbox receipt. No student/school records, real applicant links or commercial contacts were involved.
+- **Boundary:** job expressly reported `worker_secret_installed=false`, `public_onboarding_enabled=false`, `payment_enabled=false`. The production Cloudflare Worker still needs controlled installation of its `RESEND_API_KEY` and `EMAIL_FROM` bindings, a separate Worker-level transactional flow acceptance, isolated Nipe recovery acceptance and other launch gates. No Worker deployment was performed and overall commercial release remains **NO-GO**.
+
