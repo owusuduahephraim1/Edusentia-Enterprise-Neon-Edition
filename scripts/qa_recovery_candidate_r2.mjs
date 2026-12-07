@@ -80,7 +80,31 @@ async function verifyCandidate(root){
   const files=await list(root);
   assert.equal(files.length,evidence.objects);
   assert.equal(files.reduce((n,x)=>n+x.size,0),evidence.plaintext_bytes);
-  return {files,evidence};
+  // The recovered ZIP was AES-GCM authenticated before staging. Validate
+  // each local candidate against the manifest-bound ledger before any R2 API call.
+  // A local file modified to the same byte length must fail closed, not merely
+  // be uploaded and then compared against its own modified digest.
+  const inventory=evidence.object_integrity_inventory;
+  assert.ok(Array.isArray(inventory),"Missing authenticated object integrity ledger");
+  assert.equal(inventory.length,evidence.objects,"Object integrity ledger count mismatch");
+  const expectedByKey=new Map();
+  for(const item of inventory){
+    assert.ok(item && typeof item==="object","Invalid object integrity item");
+    assert.equal(safeName(item.key),item.key);
+    assert.ok(BUCKETS.has(item.key.split("/")[0]),"Unexpected object ledger bucket");
+    assert.ok(Number.isSafeInteger(item.bytes) && item.bytes>=0,"Invalid object ledger byte size");
+    assert.match(item.sha256,/^[a-f0-9]{64}$/,"Invalid object ledger digest");
+    assert.ok(!expectedByKey.has(item.key),"Duplicate object integrity ledger entry");
+    expectedByKey.set(item.key,item);
+  }
+  for(const file of files){
+    const item=expectedByKey.get(file.key);
+    assert.ok(item,"Recovered object missing from authenticated ledger");
+    assert.equal(file.size,item.bytes,"Recovered object size differs from authenticated ZIP");
+    assert.equal(await sha256(file.file),item.sha256,
+      "Recovered object digest differs from authenticated ZIP");
+  }
+  return {files,evidence,expectedByKey};
 }
 if(process.argv.includes("--self-test")){
   for(const bad of ["../escape","/absolute","objects\\file","", "bucket//file"]){
@@ -90,6 +114,10 @@ if(process.argv.includes("--self-test")){
     BUCKET+"/qa/recovery-candidates/99-1/student-photos/test.bin");
   assert.throws(()=>toRemote("qa/recovery-candidates/99-1/","system-backups/secret"));
   console.log(JSON.stringify({status:"QA_R2_CANDIDATE_PATH_GUARDS_PASSED",remote:false}));
+}else if(process.argv[2]==="--inspect-candidate"){
+  // Offline CI preflight only, with no Cloudflare credentials or network calls.
+  const {files}=await verifyCandidate(resolve(process.argv[3]||""));
+  console.log(JSON.stringify({status:"QA_CANDIDATE_MANIFEST_BOUND",objects:files.length,remote:false}));
 }else{
   const run=String(process.env.GITHUB_RUN_ID||"");
   const attempt=String(process.env.GITHUB_RUN_ATTEMPT||"");
@@ -105,7 +133,7 @@ if(process.argv.includes("--self-test")){
   const root=resolve(process.argv[2]||"");
   assert.ok(root.startsWith(resolve(process.env.RUNNER_TEMP||"/tmp")+sep),
     "Synthetic candidate must live within the GitHub runner temporary directory");
-  const {files,evidence}=await verifyCandidate(root);
+  const {files,evidence,expectedByKey}=await verifyCandidate(root);
   const prefix="qa/recovery-candidates/"+run+"-"+attempt+"-"+randomUUID()+"/";
   const attempted=[],work=await mkdtemp(join(tmpdir(),"edusentia-r2-readback-"));
   let deleted=0,cleanupFailed=0,verified=0;
@@ -115,6 +143,8 @@ if(process.argv.includes("--self-test")){
       // Register *before* PUT so even a partially failed request is cleaned.
       attempted.push(remote);
       const digest=await sha256(file);
+      assert.equal(digest,expectedByKey.get(key).sha256,
+        "Recovered object changed after preflight; refusing remote upload");
       wrangler(["put",remote,"--file",file,"--content-type","application/octet-stream","--remote","--force"]);
       const downloaded=join(work,"readback.bin");
       await rm(downloaded,{force:true});
