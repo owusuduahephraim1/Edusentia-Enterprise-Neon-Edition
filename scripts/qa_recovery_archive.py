@@ -50,6 +50,41 @@ AUDIT_AND_PRIVACY_TABLES = (
 BACKUP_TABLES = RESTORE_TABLES + AUDIT_AND_PRIVACY_TABLES
 assert len(RESTORE_TABLES) == 54 and len(BACKUP_TABLES) == 64
 
+# These ten tables are encrypted in the source archive but must never be
+# silently replayed as ordinary school data. Their record counts and SHA-256
+# fingerprints travel as privacy-preserving QA-only reconciliation evidence.
+PROTECTED_RECOVERY_CATEGORIES = {
+    "privacy_retention_review_required": (
+        "data_retention_policies", "privacy_requests",
+    ),
+    "security_audit_immutable_archive": (
+        "security_events", "security_verification_runs", "recovery_test_runs",
+        "audit_log", "audit_log_archives", "audit_log_archive_entries",
+    ),
+    "diagnostics_retention_review_required": (
+        "client_error_events", "system_maintenance_log",
+    ),
+}
+assert set(sum((list(v) for v in PROTECTED_RECOVERY_CATEGORIES.values()), [])) == set(AUDIT_AND_PRIVACY_TABLES)
+
+
+def protected_evidence_inventory(tables: dict) -> dict:
+    """Record count and content digest only; never publish the sensitive rows."""
+    inventory = {}
+    for category, names in PROTECTED_RECOVERY_CATEGORIES.items():
+        inventory[category] = {}
+        for name in names:
+            rows = tables.get(name)
+            require(isinstance(rows, list), "protected table inventory missing: " + name)
+            canonical = json.dumps(rows, sort_keys=True, ensure_ascii=False,
+                                   separators=(",", ":")).encode("utf8")
+            inventory[category][name] = {
+                "rows": len(rows),
+                "sha256": hashlib.sha256(canonical).hexdigest(),
+                "disposition": "ARCHIVED_NOT_REPLAYED",
+            }
+    return inventory
+
 
 class RecoveryRejected(ValueError):
     """Invalid or unsafe recovery candidate. No live state may change."""
@@ -275,7 +310,11 @@ def verify_and_stage(archive: Path, derived_key: bytes, candidate_root: Path,
                     if fail_after_objects is not None and copied == fail_after_objects:
                         raise RecoveryRejected("injected mid-recovery object failure")
                 shutil.copyfile(work / "database.json", candidate_root / "QA_DATABASE.json")
+                protected_inventory = protected_evidence_inventory(payload["tables"])
                 evidence = {"status": "ISOLATED_QA_CANDIDATE_VERIFIED", "tables": len(RESTORE_TABLES),
+                            "protected_evidence_inventory": protected_inventory,
+                            "protected_evidence_rows": sum(len(payload["tables"][name])
+                                for name in AUDIT_AND_PRIVACY_TABLES),
                             "backed_up_tables_checked": len(BACKUP_TABLES),
                             "audit_and_privacy_tables_preserved_in_qa_snapshot": len(AUDIT_AND_PRIVACY_TABLES),
                             "objects": copied, "plaintext_bytes": total_bytes,
