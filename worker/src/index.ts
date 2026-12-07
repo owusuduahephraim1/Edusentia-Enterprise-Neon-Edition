@@ -28,11 +28,15 @@ export default { async fetch(request:Request,env:Env):Promise<Response>{
   }
 },
   async scheduled(controller:ScheduledController,env:Env,ctx:ExecutionContext):Promise<void>{
-    ctx.waitUntil(dispatchScheduledNotifications(env));
-    // Separate journal and CAS leases prevent lost HTTP responses from leaving
-    // indefinite processing states. Gated off until synthetic QA certification.
-    if(controller.cron==="*/5 * * * *")
-      ctx.waitUntil(dispatchBackupVerificationJobs(env));
+    // Preserve the existing notification cadence and daily maintenance.
+    // The verification Cron is separate so a faster queue schedule cannot
+    // produce duplicate notifications or accidentally accelerate payments.
+    if(controller.cron==="*/5 * * * *" || controller.cron==="0 2 * * *")
+      ctx.waitUntil(dispatchScheduledNotifications(env));
+    // Still fail-closed in dispatchBackupVerificationJobs() until explicitly
+    // authorized; one stage per tick and no production two-stage override.
+    if(controller.cron==="*/2 * * * *")
+      ctx.waitUntil(dispatchBackupVerificationJobs(env,controller.scheduledTime));
     if(controller.cron==="0 2 * * *"){
       ctx.waitUntil(dispatchScheduledBackups(env));
       ctx.waitUntil(platformPackageMaintenance(env,db(env)));

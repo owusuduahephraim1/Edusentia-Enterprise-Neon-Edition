@@ -1,10 +1,10 @@
-// Conservative planning gate for the existing 5-minute verification queue.
+// Conservative planning gate for the dedicated 2-minute verification queue.
 // A model is NOT proof that real Workers can meet a 72-hour backup objective.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import {fileURLToPath} from "node:url";
 const EXPECTED_STAGES=96;
-const CRON_MINUTES=5;
+const CRON_MINUTES=2;
 const TARGET_HOURS=72;
 const MAX_SAFE_UTILIZATION=0.8; // reserved planning headroom for retries
 export function capacityEnvelope(schools,stagesPerTick=1,{stages=EXPECTED_STAGES,tickMinutes=CRON_MINUTES,
@@ -34,7 +34,9 @@ export function assessConfiguredCapacity({
   schools=10
 }={}){
   assert.ok(config.triggers.crons.includes("*/5 * * * *"),
-    "Production 5-minute Cron has changed and requires review");
+    "Existing production notification Cron must remain unchanged");
+  assert.ok(config.triggers.crons.includes("*/2 * * * *"),
+    "Dedicated production backup verification Cron is required");
   assert.equal(config.env?.staging?.triggers?.crons?.length,0,
     "Staging scheduled execution must remain off");
   assert.equal(config.env?.staging?.vars?.BACKUP_VERIFY_STAGE_BATCH_STAGING,"2",
@@ -46,12 +48,15 @@ export function assessConfiguredCapacity({
   assert.match(worker,/BACKUP_VERIFY_STAGE_BATCH_STAGING==="2" \? 2 : 1/,
     "Production default of one stage lost");
   assert.match(cron,/controller\.cron==="\*\/5 \* \* \* \*"/);
+  assert.match(cron,/controller\.cron==="\*\/2 \* \* \* \*"/);
+  assert.match(worker,/select floor\(\$\{scheduledEpoch\}::bigint\/120\)/);
   const production=capacityEnvelope(schools,1);
   const stagingExperiment=capacityEnvelope(schools,2);
   const maxSchoolsAt20PctReserve=Math.max(...Array.from({length:25},(_,i)=>i+1)
     .filter(n=>capacityEnvelope(n,1).capacity_with_20pct_planning_reserve));
   return {status:"CAPACITY_SLA_NOT_CERTIFIED",scenario_schools:schools,
     production,stagingExperiment,max_production_schools_at_20pct_planning_reserve:maxSchoolsAt20PctReserve,
+    notification_schedule_unchanged:true,verification_cron_dedicated:true,
     admission_release_authorized:false,production_batch_size_changed:false,
     live_staging_scheduler_enabled:false,
     required_next:"Run 2+ school staging Worker 96-stage verification, measure per-tick CPU/memory, skipped stages, retries and 72-hour completion under load"};

@@ -801,11 +801,13 @@ async function processBackupVerificationStage(
   }
   fail("Unsupported persisted verification phase","backup_job_state_invalid",422);
 }
-export async function dispatchBackupVerificationJobs(env:Env){
+export async function dispatchBackupVerificationJobs(env:Env,scheduledTime?:number){
   if(!backupAsyncEnabled(env))return {disabled:true,processed:0};
   const master=db(env);
-  // DEFAULT: one tenant stage per five-minute Cron. Two stages is an
-  // explicitly controlled QA capacity experiment, never a production default.
+  // DEFAULT: one tenant stage per dedicated TWO-minute Cron. Two stages is
+  // an explicitly controlled QA capacity experiment, never a production default.
+  // This improves a 10-school mathematical bound from 80h to 32h, but remains
+  // unverified under live Worker CPU, retries and multi-school conditions.
   // Sequential processing bounds peak isolate memory; scheduled invocations
   // still share one CPU budget, so this is NOT a production SLA certification.
   const stagesPerTick=env.APP_ORIGIN==="https://edusentia-library-staging.pages.dev" &&
@@ -813,6 +815,10 @@ export async function dispatchBackupVerificationJobs(env:Env){
   // The rotated contiguous window advances by batch size. Every eligible
   // school appears in the full roster, including positions after the first
   // 100. No tenant is processed twice within the same Cron tick.
+  // Use scheduledTime (UTC epoch ms) rather than wall-clock receipt time:
+  // delayed delivery must not silently shift a school's fair roster slot.
+  const scheduledEpoch=Number.isFinite(scheduledTime)?Math.floor(Number(scheduledTime)/1000):
+    Math.floor(Date.now()/1000);
   const tenants=await master`
     with active as (
       select tenant_code,database_name,
@@ -822,7 +828,7 @@ export async function dispatchBackupVerificationJobs(env:Env){
       where status='active' and database_state='isolated_ready'
         and database_name is not null
     ), slot as (
-      select floor(extract(epoch from now())/300)::bigint as tick
+      select floor(${scheduledEpoch}::bigint/120)::bigint as tick
     )
     select a.tenant_code,a.database_name
     from active a cross join slot s
