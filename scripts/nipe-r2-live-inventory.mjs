@@ -106,7 +106,8 @@ async function main(){
       'selected backup config must use restricted temporary path');
     writeFileSync(process.env.NIPE_R2_SELECTED_CONFIG_PATH,JSON.stringify({
       tenantId:registered[0].tenant_id,backupId:b.id,backupKey:b.backup_key,
-      accountId:process.env.CLOUDFLARE_ACCOUNT_ID,encryptedObjects:Number(b.encrypted_count)
+      accountId:process.env.CLOUDFLARE_ACCOUNT_ID,encryptedObjects:Number(b.encrypted_count),
+      requireEmptyDest:process.env.NIPE_REQUIRE_EMPTY_DEST==='true'
     }),{mode:0o600});
   }
   if(process.env.NIPE_R2_PREFLIGHT_OUTPUT)
