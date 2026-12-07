@@ -38,7 +38,7 @@
     },
     "same_authenticated_archive_r2_and_neon_cutover": {
       "passed": false,
-      "evidence": "2026-12-07 run #47794307299 passed same-source encrypted ZIP R2 readback (1 sealed archive + 4 private QA objects), 10 protected table receipts and injected rollback in a disposable local PostgreSQL 17 service, all with one ZIP SHA c0bbaf0edf6e91c6de8fc33720cbbe7daab178fb4b46823e91efbacd4b585450 and 5/5 objects deleted. The cloud-Neon import job was separately gated and SKIPPED, since its protected owner credential and pristine recovery database remain outstanding. Therefore the *same-archive Neon and R2 live-cutover* claim remains UNPROVEN. No production tenant or R2 namespace routing changed. 2026-12-07: NEW disposable cloud Neon branch br-sweet-glitter-bego4og5 has pristine current-template recovery DB, QA-only 0093; real 54-table synthetic replay and later-table SQLSTATE22P02 failure rollback separately succeeded with zero residual identities/jobs. However these direct QA DB tests were not imported from the exact previously staged encrypted R2 ZIP. Protected GitHub URL secret and integrated CI are still unproven."
+      "evidence": "2026-12-07 protected run #47804937799: isolated real cloud-Neon import of exactly the SAME authenticated synthetic ZIP verified from dedicated R2 succeeded. SHA-256 e0a913e34ff6ab8d930cca2fbf6c946c1d383d9520bc3e4b0bb0a7cacf9c272d; 54 operational table inventories, 2 validated rows, 10 protected archived table inventories, 4 private R2 objects plus sealed ZIP SHA readback and 5/5 QA object cleanup; immutable receipts/rollback in disposable local PostgreSQL. Independent Neon read confirmed 1 synthetic user/profile/tenant/completed restore and zero students. This target is now occupied and cannot be reused. The persisted QA restore-job package_checksum is a synthetic placeholder rather than the actual ZIP SHA; durable same-source audit provenance and live cross-resource namespace cutover/rollback are NOT certified. No production namespace routing or Nipe data changed."
     },
     "actual_cloudflare_worker_cpu_memory": {
       "passed": false,
@@ -50,7 +50,7 @@
     },
     "privacy_and_audit_tables_controlled_restore": {
       "passed": false,
-      "evidence": "2026-12-07 run #47794307299 safely preserved all 10 source table count/SHA-256 receipts, including 2 nonempty synthetic protected rows sealed inside the original QA ZIP, and verified immutable append-only QA receipt persistence plus failure rollback in disposable LOCAL PostgreSQL 17. This does not implement approved retention, signed durable evidence escrow, cloud-Neon identity-bound privacy reconciliation or production audit-chain restoration, which remain blocked."
+      "evidence": "2026-12-07 run #47794307299 safely preserved all 10 source table count/SHA-256 receipts, including 2 nonempty synthetic protected rows sealed inside the original QA ZIP, and verified immutable append-only QA receipt persistence plus failure rollback in disposable LOCAL PostgreSQL 17. This does not implement approved retention, signed durable evidence escrow, cloud-Neon identity-bound privacy reconciliation or production audit-chain restoration, which remain blocked. 2026-12-07 run #47804937799 now also binds protected archive table inventories to the SAME encrypted ZIP imported into cloud Neon, but the ten protected source tables remain archived, not replayed, and immutable receipts were tested only in disposable local PostgreSQL. Independent durable audit escrow, identity-authorized ten-table reconciliation, retention policy and live proof remain unverified."
     },
     "multischool_72h_load_acceptance": {
       "passed": false,
@@ -172,7 +172,7 @@
       "interpretation": "Three legacy in-memory integrity rehearsals show Processing, zero checked rows and no completed timestamp. They are candidates for controlled reconciliation but the associated production table is not readable by available connector role. Passed checksums are not independent Neon+R2 restorations."
     }
   },
-  "last_validated_at_utc": "2026-12-07T10:24:00Z",
+  "last_validated_at_utc": "2026-12-07T10:57:07Z",
   "production_neon_read_only_review": {
     "review_date": "2026-12-07",
     "project": "calm-grass-25059501",
@@ -226,15 +226,50 @@
     "valid_replay_transaction_rolled_back_to_pristine": true,
     "late_invalid_uuid_rejected_sqlstate": "22P02",
     "late_failure_transaction_rolled_back_to_pristine": true,
-    "residual_auth_users": 0,
-    "residual_profiles": 0,
-    "residual_tenants": 0,
-    "residual_restore_jobs": 0,
-    "same_authenticated_source_zip_as_staging_r2": false,
-    "protected_qa_database_url_secret_verified_in_github": false,
-    "protected_integrated_replay_job_executed": false,
+    "same_authenticated_source_zip_as_staging_r2": true,
+    "protected_qa_database_url_secret_verified_in_github": true,
+    "protected_integrated_replay_job_executed": true,
     "cross_resource_cutover_authorized": false,
     "production_data_changed": false,
-    "documentation": "docs/QA_INTEGRATED_RESTORE_PROVISIONED_2026-12-07.md"
+    "documentation": "docs/QA_INTEGRATED_RESTORE_PROVISIONED_2026-12-07.md",
+    "currently_pristine": false,
+    "imported_single_use_consumed": true,
+    "post_import_counts": {
+      "auth_users": 1,
+      "profiles": 1,
+      "tenants": 1,
+      "completed_restore_jobs": 1,
+      "students": 0,
+      "school_settings": 1
+    },
+    "post_import_read_verified": true
+  },
+  "qa_one_archive_real_neon_r2_integrated_rehearsal": {
+    "passed": true,
+    "verified_at_utc": "2026-12-07T10:57:07Z",
+    "run": "https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/47804937799",
+    "protected_job_id": "146580447902",
+    "receipt_artifact_id": "16053635359",
+    "exact_authenticated_archive_sha256": "e0a913e34ff6ab8d930cca2fbf6c946c1d383d9520bc3e4b0bb0a7cacf9c272d",
+    "staging_r2_encrypted_zip_sha_readback": true,
+    "staging_r2_private_objects_verified": 4,
+    "staging_r2_temporary_objects_deleted": 5,
+    "staging_r2_cleanup_failures": 0,
+    "target_qa_project": "damp-bird-25634962",
+    "target_qa_branch": "br-sweet-glitter-bego4og5",
+    "target_database": "edusentia_backup_restore_zip_qa",
+    "cloud_neon_54_table_import_committed": true,
+    "neon_verified_operational_rows": 2,
+    "protected_table_inventories_archived": 10,
+    "protected_nonempty_synthetic_source_rows": 2,
+    "disposable_local_postgres_immutable_receipts_verified": 10,
+    "local_postgres_injected_rollback_verified": true,
+    "signed_cloud_offsite_audit_retention_certified": false,
+    "independent_live_school_restore_certified": false,
+    "live_cross_resource_namespace_cutover_certified": false,
+    "qa_restore_job_actual_source_sha_persisted": false,
+    "qa_restore_job_checksum_observed": "SHA-256 placeholder, not original source SHA (requires separate fix before durable source-bound audit certification)",
+    "production_changed": false,
+    "release_approved": false
   }
 }
