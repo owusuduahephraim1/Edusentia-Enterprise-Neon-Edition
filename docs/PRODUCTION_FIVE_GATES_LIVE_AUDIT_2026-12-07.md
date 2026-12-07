@@ -1,0 +1,32 @@
+# Edusentia production: five-gate live read-only decision, 7 December 2026
+
+## Decision: NO-GO, 0 / 5 complete end-to-end gates
+
+**Evidence run:** https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/47863639837
+**Evidence ZIP:** https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/47863639837/artifacts/16077984109
+**Prepared in:** draft PR #145. Existing independently protected branches PR #141 (staged backup verification) and #144 (ciphertext R2 copy) remain unmerged.
+**Scope:** owner-authorized read-only live checks against the production main Neon database, Nipe tenant metadata, Cloudflare Worker settings and existing same-account R2 buckets. No SQL mutation, object PUT/DELETE, payment, email send, Worker deployment or secrets disclosure.
+
+### Measured facts
+- Production Worker HTTPS /api/health **200**, database=true, storage=true.
+- Current Nipe full encrypted archive ID ae0773aa-fb8d-4b54-bf3e-b207e5ec9d96, completed 2026-12-06 16:15:45 UTC; source **96 encrypted objects**, 167,510,516 bytes; same-account recovery **96 matching objects**, identical total bytes. Prior complete per-object SHA-256 ciphertext readback confirmed in run #47854034766.
+- That specific backup still has verification_status=not_tested, verification_checked_at=NULL, offsite_copied_at=NULL, **zero** passed full recovery tests and **one** unfinished recovery test. Do not mark it restored or account-independent based on the R2 copy.
+- Nipe operational licence currently active, expiry 2026-12-18T23:59:59.999Z; owner should address renewal before expiry.
+- Deployed Cloudflare Worker secret binding names: all **six** audited essential bindings present, including BACKUP_ENCRYPTION_KEY and BACKUP_SIGNING_SECRET. Secret VALUES were never read.
+- Deployed production RESEND_API_KEY binding **absent**, PAYSTACK_SECRET_KEY binding **absent**. Production Worker PAYSTACK_MODE=disabled, BILLING_CHECKOUT_ENABLED=false, PAYSTACK_LIVE_APPROVED=false, SCHOOL_APPLICANT_LOGIN_ENABLED=false.
+- Public DNS resolver from GitHub Actions found no MX/SPF/DMARC for root edusentia.com; independent authoritative DNS cross-check and actual provider-mailbox delivery are still needed. No production DKIM, controlled inbox delivery or separate business-mailbox activation was certified. The Resend QA sender notify.edusentia.com was previously shown verified in staging documentation, not equivalent to a configured production email secret.
+- Neon master: **0** billing orders, **0** billing events, **0** enabled GHS plan prices. No live Paystack merchant ownership, settlement, refund or signed live webhook acceptance evidence. Do not invent approval or collect money.
+- Repository full nonproduction regression: **846 tests**, **843 passed**, **zero failures**, **three TODO**; npm run check passed. The 3 TODOs do not certify live student identity, Worker load, a real merchant or provider inbox.
+
+### Required work to close each gate
+1. **Recovery:** create a new confidential, isolated, authorized Neon recovery DB and private recovery R2 namespace. Import/authenticate/decrypt the **same** sealed Nipe backup with existing production-controlled key through a privileged audit route that does NOT expose encryption key or student data to public logs/artifacts. Prove source SHA, counts, 93 original object checksums, 10 protected privacy/audit tables, identity reconciliation, ownership and measured RPO/RTO. Preserve production fail-closed restore. Use only controlled clean room/privileged test; a Neon branch clone by itself is not encrypted archive recovery.
+2. **Backup engine:** independent code review then finish draft #141 in staging: real full-size Worker CPU/memory, durable verification/retry, 2-minute/two-stage scheduler actual runtime, interrupted job recovery, 10-school 72-hour target, versioned storage namespace and authorized CAS cutover/rollback. Do not merge/deploy based on synthetic tests.
+3. **Security/email:** actual full tenant isolation and permission acceptance under role-specific MFA accounts. Configure owner-controlled company mailbox provider and verified MX/SPF/DKIM/DMARC. Activate audited protected production transactional sender secrets only after domain ownership/provider approval; prove a real controlled-inbox one-time applicant link redemption, replay rejection, login and full provisioning. Do not expose students or send unsolicited email.
+4. **Paystack Live:** separately validate legal merchant ownership, Ghana settlement bank and Paystack live activation; owner approves six GHS price periods and legal/tax/refund terms. Install live key privately under protected Worker secret management, select approved HMAC webhook mode, verify controlled real payment/settlement/refund and licence activation. No fake transactions or force-flipping flags. Public checkout remains DISABLED.
+5. **Protected release:** independent reviewer signs exact combined commit and rollback owner, apply reviewed migrations in correct DB roles, perform planned backend-first Worker/Pages deployment, re-check prod service health, role workflows, business email, merchant and R2 recovery; rollback on any failed gate. GO only when all above proofs exist.
+
+### External account/approval dependencies
+Connected tools can verify the existing GitHub, Neon and Cloudflare resources, but no connected Paystack merchant-management, Resend sender-management, or Zoho mail setup action was found. Production lacks both provider secret bindings, so these cannot be created out of the existing Cloudflare token. User credentials, real bank/merchant ownership and commercial price approvals must not be guessed. No paid browser-automation service or additional Cloudflare account is required or permitted for this project.
+
+### Security and governance
+No production configuration switches, school account roles, retention locks, payment states or database rows were changed by this audit. Same-account R2 recovery protects only against a subset of bucket failures and is not account-independent. The repository is **not** certified for unrestricted real-school paid onboarding on this evidence.
