@@ -8,7 +8,7 @@ test("official backup recovery release refuses production while required real pr
   assert.equal(out.decision,"NO_GO");
   assert.equal(out.production_changed,false);
   assert.equal(out.unsafeConfig,false);
-  assert.equal(out.checked,16);
+  assert.equal(out.checked,17);
   assert.ok(!out.remaining.includes("resumable_checkpoint_resume_and_retry_exhaustion_qa"));
   assert.ok(!out.remaining.includes("explicit_mfa_legacy_reconciliation_qa"));
   assert.ok(out.remaining.includes("actual_cloudflare_worker_cpu_memory"));
@@ -29,6 +29,13 @@ test("QA batch optimization, paid plan and older R2 success do not override prod
   assert.equal(m.checks.workers_paid_active.passed,true);
   assert.equal(m.checks.qa_archive_sha_bound_to_neon.passed,true);
   assert.equal(m.checks.verified_r2_archive_93_objects.passed,true);
+  assert.equal(m.checks.verified_r2_archive_93_objects.uploaded_objects,93);
+  assert.equal(m.checks.verified_r2_archive_93_objects.checksum_verified_objects,93);
+  assert.equal(m.checks.verified_r2_archive_93_objects.cleanup_objects,93);
+  assert.equal(m.checks.verified_r2_archive_93_objects.cleanup_failed,0);
+  assert.equal(m.checks.qa_r2_cleanup_fail_closed.passed,true);
+  assert.equal(m.checks.qa_r2_cleanup_fail_closed.objects_deleted,93);
+  assert.equal(m.checks.qa_r2_cleanup_fail_closed.cleanup_failed,0);
   assert.equal(m.checks.same_authenticated_archive_r2_and_neon_cutover.passed,false);
   assert.equal(m.checks.staging_two_stage_scheduler_runtime_load_test.passed,false);
   const c=JSON.parse(fs.readFileSync("worker/wrangler.jsonc","utf8"));
