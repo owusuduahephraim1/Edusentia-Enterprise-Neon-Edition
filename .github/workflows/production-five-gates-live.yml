@@ -7,6 +7,7 @@ on:
       - 'scripts/production-five-gates-live-audit.mjs'
       - 'tests/production-five-gates-live-audit.test.mjs'
       - 'scripts/production-anonymous-access-smoke.mjs'
+      - 'scripts/edusentia-mail-domain-preflight.mjs'
       - 'tests/production-anonymous-access-smoke.test.mjs'
       - '.github/workflows/production-five-gates-live.yml'
 
@@ -91,3 +92,21 @@ jobs:
         run: |
           echo 'Guest session and selected protected GET routes denied access in live production.' >> "$GITHUB_STEP_SUMMARY"
           echo 'No authenticated role, AAL2, live tenant isolation or student operations certified.' >> "$GITHUB_STEP_SUMMARY"
+
+  read-only-domain-mail-inspection:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    permissions:
+      contents: read
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Read existing Cloudflare MX/SPF/DMARC/DKIM record counts, never edit
+        run: node scripts/edusentia-mail-domain-preflight.mjs
+      - name: Record no-mutation limit
+        if: success()
+        run: |
+          echo 'The domain check only reads provider DNS record metadata and never writes DNS, sends email or claims inbox acceptance.' >> "$GITHUB_STEP_SUMMARY"
