@@ -1,0 +1,82 @@
+name: Prepare an undeployed production Resend Worker version (protected)
+
+# DO NOT deploy new versions to production traffic from this workflow.
+# Any Cloudflare candidate write requires separate manual dispatch and the
+# existing edusentia-worker-production required reviewer gate.
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/resend-worker-undeployed-candidate.yml'
+      - 'scripts/stage-resend-production-worker-version.mjs'
+      - 'tests/stage-resend-production-worker-version.test.mjs'
+  workflow_dispatch:
+    inputs:
+      action:
+        type: choice
+        required: true
+        description: 'Create ONLY a new undeployed Worker version; no traffic shift'
+        options: [CREATE_UNDEPLOYED_VERSION]
+
+permissions:
+  contents: read
+
+# Match existing production Worker deployment concurrency to prevent overlap.
+concurrency:
+  group: cloudflare-worker-production
+  cancel-in-progress: false
+
+jobs:
+  regression:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Verify protected candidate is nondeployed and all gates fail closed
+        run: node --test tests/stage-resend-production-worker-version.test.mjs
+
+  manual-main-guard:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Require explicit reviewed main-branch version preparation
+        env:
+          REF: ${{ github.ref }}
+          ACTION: ${{ inputs.action }}
+        run: |
+          set -euo pipefail
+          if [ "$REF" != 'refs/heads/main' ] || [ "$ACTION" != 'CREATE_UNDEPLOYED_VERSION' ]; then
+            echo '::error::Only manually approved main-branch UNDEPLOYED candidate version is allowed'
+            exit 1
+          fi
+          echo 'No traffic change has been authorized by this workflow.'
+
+  prepare-undeployed-version:
+    if: github.event_name == 'workflow_dispatch'
+    needs: manual-main-guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    environment:
+      name: edusentia-worker-production
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+      EDUSENTIA_STAGE_ACTION: ${{ inputs.action }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Install pinned project Wrangler without lifecycle scripts
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Prepare a single undeployed Worker version with both email bindings
+        run: node scripts/stage-resend-production-worker-version.mjs --prepare
+      - name: Preserve production NO-GO gate
+        if: success()
+        run: |
+          echo 'New Resend Worker version PREPARED ONLY. Existing deployment snapshot unchanged.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'No production traffic, Neon, R2, registration, payments, licences or cloud service credentials rotated.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Release requires independent Nipe archive restore and other five-gate production acceptance.' >> "$GITHUB_STEP_SUMMARY"
