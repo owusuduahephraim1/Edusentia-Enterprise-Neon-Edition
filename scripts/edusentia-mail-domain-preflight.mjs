@@ -4,6 +4,7 @@
  * Never shows record contents or tokens; never changes zone or email routing.
  */
 import {pathToFileURL} from "node:url";
+import dns from 'node:dns/promises';
 export function summarizeDns(records){
   const exists=(type,name)=>records.some(r=>r.type===type&&r.name===name);
   const root='edusentia.com',notify='notify.edusentia.com';
@@ -37,7 +38,21 @@ async function main(){
     const zones=await api('https://api.cloudflare.com/client/v4/zones?name=edusentia.com&per_page=50');
     zone=zones?.find(z=>z.name==='edusentia.com')?.id;
   }catch{
-    console.log(JSON.stringify({status:'UNVERIFIED',reason:'Existing token lacks zone read or account is not DNS authority. No DNS writes.'}));
+    const root=await Promise.allSettled([
+      dns.resolveMx('edusentia.com'),dns.resolveTxt('edusentia.com'),
+      dns.resolveTxt('_dmarc.edusentia.com'),dns.resolveTxt('notify.edusentia.com')
+    ]);
+    const found=(i)=>root[i].status==='fulfilled'&&root[i].value?.length>0;
+    const txt=i=>root[i].status==='fulfilled'?root[i].value.map(a=>a.join('')):[];
+    console.log(JSON.stringify({
+      status:'PUBLIC_DNS_ONLY_NO_ZONE_PERMISSION',
+      reason:'Existing Cloudflare token cannot read zone DNS records; no new credentials requested or permissions expanded.',
+      mx_root_present:found(0),spf_root_present:txt(1).some(s=>s.startsWith('v=spf1')),
+      dmarc_root_present:txt(2).some(s=>s.startsWith('v=DMARC1')),
+      notify_spf_present:txt(3).some(s=>s.startsWith('v=spf1')),
+      dns_change_authorized_but_not_executed:true,production_email_sent:false,
+      provider_account_verified:false
+    }));
     return;
   }
   if(!zone){
