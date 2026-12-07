@@ -15,7 +15,9 @@ import re
 from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
 
-from qa_recovery_archive import RESTORE_TABLES, BACKUP_TABLES, CHUNK, RecoveryRejected, require
+from qa_recovery_archive import (RESTORE_TABLES, BACKUP_TABLES, AUDIT_AND_PRIVACY_TABLES,
+                                 CHUNK, RecoveryRejected, require,
+                                 protected_evidence_inventory)
 
 TARGET_DB = "edusentia_backup_restore_zip_qa"
 TARGET_ROLE = "edusentia_owner"
@@ -57,6 +59,15 @@ def validated_payload(candidate: Path, bootstrap: Path) -> tuple[dict, dict, dic
             "complete 64-table snapshot required")
     require(all(isinstance(tables[name], list) for name in BACKUP_TABLES),
             "invalid QA table collection")
+    # A complete source SHA-256 alone is not enough for release evidence: every
+    # archived privacy, retention, security, audit and diagnostic table must
+    # remain explicitly accounted for, even if its row count is zero.
+    require(evidence.get("protected_evidence_inventory") ==
+            protected_evidence_inventory(tables),
+            "protected privacy/security/audit inventory differs from authenticated backup")
+    require(evidence.get("protected_evidence_rows") ==
+            sum(len(tables[name]) for name in AUDIT_AND_PRIVACY_TABLES),
+            "protected evidence row total mismatch")
     require(len(tables["students"]) == 0 and len(tables["school_settings"]) == 1
             and len(tables["profiles"]) == 1,
             "live student or incomplete synthetic school/admin identity prohibited")
