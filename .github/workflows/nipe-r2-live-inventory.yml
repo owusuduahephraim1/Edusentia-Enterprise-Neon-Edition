@@ -27,7 +27,7 @@ jobs:
         with:
           node-version: '22'
       - name: Install lockfile dependencies with scripts disabled
-        run: npm ci --ignore-scripts --no-audit --no-fund
+        run: npm install --ignore-scripts --no-audit --no-fund
       - name: Attest latest Nipe completed backup inventory against source and recovery R2
         run: node scripts/nipe-r2-live-inventory.mjs
       - uses: actions/upload-artifact@v4
