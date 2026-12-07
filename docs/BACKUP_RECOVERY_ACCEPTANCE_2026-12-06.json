@@ -15,8 +15,14 @@
     },
     "verified_r2_archive_93_objects": {
       "passed": true,
-      "evidence": "https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/47703840489",
-      "cleanup_objects": 93
+      "evidence": "2026-12-07 protected staging synthetic recovered ZIP R2 acceptance: https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/47765992823 ; SHA-256 source-manifest-bound pre-upload and readback verification, 93/93 objects",
+      "uploaded_objects": 93,
+      "checksum_verified_objects": 93,
+      "cleanup_objects": 93,
+      "cleanup_failed": 0,
+      "encrypted_source_bytes": 167369898,
+      "uploaded_plaintext_bytes": 167366829,
+      "limitation": "Synthetic isolated QA R2 object transport/cleanup only; no same-archive Neon import, live namespace cutover, Worker CPU budget proof, or independent Nipe restore"
     },
     "qa_atomic_neon_54_table_replay": {
       "passed": true,
@@ -32,7 +38,7 @@
     },
     "same_authenticated_archive_r2_and_neon_cutover": {
       "passed": false,
-      "evidence": "The R2 acceptance used an earlier synthetic ZIP snapshot; the SHA-bound Neon replay used a newer schema-complete ZIP"
+      "evidence": "2026-12-07 synthetic 167369898-byte R2 candidate extracted 93 objects and used QA_DATABASE.json SHA-256 0b7762b4994ce5c894ab9746ebb53742031ec158fabbea8802243e8faafee852, matching the previously recorded schema-complete QA snapshot. However, this run did NOT replay that ZIP to a fresh isolated Neon database in the same workflow, validate live identity bindings, or cut over both DB and R2 atomically. This cross-run digest match is NOT a certified same-archive restore."
     },
     "actual_cloudflare_worker_cpu_memory": {
       "passed": false,
@@ -73,6 +79,12 @@
     "protected_ten_table_snapshot_inventory_qa": {
       "passed": true,
       "evidence": "Synthetic archive QA run 47763037363 passed: all ten excluded privacy, retention, security, audit and diagnostic tables have SHA-256/row-count receipts; Neon importer rejects missing or altered category evidence. QA snapshot only, no operational replay of these ten tables."
+    },
+    "qa_r2_cleanup_fail_closed": {
+      "passed": true,
+      "evidence": "2026-12-07 run https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/47765992823 ; QA_CANDIDATE_CLEANUP_OK, 93 objects_deleted, 0 cleanup_failed, unique synthetic QA prefix only. Clean exit; crash-interrupted orphan scavenging remains separately unproven.",
+      "objects_deleted": 93,
+      "cleanup_failed": 0
     }
   },
   "commercial_flags": {
@@ -145,5 +157,6 @@
       "independent_restore_proven": false,
       "interpretation": "Three legacy in-memory integrity rehearsals show Processing, zero checked rows and no completed timestamp. They are candidates for controlled reconciliation but the associated production table is not readable by available connector role. Passed checksums are not independent Neon+R2 restorations."
     }
-  }
+  },
+  "last_validated_at_utc": "2026-12-07T06:52:00Z"
 }
