@@ -18,7 +18,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: nipe-r2-recovery-copy
+  group: nipe-owner-144-onetime-r2-copy
   cancel-in-progress: false
 
 jobs:
