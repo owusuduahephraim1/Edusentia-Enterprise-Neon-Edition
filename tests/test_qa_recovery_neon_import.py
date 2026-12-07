@@ -117,7 +117,8 @@ class NeonArchiveImportGuards(unittest.TestCase):
         assignments = [n for n in ast.walk(execute) if isinstance(n,ast.Assign) and
                        any(isinstance(x,ast.Name) and x.id=="admin" for x in n.targets)]
         self.assertEqual(len(assignments),1)
-        self.assertIn('tables["profiles"][0]',ast.unparse(assignments[0].value))
+        self.assertEqual(ast.unparse(assignments[0].value).replace("'",'"'),
+                         'tables["profiles"][0]')
         self.assertLess(assignments[0].lineno,
                         next(n.lineno for n in ast.walk(execute)
                              if isinstance(n,ast.Subscript) and
