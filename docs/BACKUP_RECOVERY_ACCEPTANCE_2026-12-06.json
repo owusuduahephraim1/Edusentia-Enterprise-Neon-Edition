@@ -38,7 +38,7 @@
     },
     "same_authenticated_archive_r2_and_neon_cutover": {
       "passed": false,
-      "evidence": "2026-12-07 protected run #47804937799: isolated real cloud-Neon import of exactly the SAME authenticated synthetic ZIP verified from dedicated R2 succeeded. SHA-256 e0a913e34ff6ab8d930cca2fbf6c946c1d383d9520bc3e4b0bb0a7cacf9c272d; 54 operational table inventories, 2 validated rows, 10 protected archived table inventories, 4 private R2 objects plus sealed ZIP SHA readback and 5/5 QA object cleanup; immutable receipts/rollback in disposable local PostgreSQL. Independent Neon read confirmed 1 synthetic user/profile/tenant/completed restore and zero students. This target is now occupied and cannot be reused. The persisted QA restore-job package_checksum is a synthetic placeholder rather than the actual ZIP SHA; durable same-source audit provenance and live cross-resource namespace cutover/rollback are NOT certified. No production namespace routing or Nipe data changed. Additional QA 2026-12-07: clean separate current-template Neon database edusentia_backup_restore_provenance_qa completed 54-table/two-row SQL replay and retained supplied SHA/14226 bytes in the committed restore job. This establishes database source-provenance propagation but does not authenticate the ZIP in this new test or implement atomic R2 routing. Still NO GO. New pristine single-use QA recovery DB edusentia_backup_restore_finalqa_20261207 on same approved disposable QA branch is prepared with 0093, zero users/tenants/jobs, no Worker helper execution privilege. A strict QA-only source-secret URI transform to this exact fresh DB is committed, but the protected end-to-end run remains separately opt-in and has not yet executed for this target."
+      "evidence": "2026-12-07 protected run #47804937799: isolated real cloud-Neon import of exactly the SAME authenticated synthetic ZIP verified from dedicated R2 succeeded. SHA-256 e0a913e34ff6ab8d930cca2fbf6c946c1d383d9520bc3e4b0bb0a7cacf9c272d; 54 operational table inventories, 2 validated rows, 10 protected archived table inventories, 4 private R2 objects plus sealed ZIP SHA readback and 5/5 QA object cleanup; immutable receipts/rollback in disposable local PostgreSQL. Independent Neon read confirmed 1 synthetic user/profile/tenant/completed restore and zero students. This target is now occupied and cannot be reused. The persisted QA restore-job package_checksum is a synthetic placeholder rather than the actual ZIP SHA; durable same-source audit provenance and live cross-resource namespace cutover/rollback are NOT certified. No production namespace routing or Nipe data changed. Additional QA 2026-12-07: clean separate current-template Neon database edusentia_backup_restore_provenance_qa completed 54-table/two-row SQL replay and retained supplied SHA/14226 bytes in the committed restore job. This establishes database source-provenance propagation but does not authenticate the ZIP in this new test or implement atomic R2 routing. Still NO GO. New pristine single-use QA recovery DB edusentia_backup_restore_finalqa_20261207 on same approved disposable QA branch is prepared with 0093, zero users/tenants/jobs, no Worker helper execution privilege. A strict QA-only source-secret URI transform to this exact fresh DB is committed, but the protected end-to-end run remains separately opt-in and has not yet executed for this target. 2026-12-07 11:49 UTC: protected fresh-target SAME authenticated source ZIP R2+real cloud Neon integration #47813690359 SUCCESS, ZIP and committed job both SHA-256 336520d376dd282ad180e5a4ed66ca150798e363a5047c9105178a898b80a30a, byte size 14226; all 54 operational inventories/2 approved synthetic rows verified, 4 private R2 test files plus sealed ZIP read back and all 5 removed, 10 protected table source inventories and local immutable receipts verified. Independent Neon SQL confirms 1 synthetic tenant/user/profile, 1 completed job with exact source SHA and bytes, 0 students. Previous checksum-placeholder DEFECT is now fixed and integrated-proven. Remaining part of this combined release control: versioned production R2 namespace, real application-wide cutover, reversible pointer switching and live-school restore authorization NOT certified."
     },
     "actual_cloudflare_worker_cpu_memory": {
       "passed": false,
@@ -50,7 +50,7 @@
     },
     "privacy_and_audit_tables_controlled_restore": {
       "passed": false,
-      "evidence": "2026-12-07 run #47794307299 safely preserved all 10 source table count/SHA-256 receipts, including 2 nonempty synthetic protected rows sealed inside the original QA ZIP, and verified immutable append-only QA receipt persistence plus failure rollback in disposable LOCAL PostgreSQL 17. This does not implement approved retention, signed durable evidence escrow, cloud-Neon identity-bound privacy reconciliation or production audit-chain restoration, which remain blocked. 2026-12-07 run #47804937799 now also binds protected archive table inventories to the SAME encrypted ZIP imported into cloud Neon, but the ten protected source tables remain archived, not replayed, and immutable receipts were tested only in disposable local PostgreSQL. Independent durable audit escrow, identity-authorized ten-table reconciliation, retention policy and live proof remain unverified."
+      "evidence": "2026-12-07 run #47794307299 safely preserved all 10 source table count/SHA-256 receipts, including 2 nonempty synthetic protected rows sealed inside the original QA ZIP, and verified immutable append-only QA receipt persistence plus failure rollback in disposable LOCAL PostgreSQL 17. This does not implement approved retention, signed durable evidence escrow, cloud-Neon identity-bound privacy reconciliation or production audit-chain restoration, which remain blocked. 2026-12-07 run #47804937799 now also binds protected archive table inventories to the SAME encrypted ZIP imported into cloud Neon, but the ten protected source tables remain archived, not replayed, and immutable receipts were tested only in disposable local PostgreSQL. Independent durable audit escrow, identity-authorized ten-table reconciliation, retention policy and live proof remain unverified. 2026-12-07 11:49 UTC: integrated protected source SHA now persisted in real cloud Neon job, but the 10 original protected source table rows remain only encrypted/inventoried. QA database generated audit_log entries through restore triggers; they do not prove protected source-table replay or an approved durable retention escrow. Live privacy/audit recovery remains NO GO."
     },
     "multischool_72h_load_acceptance": {
       "passed": false,
@@ -172,7 +172,7 @@
       "interpretation": "Three legacy in-memory integrity rehearsals show Processing, zero checked rows and no completed timestamp. They are candidates for controlled reconciliation but the associated production table is not readable by available connector role. Passed checksums are not independent Neon+R2 restorations."
     }
   },
-  "last_validated_at_utc": "2026-12-07T11:42:00Z",
+  "last_validated_at_utc": "2026-12-07T11:52:00Z",
   "production_neon_read_only_review": {
     "review_date": "2026-12-07",
     "project": "calm-grass-25059501",
@@ -360,18 +360,34 @@
     "branch": "br-sweet-glitter-bego4og5",
     "database": "edusentia_backup_restore_finalqa_20261207",
     "migrated_0093": true,
-    "auth_users": 0,
-    "profiles": 0,
-    "tenants": 0,
-    "restore_jobs": 0,
     "privileged_worker_replay_execution": false,
     "temporary_schema_create_revoked": true,
     "owner_secret_remains_scoped_to_consumed_qa_db": true,
     "import_url_isolated_path_derivation_reviewed": true,
-    "source_match_encrypted_zip_neon_r2_replay_started": false,
-    "protected_approval_variable_confirmed_enabled": false,
-    "source_match_replay_certified": false,
-    "production_changed": false
+    "source_match_encrypted_zip_neon_r2_replay_started": true,
+    "protected_approval_variable_confirmed_enabled": true,
+    "source_match_replay_certified": true,
+    "production_changed": false,
+    "preflight_counts": {
+      "users": 0,
+      "profiles": 0,
+      "tenants": 0,
+      "restore_jobs": 0
+    },
+    "currently_pristine": false,
+    "consumed_single_use": true,
+    "post_import_counts": {
+      "users": 1,
+      "profiles": 1,
+      "tenants": 1,
+      "restore_jobs": 1,
+      "completed_restore_jobs": 1,
+      "students": 0,
+      "school_settings": 1
+    },
+    "verified_persisted_sha256": "336520d376dd282ad180e5a4ed66ca150798e363a5047c9105178a898b80a30a",
+    "verified_persisted_source_bytes": 14226,
+    "verified_run": "https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/47813690359"
   },
   "github_actions_qa_workflow_runner_temp_fix": {
     "passed": true,
@@ -381,5 +397,44 @@
       "https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/47812021885"
     ],
     "original_supabase_reference_used": false
+  },
+  "qa_integrated_zip_neon_r2_with_durable_sha_20261207": {
+    "passed": true,
+    "verified_at_utc": "2026-12-07T11:49:46Z",
+    "protected_run": "https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/47813690359",
+    "integrated_job_id": "146610417853",
+    "receipt_artifact_id": "16057650085",
+    "source_archive_sha256": "336520d376dd282ad180e5a4ed66ca150798e363a5047c9105178a898b80a30a",
+    "source_archive_bytes": 14226,
+    "staged_r2_archive_sha_verified": true,
+    "staged_r2_private_objects_verified": 4,
+    "r2_temporary_objects_deleted": 5,
+    "r2_cleanup_failed": 0,
+    "cloud_neon_project": "damp-bird-25634962",
+    "disposable_branch": "br-sweet-glitter-bego4og5",
+    "consumed_single_use_database": "edusentia_backup_restore_finalqa_20261207",
+    "operational_tables": 54,
+    "validated_source_operational_rows": 2,
+    "independently_verified_neon_counts": {
+      "auth_users": 1,
+      "profiles": 1,
+      "tenants": 1,
+      "completed_restore_jobs": 1,
+      "students": 0,
+      "school_settings": 1
+    },
+    "completed_restore_job_sha_verified": true,
+    "completed_restore_job_size_verified": true,
+    "completed_restore_job_auth_users_reconciled": 1,
+    "protected_table_inventories_in_sealed_source": 10,
+    "protected_nonempty_synthetic_source_rows": 2,
+    "protected_receipts_in_disposable_local_postgres": 10,
+    "protected_receipt_rollback_verified": true,
+    "protected_original_rows_independently_replayed_in_cloud_neon": false,
+    "independent_privacy_retention_approved": false,
+    "cross_resource_live_namespace_cutover_verified": false,
+    "production_backup_recovery_certified": false,
+    "entire_eight_control_release_certified": false,
+    "production_modified": false
   }
 }
