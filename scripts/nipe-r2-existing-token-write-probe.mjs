@@ -19,18 +19,16 @@ let created=false;
 try {
   const existing=await fetch(url,{headers:auth});
   if(existing.status!==404)throw Error('Diagnostic object already exists or cannot be preflighted (HTTP '+existing.status+')');
-  const data=new FormData();data.set('body',new Blob([body],{type:'text/plain'}),'synthetic-probe.txt');
-  const res=await fetch(url,{method:'PUT',headers:auth,body:data});
+  const res=await fetch(url,{method:'PUT',headers:{...auth,'Content-Type':'application/octet-stream'},body});
   if(!res.ok)throw Error('R2 REST write not authorized (HTTP '+res.status+')');
+  created=true;
   const parsed=await res.json();
   if(parsed.success!==true||parsed.result?.key!==key)
     throw Error('R2 REST upload was not acknowledged');
-  created=true;
   const read=await fetch(url,{headers:auth});
   if(!read.ok)throw Error('R2 REST readback failed (HTTP '+read.status+')');
   const result=Buffer.from(await read.arrayBuffer());
-  if(!createHash('sha256').update(body).digest('hex')||
-     createHash('sha256').update(body).digest('hex')!==createHash('sha256').update(result).digest('hex'))
+  if(createHash('sha256').update(body).digest('hex')!==createHash('sha256').update(result).digest('hex'))
     throw Error('Diagnostic object SHA256 mismatch');
   console.log('Existing GitHub token: destination R2 REST WRITE + READBACK PASS (synthetic only)');
 } finally {
