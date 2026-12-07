@@ -93,7 +93,7 @@ class NeonArchiveImportGuards(unittest.TestCase):
         self.assertEqual(accepted["database"],"edusentia_backup_restore_zip_qa")
         self.assertNotIn("password",accepted)
         for bad in [
-            FAKE_SAFE_URL.replace("ep-noisy-dew-bedzb6ni-pooler","ep-production-database"),
+            FAKE_SAFE_URL.replace("ep-super-grass-bejvb072-pooler","ep-production-database"),
             FAKE_SAFE_URL.replace("edusentia_owner:","edusentia_worker_login:"),
             FAKE_SAFE_URL.replace("edusentia_backup_restore_zip_qa","edusentia_nis_000001"),
             FAKE_SAFE_URL.replace("sslmode=require","sslmode=disable"),
