@@ -6,6 +6,8 @@ on:
     paths:
       - 'scripts/production-five-gates-live-audit.mjs'
       - 'tests/production-five-gates-live-audit.test.mjs'
+      - 'scripts/production-anonymous-access-smoke.mjs'
+      - 'tests/production-anonymous-access-smoke.test.mjs'
       - '.github/workflows/production-five-gates-live.yml'
 
 permissions:
@@ -69,3 +71,23 @@ jobs:
         run: |
           echo 'Offline static and simulated regression PASSED.' >> "$GITHUB_STEP_SUMMARY"
           echo 'This cannot prove real Nipe isolated restore, live merchant settlement, mailbox delivery, or live production Worker CPU.' >> "$GITHUB_STEP_SUMMARY"
+
+  production-anonymous-security-smoke:
+    # Non-destructive GET only, no account credentials or student data.
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Validate guest-denial regression contract without network
+        run: node --test tests/production-anonymous-access-smoke.test.mjs
+      - name: Confirm production platform and tenant endpoint access is denied to guest
+        run: node scripts/production-anonymous-access-smoke.mjs
+      - name: State scope
+        if: success()
+        run: |
+          echo 'Guest session and selected protected GET routes denied access in live production.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'No authenticated role, AAL2, live tenant isolation or student operations certified.' >> "$GITHUB_STEP_SUMMARY"
