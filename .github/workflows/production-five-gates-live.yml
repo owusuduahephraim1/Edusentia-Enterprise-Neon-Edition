@@ -10,6 +10,8 @@ on:
       - 'scripts/edusentia-mail-domain-preflight.mjs'
       - 'scripts/edusentia-business-mail-dns-evidence.mjs'
       - 'tests/edusentia-business-mail-dns-evidence.test.mjs'
+      - 'scripts/edusentia-resend-worker-binding-evidence.mjs'
+      - 'tests/edusentia-resend-worker-binding-evidence.test.mjs'
       - 'tests/production-anonymous-access-smoke.test.mjs'
       - '.github/workflows/production-five-gates-live.yml'
 
@@ -139,3 +141,28 @@ jobs:
         run: |
           echo 'Zoho business mailbox public DNS was independently evaluated.' >> "$GITHUB_STEP_SUMMARY"
           echo 'Resend production mail, Paystack Live and private Neon restoration require separate verification.' >> "$GITHUB_STEP_SUMMARY"
+
+  protected-resend-binding-inventory:
+    # Inspects binding NAMES only, never extracts staging or production keys.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Fail closed when staging sender is confused with production setup
+        run: node --test tests/edusentia-resend-worker-binding-evidence.test.mjs
+      - name: Inspect staging and production Worker binding presence via existing Cloudflare token
+        run: node scripts/edusentia-resend-worker-binding-evidence.mjs
+      - name: Store sanitized binding names-only evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: edusentia-resend-worker-nonsecret-inventory
+          path: /tmp/edusentia-resend-worker-readonly.json
+          retention-days: 14
+          if-no-files-found: error
