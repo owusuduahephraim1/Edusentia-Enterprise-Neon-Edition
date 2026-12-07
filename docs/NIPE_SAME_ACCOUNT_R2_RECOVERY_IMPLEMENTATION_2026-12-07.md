@@ -1,33 +1,28 @@
-# Nipe same-account encrypted R2 recovery copy
-Prepared 7 December 2026. Deployment status: code in DRAFT PR #144. Actual Nipe ciphertext transfer and isolated Neon recovery NOT executed. Production NO-GO.
+# Nipe same-account Cloudflare R2 encrypted backup recovery implementation
 
-## Owner requirements
-- Reuse the existing Cloudflare account. Do not create or require a separate Cloudflare account.
-- Do not use paid browser automation services or require their wallet/recharge.
-- Do not share Cloudflare secrets, database credentials or encryption keys in issues, source, chat or logs.
-- Never mutate Nipe's live Neon tenant or production R2 source in this recovery-copy job.
+**Updated:** 7 December 2026, 15:33 UTC. **Status:** Actual ciphertext copy PASS; independent Neon disaster restore NOT CERTIFIED; commercial production expansion NO-GO.
 
-## Verified cloud access: no new S3 or GitHub secrets required
-The existing GitHub Actions protected secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID successfully accessed both R2 bucket inventories using the official Cloudflare REST API in run #47833200182. A synthetic upload with a raw binary PUT, full GET readback, and deletion, restricted to the new recovery bucket, passed in run #47833528307. The earlier multipart form upload gave HTTP 501 and is not used. The successful raw PUT proves the existing token has the required destination write capability. The existing token is broader than strictly bucket-scoped; retain owner-only workflow approval and review its privilege scope separately.
+## Owner requirements, preserved
+- Only the EXISTING Cloudflare account; private separate recovery bucket in that same account.
+- Reuse existing GitHub Actions secrets and CI infrastructure.
+- No paid browser automation, separate Cloudflare accounts or new S3 credentials.
+- Never share raw tokens, passwords or backup encryption material in logs, source, chat or screenshots.
+- No production school SQL writes, production Worker code deploys or live payment activation during archive copying.
 
-Source R2: edusentia-enterprise-neon.
-Destination R2: edusentia-nipe-disaster-recovery (private, same Cloudflare account).
-Production Nipe database: edusentia_nis_000001.
-Latest verified metadata only: 6 Dec 2026, 16:15:45 UTC backup ae0773aa-fb8d-4b54-bf3e-b207e5ec9d96 with 93 encrypted storage objects. Archive also requires encrypted manifest, encrypted database and index; expected total R2 keys 96.
-Database backup field storage_bytes=167369898 is NOT the same as the sum of encrypted storage object sizes. Compute actual complete archive bytes from provider listing.
+## Actual provider-backed transfer evidence
+The latest completed encrypted Nipe backup from 6 December 2026 at 16:15:45 UTC, UUID ae0773aa-fb8d-4b54-bf3e-b207e5ec9d96, was copied from source bucket edusentia-enterprise-neon to private recovery bucket edusentia-nipe-disaster-recovery via protected GitHub Actions using existing CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID and NEON_DATABASE_URL.
 
-## Owner-approved execution path (not yet run)
-Review draft PR #144 and merge only after its security tests and branch code review pass. The new manual workflow cannot run from a feature-only workflow file until it appears on GitHub's default branch.
-Configure the GitHub environment named nipe-recovery-copy with authorized reviewer protection (recommended). The workflow already accesses existing repository Cloudflare secrets. No new credentials or environment secrets are necessary.
-Set repository variable NIPE_R2_RECOVERY_COPY_APPROVED=true for a bounded execution window. Launch GitHub Actions workflow Nipe encrypted same-account R2 recovery copy from main, with EXACT current completed full backup tenant UUID, backup UUID, backup_key and encrypted storage inventory count. Verify the current state against Neon immediately before execution. Do not assume the 6 Dec backup remains current.
-The script scripts/nipe-r2-existing-token-copy.mjs uses ONLY encrypted ciphertext and official Cloudflare REST GET/LIST/PUT operations, fixed source/destination names, exact tenant-scoped prefix, mandatory package files, strict count, remote SHA-256 readback, no source mutation and no overwrite of different existing destination bytes. A proof JSON artifact records a digest, object totals and byte totals but no plaintext or keys.
-Turn NIPE_R2_RECOVERY_COPY_APPROVED=false immediately after run; do not classify a skipped, denied or failed job as a completed backup copy.
+[Run #47854034766](https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/47854034766) PASSED. Total encrypted archive: **96 R2 files (93 storage objects + encrypted database + encrypted manifest + index), 167,510,516 bytes**. Pre-transfer source 96/destination 0; every copied ciphertext object's full GET readback SHA-256 comparison passed; post-transfer source 96/destination 96 with matching object total and byte count. Sanitized [evidence artifact](https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/47854034766/artifacts/16075826169) was saved. No source mutation, Nipe database writes, student plaintext reading or production Worker deployment. Full itemized evidence is in docs/NIPE_R2_CIPHERTEXT_COPY_VERIFIED_2026-12-07.md.
 
-## Distinct full-recovery certification gate
-A verified ciphertext copy is not a database restore. Independently authenticate/decrypt the exact archive with protected keys, restore the tenant to a fresh access-controlled Neon recovery database with private recovery R2 namespace, reconcile operational data, tenant identity and all protected privacy/audit tables, verify all object digests, exercise authenticated workflows, record measured recovery point and elapsed restore time, and obtain signed owner/recovery custody approval. Production full-school restore remains fail-closed. Do not falsify verification_status, offsite_copied_at or recovery outcomes.
+Cloudflare's REST bearer Object Upload endpoint did NOT enforce If-None-Match during a protected synthetic probe, so this copy is **not** an atomic WORM/immutable-write proof. It used a uniquely scoped, initially empty backup prefix, immediate per-key preflight, checksum-verified remote readback and no other authorized writer. Further bucket lock/retention must follow approved school data-retention rules. Same-account risk is explicitly retained.
 
-## Residual risk
-Two private buckets in one Cloudflare account are isolated at bucket namespace level, NOT account independent. Account-wide compromise/suspension or provider outage affects both. Apply retention and immutable locks only after a reviewed privacy/deletion policy. Avoid deleting original data.
+## What has NOT yet passed
+1. Actual Nipe AES-GCM authenticated archive decryption and isolated Neon+R2 restoration, with rows, protected ten-table audit/privacy inventory, original file checksum checks and working school role/API tests.
+2. Production latest backup DB verification: verification_status remains not_tested; offsite_copied_at remains null; one latest-backup recovery attempt remains processing. Do NOT fabricate or manually mark these as passed. The R2 copy receipt is external proof of matching encrypted bytes, not database restoration.
+3. Deployment and acceptance of PR #141's staged verification journal and actual 167 MB Cloudflare Worker CPU/memory proof, safe versioned R2 storage namespace CAS/rollback, multi-school 72-hour verification and audited recovery reconciliation.
+4. Final exact-commit owner-approved protected merge, school operational role-based acceptance, real transactional email and verified Paystack LIVE merchant/settlement/refund evidence.
 
-## Scope and blocker
-The GitHub connector can commit code and inspect CI but cannot set repository variables or initiate workflow_dispatch through its available API actions. Keep the workflow owner-gated rather than inventing approvals. No new Cloudflare S3 access keys or Github environment secrets are needed for the existing-token path. No real encrypted archive objects have yet been copied and no real Nipe restoration has been performed.
+## Operational follow-up
+Review draft [PR #144](https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/pull/144) as an engineering-only change; its one-time completed workflow cannot be mistaken for a permanent automatically scheduled backup system. Continue only through protected recovery gates. Keep public registrations and PAYSTACK LIVE disabled until independently verified and authorized.
+
+**Technical distinction:** separate bucket = separately readable ciphertext copy; same account = shared account-failure domain; authenticated isolated restore = still unproven.
