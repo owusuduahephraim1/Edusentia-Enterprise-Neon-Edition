@@ -46,7 +46,7 @@
     },
     "production_r2_namespace_routing_and_rollback": {
       "passed": false,
-      "evidence": "Only synthetic QA shadow pointer exists; active Worker object namespace routing not migrated"
+      "evidence": "Only synthetic QA shadow pointer exists; active Worker object namespace routing not migrated 2026-12-07 run #47818647774 PASS: actual staging Cloudflare R2 two synthetic objects read and hashed before/after local PostgreSQL CAS pointer switch and rollback, stale generation and duplicate rollback rejected, source unchanged, 4 pointer audit events, both R2 objects deleted with zero failures. Production Worker still uses old direct R2 paths; no app-wide versioned namespace routing or real cross-resource cutover certification."
     },
     "privacy_and_audit_tables_controlled_restore": {
       "passed": false,
@@ -58,11 +58,11 @@
     },
     "nipe_independently_recoverable_offsite_backup": {
       "passed": false,
-      "evidence": "Owner screenshots show Dec 6 backup Completed/Not Tested, three Processing legacy integrity rehearsals with 0 rows and no Completed At, older Dec 3 and Nov 29 passed in-memory checks. This is NOT a verified offsite Neon/R2 restore. 2026-12-07: Live Neon master read-only registry shows one active isolated tenant, but linked administrative and provisioner roles lack SELECT on this tenant's backup/recovery tables (SQLSTATE 42501). No privileges elevated; current Nipe checksum/offsite-restore status could not be revalidated, so production certification remains FALSE. 2026-12-07 direct read-only connection with existing edusentia_owner role to real edusentia_nis_000001 was denied at database CONNECT with SQLSTATE 42501. No data access granted, no privilege escalation or independent offsite recovery claimed. 2026-12-07 OWNER-AUTHORIZED production tenant BACKUP METADATA read via preexisting role edusentia_runtime succeeded (owner/provisioner roles lacked ACL, no privileges changed). 4 completed encrypted full backups; 3 earlier verifications passed. Latest Dec 6 backup 167369898 bytes COMPLETED but verification_status=not_tested, offsite_copied_at NULL; latest recovery test marked processing since Dec 6. All four have offsite_copied_at NULL and no independent offsite replay. Live students not read, no records updated. Production DR control categorically NOT CERTIFIED."
+      "evidence": "Owner screenshots show Dec 6 backup Completed/Not Tested, three Processing legacy integrity rehearsals with 0 rows and no Completed At, older Dec 3 and Nov 29 passed in-memory checks. This is NOT a verified offsite Neon/R2 restore. 2026-12-07: Live Neon master read-only registry shows one active isolated tenant, but linked administrative and provisioner roles lack SELECT on this tenant's backup/recovery tables (SQLSTATE 42501). No privileges elevated; current Nipe checksum/offsite-restore status could not be revalidated, so production certification remains FALSE. 2026-12-07 direct read-only connection with existing edusentia_owner role to real edusentia_nis_000001 was denied at database CONNECT with SQLSTATE 42501. No data access granted, no privilege escalation or independent offsite recovery claimed. 2026-12-07 OWNER-AUTHORIZED production tenant BACKUP METADATA read via preexisting role edusentia_runtime succeeded (owner/provisioner roles lacked ACL, no privileges changed). 4 completed encrypted full backups; 3 earlier verifications passed. Latest Dec 6 backup 167369898 bytes COMPLETED but verification_status=not_tested, offsite_copied_at NULL; latest recovery test marked processing since Dec 6. All four have offsite_copied_at NULL and no independent offsite replay. Live students not read, no records updated. Production DR control categorically NOT CERTIFIED. 2026-12-07: strengthened source preflight query actually executed against authorized live Nipe backup metadata read-only and returned 0. Requires most recently completed encrypted full backup verified after completion, evidence of timely offsite transfer, full volume/object inventory recovery test and no unfinished test. No false positive using older verified backup."
     },
     "owner_signed_protected_release": {
       "passed": false,
-      "evidence": "PR #141 remains draft and unmerged; production changes require separate approval 2026-12-07: User expressly authorized production-certification work and requested YES-GO, but direct production audit proves newest Nipe recovery untested and zero offsite copies, and Paystack prices/live checkout remain disabled. Authorization is NOT technical certification. Do not merge the 72-file draft PR or enable commercial production while objective gates fail."
+      "evidence": "PR #141 remains draft and unmerged; production changes require separate approval 2026-12-07: User expressly authorized production-certification work and requested YES-GO, but direct production audit proves newest Nipe recovery untested and zero offsite copies, and Paystack prices/live checkout remain disabled. Authorization is NOT technical certification. Do not merge the 72-file draft PR or enable commercial production while objective gates fail. 2026-12-07 PR #141 draft deployment check hardened against older verified backup masking unverified latest Nipe backup and missing offsite copy; live Nipe query returned blocked. Application-release cannot be classified YES-GO by a green CI suite while objective production backup facts fail."
     },
     "staging_two_stage_scheduler_runtime_load_test": {
       "passed": false,
@@ -483,5 +483,43 @@
     "production_167mb_worker_load_tested": false,
     "actual_time_and_retry_headroom_tested": false,
     "review_note": "This is a mathematical scheduling improvement only. Disabled in production until real tests and release."
+  },
+  "qa_remote_r2_synthetic_cas_switch_rollback_20261207": {
+    "result": "PASSED",
+    "run": "https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/47818647774",
+    "receipt_artifact_id": "16057739122",
+    "isolated_bucket": "edusentia-teacher-library-staging",
+    "staging_remote_objects_written": 2,
+    "remote_checksums_verified": true,
+    "old_source_object_sha256": "1e45336fce450f7314af9f9af388d7d5a0820eadfc49cf1d0587d52ab4786492",
+    "candidate_object_sha256": "fa53618980783ec241f82aa0d42fe9dc02a0fd2d250bab34720f5b89b8a0e91e",
+    "post_switch_source_preserved": true,
+    "post_rollback_source_preserved": true,
+    "stale_cas_rejected": true,
+    "duplicate_rollback_rejected": true,
+    "local_postgresql_pointer_events": 4,
+    "temporary_r2_objects_removed": 2,
+    "cleanup_failures": 0,
+    "real_worker_object_routing_changed": false,
+    "production_r2_changed": false,
+    "nipe_data_touched": false,
+    "certification_boundary": "Actual staging R2 object readback paired with localhost QA PostgreSQL CAS; not a deployed Worker versioned namespace or live Neon cross-resource atomic commit."
+  },
+  "production_backup_preflight_latest_full_offsite_20261207": {
+    "code_commit": "aec4e3d947481a55053c7a19b2c10caa59ad1bba",
+    "latest_completed_full_backup_required": true,
+    "latest_backup_sha256_format_required": true,
+    "latest_backup_recent_and_not_expired_required": true,
+    "latest_backup_verified_after_completion_required": true,
+    "offsite_timestamp_after_completion_required": true,
+    "offsite_note_nonempty_required": true,
+    "recovery_test_passed_with_complete_declared_object_and_byte_inventory_required": true,
+    "no_pending_or_processing_restore_test_for_latest_backup_required": true,
+    "independently_readback_verified_in_secondary_provider": false,
+    "tested_against_authorized_live_nipe_metadata": true,
+    "actual_nipe_result": 0,
+    "production_school_data_modified": false,
+    "production_release_admission_authorized": false,
+    "note": "Fail-closed required release readiness preflight; database receipt alone cannot certify physical offsite copy without independent provider readback."
   }
 }
