@@ -12,7 +12,7 @@ test("only the exact synthetic staging auditor and TLS endpoint can be attested"
     return CHECK_NAMES.map(()=>"t").join("|");
   }});
   assert.equal(ok.status,"SYNTHETIC_STAGING_BACKUP_SCHEMA_CERTIFIED");
-  assert.equal(ok.checks,8);
+  assert.equal(ok.checks,10);
   assert.equal(ok.production_changed,false);
   for(const value of [
     safe.replace(CERTIFIED_STAGING_HOST,"neon-production.example.com"),
@@ -23,7 +23,7 @@ test("only the exact synthetic staging auditor and TLS endpoint can be attested"
   ])assert.throws(()=>attestStagingBackupSchema({adminUrl:value,run:()=>CHECK_NAMES.map(()=>"t").join("|")}));
 });
 test("missing 0095, RLS, ACL or an incomplete read-only query blocks staging",()=>{
-  for(const n of [1,2,4,6,7]){
+  for(const n of [1,2,4,6,7,8,9]){
     const values=CHECK_NAMES.map((_,i)=>i===n?"f":"t");
     assert.throws(()=>attestStagingBackupSchema({adminUrl:safe,run:()=>values.join("|")}),
       new RegExp(CHECK_NAMES[n]));
@@ -35,6 +35,8 @@ test("staging script never executes SQL writes or prints database connection cre
   const code=readFileSync("scripts/backup-staging-schema-attestation.mjs","utf8");
   assert.match(STAGING_SCHEMA_SQL,/to_regprocedure/);
   assert.match(STAGING_SCHEMA_SQL,/relrowsecurity/);
+  assert.match(STAGING_SCHEMA_SQL,/trg_backup_recovery_reconciliation_immutable/);
+  assert.match(STAGING_SCHEMA_SQL,/not has_table_privilege/);
   assert.match(STAGING_SCHEMA_SQL,/p\.oid=to_regprocedure/);
   assert.match(STAGING_SCHEMA_SQL,/has_function_privilege\('edusentia_worker_runtime',p\.oid/);
   assert.match(code,/default_transaction_read_only=on/);

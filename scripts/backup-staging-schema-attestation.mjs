@@ -14,7 +14,9 @@ export const CHECK_NAMES=[
   "MFA_reconciliation_function",
   "append_only_reconciliation_evidence",
   "reconciliation_row_level_security",
-  "worker_runtime_reconciliation_execute"
+  "worker_runtime_reconciliation_execute",
+  "append_only_evidence_trigger_enabled",
+  "worker_direct_audit_table_access_denied"
 ];
 export const STAGING_SCHEMA_SQL=`select
   (current_database()='edusentia_qa_000001') as correct_database,
@@ -31,7 +33,18 @@ export const STAGING_SCHEMA_SQL=`select
     where n.nspname='public'
       and p.oid=to_regprocedure('public.backup_recovery_reconcile_one(uuid,uuid,timestamp with time zone,text)')
       and has_function_privilege('edusentia_worker_runtime',p.oid,'EXECUTE'))
-     as worker_execute;`;
+     as worker_execute,
+  exists(select 1 from pg_catalog.pg_trigger t
+    join pg_catalog.pg_proc p on p.oid=t.tgfoid
+    where t.tgrelid=to_regclass('public.backup_recovery_reconciliation_events')
+      and t.tgname='trg_backup_recovery_reconciliation_immutable'
+      and t.tgenabled='O'
+      and p.proname='backup_recovery_reconciliation_immutable')
+    as evidence_append_only,
+  case when to_regclass('public.backup_recovery_reconciliation_events') is null then false
+    else not has_table_privilege('edusentia_worker_runtime',
+      'public.backup_recovery_reconciliation_events','SELECT,INSERT,UPDATE,DELETE')
+    end as worker_table_access_denied;`;
 
 function queryReadOnly(url,sql){
   try{
