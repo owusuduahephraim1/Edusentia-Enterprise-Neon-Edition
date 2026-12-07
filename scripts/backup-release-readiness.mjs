@@ -10,6 +10,7 @@ const required=[
   "staging_worker_cpu_binding",
   "verified_r2_archive_93_objects",
   "qa_r2_cleanup_fail_closed",
+  "protected_staging_backup_schema_qa",
   "qa_atomic_neon_54_table_replay",
   "qa_archive_sha_bound_to_neon",
   "qa_shadow_cas_rollback",
