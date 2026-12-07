@@ -54,7 +54,7 @@
     },
     "multischool_72h_load_acceptance": {
       "passed": false,
-      "evidence": "Single-school default; staging-only two-tenant batch awaits real Worker load and CPU acceptance 2026-12-07 new explicit 20%-reserve capacity model CI: 10 schools need optimistic 80h at one tenant-stage per five-minute Cron, which exceeds 72h; staging-only 2-per-tick projects 40h, but its Cron is off and actual Worker load is unmeasured. No capacity certification."
+      "evidence": "Single-school default; staging-only two-tenant batch awaits real Worker load and CPU acceptance 2026-12-07 new explicit 20%-reserve capacity model CI: 10 schools need optimistic 80h at one tenant-stage per five-minute Cron, which exceeds 72h; staging-only 2-per-tick projects 40h, but its Cron is off and actual Worker load is unmeasured. No capacity certification. Owner authorization 2026-12-07: draft code now separates two-minute backup Cron from preexisting five-minute notification Cron, uses scheduledTime to pick tenant roster slot, and conservatively models ten schools at 32h (vs the currently deployed 80h). Worker Quality CI passed revised contract at commit 114fa983. This is branch-only and remains disabled in production; NO 72-hour real multi-school measurement, no paid Worker full-size CPU acceptance. Production capacity NOT CERTIFIED."
     },
     "nipe_independently_recoverable_offsite_backup": {
       "passed": false,
@@ -66,7 +66,7 @@
     },
     "staging_two_stage_scheduler_runtime_load_test": {
       "passed": false,
-      "evidence": "Draft Worker CI passed after update; real CPU and queue load not yet measured"
+      "evidence": "Draft Worker CI passed after update; real CPU and queue load not yet measured 2026-12-07: draft code adds dedicated two-minute Cron and protects preexisting notification cadence; staging Cron remains OFF, so no actual staged queue/retry/lease CPU telemetry measured at full size. This control remains NOT CERTIFIED."
     },
     "resumable_checkpoint_resume_and_retry_exhaustion_qa": {
       "passed": true,
@@ -172,7 +172,7 @@
       "interpretation": "Three legacy in-memory integrity rehearsals show Processing, zero checked rows and no completed timestamp. They are candidates for controlled reconciliation but the associated production table is not readable by available connector role. Passed checksums are not independent Neon+R2 restorations."
     }
   },
-  "last_validated_at_utc": "2026-12-07T12:00:00Z",
+  "last_validated_at_utc": "2026-12-07",
   "production_neon_read_only_review": {
     "review_date": "2026-12-07",
     "project": "calm-grass-25059501",
@@ -309,7 +309,10 @@
     "observed_real_scheduler_72h": false,
     "production_batch_unchanged": true,
     "actual_release_capacity_certified": false,
-    "workflow": "https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/47808256567"
+    "workflow": "https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/47808256567",
+    "draft_2min_schedule_added": true,
+    "draft_10_school_optimistic_hours": 32,
+    "production_as_deployed_still_5min": true
   },
   "production_commercial_readonly_20261207": {
     "verified": true,
@@ -461,5 +464,24 @@
     "independent_offsite_rehydration_proven": false,
     "nipe_live_metadata_modified": false,
     "acceptance": false
+  },
+  "qa_two_minute_verification_draft_20261207": {
+    "implemented": true,
+    "commit": "114fa983d8a8396d87cc7fcff501df8b8e013257",
+    "branch_only": true,
+    "production_deployed": false,
+    "verification_engine_enabled_in_production": false,
+    "dedicated_cron": "*/2 * * * *",
+    "existing_notification_cron_preserved": "*/5 * * * *",
+    "existing_daily_maintenance_preserved": "0 2 * * *",
+    "scheduled_epoch_used_to_pick_fair_roster": true,
+    "per_invocation_stages_per_tick": 1,
+    "old_5min_ten_school_lower_bound_hours": 80,
+    "new_2min_ten_school_lower_bound_hours": 32,
+    "stage_2_in_staging_experiment_lower_bound_hours": 16,
+    "target_72h_sla_proven": false,
+    "production_167mb_worker_load_tested": false,
+    "actual_time_and_retry_headroom_tested": false,
+    "review_note": "This is a mathematical scheduling improvement only. Disabled in production until real tests and release."
   }
 }
