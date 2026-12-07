@@ -9,7 +9,7 @@ Prepared 7 December 2026. This is a decision worksheet, NOT authorization to rel
 Owner approval/date: _______________
 
 ## B. Business email and transactional notifications
-- [ ] Confirm the provider for inbound info@edusentia.com and support@edusentia.com accounts, if required, and authorize owner-level mailbox/DNS configuration.
+- [x] **Latest owner selection:** Zoho Mail Lite 5 GB for exactly ONE account, info@edusentia.com. No support@ account or alias authorized. The owner still needs to complete Zoho checkout, account/domain verification and owner-level DNS consent.
 - [ ] Approve the provider-generated MX, SPF, DKIM and DMARC records without disrupting existing app or verification DNS.
 - [ ] Authorize a production Resend transactional sender under the previously tested notify.edusentia.com domain and protected production secret provisioning. No raw key in chat.
 - [ ] Identify a controlled recipient inbox and approve one non-sensitive transactional email and synthetic single-use applicant link test.
