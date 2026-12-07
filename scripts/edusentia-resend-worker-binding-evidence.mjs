@@ -55,6 +55,7 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   inspect().then(v=>{
     fs.writeFileSync('/tmp/edusentia-resend-worker-readonly.json',JSON.stringify(v,null,2)+'\n',{mode:0o600});
     console.log(JSON.stringify({staging:v.staging,production:v.production,transactional_app_ready:v.production_transactional_email_ready,
+      existing_github_actions_resend_secret_present:v.github_actions_resend_secret_present,
       secret_values_read:false,changes_made:false}));
   }).catch(e=>{console.error('Mail binding inspection unavailable: '+String(e.message||'unknown').slice(0,180));process.exitCode=1;});
 }
