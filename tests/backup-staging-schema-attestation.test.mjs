@@ -40,7 +40,9 @@ test("staging script never executes SQL writes or prints database connection cre
   assert.match(STAGING_SCHEMA_SQL,/p\.oid=to_regprocedure/);
   assert.match(STAGING_SCHEMA_SQL,/has_function_privilege\('edusentia_worker_runtime',p\.oid/);
   assert.match(code,/default_transaction_read_only=on/);
-  assert.doesNotMatch(STAGING_SCHEMA_SQL,/\b(insert|update|delete|alter|create|drop|truncate)\b/i);
+  // SQL privilege names are inside quoted literals, not SQL write operations.
+  const sqlOutsideLiterals=STAGING_SCHEMA_SQL.replace(/\x27(?:\x27\x27|[^\x27])*\x27/g,"\x27\x27");
+  assert.doesNotMatch(sqlOutsideLiterals,/\b(insert|update|delete|alter|create|drop|truncate)\b/i);
   assert.doesNotMatch(code,/console\.log\(.*adminUrl/);
   assert.doesNotMatch(code,/CLOUDFLARE_API_TOKEN|PAYSTACK_PROD_CODE_RELEASE_APPROVED/);
 });
