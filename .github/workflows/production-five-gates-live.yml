@@ -8,6 +8,8 @@ on:
       - 'tests/production-five-gates-live-audit.test.mjs'
       - 'scripts/production-anonymous-access-smoke.mjs'
       - 'scripts/edusentia-mail-domain-preflight.mjs'
+      - 'scripts/edusentia-business-mail-dns-evidence.mjs'
+      - 'tests/edusentia-business-mail-dns-evidence.test.mjs'
       - 'tests/production-anonymous-access-smoke.test.mjs'
       - '.github/workflows/production-five-gates-live.yml'
 
@@ -110,3 +112,30 @@ jobs:
         if: success()
         run: |
           echo 'The domain check only reads provider DNS record metadata and never writes DNS, sends email or claims inbox acceptance.' >> "$GITHUB_STEP_SUMMARY"
+
+  independent-zoho-dns-acceptance:
+    # No private Cloudflare or Zoho access is needed for public DNS checks.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Prove SPF/MX/DKIM/DMARC acceptance rejects conflicts
+        run: node --test tests/edusentia-business-mail-dns-evidence.test.mjs
+      - name: Reconcile external public DNS against Zoho configuration screenshots
+        run: node scripts/edusentia-business-mail-dns-evidence.mjs
+      - name: Save sanitized independent domain evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: edusentia-zoho-public-dns-verification
+          path: /tmp/edusentia-business-mail-dns-evidence.json
+          retention-days: 14
+          if-no-files-found: error
+      - name: Keep independent domains separate
+        if: success()
+        run: |
+          echo 'Zoho business mailbox public DNS was independently evaluated.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Resend production mail, Paystack Live and private Neon restoration require separate verification.' >> "$GITHUB_STEP_SUMMARY"
