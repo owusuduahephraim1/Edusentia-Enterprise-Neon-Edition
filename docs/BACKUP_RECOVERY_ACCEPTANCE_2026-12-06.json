@@ -44,7 +44,7 @@
     },
     "privacy_and_audit_tables_controlled_restore": {
       "passed": false,
-      "evidence": "64 exported / 54 operational restored; ten evidence/retention tables still need controlled reconciliation"
+      "evidence": "Protected 10-table source digest/count classification now passes synthetic QA, but no approved privacy/retention policy, immutable offsite evidence archive, identity-aware secure replay or independent live restore has been certified. Full 64-table restoration remains NO-GO."
     },
     "multischool_72h_load_acceptance": {
       "passed": false,
@@ -69,6 +69,10 @@
     "explicit_mfa_legacy_reconciliation_qa": {
       "passed": true,
       "evidence": "Disposable Neon QA migration 0095: MFA denied, 2-hour stale rehearsal reviewed and changed to interrupted, duplicate denied, 1 immutable reconciliation event and 1 administrator audit log entry, source backup status unchanged; no production migration. Current staging and production feature flag disabled."
+    },
+    "protected_ten_table_snapshot_inventory_qa": {
+      "passed": true,
+      "evidence": "Synthetic archive QA run 47763037363 passed: all ten excluded privacy, retention, security, audit and diagnostic tables have SHA-256/row-count receipts; Neon importer rejects missing or altered category evidence. QA snapshot only, no operational replay of these ten tables."
     }
   },
   "commercial_flags": {
