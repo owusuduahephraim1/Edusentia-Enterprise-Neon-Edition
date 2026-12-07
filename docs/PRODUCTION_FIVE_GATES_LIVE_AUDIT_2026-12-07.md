@@ -18,6 +18,17 @@
 - Neon master: **0** billing orders, **0** billing events, **0** enabled GHS plan prices. No live Paystack merchant ownership, settlement, refund or signed live webhook acceptance evidence. Do not invent approval or collect money.
 - Repository full nonproduction regression: **846 tests**, **843 passed**, **zero failures**, **three TODO**; npm run check passed. The 3 TODOs do not certify live student identity, Worker load, a real merchant or provider inbox.
 
+### Supplementary live anonymous-access security proof (partial PASS)
+
+**Run:** https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/47864046187
+- GET /api/session with no credentials returned authenticated:false, with no user, session or membership.
+- GET /api/platform/license-renewals returned HTTP 401.
+- GET /api/platform/tenants returned HTTP 401.
+- GET /api/compat/functions/scheduled-backup returned HTTP 401.
+- Three additional guest-denial contract tests passed. No authentication secrets, student data, production SQL or R2 mutations were sent.
+- Full nonproduction regression and Worker source quality check also passed in the same CI run.
+- This is **only** guest access denial. It cannot certify real role-specific MFA, cross-school access or tenant provisioning, which remain BLOCKED.
+
 ### Required work to close each gate
 1. **Recovery:** create a new confidential, isolated, authorized Neon recovery DB and private recovery R2 namespace. Import/authenticate/decrypt the **same** sealed Nipe backup with existing production-controlled key through a privileged audit route that does NOT expose encryption key or student data to public logs/artifacts. Prove source SHA, counts, 93 original object checksums, 10 protected privacy/audit tables, identity reconciliation, ownership and measured RPO/RTO. Preserve production fail-closed restore. Use only controlled clean room/privileged test; a Neon branch clone by itself is not encrypted archive recovery.
 2. **Backup engine:** independent code review then finish draft #141 in staging: real full-size Worker CPU/memory, durable verification/retry, 2-minute/two-stage scheduler actual runtime, interrupted job recovery, 10-school 72-hour target, versioned storage namespace and authorized CAS cutover/rollback. Do not merge/deploy based on synthetic tests.
