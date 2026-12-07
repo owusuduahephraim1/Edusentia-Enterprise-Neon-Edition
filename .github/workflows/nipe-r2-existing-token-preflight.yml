@@ -14,7 +14,8 @@ jobs:
   token-scope-readonly:
     if: >-
       github.event.pull_request.head.repo.full_name == github.repository &&
-      github.head_ref == 'ops/nipe-r2-same-account-recovery-20261207'
+      github.head_ref == 'ops/nipe-r2-same-account-recovery-20261207' &&
+      vars.NIPE_R2_SYNTHETIC_PROBE_APPROVED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 4
     env:
