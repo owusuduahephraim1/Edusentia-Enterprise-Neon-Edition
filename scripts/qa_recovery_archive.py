@@ -311,7 +311,15 @@ def verify_and_stage(archive: Path, derived_key: bytes, candidate_root: Path,
                         raise RecoveryRejected("injected mid-recovery object failure")
                 shutil.copyfile(work / "database.json", candidate_root / "QA_DATABASE.json")
                 protected_inventory = protected_evidence_inventory(payload["tables"])
+                # Bind every recovered object to the authenticated archive manifest.
+                # The R2 transport must re-check this ledger immediately before upload;
+                # matching a modified object against itself on R2 is not restore proof.
+                object_integrity_inventory = sorted(({
+                    "key": item["source_bucket"] + "/" + item["source_path"],
+                    "bytes": item["original_size"], "sha256": item["checksum"]
+                } for item in objects), key=lambda item: item["key"])
                 evidence = {"status": "ISOLATED_QA_CANDIDATE_VERIFIED", "tables": len(RESTORE_TABLES),
+                            "object_integrity_inventory": object_integrity_inventory,
                             "protected_evidence_inventory": protected_inventory,
                             "protected_evidence_rows": sum(len(payload["tables"][name])
                                 for name in AUDIT_AND_PRIVACY_TABLES),
