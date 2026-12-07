@@ -38,7 +38,7 @@
     },
     "same_authenticated_archive_r2_and_neon_cutover": {
       "passed": false,
-      "evidence": "2026-12-07 synthetic 167369898-byte R2 candidate extracted 93 objects and used QA_DATABASE.json SHA-256 0b7762b4994ce5c894ab9746ebb53742031ec158fabbea8802243e8faafee852, matching the previously recorded schema-complete QA snapshot. However, this run did NOT replay that ZIP to a fresh isolated Neon database in the same workflow, validate live identity bindings, or cut over both DB and R2 atomically. This cross-run digest match is NOT a certified same-archive restore."
+      "evidence": "2026-12-07 run #47794307299 passed same-source encrypted ZIP R2 readback (1 sealed archive + 4 private QA objects), 10 protected table receipts and injected rollback in a disposable local PostgreSQL 17 service, all with one ZIP SHA c0bbaf0edf6e91c6de8fc33720cbbe7daab178fb4b46823e91efbacd4b585450 and 5/5 objects deleted. The cloud-Neon import job was separately gated and SKIPPED, since its protected owner credential and pristine recovery database remain outstanding. Therefore the *same-archive Neon and R2 live-cutover* claim remains UNPROVEN. No production tenant or R2 namespace routing changed."
     },
     "actual_cloudflare_worker_cpu_memory": {
       "passed": false,
@@ -50,7 +50,7 @@
     },
     "privacy_and_audit_tables_controlled_restore": {
       "passed": false,
-      "evidence": "Protected 10-table source digest/count classification now passes synthetic QA, but no approved privacy/retention policy, immutable offsite evidence archive, identity-aware secure replay or independent live restore has been certified. Full 64-table restoration remains NO-GO."
+      "evidence": "2026-12-07 run #47794307299 safely preserved all 10 source table count/SHA-256 receipts, including 2 nonempty synthetic protected rows sealed inside the original QA ZIP, and verified immutable append-only QA receipt persistence plus failure rollback in disposable LOCAL PostgreSQL 17. This does not implement approved retention, signed durable evidence escrow, cloud-Neon identity-bound privacy reconciliation or production audit-chain restoration, which remain blocked."
     },
     "multischool_72h_load_acceptance": {
       "passed": false,
@@ -172,7 +172,7 @@
       "interpretation": "Three legacy in-memory integrity rehearsals show Processing, zero checked rows and no completed timestamp. They are candidates for controlled reconciliation but the associated production table is not readable by available connector role. Passed checksums are not independent Neon+R2 restorations."
     }
   },
-  "last_validated_at_utc": "2026-12-07T08:15:06Z",
+  "last_validated_at_utc": "2026-12-07T09:53:11Z",
   "production_neon_read_only_review": {
     "review_date": "2026-12-07",
     "project": "calm-grass-25059501",
@@ -184,5 +184,29 @@
     "backup_integrity_evidence_updated": false,
     "tenant_acl_changed": false,
     "production_data_changed": false
+  },
+  "qa_one_archive_sealed_r2_and_local_postgres_rehearsal": {
+    "passed": true,
+    "checked_at_utc": "2026-12-07T09:53:11Z",
+    "run": "https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/47794307299",
+    "source_archive_sha256": "c0bbaf0edf6e91c6de8fc33720cbbe7daab178fb4b46823e91efbacd4b585450",
+    "source_scope": "fresh synthetic AES-GCM encrypted ZIP, no live school/learner data",
+    "complete_source_inventory_tables": 64,
+    "operational_tables_verified_locally": 54,
+    "protected_archive_table_receipts": 10,
+    "protected_nonempty_synthetic_rows": 2,
+    "sealed_encrypted_archive_staged_to_isolated_r2": true,
+    "private_r2_objects_readback_verified": 4,
+    "staging_r2_objects_deleted": 5,
+    "staging_r2_cleanup_failed": 0,
+    "local_postgres17_immutable_audit_ledger_passed": true,
+    "unauthorized_audit_mutation_rejected": true,
+    "local_postgres17_injected_savepoint_rollback_passed": true,
+    "separate_cloud_neon_atomic_import_executed": false,
+    "immutable_offsite_audit_retention_certified": false,
+    "cloud_worker_cpu_memory_tested": false,
+    "cross_resource_atomic_cutover_certified": false,
+    "production_data_changed": false,
+    "limitations": "Single encrypted archive was verified in real staging R2 and disposable LOCAL PostgreSQL 17 audit ledger. The Neon-specific import job was separately gated and intentionally SKIPPED because protected QA recovery owner credentials/pristine target were not provisioned. No live tenant cutover, durable audit escrow, rollback of a production Worker namespace, or Nipe restore certified."
   }
 }
