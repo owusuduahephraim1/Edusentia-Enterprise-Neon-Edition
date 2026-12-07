@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import {capacityEnvelope,assessConfiguredCapacity} from "../scripts/qa-backup-capacity-gate.mjs";
 test("10 schools take at least 80 hours at one 96-stage job per 5-minute Cron",()=>{
  const r=capacityEnvelope(10);
@@ -27,7 +28,7 @@ test("actual repo gates disable automatic staging cron and production two-stage 
  assert.equal(r.production_batch_size_changed,false);
 });
 test("unreviewed production two-stage setting rejected",()=>{
- const config=JSON.parse((await import("node:fs")).readFileSync("worker/wrangler.jsonc","utf8"));
+ const config=JSON.parse(fs.readFileSync("worker/wrangler.jsonc","utf8"));
  config.vars.BACKUP_VERIFY_STAGE_BATCH_STAGING="2";
  assert.throws(()=>assessConfiguredCapacity({config}),/not allowed/);
 });
