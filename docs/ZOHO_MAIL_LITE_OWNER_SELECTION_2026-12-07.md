@@ -1,54 +1,45 @@
-# Zoho Mail Lite: owner-selected business mailbox provider, 7 December 2026
+# Zoho Mail Lite: final owner mailbox selection, 7 December 2026
 
-**Selection confirmed by owner:** Zoho Mail Lite **5 GB**, two separate paid user mailboxes for the existing domain `edusentia.com`.
+**Latest owner decision:** Zoho Mail Lite 5 GB with exactly **one paid mailbox**, `info@edusentia.com`. This supersedes the earlier two-mailbox proposal and any earlier references to creating `support@edusentia.com`.
 
-This is **provider selection**, not a purchased subscription, provisioned Zoho account, live mail DNS change, or successful inbound/outbound mailbox test.
+**Current status:** Provider and one-seat configuration approved. Subscription purchase, Zoho organization, domain verification, mailbox creation, DNS activation and actual inbox acceptance are not yet verified.
 
-## Exact selected mailbox design
+## Only selected business mailbox
 
-| Address | Mailbox | Purpose | Required state |
-|---|---|---|---|
-| `info@edusentia.com` | 1 independent Zoho Mail Lite user | Enquiries, sales, quotations, onboarding | Pending paid Zoho subscription and mailbox creation |
-| `support@edusentia.com` | 1 independent Zoho Mail Lite user | School support, customer incidents | Pending paid Zoho subscription and mailbox creation |
+| Address | Paid seats | Purpose | Activation |
+|---|---:|---|---|
+| `info@edusentia.com` | 1 | Business enquiries, onboarding, quotations, general administration, customer and technical support | PENDING |
 
-**No third mailbox** is requested. Do not create aliases pretending to be two independent mailboxes. Super Admin account requirements and exact billing are confirmed only in the Zoho checkout.
+**Do not create `support@edusentia.com` as a paid account, alias, forwarding address or website contact unless the owner requests it later.** No secondary mailbox is approved.
 
-## Confirmed architecture
+## Keep transactional email independent
 
-- Cloudflare DNS and R2 remain in the owner's EXISTING Cloudflare account. No new Cloudflare account.
-- Zoho Mail Lite is the **incoming and ordinary human-to-human mail host** for the root domain `edusentia.com`.
-- Retain the separately authenticated `notify.edusentia.com` transactional sender with Resend; do not route school registration notifications through staff Zoho passwords or replace the existing sending domain.
-- Preserve all existing website, application, API, verifier and Cloudflare Pages DNS records. Do not replace the root apex site, www, app, verify or api records.
-- No paid browser automation. Reuse already connected GitHub Actions credentials wherever their scope is sufficient.
+Maintain the existing `notify.edusentia.com` sender with Resend for system-generated notices. Do not use Zoho login passwords for programmatic sending, replace the transactional sender, or confuse a validated staging delivery test with an activated production Resend secret.
 
-## Owner action: purchase and establish Zoho organization (ONLY owner)
+## Owner-only activation
 
-1. Visit https://www.zoho.com/mail/zohomail-pricing.html and select Mail Lite, **5 GB per user**, **2 users**. The US-facing public example lists **US$1/user/month with annual billing**, a **US$24/year planning estimate** for two seats, excluding applicable Ghana taxes and regional price/exchange differences. Confirm the **actual Ghana checkout total** in the Zoho account before payment.
-2. Sign in or create the Zoho Mail organization in the legally approved Edusentia business identity. Choose the appropriate offered account region/data center and record it for data processing. Do not register a new domain.
-3. Open https://mailadmin.zoho.com/ and add the already-owned **edusentia.com** in Domains.
-4. For Cloudflare domain verification, prefer Zoho's documented **Cloudflare one-click / Domain Connect** path: click **Log in to my DNS**, sign into the SAME existing Cloudflare account and explicitly authorize the provider's offered domain changes if the displayed scope and zone are correct. This can avoid any new DNS API token and the currently proven Cloudflare REST DNS-read 403 limitation. If this option is unavailable, use the exact Zoho-generated TXT/CNAME verification and authorize a narrowly scoped DNS update instead.
-5. Create the two independent Zoho user mailboxes in the Admin Console; set unique credentials, MFA, recovery contacts and authorized administrators.
-6. Only **after both mailboxes exist**, use Zoho Admin Console > Domains > DNS Mapping / Email Configuration to inspect the account-region-specific MX, single consolidated SPF policy and DKIM selector, and an initial monitoring-only DMARC policy. Zoho can perform Cloudflare one-click authorization for eligible records, but review each proposed record before approving and do not overwrite unrelated DNS.
-7. Run genuine external-to-Zoho and Zoho-to-external tests with info@ and support@, inspect authentication and record sanitized evidence; only then publish addresses on the website.
+1. Visit https://www.zoho.com/mail/zohomail-pricing.html . Choose **Mail Lite 5 GB and exactly ONE user**; verify the actual Ghana checkout price, billing period, taxes and renewal terms before accepting payment.
+2. Sign in to https://mailadmin.zoho.com/ using the company's legally approved Zoho administrator account. Add the **existing** `edusentia.com` domain. Do not purchase or transfer another domain.
+3. Where offered, use Zoho's Cloudflare verification consent flow (**Log in to my DNS**) and authorize ONLY the existing Cloudflare account and the correct Edusentia zone. Otherwise obtain Zoho-generated TXT/CNAME details and configure through authorized DNS access; no guessing DNS records.
+4. Create and secure exactly **one** mailbox: `info@edusentia.com`. Enable unique administrator recovery and MFA. Verify the seat and domain ownership before modifying MX.
+5. Read Zoho's account-specific DNS Mapping page. Publish only its correct region-specific MX, SPF and DKIM records and a reviewed initial DMARC policy, preserving the production website, app, verifier and API DNS records. Exactly one root SPF TXT policy, and no duplicate Cloudflare Email Routing MX.
+6. Test genuine incoming external email to `info@`, outgoing replies, Gmail/Outlook receipt, SPF/DKIM/DMARC alignment, sign-in MFA/recovery and a controlled mobile mail client. Record only non-sensitive evidence.
+7. After real acceptance, publish `info@edusentia.com` as the **sole business/contact/support email** throughout the public site, application and customer communications via a reviewed separate production release.
 
-**Do NOT paste Zoho passwords, MFA codes, billing card details, domain-verification tokens or private student mail into ChatGPT, GitHub or public documentation.** A Zoho verification TXT is public after publication, but use secure provider workflows rather than sharing account credentials.
+**Do not paste passwords, MFA codes, Zoho administrator sessions or payment card information in chat or GitHub.**
 
-## Technical work queued and maintained in repository
+## Important existing infrastructure boundaries
 
-- Existing detailed owner-approved runbook: `docs/ZOHO_MAIL_LITE_TWO_MAILBOX_ACTIVATION.md`.
-- Non-executable DNS verification template: `ops/email/edusentia-zoho-mail-activation.template.json`.
-- GitHub Actions read-only Cloudflare zone/domain check: `scripts/edusentia-mail-domain-preflight.mjs`.
-- Earlier live GitHub Actions proved existing Cloudflare token **lacks DNS-record access** (HTTP 403), while R2 access works. **Do not expand this token's privileges automatically**.
-- Zoho supports a provider-side Cloudflare consent flow, documented at https://www.zoho.com/mail/help/adminconsole/cloudflare.html . Account-generated MX/SPF/DKIM values are regional; never install generic copied US examples.
-- Production transactional email integration still lacks a production Worker Resend secret; staging-only sender proof is not a production secret.
+- Edusentia remains on the **same Cloudflare account** with existing R2 and Pages resources.
+- Prior protected GitHub Actions using the existing Cloudflare API token returned **HTTP 403 for DNS record listing**. Do not silently expand a backup/R2 credential's DNS scope. Zoho's provider-side authorized Cloudflare connection may avoid additional tokens.
+- `notify.edusentia.com` transactional sender delivery was independently confirmed in a controlled Gmail inbox with SPF and DKIM passes. That does not certify Zoho root-domain mailbox availability.
+- The general older runbook `docs/ZOHO_MAIL_LITE_TWO_MAILBOX_ACTIVATION.md` is **superseded in seat count and required mailboxes**. This file is the current owner-approved configuration.
 
-## Release acceptance and strict limitations
+## Go-live barrier
 
-Business mail acceptance remains BLOCKED until Zoho purchase, domain verification, two independent mailboxes, domain MX/SPF/DKIM/DMARC, two-way authenticated inbox delivery, recovery ownership and MFA have been verified. User selection alone does not pass MAIL-01 or MAIL-02.
-Do not deploy website contact changes or enable new paid school onboarding on this decision alone.
+MAIL acceptance remains **NOT COMPLETE** until the one Zoho account exists and its domain, DNS authentication, inbound/outbound email and security checks pass. The owner preference by itself is not a subscription receipt or deployment authorization.
 
-## Source links
-- Zoho pricing: https://www.zoho.com/mail/zohomail-pricing.html
-- Official Cloudflare-specific one-click instructions: https://www.zoho.com/mail/help/adminconsole/cloudflare.html
-- Official email hosting: https://www.zoho.com/mail/help/adminconsole/email-hosting-setup.html
-- Official DNS delivery configuration: https://www.zoho.com/mail/help/adminconsole/configure-email-delivery.html
+Official Zoho information:
+- Pricing: https://www.zoho.com/mail/zohomail-pricing.html
+- Zoho Cloudflare domain verification: https://www.zoho.com/mail/help/adminconsole/cloudflare.html
+- Email hosting: https://www.zoho.com/mail/help/adminconsole/email-hosting-setup.html
