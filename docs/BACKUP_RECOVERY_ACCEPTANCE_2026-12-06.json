@@ -38,11 +38,11 @@
     },
     "same_authenticated_archive_r2_and_neon_cutover": {
       "passed": false,
-      "evidence": "2026-12-07 protected run #47804937799: isolated real cloud-Neon import of exactly the SAME authenticated synthetic ZIP verified from dedicated R2 succeeded. SHA-256 e0a913e34ff6ab8d930cca2fbf6c946c1d383d9520bc3e4b0bb0a7cacf9c272d; 54 operational table inventories, 2 validated rows, 10 protected archived table inventories, 4 private R2 objects plus sealed ZIP SHA readback and 5/5 QA object cleanup; immutable receipts/rollback in disposable local PostgreSQL. Independent Neon read confirmed 1 synthetic user/profile/tenant/completed restore and zero students. This target is now occupied and cannot be reused. The persisted QA restore-job package_checksum is a synthetic placeholder rather than the actual ZIP SHA; durable same-source audit provenance and live cross-resource namespace cutover/rollback are NOT certified. No production namespace routing or Nipe data changed. Additional QA 2026-12-07: clean separate current-template Neon database edusentia_backup_restore_provenance_qa completed 54-table/two-row SQL replay and retained supplied SHA/14226 bytes in the committed restore job. This establishes database source-provenance propagation but does not authenticate the ZIP in this new test or implement atomic R2 routing. Still NO GO."
+      "evidence": "2026-12-07 protected run #47804937799: isolated real cloud-Neon import of exactly the SAME authenticated synthetic ZIP verified from dedicated R2 succeeded. SHA-256 e0a913e34ff6ab8d930cca2fbf6c946c1d383d9520bc3e4b0bb0a7cacf9c272d; 54 operational table inventories, 2 validated rows, 10 protected archived table inventories, 4 private R2 objects plus sealed ZIP SHA readback and 5/5 QA object cleanup; immutable receipts/rollback in disposable local PostgreSQL. Independent Neon read confirmed 1 synthetic user/profile/tenant/completed restore and zero students. This target is now occupied and cannot be reused. The persisted QA restore-job package_checksum is a synthetic placeholder rather than the actual ZIP SHA; durable same-source audit provenance and live cross-resource namespace cutover/rollback are NOT certified. No production namespace routing or Nipe data changed. Additional QA 2026-12-07: clean separate current-template Neon database edusentia_backup_restore_provenance_qa completed 54-table/two-row SQL replay and retained supplied SHA/14226 bytes in the committed restore job. This establishes database source-provenance propagation but does not authenticate the ZIP in this new test or implement atomic R2 routing. Still NO GO. New pristine single-use QA recovery DB edusentia_backup_restore_finalqa_20261207 on same approved disposable QA branch is prepared with 0093, zero users/tenants/jobs, no Worker helper execution privilege. A strict QA-only source-secret URI transform to this exact fresh DB is committed, but the protected end-to-end run remains separately opt-in and has not yet executed for this target."
     },
     "actual_cloudflare_worker_cpu_memory": {
       "passed": false,
-      "evidence": "Staging Worker paid CPU configuration verified, but authentic 167MB application Worker invocation not instrumented"
+      "evidence": "Staging Worker paid CPU configuration verified, but authentic 167MB application Worker invocation not instrumented 2026-12-07 genuine Cloudflare staging Worker Analytics, run #47812021885: 1108 requests, 0 errors, CPU p50 5.391 ms/p99 16.945 ms and isolate memory p99 39,107,224 bytes across returned analytics groups. This is routine staging traffic ONLY, not a measured 167MB Worker archive verification or ten-school 72h scheduler load, so resource control remains unpassed."
     },
     "production_r2_namespace_routing_and_rollback": {
       "passed": false,
@@ -172,7 +172,7 @@
       "interpretation": "Three legacy in-memory integrity rehearsals show Processing, zero checked rows and no completed timestamp. They are candidates for controlled reconciliation but the associated production table is not readable by available connector role. Passed checksums are not independent Neon+R2 restorations."
     }
   },
-  "last_validated_at_utc": "2026-12-07T11:20:00Z",
+  "last_validated_at_utc": "2026-12-07T11:42:00Z",
   "production_neon_read_only_review": {
     "review_date": "2026-12-07",
     "project": "calm-grass-25059501",
@@ -332,5 +332,54 @@
     "sqlstate": "42501",
     "detail": "Existing authorized master owner role lacks CONNECT on this private tenant database; no other role, credential, or privilege bypass was attempted.",
     "independent_offsite_backup_read_or_restore_performed": false
+  },
+  "actual_cloudflare_staging_analytics_20261207": {
+    "observed": true,
+    "query_window_start_utc": "2026-12-06T11:38:07.023Z",
+    "query_window_end_utc": "2026-12-07T11:38:07.023Z",
+    "script": "edusentia-enterprise-neon-api-staging",
+    "requests": 1108,
+    "errors": 0,
+    "cpu_time_p50_ms": 5.391,
+    "cpu_time_p99_ms": 16.945,
+    "isolate_memory_p99_bytes": 39107224,
+    "bucket_quantile_scope": "max_returned_group_not_global_distribution",
+    "sampled_groups": 1,
+    "analytics_group_limit_reached": false,
+    "worker_configured_cpu_limit_ms": 30000,
+    "worker_isolate_memory_limit_bytes": 134217728,
+    "full_archive_167mb_worker_invoke_tested": false,
+    "actual_scheduler_72h_tested": false,
+    "full_archive_performance_certified": false,
+    "production_changed": false,
+    "run": "https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/47812021885"
+  },
+  "qa_new_pristine_restoration_target_20261207": {
+    "provisioned": true,
+    "neon_project": "damp-bird-25634962",
+    "branch": "br-sweet-glitter-bego4og5",
+    "database": "edusentia_backup_restore_finalqa_20261207",
+    "migrated_0093": true,
+    "auth_users": 0,
+    "profiles": 0,
+    "tenants": 0,
+    "restore_jobs": 0,
+    "privileged_worker_replay_execution": false,
+    "temporary_schema_create_revoked": true,
+    "owner_secret_remains_scoped_to_consumed_qa_db": true,
+    "import_url_isolated_path_derivation_reviewed": true,
+    "source_match_encrypted_zip_neon_r2_replay_started": false,
+    "protected_approval_variable_confirmed_enabled": false,
+    "source_match_replay_certified": false,
+    "production_changed": false
+  },
+  "github_actions_qa_workflow_runner_temp_fix": {
+    "passed": true,
+    "description": "Eliminated invalid job-level runner.temp expression from all staging telemetry jobs; use runner RUNNER_TEMP inside executing test script.",
+    "observed_workflow_successes": [
+      "https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/47812021744",
+      "https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/47812021885"
+    ],
+    "original_supabase_reference_used": false
   }
 }
