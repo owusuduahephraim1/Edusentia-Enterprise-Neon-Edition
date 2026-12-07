@@ -1,0 +1,43 @@
+name: Backup recovery staging schema attestation (read-only)
+
+on:
+  pull_request:
+    paths:
+      - 'scripts/backup-staging-schema-attestation.mjs'
+      - 'tests/backup-staging-schema-attestation.test.mjs'
+      - '.github/workflows/backup-staging-schema-attestation.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup-schema-readonly:
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.head_ref == 'fix/backup-verify-cpu-resumable-20261206' &&
+      vars.BACKUP_VERIFY_STAGING_PR_ENABLED == 'true' &&
+      vars.BACKUP_RECOVERY_QA_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    environment: teacher-library-staging
+    timeout-minutes: 8
+    env:
+      TEACHER_STAGING_ADMIN_NEON_URL: ${{ secrets.TEACHER_STAGING_ADMIN_NEON_URL }}
+      BACKUP_RECOVERY_QA_ENABLED: ${{ vars.BACKUP_RECOVERY_QA_ENABLED }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Validate offline connection pinning and fail-closed contracts
+        run: node --test tests/backup-staging-schema-attestation.test.mjs
+      - name: Install PostgreSQL client only if absent
+        run: command -v psql || (sudo apt-get update && sudo apt-get install -y postgresql-client)
+      - name: Inspect isolated staging Neon schema without SQL writes or credentials in logs
+        run: node scripts/backup-staging-schema-attestation.mjs
+      - name: Record exact QA-only limitation
+        if: success()
+        run: |
+          echo "Synthetic staging tenant schema, reconciliation ACL and RLS PASS (read-only)." >> "$GITHUB_STEP_SUMMARY"
+          echo "No migrations installed, R2 or Worker changed, no production data accessed." >> "$GITHUB_STEP_SUMMARY"
