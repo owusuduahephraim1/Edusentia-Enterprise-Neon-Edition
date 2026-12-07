@@ -29,6 +29,10 @@ test("QA candidate remote transport has no production bucket, tenant cutover or 
   assert.match(workflow,/vars\.BACKUP_VERIFY_STAGING_PR_ENABLED == 'true'/);
   assert.match(workflow,/vars\.BACKUP_RECOVERY_QA_ENABLED == 'true'/);
   assert.match(workflow,/environment: teacher-library-staging/);
+  assert.match(workflow,/needs: backup-qa-opt-in-preflight/);
+  assert.match(workflow,/needs\['backup-qa-opt-in-preflight'\]\.outputs\.run_r2 == 'true'/);
+  assert.match(workflow,/git diff --name-only HEAD\^ HEAD/);
+  assert.match(workflow,/run_r2=false/);
   assert.match(workflow,/GITHUB_HEAD_REF/);
   assert.ok(workflow.includes("github.event_name == 'workflow_dispatch'"));
   assert.ok(workflow.includes("github.ref == 'refs/heads/fix/backup-verify-cpu-resumable-20261206'"));

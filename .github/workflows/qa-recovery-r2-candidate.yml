@@ -21,18 +21,45 @@ jobs:
   backup-qa-opt-in-preflight:
     name: Backup QA approval flags (read-only, no secrets)
     if: >-
-      github.event_name == 'pull_request' &&
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      github.head_ref == 'fix/backup-verify-cpu-resumable-20261206'
+      (github.event_name == 'pull_request' &&
+       github.event.pull_request.head.repo.full_name == github.repository &&
+       github.head_ref == 'fix/backup-verify-cpu-resumable-20261206') ||
+      (github.event_name == 'workflow_dispatch' &&
+       github.ref == 'refs/heads/fix/backup-verify-cpu-resumable-20261206')
     runs-on: ubuntu-latest
     permissions:
       contents: read
+    outputs:
+      run_r2: ${{ steps.scope.outputs.run_r2 }}
     env:
       QA_STAGING_PR: ${{ vars.BACKUP_VERIFY_STAGING_PR_ENABLED }}
       QA_RECOVERY: ${{ vars.BACKUP_RECOVERY_QA_ENABLED }}
       QA_R2_RETEST: ${{ vars.BACKUP_R2_RETEST_APPROVED }}
       QA_STAGING_REDEPLOY: ${{ vars.BACKUP_VERIFY_STAGING_REDEPLOY_APPROVED }}
     steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 2
+      - name: Decide whether this commit warrants a paid 167 MB QA R2 transfer
+        id: scope
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            echo "run_r2=true" >> "$GITHUB_OUTPUT"
+          elif git rev-parse --verify HEAD^ >/dev/null 2>&1; then
+            git diff --name-only HEAD^ HEAD > "$RUNNER_TEMP/recovery-r2-commit-paths.txt"
+            if grep -Eq '^(scripts/qa_recovery_archive.py|scripts/qa_recovery_candidate_r2.mjs|tests/test_qa_recovery_archive.py|tests/test_qa_recovery_r2_candidate.py|\.github/workflows/qa-recovery-r2-candidate.yml)$' "$RUNNER_TEMP/recovery-r2-commit-paths.txt"; then
+              echo "run_r2=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "run_r2=false" >> "$GITHUB_OUTPUT"
+              echo "No recovery-source change in the latest commit: remote transfer safely skipped."
+            fi
+          else
+            echo "run_r2=false" >> "$GITHUB_OUTPUT"
+            echo "No auditable parent commit: remote transfer refused."
+          fi
       - name: Explain staging opt-in status without credentials or network
         shell: bash
         run: |
@@ -50,6 +77,7 @@ jobs:
           } | tee -a "$GITHUB_STEP_SUMMARY"
 
   isolated-r2-candidate:
+    needs: backup-qa-opt-in-preflight
     # This job only stages SYNTHETIC files into a unique throwaway R2 prefix.
     # Database credentials, production secrets and deployed Worker are inaccessible.
     if: >-
@@ -59,7 +87,8 @@ jobs:
        (github.event_name == 'workflow_dispatch' &&
         github.ref == 'refs/heads/fix/backup-verify-cpu-resumable-20261206')) &&
       vars.BACKUP_VERIFY_STAGING_PR_ENABLED == 'true' &&
-      vars.BACKUP_RECOVERY_QA_ENABLED == 'true'
+      vars.BACKUP_RECOVERY_QA_ENABLED == 'true' &&
+      needs['backup-qa-opt-in-preflight'].outputs.run_r2 == 'true'
     runs-on: ubuntu-latest
     environment: teacher-library-staging
     timeout-minutes: 25
