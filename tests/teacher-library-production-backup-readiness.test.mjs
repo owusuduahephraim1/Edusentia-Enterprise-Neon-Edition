@@ -46,6 +46,10 @@ test("release gate checks recovery-backed full backups for every populated schoo
   assert.match(BACKUP_CHECK_SQL,/b.id=\(/);
   assert.match(BACKUP_CHECK_SQL,/offsite_copied_at IS NOT NULL/);
   assert.match(BACKUP_CHECK_SQL,/offsite_copy_note/);
+  assert.match(BACKUP_CHECK_SQL,/b.offsite_copied_at>=b.completed_at/);
+  assert.match(BACKUP_CHECK_SQL,/b.offsite_copied_at<=now\(\)/);
+  assert.match(BACKUP_CHECK_SQL,/r.checked_storage_bytes,0\)>=b.storage_bytes/);
+  assert.match(BACKUP_CHECK_SQL,/jsonb_each_text/);
   assert.match(BACKUP_CHECK_SQL,/checked_storage_objects,0\)>0/);
   assert.match(BACKUP_CHECK_SQL,/checked_storage_bytes,0\)>0/);
   assert.match(BACKUP_CHECK_SQL,/pending.status IN \('pending','processing'\)/);
@@ -60,6 +64,7 @@ test("latest backup requirement never accepts an older 72-hour backup in prefere
   assert.doesNotMatch(BACKUP_CHECK_SQL,/WHERE b.backup_type='full' AND b.status='completed'\s+AND b.verification_status='passed'/);
   assert.match(BACKUP_CHECK_SQL,/AND b.verification_checked_at>=b.completed_at/);
   assert.match(BACKUP_CHECK_SQL,/AND b.offsite_copied_at IS NOT NULL/);
+  assert.match(BACKUP_CHECK_SQL,/b.checksum ~/);
   assert.match(BACKUP_CHECK_SQL,/AND NOT EXISTS \(/);
 });
 
