@@ -61,3 +61,22 @@ GitHub Actions run [#47894078467](https://github.com/owusuduahephraim1/Edusentia
 
 ## 6. Later owner selection: Zoho Mail Lite, 7 December 2026
 The owner ultimately selected **Zoho Mail Lite 5 GB for one mailbox only: info@edusentia.com**. The earlier two-mailbox request is superseded. Exact configuration blueprint and owner actions: `docs/ZOHO_MAIL_LITE_OWNER_SELECTION_2026-12-07.md`. The user's one-mailbox selection is NOT a payment confirmation or live mailbox verification. Official Zoho provides a Cloudflare owner-consent/one-click domain connection path, avoiding a separate Cloudflare account or broadening existing R2 credentials.
+
+
+## 7. Business mailbox owner-attested activation and evidence (7 December 2026, 21:58 UTC)
+
+**This update supersedes the earlier pending Zoho purchase/DNS/inbox facts in sections 3, 5 and 6 above.** The owner provided screenshots of genuine Zoho and Gmail UIs. Those screenshots support the following, but they are not a substitute for a separately inspected RFC 5322 email authentication header or provider API response:
+
+- Zoho Mail Lite subscription paid, one-year term; Zoho Admin Console shows one licence, one active user and one paid business mailbox, `info@edusentia.com`, with renewal 7 December 2027.
+- Zoho domain ownership for `edusentia.com` verified. Owner used one-time Cloudflare authorization in SAME existing Cloudflare account, without granting broader access to the existing R2-only GitHub token.
+- Zoho Domain Configuration separately showed all three MX hosts verified (`mx.zoho.com` priority 10, `mx2.zoho.com` 20, `mx3.zoho.com` 50), root SPF `v=spf1 include:zohomail.com ~all` verified, DKIM `zmail._domainkey` verified/enabled.
+- Zoho Domain Configuration showed DMARC `_dmarc` verified with `v=DMARC1; p=none; sp=none; adkim=r; aspf=r; pct=100`. This is a monitoring-only policy and does not reject unauthenticated messages.
+- Real **Gmail → Zoho** incoming mail received in the Zoho inbox, subject `Edusentia Mail Delivery Test`.
+- Real **Zoho → Gmail** outgoing message displayed in Zoho Sent and the recipient's Gmail Inbox, subject `TEATING`, sent from `info@edusentia.com`.
+- The Zoho inbox displayed a Zoho Accounts notification stating authenticator-app MFA successfully enabled, mode `OTP Authenticator`.
+
+**Technical boundary:** The connected Gmail connector does not authorize access to the screenshot recipient's account, so I did not independently inspect Gmail `Authentication-Results` headers for the outgoing test. Therefore state Zoho DNS validation and bidirectional user-attested delivery **PASSED**, but exact Gmail SPF/DKIM/DMARC message-header alignment **not yet independently inspected**. Do not mischaracterize this omission as delivery failure.
+
+**Separate production application requirement remains:** Cloudflare Worker production `RESEND_API_KEY` binding was previously absent; this is for transactional `notify.edusentia.com` email and is **NOT** supplied by Zoho Mail Lite. Never claim that a working business inbox proves production-generated applicant mail is enabled.
+
+**No public website/contact records or production Cloudflare Worker settings were modified by these screenshots or this documentation update.**
