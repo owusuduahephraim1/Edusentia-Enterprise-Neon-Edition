@@ -27,6 +27,8 @@ class AuthenticatedR2CandidateGuard(unittest.TestCase):
         self.candidate = self.root / "isolated-candidate"
         fixture(self.archive, objects=4)
         recovery.verify_and_stage(self.archive, KEY, self.candidate)
+        self.evidence_path = self.candidate / "QA_RECOVERY_EVIDENCE.json"
+        self.evidence = json.loads(self.evidence_path.read_text(encoding="utf8"))
 
     def inspect(self, source=None):
         args=["node",str(SCRIPT),"--inspect-candidate",str(self.candidate)]
