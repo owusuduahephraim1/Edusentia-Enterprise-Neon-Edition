@@ -5,6 +5,8 @@ on:
     paths:
       - 'scripts/final-eight-release-audit.mjs'
       - 'tests/final-eight-release-audit.test.mjs'
+      - 'scripts/qa-backup-capacity-gate.mjs'
+      - 'tests/qa-backup-capacity-gate.test.mjs'
       - 'docs/BACKUP_RECOVERY_ACCEPTANCE_2026-12-06.json'
       - '.github/workflows/production-release-closure.yml'
   workflow_dispatch:
@@ -24,6 +26,10 @@ jobs:
           node-version: '22'
       - name: Verify that synthetic success and toggled booleans never imply production readiness
         run: node --test tests/final-eight-release-audit.test.mjs
+      - name: Check practical 72-hour multi-school capacity (no false certification)
+        run: |
+          node --test tests/qa-backup-capacity-gate.test.mjs
+          node scripts/qa-backup-capacity-gate.mjs --expect-not-certified
       - name: Generate single eight-control audit and human-readable summary
         shell: bash
         run: |
