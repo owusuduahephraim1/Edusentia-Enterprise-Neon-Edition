@@ -46,6 +46,37 @@ class NeonArchiveImportGuards(unittest.TestCase):
         with self.assertRaisesRegex(archive.RecoveryRejected,"changed since authenticated ZIP"):
             importer.validated_payload(self.candidate,self.bootstrap)
 
+    def test_protected_evidence_ledger_cannot_be_omitted_or_falsified(self):
+        evidence_file=self.candidate/"QA_RECOVERY_EVIDENCE.json"
+        original=json.loads(evidence_file.read_text(encoding="utf8"))
+        for corrupt in ("missing_category", "wrong_digest", "wrong_row_total"):
+            changed=json.loads(json.dumps(original))
+            if corrupt=="missing_category":
+                del changed["protected_evidence_inventory"]["security_audit_immutable_archive"]
+            elif corrupt=="wrong_digest":
+                changed["protected_evidence_inventory"]["privacy_retention_review_required"]["privacy_requests"]["sha256"]="0"*64
+            else:
+                changed["protected_evidence_rows"]=999
+            evidence_file.write_text(json.dumps(changed),encoding="utf8")
+            with self.subTest(corrupt=corrupt):
+                with self.assertRaisesRegex(archive.RecoveryRejected,"protected"):
+                    importer.validated_payload(self.candidate,self.bootstrap)
+        evidence_file.write_text(json.dumps(original),encoding="utf8")
+        e,_,_=importer.validated_payload(self.candidate,self.bootstrap)
+        self.assertEqual(e["protected_evidence_rows"],0)
+
+    def test_nonempty_protected_records_remain_archived_not_replayed(self):
+        archive_file=self.root/"protected-rows.zip"
+        candidate=self.root/"protected-candidate"
+        fixture(archive_file,objects=4,protected_audit_rows=True)
+        archive.verify_and_stage(archive_file,KEY,candidate)
+        evidence,payload,_=importer.validated_payload(candidate,self.bootstrap)
+        self.assertEqual(evidence["protected_evidence_rows"],2)
+        self.assertEqual(payload["tables"]["privacy_requests"][0]["status"],"QA_ARCHIVE_EVIDENCE_ONLY")
+        self.assertEqual(payload["tables"]["audit_log"][0]["event_type"],"QA_ARCHIVE_EVIDENCE_ONLY")
+        self.assertNotIn("privacy_requests",archive.RESTORE_TABLES)
+        self.assertNotIn("audit_log",archive.RESTORE_TABLES)
+
     def test_mismatched_bootstrap_rejected(self):
         self.bootstrap.write_text(json.dumps([{"id":"11111111-1111-4111-8111-111111111111",
                                                "code":"NIS_000001", "name":"QA Unsafe"}]),encoding="utf8")
