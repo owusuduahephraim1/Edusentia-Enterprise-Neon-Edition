@@ -51,7 +51,7 @@ test("release gate checks recovery-backed full backups for every populated schoo
   assert.match(BACKUP_CHECK_SQL,/r.checked_storage_bytes,0\)>=b.storage_bytes/);
   assert.match(BACKUP_CHECK_SQL,/jsonb_each_text/);
   assert.match(BACKUP_CHECK_SQL,/checked_storage_objects,0\)>0/);
-  assert.match(BACKUP_CHECK_SQL,/checked_storage_bytes,0\)>0/);
+  assert.match(BACKUP_CHECK_SQL,/checked_storage_bytes,0\)>=b.storage_bytes/);
   assert.match(BACKUP_CHECK_SQL,/pending.status IN \('pending','processing'\)/);
   assert.doesNotMatch(BACKUP_CHECK_SQL,/DELETE FROM|UPDATE |INSERT INTO|TRUNCATE |DROP /i);
 });
