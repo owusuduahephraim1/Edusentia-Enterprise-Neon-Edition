@@ -116,6 +116,20 @@ class NeonArchiveImportGuards(unittest.TestCase):
         self.assertEqual(importer.TARGET_DB,"edusentia_backup_restore_zip_qa")
         self.assertEqual(importer.TARGET_ROLE,"edusentia_owner")
 
+    def test_archive_identity_without_display_name_gets_verified_mfa_profile_name(self):
+        # Reproduces the real cloud Neon NOT NULL failure from run #47803142263.
+        evidence,payload,_=importer.validated_payload(self.candidate,self.bootstrap)
+        source_user=payload["auth_users"][0]
+        profile=payload["tables"]["profiles"][0]
+        self.assertNotIn("display_name",source_user)
+        self.assertEqual(profile["id"],source_user["id"])
+        self.assertTrue(profile["mfa_required"])
+        self.assertTrue(profile["full_name"].startswith("QA "))
+        code=(BASE/"scripts"/"qa_recovery_neon_import.py").read_text(encoding="utf8")
+        self.assertIn("select r.id,r.email,%s::text",code)
+        self.assertIn('(admin["full_name"],json.dumps(payload["auth_users"]))',code)
+        self.assertNotIn("select r.id,r.email,r.display_name",code)
+
     def test_importer_resolves_verified_synthetic_admin_before_replay(self):
         import ast
         tree = ast.parse((BASE/"scripts"/"qa_recovery_neon_import.py").read_text(encoding="utf8"))

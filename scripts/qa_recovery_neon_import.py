@@ -156,10 +156,15 @@ def execute(candidate: Path, bootstrap: Path, connection_url: str) -> dict:
                     select r.id,r.code,r.name
                     from jsonb_to_recordset(%s::jsonb) as r(id uuid,code text,name text)""",
                             (json.dumps([tenant]),))
+                # The authenticated source fixture carries auth identity only.
+                # Derive its required NOT NULL display name from the SAME
+                # SHA-verified, MFA-certified synthetic administrator profile.
+                # Never admit a missing/unchecked name as NULL or synthesize a
+                # production identity: the entire importer is QA-only.
                 cur.execute("""insert into authn.users(id,email,display_name)
-                    select r.id,r.email,r.display_name
-                    from jsonb_to_recordset(%s::jsonb) as r(id uuid,email text,display_name text)""",
-                            (json.dumps(payload["auth_users"]),))
+                    select r.id,r.email,%s::text
+                    from jsonb_to_recordset(%s::jsonb) as r(id uuid,email text)""",
+                            (admin["full_name"],json.dumps(payload["auth_users"])))
                 # The isolated QA authn trigger initially grants an ordinary
                 # viewer profile. Establish the specifically validated synthetic
                 # system administrator only inside this pristine recovery DB.
