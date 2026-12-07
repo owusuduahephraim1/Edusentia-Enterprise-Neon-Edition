@@ -48,3 +48,12 @@ User condition: release is approved **only after** technical checks pass. It is 
 ## Technical work ownership
 
 Carry out in existing GitHub, Neon and same-account Cloudflare only, reusing protected credentials; no paid browser automation or second Cloudflare account. Continue offline QA and authorized isolated staging code while refusing full production GO until independent Nipe restore, real full-size Worker CPU/queue acceptance, privacy/audit chain, email inbox, live merchant bank settlement and owner-reviewed exact-commit release evidence pass.
+
+
+## 5. Live DNS permission and public-domain audit (18:44 UTC)
+GitHub Actions run [#47894078467](https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/47894078467) used the existing protected Cloudflare token, with NO DNS writes.
+- Cloudflare zone enumeration for edusentia.com succeeded, but zone DNS-record listing returned HTTP 403 for the existing token. Never silently broaden its permissions.
+- Independent public DNS resolution from the GitHub runner found **no root edusentia.com MX, SPF, or DMARC** responses. This is an observed lookup result, not a verified ability to change the zone.
+- No domain verification record was created, no mailbox activated, no transactional email sent.
+- A separately scoped Cloudflare DNS permission grant or owner-level provider update will be necessary for DNS edits. This is an exception to reusing existing credentials **only when** the existing Cloudflare token definitively lacks that scope.
+- Full code regression, live API health and production anonymous access-denial checks passed in the same run. Overall five release gates remain NO-GO.
