@@ -58,11 +58,11 @@
     },
     "nipe_independently_recoverable_offsite_backup": {
       "passed": false,
-      "evidence": "Owner screenshots show Dec 6 backup Completed/Not Tested, three Processing legacy integrity rehearsals with 0 rows and no Completed At, older Dec 3 and Nov 29 passed in-memory checks. This is NOT a verified offsite Neon/R2 restore. 2026-12-07: Live Neon master read-only registry shows one active isolated tenant, but linked administrative and provisioner roles lack SELECT on this tenant's backup/recovery tables (SQLSTATE 42501). No privileges elevated; current Nipe checksum/offsite-restore status could not be revalidated, so production certification remains FALSE. 2026-12-07 direct read-only connection with existing edusentia_owner role to real edusentia_nis_000001 was denied at database CONNECT with SQLSTATE 42501. No data access granted, no privilege escalation or independent offsite recovery claimed."
+      "evidence": "Owner screenshots show Dec 6 backup Completed/Not Tested, three Processing legacy integrity rehearsals with 0 rows and no Completed At, older Dec 3 and Nov 29 passed in-memory checks. This is NOT a verified offsite Neon/R2 restore. 2026-12-07: Live Neon master read-only registry shows one active isolated tenant, but linked administrative and provisioner roles lack SELECT on this tenant's backup/recovery tables (SQLSTATE 42501). No privileges elevated; current Nipe checksum/offsite-restore status could not be revalidated, so production certification remains FALSE. 2026-12-07 direct read-only connection with existing edusentia_owner role to real edusentia_nis_000001 was denied at database CONNECT with SQLSTATE 42501. No data access granted, no privilege escalation or independent offsite recovery claimed. 2026-12-07 OWNER-AUTHORIZED production tenant BACKUP METADATA read via preexisting role edusentia_runtime succeeded (owner/provisioner roles lacked ACL, no privileges changed). 4 completed encrypted full backups; 3 earlier verifications passed. Latest Dec 6 backup 167369898 bytes COMPLETED but verification_status=not_tested, offsite_copied_at NULL; latest recovery test marked processing since Dec 6. All four have offsite_copied_at NULL and no independent offsite replay. Live students not read, no records updated. Production DR control categorically NOT CERTIFIED."
     },
     "owner_signed_protected_release": {
       "passed": false,
-      "evidence": "PR #141 remains draft and unmerged; production changes require separate approval"
+      "evidence": "PR #141 remains draft and unmerged; production changes require separate approval 2026-12-07: User expressly authorized production-certification work and requested YES-GO, but direct production audit proves newest Nipe recovery untested and zero offsite copies, and Paystack prices/live checkout remain disabled. Authorization is NOT technical certification. Do not merge the 72-file draft PR or enable commercial production while objective gates fail."
     },
     "staging_two_stage_scheduler_runtime_load_test": {
       "passed": false,
@@ -172,7 +172,7 @@
       "interpretation": "Three legacy in-memory integrity rehearsals show Processing, zero checked rows and no completed timestamp. They are candidates for controlled reconciliation but the associated production table is not readable by available connector role. Passed checksums are not independent Neon+R2 restorations."
     }
   },
-  "last_validated_at_utc": "2026-12-07T11:52:00Z",
+  "last_validated_at_utc": "2026-12-07T12:00:00Z",
   "production_neon_read_only_review": {
     "review_date": "2026-12-07",
     "project": "calm-grass-25059501",
@@ -313,7 +313,7 @@
   },
   "production_commercial_readonly_20261207": {
     "verified": true,
-    "scope": "Neon production master count-only read through existing owner identity; no writes",
+    "scope": "Neon production master count-only read via preexisting owner identity, no writes",
     "project": "calm-grass-25059501",
     "branch": "main",
     "active_school_tenants": 1,
@@ -436,5 +436,30 @@
     "production_backup_recovery_certified": false,
     "entire_eight_control_release_certified": false,
     "production_modified": false
+  },
+  "nipe_production_authorized_backup_metadata_20261207": {
+    "verified_at_utc": "2026-12-07",
+    "source": "Existing Neon production database role edusentia_runtime, SELECT on backup metadata only, no student data opened",
+    "database": "edusentia_nis_000001",
+    "project_id": "calm-grass-25059501",
+    "default_branch": "main",
+    "completed_encrypted_full_backups": 4,
+    "verified_backups_ever_passed": 3,
+    "most_recent_backup_created_at": "2026-12-06T16:13:02.835Z",
+    "most_recent_backup_completed_at": "2026-12-06T16:15:45.646Z",
+    "most_recent_backup_encrypted": true,
+    "most_recent_backup_storage_bytes": 167369898,
+    "most_recent_backup_verification_status": "not_tested",
+    "last_successful_rehearsal_at": "2026-12-03T05:57:14.381Z",
+    "last_successful_rehearsal_tables_checked": 65,
+    "last_successful_rehearsal_storage_objects_checked": 91,
+    "any_offsite_copy_documented": false,
+    "offsite_copy_count": 0,
+    "latest_recovery_rehearsal_status": "processing",
+    "latest_recovery_rehearsal_created_at": "2026-12-06T16:17:49.273Z",
+    "operator_dashboard_function_mfa_restricted": true,
+    "independent_offsite_rehydration_proven": false,
+    "nipe_live_metadata_modified": false,
+    "acceptance": false
   }
 }
