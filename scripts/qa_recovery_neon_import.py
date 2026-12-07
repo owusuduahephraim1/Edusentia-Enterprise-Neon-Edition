@@ -51,6 +51,8 @@ def validated_payload(candidate: Path, bootstrap: Path) -> tuple[dict, dict, dic
             "QA candidate already used for cutover or import")
     require(re.fullmatch("[a-f0-9]{64}", str(evidence.get("qa_database_sha256", ""))) is not None,
             "missing bound database SHA-256")
+    require(re.fullmatch("[a-f0-9]{64}", str(evidence.get("source_archive_sha256", ""))) is not None,
+            "source encrypted archive SHA-256 provenance missing")
     require(digest_file(database_path) == evidence["qa_database_sha256"],
             "candidate plaintext has changed since authenticated ZIP validation")
     payload = json.loads(database_path.read_text(encoding="utf8"))
@@ -201,7 +203,8 @@ def execute(candidate: Path, bootstrap: Path, connection_url: str) -> dict:
             "database":TARGET_DB,"operational_tables":54,
             "archived_privacy_and_security_tables":10,
             "verified_rows":sum(expected.values()),"cutover_authorized":False,
-            "candidate_sha256":evidence["qa_database_sha256"]}
+            "candidate_sha256":evidence["qa_database_sha256"],
+            "source_archive_sha256":evidence["source_archive_sha256"]}
 
 
 def main() -> None:

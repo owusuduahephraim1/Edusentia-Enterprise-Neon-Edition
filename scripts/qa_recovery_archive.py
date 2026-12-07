@@ -319,6 +319,7 @@ def verify_and_stage(archive: Path, derived_key: bytes, candidate_root: Path,
                     "bytes": item["original_size"], "sha256": item["checksum"]
                 } for item in objects), key=lambda item: item["key"])
                 evidence = {"status": "ISOLATED_QA_CANDIDATE_VERIFIED", "tables": len(RESTORE_TABLES),
+                            "source_archive_sha256": sha256_file(archive),
                             "object_integrity_inventory": object_integrity_inventory,
                             "protected_evidence_inventory": protected_inventory,
                             "protected_evidence_rows": sum(len(payload["tables"][name])

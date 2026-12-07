@@ -39,6 +39,7 @@ class AuthenticatedR2CandidateGuard(unittest.TestCase):
         report = json.loads(result.stdout.strip())
         self.assertEqual(report["status"], "QA_CANDIDATE_MANIFEST_BOUND")
         self.assertEqual(report["objects"], 4)
+        self.assertEqual(report["source_archive_sha256"], recovery.sha256_file(self.archive))
         self.assertFalse(report["remote"])
 
     def test_same_length_content_change_rejected_before_r2(self):
@@ -55,7 +56,7 @@ class AuthenticatedR2CandidateGuard(unittest.TestCase):
     def test_ledger_missing_or_duplicate_rejected(self):
         path = self.candidate / "QA_RECOVERY_EVIDENCE.json"
         original = json.loads(path.read_text(encoding="utf8"))
-        for corruption in ("missing", "duplicate", "wrong_digest", "wrong_size"):
+        for corruption in ("missing", "duplicate", "wrong_digest", "wrong_size", "missing_archive_sha"):
             evidence = json.loads(json.dumps(original))
             if corruption == "missing":
                 del evidence["object_integrity_inventory"]
@@ -65,6 +66,8 @@ class AuthenticatedR2CandidateGuard(unittest.TestCase):
                 evidence["object_integrity_inventory"][0]["sha256"] = "0" * 64
             elif corruption == "wrong_size":
                 evidence["object_integrity_inventory"][0]["bytes"] += 1
+            else:
+                del evidence["source_archive_sha256"]
             path.write_text(json.dumps(evidence), encoding="utf8")
             with self.subTest(corruption=corruption):
                 result = self.inspect()

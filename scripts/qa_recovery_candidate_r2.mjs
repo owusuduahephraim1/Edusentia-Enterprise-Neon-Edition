@@ -64,6 +64,8 @@ async function verifyCandidate(root){
   const database=JSON.parse(await readFile(join(root,"QA_DATABASE.json"),"utf8"));
   assert.equal(evidence.status,"ISOLATED_QA_CANDIDATE_VERIFIED");
   assert.match(evidence.qa_database_sha256,/^[a-f0-9]{64}$/);
+  assert.match(evidence.source_archive_sha256,/^[a-f0-9]{64}$/,
+    "Missing source encrypted ZIP SHA-256 provenance");
   assert.match(evidence.qa_manifest_sha256,/^[a-f0-9]{64}$/);
   assert.equal(await sha256(join(root,"QA_DATABASE.json")),evidence.qa_database_sha256,
     "Recovered database changed after authenticated archive verification");
@@ -116,8 +118,9 @@ if(process.argv.includes("--self-test")){
   console.log(JSON.stringify({status:"QA_R2_CANDIDATE_PATH_GUARDS_PASSED",remote:false}));
 }else if(process.argv[2]==="--inspect-candidate"){
   // Offline CI preflight only, with no Cloudflare credentials or network calls.
-  const {files}=await verifyCandidate(resolve(process.argv[3]||""));
-  console.log(JSON.stringify({status:"QA_CANDIDATE_MANIFEST_BOUND",objects:files.length,remote:false}));
+  const {files,evidence}=await verifyCandidate(resolve(process.argv[3]||""));
+  console.log(JSON.stringify({status:"QA_CANDIDATE_MANIFEST_BOUND",objects:files.length,
+    source_archive_sha256:evidence.source_archive_sha256,remote:false}));
 }else{
   const run=String(process.env.GITHUB_RUN_ID||"");
   const attempt=String(process.env.GITHUB_RUN_ATTEMPT||"");
@@ -156,6 +159,8 @@ if(process.argv.includes("--self-test")){
     assert.equal(verified,evidence.objects);
     console.log(JSON.stringify({status:"ISOLATED_QA_R2_CANDIDATES_VERIFIED",
       bucket:BUCKET,objects:verified,plaintext_bytes:evidence.plaintext_bytes,
+      source_archive_sha256:evidence.source_archive_sha256,
+      qa_database_sha256:evidence.qa_database_sha256,
       database_imported:false,cutover_authorized:false,
       limitation:"Synthetic candidate R2 transport only, no live tenant namespace or Neon cutover."}));
   }finally{
@@ -165,7 +170,8 @@ if(process.argv.includes("--self-test")){
     }
     await rm(work,{recursive:true,force:true});
     console.log(JSON.stringify({status:cleanupFailed?"QA_CANDIDATE_CLEANUP_REQUIRED":"QA_CANDIDATE_CLEANUP_OK",
-      bucket:BUCKET,prefix,objects_deleted:deleted,cleanup_failed:cleanupFailed}));
+      bucket:BUCKET,prefix,objects_deleted:deleted,cleanup_failed:cleanupFailed,
+      source_archive_sha256:evidence.source_archive_sha256}));
     if(cleanupFailed)process.exitCode=1;
   }
 }

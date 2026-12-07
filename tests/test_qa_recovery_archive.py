@@ -99,6 +99,7 @@ class IsolatedQARecovery(unittest.TestCase):
         manifest=fixture(self.archive)
         evidence=qa.verify_and_stage(self.archive,KEY,self.candidate)
         self.assertEqual(evidence["objects"],93)
+        self.assertEqual(evidence["source_archive_sha256"],qa.sha256_file(self.archive))
         self.assertEqual(evidence["tables"],54)
         self.assertEqual(evidence["backed_up_tables_checked"],64)
         self.assertEqual(evidence["audit_and_privacy_tables_preserved_in_qa_snapshot"],10)

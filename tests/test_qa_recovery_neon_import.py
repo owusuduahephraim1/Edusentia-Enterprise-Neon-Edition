@@ -35,6 +35,7 @@ class NeonArchiveImportGuards(unittest.TestCase):
         e,p,t = importer.validated_payload(self.candidate,self.bootstrap)
         self.assertEqual(e["tables"],54)
         self.assertEqual(e["backed_up_tables_checked"],64)
+        self.assertEqual(e["source_archive_sha256"],archive.sha256_file(self.archive))
         self.assertEqual(len(p["tables"]),64)
         self.assertEqual(len(p["auth_users"]),1)
         self.assertEqual(t["code"],"QA_EDUSENTIA_BILLING")
@@ -49,17 +50,20 @@ class NeonArchiveImportGuards(unittest.TestCase):
     def test_protected_evidence_ledger_cannot_be_omitted_or_falsified(self):
         evidence_file=self.candidate/"QA_RECOVERY_EVIDENCE.json"
         original=json.loads(evidence_file.read_text(encoding="utf8"))
-        for corrupt in ("missing_category", "wrong_digest", "wrong_row_total"):
+        for corrupt in ("missing_category", "wrong_digest", "wrong_row_total", "missing_archive_sha"):
             changed=json.loads(json.dumps(original))
             if corrupt=="missing_category":
                 del changed["protected_evidence_inventory"]["security_audit_immutable_archive"]
             elif corrupt=="wrong_digest":
                 changed["protected_evidence_inventory"]["privacy_retention_review_required"]["privacy_requests"]["sha256"]="0"*64
-            else:
+            elif corrupt=="wrong_row_total":
                 changed["protected_evidence_rows"]=999
+            else:
+                del changed["source_archive_sha256"]
             evidence_file.write_text(json.dumps(changed),encoding="utf8")
             with self.subTest(corrupt=corrupt):
-                with self.assertRaisesRegex(archive.RecoveryRejected,"protected"):
+                with self.assertRaisesRegex(archive.RecoveryRejected,
+                                            "source encrypted archive|protected"):
                     importer.validated_payload(self.candidate,self.bootstrap)
         evidence_file.write_text(json.dumps(original),encoding="utf8")
         e,_,_=importer.validated_payload(self.candidate,self.bootstrap)
