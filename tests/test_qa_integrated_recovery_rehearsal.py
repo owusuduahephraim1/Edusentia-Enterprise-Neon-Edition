@@ -67,6 +67,25 @@ class IntegratedRecoveryContract(unittest.TestCase):
         self.assertIn("preflight_neon(url)",code)
         self.assertNotIn("ALTER ROLE edusentia_owner",code)
 
+    def test_owner_approved_fresh_db_transform_rejects_wrong_qa_source_or_role(self):
+        source=("postgresql://edusentia_owner:synthetic_local_password_only"
+                "@ep-super-grass-bejvb072-pooler.c-9.us-east-2.aws.neon.tech"
+                "/edusentia_backup_restore_zip_qa?sslmode=require")
+        target=integrated.pinned_fresh_neon_url(source)
+        self.assertIn("/edusentia_backup_restore_finalqa_20261207?",target)
+        self.assertNotIn("/edusentia_backup_restore_zip_qa?",target)
+        for invalid in (
+            source.replace("edusentia_owner:","edusentia_worker_login:"),
+            source.replace("edusentia_backup_restore_zip_qa","edusentia_qa_000001"),
+            source.replace("-pooler.c-9.",".c-9."),
+            source.replace("sslmode=require","sslmode=disable"),
+            source+"#unreviewed-option",
+            target,
+        ):
+            with self.subTest(source_form=invalid.partition("@")[-1][:75]):
+                with self.assertRaisesRegex(Exception,"consumed isolated QA target"):
+                    integrated.pinned_fresh_neon_url(invalid)
+
     def test_integrated_runner_pins_staging_and_never_contains_production_actions(self):
         code=(BASE/"scripts"/"qa_integrated_recovery_rehearsal.py").read_text()
         self.assertIn("source_archive_sha256",code)
