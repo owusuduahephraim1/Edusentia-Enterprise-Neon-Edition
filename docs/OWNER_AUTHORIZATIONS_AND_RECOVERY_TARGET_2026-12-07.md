@@ -37,7 +37,7 @@ These are pre-existing values read from platform.billing_prices on 7 Dec 2026; t
 
 ## 3. Business email ownership scope
 
-Owner authorized incoming info@edusentia.com and support@edusentia.com, notify.edusentia.com as transactional sender, domain DNS changes where necessary, and one controlled genuine delivery test. Provider for incoming mail and forwarding destinations were NOT specified. Production Cloudflare Worker had no RESEND_API_KEY binding when audited. Previous staging docs reported verified notify.edusentia.com sender and staging-only secret; this is not a production token and it cannot be extracted.
+Owner authorized incoming info@edusentia.com and support@edusentia.com, notify.edusentia.com as transactional sender, domain DNS changes where necessary, and one controlled genuine delivery test. On 7 December 2026 the owner explicitly selected **Zoho Mail Lite 5 GB**, **two independent paid mailboxes**, for incoming business mail. Subscription purchase, Zoho account/region, mailbox administrator identities, exact DNS mapping and forwarding or recovery recipients are not yet configured or verified. Production Cloudflare Worker had no RESEND_API_KEY binding when audited. Previous staging docs reported verified notify.edusentia.com sender and staging-only secret; this is not a production token and it cannot be extracted.
 
 Never overwrite unrelated Cloudflare DNS records or configure SPF/DKIM with guessed DNS values. Provider dashboard-generated values and an owner-controlled recipient address are required for real end-to-end acceptance.
 
@@ -57,3 +57,7 @@ GitHub Actions run [#47894078467](https://github.com/owusuduahephraim1/Edusentia
 - No domain verification record was created, no mailbox activated, no transactional email sent.
 - A separately scoped Cloudflare DNS permission grant or owner-level provider update will be necessary for DNS edits. This is an exception to reusing existing credentials **only when** the existing Cloudflare token definitively lacks that scope.
 - Full code regression, live API health and production anonymous access-denial checks passed in the same run. Overall five release gates remain NO-GO.
+
+
+## 6. Later owner selection: Zoho Mail Lite, 7 December 2026
+The owner selected **Zoho Mail Lite 5 GB** for **info@edusentia.com** and **support@edusentia.com** as separate user mailboxes. Exact configuration blueprint and owner actions: `docs/ZOHO_MAIL_LITE_OWNER_SELECTION_2026-12-07.md`. The user's selection is NOT a payment confirmation or live mailbox verification. Official Zoho provides a Cloudflare owner-consent/one-click domain connection path, avoiding a separate Cloudflare account or broadening existing R2 credentials.
