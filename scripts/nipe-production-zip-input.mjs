@@ -140,7 +140,8 @@ export async function inspectNipeProductionZip({
 
  // Deliberately no objects, metadata, school names or credential material.
  return {
-  status:"NIS_PRODUCTION_SOURCE_ARCHIVE_INTEGRITY_VERIFIED",
+  status:"NIS_ARCHIVE_INTEGRITY_VERIFIED_PROVENANCE_PENDING",
+  productionSourceIndependentlyAttested:false,
   tenantCode:expectedTenantCode,
   backupId:expectedBackupId,
   zipEntriesVerified:entries.length,
