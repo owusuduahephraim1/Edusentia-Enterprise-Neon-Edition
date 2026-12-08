@@ -29,13 +29,13 @@ test("cross-school/disabled registry binding and shared recovery bucket refused"
  assert.throws(()=>planTenantIsolatedRecovery({registered:alice,requested:ctx(alice),
   runId:randomUUID(),sourceBucket:bucket,recoveryBucket:bucket}),/BUCKET_REQUIRED/);
 });
-test("all nine protected categories remain tenant-scoped; unsafe keys cannot be restored",()=>{
+test("all ten operational and continuity categories remain tenant-scoped; unsafe keys cannot be restored",()=>{
  const key="tenants/"+A+"/principal-signatures/signature.png";
- assert.equal(validateProtectedObjectInventory(A,[key]).count,1);
+ assert.equal(validateProtectedObjectInventory(A,[key,"tenants/"+A+"/system-backups/verified-archive.zip"]).count,2);
  assert.equal(validateProtectedObjectInventory(B,[]).count,0);
  for(const invalid of [
   "tenants/"+B+"/principal-signatures/signature.png",
-  "tenants/"+A+"/system-backups/unapproved.nipg",
+  "tenants/"+A+"/unapproved-bucket/unapproved.nipg",
   "tenants/"+A+"/student-photos/../../other.txt",
   "tenants/"+A+"/student-photos/bad\nname.png"
  ])assert.throws(()=>validateProtectedObjectInventory(A,[invalid]));
