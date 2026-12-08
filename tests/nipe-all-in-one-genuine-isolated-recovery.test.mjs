@@ -50,7 +50,7 @@ test("single-call recovery performs every required physical stage in order",asyn
   const fn=mock[name];mock[name]=async(...args)=>{order.push(name);return fn(...args);};
  }
  const result=await runAllInOneNipeRecovery({env:env(),...mock});
- assert.deepEqual(order,["verifyNeon","verifyPrivateR2","exportDb","restoreDb","restoreR2"]);
+ assert.deepEqual(order,["verifyNeon","verifyPrivateR2","verifyR2Access","exportDb","restoreDb","restoreR2"]);
  assert.equal(result.actualSchoolDatabaseRestored,true);
  assert.equal(result.physicallyRestoredAndVerifiedFiles,3);
  assert.equal(result.applicationRecoveryVerified,false);
