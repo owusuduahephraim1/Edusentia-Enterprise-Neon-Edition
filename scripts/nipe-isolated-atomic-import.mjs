@@ -15,6 +15,7 @@
  */
 const RECOVERY_DB=/^edusentia_nis_real_recovery_[0-9]{8}$/;
 const IDENT=/^[a-z][a-z0-9_]*$/;
+const MAX_TABLE_NAME_LENGTH=50; // Leave room for the pg_temp nis_stage_ prefix.
 const MAX_ROWS_PER_TABLE=100_000;
 const MAX_TABLES=300;
 const MAX_JSON_BYTES=256*1024*1024;
@@ -37,13 +38,15 @@ function normalizePlan({targetDatabase,tables,mode}={}){
    refuse("IMPORT_TABLE_INVENTORY_INVALID");
  const used=new Set(),normalized=[];let serializedBytes=0;
  for(const table of tables){
-  if(!table||table.schema!=="public"||!IDENT.test(table.name??"")||used.has(table.name))
+  if(!table||table.schema!=="public"||typeof table.name!=="string"||
+     !IDENT.test(table.name)||table.name.length>MAX_TABLE_NAME_LENGTH||
+     used.has(table.name))
    refuse("IMPORT_TABLE_SCOPE_INVALID");
   used.add(table.name);
   if(!Array.isArray(table.rows)||table.rows.length>MAX_ROWS_PER_TABLE)
    refuse("IMPORT_ROWS_INVALID");
   if(!Array.isArray(table.columns)||!table.columns.length||table.columns.length>250||
-     table.columns.some(c=>!IDENT.test(c))||
+     table.columns.some(c=>typeof c!=="string"||c.length>63||!IDENT.test(c))||
      new Set(table.columns).size!==table.columns.length)
    refuse("IMPORT_COLUMN_INVENTORY_INVALID");
   if(table.rows.some(r=>!r||typeof r!=="object"||Array.isArray(r)||
