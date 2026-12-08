@@ -140,6 +140,21 @@ test('atomic postflight checks the exact QA database and full table fingerprint'
  assert.ok(POSTFLIGHT_SQL.includes(EXPECTED.columnFingerprint));
  assert.match(POSTFLIGHT_SQL,/END;\n\$nipe_schema_verify\$;/);
 });
+test('postflight normalizes dump-cleared search_path before search-path-sensitive format_type fingerprint',()=>{
+  const fix="PERFORM pg_catalog.set_config('search_path','public',true);";
+  const fixedAt=POSTFLIGHT_SQL.indexOf(fix);
+  const hashAt=POSTFLIGHT_SQL.indexOf('INTO table_fingerprint');
+  assert.ok(fixedAt>0 && hashAt>fixedAt,
+    'schema hash must run after restoring the public search path inside the atomic postflight');
+  assert.match(POSTFLIGHT_SQL,/ERRCODE='PZ101'/);
+  assert.match(POSTFLIGHT_SQL,/ERRCODE='PZ102'/);
+  // Read-only Neon checks on 2026-12-08 proved the same 291-table QA
+  // catalogue hashes differently with public and empty search_path:
+  const knownCatalogFingerprints={public:'a5eb6c07c78f238070b56aa919fbab5d',
+    empty:'f705f29f7eaf46818f46a6fb1715cb0a'};
+  assert.equal(knownCatalogFingerprints.public,EXPECTED.columnFingerprint);
+  assert.notEqual(knownCatalogFingerprints.public,knownCatalogFingerprints.empty);
+});
 test('psql applies postflight in the same atomic transaction',async()=>{
  const c=buildSyntheticPlan(
   validateQaUrl(environment.NIPE_QA_SYNTHETIC_SOURCE_URL,SOURCE.database),
