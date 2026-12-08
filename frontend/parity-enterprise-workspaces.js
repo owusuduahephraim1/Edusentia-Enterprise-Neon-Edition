@@ -1079,9 +1079,10 @@
   async function renderBackup(){
     byId("content").innerHTML=sectionHead("Backup & Restore","Manage backup integrity and authorized live restoration")+loading("Loading backup and restore");
     try{
-      const [dashboard,recovery,restoreConsole,policy]=await Promise.all([
+      const [dashboard,recovery,restoreConsole,policy,isolatedStatus]=await Promise.all([
         certified("backup_dashboard",{}),certified("get_recovery_console",{}),
-        certified("school_restore_dashboard",{}).catch(()=>({})),api().scheduledBackup("policy")
+        certified("school_restore_dashboard",{}).catch(()=>({})),api().scheduledBackup("policy"),
+        api().scheduledBackup("isolated_restore_status").catch(()=>({status:"blocked",start_allowed:false}))
       ]);
       const backups=arr(dashboard?.backups),completed=backups.filter(row=>String(row.status)==="completed"),last=completed[0]||null,mode=String(policy?.mode||"off"),scheduledAvailable=policy?.scheduled_available===true;
       const restoreJobs=arr(restoreConsole?.jobs||restoreConsole?.restores||restoreConsole?.restore_jobs);
@@ -1098,6 +1099,7 @@
           '<article class="panel pad"><div class="section-title"><div><h4>Create backup</h4><p>Encrypts currently supported school datasets and protected files. Complete-system restoration is not yet certified.</p></div></div><div class="detail-grid"><div><span>Latest backup</span><strong>'+(last?formatDateTime(last.completed_at||last.created_at):"None yet")+'</strong></div><div><span>Verification</span><strong>'+(last?esc(String(last.verification_status||"not tested").replaceAll("_"," ")):"Ready to create")+'</strong></div></div><div class="button-row" style="margin-top:18px"><button class="button primary" id="backupNow" type="button">Create backup</button>'+(last?'<button class="button ghost" type="button" data-backup-download="'+esc(last.id)+'">Download latest ZIP</button>':"")+'</div></article>'+
           '<article class="panel pad"><div class="section-title"><div><h4>Restore backup</h4><p>WARNING: This live restore replaces operational records and may overwrite or delete protected files. Never use it to test recovery.</p></div></div><label class="field"><span>Backup ZIP</span><input id="restoreZipFile" type="file" accept=".zip,application/zip,application/x-zip-compressed"></label><div class="button-row" style="margin-top:18px"><button class="button danger" id="restoreZipOpen" type="button">Restore backup</button></div></article>'+
         '</section>'+
+        '<section class="panel pad" style="margin-top:18px"><div class="section-title"><div><h4>Test Restore Safely</h4><p>Restore a real verified backup into an isolated recovery database and private recovery storage without changing live school records.</p></div></div><div class="template-information '+(isolatedStatus?.start_allowed===true?'success':'warning')+'"><strong>'+(isolatedStatus?.start_allowed===true?'Isolated restore available':'Isolated restore not yet available')+'</strong><span>'+(isolatedStatus?.start_allowed===true?'The recovery backend has passed its readiness gates.':'The full PostgreSQL archive, private file restoration and functional recovery checks are still required. The live school has not been changed.')+'</span></div><div class="button-row" style="margin-top:14px"><button class="button primary" id="isolatedRestoreOpen" type="button" '+(isolatedStatus?.start_allowed===true?'':'disabled')+'>Test Restore Safely</button></div><p class="muted" style="margin-top:8px">Uses your authenticated System Administrator session. No extra backup password is requested.</p></section>'+
         '<details class="panel pad" style="margin-top:18px"><summary><strong>Automatic backup & advanced tools</strong><span class="muted"> Schedule, history, integrity verification and in-memory rehearsal</span></summary><div style="margin-top:16px">'+scheduleNotice+'<div class="grid three" style="margin-top:14px">'+scheduleOption("off","Off","Only create backups manually.")+scheduleOption("weekly","Weekly","Create a verified backup every 7 days.",!scheduledAvailable)+scheduleOption("monthly","Monthly","Create a verified backup every month.",!scheduledAvailable)+'</div><div class="table-wrap" style="margin-top:18px"><table><thead><tr><th>Backup</th><th>Type</th><th>Status</th><th>Verification</th><th></th></tr></thead><tbody>'+rows+'</tbody></table></div></div></details>'+
         '<details class="panel pad" style="margin-top:18px"><summary><strong>Recovery history</strong></summary><div style="margin-top:16px">'+(restoreJobs.length?recordTable(restoreJobs,["created_at","source_filename","status","completed_at"]):objectPanels(recovery))+'</div></details>';
       byId("backupNow").onclick=backupNow;
@@ -1105,6 +1107,17 @@
       byId("content").querySelectorAll("[data-backup-verify]").forEach(button=>button.onclick=()=>verifyBackupAction(button.dataset.backupVerify,button));
       byId("content").querySelectorAll("[data-backup-recovery-test]").forEach(button=>button.onclick=()=>recoveryTestAction(button.dataset.backupRecoveryTest,button));
       byId("content").querySelectorAll("[data-backup-delete-failed]").forEach(button=>button.onclick=()=>deleteFailedBackupAction(button.dataset.backupDeleteFailed,button));
+      const isolatedButton=byId("isolatedRestoreOpen");
+      if(isolatedButton&&!isolatedButton.disabled)isolatedButton.onclick=async()=>{
+        isolatedButton.disabled=true;
+        try{
+          const result=await api().scheduledBackup("isolated_restore_start",{});
+          if(result?.realRestorationCertified!==true)throw new Error("No full isolated restoration certificate was returned.");
+          notify("Isolated restore verified","The recovery executor returned a completed full-system certificate.","success");
+          await renderBackup();
+        }catch(e){notify("Safe restore not started",friendly(e),"warning");}
+        finally{if(isolatedButton.isConnected)isolatedButton.disabled=false;}
+      };
       byId("restoreZipOpen").onclick=()=>openRestoreZip(byId("restoreZipFile")?.files?.[0]);
     }catch(e){byId("content").innerHTML=sectionHead("Backup & Restore","Manage backup integrity and authorized live restoration")+pageError(e);}
   }
