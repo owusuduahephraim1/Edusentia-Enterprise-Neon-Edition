@@ -114,22 +114,86 @@ export async function runScalar(spec,{spawnImpl=spawn}={}){
     child.on('close',code=>code===0?resolve(stdout.trim()):reject(new SafeRecoveryError('QA_READ_ONLY_QUERY_FAILED')));
   });
 }
-export async function pipeSchema(dumpSpec,applySpec,{spawnImpl=spawn}={}){
+// A failed pg_dump must never be streamed directly into an applying psql process.
+// Collect only the schema (never data) in bounded private memory, wait for a
+// confirmed successful dump exit, THEN open the destination write connection.
+export async function collectVerifiedSchema(dumpSpec,{spawnImpl=spawn,maxSchemaBytes=64*1024*1024}={}){
   return new Promise((resolve,reject)=>{
-    const dump=spawnImpl(dumpSpec.exe,dumpSpec.args,{env:dumpSpec.env,stdio:['ignore','pipe','pipe'],shell:false,windowsHide:true});
-    const apply=spawnImpl(applySpec.exe,applySpec.args,{env:applySpec.env,stdio:['pipe','ignore','pipe'],shell:false,windowsHide:true});
-    let rejected=false,exitDump=null,exitApply=null,doneDump=false,doneApply=false;
-    const fail=()=>{if(!rejected){rejected=true;dump.kill();apply.kill();reject(new SafeRecoveryError('QA_SCHEMA_BOOTSTRAP_FAILED'));}};
-    const check=()=>{if(!rejected&&doneDump&&doneApply){if(exitDump===0&&exitApply===0)resolve();else fail();}};
-    // All PostgreSQL output stays private; neither process may log student data,
-    // and no schema dump is persisted to disk.
-    dump.stderr.resume();apply.stderr.resume();
-    dump.stdout.pipe(apply.stdin);
-    apply.stdin.on('error',fail);
-    dump.on('error',fail);apply.on('error',fail);
-    dump.on('close',code=>{exitDump=code;doneDump=true;if(code!==0)fail();else check();});
-    apply.on('close',code=>{exitApply=code;doneApply=true;if(code!==0)fail();else check();});
+    const child=spawnImpl(dumpSpec.exe,dumpSpec.args,{
+      env:dumpSpec.env,stdio:['ignore','pipe','pipe'],shell:false,windowsHide:true
+    });
+    let settled=false,size=0,stderrBytes=0;
+    const chunks=[];
+    const fail=code=>{
+      if(settled)return;
+      settled=true;child.kill();reject(new SafeRecoveryError(code));
+    };
+    child.stdout.on('data',chunk=>{
+      if(settled)return;
+      const piece=Buffer.from(chunk);size+=piece.length;
+      if(size>maxSchemaBytes)return fail('QA_SCHEMA_DUMP_TOO_LARGE');
+      chunks.push(piece);
+    });
+    // Never print stderr: it can include sensitive connection details.
+    child.stderr.on('data',chunk=>{
+      stderrBytes+=Buffer.byteLength(chunk);
+      if(stderrBytes>128000)fail('QA_SCHEMA_DUMP_FAILED');
+    });
+    child.on('error',()=>fail('QA_POSTGRES_CLIENT_UNAVAILABLE'));
+    child.on('close',code=>{
+      if(settled)return;
+      if(code!==0||size===0)return fail('QA_SCHEMA_DUMP_FAILED');
+      const schema=Buffer.concat(chunks,size);
+      // A schema export must not be able to switch to a different database or
+      // invoke local shell commands through psql meta commands.
+      if(/(^|\n)\\(?:connect|c|!|gexec|i|ir|include|o|out|setenv)\b/i.test(schema.toString('utf8')))
+        return fail('QA_SCHEMA_META_COMMAND_REFUSED');
+      settled=true;resolve(schema);
+    });
   });
+}
+export const ATOMIC_EMPTY_DESTINATION_GUARD=`DO $nipe_recovery_guard$
+BEGIN
+ IF current_database() <> 'edusentia_nipe_disaster_recovery_20261207' THEN
+   RAISE EXCEPTION 'wrong QA recovery destination';
+ END IF;
+ IF EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+            WHERE c.relkind IN ('r','p') AND n.nspname NOT IN ('pg_catalog','information_schema')
+              AND n.nspname NOT LIKE 'pg_%') THEN
+   RAISE EXCEPTION 'QA recovery destination is not empty';
+ END IF;
+END
+$nipe_recovery_guard$;\n`;
+export async function applyVerifiedSchema(applySpec,schema,{spawnImpl=spawn}={}){
+  if(!Buffer.isBuffer(schema)||!schema.byteLength)refuse('QA_SCHEMA_DUMP_FAILED');
+  return new Promise((resolve,reject)=>{
+    const child=spawnImpl(applySpec.exe,applySpec.args,{
+      env:applySpec.env,stdio:['pipe','ignore','pipe'],shell:false,windowsHide:true
+    });
+    let settled=false,stderrBytes=0;
+    const fail=code=>{
+      if(settled)return;
+      settled=true;child.kill();reject(new SafeRecoveryError(code));
+    };
+    child.stderr.on('data',chunk=>{
+      stderrBytes+=Buffer.byteLength(chunk);
+      if(stderrBytes>128000)fail('QA_SCHEMA_APPLY_FAILED');
+    });
+    child.stdin.on('error',()=>fail('QA_SCHEMA_APPLY_FAILED'));
+    child.on('error',()=>fail('QA_POSTGRES_CLIENT_UNAVAILABLE'));
+    child.on('close',code=>{
+      if(settled)return;
+      if(code!==0)return fail('QA_SCHEMA_APPLY_FAILED');
+      settled=true;resolve();
+    });
+    // psql --single-transaction applies the destination check and entire
+    // schema in one transaction, rolling back on any SQL error.
+    child.stdin.end(Buffer.concat([Buffer.from(ATOMIC_EMPTY_DESTINATION_GUARD),schema]));
+  });
+}
+export async function pipeSchema(dumpSpec,applySpec,{spawnImpl=spawn,maxSchemaBytes}={}){
+  const schema=await collectVerifiedSchema(dumpSpec,{spawnImpl,maxSchemaBytes});
+  await applyVerifiedSchema(applySpec,schema,{spawnImpl});
 }
 export async function bootstrap({argv=process.argv.slice(2),env=process.env,scalar=runScalar,apply=pipeSchema}={}){
   const applyMode=assertMode(argv,env);
