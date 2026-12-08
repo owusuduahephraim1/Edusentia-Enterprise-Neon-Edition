@@ -1,0 +1,42 @@
+name: Nipe one-time recovery-only R2 bucket setup
+
+# One exact internal branch and approved commit message trigger.
+# This job never reads/writes live bucket objects or creates API credentials.
+on:
+  push:
+    branches:
+      - design/nipe-production-real-restore-acceptance-20261208
+    paths:
+      - .github/workflows/nipe-create-private-r2-once.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nipe-production-private-recovery-r2-20261208
+  cancel-in-progress: false
+
+jobs:
+  create-recovery-bucket:
+    if: contains(github.event.head_commit.message, '[NIS_R2_CREATE_ONCE]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      NIS_R2_BUCKET_SETUP_APPROVAL: CREATE-PRIVATE-NIPE-RECOVERY-BUCKET-ONLY
+    steps:
+      - name: Checkout approved recovery branch
+        uses: actions/checkout@v4
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Confirm exact guarded account and create only private recovery bucket
+        run: node scripts/nipe-cloudflare-recovery-bucket.mjs
+      - name: Write security limitations to CI summary
+        if: always()
+        run: |
+          echo 'Only edusentia-nipe-real-recovery-20261208 is in scope.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'No live Nipe objects, credentials, DB restore, or application route is altered.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'R2 object-write credentials and actual backup recovery are still outstanding.' >> "$GITHUB_STEP_SUMMARY"
