@@ -13,6 +13,8 @@ on:
       - 'docs/NIPE_QA_SCHEMA_BOOTSTRAP_2026-12-08.md'
       - 'scripts/nipe-qa-schema-candidate.mjs'
       - 'tests/nipe-qa-schema-candidate.test.mjs'
+      - 'scripts/nipe-qa-synthetic-schema-bootstrap.mjs'
+      - 'tests/nipe-qa-synthetic-schema-bootstrap.test.mjs'
   workflow_dispatch:
 
 permissions:
@@ -33,6 +35,8 @@ jobs:
         run: node --test tests/nipe-recovery-schema-bootstrap.test.mjs
       - name: Validate QA-only alternate schema source candidate (synthetic evidence)
         run: node --test tests/nipe-qa-schema-candidate.test.mjs
+      - name: Validate alternate QA synthetic schema-only bootstrap and atomic safeguards
+        run: node --test tests/nipe-qa-synthetic-schema-bootstrap.test.mjs
       - name: Enforce read-only boundary
         run: |
           echo 'Only synthetic Nipe archive data was processed.' >> "$GITHUB_STEP_SUMMARY"
