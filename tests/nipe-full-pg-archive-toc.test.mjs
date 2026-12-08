@@ -27,6 +27,7 @@ function fullToc({dbname="edusentia_nis_000001",version="17.12",format="CUSTOM",
   for(const name of tables){
    if(dropTable===schema+"."+name)continue;
    lines.push((id++)+"; 1259 1234 TABLE "+schema+" "+name+" synthetic_owner");
+   lines.push((id++)+"; 0 1234 TABLE DATA "+schema+" "+name+" synthetic_owner");
   }
  if(extraTable)lines.push((id++)+"; 1259 1234 TABLE "+extraTable.replace("."," ")+" synthetic_owner");
  return lines.join("\n")+"\n";
