@@ -35,9 +35,8 @@ test("portable-only restore never claims complete-system certification",()=>{
   assert.match(ui,/Complete finance, audit, and full-database recovery remains uncertified/);
 });
 
-test("principal signatures and all current protected storage categories are mandatory",()=>{
-  assert.match(source,/"headteacher-signatures","principal-signatures","report-card-templates"/);
-  assert.match(source,/declaredBuckets\.length!==allBuckets\.length/);
-  assert.match(source,/restore_incomplete_protected_storage_scope/);
-  assert.match(source,/restore_unrecognized_storage_category/);
+test("legacy live restore refuses Principal files instead of widening destructive category scope",()=>{
+  const oldBuckets=source.match(/const BUCKETS=\[([\s\S]*?)\] as const;/)?.[1]||"";
+  assert.doesNotMatch(oldBuckets,/principal-signatures/);
+  assert.match(source,/restore_requires_isolated_recovery/);
 });
