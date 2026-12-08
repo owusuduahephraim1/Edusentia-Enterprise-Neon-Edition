@@ -37,7 +37,7 @@ Then execute:
 node scripts/nipe-recovery-schema-bootstrap.mjs --apply-schema-only
 ```
 
-The script pipes `pg_dump --schema-only --no-owner --no-privileges` from the QA-only template to `psql --single-transaction --set=ON_ERROR_STOP=1` on the dedicated empty QA destination. It checks that the resulting table count matches the QA template. This only copies schema definitions and has **no** Nipe record import, R2 mutation, account initialization, secret export or production write capability.
+The script first verifies a complete successful `pg_dump --schema-only --no-owner --no-privileges` export in bounded private memory (64 MiB maximum), before opening a destination write connection. It then applies the schema with `psql --single-transaction --set=ON_ERROR_STOP=1`, preceded in the same transaction by an exact-database identity and empty-target guard. A partial/failed dump cannot initialize a partial QA schema. It checks that the resulting table count matches the QA template. This only copies schema definitions and has **no** Nipe record import, R2 mutation, account initialization, secret export or production write capability.
 
 ## Follow-on gates (NOT provided by this schema-only operation)
 
@@ -48,3 +48,12 @@ The script pipes `pg_dump --schema-only --no-owner --no-privileges` from the QA-
 - Run authorization/RLS, foreign-key, row-count/hash, identity and storage verification. Measure RPO/RTO and repeat the test from the original archive before signing off.
 
 **Release status remains NO-GO** for declaring a complete isolated disaster recovery. The script is intentionally restricted to a safe intermediate engineering step.
+
+## Read-only preflight checkpoint (8 December 2026)
+
+- Three GitHub workflows passed on the draft pull request: Nipe synthetic contract, Worker Quality Gate and Teacher Library validation.
+- Protected QA recovery branch exists, QA destination confirmed empty.
+- Connection to `edusentia_tenant_template` was **unavailable** to the connected Neon tools (`missing authentication credentials: required password`). Do not reset credentials or modify permissions to bypass this restriction. A real schema preflight has **NOT passed**.
+- Readable QA synthetic database `edusentia_qa_000001` contains all 289 production table definitions, with two additional QA-specific tables. Its `public` schema includes two deliberate differences: an `interrupted` recovery status in `recovery_test_runs_status_check`, and an idempotent `backup_worker_recovery_test_complete` function. This **does not certify the intended template** or allow silently switching the bootstrap source.
+- The source database must be verified independently for complete schema version `7.4.0`, expected functions/policies/grants and compatibility before any QA schema write.
+- Application-level backup validation passed, but no actual database restoration has occurred.
