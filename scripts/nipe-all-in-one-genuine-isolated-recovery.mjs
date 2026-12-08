@@ -10,8 +10,8 @@
 import {randomUUID} from "node:crypto";
 import {resolve,join,isAbsolute} from "node:path";
 import {mkdir} from "node:fs/promises";
-import {exportNipeFullSnapshot} from "./nipe-real-production-snapshot.mjs";
-import {performIsolatedDatabaseRestore} from "./nipe-real-isolated-db-restore.mjs";
+import {exportNipeFullSnapshot,validateProductionSource} from "./nipe-real-production-snapshot.mjs";
+import {performIsolatedDatabaseRestore,verifyIsolatedTarget} from "./nipe-real-isolated-db-restore.mjs";
 import {
  runNipeActualR2Stage,verifyNipePrivateRecoveryBucket
 } from "./nipe-real-isolated-r2-restore.mjs";
@@ -24,6 +24,7 @@ export class AllInOneRecoveryRefusal extends Error{
 const refuse=code=>{throw new AllInOneRecoveryRefusal(code);};
 const secretNames=[
  "NIS_PRODUCTION_SOURCE_URL","NIS_ISOLATED_DATABASE_URL","NIS_FULL_PG_KEY_HEX",
+ "NIS_NEON_API_KEY",
  "NIS_R2_SOURCE_ACCESS_KEY_ID","NIS_R2_SOURCE_SECRET_ACCESS_KEY",
  "NIS_R2_TARGET_ACCESS_KEY_ID","NIS_R2_TARGET_SECRET_ACCESS_KEY",
  "NIS_CLOUDFLARE_ACCOUNT_ID","NIS_CLOUDFLARE_API_TOKEN"
@@ -46,15 +47,61 @@ export function checkAllInOneRecoveryInputs(env){
   refuse("NIS_ONE_PASS_RECOVERY_PRIVATE_OUTPUT_DIRECTORY_REQUIRED");
  return true;
 }
+/** Provider-side read-only source/target isolation attestation. */
+export async function verifyNipeNeonBranchIsolation({
+ env=process.env,fetcher=fetch
+}={}){
+ if(typeof env.NIS_NEON_API_KEY!=="string"||env.NIS_NEON_API_KEY.length<20)
+  refuse("NIS_NEON_PROVIDER_CREDENTIAL_UNAVAILABLE");
+ const sourceId="br-billowing-sun-b5jctvmk";
+ const targetId="br-morning-block-b5d9nn4y";
+ const root="https://console.neon.tech/api/v2/projects/calm-grass-25059501/branches/";
+ async function getBranch(id){
+  let branch;
+  try{
+   const r=await fetcher(root+id,{method:"GET",headers:{
+    Authorization:"Bearer "+env.NIS_NEON_API_KEY,Accept:"application/json"
+   }});
+   if(r.status!==200)refuse("NIS_NEON_BRANCH_PROVIDER_ATTESTATION_FAILED");
+   const json=await r.json();branch=json.branch;
+  }catch{refuse("NIS_NEON_BRANCH_PROVIDER_ATTESTATION_FAILED");}
+  if(!branch||branch.id!==id||branch.project_id!=="calm-grass-25059501")
+   refuse("NIS_NEON_BRANCH_IDENTITY_PROVIDER_MISMATCH");
+  return branch;
+ }
+ const source=await getBranch(sourceId),target=await getBranch(targetId);
+ if(target.protected!==true||source.id===target.id||target.default===true)
+  refuse("NIS_NEON_RECOVERY_TARGET_NOT_PROTECTED_AND_ISOLATED");
+ return {providerVerified:true,targetProtected:true,sourceUntouched:true};
+}
+
 export async function runAllInOneNipeRecovery({
  env=process.env,exportDb=exportNipeFullSnapshot,
  restoreDb=performIsolatedDatabaseRestore,
  restoreR2=runNipeActualR2Stage,
  verifyPrivateR2=verifyNipePrivateRecoveryBucket,
+ verifyNeon=verifyNipeNeonBranchIsolation,
  createDir=mkdir,runId=randomUUID()
 }={}){
  checkAllInOneRecoveryInputs(env);
  if(!UUID.test(runId))refuse("NIS_ONE_PASS_RECOVERY_RUN_ID_INVALID");
+ // Never export or write any data until BOTH live source and isolated target
+ // identities have been validated locally and attested by Neon control plane.
+ validateProductionSource({
+  url:env.NIS_PRODUCTION_SOURCE_URL,
+  branchId:env.NIS_PRODUCTION_SOURCE_BRANCH_ID,
+  approval:"NIPE-FULL-SNAPSHOT-READ-ONLY"
+ });
+ verifyIsolatedTarget({
+  url:env.NIS_ISOLATED_DATABASE_URL,
+  projectId:env.NIS_RECOVERY_TARGET_PROJECT_ID,
+  branchId:env.NIS_RECOVERY_TARGET_BRANCH_ID,
+  protectedBranch:true,
+  ownerApproval:"RESTORE-NIPE-FULL-PG-TO-ISOLATED-DB-ONLY"
+ });
+ const neonProof=await verifyNeon({env});
+ if(neonProof?.providerVerified!==true||neonProof?.targetProtected!==true)
+  refuse("NIS_ONE_PASS_NEON_RECOVERY_TARGET_PROVIDER_REFUSED");
  // Cloudflare must attest the separate bucket is actually private before the
  // database restore or R2 copy starts. Flags alone are not provider evidence.
  const proof=await verifyPrivateR2({env});
@@ -118,7 +165,7 @@ export async function runAllInOneNipeRecovery({
   refuse("NIS_ONE_PASS_RECOVERY_FAILED_AT_"+stage.toUpperCase());
  }
 }
-if(import.meta.url===new URL("file://"+resolve(process.argv[1]||"/")).href){
+if(process.argv[1]&&import.meta.url===new URL("file://"+resolve(process.argv[1])).href){
  try{
   const result=await runAllInOneNipeRecovery();
   process.stdout.write(JSON.stringify(result,null,2)+"\n");
