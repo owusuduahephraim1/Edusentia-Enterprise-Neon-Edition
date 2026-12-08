@@ -1,0 +1,31 @@
+name: Nipe cleanroom encrypted archive contract (synthetic only)
+
+# No production or QA credentials are used by this workflow.
+# It does NOT download real backups, decrypt school records or restore a DB.
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/nipe-recovery-contract.yml'
+      - 'scripts/nipe-isolated-recovery-contract.mjs'
+      - 'tests/nipe-isolated-recovery-contract.test.mjs'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  synthetic-recovery-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify NISB2 AES-GCM, gzip, row inventories, R2 ciphertext and cleanroom identity
+        run: node --test tests/nipe-isolated-recovery-contract.test.mjs
+      - name: Enforce read-only boundary
+        run: |
+          echo 'Only synthetic Nipe archive data was processed.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Real Nipe archive NOT decrypted; Neon QA database NOT restored; production unchanged.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Production five-gate release remains NO_GO.' >> "$GITHUB_STEP_SUMMARY"
