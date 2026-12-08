@@ -56,7 +56,8 @@ const args=zipBytes=>({
 test("real encrypted ZIP format may be fully verified in memory without restoring any data",async()=>{
  const report=await inspectNipeProductionZip(args(await fixture()));
  assert.deepEqual(report,{
-  status:"NIS_PRODUCTION_SOURCE_ARCHIVE_INTEGRITY_VERIFIED",
+  status:"NIS_ARCHIVE_INTEGRITY_VERIFIED_PROVENANCE_PENDING",
+  productionSourceIndependentlyAttested:false,
   tenantCode:"NIS-000001",
   backupId:SOURCE.backupId,
   zipEntriesVerified:4,tableInventoriesVerified:3,rowCountsVerified:3,
