@@ -2,7 +2,10 @@
 export const PROTECTED_CATEGORIES=Object.freeze([
  "student-photos","staff-photos","school-branding","report-pdfs",
  "headteacher-signatures","principal-signatures","report-card-templates",
- "certificate-pdfs","certificate-templates"
+ "certificate-pdfs","certificate-templates",
+ // Historical encrypted backups are copied read-only into isolation for
+ // continuity, never reconciled/deleted by the legacy live-restore operation.
+ "system-backups"
 ]);
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CODE=/^[A-Z]{3}-\d{6}$/;
