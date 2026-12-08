@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {auditUndeployedCandidate,assertAuditContext,assertSafeCandidate,
  normalizeBindings,selectCandidateVersion,deploymentVersionIds,
- CANDIDATE_WINDOW_START,STAGING_RUN}
+ CANDIDATE_WINDOW_START,STAGING_RUN,safeAuditFailureCode,AUDIT_PHASES}
  from '../scripts/audit-resend-undeployed-worker-version.mjs';
 
 const VERSION='aaaabbbb-cccc-4444-9999-aaaaaaaaaaaa';
@@ -82,13 +82,13 @@ test('deployed candidate is never misrepresented as undeployed',async()=>{
  assert.ok(deploymentVersionIds(deployments).has(ACTIVE));
  const liveCandidate={success:true,result:{deployments:[{id:'current',
  versions:[{version_id:VERSION,percentage:100}]}]}};
- await assert.rejects(()=>auditUndeployedCandidate({env,...fakeHttp({live:liveCandidate})}),/already serving/);
+ await assert.rejects(()=>auditUndeployedCandidate({env,...fakeHttp({live:liveCandidate})}),/AUDIT_FAILED stage=deployment-match reason=CANDIDATE_ALREADY_DEPLOYED/);
 });
 test('fail when active Worker already has email bindings or cannot identify version',async()=>{
  const current={...settings,result:{bindings:[...settings.result.bindings,
   {name:'RESEND_API_KEY',type:'secret_text'}]}};
- await assert.rejects(()=>auditUndeployedCandidate({env,...fakeHttp({setting:current})}),/unexpectedly contains/);
- await assert.rejects(()=>auditUndeployedCandidate({env,...fakeHttp({listData:{success:true,result:{items:[]}}})}),/unambiguously/);
+ await assert.rejects(()=>auditUndeployedCandidate({env,...fakeHttp({setting:current})}),/AUDIT_FAILED stage=active-worker-bindings reason=LIVE_EMAIL_BINDINGS_UNEXPECTED/);
+ await assert.rejects(()=>auditUndeployedCandidate({env,...fakeHttp({listData:{success:true,result:{items:[]}}})}),/AUDIT_FAILED stage=candidate-select reason=CANDIDATE_NOT_UNIQUE/);
 });
 test('read-only end-to-end test emits sanitized whitelist and only GET requests',async()=>{
  const f=fakeHttp();
@@ -113,4 +113,41 @@ test('workflow uses only read-only protected manual audit, no new Cloudflare sec
  assert.doesNotMatch(y,/wrangler (?:deploy|secret|versions)|npm ci|secret put/);
  assert.doesNotMatch(y,/RESEND_API_KEY:.*\$\{\{\s*secrets\./);
  assert.doesNotMatch(y,/PAYSTACK_SECRET_KEY|NEON_DATABASE_URL|BACKUP_ENCRYPTION_KEY:/);
+});
+
+test('read-only audit identifies exact failed API phase with HTTP status only',async()=>{
+ let calls=0;
+ await assert.rejects(()=>auditUndeployedCandidate({
+  env,
+  fetchImpl:async()=>{calls++;return {ok:false,status:403};}
+ }),/AUDIT_FAILED stage=versions-list reason=HTTP_403/);
+ assert.equal(calls,1);
+ const f=fakeHttp({listData:{success:true,result:{items:[]}}});
+ await assert.rejects(()=>auditUndeployedCandidate({
+  env,fetchImpl:f.fetchImpl
+ }),/AUDIT_FAILED stage=candidate-select reason=CANDIDATE_NOT_UNIQUE/);
+ assert.equal(f.paths.length,3);
+});
+test('audit classifies candidate binding mismatch and deployment drift without exposing content',async()=>{
+ await assert.rejects(()=>auditUndeployedCandidate({
+  env,...fakeHttp({version:{success:true,result:{id:VERSION,resources:{bindings:{}}}}})
+ }),/AUDIT_FAILED stage=candidate-version-bindings reason=CANDIDATE_BINDINGS_SCHEMA/);
+ const serving={success:true,result:{deployments:[{id:'current',
+  versions:[{version_id:VERSION,percentage:100}]}]}};
+ await assert.rejects(()=>auditUndeployedCandidate({
+  env,...fakeHttp({live:serving})
+ }),/AUDIT_FAILED stage=deployment-match reason=CANDIDATE_ALREADY_DEPLOYED/);
+});
+test('safe diagnostics never log raw tokens or provider messages',()=>{
+ const secret='Bearer re_super_private_password_123';
+ assert.equal(safeAuditFailureCode(new Error(secret)),'UNCLASSIFIED_SAFE_FAILURE');
+ assert.equal(safeAuditFailureCode(new Error('Read-only Cloudflare API returned HTTP 429')),'HTTP_429');
+ assert.deepEqual(AUDIT_PHASES,[
+  'authorization','versions-list','deployments-list','live-settings','candidate-select',
+  'deployment-match','active-worker-bindings','candidate-version-get','candidate-version-bindings'
+ ]);
+ const script=readFileSync('scripts/audit-resend-undeployed-worker-version.mjs','utf8');
+ assert.match(script,/AUDIT_FAILED stage=/);
+ assert.doesNotMatch(script,/console\.(log|error)\(\s*error(\.message|\.stack)?\s*\)/);
+ assert.doesNotMatch(script,/console\.(log|error)\(\s*json\s*\)/);
 });
