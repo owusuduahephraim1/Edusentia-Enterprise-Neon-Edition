@@ -3,7 +3,7 @@ import {EventEmitter} from 'node:events';
 import {PassThrough} from 'node:stream';
 import assert from 'node:assert/strict';
 import {QA,SafeRecoveryError,validateQaUrl,assertMode,assertSchemaCounts,
-  planCommands,bootstrap,pipeSchema,ATOMIC_EMPTY_DESTINATION_GUARD} from '../scripts/nipe-recovery-schema-bootstrap.mjs';
+  planCommands,bootstrap,pipeSchema,applyVerifiedSchema,classifyPsqlError,ATOMIC_EMPTY_DESTINATION_GUARD} from '../scripts/nipe-recovery-schema-bootstrap.mjs';
 
 const url=(db,host=QA.host)=>`postgresql://edusentia_owner:synthetic-test-pass-1234@${host}:5432/${db}?sslmode=require&channel_binding=require`;
 const env={NIPE_QA_TEMPLATE_URL:url(QA.template),NIPE_QA_RECOVERY_URL:url(QA.destination)};
@@ -123,4 +123,32 @@ test('oversized schema dump is rejected before destination connection is opened'
  };
  await assert.rejects(()=>pipeSchema(commands.dump,commands.apply,{spawnImpl,maxSchemaBytes:16}),/QA_SCHEMA_DUMP_TOO_LARGE/);
  assert.deepEqual(started,['pg_dump']);
+});
+
+test('SQLSTATE classifier emits only the code, never stderr SQL or credential material',()=>{
+ const secret='database-password-must-not-be-returned';
+ const error='psql:<stdin>:237: ERROR: 42703\\nSQL statement: '+secret;
+ assert.equal(classifyPsqlError(error),'QA_SCHEMA_APPLY_FAILED_SQLSTATE_42703');
+ assert.equal(classifyPsqlError('connection failure '+secret),'QA_SCHEMA_APPLY_FAILED');
+ assert.equal(classifyPsqlError(null),'QA_SCHEMA_APPLY_FAILED');
+});
+test('failed atomic schema import produces sanitized SQLSTATE without disclosing stderr',async()=>{
+ const commands=planCommands(validateQaUrl(env.NIPE_QA_TEMPLATE_URL,QA.template),
+    validateQaUrl(env.NIPE_QA_RECOVERY_URL,QA.destination));
+ assert.ok(commands.apply.args.includes('--set=VERBOSITY=sqlstate'));
+ const spawnImpl=(exe,args)=>{
+  assert.equal(exe,'psql');
+  const child=fakeChild();
+  child.stdin.on('finish',()=>queueMicrotask(()=>{
+   child.stderr.write('psql:<stdin>:318: ERROR: 42P07\\npassword=example-secret-is-never-logged');
+   child.emit('close',3);
+  }));
+  return child;
+ };
+ await assert.rejects(
+  ()=>applyVerifiedSchema(commands.apply,Buffer.from('CREATE TABLE public.sample (id int);'),{spawnImpl}),
+  error=>error instanceof SafeRecoveryError &&
+    error.code==='QA_SCHEMA_APPLY_FAILED_SQLSTATE_42P07' &&
+    !error.message.includes('password=') && !error.message.includes('sample')
+ );
 });
