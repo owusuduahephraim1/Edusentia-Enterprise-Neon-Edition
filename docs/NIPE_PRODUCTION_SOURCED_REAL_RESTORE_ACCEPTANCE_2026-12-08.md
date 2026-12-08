@@ -130,6 +130,37 @@ The **read-only 8 December 2026 production inventory** of Nipe's actual Neon ten
 
 **Release blocker:** the encrypted ZIP adapter can validate a real Nipe source archive when securely supplied, but does not yet have a separate destination PostgreSQL/R2 writer, an atomic staged import, a complete multi-schema archive or post-restore functional acceptance. Its current `realRestorationCertified` result is **always false**. Do not invoke Nipe's existing red **Restore backup** button to test.
 
-## 10. Current decision
+## 10. Isolated import and protected-object stage primitives
+
+The code in this draft PR now includes two deliberately **synthetic-only** restoration primitives. Neither is a live Worker endpoint, CLI command, or database/R2 deployment.
+
+### Staged PostgreSQL importer
+
+`scripts/nipe-isolated-atomic-import.mjs` accepts synthetic row sets, an exact recovery-only database name and a caller-supplied transaction adapter. Under the **only enabled** `SYNTHETIC_TEST_ONLY` mode, it:
+
+1. Refuses live database names, all other modes, non-`public` schema names, duplicate/overlong SQL identifiers, unknown row fields, oversized inventory and malformed row shapes **before any connection**.
+2. Inspects the connected database identity from **inside** the transaction. Refuses mismatched database names and any nonempty destination tables.
+3. Stages **all tables** in temporary PostgreSQL tables, validates each staging row count, then inserts each allowed row set while remaining in **one transaction**.
+4. Checks committed-destination row counts before permitting its injected adapter to commit. Test adapters demonstrate that a failure in the second table or staging counts rolls back every earlier table insert.
+
+The module cannot be invoked against a real Nipe database without modifying its explicit production-mode refusal and implementing a separately reviewed provider-attested executor. The test is **not evidence of real school data restoration**, and the synthetic query adapter cannot independently prove PostgreSQL semantics in all real schemas. Before production enablement, the importer needs FK/unique/trigger/RLS/identity-sequence handling, verified column metadata, full multi-schema inventory, real role restrictions, migration compatibility and an actual isolated Neon transaction test.
+
+### Recovery-only R2 writer
+
+`scripts/nipe-recovery-only-object-stage.mjs` stages synthetic objects using an injected fake bucket whose name must match a recovery-only pattern. It:
+
+1. Requires `SYNTHETIC_TEST_ONLY`, a recovery-run-specific object prefix, valid protected-file category, safe file path, unique name, SHA-256 digest, declared byte limits and aggregate maximum **512 MiB**.
+2. Validates the **entire inventory** and checks that destinations are absent before putting a single object.
+3. Uploads bytes, reads each object back and verifies its original SHA-256 and length. The module contains no delete operation and never references the live R2 binding.
+
+**Important:** A bucket name field provided by a fake or arbitrary adapter is **not independent Cloudflare identity proof**. The real executor must obtain a dedicated recovery-only binding with no permission to read or modify the live bucket and verify bucket IDs against Cloudflare before uploads. Cross-system PostgreSQL/R2 atomicity does not exist; a recovery coordinator needs a durable resumable state machine and isolated-bucket cleanup for failures.
+
+### Current test and deployment boundary
+
+`tests/nipe-isolated-atomic-import.test.mjs` and `tests/nipe-recovery-only-object-stage.test.mjs` are included in the read-only recovery contract workflow. A green result confirms only that the **synthetic transaction and fake R2 adapters** enforce the specified failure behavior. It cannot make any production recovery claim.
+
+To turn these primitives into a real Nipe restoration, first satisfy the complete-school coverage audit, create a provider-verified protected recovery-only branch/database **inside Nipe's existing production Neon project**, obtain an independent recovery-only R2 bucket binding in the existing Cloudflare account, then implement the signed and audited production executor. The owner-approved encrypted ZIP and a fresh authenticated backup record must be used as the actual source, and physical recovery plus school workflow checks must produce independent pass/fail evidence.
+
+## 11. Current decision
 
 **Production-source testing is approved as the design requirement; execution is NOT started.** No live restoration, production branch creation, Cloudflare bucket creation, deployment, destructive SQL, payment action, or R2 write is included in this design-only PR. The previous synthetic QA bootstrap PR #154 remains a separate engineering experiment and is not evidence of successful Nipe production restoration. The production recovery feature stays **NO-GO** until code and gates above are implemented and independently verified.
