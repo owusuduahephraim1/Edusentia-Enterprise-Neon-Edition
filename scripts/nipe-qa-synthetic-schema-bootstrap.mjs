@@ -72,7 +72,7 @@ export const POSTFLIGHT_SQL=[
  "SELECT ("+fingerprintQuery+") INTO table_fingerprint;",
  "IF table_count<>291 OR table_fingerprint<>'a5eb6c07c78f238070b56aa919fbab5d' THEN",
  "RAISE EXCEPTION 'QA recovery schema inventory mismatch'; END IF;",
- "END",
+ "END;",
  "$nipe_schema_verify$;",
  ""
 ].join('\n');
