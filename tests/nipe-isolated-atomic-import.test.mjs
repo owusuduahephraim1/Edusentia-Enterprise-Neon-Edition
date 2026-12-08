@@ -110,6 +110,14 @@ test("production mode, live target, schema escape, duplicate table and unknown r
   assert.equal(a.commits,0);
  }
 });
+test("overlong PostgreSQL staging identifiers refuse before touching the adapter",async()=>{
+ const a=fakeAdapter();
+ const overlong="x".repeat(60);
+ await assert.rejects(()=>stageSyntheticSubsetAtomically({...data(),
+   tables:[{schema:"public",name:overlong,columns:["id"],rows:[]}],
+   withTransaction:a.withTransaction}),/IMPORT_TABLE_SCOPE_INVALID/);
+ assert.equal(a.events.length,0);
+});
 test("existing destination rows are refused without overwrite or delete",async()=>{
  const adapter=fakeAdapter({alreadyPopulated:true});
  await assert.rejects(()=>stageSyntheticSubsetAtomically({...data(),
