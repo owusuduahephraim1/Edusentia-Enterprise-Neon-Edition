@@ -45,7 +45,9 @@ export async function stageSyntheticObjects({
     typeof loadPlainObject!=="function")
   refuse("RECOVERY_OBJECT_INVENTORY_INVALID");
  const prefix="isolated-recovery/"+runId+"/";
- const names=new Set();let count=0,bytesRestored=0;
+ const names=new Set(),validated=[];let count=0,bytesRestored=0;
+ // Validate the complete destination inventory before writing even one item.
+ // Invalid paths or duplicates must not create a partially populated bucket.
  for(const obj of objects){
   if(!obj||!PROTECTED_BUCKETS.includes(obj.source_bucket)||
      !SHA.test(obj.checksum??"")||
@@ -56,9 +58,13 @@ export async function stageSyntheticObjects({
   const key=prefix+obj.source_bucket+"/"+original.split("/").map(encodeURIComponent).join("/");
   if(names.has(key))refuse("RECOVERY_OBJECT_DUPLICATE");
   names.add(key);
-  // A recovery prefix must be empty, avoiding silent overwrite of a previous
-  // recovery test. This does not attest the *provider* bucket identity.
-  if(await bucket.head(key))refuse("RECOVERY_OBJECT_ALREADY_EXISTS");
+  validated.push({obj,key});
+ }
+ // A recovery prefix must be empty, avoiding overwrite of an earlier test.
+ // This does not attest the *provider* bucket identity.
+ for(const {key} of validated)if(await bucket.head(key))
+   refuse("RECOVERY_OBJECT_ALREADY_EXISTS");
+ for(const {obj,key} of validated){
   const bytes=await loadPlainObject(obj);
   if(!(bytes instanceof Uint8Array)||bytes.length!==obj.original_size||
      HEX(bytes)!==obj.checksum)
