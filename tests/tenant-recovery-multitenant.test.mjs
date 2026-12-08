@@ -96,6 +96,7 @@ test("Worker requires MFA, exact registry identity and disabled-by-default gatin
  assert.match(worker,/platform\.tenant_control where tenant_id=\$\{ctx\.tenantId\}::uuid/);
  assert.match(worker,/row\.database_name!==tenantDatabaseName\(row\.tenant_code\)/);
  assert.match(worker,/EDUSENTIA_MULTITENANT_RECOVERY_READY==="true"/);
+ assert.match(worker,/PHYSICAL_MULTI_TENANT_EXECUTOR_CERTIFIED=false/);
  assert.match(worker,/ref:"main"/);
  assert.match(worker,/full_school_recovery_certified:false/);
  assert.match(backup,/schoolRecoveryAction\(env,ctx,action\)/);
