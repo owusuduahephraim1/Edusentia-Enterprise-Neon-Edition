@@ -52,6 +52,8 @@ test('synthetic source and destination are pinned to isolated QA, never live pro
  assert.ok(plan.dump.args.includes('--schema-only'));
  assert.ok(plan.dump.args.includes('--no-privileges'));
  assert.ok(plan.apply.args.includes('--single-transaction'));
+ assert.ok(plan.apply.args.includes('--set=VERBOSITY=sqlstate'));
+
  assert.deepEqual(plan.apply.args.slice(plan.apply.args.indexOf('--file'),plan.apply.args.indexOf('--file')+2),['--file','-']);
  assert.throws(()=>validateQaUrl(url('edusentia_nis_000001'),SOURCE.database),SafeRecoveryError);
  assert.throws(()=>buildSyntheticPlan(dest,source),SafeRecoveryError);
