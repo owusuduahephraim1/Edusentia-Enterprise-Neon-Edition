@@ -158,7 +158,7 @@ export function validateManifest(manifest,{expectedBackupId=SOURCE.backupId}={})
 }
 export async function verifyPortableArchive({
  encryptedManifest,encryptedDatabase,loadEncryptedObject,secret,
- expectedBackupId=SOURCE.backupId
+ expectedBackupId=SOURCE.backupId,expectedSchoolTenantCode=null
 }){
  if(typeof loadEncryptedObject!=='function')
   refuse('RECOVERY_OBJECT_READER_REQUIRED');
@@ -180,6 +180,12 @@ export async function verifyPortableArchive({
     payload.metadata.backup_key!==manifest.backup_key||
     !payload.tables||typeof payload.tables!=='object'||!Array.isArray(payload.auth_users))
   refuse('RECOVERY_DATABASE_IDENTITY_MISMATCH');
+ if(expectedSchoolTenantCode!==null){
+  const settings=payload.tables?.school_settings;
+  if(!Array.isArray(settings)||settings.length!==1||
+     String(settings[0]?.tenant_code||"").toUpperCase()!==expectedSchoolTenantCode)
+   refuse("RECOVERY_SCHOOL_IDENTITY_MISMATCH");
+ }
  let records=0;
  for(const [table,expected] of Object.entries(manifest.database.row_counts)){
   const rows=table==='auth_users'?payload.auth_users:payload.tables[table];
