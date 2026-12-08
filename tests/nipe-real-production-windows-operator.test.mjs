@@ -23,6 +23,19 @@ test("all private secrets are hidden and cleared from process after every action
   assert.ok(ps.includes('Secret-Env "'+key+'"'));
  assert.doesNotMatch(ps,/Write-Host\s+\$env:|Write-Output\s+\$env:/);
 });
+test("operator preflight checks clients without requesting or using any production credentials",()=>{
+ assert.match(ps,/"Preflight"\s*\{/);
+ assert.match(ps,/NIS_REAL_RECOVERY_OPERATOR_PREFLIGHT_PASSED/);
+ assert.match(ps,/Get-Command node/);
+ assert.match(ps,/Get-Command pg_dump/);
+ assert.match(ps,/Get-Command pg_restore/);
+ assert.match(ps,/Get-Command psql/);
+ assert.match(ps,/nipe-full-pg-archive-toc\.mjs/);
+ const preflight=ps.slice(ps.indexOf('    "Preflight" {'),
+                          ps.indexOf('    "ExportFullDatabase" {'));
+ assert.doesNotMatch(preflight,/Read-Private|Confirm-Phrase|NIS_PRODUCTION_SOURCE_URL|pg_dump --file/);
+ assert.match(preflight,/No database connection, backup operation, R2 object/);
+});
 test("in-place live restore action is absent",()=>{
  assert.doesNotMatch(ps,/ApplyLiveRestore|RestoreInPlace|OverwriteProductionDatabase/);
  assert.match(ps,/red live Restore backup action/);
