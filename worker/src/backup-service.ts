@@ -11,7 +11,7 @@ const FORMAT_VERSION=2;
 const BACKUP_BUCKET="system-backups";
 const SOURCE_BUCKETS=[
   "student-photos","staff-photos","school-branding","report-pdfs",
-  "headteacher-signatures","report-card-templates","certificate-pdfs","certificate-templates"
+  "headteacher-signatures","principal-signatures","report-card-templates","certificate-pdfs","certificate-templates"
 ] as const;
 const TABLES=[
   "school_settings","id_card_settings","id_card_deletion_tombstones","profiles","teachers","headteachers",
