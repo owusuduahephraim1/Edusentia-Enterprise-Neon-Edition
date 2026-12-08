@@ -1079,9 +1079,10 @@
   async function renderBackup(){
     byId("content").innerHTML=sectionHead("Backup & Restore","Create a complete encrypted school backup or restore one safely")+loading("Loading backup and restore");
     try{
-      const [dashboard,recovery,restoreConsole,policy]=await Promise.all([
+      const [dashboard,recovery,restoreConsole,policy,isolatedRecovery]=await Promise.all([
         certified("backup_dashboard",{}),certified("get_recovery_console",{}),
-        certified("school_restore_dashboard",{}).catch(()=>({})),api().scheduledBackup("policy")
+        certified("school_restore_dashboard",{}).catch(()=>({})),api().scheduledBackup("policy"),
+        api().scheduledBackup("isolated_restore_status").catch(()=>({start_allowed:false}))
       ]);
       const backups=arr(dashboard?.backups),completed=backups.filter(row=>String(row.status)==="completed"),last=completed[0]||null,mode=String(policy?.mode||"off"),scheduledAvailable=policy?.scheduled_available===true;
       const restoreJobs=arr(restoreConsole?.jobs||restoreConsole?.restores||restoreConsole?.restore_jobs);
@@ -1097,7 +1098,8 @@
         '<section class="grid two backup-simple-grid">'+
           '<article class="panel pad"><div class="section-title"><div><h4>Create backup</h4><p>One click saves the school database and protected files, encrypts them, and verifies the result.</p></div></div><div class="detail-grid"><div><span>Latest backup</span><strong>'+(last?formatDateTime(last.completed_at||last.created_at):"None yet")+'</strong></div><div><span>Verification</span><strong>'+(last?esc(String(last.verification_status||"not tested").replaceAll("_"," ")):"Ready to create")+'</strong></div></div><div class="button-row" style="margin-top:18px"><button class="button primary" id="backupNow" type="button">Create backup</button>'+(last?'<button class="button ghost" type="button" data-backup-download="'+esc(last.id)+'">Download latest ZIP</button>':"")+'</div></article>'+
           '<article class="panel pad"><div class="section-title"><div><h4>Restore backup</h4><p>Select a downloaded Edusentia ZIP. The system checks the school identity and creates a safety backup before restoring.</p></div></div><label class="field"><span>Backup ZIP</span><input id="restoreZipFile" type="file" accept=".zip,application/zip,application/x-zip-compressed"></label><div class="button-row" style="margin-top:18px"><button class="button danger" id="restoreZipOpen" type="button">Restore backup</button></div></article>'+
-        '</section>'+
+        '</section>'+ 
+        '<section class="panel pad" style="margin-top:18px"><div class="section-title"><div><h4>Test Restore Safely</h4><p>Test a real school backup in isolation without changing the live database or protected files.</p></div></div><div class="template-information '+(isolatedRecovery?.start_allowed===true?'success':'warning')+'"><strong>'+(isolatedRecovery?.start_allowed===true?'Central recovery available':'Central recovery protection enabled')+'</strong><span>'+(isolatedRecovery?.start_allowed===true?'A verified tenant-specific recovery job can be requested.':'The shared multi-school recovery executor is not yet certified. Portable ZIP verification does not prove complete disaster recovery.')+'</span></div><div class="button-row" style="margin-top:14px"><button class="button primary" id="tenantSafeRestoreTest" type="button" '+(isolatedRecovery?.start_allowed===true?'':'disabled')+'>Test Restore Safely</button></div><p class="muted" style="margin-top:10px">Uses your authenticated school identity and System Administrator MFA. No backup password is required.</p></section>'+ 
         '<details class="panel pad" style="margin-top:18px"><summary><strong>Automatic backup & advanced tools</strong><span class="muted"> Schedule, history, verification and recovery tests</span></summary><div style="margin-top:16px">'+scheduleNotice+'<div class="grid three" style="margin-top:14px">'+scheduleOption("off","Off","Only create backups manually.")+scheduleOption("weekly","Weekly","Create a verified backup every 7 days.",!scheduledAvailable)+scheduleOption("monthly","Monthly","Create a verified backup every month.",!scheduledAvailable)+'</div><div class="table-wrap" style="margin-top:18px"><table><thead><tr><th>Backup</th><th>Type</th><th>Status</th><th>Verification</th><th></th></tr></thead><tbody>'+rows+'</tbody></table></div></div></details>'+
         '<details class="panel pad" style="margin-top:18px"><summary><strong>Recovery history</strong></summary><div style="margin-top:16px">'+(restoreJobs.length?recordTable(restoreJobs,["created_at","source_filename","status","completed_at"]):objectPanels(recovery))+'</div></details>';
       byId("backupNow").onclick=backupNow;
@@ -1106,6 +1108,19 @@
       byId("content").querySelectorAll("[data-backup-recovery-test]").forEach(button=>button.onclick=()=>recoveryTestAction(button.dataset.backupRecoveryTest,button));
       byId("content").querySelectorAll("[data-backup-delete-failed]").forEach(button=>button.onclick=()=>deleteFailedBackupAction(button.dataset.backupDeleteFailed,button));
       byId("restoreZipOpen").onclick=()=>openRestoreZip(byId("restoreZipFile")?.files?.[0]);
+      const safeButton=byId("tenantSafeRestoreTest");
+      if(safeButton&&!safeButton.disabled)safeButton.onclick=async()=>{
+        safeButton.disabled=true;
+        try{
+          const result=await api().scheduledBackup("isolated_restore_start");
+          if(result?.status!=="queued"||!result?.run_id)
+            throw new Error("The protected recovery runner did not accept this job.");
+          notify("Safe recovery test queued","The isolated job was accepted. Completion requires independent verification.","success");
+          await renderBackup();
+        }catch(e){notify("Safe recovery not started",friendly(e),"warning");}
+        finally{if(safeButton.isConnected)safeButton.disabled=false;}
+      };
+
     }catch(e){byId("content").innerHTML=sectionHead("Backup & Restore","Create a complete encrypted school backup or restore one safely")+pageError(e);}
   }
 
