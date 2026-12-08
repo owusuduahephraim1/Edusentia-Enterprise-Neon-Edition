@@ -20,6 +20,7 @@ on:
       - 'tests/nipe-production-schema-scope-audit.test.mjs'
       - 'tests/nipe-production-zip-input.test.mjs'
       - 'tests/nipe-isolated-atomic-import.test.mjs'
+      - 'tests/nipe-real-postgres-atomic.test.mjs'
       - 'tests/nipe-recovery-only-object-stage.test.mjs'
       - 'tests/nipe-production-backup-scope.test.mjs'
       - 'tests/nipe-production-recovery-ui-contract.test.mjs'
@@ -59,3 +60,39 @@ jobs:
           echo 'Nipe production recovery: NOT CERTIFIED.' >> "$GITHUB_STEP_SUMMARY"
           echo 'Passing this job only proves the coverage gap is accurately detected.' >> "$GITHUB_STEP_SUMMARY"
           echo 'No backup was restored and no school data were inspected.' >> "$GITHUB_STEP_SUMMARY"
+
+  real-postgres-atomic:
+    name: Synthetic atomic import against disposable PostgreSQL
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: synthetic_recovery
+          POSTGRES_PASSWORD: synthetic-ci-only
+          POSTGRES_DB: edusentia_nis_real_recovery_20261208
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U synthetic_recovery -d edusentia_nis_real_recovery_20261208"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      NIS_SYNTHETIC_PG_SERVICE: '1'
+      NIS_SYNTHETIC_PG_URL: postgresql://synthetic_recovery:synthetic-ci-only@127.0.0.1:5432/edusentia_nis_real_recovery_20261208
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install disposable CI PostgreSQL test driver only
+        run: npm install --no-save --ignore-scripts --no-audit --no-fund pg@8.23.1
+      - name: Test real PostgreSQL commit, rollback and no-production-target guards
+        run: node --test tests/nipe-real-postgres-atomic.test.mjs
+      - name: Explicitly disclaim disaster-recovery certification
+        if: always()
+        run: |
+          echo 'This PostgreSQL service contained synthetic records only.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'No Nipe production backup, Neon branch, or Cloudflare R2 bucket was restored.' >> "$GITHUB_STEP_SUMMARY"
