@@ -1,14 +1,15 @@
 name: Nipe one-time recovery-only R2 bucket setup
 
-# One exact internal branch and approved commit message trigger.
-# The job may run at most once; existing buckets are refused.
-# This job never reads/writes live bucket objects or creates API credentials.
+# Manual-only action. The workflow must be reviewed on the default branch
+# before a human owner can trigger it; no feature-branch push can use secrets.
+# It never reads/writes live bucket objects or creates API credentials.
 on:
-  push:
-    branches:
-      - design/nipe-production-real-restore-acceptance-20261208
-    paths:
-      - .github/workflows/nipe-create-private-r2-once.yml
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: 'Type CREATE-PRIVATE-NIPE-RECOVERY-BUCKET-ONLY'
+        type: string
+        required: true
 
 permissions:
   contents: read
@@ -19,7 +20,7 @@ concurrency:
 
 jobs:
   create-recovery-bucket:
-    if: contains(github.event.head_commit.message, '[NIS_R2_CREATE_ONCE]')
+    if: github.ref == 'refs/heads/main' && inputs.confirmation == 'CREATE-PRIVATE-NIPE-RECOVERY-BUCKET-ONLY'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
