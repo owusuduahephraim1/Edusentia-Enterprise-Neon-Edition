@@ -15,10 +15,30 @@ test("actual Nipe backup coverage is incomplete and must never be marked restore
  assert.equal(report.missingRestoreReplay.length,10);
  assert.equal(report.missingFinanceCoverage.length,21);
  assert.deepEqual(report.missingProtectedBuckets,[]);
+ assert.deepEqual(report.missingRestoreBuckets,["principal-signatures"]);
+ assert.ok(PROTECTED_BUCKETS.includes("principal-signatures"));
  assert.ok(report.missingRestoreReplay.includes("audit_log"));
  assert.ok(report.missingRestoreReplay.includes("recovery_test_runs"));
  assert.ok(report.missingFinanceCoverage.includes("finance.payments"));
  assert.ok(report.missingFinanceCoverage.includes("finance.invoices"));
+});
+test("active principal-signatures are exported by future backup, but old live restore omits them",()=>{
+ const report=auditRuntimeSources();
+ assert.deepEqual(report.missingProtectedBuckets,[]);
+ assert.deepEqual(report.missingRestoreBuckets,["principal-signatures"]);
+ assert.equal(report.status,"NO_GO_INCOMPLETE_COVERAGE");
+ // Do not simply broaden the existing destructive Restore backup action:
+ // that change could delete the principal signature when restoring an old ZIP.
+ const onlyR2Gap=assessCoverage({
+  backupTables:["students","finance.payments"],
+  restoreTables:["students","finance.payments"],
+  financeTables:["payments"],
+  buckets:[...PROTECTED_BUCKETS],
+  restoreBuckets:PROTECTED_BUCKETS.filter(x=>x!=="principal-signatures")
+ });
+ assert.equal(onlyR2Gap.status,"NO_GO_INCOMPLETE_COVERAGE");
+ assert.deepEqual(onlyR2Gap.missingRestoreBuckets,["principal-signatures"]);
+ assert.equal(onlyR2Gap.realRestorationCertified,false);
 });
 test("source code parser extracts only explicit inventories and rejects malformed/duplicate values",()=>{
  assert.deepEqual(extractLiteralArray('const TABLES=["students","teachers"] as const;',"TABLES"),["students","teachers"]);
