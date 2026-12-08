@@ -72,6 +72,29 @@ integration("full nine-schema pg_dump is encrypted, authenticated, and restored 
  assert.equal(proof.authenticated,true);
  assert.equal(proof.plaintextSha256,sealed.unencryptedSourceSha256);
 
+ // Independently confirm that a custom-format NIPG archive can be decrypted
+ // directly into real PostgreSQL 16/17 pg_restore --list on standard input.
+ // This inspection does NOT connect to any database or write any user data.
+ const listing=spawn("docker",[
+  "exec","-i",CONTAINER,"pg_restore","--list"
+ ],{stdio:["pipe","pipe","pipe"]});
+ const listingOut=[];
+ listing.stdout.on("data",chunk=>listingOut.push(Buffer.from(chunk)));
+ const listFinished=childResult(listing);
+ const inspected=await unsealVerifiedFullPgToWritable({
+  encryptedPath:encrypted,keyHex:KEY,verified:proof,writable:listing.stdin
+ });
+ await listFinished;
+ assert.equal(inspected.authenticatedTwice,true);
+ const toc=Buffer.concat(listingOut).toString("utf8");
+ assert.match(toc,/dbname:\s*edusentia_nis_real_recovery_20261208/i);
+ assert.match(toc,/Format:\s*CUSTOM/);
+ for(const schema of ["public","app","academics","authn",
+  "audit","documents","finance","services","storage"])
+  assert.match(toc,new RegExp("TABLE\\s+"+schema+"\\s+nis_ci_"));
+ const schemaTables=(toc.match(/^\d+;\s+\d+\s+\d+\s+TABLE\s+/gm)||[]).length;
+ assert.equal(schemaTables,9);
+
  docker(["psql","-X","-v","ON_ERROR_STOP=1","-U","synthetic_recovery",
   "-d","postgres","-c","CREATE DATABASE "+TARGET]);
  const restore=spawn("docker",[
