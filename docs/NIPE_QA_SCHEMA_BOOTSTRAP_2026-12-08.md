@@ -37,7 +37,7 @@ Then execute:
 node scripts/nipe-recovery-schema-bootstrap.mjs --apply-schema-only
 ```
 
-The script first verifies a complete successful `pg_dump --schema-only --no-owner --no-privileges` export in bounded private memory (64 MiB maximum), before opening a destination write connection. It then applies the schema with `psql --single-transaction --set=ON_ERROR_STOP=1`, preceded in the same transaction by an exact-database identity and empty-target guard. A partial/failed dump cannot initialize a partial QA schema. It checks that the resulting table count matches the QA template. This only copies schema definitions and has **no** Nipe record import, R2 mutation, account initialization, secret export or production write capability.
+The script first verifies a complete successful `pg_dump --schema-only --no-owner --no-privileges` export in bounded private memory (64 MiB maximum), before opening a destination write connection. It then applies the schema with `psql --single-transaction --file=- --set=ON_ERROR_STOP=1`, preceded in the same transaction by an exact-database identity and empty-target guard. A partial/failed dump cannot initialize a partial QA schema. PostgreSQL 17 requires `--file=-` (not unqualified stdin) for `--single-transaction` to wrap the input correctly. It checks that the resulting table count matches the QA template. This only copies schema definitions and has **no** Nipe record import, R2 mutation, account initialization, secret export or production write capability.
 
 ## Follow-on gates (NOT provided by this schema-only operation)
 
