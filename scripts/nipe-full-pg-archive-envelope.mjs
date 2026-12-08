@@ -91,14 +91,14 @@ function sanitized(error){
  * Writes only ciphertext to a private temporary file, then hard-links the
  * verified complete file to outputPath without overwriting an existing backup.
  */
-export async function sealFullPgStream({input,outputPath,keyHex}={}){
+export async function sealFullPgStream({input,outputPath,keyHex,verifySourceCompleted}={}){
  const key=keyBytes(keyHex);
  requirePath(outputPath);
  if(!input||typeof input.pipe!=="function")fail("FULL_PG_SOURCE_STREAM_REQUIRED");
  const iv=randomBytes(12),header=Buffer.concat([MAGIC,iv]);
  const temp=join(dirname(outputPath),"."+basename(outputPath)+
    ".partial-"+randomBytes(8).toString("hex"));
- let published=false,plainBytes=0;
+ let published=false,completed=false,plainBytes=0;
  const plainHash=createHash("sha256");
  const counter=new Transform({transform(chunk,encoding,callback){
   plainBytes+=chunk.length;
@@ -114,6 +114,12 @@ export async function sealFullPgStream({input,outputPath,keyHex}={}){
   await pipeline(input,counter,hashTap(plainHash),cipher,
    createWriteStream(temp,{flags:"r+",start:HEADER_LENGTH,mode:0o600}));
   if(!plainBytes)fail("FULL_PG_ARCHIVE_EMPTY");
+  // A pg_dump process can exit nonzero after emitting a well-formed prefix.
+  // Never publish an authenticated envelope unless its source process exited 0.
+  if(verifySourceCompleted!==undefined){
+   if(typeof verifySourceCompleted!=="function")fail("FULL_PG_SOURCE_COMPLETION_CHECK_INVALID");
+   await verifySourceCompleted();
+  }
   const tag=cipher.getAuthTag();
   const fh=await open(temp,"r+");
   try{
@@ -124,7 +130,7 @@ export async function sealFullPgStream({input,outputPath,keyHex}={}){
   // link is atomic and refuses destination collisions (rename overwrites).
   await link(temp,outputPath);
   published=true;
-  return {
+  const result={
    format:"NIPG01",
    unencryptedSourceSha256:plainHash.digest("hex"),
    encryptedArtifactSha256:await digestFile(outputPath),
@@ -134,12 +140,14 @@ export async function sealFullPgStream({input,outputPath,keyHex}={}){
    productionDatabaseRestored:false,
    realRestorationCertified:false
   };
+  completed=true;
+  return result;
  }catch(error){throw sanitized(error);}
  finally{
   await unlink(temp).catch(()=>{});
-  // Never remove an existing caller-provided output. A post-publication
-  // digest/readback failure is an error and must be handled explicitly.
-  void published;
+  // Only a new file published by this invocation may be cleaned up.
+  // An earlier existing destination is never unlinked.
+  if(published && !completed)await unlink(outputPath).catch(()=>{});
  }
 }
 
