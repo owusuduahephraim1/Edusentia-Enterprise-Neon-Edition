@@ -9,6 +9,7 @@
  */
 import {randomUUID} from "node:crypto";
 import {resolve,join,isAbsolute} from "node:path";
+import {pathToFileURL} from "node:url";
 import {mkdir} from "node:fs/promises";
 import {exportNipeFullSnapshot,validateProductionSource} from "./nipe-real-production-snapshot.mjs";
 import {performIsolatedDatabaseRestore,verifyIsolatedTarget} from "./nipe-real-isolated-db-restore.mjs";
@@ -81,7 +82,7 @@ export async function runAllInOneNipeRecovery({
  restoreR2=runNipeActualR2Stage,
  verifyPrivateR2=verifyNipePrivateRecoveryBucket,
  verifyNeon=verifyNipeNeonBranchIsolation,
- createDir=mkdir,runId=randomUUID()
+ createDir=mkdir,runId=env.NIS_RECOVERY_RUN_ID||randomUUID()
 }={}){
  checkAllInOneRecoveryInputs(env);
  if(!UUID.test(runId))refuse("NIS_ONE_PASS_RECOVERY_RUN_ID_INVALID");
@@ -165,7 +166,7 @@ export async function runAllInOneNipeRecovery({
   refuse("NIS_ONE_PASS_RECOVERY_FAILED_AT_"+stage.toUpperCase());
  }
 }
-if(process.argv[1]&&import.meta.url===new URL("file://"+resolve(process.argv[1])).href){
+if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){
  try{
   const result=await runAllInOneNipeRecovery();
   process.stdout.write(JSON.stringify(result,null,2)+"\n");
