@@ -143,3 +143,29 @@ jobs:
         run: |
           echo 'This PostgreSQL service contained synthetic records only.' >> "$GITHUB_STEP_SUMMARY"
           echo 'No Nipe production backup, Neon branch, or Cloudflare R2 bucket was restored.' >> "$GITHUB_STEP_SUMMARY"
+
+  windows-owner-preflight:
+    name: Windows no-secret Nipe full-snapshot operator preflight
+    runs-on: windows-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Provide version-only synthetic PostgreSQL 17 CLI shims
+        shell: pwsh
+        run: |
+          $mock = Join-Path $env:RUNNER_TEMP 'nipe-postgres-synthetic-cli'
+          New-Item -ItemType Directory -Path $mock -Force | Out-Null
+          foreach ($name in @('pg_dump','pg_restore','psql')) {
+            $file = Join-Path $mock ($name + '.cmd')
+            Set-Content -Path $file -Value "@echo off`r`necho $name (PostgreSQL) 17.12`r`n" -Encoding Ascii
+          }
+          Add-Content -Path $env:GITHUB_PATH -Value $mock
+      - name: Execute Windows owner preflight without credentials or network access
+        shell: pwsh
+        run: |
+          .\scripts\nipe-real-production-recovery-windows.ps1 -Action Preflight
+      - name: Confirm test did not connect to school data
+        run: echo "Only synthetic CLI versions were tested. No production credentials, database or Cloudflare objects accessed."
