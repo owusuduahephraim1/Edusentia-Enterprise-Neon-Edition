@@ -13,7 +13,7 @@ const env=()=>({
  NIS_RECOVERY_TARGET_PROTECTED:"true",
  NIS_PRODUCTION_SOURCE_BRANCH_ID:"br-billowing-sun-b5jctvmk",
  NIS_R2_RECOVERY_BUCKET_PRIVATE_VERIFIED:"true",
- NIS_PRODUCTION_SOURCE_URL:"postgresql://edusentia_owner:synthetic-pass-only@ep-green-night-b5ctawee.c-7.us-east-2.aws.neon.tech/edusentia_nis_000001?sslmode=require",
+ NIS_PRODUCTION_SOURCE_URL:"postgresql://edusentia_runtime:synthetic-pass-only@ep-green-night-b5ctawee.c-7.us-east-2.aws.neon.tech/edusentia_nis_000001?sslmode=require",
  NIS_ISOLATED_DATABASE_URL:"postgresql://nipe_isolated_restore_20261208:synthetic-pass-only@ep-soft-snow-b5pdbtl4.c-7.us-east-2.aws.neon.tech/edusentia_nis_real_recovery_20261208?sslmode=require",
  NIS_NEON_API_KEY:"SYNTHETIC-neon-test-key-only",
  NIS_FULL_PG_KEY_HEX:"a".repeat(64),
