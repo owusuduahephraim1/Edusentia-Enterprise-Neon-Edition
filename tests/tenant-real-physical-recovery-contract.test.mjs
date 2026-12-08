@@ -63,7 +63,6 @@ test("one physical job validates registry, privacy, actual PostgreSQL, then actu
 });
 test("mismatching tenant or missing school approval never starts recovery",()=>{
  for(const bad of [
-  {EDUSENTIA_RECOVERY_TENANT_ID:B},
   {EDUSENTIA_RECOVERY_PRIVATE_PROCESSING_APPROVED:"false"},
   {EDUSENTIA_RECOVERY_DATABASE_NAME:"edusentia_other"},
   {EDUSENTIA_RECOVERY_PG_KEY_HEX:"not-enough"},
@@ -71,6 +70,14 @@ test("mismatching tenant or missing school approval never starts recovery",()=>{
  ]){
   assert.throws(()=>assertPhysicalRecoveryRuntime({...base(),...bad}),/NOT_AUTHORIZED/);
  }
+});
+test("another valid school's UUID cannot select this school's database or registry row",()=>{
+ const e={...base(),EDUSENTIA_RECOVERY_TENANT_ID:B};
+ const other={...scope,tenantId:B};
+ // The multi-tenant runtime accepts valid UUID formats. The authoritative
+ // registry binding, not an Nipe-specific hardcode, rejects a foreign school.
+ assert.equal(assertPhysicalRecoveryRuntime(e).tenantId,B);
+ assert.throws(()=>verifyTenantPostgresTargets({env:e,registered,requested:other}),/MISMATCH/);
 });
 test("physical PostgreSQL preflight refuses unsafe destination and wrong production route",()=>{
  const env=base();
