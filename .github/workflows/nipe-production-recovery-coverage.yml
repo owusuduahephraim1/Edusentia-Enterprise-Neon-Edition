@@ -45,6 +45,8 @@ on:
       - 'tests/nipe-isolated-recovery-coordinator.test.mjs'
       - 'tests/nipe-production-backup-scope.test.mjs'
       - 'tests/nipe-production-recovery-ui-contract.test.mjs'
+      - 'tests/nipe-isolated-restore-admin-gate.test.mjs'
+      - 'tests/nipe-restore-prebackup-safety.test.mjs'
       - '.github/workflows/nipe-production-recovery-coverage.yml'
   workflow_dispatch:
 
@@ -94,6 +96,8 @@ jobs:
         run: node --test tests/nipe-production-isolated-target-gate.test.mjs
       - name: Verify UI distinguishes integrity rehearsal from actual recovery
         run: node --test tests/nipe-production-recovery-ui-contract.test.mjs
+      - name: Verify MFA, fail-closed safe restore controls and pre-restore protection
+        run: node --test tests/nipe-isolated-restore-admin-gate.test.mjs tests/nipe-restore-prebackup-safety.test.mjs
       - name: Mark coverage status explicitly
         run: |
           echo 'Nipe production recovery: NOT CERTIFIED.' >> "$GITHUB_STEP_SUMMARY"
