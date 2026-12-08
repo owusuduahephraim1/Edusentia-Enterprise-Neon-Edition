@@ -1,7 +1,9 @@
 import test from 'node:test';
+import {EventEmitter} from 'node:events';
+import {PassThrough} from 'node:stream';
 import assert from 'node:assert/strict';
 import {QA,SafeRecoveryError,validateQaUrl,assertMode,assertSchemaCounts,
-  planCommands,bootstrap} from '../scripts/nipe-recovery-schema-bootstrap.mjs';
+  planCommands,bootstrap,pipeSchema,ATOMIC_EMPTY_DESTINATION_GUARD} from '../scripts/nipe-recovery-schema-bootstrap.mjs';
 
 const url=(db,host=QA.host)=>`postgresql://edusentia_owner:synthetic-test-pass-1234@${host}:5432/${db}?sslmode=require&channel_binding=require`;
 const env={NIPE_QA_TEMPLATE_URL:url(QA.template),NIPE_QA_RECOVERY_URL:url(QA.destination)};
@@ -61,4 +63,62 @@ test('explicit schema-only run checks destination twice',async()=>{
  assert.deepEqual(calls,['psql','psql','SCHEMA_ONLY','psql']);
  assert.equal(result.status,'SCHEMA_ONLY_INITIALIZED');
  assert.equal(result.schoolDataImported,false);
+});
+
+function fakeChild(){
+ const child=new EventEmitter();child.stdout=new PassThrough();child.stderr=new PassThrough();
+ child.stdin=new PassThrough();child.kill=()=>{};return child;
+}
+test('failed source dump cannot start destination psql or partially initialize schema',async()=>{
+ const commands=planCommands(validateQaUrl(env.NIPE_QA_TEMPLATE_URL,QA.template),validateQaUrl(env.NIPE_QA_RECOVERY_URL,QA.destination));
+ const started=[];
+ const spawnImpl=(exe)=>{
+   started.push(exe);const child=fakeChild();
+   queueMicrotask(()=>{child.stdout.end('CREATE TABLE public.partial (id int);');child.emit('close',1);});
+   return child;
+ };
+ await assert.rejects(()=>pipeSchema(commands.dump,commands.apply,{spawnImpl}),/QA_SCHEMA_DUMP_FAILED/);
+ assert.deepEqual(started,['pg_dump']);
+});
+test('complete source schema is applied only after successful dump, with atomic empty-target guard',async()=>{
+ const commands=planCommands(validateQaUrl(env.NIPE_QA_TEMPLATE_URL,QA.template),validateQaUrl(env.NIPE_QA_RECOVERY_URL,QA.destination));
+ const started=[];let written='';
+ const spawnImpl=exe=>{
+   started.push(exe);const child=fakeChild();
+   if(exe==='pg_dump')queueMicrotask(()=>{
+     child.stdout.end('CREATE TABLE public.synthetic_only (id int);');child.emit('close',0);
+   });
+   else{
+     child.stdin.on('data',chunk=>written+=chunk.toString());
+     child.stdin.on('finish',()=>queueMicrotask(()=>child.emit('close',0)));
+   }
+   return child;
+ };
+ await pipeSchema(commands.dump,commands.apply,{spawnImpl});
+ assert.deepEqual(started,['pg_dump','psql']);
+ assert.ok(written.startsWith(ATOMIC_EMPTY_DESTINATION_GUARD));
+ assert.match(written,/CREATE TABLE public.synthetic_only/);
+ assert.ok(commands.apply.args.includes('--single-transaction'));
+});
+test('source dump with unsafe psql meta command never starts target apply',async()=>{
+ const commands=planCommands(validateQaUrl(env.NIPE_QA_TEMPLATE_URL,QA.template),validateQaUrl(env.NIPE_QA_RECOVERY_URL,QA.destination));
+ const started=[];
+ const spawnImpl=exe=>{
+   started.push(exe);const child=fakeChild();
+   queueMicrotask(()=>{child.stdout.end('\\connect edusentia_nis_000001\n');child.emit('close',0);});
+   return child;
+ };
+ await assert.rejects(()=>pipeSchema(commands.dump,commands.apply,{spawnImpl}),/QA_SCHEMA_META_COMMAND_REFUSED/);
+ assert.deepEqual(started,['pg_dump']);
+});
+test('oversized schema dump is rejected before destination connection is opened',async()=>{
+ const commands=planCommands(validateQaUrl(env.NIPE_QA_TEMPLATE_URL,QA.template),validateQaUrl(env.NIPE_QA_RECOVERY_URL,QA.destination));
+ const started=[];
+ const spawnImpl=exe=>{
+   started.push(exe);const child=fakeChild();
+   queueMicrotask(()=>child.stdout.write('MORE THAN SIXTEEN BYTES'));
+   return child;
+ };
+ await assert.rejects(()=>pipeSchema(commands.dump,commands.apply,{spawnImpl,maxSchemaBytes:16}),/QA_SCHEMA_DUMP_TOO_LARGE/);
+ assert.deepEqual(started,['pg_dump']);
 });
