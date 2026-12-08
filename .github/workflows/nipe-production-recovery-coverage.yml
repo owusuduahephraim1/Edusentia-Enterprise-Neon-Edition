@@ -17,6 +17,7 @@ on:
       - 'tests/nipe-production-isolated-target-gate.test.mjs'
       - 'tests/nipe-production-schema-scope-audit.test.mjs'
       - 'tests/nipe-production-zip-input.test.mjs'
+      - 'tests/nipe-production-backup-scope.test.mjs'
       - 'tests/nipe-production-recovery-ui-contract.test.mjs'
       - '.github/workflows/nipe-production-recovery-coverage.yml'
   workflow_dispatch:
@@ -37,6 +38,8 @@ jobs:
         run: npm install --ignore-scripts --no-audit --no-fund
       - name: Assert unbacked datasets and missing finance are NO-GO
         run: node --test tests/nipe-production-recovery-coverage.test.mjs
+      - name: Enforce truthful portable backup scope and rehearsal semantics
+        run: node --test tests/nipe-production-backup-scope.test.mjs
       - name: Verify real encrypted ZIP input reader with synthetic fixtures only
         run: node --test tests/nipe-production-zip-input.test.mjs
       - name: Detect unclassified tables in real Nipe production catalog
