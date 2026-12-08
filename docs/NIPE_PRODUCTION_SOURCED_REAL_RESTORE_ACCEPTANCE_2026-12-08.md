@@ -161,6 +161,41 @@ The module cannot be invoked against a real Nipe database without modifying its 
 
 To turn these primitives into a real Nipe restoration, first satisfy the complete-school coverage audit, create a provider-verified protected recovery-only branch/database **inside Nipe's existing production Neon project**, obtain an independent recovery-only R2 bucket binding in the existing Cloudflare account, then implement the signed and audited production executor. The owner-approved encrypted ZIP and a fresh authenticated backup record must be used as the actual source, and physical recovery plus school workflow checks must produce independent pass/fail evidence.
 
-## 11. Current decision
+## 11. Real PostgreSQL integration and fail-closed recovery orchestration (engineering milestone)
+
+### Tested real PostgreSQL semantics using a disposable synthetic service
+
+The draft CI workflow now provisions a `postgres:16-alpine` service on GitHub Actions at `127.0.0.1`, under a deliberately synthetic PostgreSQL user and recovery-only database. It uses the independently version-pinned `pg@8.23.1` client **only inside CI**. The test source `tests/nipe-real-postgres-atomic.test.mjs` refuses any nonlocal hostname, other user/database identity, or missing synthetic CI gate.
+
+Actual PostgreSQL operations, not mocks, verify that:
+
+- A parent class and dependent student are staged and committed in a single transaction.
+- A foreign-key failure in the second table produces PostgreSQL SQLSTATE `23503` and rolls back the first table.
+- An already-populated target table remains unchanged after attempted import.
+- A live production database name is rejected before invoking the transaction adapter.
+
+These tests demonstrate a concrete **database atomicity property** of the current synthetic, public-schema importer. They do **not** import real Nipe student records, decrypt a Nipe ZIP, recover the complete nine-schema estate, write into Neon, or restore Cloudflare R2. Full-schema constraints, identity sequences, permissions and transactional compatibility still need a separate isolation-tested implementation.
+
+### Recovery coordinator
+
+The synthetic-only `scripts/nipe-isolated-recovery-coordinator.mjs` now wires together a strict phase sequence through injected adapters:
+
+1. Operator-independent preflight of isolated target, denied live writes, disabled outbound effects and explicit `synthetic_only` scope.
+2. Recovery-only R2 object stage and mandatory object readback verification, **before** database import.
+3. Atomic database import that reports verified table and row counts.
+4. Read-only school application check, with no live notifications, payment actions or production data modification.
+5. A restricted per-phase event journal containing only machine-defined statuses and bounded counts, not raw school data, keys, decrypted files or SQL.
+
+Any R2, PostgreSQL, post-restore application or evidence-journal failure aborts and cannot return a passed status. When R2 was staged before a later failure, the journal flags that isolated object cleanup review is needed. Because PostgreSQL and R2 cannot be jointly committed as one transaction, a future production coordinator must implement provider-verified durable state, lease/concurrency protection, recovery-specific cleanup and resume behavior. All present coordinator tests use synthetic adapters and return `realRestorationCertified:false`.
+
+### Actual production data outside portable backup scope
+
+A read-only `pg_stat_user_tables` query against Nipe's live production database on 8 December 2026 identified nonempty **estimated** populations outside the present portable backup list, notably `authn.users` (~5), `authn.password_credentials` (~5), `authn.sessions` (~130), `authn.login_challenges` (~75), `audit.events` (~199), and `storage.object_metadata` (~514). These are **estimates**, not a consistent snapshot, and must not be presented as exact manifest row counts.
+
+This separates truly required continuity data (user identity and authentication recovery, audit history and protected file metadata) from ephemeral security data (sessions, challenges), which may need invalidation rather than replay. Classify each table explicitly before broadening the archive. No student-level identity or payment data was fetched for this assessment.
+
+**Still no-go for full Nipe disaster recovery:** no real production encrypted ZIP was physically imported, no separate production-project Neon recovery branch was populated, no recovery-only R2 bucket was populated, and no full application check was completed. A successful CI test is not a disaster-recovery certificate.
+
+## 12. Current decision
 
 **Production-source testing is approved as the design requirement; execution is NOT started.** No live restoration, production branch creation, Cloudflare bucket creation, deployment, destructive SQL, payment action, or R2 write is included in this design-only PR. The previous synthetic QA bootstrap PR #154 remains a separate engineering experiment and is not evidence of successful Nipe production restoration. The production recovery feature stays **NO-GO** until code and gates above are implemented and independently verified.
