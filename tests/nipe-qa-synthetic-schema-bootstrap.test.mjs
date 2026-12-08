@@ -161,3 +161,29 @@ test('psql applies postflight in the same atomic transaction',async()=>{
  assert.match(input,/CREATE TABLE public.synthetic/);
  assert.ok(input.indexOf('CREATE TABLE public.synthetic')<input.indexOf('DO \$nipe_schema_verify\$'));
 });
+
+test('operator progress callback receives only fixed QA schema phase labels',async()=>{
+ const phases=[];let applied=false,afterState=false;
+ const scalar=async spec=>JSON.stringify(spec.kind==='sourceMetadata'?metadata():(afterState?after():before()));
+ const result=await bootstrapSynthetic({
+  argv:['--apply-qa-synthetic-schema-only'],env:authorized,scalar,
+  progress:phase=>phases.push(phase),
+  apply:async (dump,psql,{progress})=>{
+    assert.equal(dump.kind,'schemaDump');
+    assert.equal(psql.kind,'schemaApply');
+    progress('SCHEMA_EXPORT_STARTED');
+    progress('SCHEMA_EXPORT_VERIFIED_IMPORT_STARTED');
+    progress('SCHEMA_IMPORT_TRANSACTION_COMPLETE');
+    applied=true;afterState=true;
+  }
+ });
+ assert.equal(applied,true);
+ assert.equal(result.status,'QA_SYNTHETIC_SCHEMA_ONLY_INITIALIZED');
+ assert.deepEqual(phases,[
+  'SCHEMA_EXPORT_STARTED',
+  'SCHEMA_EXPORT_VERIFIED_IMPORT_STARTED',
+  'SCHEMA_IMPORT_TRANSACTION_COMPLETE',
+  'SCHEMA_POSTFLIGHT_VERIFIED'
+ ]);
+ assert.ok(!phases.some(x=>x.includes('postgresql://')||x.includes('password')));
+});
