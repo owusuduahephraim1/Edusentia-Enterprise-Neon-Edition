@@ -67,11 +67,16 @@ export const POSTFLIGHT_SQL=[
  "DECLARE table_count integer; table_fingerprint text;",
  "BEGIN",
  "IF current_database()<>'edusentia_nipe_disaster_recovery_20261207' THEN",
- "RAISE EXCEPTION 'Incorrect isolated QA recovery destination'; END IF;",
+ "RAISE EXCEPTION 'Incorrect isolated QA recovery destination' USING ERRCODE='PZ101'; END IF;",
+ // pg_dump sets search_path to the empty string. format_type() renders
+ // public-domain types differently under an empty path and under public.
+ // The pinned baseline was computed with public in the search path.
+ // Make this transaction-local setting explicit before checking the hash.
+ "PERFORM pg_catalog.set_config('search_path','public',true);",
  "SELECT ("+tableQuery+") INTO table_count;",
  "SELECT ("+fingerprintQuery+") INTO table_fingerprint;",
  "IF table_count<>291 OR table_fingerprint<>'a5eb6c07c78f238070b56aa919fbab5d' THEN",
- "RAISE EXCEPTION 'QA recovery schema inventory mismatch'; END IF;",
+ "RAISE EXCEPTION 'QA recovery schema inventory mismatch' USING ERRCODE='PZ102'; END IF;",
  "END;",
  "$nipe_schema_verify$;",
  ""
