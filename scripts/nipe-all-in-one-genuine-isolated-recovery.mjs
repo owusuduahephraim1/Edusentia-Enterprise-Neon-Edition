@@ -14,7 +14,7 @@ import {mkdir} from "node:fs/promises";
 import {exportNipeFullSnapshot,validateProductionSource} from "./nipe-real-production-snapshot.mjs";
 import {performIsolatedDatabaseRestore,verifyIsolatedTarget} from "./nipe-real-isolated-db-restore.mjs";
 import {
- runNipeActualR2Stage,verifyNipePrivateRecoveryBucket
+ runNipeActualR2Stage,verifyNipePrivateRecoveryBucket,preflightNipeRealR2Access
 } from "./nipe-real-isolated-r2-restore.mjs";
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -42,7 +42,9 @@ export function checkAllInOneRecoveryInputs(env){
     env.NIS_R2_RECOVERY_BUCKET_PRIVATE_VERIFIED!=="true")
   refuse("NIS_ONE_PASS_RECOVERY_APPROVAL_OR_TARGET_INVALID");
  if(secretNames.some(k=>typeof env[k]!=="string"||env[k].length<16)||
-    !/^[a-f0-9]{64}$/i.test(env.NIS_FULL_PG_KEY_HEX||""))
+    !/^[a-f0-9]{64}$/i.test(env.NIS_FULL_PG_KEY_HEX||"")||
+    !/^[a-f0-9]{32}$/i.test(env.NIS_CLOUDFLARE_ACCOUNT_ID||"")||
+    env.NIS_R2_SOURCE_ACCESS_KEY_ID===env.NIS_R2_TARGET_ACCESS_KEY_ID)
   refuse("NIS_ONE_PASS_RECOVERY_SERVER_SECRETS_UNAVAILABLE");
  if(!env.NIS_RECOVERY_PRIVATE_DIR||!isAbsolute(env.NIS_RECOVERY_PRIVATE_DIR))
   refuse("NIS_ONE_PASS_RECOVERY_PRIVATE_OUTPUT_DIRECTORY_REQUIRED");
@@ -82,6 +84,7 @@ export async function runAllInOneNipeRecovery({
  restoreR2=runNipeActualR2Stage,
  verifyPrivateR2=verifyNipePrivateRecoveryBucket,
  verifyNeon=verifyNipeNeonBranchIsolation,
+ verifyR2Access=preflightNipeRealR2Access,
  createDir=mkdir,runId=env.NIS_RECOVERY_RUN_ID||randomUUID()
 }={}){
  checkAllInOneRecoveryInputs(env);
@@ -108,6 +111,11 @@ export async function runAllInOneNipeRecovery({
  const proof=await verifyPrivateR2({env});
  if(proof?.private!==true||proof?.providerVerified!==true)
   refuse("NIS_ONE_PASS_R2_PRIVATE_BUCKET_NOT_ATTESTED");
+ const r2Preflight=await verifyR2Access({env:{...env,NIS_RECOVERY_RUN_ID:runId}});
+ if(r2Preflight?.sourceReadAccessVerified!==true||
+    r2Preflight?.targetPrivateAccessVerified!==true||
+    r2Preflight?.recoveryPrefixEmpty!==true)
+  refuse("NIS_ONE_PASS_PRIVATE_R2_PERMISSIONS_NOT_READY");
  const out=resolve(env.NIS_RECOVERY_PRIVATE_DIR);
  // Encrypt and retain the genuine complete dump outside source checkout.
  await createDir(out,{recursive:true,mode:0o700});
