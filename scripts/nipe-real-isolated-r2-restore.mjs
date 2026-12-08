@@ -165,6 +165,42 @@ export async function readNipeRestoredProtectedKeys({
  validate(env,keys);
  return keys;
 }
+/**
+ * Independent provider-side proof of recovery bucket identity and privacy.
+ * Caller-supplied flags alone are never enough to authorize real school files.
+ */
+export async function verifyNipePrivateRecoveryBucket({
+ env=process.env,fetcher=fetch
+}={}){
+ const account=env.NIS_CLOUDFLARE_ACCOUNT_ID,token=env.NIS_CLOUDFLARE_API_TOKEN;
+ if(!/^[a-f0-9]{32}$/i.test(account||"")||
+    typeof token!=="string"||token.length<20)
+  refuse("NIS_R2_PRIVATE_BUCKET_PROVIDER_PROOF_UNAVAILABLE");
+ const base="https://api.cloudflare.com/client/v4/accounts/"+account+"/r2/buckets/";
+ async function read(path){
+  let result;
+  try{
+   const response=await fetcher(base+path,{
+    method:"GET",headers:{Authorization:"Bearer "+token,Accept:"application/json"}
+   });
+   if(response.status!==200)refuse("NIS_R2_PRIVATE_BUCKET_PROVIDER_CHECK_FAILED");
+   result=await response.json();
+  }catch{refuse("NIS_R2_PRIVATE_BUCKET_PROVIDER_CHECK_FAILED");}
+  if(result?.success!==true)
+   refuse("NIS_R2_PRIVATE_BUCKET_PROVIDER_CHECK_FAILED");
+  return result.result;
+ }
+ const source=await read(SOURCE),destination=await read(DEST);
+ if(source?.name!==SOURCE||destination?.name!==DEST)
+  refuse("NIS_R2_BUCKET_PROVIDER_IDENTITY_MISMATCH");
+ const managed=await read(DEST+"/domains/managed");
+ const custom=await read(DEST+"/domains/custom");
+ if(managed?.enabled!==false||!Array.isArray(custom?.domains)||
+    custom.domains.length!==0)
+  refuse("NIS_R2_RECOVERY_BUCKET_NOT_PRIVATE");
+ return {providerVerified:true,private:true,distinctBuckets:true};
+}
+
 async function makeS3Adapters(env){
  if(!/^[a-f0-9]{32}$/i.test(env.NIS_CLOUDFLARE_ACCOUNT_ID||""))
   refuse("NIS_R2_ACCOUNT_ID_MISSING");
@@ -226,6 +262,8 @@ async function makeS3Adapters(env){
 export async function runNipeActualR2Stage({env=process.env}={}){
  if(env.NIS_CONFIRMED_PHYSICAL_DB_RESTORE!=="YES_ISOLATED_ONLY")
   refuse("NIS_R2_PHYSICAL_POSTGRES_RESTORE_PROOF_REQUIRED");
+ const proof=await verifyNipePrivateRecoveryBucket({env});
+ if(!proof.providerVerified||!proof.private)refuse("NIS_R2_PRIVATE_BUCKET_PROVIDER_PROOF_FAILED");
  const expectedKeys=await readNipeRestoredProtectedKeys({env});
  const adapters=await makeS3Adapters(env);
  return restoreActualNipeProtectedR2({env,expectedKeys,...adapters});
