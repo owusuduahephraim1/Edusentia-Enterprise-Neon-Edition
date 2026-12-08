@@ -14,7 +14,7 @@ export const NIS_FINANCE_TABLES=Object.freeze([
 ]);
 export const PROTECTED_BUCKETS=Object.freeze([
  "student-photos","staff-photos","school-branding","report-pdfs",
- "headteacher-signatures","report-card-templates","certificate-pdfs","certificate-templates"
+ "headteacher-signatures","principal-signatures","report-card-templates","certificate-pdfs","certificate-templates"
 ]);
 
 export function extractLiteralArray(source,constant){
@@ -36,18 +36,21 @@ function distinctSorted(values){
  return [...values].sort();
 }
 export function assessCoverage({backupTables,restoreTables,financeTables,buckets,
-    independentRecoveryProof=[],realRestoreEvidence=null}){
+    restoreBuckets=buckets,independentRecoveryProof=[],realRestoreEvidence=null}){
  const exported=distinctSorted(backupTables),replayed=distinctSorted(restoreTables),
    finance=distinctSorted(financeTables),protectedStorage=distinctSorted(buckets),
+   restoreStorage=distinctSorted(restoreBuckets),
    documented=distinctSorted(independentRecoveryProof);
  if(!finance.length)throw Error("Finance catalogue evidence is missing; fail closed");
  const source=new Set(exported),restore=new Set(replayed),proof=new Set(documented);
  const missingRestoreReplay=exported.filter(x=>!restore.has(x)&&!proof.has(x));
  const missingFinanceCoverage=finance.map(x=>"finance."+x).filter(x=>!source.has(x)&&!proof.has(x));
  const missingProtectedBuckets=PROTECTED_BUCKETS.filter(x=>!protectedStorage.includes(x));
+ const missingRestoreBuckets=PROTECTED_BUCKETS.filter(x=>!restoreStorage.includes(x));
  const missingSourceForRestore=replayed.filter(x=>!source.has(x));
  const coverageComplete=missingRestoreReplay.length===0&&
    missingFinanceCoverage.length===0&&missingProtectedBuckets.length===0&&
+   missingRestoreBuckets.length===0&&
    missingSourceForRestore.length===0;
  const physicalRestoreVerified=realRestoreEvidence?.status==="real_restore_e2e_passed"&&
    realRestoreEvidence?.source==="nipe_production"&&
@@ -74,7 +77,8 @@ export function assessCoverage({backupTables,restoreTables,financeTables,buckets
   missingRestoreReplay,
   missingFinanceCoverage,
   missingSourceForRestore,
-  missingProtectedBuckets
+  missingProtectedBuckets,
+  missingRestoreBuckets
  };
 }
 export function auditRuntimeSources({root=ROOT}={}){
@@ -84,7 +88,8 @@ export function auditRuntimeSources({root=ROOT}={}){
   backupTables:extractLiteralArray(backup,"TABLES"),
   restoreTables:extractLiteralArray(restore,"RESTORABLE_TABLES"),
   financeTables:[...NIS_FINANCE_TABLES],
-  buckets:extractLiteralArray(backup,"SOURCE_BUCKETS")
+  buckets:extractLiteralArray(backup,"SOURCE_BUCKETS"),
+  restoreBuckets:extractLiteralArray(restore,"BUCKETS")
  });
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
