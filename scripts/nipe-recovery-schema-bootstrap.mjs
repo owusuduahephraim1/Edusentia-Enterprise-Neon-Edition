@@ -164,7 +164,8 @@ BEGIN
  END IF;
 END
 $nipe_recovery_guard$;\n`;
-export async function applyVerifiedSchema(applySpec,schema,{spawnImpl=spawn}={}){
+export async function applyVerifiedSchema(applySpec,schema,{spawnImpl=spawn,postflightSql=''}={}){
+  if(typeof postflightSql!=='string'||postflightSql.length>65536)refuse('QA_SCHEMA_POSTFLIGHT_INVALID');
   if(!Buffer.isBuffer(schema)||!schema.byteLength)refuse('QA_SCHEMA_DUMP_FAILED');
   return new Promise((resolve,reject)=>{
     const child=spawnImpl(applySpec.exe,applySpec.args,{
@@ -189,7 +190,8 @@ export async function applyVerifiedSchema(applySpec,schema,{spawnImpl=spawn}={})
     // PostgreSQL 17 requires --file=- with --single-transaction for stdin.
     // psql --single-transaction applies the destination check and entire
     // schema in one transaction, rolling back on any SQL error.
-    child.stdin.end(Buffer.concat([Buffer.from(ATOMIC_EMPTY_DESTINATION_GUARD),schema]));
+    child.stdin.end(Buffer.concat([Buffer.from(ATOMIC_EMPTY_DESTINATION_GUARD),schema,
+      Buffer.from('\n'+postflightSql)]));
   });
 }
 export async function pipeSchema(dumpSpec,applySpec,{spawnImpl=spawn,maxSchemaBytes}={}){
