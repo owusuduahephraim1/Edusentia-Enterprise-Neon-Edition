@@ -10,8 +10,11 @@ on:
       - 'frontend/parity-enterprise-workspaces.js'
       - 'scripts/nipe-production-recovery-coverage.mjs'
       - 'scripts/nipe-production-isolated-target-gate.mjs'
+      - 'scripts/nipe-production-schema-scope-audit.mjs'
+      - 'config/nipe-production-recovery-schema-inventory-20261208.json'
       - 'tests/nipe-production-recovery-coverage.test.mjs'
       - 'tests/nipe-production-isolated-target-gate.test.mjs'
+      - 'tests/nipe-production-schema-scope-audit.test.mjs'
       - 'tests/nipe-production-recovery-ui-contract.test.mjs'
       - '.github/workflows/nipe-production-recovery-coverage.yml'
   workflow_dispatch:
@@ -30,6 +33,8 @@ jobs:
           node-version: '22'
       - name: Assert unbacked datasets and missing finance are NO-GO
         run: node --test tests/nipe-production-recovery-coverage.test.mjs
+      - name: Detect unclassified tables in real Nipe production catalog
+        run: node --test tests/nipe-production-schema-scope-audit.test.mjs
       - name: Enforce isolated production restore target and no live side effects
         run: node --test tests/nipe-production-isolated-target-gate.test.mjs
       - name: Verify UI distinguishes integrity rehearsal from actual recovery
