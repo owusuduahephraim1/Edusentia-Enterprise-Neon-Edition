@@ -14,6 +14,7 @@ import {
 import {checkPrivatePlatformR2Bucket,makeTenantR2Adapters}
  from "./tenant-recovery-r2-provider.mjs";
 import {copyTenantProtectedObjects} from "./tenant-recovery-r2-copy.mjs";
+import {inspectRecoveredTenantSql} from "./tenant-recovery-sql-qa.mjs";
 
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const APPROVAL="RECOVER-ONE-REGISTERED-TENANT-IN-ISOLATION-ONLY";
@@ -40,6 +41,7 @@ export async function executeTenantPhysicalRecovery({
  validatePgTargets=verifyTenantPostgresTargets,
  attestR2=checkPrivatePlatformR2Bucket,
  postgres=fullTenantPostgresRecovery,
+ sqlQa=inspectRecoveredTenantSql,
  adapters=makeTenantR2Adapters,
  copy=copyTenantProtectedObjects
 }={}){
@@ -59,6 +61,12 @@ export async function executeTenantPhysicalRecovery({
      db.sourceTableCount!==db.restoredTableCount||
      db.restoredSessionsInvalidated!==true)
    refuse("RECOVERY_PHYSICAL_POSTGRES_ATTESTATION_FAILED");
+  phase="isolated_tenant_database_continuity";
+  const continuity=await sqlQa({env,registered,requested,restored:db});
+  if(continuity?.status!=="ISOLATED_TENANT_SQL_CONTINUITY_VERIFIED"||
+     continuity.foreignTenantMetadataRows!==0||
+     continuity.restoredSessionsInvalidated!==true)
+   refuse("RECOVERY_TENANT_SQL_CONTINUITY_FAILED");
   phase="private_r2_copy_readback";
   const scoped=await adapters({env,tenantId:requested.tenantId});
   if(scoped?.providerPrivate!==true||scoped?.sourceReadOnly!==true)
@@ -84,6 +92,7 @@ export async function executeTenantPhysicalRecovery({
    actualProtectedR2FilesRestored:true,verifiedR2Objects:files.copiedObjectCount,
    verifiedR2Bytes:files.verifiedBytes,
    schoolDatabaseWasReadOnly:true,liveR2FilesUntouched:true,
+   isolatedSqlContinuityVerified:true,
    isolatedApplicationVerified:false,financeWorkflowVerified:false,
    academicWorkflowVerified:false,
    independentRtoRpoAccepted:false,
