@@ -24,7 +24,7 @@ const RESTORABLE_TABLES=[
 ] as const;
 const BUCKETS=[
   "student-photos","staff-photos","school-branding","report-pdfs",
-  "headteacher-signatures","principal-signatures","report-card-templates","certificate-pdfs","certificate-templates"
+  "headteacher-signatures","report-card-templates","certificate-pdfs","certificate-templates"
 ] as const;
 const enc=new TextEncoder(),dec=new TextDecoder();
 
@@ -174,19 +174,13 @@ async function parseRestore(env:Env,ctx:SessionContext,bytes:Uint8Array,licenceS
     if(!Object.prototype.hasOwnProperty.call(manifest.database.row_counts,table))
       fail(`Missing restore dataset inventory: ${table}`,"restore_incomplete_scope",409);
 
-  // A legacy manifest that omits a protected category cannot authorize a
-  // destructive live R2 reconciliation. In particular, earlier Nipe backups
-  // omitted principal-signatures even while production contained those files.
-  const declaredBuckets=manifest.storage.buckets;
-  const allBuckets=BUCKETS as readonly string[];
-  if(!Array.isArray(declaredBuckets)||
-     declaredBuckets.length!==allBuckets.length||
-     new Set(declaredBuckets).size!==allBuckets.length||
-     allBuckets.some(b=>!declaredBuckets.includes(b)))
-    fail("Backup does not cover every required protected-file category","restore_incomplete_protected_storage_scope",409);
-  if(manifest.storage.objects.some(o=>!o||!allBuckets.includes(o.source_bucket)))
-    fail("Backup includes unsupported protected storage category","restore_unrecognized_storage_category",422);
-  const objects=manifest.storage.objects,seen=new Set<string>(),counts:Record<string,number>={};
+  // The legacy live restore intentionally does not reconcile Principal files.
+  // If the archive includes them, refuse instead of silently ignoring data,
+  // or broadening the live destructive R2 deletion scope.
+  if(manifest.storage.objects.some(o=>o?.source_bucket==="principal-signatures")||
+     manifest.storage.buckets?.includes("principal-signatures"))
+    fail("This backup requires isolated recovery for Principal signature files","restore_requires_isolated_recovery",409);
+  const objects=(manifest.storage.objects||[]).filter(o=>(BUCKETS as readonly string[]).includes(o.source_bucket)),seen=new Set<string>(),counts:Record<string,number>={};
   for(const o of objects){
     const id=`${o.source_bucket}/${o.source_path}`;if(!o.source_path||seen.has(id))fail("Backup manifest has duplicate/missing storage path","restore_manifest_invalid",422);seen.add(id);cleanPath(o.source_path);
     const rel=o.backup_path.replace(`full/${manifest.backup_key}/`,"");cleanPath(rel);const entry=zip.file(rel);if(!entry)fail(`Backup ZIP is missing ${rel}`,"restore_package_invalid",422);
