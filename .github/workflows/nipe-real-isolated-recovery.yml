@@ -1,4 +1,4 @@
-name: Nipe real isolated recovery (protected self-hosted runner)
+name: Nipe real isolated recovery (protected ephemeral runner)
 run-name: Nipe isolated recovery ${{ inputs.run_id }}
 
 # Deliberately never runs on push, pull_request, or schedule.
@@ -28,9 +28,10 @@ concurrency:
 
 jobs:
   actual-isolated-recovery:
-    if: ${{ inputs.tenant_code == 'NIS-000001' }}
-    runs-on: [self-hosted, linux, x64, nipe-recovery]
-    environment: nipe-production-recovery
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'owusuduahephraim1/Edusentia-Enterprise-Neon-Edition' && inputs.tenant_code == 'NIS-000001' }}
+    runs-on: ubuntu-24.04
+    environment:
+      name: nipe-production-recovery
     timeout-minutes: 90
     defaults:
       run:
@@ -46,6 +47,14 @@ jobs:
           node-version: '22'
       - name: Install pinned private R2 S3 client
         run: npm install --no-save --ignore-scripts --no-audit --no-fund @aws-sdk/client-s3@3.1185.0
+      - name: Install verified PostgreSQL 17 client on temporary runner
+        run: |
+          set -euo pipefail
+          sudo install -d -m 755 /usr/share/keyrings
+          curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo gpg --dearmor -o /usr/share/keyrings/postgresql-pgdg.gpg
+          printf 'deb [signed-by=/usr/share/keyrings/postgresql-pgdg.gpg] https://apt.postgresql.org/pub/repos/apt noble-pgdg main\n' | sudo tee /etc/apt/sources.list.d/pgdg.list > /dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client-17
       - name: Ensure correct PostgreSQL CLI version
         run: |
           command -v pg_dump
@@ -60,7 +69,7 @@ jobs:
           NIS_RECOVERY_SOURCE_TENANT_CODE: NIS-000001
           NIS_RECOVERY_TENANT_ID: ${{ inputs.tenant_id }}
           NIS_RECOVERY_RUN_ID: ${{ inputs.run_id }}
-          NIS_RECOVERY_PRIVATE_DIR: ${{ vars.NIS_RECOVERY_PRIVATE_DIR }}
+          NIS_RECOVERY_PRIVATE_DIR: ${{ runner.temp }}/nipe-recovery
           NIS_PRODUCTION_SOURCE_BRANCH_ID: br-billowing-sun-b5jctvmk
           NIS_RECOVERY_TARGET_PROJECT_ID: calm-grass-25059501
           NIS_RECOVERY_TARGET_BRANCH_ID: br-morning-block-b5d9nn4y
@@ -76,7 +85,10 @@ jobs:
           NIS_R2_SOURCE_SECRET_ACCESS_KEY: ${{ secrets.NIS_R2_SOURCE_SECRET_ACCESS_KEY }}
           NIS_R2_TARGET_ACCESS_KEY_ID: ${{ secrets.NIS_R2_TARGET_ACCESS_KEY_ID }}
           NIS_R2_TARGET_SECRET_ACCESS_KEY: ${{ secrets.NIS_R2_TARGET_SECRET_ACCESS_KEY }}
-        run: node scripts/nipe-all-in-one-genuine-isolated-recovery.mjs
+        run: |
+          set -euo pipefail
+          umask 077
+          node scripts/nipe-all-in-one-genuine-isolated-recovery.mjs
       - name: Disclose precise acceptance limitations
         if: always()
         run: |
