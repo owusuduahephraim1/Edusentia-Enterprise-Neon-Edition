@@ -91,6 +91,18 @@ test("never log or accept secrets/connection strings inside a static plan",()=>{
  const data=JSON.stringify(assessProductionRestoreTarget({...candidate(),password:"hidden"}));
  assert.doesNotMatch(data,/hidden|password|postgresql/);
 });
+test("malformed nested objects and unserializable payloads fail closed",()=>{
+ for(const field of ["source","target","storage","runtime","approval","coverage"]){
+  const p=candidate();p[field]=null;
+  const result=assessProductionRestoreTarget(p);
+  assert.equal(result.status,"BLOCKED");
+  assert.equal(result.restoreAuthorized,false);
+ }
+ const cyclic=candidate();cyclic.loop=cyclic;
+ const result=assessProductionRestoreTarget(cyclic);
+ assert.equal(result.status,"BLOCKED");
+ assert.deepEqual(result.reasons,["PLAN_NOT_JSON_SERIALIZABLE"]);
+});
 test("empty or malformed plan is always denied without executing IO",()=>{
  assert.deepEqual(assessProductionRestoreTarget(null),{status:"BLOCKED",reasons:["PLAN_MISSING"],restoreAuthorized:false});
  const result=assessProductionRestoreTarget({});
