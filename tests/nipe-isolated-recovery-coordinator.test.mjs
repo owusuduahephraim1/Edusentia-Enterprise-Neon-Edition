@@ -62,6 +62,17 @@ test("end-to-end orchestration succeeds only with verified R2, committed DB and 
  assert.ok(f.steps.indexOf("stageObjects")<f.steps.indexOf("importTables"));
  assert.ok(f.steps.indexOf("importTables")<f.steps.indexOf("verifyApplication"));
 });
+test("coordinator preflight missing its synthetic-only coverage declaration must fail closed",async()=>{
+ const f=fixture();
+ f.args.preflight=async()=>({
+  isolatedRecoveryTarget:true,liveDatabaseWritesDenied:true,
+  liveR2WritesDenied:true,externalSideEffectsDisabled:true
+ });
+ await assert.rejects(()=>runSyntheticRecoveryOrchestration(f.args),
+  /RECOVERY_COORDINATOR_PREFLIGHT_REFUSED/);
+ assert.ok(!f.steps.includes("stageObjects"));
+ assert.equal(f.evidence.at(-1).phase,"failed");
+});
 test("R2 failure blocks all database writes and creates a failed journal record",async()=>{
  const f=fixture({failAt:"r2"});
  await assert.rejects(()=>runSyntheticRecoveryOrchestration(f.args),/RECOVERY_COORDINATOR_STAGE_FAILED/);
