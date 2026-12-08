@@ -74,6 +74,20 @@ A true in-place restore of the database currently serving Nipe may be considered
 
 **In-place disaster restore:** reserved for a real incident / separately approved cutover with a scheduled maintenance window, verified pre-action independent backup, locked live write traffic, an explicit rollback procedure, dual authorization, verified funds/merchant reconciliation and post-cutover validation. Never casually click the current **Restore backup** button to test.
 
-## 7. Current decision
+## 7. Engineering milestone: read-only coverage enforcement
+
+The draft implementation contains:
+
+- `scripts/nipe-production-recovery-coverage.mjs`, which extracts the **live code's** 64 backup datasets, 54 restore datasets, and eight protected storage buckets, and compares them with Nipe's 21 verified production `finance` tables. Its default result is `NO_GO_INCOMPLETE_COVERAGE` with exact dataset names; it never opens a database connection, decrypts student records or writes objects.
+- `tests/nipe-production-recovery-coverage.test.mjs`, checking that missing recovery/audit history and missing finance datasets cannot be mistaken for successful real restoration. Even a caller-supplied positive `realRestoreEvidence` cannot make a static inventory audit issue a passed restoration certificate.
+- `.github/workflows/nipe-production-recovery-coverage.yml`, a credential-free pull-request regression check. A green result means incomplete coverage was correctly detected, not that school recovery has passed.
+
+**Live Nipe finance row census:** a read-only `COUNT(*)` was run against every one of the 21 actual finance-schema tables, each currently returned **0 rows**. This is a current observation, not a permanent exemption: recovery still needs complete finance-schema portability and read-only payment reconciliation before receiving full-system certification.
+
+**Missing backup-to-restore replay:** `data_retention_policies`, `privacy_requests`, `security_events`, `security_verification_runs`, `recovery_test_runs`, `audit_log`, `audit_log_archives`, `audit_log_archive_entries`, `client_error_events`, `system_maintenance_log`. These may need separate append-only preservation instead of destructive replay, but must be accounted for.
+
+**Next implementation dependency:** enumerate finance ownership and forward-compatible export/replay mappings; implement the isolated worker and R2 destination bindings; then run a genuine encrypted ZIP restore and independently attest the outcome. This phase has performed no database or R2 writes and does not install, deploy or certify the recovery path.
+
+## 8. Current decision
 
 **Production-source testing is approved as the design requirement; execution is NOT started.** No live restoration, production branch creation, Cloudflare bucket creation, deployment, destructive SQL, payment action, or R2 write is included in this design-only PR. The previous synthetic QA bootstrap PR #154 remains a separate engineering experiment and is not evidence of successful Nipe production restoration. The production recovery feature stays **NO-GO** until code and gates above are implemented and independently verified.
