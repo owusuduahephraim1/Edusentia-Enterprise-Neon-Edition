@@ -133,12 +133,15 @@ export function assertSyntheticMode(argv,env){
     refuse('QA_SYNTHETIC_WRITE_NOT_AUTHORIZED');
   return apply;
 }
-async function safeApply(dump,apply){
+async function safeApply(dump,apply,{progress=()=>{}}={}){
+  progress('SCHEMA_EXPORT_STARTED');
   const schema=await collectVerifiedSchema(dump);
+  progress('SCHEMA_EXPORT_VERIFIED_IMPORT_STARTED');
   await applyVerifiedSchema(apply,schema,{postflightSql:POSTFLIGHT_SQL});
+  progress('SCHEMA_IMPORT_TRANSACTION_COMPLETE');
 }
 export async function bootstrapSynthetic({
-  argv=process.argv.slice(2),env=process.env,scalar=runScalar,apply=safeApply
+  argv=process.argv.slice(2),env=process.env,scalar=runScalar,apply=safeApply,progress=()=>{}
 }={}){
   const mayApply=assertSyntheticMode(argv,env);
   const src=validateQaUrl(env.NIPE_QA_SYNTHETIC_SOURCE_URL,SOURCE.database);
@@ -173,16 +176,17 @@ export async function bootstrapSynthetic({
   if(!mayApply)return {status:'QA_SYNTHETIC_SOURCE_PREFLIGHT_PASSED',
     sourceTables:sourceRecord.userTables,targetTables:0,
     schemaInstalled:false,schoolDataImported:false,productionTouched:false};
-  await apply(plan.dump,plan.apply);
+  await apply(plan.dump,plan.apply,{progress});
   const after=json(await scalar(plan.targetMetadata),'target');
   assertTargetCatalog(after,'after');
+  progress('SCHEMA_POSTFLIGHT_VERIFIED');
   return {status:'QA_SYNTHETIC_SCHEMA_ONLY_INITIALIZED',
     sourceTables:sourceRecord.userTables,targetTables:after.userTables,
     schemaInstalled:true,schoolDataImported:false,productionTouched:false,
     encryptedArchiveRestored:false};
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
-  bootstrapSynthetic().then(result=>process.stdout.write(JSON.stringify(result)+'\n'))
+  bootstrapSynthetic({progress:phase=>process.stderr.write('NIPE_QA_PHASE: '+phase+'\n')}).then(result=>process.stdout.write(JSON.stringify(result)+'\n'))
     .catch(error=>{
       process.stderr.write('NIPE_QA_SYNTHETIC_BOOTSTRAP_REFUSED: '+String(error?.code||'UNKNOWN')+'\n');
       process.exitCode=1;
