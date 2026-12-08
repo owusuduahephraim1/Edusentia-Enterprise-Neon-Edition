@@ -51,6 +51,8 @@ on:
       - 'scripts/nipe-all-in-one-genuine-isolated-recovery.mjs'
       - 'tests/nipe-real-isolated-r2-restore.test.mjs'
       - 'tests/nipe-all-in-one-genuine-isolated-recovery.test.mjs'
+      - 'tests/nipe-real-recovery-runner-security.test.mjs'
+      - '.github/workflows/nipe-real-isolated-recovery.yml'
       - '.github/workflows/nipe-production-recovery-coverage.yml'
   workflow_dispatch:
 
@@ -104,6 +106,8 @@ jobs:
         run: node --test tests/nipe-isolated-restore-admin-gate.test.mjs tests/nipe-restore-prebackup-safety.test.mjs
       - name: Verify single-call actual PostgreSQL and R2 recovery fail-closed contracts
         run: node --test tests/nipe-real-isolated-r2-restore.test.mjs tests/nipe-all-in-one-genuine-isolated-recovery.test.mjs
+      - name: Verify protected runner and recovered-file key security
+        run: node --test tests/nipe-real-recovery-runner-security.test.mjs
       - name: Mark coverage status explicitly
         run: |
           echo 'Nipe production recovery: NOT CERTIFIED.' >> "$GITHUB_STEP_SUMMARY"
