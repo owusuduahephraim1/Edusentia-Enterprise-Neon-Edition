@@ -38,12 +38,15 @@ const deps=()=>({
  }),
  verifyPrivateR2:async()=>({private:true,providerVerified:true}),
  verifyNeon:async()=>({providerVerified:true,targetProtected:true}),
+ verifyR2Access:async()=>({
+  sourceReadAccessVerified:true,targetPrivateAccessVerified:true,recoveryPrefixEmpty:true
+ }),
  createDir:async()=>undefined,
  runId:randomUUID()
 });
 test("single-call recovery performs every required physical stage in order",async()=>{
  const order=[],mock=deps();
- for(const name of ["verifyNeon","verifyPrivateR2","exportDb","restoreDb","restoreR2"]){
+ for(const name of ["verifyNeon","verifyPrivateR2","verifyR2Access","exportDb","restoreDb","restoreR2"]){
   const fn=mock[name];mock[name]=async(...args)=>{order.push(name);return fn(...args);};
  }
  const result=await runAllInOneNipeRecovery({env:env(),...mock});
@@ -105,4 +108,18 @@ test("Neon provider proof rejects unprotected recovery targets before any writes
  await assert.rejects(()=>verifyNipeNeonBranchIsolation({
   env:e,fetcher:fake
  }),/NIS_NEON_RECOVERY_TARGET_NOT_PROTECTED_AND_ISOLATED/);
+});
+
+test("missing protected R2 access prevents export and database restore entirely",async()=>{
+ let exportCalled=false,dbCalled=false;
+ await assert.rejects(()=>runAllInOneNipeRecovery({
+  env:env(),...deps(),
+  verifyR2Access:async()=>({
+   sourceReadAccessVerified:false,targetPrivateAccessVerified:false,recoveryPrefixEmpty:true
+  }),
+  exportDb:async()=>{exportCalled=true;},
+  restoreDb:async()=>{dbCalled=true;}
+ }),/NIS_ONE_PASS_PRIVATE_R2_PERMISSIONS_NOT_READY/);
+ assert.equal(exportCalled,false);
+ assert.equal(dbCalled,false);
 });
