@@ -50,7 +50,7 @@ test("actual recovered inventory restores and checksum-verifies two synthetic R2
  assert.equal(result.sourceBucketUntouched,true);
  assert.equal(result.fullSchoolRecoveryCertified,false);
  assert.equal(a.writes.length,2);
- assert.ok(a.writes.every(x=>x.startsWith("isolated-recovery/"+env.NIS_RECOVERY_RUN_ID+"/")));
+ assert.deepEqual(a.writes.sort(),[...keys].sort(),"restored database file references must resolve unchanged in the separate private R2 bucket");
 });
 test("all destination objects must be absent before any staging",async()=>{
  const env=base(),a=storage(env,{nonempty:true});
