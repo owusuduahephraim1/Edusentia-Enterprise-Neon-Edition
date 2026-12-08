@@ -13,6 +13,7 @@ on:
       - 'scripts/nipe-production-schema-scope-audit.mjs'
       - 'scripts/nipe-production-data-continuity-audit.mjs'
       - 'scripts/nipe-production-zip-input.mjs'
+      - 'scripts/nipe-full-pg-archive-envelope.mjs'
       - 'scripts/nipe-isolated-atomic-import.mjs'
       - 'scripts/nipe-recovery-only-object-stage.mjs'
       - 'scripts/nipe-isolated-recovery-coordinator.mjs'
@@ -23,6 +24,7 @@ on:
       - 'tests/nipe-production-schema-scope-audit.test.mjs'
       - 'tests/nipe-production-data-continuity-audit.test.mjs'
       - 'tests/nipe-production-zip-input.test.mjs'
+      - 'tests/nipe-full-pg-archive-envelope.test.mjs'
       - 'tests/nipe-isolated-atomic-import.test.mjs'
       - 'tests/nipe-real-postgres-atomic.test.mjs'
       - 'tests/nipe-full-database-snapshot-postgres.sh'
@@ -55,6 +57,8 @@ jobs:
         run: node --test tests/nipe-isolated-atomic-import.test.mjs tests/nipe-recovery-only-object-stage.test.mjs
       - name: Refuse partial cross-system restores and false recovery certification
         run: node --test tests/nipe-isolated-recovery-coordinator.test.mjs
+      - name: Verify encrypted whole-Postgres snapshot envelope integrity and tamper refusal
+        run: node --test tests/nipe-full-pg-archive-envelope.test.mjs
       - name: Verify real encrypted ZIP input reader with synthetic fixtures only
         run: node --test tests/nipe-production-zip-input.test.mjs
       - name: Detect unclassified tables in real Nipe production catalog
