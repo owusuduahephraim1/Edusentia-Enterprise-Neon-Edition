@@ -46,7 +46,7 @@ export async function mintScopedTenantR2Session({
   secretAccessKey:result.secretAccessKey,sessionToken:result.sessionToken,
   bucket,prefix,permission,ttlSeconds});
 }
-export async function mintTenantRecoveryCredentialPair({env=process.env,tenantId,fetcher=fetch}={}){
+export async function mintTenantRecoveryCredentialPair({env=process.env,tenantId,fetcher=fetch,ttlSeconds=900}={}){
  const source=env.EDUSENTIA_RECOVERY_SOURCE_BUCKET;
  const target=env.EDUSENTIA_RECOVERY_TARGET_BUCKET;
  if(!BUCKET.test(source||"")||!BUCKET.test(target||"")||source===target||
@@ -57,9 +57,9 @@ export async function mintTenantRecoveryCredentialPair({env=process.env,tenantId
   refuse("TENANT_R2_PARENT_ACCESS_BOUNDARY_INVALID");
  const sourceSession=await mintScopedTenantR2Session({env,tenantId,bucket:source,
   parentAccessKeyId:env.EDUSENTIA_RECOVERY_SOURCE_PARENT_ACCESS_KEY_ID,
-  permission:"object-read-only",fetcher});
+  permission:"object-read-only",fetcher,ttlSeconds});
  const targetSession=await mintScopedTenantR2Session({env,tenantId,bucket:target,
   parentAccessKeyId:env.EDUSENTIA_RECOVERY_TARGET_PARENT_ACCESS_KEY_ID,
-  permission:"object-read-write",fetcher});
+  permission:"object-read-write",fetcher,ttlSeconds});
  return {sourceSession,targetSession};
 }
