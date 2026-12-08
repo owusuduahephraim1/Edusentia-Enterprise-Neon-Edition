@@ -4,6 +4,9 @@
 // This policy evaluates evidence only. Even a clean result is never
 // an authorization to execute a restore: the production worker must re-check
 // verified provider identities and access grants with its own bindings.
+import {pathToFileURL} from "node:url";
+import {resolve} from "node:path";
+
 export const NIS_LIVE=Object.freeze({
  tenantCode:"NIS-000001",
  neonProjectId:"calm-grass-25059501",
@@ -21,8 +24,12 @@ export function assessProductionRestoreTarget(plan){
  const requireCheck=(condition,code)=>{if(!condition)problems.push(code)};
  if(!plan||typeof plan!=="object"||Array.isArray(plan))
   return {status:"BLOCKED",reasons:["PLAN_MISSING"],restoreAuthorized:false};
- const {source={},target={},storage={},runtime={},approval={},coverage={}}=plan;
- const noSecrets=JSON.stringify(plan);
+ const object=value=>value&&typeof value==="object"&&!Array.isArray(value)?value:{};
+ const source=object(plan.source),target=object(plan.target),storage=object(plan.storage),
+  runtime=object(plan.runtime),approval=object(plan.approval),coverage=object(plan.coverage);
+ let noSecrets="";
+ try{noSecrets=JSON.stringify(plan);}
+ catch{return {status:"BLOCKED",reasons:["PLAN_NOT_JSON_SERIALIZABLE"],restoreAuthorized:false};}
  // This evaluator is never a vehicle for transmitting actual connection URLs.
  // All runtime secrets must be passed to a separately reviewed Worker secret store.
  requireCheck(!/postgres(?:ql)?:\/\/|(?:password|secret|token|connection.?string|private.?key)\s*["':=]/i.test(noSecrets),
@@ -91,7 +98,7 @@ export function assessProductionRestoreTarget(plan){
   certified:false
  };
 }
-if(import.meta.url===new URL("file://"+process.argv[1]).href){
+if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){
  process.stdout.write(JSON.stringify(assessProductionRestoreTarget({}),null,2)+"\n");
  process.exitCode=2;
 }
