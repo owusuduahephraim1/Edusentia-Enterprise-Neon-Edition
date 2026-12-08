@@ -107,7 +107,13 @@ test("snapshot changed after authentication is refused before emitting any bytes
  await sealFullPgStream({input:Readable.from([synthetic]),outputPath:path,keyHex:TEST_KEY});
  const proof=await authenticateFullPgArchive({encryptedPath:path,keyHex:TEST_KEY});
  const fd=await open(path,"r+");
- try{const changed=Buffer.from([0x54]);await fd.write(changed,0,1,19);}finally{await fd.close();}
+ try{
+  const before=Buffer.alloc(1);
+  await fd.read(before,0,1,19);
+  // XOR ensures the ciphertext byte changes regardless of its random value.
+  const changed=Buffer.from([before[0]^0xff]);
+  await fd.write(changed,0,1,19);
+ }finally{await fd.close();}
  const c=collector();
  await assert.rejects(()=>unsealVerifiedFullPgToWritable({
   encryptedPath:path,keyHex:TEST_KEY,verified:proof,writable:c.stream
