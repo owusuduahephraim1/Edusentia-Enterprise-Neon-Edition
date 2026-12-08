@@ -102,3 +102,21 @@ Then the approved operator may run `node scripts/nipe-qa-synthetic-schema-bootst
 **Scope limitations:** the script pins a prior read-only production/QA column-inventory comparison but does not re-query production at runtime. The branch-protection flag is an operator attestation, not an API-backed proof. `--no-privileges` intentionally omits grants; source role ownership, RLS grants, security-definer execution and function behavior need separate certification before a school archive is imported. The 291-table QA schema is not identical to the 289-table production schema. An authenticated end-to-end restore of the actual Nipe archive is still a separate, unimplemented phase.
 
 **Never merge PR #154 to the production release solely because synthetic tests pass.**
+
+
+## QA schema-only import failed and rolled back (8 December 2026)
+
+A Windows operator ran the owner-authorized schema-only import against the protected QA recovery destination. The local launcher returned **`NIPE_QA_SYNTHETIC_BOOTSTRAP_REFUSED: QA_SCHEMA_APPLY_FAILED`** and exit code 1. The failure occurred after export and during `psql` schema application. The exact PostgreSQL error/SQLSTATE cannot be recovered from that invocation because the previous script intentionally discarded `psql` stderr.
+
+**Independent read-only Neon investigation after the error:**
+
+- `edusentia_nipe_disaster_recovery_20261207` had **0 committed application tables**, 0 application functions, 0 additional application schemas, and **no active psql sessions**. The transaction rolled back.
+- The branch `br-withered-mode-bezu6i5q` remained protected and ready.
+- The QA source `edusentia_qa_000001` had the same role roster, 291 application tables, 858 custom SQL functions, 1,614 constraints, 183 application triggers, 181 policies, and `pgcrypto`, `citext`, and `btree_gist` extensions, which a complete schema-only export needs to recreate. Those counts are **not proof of the failing statement**.
+- The Neon log API returned no relevant PostgreSQL errors for this attempt. It would be unsafe to guess whether a dependency, privilege, sequence, constraint, function, or postflight validation caused the failure.
+
+**Diagnostic correction in draft PR #154 only:** `psql` schema-import commands now request `VERBOSITY=sqlstate`, and the launcher’s underlying Node helper returns the latest five-character SQLSTATE as `QA_SCHEMA_APPLY_FAILED_SQLSTATE_XXXXX` on failure. It never prints the original stderr, query text, database password, encryption secret, or school records. The schema-only, exact QA-target, atomic transaction and authorization restrictions remain unchanged.
+
+**Operator instruction:** Do not retry the unchanged local ZIP. First obtain the updated recovery branch, confirm the latest synthetic CI is green, and repeat the *read-only* preflight before a separately authorized schema-only diagnostic retry. If a write attempt is approved again, the operator must use the same exact QA destination and full typed confirmations. Capture only the **SQLSTATE code** and sanitized terminal status; never share the source/destination connection URLs. If another import fails, **stop** and use that code to design the specific correction rather than repeating the same installation.
+
+**Release and disaster-recovery status remain NO-GO.** This does not certify a recovered database or restored archive. No production changes were made.
