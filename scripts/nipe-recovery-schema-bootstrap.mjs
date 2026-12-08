@@ -97,7 +97,7 @@ export function planCommands(source,target){
     sourceCount:{exe:'psql',args:['--no-psqlrc','--no-align','--tuples-only','--quiet','--set=ON_ERROR_STOP=1',...pgArgs(source),'--command',TABLE_COUNT_SQL],env:childEnvironment(source)},
     targetCount:{exe:'psql',args:['--no-psqlrc','--no-align','--tuples-only','--quiet','--set=ON_ERROR_STOP=1',...pgArgs(target),'--command',TABLE_COUNT_SQL],env:childEnvironment(target)},
     dump:{exe:'pg_dump',args:[...pgArgs(source),'--schema-only','--no-owner','--no-privileges','--no-comments','--no-security-labels'],env:childEnvironment(source)},
-    apply:{exe:'psql',args:[...pgArgs(target),'--no-psqlrc','--set=ON_ERROR_STOP=1','--single-transaction','--quiet'],env:childEnvironment(target)}
+    apply:{exe:'psql',args:[...pgArgs(target),'--no-psqlrc','--set=ON_ERROR_STOP=1','--single-transaction','--file','-','--quiet'],env:childEnvironment(target)}
   };
 }
 
@@ -186,6 +186,7 @@ export async function applyVerifiedSchema(applySpec,schema,{spawnImpl=spawn}={})
       if(code!==0)return fail('QA_SCHEMA_APPLY_FAILED');
       settled=true;resolve();
     });
+    // PostgreSQL 17 requires --file=- with --single-transaction for stdin.
     // psql --single-transaction applies the destination check and entire
     // schema in one transaction, rolling back on any SQL error.
     child.stdin.end(Buffer.concat([Buffer.from(ATOMIC_EMPTY_DESTINATION_GUARD),schema]));
