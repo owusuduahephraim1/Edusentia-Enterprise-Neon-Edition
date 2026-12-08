@@ -92,7 +92,7 @@ integration("full nine-schema pg_dump is encrypted, authenticated, and restored 
  for(const schema of ["public","app","academics","authn",
   "audit","documents","finance","services","storage"])
   assert.match(toc,new RegExp("TABLE\\s+"+schema+"\\s+nis_ci_"));
- const schemaTables=(toc.match(/^\d+;\s+\d+\s+\d+\s+TABLE\s+/gm)||[]).length;
+ const schemaTables=(toc.match(/^\d+;\s+\d+\s+\d+\s+TABLE\s+(?!DATA\b)/gm)||[]).length;
  assert.equal(schemaTables,9);
 
  docker(["psql","-X","-v","ON_ERROR_STOP=1","-U","synthetic_recovery",
