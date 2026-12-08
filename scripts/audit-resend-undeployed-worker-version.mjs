@@ -64,25 +64,71 @@ export function assertSafeCandidate(version){
    throw Error('Candidate original R2 bucket binding missing');
  return {id,secretBindingCount:b.filter(x=>x.type==='secret_text').length};
 }
-export function deploymentVersionIds(json){
+/**
+ * The /deployments API returns deployment HISTORY. Only the latest
+ * deployment's version(s) may currently receive traffic. Verify chronology
+ * explicitly instead of assuming that the first array item is current.
+ */
+export function currentDeploymentSnapshot(json){
  if(json?.success!==true)throw Error('Cannot audit Cloudflare deployed traffic');
  const r=json.result;
  const deployments=Array.isArray(r)?r:Array.isArray(r?.deployments)?r.deployments:null;
- if(!Array.isArray(deployments)||deployments.length===0)
-   throw Error('Cloudflare has no verifiable current deployment');
- const ids=new Set();
- for(const dep of deployments){
-  if(!Array.isArray(dep.versions)||!dep.versions.length)
-   throw Error('Unverifiable deployed-version proportions');
-  for(const version of dep.versions){
-   if(!/^[0-9a-f-]{36}$/i.test(String(version?.version_id||'')) ||
-     !Number.isFinite(Number(version?.percentage)))
-     throw Error('Unknown deployed version or percentage');
-   if(Number(version.percentage)>0)ids.add(version.version_id);
-  }
+ if(!deployments?.length)throw Error('Cloudflare has no verifiable current deployment');
+ let current=deployments[0];
+ if(deployments.length>1){
+  const ranked=deployments.map(d=>({d,ts:Date.parse(d?.created_on||'')}));
+  if(ranked.some(x=>!Number.isFinite(x.ts)))
+   throw Error('Cannot determine newest deployment chronology');
+  ranked.sort((a,b)=>b.ts-a.ts);
+  if(ranked[0].ts===ranked[1].ts)
+   throw Error('Cannot determine newest deployment chronology');
+  current=ranked[0].d;
  }
- if(!ids.size)throw Error('Cloudflare has no deployed traffic versions');
- return ids;
+ if(!current?.id || !Array.isArray(current.versions) || !current.versions.length)
+  throw Error('Unverifiable deployed-version proportions');
+ const versionIds=new Set(), versions=[];
+ let total=0;
+ for(const v of current.versions){
+  const percentage=Number(v?.percentage), version_id=String(v?.version_id||'');
+  if(!/^[0-9a-f-]{36}$/i.test(version_id) ||
+     !Number.isFinite(percentage) || percentage<0 || percentage>100 ||
+     versionIds.has(version_id))
+   throw Error('Unknown deployed version or percentage');
+  versionIds.add(version_id);
+  total+=percentage;
+  // Include even a 0% version: version overrides can route to it.
+  versions.push({version_id,percentage});
+ }
+ if(Math.abs(total-100)>0.001)
+  throw Error('Unverifiable deployed-version proportions');
+ versions.sort((a,b)=>a.version_id.localeCompare(b.version_id));
+ return {deployment_id:String(current.id),versions};
+}
+export function deploymentVersionIds(json){
+ return new Set(currentDeploymentSnapshot(json).versions.map(v=>v.version_id));
+}
+export function assertSafeLiveVersion(version,expectedVersionId){
+ if(version?.id!==expectedVersionId)
+  throw Error('Active Worker version identity mismatch');
+ const b=normalizeBindings(version?.resources?.bindings);
+ const names=new Map(b.map(x=>[x.name,x]));
+ if(names.size!==b.length)
+  throw Error('Active Worker bindings cannot be verified');
+ if(names.has('RESEND_API_KEY')||names.has('EMAIL_FROM'))
+  throw Error('Worker unexpectedly contains the candidate email bindings');
+ for(const name of REQUIRED)
+  if(names.get(name)?.type!=='secret_text')
+   throw Error('Original deployed Worker essential secrets not preserved: '+name);
+ for(const [name,value] of [['PAYSTACK_MODE','disabled'],['PAYSTACK_LIVE_APPROVED','false'],
+   ['BILLING_CHECKOUT_ENABLED','false']]){
+  if(names.get(name)?.type!=='plain_text'||names.get(name)?.text!==value)
+   throw Error('Active Worker protected commercial flags unexpected: '+name);
+ }
+ if(names.get('SCHOOL_APPLICANT_LOGIN_ENABLED')?.text==='true')
+  throw Error('Active Worker public applicant login unexpectedly enabled');
+ if(names.get('OBJECTS')?.type!=='r2_bucket')
+  throw Error('Active Worker original R2 binding missing');
+ return {id:expectedVersionId,checkedOriginalSecretBindings:REQUIRED.length};
 }
 export function selectCandidateVersion(list,whenStart=CANDIDATE_WINDOW_START,whenEnd=CANDIDATE_WINDOW_END){
  if(list?.success!==true||!Array.isArray(list?.result?.items))
@@ -106,8 +152,9 @@ async function getJson(url,env,fetchImpl){
 }
 
 export const AUDIT_PHASES=Object.freeze([
- 'authorization','versions-list','deployments-list','live-settings','candidate-select',
- 'deployment-match','active-worker-bindings','candidate-version-get','candidate-version-bindings'
+ 'authorization','versions-list','deployments-list','candidate-select',
+ 'deployment-match','active-version-get','active-worker-bindings',
+ 'candidate-version-get','candidate-version-bindings','deployment-recheck'
 ]);
 export function safeAuditFailureCode(error){
  const message=String(error?.message||'');
@@ -119,12 +166,23 @@ export function safeAuditFailureCode(error){
  if(message.includes('already serving live production traffic'))return 'CANDIDATE_ALREADY_DEPLOYED';
  if(message.includes('Worker unexpectedly contains the candidate email bindings'))return 'LIVE_EMAIL_BINDINGS_UNEXPECTED';
  if(message.includes('Original deployed Worker essential secrets not preserved'))return 'LIVE_REQUIRED_SECRETS_MISSING';
- if(message.includes('Active Worker bindings cannot be verified'))return 'LIVE_SETTINGS_SCHEMA';
+ if(message.includes('Active Worker bindings cannot be verified')||
+    message.includes('Active Worker version identity mismatch')||
+    message.includes('Worker version binding metadata unavailable') &&
+    !message.includes('Candidate'))
+   return 'LIVE_SETTINGS_SCHEMA';
+ if(message.includes('Active Worker protected commercial flags unexpected')||
+    message.includes('Active Worker public applicant login unexpectedly enabled')||
+    message.includes('Active Worker original R2 binding missing'))
+   return 'LIVE_BINDINGS_INVARIANT';
+ if(message.includes('Traffic deployment changed during read-only audit'))
+   return 'DEPLOYMENT_CHANGED_DURING_AUDIT';
  if(message.includes('Unverifiable deployed-version')||
     message.includes('Unknown deployed version')||
     message.includes('Cloudflare has no verifiable current deployment')||
     message.includes('Cloudflare has no deployed traffic versions')||
-    message.includes('Cannot audit Cloudflare deployed traffic'))return 'DEPLOYMENTS_SCHEMA';
+    message.includes('Cannot audit Cloudflare deployed traffic')||
+    message.includes('Cannot determine newest deployment chronology'))return 'DEPLOYMENTS_SCHEMA';
  if(message.includes('Worker version binding metadata unavailable')||
     message.includes('Ambiguous Cloudflare binding')||
     message.includes('Unexpected Cloudflare version binding')||
@@ -152,27 +210,36 @@ export async function auditUndeployedCandidate({env=process.env,fetchImpl=fetch}
   const versions=await getJson(root+'/versions?per_page=100&page=1',env,fetchImpl);
   phase='deployments-list';
   const deployed=await getJson(root+'/deployments',env,fetchImpl);
-  phase='live-settings';
-  const liveSettings=await getJson(root+'/settings',env,fetchImpl);
   phase='candidate-select';
   const v=selectCandidateVersion(versions);
   phase='deployment-match';
-  const active=deploymentVersionIds(deployed);
+  const initialSnapshot=currentDeploymentSnapshot(deployed);
+  const active=new Set(initialSnapshot.versions.map(x=>x.version_id));
   if(active.has(v.id))throw Error('Candidate is already serving live production traffic');
-  phase='active-worker-bindings';
-  const live=liveSettings?.result?.bindings;
-  if(!Array.isArray(live))throw Error('Active Worker bindings cannot be verified');
-  const liveNames=new Map(live.map(x=>[x.name,x.type]));
-  if(liveNames.has('RESEND_API_KEY')||liveNames.has('EMAIL_FROM'))
-    throw Error('Live Worker unexpectedly contains the candidate email bindings');
-  for(const name of REQUIRED)
-   if(liveNames.get(name)!=='secret_text')
-    throw Error('Original deployed Worker essential secrets not preserved: '+name);
+  // Do NOT consult the unversioned /settings API to infer live bindings:
+  // an undeployed upload can change "latest script settings" while the
+  // deployment continues to serve an older version. Query explicit IDs.
+  phase='active-version-get';
+  let verifiedLive=0;
+  for(const activeId of active){
+   const liveDetail=await getJson(root+'/versions/'+activeId,env,fetchImpl);
+   phase='active-worker-bindings';
+   assertSafeLiveVersion(liveDetail.result,activeId);
+   verifiedLive++;
+   phase='active-version-get';
+  }
   phase='candidate-version-get';
   const detail=await getJson(root+'/versions/'+v.id,env,fetchImpl);
   phase='candidate-version-bindings';
   const result=assertSafeCandidate(detail.result);
   if(result.id!==v.id)throw Error('Cloudflare version identity mismatch');
+  phase='deployment-recheck';
+  const after=await getJson(root+'/deployments',env,fetchImpl);
+  const afterSnapshot=currentDeploymentSnapshot(after);
+  if(JSON.stringify(afterSnapshot)!==JSON.stringify(initialSnapshot))
+   throw Error('Traffic deployment changed during read-only audit');
+  if(deploymentVersionIds(after).has(v.id))
+   throw Error('Candidate is already serving live production traffic');
   return {
    outcome:'PASS_UNDEPLOYED_CANDIDATE',
    protected_staging_run_id:STAGING_RUN,
@@ -185,6 +252,8 @@ export async function auditUndeployedCandidate({env=process.env,fetchImpl=fetch}
    original_worker_secrets_present:true,
    staged_payments_and_onboarding_disabled:true,
    active_worker_email_bindings_absent:true,
+   active_deployed_versions_inspected:verifiedLive,
+   active_deployment_stable_after_recheck:true,
    candidate_serving_production_traffic:false,
    secret_values_read_or_logged:false,
    actions_performed:'read-only GET requests',
