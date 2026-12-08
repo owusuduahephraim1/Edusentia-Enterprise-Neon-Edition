@@ -11,7 +11,7 @@ const FORMAT_VERSION=2;
 const BACKUP_BUCKET="system-backups";
 const SOURCE_BUCKETS=[
   "student-photos","staff-photos","school-branding","report-pdfs",
-  "headteacher-signatures","report-card-templates","certificate-pdfs","certificate-templates"
+  "headteacher-signatures","principal-signatures","report-card-templates","certificate-pdfs","certificate-templates"
 ] as const;
 const TABLES=[
   "school_settings","id_card_settings","id_card_deletion_tombstones","profiles","teachers","headteachers",
@@ -51,6 +51,12 @@ type BackupManifest={
   database:{path:string;checksum:string;row_counts:Record<string,number>;compressed_size:number;encrypted_size:number};
   storage:{buckets:string[];object_counts:Record<string,number>;total_bytes:number;objects:StoredObject[]};
   auth_users:{count:number;password_hashes_included:boolean;note:string};
+  /** Declares archive scope, never a completed physical restoration. */
+  recovery_scope?:{
+    kind:"portable_core_subset";exported_table_count:number;
+    full_school_recoverable:false;physical_restore_tested:false;
+    finance_schema_included:false;
+  };
 };
 
 const enc=new TextEncoder(),dec=new TextDecoder();
@@ -204,6 +210,34 @@ async function removeBackupPrefix(env:Env,sql:TenantSql,ctx:SessionContext,prefi
   }while(cursor);
 }
 
+/**
+ * Every active database-tracked school R2 object must appear in the encrypted
+ * backup inventory. The old exporter silently missed whole categories such
+ * as principal-signatures. Compare before AND after listing to catch a school
+ * storage change during export. These keys are never logged or returned.
+ */
+async function activeProtectedObjectKeys(sql:TenantSql,ctx:SessionContext){
+  const prefix=`tenants/${ctx.tenantId}/`;
+  const [rows]=await tenantTx<any[]>(sql,ctx,txn=>[
+    txn`select object_key from storage.object_metadata
+         where tenant_id=${ctx.tenantId}::uuid and status='active'
+           and object_key like ${prefix+"%"}`
+  ]);
+  const scopes=new Set<string>(SOURCE_BUCKETS),keys=new Set<string>();
+  for(const row of rows){
+    const key=String((row as any)?.object_key||"");
+    if(!key.startsWith(prefix))continue;
+    const relative=key.slice(prefix.length),firstSlash=relative.indexOf("/");
+    if(firstSlash<=0||firstSlash===relative.length-1)continue;
+    if(scopes.has(relative.slice(0,firstSlash)))keys.add(key);
+  }
+  return keys;
+}
+function assertProtectedBackupInventory(expected:Set<string>,actual:Set<string>){
+  if(expected.size>actual.size||[...expected].some(key=>!actual.has(key)))
+    fail("Active protected R2 inventory is incomplete","backup_protected_inventory_incomplete",409);
+}
+
 async function createBackupRecord(sql:TenantSql,ctx:SessionContext,mode:"manual"|"scheduled"|"pre_restore"){
   // Release a processing row whose heartbeat stopped before creating another
   // backup. This keeps one-click backup self-healing after Worker termination.
@@ -237,6 +271,8 @@ export async function performFullBackup(env:Env,sql:TenantSql,ctx:SessionContext
     const database=await buildDatabaseSnapshot(sql,ctx,backup);
     const compressed=await gzip(database.bytes),encrypted=await encryptPayload(compressed,material.key);
     await queueObject(await putBackupObject(env,ctx,databasePath,encrypted,"application/octet-stream"));
+    const expectedActiveObjects=await activeProtectedObjectKeys(sql,ctx);
+    const includedProtectedObjects=new Set<string>();
 
     for(const bucket of SOURCE_BUCKETS){
       const sourcePrefix=`tenants/${ctx.tenantId}/${bucket}/`;let cursor:string|undefined,count=0;
@@ -244,7 +280,8 @@ export async function performFullBackup(env:Env,sql:TenantSql,ctx:SessionContext
         const listed=await env.OBJECTS.list({prefix:sourcePrefix,cursor,limit:1000});
         for(const item of listed.objects){
           discovered++;if(discovered>maxObjects)fail(`Storage object limit exceeded (${maxObjects})`,"backup_object_limit",413);
-          const object=await env.OBJECTS.get(item.key);if(!object)continue;
+          const object=await env.OBJECTS.get(item.key);
+          if(!object)fail("Protected R2 object disappeared while backing up","backup_object_disappeared",409);
           const bytes=new Uint8Array(await object.arrayBuffer());totalBytes+=bytes.byteLength;
           if(totalBytes>maxBytes)fail(`Storage byte limit exceeded (${maxBytes})`,"backup_byte_limit",413);
           const sourcePath=item.key.slice(sourcePrefix.length),checksum=await sha256Bytes(bytes),sealed=await encryptPayload(bytes,material.key);
@@ -252,12 +289,18 @@ export async function performFullBackup(env:Env,sql:TenantSql,ctx:SessionContext
           const metadata=await putBackupObject(env,ctx,backupPath,sealed,"application/octet-stream");
           const row:StoredObject={source_bucket:bucket,source_path:sourcePath,backup_path:backupPath,content_type:contentTypeOf(object),original_size:bytes.byteLength,encrypted_size:sealed.byteLength,checksum};
           storedObjects.push(row);count++;
+          includedProtectedObjects.add(item.key);
           await queueObject({...metadata,record_inventory:true,...row});
         }
         cursor=listed.truncated?listed.cursor:undefined;
       }while(cursor);
       objectCounts[bucket]=count;
     }
+    assertProtectedBackupInventory(expectedActiveObjects,includedProtectedObjects);
+    const activeAfterExport=await activeProtectedObjectKeys(sql,ctx);
+    if(activeAfterExport.size!==expectedActiveObjects.size||
+       [...activeAfterExport].some(key=>!expectedActiveObjects.has(key)))
+      fail("Protected school R2 metadata changed during backup","backup_storage_changed_during_export",409);
 
     const generatedAt=new Date().toISOString();
     const manifest:BackupManifest={
@@ -265,7 +308,14 @@ export async function performFullBackup(env:Env,sql:TenantSql,ctx:SessionContext
       encryption:{algorithm:"AES-256-GCM",key_hint:material.hint,payload_format:"NISB2 + 12-byte IV + ciphertext/tag"},
       database:{path:databasePath,checksum:database.checksum,row_counts:database.rowCounts,compressed_size:compressed.byteLength,encrypted_size:encrypted.byteLength},
       storage:{buckets:[...SOURCE_BUCKETS],object_counts:objectCounts,total_bytes:totalBytes,objects:storedObjects},
-      auth_users:{count:database.authUserCount,password_hashes_included:false,note:"Neon identity metadata is exported; password hashes are intentionally excluded from portable tenant backups."}
+      auth_users:{count:database.authUserCount,password_hashes_included:false,note:"Neon identity metadata is exported; password hashes are intentionally excluded from portable tenant backups."},
+      recovery_scope:{
+        kind:"portable_core_subset",
+        exported_table_count:TABLES.length,
+        full_school_recoverable:false,
+        physical_restore_tested:false,
+        finance_schema_included:false
+      }
     };
     const sealedManifest=await encryptPayload(enc.encode(JSON.stringify(manifest)),material.key);
     await queueObject(await putBackupObject(env,ctx,manifestPath,sealedManifest,"application/octet-stream"));
@@ -478,7 +528,10 @@ async function runRecoveryTest(env:Env,sql:TenantSql,ctx:SessionContext,backupId
       ${runId}::uuid,'passed',${Number(result.checked_tables||0)}::integer,${Number(result.checked_rows||0)}::bigint,
       ${Number(result.checked_objects||0)}::integer,${Number(result.checked_bytes||0)}::bigint,${notes},''
     )`]);
-    return {...result,recovery_test_id:runId,recovery_status:"passed"};
+    return {...result,recovery_test_id:runId,recovery_status:"passed",
+      recovery_method:"in_memory_checksum_rehearsal",
+      physical_database_restored:false,protected_storage_restored:false,
+      full_school_recovery_certified:false};
   }catch(e:any){
     await tenantTx<any[]>(sql,ctx,txn=>[txn`select public.backup_worker_recovery_test_complete(
       ${runId}::uuid,'failed',0,0,0,0,'Recovery rehearsal failed before production data was changed.',${String(e?.message||e).slice(0,1900)}
