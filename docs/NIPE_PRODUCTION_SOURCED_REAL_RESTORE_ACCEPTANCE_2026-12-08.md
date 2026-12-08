@@ -94,6 +94,30 @@ The draft frontend now calls the existing `recovery_test` action **In-memory reh
 
 The pull-request workflow runs the offline `tests/nipe-production-recovery-ui-contract.test.mjs` to prevent accidental reintroduction of misleading "Recovery test passed" language.
 
-## 8. Current decision
+## 8. Production target safety and whole-catalog scope milestones
+
+The **read-only 8 December 2026 production inventory** of Nipe's actual Neon tenant `edusentia_nis_000001` lists **274 physical application/user tables** across nine schemas. The production backup code lists **64** datasets and the current restore worker replays **54**. On an exact table-name match, **220 physical production tables are not classified as both backed up and restored**. This is a conservative scope accounting, **not** proof that all 220 contain school data or that 220 must be blindly restored: sessions, app infrastructure and audit tables may instead require explicit separate recovery policies. No category may be silently excluded from full recovery certification.
+
+| Physical schema | Total physical tables | Not classified as backed-up and restored |
+| --- | ---: | ---: |
+| academics | 40 | 40 |
+| app | 17 | 17 |
+| audit | 2 | 2 |
+| authn | 6 | 6 |
+| documents | 16 | 16 |
+| finance | 21 | 21 |
+| public | 142 | 88 |
+| services | 29 | 29 |
+| storage | 1 | 1 |
+| **Total** | **274** | **220** |
+
+- The snapshot of **table names only** is `config/nipe-production-recovery-schema-inventory-20261208.json`; no student records, passwords, payment details, connection secrets or encrypted backup objects were read or committed.
+- The `scripts/nipe-production-schema-scope-audit.mjs` and companion tests fail closed when production data categories cannot be reconciled with backup/replay coverage. A static schema snapshot must be refreshed and independently confirmed against the actual production catalog before any future execution.
+- The `scripts/nipe-production-isolated-target-gate.mjs` evaluates production-source identity, use of the existing production Neon project, a protected and distinct child branch/empty recovery database, a separate recovery-only bucket in the **existing** Cloudflare account, no permissions to mutate live R2, blocked outgoing payment/email/SMS/webhook/scheduler side effects, fresh explicit owner MFA authorization, full coverage and provider identity evidence. **Even a clean static policy evaluation returns `restoreAuthorized: false` and `certified: false`.** Only a separately reviewed, server-enforced Worker may authorize physical restoration.
+- Tests cover live-branch and live-database refusal, cross-project refusal, missing branch protection, shared bucket or live delete permissions, payment/notification side effects, and missing financial backup coverage.
+
+**Current certification state remains NO-GO.** A physical full school recovery test has not occurred, no recovery R2 bucket or production Neon child branch was created by this PR, and the existing worker remains unchanged. The target guard is a tested building block and must not be advertised as an already deployed recovery control.
+
+## 9. Current decision
 
 **Production-source testing is approved as the design requirement; execution is NOT started.** No live restoration, production branch creation, Cloudflare bucket creation, deployment, destructive SQL, payment action, or R2 write is included in this design-only PR. The previous synthetic QA bootstrap PR #154 remains a separate engineering experiment and is not evidence of successful Nipe production restoration. The production recovery feature stays **NO-GO** until code and gates above are implemented and independently verified.
