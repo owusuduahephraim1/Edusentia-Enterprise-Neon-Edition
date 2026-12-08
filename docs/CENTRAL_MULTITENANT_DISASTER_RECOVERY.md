@@ -53,3 +53,7 @@ The Worker does not permit recovery dispatch until **all** server-only values ex
 6. Execute a real production-data-to-isolation pilot for Nipe and independently verify actual PostgreSQL, active protected files **and encrypted historical backup objects**, SQL continuity, and isolated application operations. Record accepted RTO and RPO, protect the result, and only then authorize an appropriately reviewed production release.
 
 The source Cloudflare bucket, production Neon databases and production app must never be altered by a recovery test. **No such real all-school physical job or independent application recovery acceptance has been performed through this draft.**
+
+## Crucial disaster recovery limitation
+
+The current physical runner **creates a new production-derived encrypted archive for an isolated test**, then destroys its temporary local state. It is **not yet a durable off-site full-PostgreSQL backup service**: a genuine disaster in which the source database is unavailable would need independently retained, authenticated full archives and a restore-from-retained-archive path. Before declaring complete disaster recovery for any school, implement and verify versioned encrypted full PostgreSQL archive retention in private recovery storage, independent manifest authentication, retention/rotation, and restoration when the live source database is unavailable. Neither a verified portable NISB2 ZIP nor a native Neon snapshot replaces that requirement. This release gate remains **NO-GO**.
