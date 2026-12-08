@@ -104,13 +104,13 @@ test('tampered R2 ciphertext fails instead of partial success',async()=>{
 test('checksum and row-count mismatches refuse restore certification',async()=>{
  const f=await fixture();
  const mutated={...f.manifest,database:{...f.manifest.database,checksum:'0'.repeat(64)}};
- await assert.rejects(()=>verifyPortableArchive({...f,
-  encryptedManifest:await encryptFixture(enc.encode(JSON.stringify(mutated)),secret)}),
+ const modifiedCipher=await encryptFixture(enc.encode(JSON.stringify(mutated)),secret);
+ await assert.rejects(()=>verifyPortableArchive({...f,encryptedManifest:modifiedCipher}),
  /RECOVERY_DATABASE_CHECKSUM_MISMATCH/);
  const badRows={...f.manifest,database:{...f.manifest.database,
   row_counts:{...f.manifest.database.row_counts,students:3}}};
- await assert.rejects(()=>verifyPortableArchive({...f,
-  encryptedManifest:await encryptFixture(enc.encode(JSON.stringify(badRows)),secret)}),
+ const countCipher=await encryptFixture(enc.encode(JSON.stringify(badRows)),secret);
+ await assert.rejects(()=>verifyPortableArchive({...f,encryptedManifest:countCipher}),
  /RECOVERY_ROW_COUNT_MISMATCH/);
 });
 test('contract cannot mutate Cloudflare R2 or either Neon database',()=>{
