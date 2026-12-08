@@ -15,6 +15,7 @@ on:
       - 'scripts/nipe-production-zip-input.mjs'
       - 'scripts/nipe-full-pg-archive-envelope.mjs'
       - 'scripts/nipe-real-production-snapshot.mjs'
+      - 'scripts/nipe-real-isolated-db-restore.mjs'
       - 'scripts/nipe-isolated-atomic-import.mjs'
       - 'scripts/nipe-recovery-only-object-stage.mjs'
       - 'scripts/nipe-isolated-recovery-coordinator.mjs'
@@ -29,6 +30,7 @@ on:
       - 'tests/nipe-production-zip-input.test.mjs'
       - 'tests/nipe-full-pg-archive-envelope.test.mjs'
       - 'tests/nipe-real-production-snapshot.test.mjs'
+      - 'tests/nipe-real-isolated-db-restore.test.mjs'
       - 'tests/nipe-full-pg-archive-envelope-postgres.test.mjs'
       - 'tests/nipe-isolated-atomic-import.test.mjs'
       - 'tests/nipe-real-postgres-atomic.test.mjs'
@@ -64,6 +66,8 @@ jobs:
         run: node --test tests/nipe-isolated-atomic-import.test.mjs tests/nipe-recovery-only-object-stage.test.mjs
       - name: Refuse partial cross-system restores and false recovery certification
         run: node --test tests/nipe-isolated-recovery-coordinator.test.mjs
+      - name: Guard real recovery-only Neon import and session invalidation
+        run: node --test tests/nipe-real-isolated-db-restore.test.mjs
       - name: Validate production export guard without connecting to Neon
         run: node --test tests/nipe-real-production-snapshot.test.mjs
       - name: Verify encrypted whole-Postgres snapshot envelope integrity and tamper refusal
