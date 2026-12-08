@@ -7,13 +7,14 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
-import pg from "pg";
 import {stageSyntheticSubsetAtomically} from "../scripts/nipe-isolated-atomic-import.mjs";
 
 const DATABASE="edusentia_nis_real_recovery_20261208";
 const USER="synthetic_recovery";
 const DSN=process.env.NIS_SYNTHETIC_PG_URL;
 const ENABLED=process.env.NIS_SYNTHETIC_PG_SERVICE==="1";
+// Other repository test suites must not require the CI-only pg dependency.
+const integrationTest=ENABLED?test:test.skip;
 const ready=()=>{
  if(!ENABLED||!DSN)throw Error("SYNTHETIC_LOCAL_POSTGRES_SERVICE_REQUIRED");
  let url;try{url=new URL(DSN);}catch{throw Error("TEST_POSTGRES_URL_INVALID");}
@@ -37,6 +38,8 @@ const data=({badForeignKey=false}={})=>({
   ]
 });
 async function withClient(fn){
+ // Dynamically load pg ONLY inside the disposable PostgreSQL CI service job.
+ const {default:pg}=await import("pg");
  const c=new pg.Client({connectionString:ready(),ssl:false,connectionTimeoutMillis:8000});
  await c.connect();
  try{return await fn(c);}finally{await c.end();}
@@ -66,7 +69,7 @@ function transaction(client){
  };
 }
 
-test("real PostgreSQL accepts staged synthetic rows and commits both related tables",async()=>{
+integrationTest("real PostgreSQL accepts staged synthetic rows and commits both related tables",async()=>{
  await withClient(async client=>{
   await createFakeTables(client);
   const result=await stageSyntheticSubsetAtomically({
@@ -81,7 +84,7 @@ test("real PostgreSQL accepts staged synthetic rows and commits both related tab
   assert.deepEqual(students,[{id:"STUDENT-SYNTHETIC-001",class_id:"CLASS-SYNTHETIC-001"}]);
  });
 });
-test("real PostgreSQL foreign-key failure rolls back all earlier synthetic table inserts",async()=>{
+integrationTest("real PostgreSQL foreign-key failure rolls back all earlier synthetic table inserts",async()=>{
  await withClient(async client=>{
   await createFakeTables(client);
   await assert.rejects(
@@ -95,7 +98,7 @@ test("real PostgreSQL foreign-key failure rolls back all earlier synthetic table
   assert.equal(students,0);
  });
 });
-test("real PostgreSQL refuses already-populated destination tables without modifying them",async()=>{
+integrationTest("real PostgreSQL refuses already-populated destination tables without modifying them",async()=>{
  await withClient(async client=>{
   await createFakeTables(client);
   await client.query("INSERT INTO public.nipe_fixture_classes (id,class_name) VALUES ($1,$2)",
@@ -110,14 +113,14 @@ test("real PostgreSQL refuses already-populated destination tables without modif
   assert.equal(students,0);
  });
 });
-test("wrong production database name is rejected before any PostgreSQL connection",async()=>{
+integrationTest("wrong production database name is rejected before any PostgreSQL connection",async()=>{
  const forbidden=()=>stageSyntheticSubsetAtomically({
   ...data(),targetDatabase:"edusentia_nis_000001",
   withTransaction:()=>{throw Error("SHOULD_NOT_INVOKE_DRIVER");}
  });
  await assert.rejects(forbidden,/IMPORT_DESTINATION_NOT_ISOLATED/);
 });
-test("reject any DB URL that is not the disposable synthetic PostgreSQL service",()=>{
+integrationTest("reject any DB URL that is not the disposable synthetic PostgreSQL service",()=>{
  const u=new URL(ready());
  assert.equal(u.hostname,"127.0.0.1");
  assert.equal(u.pathname,"/"+DATABASE);
