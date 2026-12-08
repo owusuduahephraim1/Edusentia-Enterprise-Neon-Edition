@@ -51,6 +51,12 @@ type BackupManifest={
   database:{path:string;checksum:string;row_counts:Record<string,number>;compressed_size:number;encrypted_size:number};
   storage:{buckets:string[];object_counts:Record<string,number>;total_bytes:number;objects:StoredObject[]};
   auth_users:{count:number;password_hashes_included:boolean;note:string};
+  /** Declares archive scope, never a completed physical restoration. */
+  recovery_scope?:{
+    kind:"portable_core_subset";exported_table_count:number;
+    full_school_recoverable:false;physical_restore_tested:false;
+    finance_schema_included:false;
+  };
 };
 
 const enc=new TextEncoder(),dec=new TextDecoder();
@@ -265,7 +271,14 @@ export async function performFullBackup(env:Env,sql:TenantSql,ctx:SessionContext
       encryption:{algorithm:"AES-256-GCM",key_hint:material.hint,payload_format:"NISB2 + 12-byte IV + ciphertext/tag"},
       database:{path:databasePath,checksum:database.checksum,row_counts:database.rowCounts,compressed_size:compressed.byteLength,encrypted_size:encrypted.byteLength},
       storage:{buckets:[...SOURCE_BUCKETS],object_counts:objectCounts,total_bytes:totalBytes,objects:storedObjects},
-      auth_users:{count:database.authUserCount,password_hashes_included:false,note:"Neon identity metadata is exported; password hashes are intentionally excluded from portable tenant backups."}
+      auth_users:{count:database.authUserCount,password_hashes_included:false,note:"Neon identity metadata is exported; password hashes are intentionally excluded from portable tenant backups."},
+      recovery_scope:{
+        kind:"portable_core_subset",
+        exported_table_count:TABLES.length,
+        full_school_recoverable:false,
+        physical_restore_tested:false,
+        finance_schema_included:false
+      }
     };
     const sealedManifest=await encryptPayload(enc.encode(JSON.stringify(manifest)),material.key);
     await queueObject(await putBackupObject(env,ctx,manifestPath,sealedManifest,"application/octet-stream"));
@@ -478,7 +491,10 @@ async function runRecoveryTest(env:Env,sql:TenantSql,ctx:SessionContext,backupId
       ${runId}::uuid,'passed',${Number(result.checked_tables||0)}::integer,${Number(result.checked_rows||0)}::bigint,
       ${Number(result.checked_objects||0)}::integer,${Number(result.checked_bytes||0)}::bigint,${notes},''
     )`]);
-    return {...result,recovery_test_id:runId,recovery_status:"passed"};
+    return {...result,recovery_test_id:runId,recovery_status:"passed",
+      recovery_method:"in_memory_checksum_rehearsal",
+      physical_database_restored:false,protected_storage_restored:false,
+      full_school_recovery_certified:false};
   }catch(e:any){
     await tenantTx<any[]>(sql,ctx,txn=>[txn`select public.backup_worker_recovery_test_complete(
       ${runId}::uuid,'failed',0,0,0,0,'Recovery rehearsal failed before production data was changed.',${String(e?.message||e).slice(0,1900)}
