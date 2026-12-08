@@ -88,6 +88,12 @@ The draft implementation contains:
 
 **Next implementation dependency:** enumerate finance ownership and forward-compatible export/replay mappings; implement the isolated worker and R2 destination bindings; then run a genuine encrypted ZIP restore and independently attest the outcome. This phase has performed no database or R2 writes and does not install, deploy or certify the recovery path.
 
+### Recovery UI truthfulness milestone
+
+The draft frontend now calls the existing `recovery_test` action **In-memory rehearsal**, and describes success explicitly as checksum verification without database or R2 restoration. The live **Restore backup** panel warns that the operation replaces operational school data and may overwrite or delete files, and must not be used as a routine test. The backup creation description acknowledges that only currently supported datasets are included. The frontend warning **is not** a completed isolated-restoration feature and cannot serve as a substitute for server-enforced isolation.
+
+The pull-request workflow runs the offline `tests/nipe-production-recovery-ui-contract.test.mjs` to prevent accidental reintroduction of misleading "Recovery test passed" language.
+
 ## 8. Current decision
 
 **Production-source testing is approved as the design requirement; execution is NOT started.** No live restoration, production branch creation, Cloudflare bucket creation, deployment, destructive SQL, payment action, or R2 write is included in this design-only PR. The previous synthetic QA bootstrap PR #154 remains a separate engineering experiment and is not evidence of successful Nipe production restoration. The production recovery feature stays **NO-GO** until code and gates above are implemented and independently verified.
