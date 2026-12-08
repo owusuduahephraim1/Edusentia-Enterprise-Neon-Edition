@@ -1,0 +1,79 @@
+# Nipe International School: Real Production-Backup Restore Acceptance Plan
+**Status:** Proposal, engineering design only. **No restore authorized by this file; do not merge or deploy until implementation and security review.**  
+**Date:** 8 December 2026  
+**Scope:** Real Nipe production backup, real Nipe school data, existing Neon production project, existing Cloudflare account. No synthetic QA evidence may be used to claim that the school is recoverable.
+
+## 1. Owner requirement and interpretation
+
+A restoration test is passed **only when the actual encrypted backup captured from Nipe's production system has been fully decrypted, applied to an isolated destination using the production application's restore implementation, and validated by independent database, storage, identity, authorization, and application checks**. The existing backup checksum check and in-memory rehearsal remain useful but must display **"integrity verification"**, not **"real restoration passed"**.
+
+**Production source is mandatory; destructive writes to the live production tenant are forbidden for routine testing.** "Production-based" means real production backup, production-compatible application code, the existing production Neon project/account, and the existing Cloudflare account. The isolated recovery database, application route, and R2 namespace must never accept the school's ordinary user traffic.
+
+A true in-place restore of the database currently serving Nipe may be considered **only for a declared incident or a separately approved downtime/cutover exercise**, after full rollback safeguards and explicit outage consent. It is not permitted as a routine backup test.
+
+## 2. Confirmed implementation gaps (source-code review and read-only production inspection)
+
+- Current `worker/src/backup-service.ts` `runRecoveryTest` calls `verifyBackup`, reconstructs JSON in memory and checksum-verifies R2 objects. **It does not install a target database or write restored objects.**
+- `worker/src/restore-service.ts` `executeRestore` invokes `school_restore_clear_operational_data`, applies listed tables, reconciles identities, and writes/deletes objects under the tenant R2 prefix. It uses **multiple database transactions plus separate R2 operations**, so it is not an all-or-nothing cross-system transaction. Calling the existing live `Restore backup` UI is unsafe for routine recovery testing.
+- Backup `TABLES` contains 64 database datasets (65 inventories including `auth_users`). `RESTORABLE_TABLES` processes 54. Ten backed-up audit, security, retention, recovery, and maintenance datasets are not replayed. Some of these may deliberately require non-destructive, append-only recovery rather than replacement. Either way, this must be covered by the recovery acceptance contract.
+- The actual Nipe production tenant contains 21 tables in the `finance` schema, including `finance.payments`, `finance.fee_transactions`, `finance.invoices`, and payroll objects; the 64-entry portable backup export lists no finance datasets. The present package **must not be certified as a complete full-school financial/operational restore** until coverage and Paystack reconciliation are proven.
+- The latest inspected full backup completed 6 December 2026; its integrity check passed on 8 December with 65 inventories, 1,934 rows and 93 R2 objects. That is a verified **historical** backup and not proof of a fresh point-in-time restoration. An updated production backup and its post-export verification are prerequisites for final acceptance.
+- Production `school_restore_jobs` had zero jobs and zero completed restores at the read-only audit. Successful in-memory rehearsal entries do **not** count toward a real restoration certificate.
+- Supabase reference `school_restore_begin`, `school_restore_apply_table`, `school_restore_clear_operational_data` signatures were reviewed. Keep Supabase as reference for root cause, do not mix Supabase and Neon tenants or credentials.
+
+## 3. Isolation architecture using the *existing* provider accounts
+
+1. **Live source:** Nipe production tenant in the existing Edusentia production Neon project; actual new encrypted `NISB2` ZIP and corresponding versioned manifest from its existing Cloudflare R2 storage. Source reads only; no production mutation after the explicitly approved fresh backup and metadata registration.
+2. **Destination database:** protected, short-lived child branch in the **same production Neon project**, with a dedicated **empty Nipe recovery database** created from the current production schema and migrations. Do not use the separate synthetic QA project. Do not infer restore success from a branch clone that already contains the records; prove the empty destination was populated from the ZIP.
+3. **Destination object storage:** dedicated recovery-test R2 bucket in the **same existing Cloudflare account** (not a second Cloudflare account), restricted to the recovery service. A separate bucket is preferred over merely sharing the live tenant key prefix because `reconcileBucket` deletes keys that are not in the expected inventory. No production bucket delete/list/write permission should exist on recovery credentials.
+4. **Application runtime:** production-code-equivalent recovery Worker with separate secrets, separate database role, pinned production release revision, and **no public school routes**. Disable all actual billing/merchant captures, payment webhooks, emails, SMS, automatic notifications, scheduled jobs, and outbound integrations. Permitted real smoke tests must be read-only on the restored data.
+5. **Scope guards:** all restore APIs reject destination project/branch/database equal to live primary; require an exact signed job binding for Nipe tenant, backup ID, destination ID, Cloudflare recovery bucket, operator MFA and explicit `isolated-production-restore` mode. No fallback to live DB credentials or live R2 bindings.
+6. **Privacy:** real school data remains restricted to authorized production recovery personnel. Mask details in logs and reports, encrypt backups, segregate credential access, use time-limited retention and auditable cleanup. Never place database URLs, decrypt keys, school records or R2 object bytes in GitHub logs or ChatGPT.
+
+## 4. Required engineering changes before execution
+
+- Create a true isolated restore worker path that reuses the production restore validation and data-loading behavior but **cannot invoke production R2 reconciliation**. Compare separate destination database and R2 binding against an allowlisted recovery-target manifest before each write.
+- Build a backup coverage matrix for all active modules: academic records, users/auth metadata, student/guardian links, attendance, reports, certificate PDFs, 8 protected file categories, audit/security and retention histories, and all 21 finance-schema tables. Explicitly identify any nonportable data and the independently recoverable source.
+- Require a signed and immutable manifest with the snapshot date, school/tenant identity, schema revision, backup ID, encrypted payload digests, expected per-table row counts and R2 object hashes. **Do not claim complete recovery when any required data class is excluded.**
+- Implement financial cross-checks using read-only merchant settlement/Paystack transaction references and local invoice/payment/fee ledger integrity. Never emit live payment, issue refunds, trigger payments, or replay webhook side effects in tests.
+- Reconcile real user IDs without sending password resets or emails to actual parents/staff; assert that credential/SSO recovery steps are documented. Restored passwords are not part of the portable backup.
+- Add a production admin-only **Run isolated real restore test** command, separate from the existing destructive **Restore backup** action. The current red button must not become the test trigger.
+- Record a durable per-run state machine: `queued` → `validating` → `restoring_database` → `restoring_objects` → `checking_business_invariants` → `passed` / `failed` / `interrupted`. A missing/aborted step is never `passed`.
+- Produce redacted, signed recovery evidence tied to backup ID, release SHA, target IDs, completed timestamp, row counts, SHA-256 hash matches, object byte and object counts, authorization checks, payment reconciliation, RTO and RPO.
+
+## 5. Acceptance test checklist
+
+| Gate | Pass criterion |
+| --- | --- |
+| Source identity | Signed manifest belongs to Nipe and matches verified production source |
+| Independent empty target | Exact protected destination is empty at start and isolated from live writes |
+| Database reconstruction | All required portable tables actually loaded; snapshot counts and key checks match |
+| Constraints / references | Foreign keys, policies, triggers, functions, grants, tenant boundaries and integrity queries pass |
+| Authentication | Test credentials and account mapping work under isolated service; live users receive no notifications |
+| R2 restoration | Every protected object from manifest written and independently re-read from the recovery-only bucket; SHA-256 matches |
+| Functional checks | Read-only school dashboard, class registers, reports, PDFs, student records, staff assignments and role restrictions work |
+| Finance & payments | Real fee/payment/invoice data are recoverable and reconcile read-only against merchant statements; no financial side effects |
+| Security / audit | Access controls are enforced; audit and statutory retention histories are recoverable without mutating live records |
+| No production effects | No writes/deletes on live database, production R2 objects, users, payments or live school routes |
+| Recovery objectives | Measured restore duration (RTO) and backup age/data loss window (RPO) within approved limits |
+| Certification | All mandatory gates pass, restore job closes, independent evidence persists and operator signs off |
+
+**FAIL** on any missing mandatory backup scope, skipped critical validation, missing object, row-count mismatch, unauthorized side effect, unverified payment ledger, or incomplete user recovery. Do not relabel an in-memory rehearsal as real restoration.
+
+## 6. Runbook and release gates
+
+**Phase A: read-only production inventory.** Inspect exact tenant, code, backup versions, table coverage, services, R2 bindings and payment exposure. Validate recovery project/branch isolation and role-level permissions.
+
+**Phase B: coverage remediation.** Fix archive completeness and isolated restore routing based on production code; compare Supabase reference logic before modifying Neon. Verify production deployment remains unchanged. Add synthetic unit tests only as developer evidence, never as proof that Nipe is actually restored.
+
+**Phase C: controlled real-data recovery.** Create a fresh, verified live Nipe backup (separately authorized normal operational backup). Provision a protected child branch and empty restoration database within the production Neon project; use a separate bucket in the same Cloudflare account; run the isolated production restoration and record every step.
+
+**Phase D: full functional evidence.** Validate database, file hashes, user role/permission behavior, school workflows, financial reconciliation, and recovery objectives. Record `real_restore_e2e` results in the production school's admin recovery history only after verifiable completion.
+
+**Phase E: owner review.** Show production dashboard badges separately: `Backup verified`, `In-memory rehearsal passed`, `Real isolated restore passed`, `Full-system recovery certified`. Only the final state may claim school-wide recoverability, and only when financial, audit, and protected media coverage are complete.
+
+**In-place disaster restore:** reserved for a real incident / separately approved cutover with a scheduled maintenance window, verified pre-action independent backup, locked live write traffic, an explicit rollback procedure, dual authorization, verified funds/merchant reconciliation and post-cutover validation. Never casually click the current **Restore backup** button to test.
+
+## 7. Current decision
+
+**Production-source testing is approved as the design requirement; execution is NOT started.** No live restoration, production branch creation, Cloudflare bucket creation, deployment, destructive SQL, payment action, or R2 write is included in this design-only PR. The previous synthetic QA bootstrap PR #154 remains a separate engineering experiment and is not evidence of successful Nipe production restoration. The production recovery feature stays **NO-GO** until code and gates above are implemented and independently verified.
