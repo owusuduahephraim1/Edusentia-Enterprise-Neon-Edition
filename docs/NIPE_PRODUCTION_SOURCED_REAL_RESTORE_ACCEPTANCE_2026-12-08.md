@@ -254,6 +254,29 @@ The implementation draft now includes:
 
 The new code was exercised in CI with **synthetic source, database, R2 and Cloudflare API adapters**, not actual Nipe archive bytes or secret credentials. The recent attempt to use the signed-in Cloudflare browser automation was blocked **before execution** because its metered service wallet was out of funds; no recovery bucket was created by that tool. Creating the private recovery R2 bucket in the existing account is still a blocked provider action.
 
-## 15. Current decision
+## 15. New Nipe production portable backup acceptance, December 8, 2026
 
-**Production-source testing is approved as the design requirement; execution is NOT started.** A separate protected production-project Neon recovery branch, dedicated scoped role, minimal compute, and empty recovery database have now been provisioned. No live-primary data was modified. Cloudflare bucket creation, actual encrypted production backup export, physical import into the recovery database, protected R2 object restoration, application validation and production feature deployment are still pending. The previous synthetic QA bootstrap PR #154 remains a separate engineering experiment and is not evidence of successful Nipe production restoration. The full Nipe disaster-recovery acceptance status stays **NO-GO** until actual production backup and file restoration plus independent application verification succeed.
+Read-only queries of the **real** Nipe production database `edusentia_nis_000001` confirm that the corrected live Worker created a fresh full **portable subset** backup at `2026-12-08T19:12:12.820Z`, completed `2026-12-08T19:17:11.284Z`, and recorded `status=completed`, `verification_status=passed` and verification check `2026-12-08T19:21:28.807Z`. The record has `encrypted=true`, version `7.4.0`, an index/manifest/database archive path, **65 declared database datasets**, **1,964 declared database rows**, **5 declared auth users**, **95 protected R2 object inventory rows** and **169,399,862 total declared protected-file bytes**. No row-level school data or private storage names were collected for this QA evidence.
+
+Independently comparing `backup_storage_objects.source_bucket/source_path` against the exact current `storage.object_metadata.object_key` paths confirms **all 94 actively tracked protected files** are represented in the 95-object backup. Category counts:
+
+| R2 category | Active metadata records | Backed-up objects | Active records missing from backup |
+| --- | ---: | ---: | ---: |
+| student-photos | 57 | 57 | 0 |
+| staff-photos | 8 | 8 | 0 |
+| school-branding | 16 | 16 | 0 |
+| report-card-templates | 12 | 12 | 0 |
+| principal-signatures | 1 | 2 | 0 |
+| **Total** | **94** | **95** | **0** |
+
+The extra signature backup object may be a retained legacy R2 object. Its retention/ownership has not been separately verified, so do not delete it or claim it was duplicate data. The old December 6 backup contained **93** objects and **no principal-signatures**; the new backup has now recovered the category from the live R2 object inventory. All 95 new `backup_storage_objects` rows have `status=completed` and SHA-256 metadata; no checked checksum was absent. This inventory alignment is a meaningful production backup regression pass, **not** an independent decrypt-and-restore verification of all 95 R2 object payloads.
+
+**Offsite custody is not attested:** the new `backup_exports.offsite_copied_at` field is `NULL`. This does not prove that the owner did not download the ZIP, only that the application's offsite-copy register has not recorded independent custody of this fresh artifact. The owner should store the downloaded ZIP on a secured external medium and retain encryption recovery material separately.
+
+**Crucial limitation:** the 65-dataset NISB2 ZIP is still a **portable core subset** and excludes full auth password-hash/MFA, audit, finance and other PostgreSQL schema continuity. It cannot be the only source of a complete school recovery. The separate `NIPG01` encrypted whole-database `pg_dump` snapshot must be captured from real production with a separately guarded, private connection and then physically restored into the existing empty, protected `edusentia_nis_real_recovery_20261208` database. Cloudflare's separate private `edusentia-nipe-real-recovery-20261208` bucket was created and verified by GitHub Actions run #1 at 18:27 UTC. No actual NIPG01 production archive or R2 school files have been imported into these recovery targets.
+
+**Acceptance: portable backup inventory PASSED; complete real Nipe disaster-recovery acceptance remains NO-GO.**
+
+## 16. Current decision
+
+**Production-source testing is approved as the design requirement; execution is NOT started.** A separate protected production-project Neon recovery branch, dedicated scoped role, minimal compute, and empty recovery database have now been provisioned. No live-primary data was modified. Cloudflare bucket creation and the backup completeness production deployment have since succeeded, as documented in Section 15. Actual encrypted full-database production export, physical import into the recovery database, protected R2 object restoration, application validation and disaster-recovery certification remain pending. The previous synthetic QA bootstrap PR #154 remains a separate engineering experiment and is not evidence of successful Nipe production restoration. The full Nipe disaster-recovery acceptance status stays **NO-GO** until actual production backup and file restoration plus independent application verification succeed.
