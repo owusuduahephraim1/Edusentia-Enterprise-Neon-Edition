@@ -583,21 +583,47 @@ export async function handleScheduledBackupCompat(env:Env,sql:TenantSql,ctx:Sess
   // This is intentionally separate from the legacy checksum rehearsal and
   // the destructive live restore endpoint. Never infer recovery readiness
   // from a verified NISB2 ZIP or an empty cloned Neon recovery database.
+  const nipeRecoveryAllowed=ctx.tenantCode==="NIS-000001"&&
+    ctx.databaseName==="edusentia_nis_000001"&&
+    env.NIS_REAL_RECOVERY_EXECUTOR_READY==="true"&&
+    String(env.NIS_RECOVERY_WORKFLOW_DISPATCH_TOKEN||"").length>=30;
   if(action==="isolated_restore_status"){
     if(ctx.assuranceLevel<2)fail("Verified administrator MFA required","mfa_required",403);
     return {
       mode:"isolated_production_backup",
-      status:"blocked",
-      start_allowed:false,
+      status:nipeRecoveryAllowed?"ready_for_isolated_test":"blocked",
+      start_allowed:nipeRecoveryAllowed,
       full_school_recovery_certified:false,
-      reason:"Real full PostgreSQL snapshot, recovery-only R2 credentials, physical object import, and application validation are not yet verified.",
+      reason:nipeRecoveryAllowed
+        ?"A protected, independently provisioned recovery runner is available. The isolated test still requires physical evidence."
+        :"The private full-database and R2 recovery runner is not provisioned or approved.",
       no_live_data_modified:true,
       requires_separate_backup_password:false
     };
   }
   if(action==="isolated_restore_start"){
     if(ctx.assuranceLevel<2)fail("Verified administrator MFA required","mfa_required",403);
-    fail("Safe physical restoration is not enabled until independent full-database and recovery-only R2 checks pass. No live data was changed.","isolated_restore_not_ready",409);
+    if(!nipeRecoveryAllowed)fail("The protected real recovery runner is not configured and approved. No live data was changed.","isolated_restore_not_ready",409);
+    const runId=crypto.randomUUID();
+    const url="https://api.github.com/repos/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/workflows/nipe-real-isolated-recovery.yml/dispatches";
+    // Fixed repository, workflow, branch, school code, and MFA-only operator.
+    // Browser never receives the GitHub token or the R2/Postgres credentials.
+    let response:Response;
+    try{
+      response=await fetch(url,{method:"POST",headers:{
+        Authorization:"Bearer "+env.NIS_RECOVERY_WORKFLOW_DISPATCH_TOKEN,
+        Accept:"application/vnd.github+json",
+        "X-GitHub-Api-Version":"2022-11-28",
+        "User-Agent":"edusentia-nipe-recovery"
+      },body:JSON.stringify({ref:"main",inputs:{
+        run_id:runId,tenant_id:ctx.tenantId,tenant_code:ctx.tenantCode
+      }})});
+    }catch{fail("Protected recovery runner could not be reached","isolated_restore_dispatch_unavailable",503);}
+    if(response.status!==204)fail("Protected recovery runner did not accept this request","isolated_restore_dispatch_refused",503);
+    return {status:"queued",run_id:runId,
+      recovery_scope:"real_nipe_to_isolation_only",
+      no_live_data_modified:true,
+      actual_restore_verified:false,realRestorationCertified:false};
   }
   if(action==="recovery_test")return runRecoveryTest(env,sql,ctx,String(body.backup_id||""));
   if(action==="delete_failed")return deleteFailedBackup(env,sql,ctx,String(body.backup_id||""));
