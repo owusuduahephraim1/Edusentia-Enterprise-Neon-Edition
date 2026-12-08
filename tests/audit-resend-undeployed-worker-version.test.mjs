@@ -113,6 +113,15 @@ test('script-level latest settings are NOT evidence of deployed version bindings
  assert.equal(result.active_deployed_versions_inspected,1);
  assert.equal(result.active_deployment_stable_after_recheck,true);
 });
+test('zero-percent override version is still in deployment and must never be certified undeployed',async()=>{
+ const overridden={success:true,result:{deployments:[{
+  id:'deployment-with-override',
+  versions:[{version_id:ACTIVE,percentage:100},{version_id:VERSION,percentage:0}]
+ }]}};
+ assert.ok(deploymentVersionIds(overridden).has(VERSION));
+ await assert.rejects(()=>auditUndeployedCandidate({env,...fakeHttp({live:overridden})}),
+  /AUDIT_FAILED stage=deployment-match reason=CANDIDATE_ALREADY_DEPLOYED/);
+});
 test('select only current deployment rather than any historical deployment',()=>{
  const historical={success:true,result:{deployments:[
   {id:'old',created_on:'2026-12-01T00:00:00Z',versions:[{version_id:VERSION,percentage:100}]},
