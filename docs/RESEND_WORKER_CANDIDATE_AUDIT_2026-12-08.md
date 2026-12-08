@@ -15,7 +15,7 @@ Cloudflare API official documentation supports:
 - List Worker versions: `GET /accounts/{account_id}/workers/scripts/{script_name}/versions`
 - Fetch one version: `GET /accounts/{account_id}/workers/scripts/{script_name}/versions/{version_id}`
 - List Worker deployments: `GET /accounts/{account_id}/workers/scripts/{script_name}/deployments`
-- Read currently deployed script settings: `GET /accounts/{account_id}/workers/scripts/{script_name}/settings`
+- Determine the actual deployed version ID(s) from deployment metadata; read their bindings via `GET /accounts/{account_id}/workers/scripts/{script_name}/versions/{version_id}`. Do not infer live traffic from the unversioned `/settings` endpoint.
 
 The new main-only `.github/workflows/resend-undeployed-candidate-audit.yml` requires an explicit `AUDIT_ONLY` manual dispatch, protected reviewer approval, and the **existing** Cloudflare account token. It never reads Resend key values or requires that token in its environment, never sends emails, never writes Cloudflare settings, and never reads Neon/school data.
 
@@ -23,9 +23,9 @@ The script locates the one version created within **06:26:10 to 06:27:45 UTC** o
 - `RESEND_API_KEY`, `EMAIL_FROM` and the **seven critical pre-existing bindings** all typed `secret_text`;
 - Existing `OBJECTS` R2 binding preserved;
 - `PAYSTACK_MODE=disabled`, `PAYSTACK_LIVE_APPROVED=false`, `BILLING_CHECKOUT_ENABLED=false`, and public applicant login not enabled;
-- Candidate version ID **absent from the currently deployed live traffic IDs**, and the deployed script's settings still lack Resend sender bindings.
+- Candidate version ID **absent from the currently deployed live traffic IDs**, and each version referenced by the newest actual deployment still lacks Resend sender bindings.
 
-The audit logs only allowlisted metadata: version ID, timestamp, number of secret bindings and booleans. It refuses to continue if candidate selection is ambiguous, bindings cannot be inspected, any commercial controls differ, or the candidate is deployed.
+The audit logs only allowlisted metadata: version ID, timestamp, number of secret bindings and booleans. The audit reads the live deployment again at the end to reject any intervening traffic change. It refuses to continue if candidate selection is ambiguous, bindings cannot be inspected, any commercial controls differ, or the candidate is deployed.
 
 ## Owner test handoff
 
@@ -44,3 +44,15 @@ The follow-up changes only the **read-only script and its tests**, retaining the
 After the corrective PR passes review and merges, trigger a **NEW** manual `AUDIT_ONLY` run from `main`. Do not rerun the old failure SHA. If the result indicates missing permissions, determine only the minimum existing-account Cloudflare permission actually required by the named endpoint; do not create an additional account or rotate existing credentials. If it indicates a version response difference, fix only the parser and rerun synthetic tests. Never install another candidate version to repair this read-only audit.
 
 Production status remains **NO_GO**.
+
+## Correct diagnosis of LIVE_EMAIL_BINDINGS_UNEXPECTED (8 December 2026)
+
+User reported [run #48005233465](https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/48005233465), `AUDIT_FAILED stage=active-worker-bindings reason=LIVE_EMAIL_BINDINGS_UNEXPECTED`. The main-only guard and protected reviewer passed; GET-only audit exited before its candidate version readback. **No Worker or secret was changed** by the failed audit.
+
+**Cause of the audit mismatch:** the original audit classified the unversioned `/workers/scripts/{name}/settings` binding list as *actively deployed*. But Cloudflare distinguishes **versions** (stored code/bindings) from **deployments** (versions handling actual traffic). Creating an undeployed candidate can update the latest script settings even while the active deployment continues to route to an earlier version. Consequently the unversioned settings response is **not sufficient evidence** that Resend is live. The error requires version-specific verification, not another secret installation or immediate rollback.
+
+**Repaired verification:** select the newest deployment by the API's `created_on` timestamps (fail closed if chronology ambiguous); inspect the **specific version ID(s)** in that deployment, including any 0% variant that can be selected by version override; demand seven protected Worker secret names, original R2 binding, disabled Paystack and applicant flags, and absence of Resend bindings in those active versions. Then independently inspect the exact 06:26 UTC undeployed candidate version for both `RESEND_API_KEY` and `EMAIL_FROM`. Re-fetch the deployment list and fail if the active deployment ID, version IDs, or percentages changed during readback.
+
+Only GET requests. No Cloudflare version PUT/POST/PATCH, credential value, database access, email or payment traffic. The candidate remains **not yet independently accepted** until this revised audit completes; **production launch NO_GO**.
+
+Cloudflare authority: https://developers.cloudflare.com/workers/versions-and-deployments/ and https://developers.cloudflare.com/api/resources/workers/subresources/scripts/ .
