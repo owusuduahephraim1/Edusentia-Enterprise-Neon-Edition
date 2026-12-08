@@ -580,6 +580,25 @@ export async function handleScheduledBackupCompat(env:Env,sql:TenantSql,ctx:Sess
   if(action==="set_schedule")return setSchedulePolicy(sql,ctx,String(body.mode||""));
   if(action==="verify")return verifyBackup(env,sql,ctx,String(body.backup_id||""));
   if(action==="verify_latest")return verifyBackup(env,sql,ctx,null);
+  // This is intentionally separate from the legacy checksum rehearsal and
+  // the destructive live restore endpoint. Never infer recovery readiness
+  // from a verified NISB2 ZIP or an empty cloned Neon recovery database.
+  if(action==="isolated_restore_status"){
+    if(ctx.assuranceLevel<2)fail("Verified administrator MFA required","mfa_required",403);
+    return {
+      mode:"isolated_production_backup",
+      status:"blocked",
+      start_allowed:false,
+      full_school_recovery_certified:false,
+      reason:"Real full PostgreSQL snapshot, recovery-only R2 credentials, physical object import, and application validation are not yet verified.",
+      no_live_data_modified:true,
+      requires_separate_backup_password:false
+    };
+  }
+  if(action==="isolated_restore_start"){
+    if(ctx.assuranceLevel<2)fail("Verified administrator MFA required","mfa_required",403);
+    fail("Safe physical restoration is not enabled until independent full-database and recovery-only R2 checks pass. No live data was changed.","isolated_restore_not_ready",409);
+  }
   if(action==="recovery_test")return runRecoveryTest(env,sql,ctx,String(body.backup_id||""));
   if(action==="delete_failed")return deleteFailedBackup(env,sql,ctx,String(body.backup_id||""));
   if(action==="storage_maintenance")return performStorageMaintenance(env,sql,ctx);
