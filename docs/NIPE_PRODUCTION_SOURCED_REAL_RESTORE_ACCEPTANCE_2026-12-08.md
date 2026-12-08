@@ -208,6 +208,30 @@ The CI recovery workflow includes a new `tests/nipe-full-database-snapshot-postg
 
 **Production next gate:** choose a complete, documented recovery source that actually covers the full nine-schema database (a securely encrypted physical/logical snapshot in addition to the current NISB2 portable subset ZIP, or a new equivalent full-coverage encrypted archive), then independently reconcile every protected R2 object. The real school ZIP and complete database snapshot must be tied to the same agreed backup point to avoid inconsistent cross-system data. Do not deploy or operate a real restoration worker until this source completeness, privacy and destination isolation are verified.
 
-## 13. Current decision
+## 13. Streaming encrypted full database snapshot and real R2 coverage finding
+
+### Full PostgreSQL custom-format snapshot encryption
+
+The new `scripts/nipe-full-pg-archive-envelope.mjs` wraps a PostgreSQL `pg_dump -Fc` stream in AES-256-GCM without retaining the plaintext dump as a backup artifact. The `NIPG01` format contains a version magic, a random 96-bit IV, encrypted archive bytes and a 128-bit authentication tag. It requires a 256-bit key supplied by the caller's secret manager and creates a permissions-restricted archive with an atomic, no-overwrite publication. A first pass authenticates the complete artifact and discards decrypted bytes. The second pass streams the same authenticated archive for restoration, rechecking the digest.
+
+**This is a separate full-database format, not NISB2.** It does not include Cloudflare R2 objects or authenticate its own claimed school origin; server-signed production provenance, a provider-verified source identity and a consistent R2 snapshot are still mandatory. It never grants permission to restore a live database, and decryption output may only enter an isolated target with single-transaction, fail-closed PostgreSQL restoration.
+
+The new tests `tests/nipe-full-pg-archive-envelope.test.mjs` and `tests/nipe-full-pg-archive-envelope-postgres.test.mjs` cover AES-GCM tamper rejection, wrong-key rejection, prevention of file overwrite and a genuine PostgreSQL 16 pipeline: **synthetic pg_dump → NIPG01 encrypted file → fully authenticated decrypt → fresh isolated pg_restore → verified nine-schema records and foreign-key reference.** A green CI result proves this engineering pipeline using synthetic test records, not a physical restoration of Nipe production data.
+
+### Newly identified missing production R2 file category
+
+A read-only production comparison of `storage.object_metadata` against the latest full backup's `backup_storage_objects` revealed **94 currently active protected-file metadata entries** in the known school categories, versus **93 protected objects captured in the 6 December 2026 full backup**. The category distributions reconcile by count for 57 student photos, 8 staff photos, 16 school-branding objects and 12 report-card templates. However, **one active `principal-signatures` metadata record has no corresponding object under that category in the prior backup.** The original source list contained `headteacher-signatures` but not `principal-signatures`. Frontend upload code and the reference-compatible principal-signature RPC explicitly use the latter category.
+
+This is a **category-scope defect**, confirmed by database metadata and code. The comparison is between different timestamps, so it does not prove the same specific object existed on December 6; the actual Cloudflare object bytes have not yet been independently fetched. The scope omission nevertheless means the historical archive cannot prove a complete protected-signature recovery.
+
+The draft `worker/src/backup-service.ts` now includes `principal-signatures` in **future** backup exports and enforces a fail-closed comparison between active protected metadata keys and actually archived objects, before and after the export. A missing object or changing active metadata fails the backup instead of silently reporting success. These safeguards are not deployed and will require production release review.
+
+The **destructive legacy live restore BUCKETS list is intentionally unchanged**. Blindly adding `principal-signatures` there could delete existing signatures when an old ZIP without that category is restored. The offline recovery coverage auditor now explicitly reports `missingRestoreBuckets=['principal-signatures']` and prevents full-system recovery certification while that gap remains. The separate isolated restore worker must instead validate the complete manifest and restore into a dedicated recovery-only bucket.
+
+The metadata-only category census and its limitations are stored in `config/nipe-production-protected-r2-census-20261208.json`, with no object keys, student records, filenames or secret values. Regression tests in `tests/nipe-production-protected-r2-parity.test.mjs` confirm the upload scope, future backup coverage, metadata reconciliation guard and intentionally unmodified destructive restore scope.
+
+**Status:** all these improvements are draft-only. A new real production backup using the corrected scope and a provider-verified full encrypted database snapshot, both tied to a consistent Nipe recovery point, must still be generated and physically restored into an isolated environment before any pass/fail recovery certificate can be issued.
+
+## 14. Current decision
 
 **Production-source testing is approved as the design requirement; execution is NOT started.** No live restoration, production branch creation, Cloudflare bucket creation, deployment, destructive SQL, payment action, or R2 write is included in this design-only PR. The previous synthetic QA bootstrap PR #154 remains a separate engineering experiment and is not evidence of successful Nipe production restoration. The production recovery feature stays **NO-GO** until code and gates above are implemented and independently verified.
