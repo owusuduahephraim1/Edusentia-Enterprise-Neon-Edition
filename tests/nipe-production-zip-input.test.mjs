@@ -69,14 +69,16 @@ test("real encrypted ZIP format may be fully verified in memory without restorin
  assert.doesNotMatch(JSON.stringify(report),/SYNTHETIC ONLY NIS TEST|NEVER-PRODUCTION/);
 });
 test("wrong backup identity, unexpected files or missing expected datasets all fail closed",async()=>{
+ const good=await fixture();
+ const extra=await fixture({includeExtra:true});
  await assert.rejects(
-  ()=>inspectNipeProductionZip({...args(await fixture()),expectedBackupId:"00000000-0000-0000-0000-000000000000"}),
+  ()=>inspectNipeProductionZip({...args(good),expectedBackupId:"00000000-0000-0000-0000-000000000000"}),
   /NIS_ZIP_INDEX_IDENTITY_MISMATCH/);
  await assert.rejects(
-  ()=>inspectNipeProductionZip(args(await fixture({includeExtra:true}))),
+  ()=>inspectNipeProductionZip(args(extra)),
   /NIS_ZIP_INVENTORY_MISMATCH/);
  await assert.rejects(
-  ()=>inspectNipeProductionZip({...args(await fixture()),expectedDatasetNames:["students"]}),
+  ()=>inspectNipeProductionZip({...args(good),expectedDatasetNames:["students"]}),
   /NIS_ZIP_DATASET_SCOPE_MISMATCH/);
 });
 test("tampered index or manifest locations cannot change archive scope",async()=>{
