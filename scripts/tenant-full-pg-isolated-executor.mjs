@@ -108,7 +108,8 @@ export async function readTrustedTenantRegistry({env,requested,run=processText}=
   refuse("RECOVERY_PLATFORM_TENANT_NOT_UNIQUELY_REGISTERED");
  const [tenant_id,tenant_code,database_name,status,database_state]=entries[0].split("|");
  const registered={tenant_id,tenant_code,database_name,status,database_state};
- return assertActiveTenantRegistryBinding(registered,requested);
+ assertActiveTenantRegistryBinding(registered,requested);
+ return registered;
 }
 function parseToc(toc,sourceDb,expected){
  if(typeof toc!=="string"||toc.length>limit)
