@@ -93,3 +93,26 @@ GitHub [Actions run #47936765265](https://github.com/owusuduahephraim1/Edusentia
 - **Independent fixed-code acceptance:** [CI run #47941043693](https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/47941043693) passed all **8/8** safety regression tests AND the actual lockfile-free pinned Wrangler installation. General Worker quality CI and Teacher Library validation completed successfully; all PR check runs passed. Merging this workflow-only change did not trigger production Worker deployment.
 - **Current next action:** New owner-approved **manual** execution of the protected workflow on `main` with `CREATE_UNDEPLOYED_VERSION`, not a rerun of the old failed run. Record its actual logs and compare Cloudflare Worker deployment metadata before claiming a staged candidate exists. Creating an undeployed version is permitted **only** with the existing environment reviewer approval. **Never** interpret this as authority to shift production traffic or enable applicant login, live Paystack or public school onboarding.
 - **Status:** Production Worker Resend candidate **not yet confirmed prepared**; public Worker application email **not yet activated**; overall five-gate production **NO-GO**.
+
+
+## Protected Resend undeployed Worker candidate successfully created, 8 December 2026, 06:26 UTC
+
+**Verified GitHub Actions run** [#48002167333](https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/48002167333), manual dispatch on `main`, exact protected source commit `607781646b4c569d3427e9405630d8ed4d4c1bd5`. All guards, pinned Wrangler dependency install and protected `prepare-undeployed-version` job passed. GitHub log at 06:26:24 UTC recorded these allowlisted facts:
+
+```json
+{
+  "candidate_created": true,
+  "deployed_traffic_unchanged": true,
+  "original_required_secret_names_preserved_by_preflight": 7,
+  "no_payment_or_applicant_switch_changes": true,
+  "no_production_release_approved": true,
+  "sender_binding_type": "secret_text",
+  "no_secret_values_logged": true
+}
+```
+
+The approved script used one `wrangler versions secret bulk` operation to stage production `RESEND_API_KEY` and `EMAIL_FROM` in an **UNDEPLOYED** Cloudflare Worker version. The control compared deployed Worker version IDs and traffic percentages before and after and found no change. **No live Worker deployment, payment, applicant account, Neon/R2 modification or student data use occurred.**
+
+**Evidence remaining:** The CLI raw output and candidate version ID were intentionally not printed. Independent Cloudflare **version-metadata readback** is needed to identify the candidate ID, verify both binding types and seven inherited essential secret names, and prove the candidate remains outside active traffic in a separate check. Read-only follow-up prepared in [PR #150](https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/pull/150). This is not permission to publish the version or claim applicant email ready.
+
+**Production decision remains NO-GO** until Nipe confidential complete encrypted archive restore, backup-engine resilience, multischool role and applicant authentication proof, real Paystack Live settlement and protected release gates all pass.
