@@ -14,6 +14,7 @@ import {
 import {checkPrivatePlatformR2Bucket,makeTenantR2Adapters}
  from "./tenant-recovery-r2-provider.mjs";
 import {copyTenantProtectedObjects} from "./tenant-recovery-r2-copy.mjs";
+import {attestProductionTenantNeon} from "./tenant-recovery-neon-attest.mjs";
 import {inspectRecoveredTenantSql} from "./tenant-recovery-sql-qa.mjs";
 
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
@@ -39,6 +40,7 @@ export function assertPhysicalRecoveryRuntime(env){
 export async function executeTenantPhysicalRecovery({
  env=process.env,readRegistry=readTrustedTenantRegistry,
  validatePgTargets=verifyTenantPostgresTargets,
+ attestNeon=attestProductionTenantNeon,
  attestR2=checkPrivatePlatformR2Bucket,
  postgres=fullTenantPostgresRecovery,
  sqlQa=inspectRecoveredTenantSql,
@@ -50,6 +52,10 @@ export async function executeTenantPhysicalRecovery({
  try{
   const registered=await readRegistry({env,requested});
   validatePgTargets({env,registered,requested});
+  phase="neon_provider_source_attestation";
+  const providerSource=await attestNeon({env});
+  if(providerSource?.providerAttested!==true||providerSource.noNeonWrites!==true)
+   refuse("RECOVERY_NEON_PRODUCTION_SOURCE_NOT_ATTESTED");
   phase="r2_private_bucket_provider_preflight";
   const privacy=await attestR2({env});
   if(privacy?.providerPrivate!==true)
