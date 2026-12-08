@@ -12,11 +12,15 @@ on:
       - 'scripts/nipe-production-isolated-target-gate.mjs'
       - 'scripts/nipe-production-schema-scope-audit.mjs'
       - 'scripts/nipe-production-zip-input.mjs'
+      - 'scripts/nipe-isolated-atomic-import.mjs'
+      - 'scripts/nipe-recovery-only-object-stage.mjs'
       - 'config/nipe-production-recovery-schema-inventory-20261208.json'
       - 'tests/nipe-production-recovery-coverage.test.mjs'
       - 'tests/nipe-production-isolated-target-gate.test.mjs'
       - 'tests/nipe-production-schema-scope-audit.test.mjs'
       - 'tests/nipe-production-zip-input.test.mjs'
+      - 'tests/nipe-isolated-atomic-import.test.mjs'
+      - 'tests/nipe-recovery-only-object-stage.test.mjs'
       - 'tests/nipe-production-backup-scope.test.mjs'
       - 'tests/nipe-production-recovery-ui-contract.test.mjs'
       - '.github/workflows/nipe-production-recovery-coverage.yml'
@@ -40,6 +44,8 @@ jobs:
         run: node --test tests/nipe-production-recovery-coverage.test.mjs
       - name: Enforce truthful portable backup scope and rehearsal semantics
         run: node --test tests/nipe-production-backup-scope.test.mjs
+      - name: Exercise synthetic atomic staging and R2 readback without live connections
+        run: node --test tests/nipe-isolated-atomic-import.test.mjs tests/nipe-recovery-only-object-stage.test.mjs
       - name: Verify real encrypted ZIP input reader with synthetic fixtures only
         run: node --test tests/nipe-production-zip-input.test.mjs
       - name: Detect unclassified tables in real Nipe production catalog
