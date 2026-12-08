@@ -6,7 +6,7 @@
 [CmdletBinding()]
 param(
   [Parameter(Mandatory=$true)]
-  [ValidateSet("ExportFullDatabase","VerifyFullDatabaseArchive","RestoreIsolatedDatabaseOnly","CreatePrivateRecoveryBucket")]
+  [ValidateSet("Preflight","ExportFullDatabase","VerifyFullDatabaseArchive","RestoreIsolatedDatabaseOnly","CreatePrivateRecoveryBucket")]
   [string]$Action
 )
 Set-StrictMode -Version Latest
@@ -50,6 +50,37 @@ Write-Host "Only the isolated recovery database and bucket may receive restored 
 Write-Host "Never use the existing red live Restore backup action for testing."
 try {
   switch ($Action) {
+    "Preflight" {
+      # No database, Cloudflare, internet connection or secrets are opened.
+      $node = Get-Command node -ErrorAction SilentlyContinue
+      $dump = Get-Command pg_dump -ErrorAction SilentlyContinue
+      $restore = Get-Command pg_restore -ErrorAction SilentlyContinue
+      $psql = Get-Command psql -ErrorAction SilentlyContinue
+      if (-not $node) { throw "Node.js 22 or newer is required before real recovery." }
+      if (-not $dump -or -not $restore -or -not $psql) {
+        throw "PostgreSQL 17 client tools must be in PATH before real recovery."
+      }
+      $nodeVersion = (& node --version).Trim()
+      $dumpVersion = (& pg_dump --version).Trim()
+      $restoreVersion = (& pg_restore --version).Trim()
+      $psqlVersion = (& psql --version).Trim()
+      if ($nodeVersion -notmatch '^v(2[2-9]|[3-9][0-9])\.') {
+        throw "Node.js v22 or newer is required."
+      }
+      foreach ($toolVersion in @($dumpVersion,$restoreVersion,$psqlVersion)) {
+        if ($toolVersion -notmatch '\b17\.[0-9]+\b') {
+          throw "PostgreSQL 17 client tools are required and must be version-compatible."
+        }
+      }
+      if (-not (Test-Path -LiteralPath (Join-Path $root "scripts/nipe-full-pg-archive-toc.mjs"))) {
+        throw "The required authenticated Nipe archive preflight is missing. Download the latest reviewed PR #155 branch."
+      }
+      Write-Host "NIS_REAL_RECOVERY_OPERATOR_PREFLIGHT_PASSED"
+      Write-Host "Node: $nodeVersion"
+      Write-Host "PostgreSQL client version: $dumpVersion"
+      Write-Host "No database connection, backup operation, R2 object, or production data was touched."
+      Write-Host "This preflight alone does not authorize production snapshot export or restore."
+    }
     "ExportFullDatabase" {
       if (-not (Get-Command pg_dump -ErrorAction SilentlyContinue)) { throw "PostgreSQL 17 pg_dump is required in PATH." }
       $path=Need-Text "Absolute OUTSIDE-REPOSITORY .nipg output path"
