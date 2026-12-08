@@ -44,6 +44,7 @@ test('PostgreSQL subprocess arguments never include secrets or production connec
  assert.ok(c.dump.args.includes('--schema-only'));
  assert.ok(c.dump.args.includes('--no-privileges'));
  assert.ok(c.apply.args.includes('--single-transaction'));
+ assert.deepEqual(c.apply.args.slice(c.apply.args.indexOf('--file'),c.apply.args.indexOf('--file')+2),['--file','-']);
 });
 test('dry run executes only counts and never invokes pg_dump or psql writes',async()=>{
  const calls=[];
@@ -99,6 +100,7 @@ test('complete source schema is applied only after successful dump, with atomic 
  assert.ok(written.startsWith(ATOMIC_EMPTY_DESTINATION_GUARD));
  assert.match(written,/CREATE TABLE public.synthetic_only/);
  assert.ok(commands.apply.args.includes('--single-transaction'));
+ assert.deepEqual(commands.apply.args.slice(commands.apply.args.indexOf('--file'),commands.apply.args.indexOf('--file')+2),['--file','-']);
 });
 test('source dump with unsafe psql meta command never starts target apply',async()=>{
  const commands=planCommands(validateQaUrl(env.NIPE_QA_TEMPLATE_URL,QA.template),validateQaUrl(env.NIPE_QA_RECOVERY_URL,QA.destination));
