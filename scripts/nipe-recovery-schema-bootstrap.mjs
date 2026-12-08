@@ -168,7 +168,7 @@ $nipe_recovery_guard$;\n`;
 // SQLSTATE is returned to the operator, never the raw SQL / schema stderr.
 export function classifyPsqlError(stderr){
   if(typeof stderr!=='string')return 'QA_SCHEMA_APPLY_FAILED';
-  const matches=[...stderr.matchAll(/(?:ERROR|FATAL|PANIC):\\s*([0-9A-Z]{5})\\b/g)];
+  const matches=[...stderr.matchAll(/(?:ERROR|FATAL|PANIC):\s*([0-9A-Z]{5})\b/g)];
   if(!matches.length)return 'QA_SCHEMA_APPLY_FAILED';
   return 'QA_SCHEMA_APPLY_FAILED_SQLSTATE_'+matches.at(-1)[1];
 }
