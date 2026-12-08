@@ -4,6 +4,8 @@
  * Intended for platform owner run on reviewed main, not school administrators.
  */
 import {checkPrivatePlatformR2Bucket} from "./tenant-recovery-r2-provider.mjs";
+import {resolve} from "node:path";
+import {pathToFileURL} from "node:url";
 export class PlatformRecoveryBucketRefusal extends Error{
  constructor(code){super(code);this.name="PlatformRecoveryBucketRefusal";this.code=code;}
 }
@@ -43,4 +45,15 @@ export async function ensurePlatformRecoveryBucket({env=process.env,fetcher=fetc
  return {status:"PRIVATE_PLATFORM_RECOVERY_BUCKET_VERIFIED",
   bucket:BUCKET,sourceBucketUntouched:true,createdOrPreexisting:true,
   principalAccessSecretsNotCreated:true,liveSchoolDataUnchanged:true};
+}
+
+if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){
+ try{
+  const result=await ensurePlatformRecoveryBucket();
+  process.stdout.write(JSON.stringify(result)+"\n");
+ }catch(e){
+  process.stderr.write((e instanceof PlatformRecoveryBucketRefusal?e.code:
+   "PLATFORM_RECOVERY_BUCKET_OPERATION_FAILED")+"\n");
+  process.exitCode=1;
+ }
 }
