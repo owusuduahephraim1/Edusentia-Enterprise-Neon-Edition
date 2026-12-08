@@ -8,6 +8,9 @@ on:
       - '.github/workflows/nipe-recovery-contract.yml'
       - 'scripts/nipe-isolated-recovery-contract.mjs'
       - 'tests/nipe-isolated-recovery-contract.test.mjs'
+      - 'scripts/nipe-recovery-schema-bootstrap.mjs'
+      - 'tests/nipe-recovery-schema-bootstrap.test.mjs'
+      - 'docs/NIPE_QA_SCHEMA_BOOTSTRAP_2026-12-08.md'
   workflow_dispatch:
 
 permissions:
@@ -24,6 +27,8 @@ jobs:
           node-version: '22'
       - name: Verify NISB2 AES-GCM, gzip, row inventories, R2 ciphertext and cleanroom identity
         run: node --test tests/nipe-isolated-recovery-contract.test.mjs
+      - name: Verify QA schema-only bootstrap safeguards without database credentials
+        run: node --test tests/nipe-recovery-schema-bootstrap.test.mjs
       - name: Enforce read-only boundary
         run: |
           echo 'Only synthetic Nipe archive data was processed.' >> "$GITHUB_STEP_SUMMARY"
