@@ -14,7 +14,7 @@ const key="synthetic-nis-zip-20261208";
 
 async function fixture({alterIndex,alterManifest,alterPayload,includeExtra}={}){
  const data={metadata:{backup_id:SOURCE.backupId,backup_key:key},
-  tables:{school_settings:[{school_name:"SYNTHETIC ONLY NIS TEST"}],
+  tables:{school_settings:[{tenant_code:"NIS-000001",school_name:"SYNTHETIC ONLY NIS TEST"}],
     students:[{id:"fixture-student-1"}]},auth_users:[{id:"fixture-user-1"}]};
  if(alterPayload)alterPayload(data);
  const json=Buffer.from(JSON.stringify(data));
@@ -88,6 +88,13 @@ test("tampered index or manifest locations cannot change archive scope",async()=
  const bad=await fixture({alterManifest:m=>{m.storage.objects[0].backup_path="full/"+key+"/storage/student-photos/elsewhere.nisb"}});
  await assert.rejects(()=>inspectNipeProductionZip(args(bad)),
   /NIS_ZIP_OBJECT_PATH_INVALID/);
+});
+test("correctly encrypted backup from another school is refused on decrypted tenant identity",async()=>{
+ const otherSchool=await fixture({alterPayload:p=>{
+  p.tables.school_settings[0].tenant_code="OTHER-000002";
+ }});
+ await assert.rejects(()=>inspectNipeProductionZip(args(otherSchool)),
+   /RECOVERY_SCHOOL_IDENTITY_MISMATCH/);
 });
 test("invalid ciphertext or incorrect encryption key is rejected without identifying records",async()=>{
  const bytes=await fixture();
