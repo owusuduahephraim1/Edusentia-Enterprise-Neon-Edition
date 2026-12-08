@@ -256,6 +256,22 @@ async function makeS3Adapters(env){
  };
 }
 /**
+ * Credential and empty-destination preflight, before touching the database.
+ * Uses the exact same source and private target adapters as the real copy.
+ */
+export async function preflightNipeRealR2Access({env=process.env}={}){
+ if(!UUID.test(env.NIS_RECOVERY_RUN_ID||""))
+  refuse("NIS_R2_RECOVERY_RUN_ID_INVALID");
+ const {source,target}=await makeS3Adapters(env);
+ if(await source.headBucket()!==true||await target.headBucket()!==true)
+  refuse("NIS_R2_PRIVATE_S3_CREDENTIALS_OR_BUCKET_UNAVAILABLE");
+ if(await target.prefixHasObjects("isolated-recovery/"+env.NIS_RECOVERY_RUN_ID+"/"))
+  refuse("NIS_R2_RECOVERY_PREFIX_NOT_EMPTY");
+ return {sourceReadAccessVerified:true,targetPrivateAccessVerified:true,
+  recoveryPrefixEmpty:true};
+}
+
+/**
  * Actual isolated R2 stage, invoked only after a complete PostgreSQL restore.
  * No SHA or file keys are exposed in program output.
  */
