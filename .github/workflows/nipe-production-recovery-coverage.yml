@@ -19,7 +19,9 @@ on:
       - 'scripts/nipe-isolated-recovery-coordinator.mjs'
       - 'config/nipe-production-recovery-schema-inventory-20261208.json'
       - 'config/nipe-production-data-continuity-check-20261208.json'
+      - 'config/nipe-production-protected-r2-census-20261208.json'
       - 'tests/nipe-production-recovery-coverage.test.mjs'
+      - 'tests/nipe-production-protected-r2-parity.test.mjs'
       - 'tests/nipe-production-isolated-target-gate.test.mjs'
       - 'tests/nipe-production-schema-scope-audit.test.mjs'
       - 'tests/nipe-production-data-continuity-audit.test.mjs'
@@ -52,6 +54,8 @@ jobs:
         run: npm install --ignore-scripts --no-audit --no-fund
       - name: Assert unbacked datasets and missing finance are NO-GO
         run: node --test tests/nipe-production-recovery-coverage.test.mjs
+      - name: Verify Principal signature R2 coverage against real Nipe inventory
+        run: node --test tests/nipe-production-protected-r2-parity.test.mjs
       - name: Enforce truthful portable backup scope and rehearsal semantics
         run: node --test tests/nipe-production-backup-scope.test.mjs
       - name: Exercise synthetic atomic staging and R2 readback without live connections
