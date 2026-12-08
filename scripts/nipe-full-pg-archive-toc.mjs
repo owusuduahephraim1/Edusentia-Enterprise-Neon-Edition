@@ -65,7 +65,7 @@ export function assessFullPgToc({text,catalog=inventory(),expectedExtensions=EXP
  let tableRecords=0;
  for(const line of text.split(/\r?\n/)){
   if(!/^\d+;\s/.test(line))continue;
-  const tbl=line.match(/^\d+;\s+\d+\s+\d+\s+TABLE\s+(\S+)\s+(\S+)(?:\s+|$)/);
+  const tbl=line.match(/^\d+;\s+\d+\s+\d+\s+TABLE\s+(?!DATA\b|ATTACH\b)(\S+)\s+(\S+)(?:\s+|$)/);
   if(tbl){
    tableRecords++;
    const name=tbl[1]+"."+tbl[2];
