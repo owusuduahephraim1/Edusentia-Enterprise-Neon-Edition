@@ -1112,8 +1112,8 @@
         isolatedButton.disabled=true;
         try{
           const result=await api().scheduledBackup("isolated_restore_start",{});
-          if(result?.realRestorationCertified!==true)throw new Error("No full isolated restoration certificate was returned.");
-          notify("Isolated restore verified","The recovery executor returned a completed full-system certificate.","success");
+          if(result?.status!=="queued"||!result?.run_id)throw new Error("Protected recovery runner did not confirm that the isolated test was queued.");
+          notify("Safe restore test queued","The protected recovery runner accepted the real isolated test. Live school records will not be overwritten. Final certification requires independent verification.","success");
           await renderBackup();
         }catch(e){notify("Safe restore not started",friendly(e),"warning");}
         finally{if(isolatedButton.isConnected)isolatedButton.disabled=false;}
