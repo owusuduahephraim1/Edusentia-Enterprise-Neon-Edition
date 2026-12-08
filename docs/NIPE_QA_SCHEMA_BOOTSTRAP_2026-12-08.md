@@ -68,3 +68,37 @@ The script first verifies a complete successful `pg_dump --schema-only --no-owne
 - `scripts/nipe-qa-schema-candidate.mjs` is a **pure, catalogue-metadata-only acceptance guard** with six synthetic regression tests. It rejects mismatched source identity, a changed template quarantine, nonempty/unprotected target, schema fingerprint drift, missing backup definitions and unexpected objects. Its positive result **does not authorize switching the bootstrap source or importing records**.
 - **Next prerequisite:** design and explicitly review an alternate QA synthetic `pg_dump --schema-only` source path with exact roles/privilege boundaries and the known recovery schema exceptions. Do not adapt the original `edusentia_tenant_template` connection by enabling its connection flag.
 - No school archive, plaintext secret, live student records, production database write, QA schema install or R2 mutation was performed in this investigation.
+
+
+## QA synthetic schema source: standalone guarded implementation
+
+The original command remains **blocked** because the named tenant template is connection-locked. Do not enable connections to it or replace `NIPE_QA_TEMPLATE_URL` with another database. For an expressly reviewed alternative, use the separate script `scripts/nipe-qa-synthetic-schema-bootstrap.mjs`. It does not connect to the template.
+
+**Read-only catalogue evidence (December 8):**
+- Exact permitted source: `edusentia_qa_000001`, project `damp-bird-25634962`, protected recovery branch `br-withered-mode-bezu6i5q`.
+- Source: 291 application tables; 64 exported backup table definitions present; fingerprint `a5eb6c07c78f238070b56aa919fbab5d`; release versions tenant runtime `0020` and compatibility `0048`.
+- QA source has two extra recovery-specific tables beyond the 289 production application tables. The previously observed recovery-history constraint and function differences are still subject to acceptance review.
+- Target: `edusentia_nipe_disaster_recovery_20261207`, same protected QA branch, **zero application tables**.
+- Existing template remains `datallowconn=false`, owner `edusentia_provisioner`. Neither source review nor schema-only installation should change it.
+
+**Execution protections:** the implementation accepts only the two exact QA database names and pinned direct QA host, requires `sslmode=require`, refuses unexpected URL arguments and production host, validates fresh catalogue values, rejects a nonempty target, and exports only schema via `pg_dump --schema-only --no-owner --no-privileges`. It waits for an entire successful bounded export before connecting to the destination. The schema and a **postflight exact-count and fingerprint assertion** are applied in one `psql --single-transaction --file=-` transaction; a mismatch raises an exception and rolls back. This uses no student data, passwords from school archives, R2 objects or Cloudflare secrets.
+
+In a **private operator-controlled environment only**, after separately provisioning scoped QA-only Postgres connections as `NIPE_QA_SYNTHETIC_SOURCE_URL` (readable source) and `NIPE_QA_RECOVERY_URL` (empty destination), run the **read-only** command:
+
+```sh
+node scripts/nipe-qa-synthetic-schema-bootstrap.mjs --preflight
+```
+
+That preflight does not write. It does not certify role grants, RLS behavior, content or a full recovery. A schema-only installation is **not yet authorized or executed**. If a separate owner decision explicitly approves this exact QA-only schema installation, supply all of the following **only in the private runtime**, never in chat or CI:
+
+- `NIPE_QA_SCHEMA_CONFIRM=APPLY-SCHEMA-ONLY-TO-NIPE-QA`
+- `NIPE_QA_SYNTHETIC_SOURCE_CONFIRM=USE-REVIEWED-QA-SYNTHETIC-SCHEMA`
+- `NIPE_QA_TARGET_PROJECT=damp-bird-25634962`
+- `NIPE_QA_TARGET_BRANCH=br-withered-mode-bezu6i5q`
+- `NIPE_QA_TARGET_PROTECTED_ATTESTATION=PROTECTED-QA-BRANCH-VERIFIED`, but **only after re-reading current Neon branch protection**.
+
+Then the approved operator may run `node scripts/nipe-qa-synthetic-schema-bootstrap.mjs --apply-qa-synthetic-schema-only`. This command must not be executed automatically in CI or against any public URL.
+
+**Scope limitations:** the script pins a prior read-only production/QA column-inventory comparison but does not re-query production at runtime. The branch-protection flag is an operator attestation, not an API-backed proof. `--no-privileges` intentionally omits grants; source role ownership, RLS grants, security-definer execution and function behavior need separate certification before a school archive is imported. The 291-table QA schema is not identical to the 289-table production schema. An authenticated end-to-end restore of the actual Nipe archive is still a separate, unimplemented phase.
+
+**Never merge PR #154 to the production release solely because synthetic tests pass.**
