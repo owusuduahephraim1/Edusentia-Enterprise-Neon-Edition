@@ -91,7 +91,7 @@ export function buildSyntheticPlan(source,target){
     sourceMetadata:spec('psql',[...psqlOpts,...pgArgs(source),'--command',SOURCE_METADATA_SQL],source,'sourceMetadata'),
     targetMetadata:spec('psql',[...psqlOpts,...pgArgs(target),'--command',TARGET_METADATA_SQL],target,'targetMetadata'),
     dump:spec('pg_dump',[...pgArgs(source),'--schema-only','--no-owner','--no-privileges','--no-comments','--no-security-labels'],source,'schemaDump'),
-    apply:spec('psql',[...pgArgs(target),'--no-psqlrc','--set=ON_ERROR_STOP=1','--single-transaction','--file','-','--quiet'],target,'schemaApply')
+    apply:spec('psql',[...pgArgs(target),'--no-psqlrc','--set=ON_ERROR_STOP=1','--set=VERBOSITY=sqlstate','--single-transaction','--file','-','--quiet'],target,'schemaApply')
   };
 }
 function json(raw,kind){
