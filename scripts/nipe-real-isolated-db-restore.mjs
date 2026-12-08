@@ -13,6 +13,8 @@ import {pathToFileURL} from "node:url";
 import {
  authenticateFullPgArchive,unsealVerifiedFullPgToWritable
 } from "./nipe-full-pg-archive-envelope.mjs";
+import {inspectEncryptedNipeFullPgArchive}
+ from "./nipe-full-pg-archive-toc.mjs";
 
 const DEST=Object.freeze({
  project:"calm-grass-25059501",
@@ -110,7 +112,8 @@ const invalidateSql=[
 export async function performIsolatedDatabaseRestore({
  env=process.env,runSql=processText,spawnProcess=spawn,
  authenticate=authenticateFullPgArchive,
- unseal=unsealVerifiedFullPgToWritable
+ unseal=unsealVerifiedFullPgToWritable,
+ inspectArchive=inspectEncryptedNipeFullPgArchive
 }={}){
  const checked=verifyIsolatedTarget({
   url:env.NIS_ISOLATED_DATABASE_URL,
@@ -140,6 +143,17 @@ export async function performIsolatedDatabaseRestore({
     proof.artifactSha256.toLowerCase()!==
      env.NIS_EXPECTED_ENCRYPTED_SHA256.toLowerCase())
   refuse("NIS_FULL_ARCHIVE_SHA256_IDENTITY_MISMATCH");
+
+ // Confirm exact Nipe SOURCE identity, all 274 TABLE definitions, nine
+ // production schemas and required PostgreSQL extensions from the archive
+ // *without* a database connection. Refuse a partial or unrelated backup
+ // before spawning the database-writing pg_restore process.
+ const scope=await inspectArchive({
+  encryptedPath:path,keyHex:env.NIS_FULL_PG_KEY_HEX,verified:proof
+ });
+ if(scope?.status!=="NIS_FULL_PG_ARCHIVE_CATALOG_MATCHED_READ_ONLY"||
+    scope?.verifiedTables!==274||scope?.noDatabaseConnected!==true)
+  refuse("NIS_FULL_ARCHIVE_CATALOG_PREFLIGHT_REFUSED");
 
  const restore=spawnProcess("pg_restore",[
   "--single-transaction","--exit-on-error",
