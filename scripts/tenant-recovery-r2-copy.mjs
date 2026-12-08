@@ -20,8 +20,9 @@ export async function copyTenantProtectedObjects({
     typeof target.put!=="function"||typeof target.get!=="function"||
     typeof target.list!=="function")
   refuse("RECOVERY_R2_ISOLATED_BUCKET_ADAPTER_REQUIRED");
- if((await target.list(plan.recoveryPrefix)).length>0)
-  refuse("RECOVERY_R2_TARGET_TENANT_PREFIX_NOT_EMPTY");
+ const existing=await target.list(plan.recoveryPrefix);
+ if(!Array.isArray(existing))refuse("RECOVERY_R2_TARGET_INVENTORY_INVALID");
+ if(existing.length>0)refuse("RECOVERY_R2_TARGET_TENANT_PREFIX_NOT_EMPTY");
  const verified=[];let total=0;
  for(const key of inventory.objectKeys){
   const meta=await source.head(key);
