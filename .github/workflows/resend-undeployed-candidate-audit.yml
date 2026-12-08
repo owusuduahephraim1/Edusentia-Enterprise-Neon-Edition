@@ -1,0 +1,75 @@
+name: Audit undeployed Resend Worker candidate bindings (read-only)
+
+# Do not schedule, deploy, send mail, modify bindings or touch tenant data.
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/resend-undeployed-candidate-audit.yml'
+      - 'scripts/audit-resend-undeployed-worker-version.mjs'
+      - 'tests/audit-resend-undeployed-worker-version.test.mjs'
+  workflow_dispatch:
+    inputs:
+      action:
+        type: choice
+        required: true
+        description: 'Verify Cloudflare candidate version and deployed traffic, READ-ONLY'
+        options: [AUDIT_ONLY]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudflare-worker-production
+  cancel-in-progress: false
+
+jobs:
+  regression:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Test Cloudflare version metadata without any provider calls
+        run: node --test tests/audit-resend-undeployed-worker-version.test.mjs
+
+  manual-main-guard:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Reject non-main or non-read-only workflow dispatch
+        shell: bash
+        env:
+          REF: ${{ github.ref }}
+          ACTION: ${{ inputs.action }}
+        run: |
+          set -euo pipefail
+          test "$REF" = 'refs/heads/main'
+          test "$ACTION" = 'AUDIT_ONLY'
+          echo 'Authorized one-time read-only Cloudflare metadata audit.'
+
+  verify-cloudflare-versions:
+    if: github.event_name == 'workflow_dispatch'
+    needs: manual-main-guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    environment:
+      name: edusentia-worker-production
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      EDUSENTIA_AUDIT_ACTION: ${{ inputs.action }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Verify candidate version secret NAMES and unchanged live traffic
+        run: node scripts/audit-resend-undeployed-worker-version.mjs --audit
+      - if: success()
+        name: Record candidate verification without revealing any credential
+        run: |
+          echo 'Undeployed candidate binding names verified. Active deployment contains no Resend sender bindings.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Read-only audit; no Worker version creation or deployment, no mail sent, no Neon/Paystack or R2 changes.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Keep commercial production release NO-GO until all recovery and other gates are certified.' >> "$GITHUB_STEP_SUMMARY"
