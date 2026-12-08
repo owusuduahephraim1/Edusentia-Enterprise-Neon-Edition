@@ -164,6 +164,14 @@ BEGIN
  END IF;
 END
 $nipe_recovery_guard$;\n`;
+// PostgreSQL psql supports VERBOSITY=sqlstate. Only a five-character
+// SQLSTATE is returned to the operator, never the raw SQL / schema stderr.
+export function classifyPsqlError(stderr){
+  if(typeof stderr!=='string')return 'QA_SCHEMA_APPLY_FAILED';
+  const matches=[...stderr.matchAll(/(?:ERROR|FATAL|PANIC):\\s*([0-9A-Z]{5})\\b/g)];
+  if(!matches.length)return 'QA_SCHEMA_APPLY_FAILED';
+  return 'QA_SCHEMA_APPLY_FAILED_SQLSTATE_'+matches.at(-1)[1];
+}
 export async function applyVerifiedSchema(applySpec,schema,{spawnImpl=spawn,postflightSql=''}={}){
   if(typeof postflightSql!=='string'||postflightSql.length>65536)refuse('QA_SCHEMA_POSTFLIGHT_INVALID');
   if(!Buffer.isBuffer(schema)||!schema.byteLength)refuse('QA_SCHEMA_DUMP_FAILED');
@@ -171,20 +179,23 @@ export async function applyVerifiedSchema(applySpec,schema,{spawnImpl=spawn,post
     const child=spawnImpl(applySpec.exe,applySpec.args,{
       env:applySpec.env,stdio:['pipe','ignore','pipe'],shell:false,windowsHide:true
     });
-    let settled=false,stderrBytes=0;
+    let settled=false,stderrBytes=0,stderrTail='';
     const fail=code=>{
       if(settled)return;
       settled=true;child.kill();reject(new SafeRecoveryError(code));
     };
     child.stderr.on('data',chunk=>{
       stderrBytes+=Buffer.byteLength(chunk);
+      // Keep only a small in-memory tail to extract a five-character SQLSTATE.
+      // Never print schema SQL, connection details or the stderr message itself.
+      stderrTail=(stderrTail+String(chunk)).slice(-16384);
       if(stderrBytes>128000)fail('QA_SCHEMA_APPLY_FAILED');
     });
     child.stdin.on('error',()=>fail('QA_SCHEMA_APPLY_FAILED'));
     child.on('error',()=>fail('QA_POSTGRES_CLIENT_UNAVAILABLE'));
     child.on('close',code=>{
       if(settled)return;
-      if(code!==0)return fail('QA_SCHEMA_APPLY_FAILED');
+      if(code!==0)return fail(classifyPsqlError(stderrTail));
       settled=true;resolve();
     });
     // PostgreSQL 17 requires --file=- with --single-transaction for stdin.
