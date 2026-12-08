@@ -25,6 +25,7 @@ on:
       - 'tests/nipe-production-data-continuity-audit.test.mjs'
       - 'tests/nipe-production-zip-input.test.mjs'
       - 'tests/nipe-full-pg-archive-envelope.test.mjs'
+      - 'tests/nipe-full-pg-archive-envelope-postgres.test.mjs'
       - 'tests/nipe-isolated-atomic-import.test.mjs'
       - 'tests/nipe-real-postgres-atomic.test.mjs'
       - 'tests/nipe-full-database-snapshot-postgres.sh'
@@ -109,6 +110,10 @@ jobs:
         env:
           PG_CONTAINER: ${{ job.services.postgres.id }}
         run: docker exec -i -e NIS_SYNTHETIC_PG_SERVICE=1 "$PG_CONTAINER" sh -s < tests/nipe-full-database-snapshot-postgres.sh
+      - name: Encrypted full nine-schema snapshot and authenticated restore integration
+        env:
+          NIS_SYNTHETIC_PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: node --test tests/nipe-full-pg-archive-envelope-postgres.test.mjs
       - name: Explicitly disclaim disaster-recovery certification
         if: always()
         run: |
