@@ -25,6 +25,7 @@ on:
       - 'tests/nipe-production-zip-input.test.mjs'
       - 'tests/nipe-isolated-atomic-import.test.mjs'
       - 'tests/nipe-real-postgres-atomic.test.mjs'
+      - 'tests/nipe-full-database-snapshot-postgres.sh'
       - 'tests/nipe-recovery-only-object-stage.test.mjs'
       - 'tests/nipe-isolated-recovery-coordinator.test.mjs'
       - 'tests/nipe-production-backup-scope.test.mjs'
@@ -100,6 +101,10 @@ jobs:
         run: npm install --no-save --ignore-scripts --no-audit --no-fund pg@8.23.1
       - name: Test real PostgreSQL commit, rollback and no-production-target guards
         run: node --test tests/nipe-real-postgres-atomic.test.mjs
+      - name: Exercise full nine-schema pg_dump and pg_restore using synthetic records only
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: docker exec -i -e NIS_SYNTHETIC_PG_SERVICE=1 "$PG_CONTAINER" sh -s < tests/nipe-full-database-snapshot-postgres.sh
       - name: Explicitly disclaim disaster-recovery certification
         if: always()
         run: |
