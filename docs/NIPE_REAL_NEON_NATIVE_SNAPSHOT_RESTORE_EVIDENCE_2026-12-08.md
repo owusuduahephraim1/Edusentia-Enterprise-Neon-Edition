@@ -12,7 +12,7 @@ This is **not a NIPG01 archive restore**, **not a NISB2 ZIP restore**, and **not
 - Neon-native production snapshot created: `snap-ancient-wind-b52sbnko`, timestamp approximately 2026-12-08T21:28Z.
 - New isolated branch physically restored **from this provider snapshot**: `br-crimson-union-b529rzcw`, name `nipe-native-snapshot-restore-validation-20261208`.
 - `restore_snapshot` was invoked with `finalize:false`; production branch was never replaced.
-- Temporary branch expires 2026-12-11T00:00:00Z. Its compute was capped at 0.25 CU with idle suspension after 60 seconds to limit cost.
+- Temporary branch expires 2026-12-11T00:00:00Z. Its compute was capped at 0.25 CU with idle suspension after 60 seconds to limit cost. After the read-only verification, the temporary branch compute endpoint was explicitly **disabled**, preventing further database connections unless separately reenabled.
 - Source and restored branch were independently queried read-only on the Nipe database for PostgreSQL catalog counts. Both returned the same **274** physical tables across **nine** schemas.
 
 | Schema | Production | Restored provider snapshot |
