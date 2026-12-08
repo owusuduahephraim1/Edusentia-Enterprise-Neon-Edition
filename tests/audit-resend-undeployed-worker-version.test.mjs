@@ -82,13 +82,13 @@ test('deployed candidate is never misrepresented as undeployed',async()=>{
  assert.ok(deploymentVersionIds(deployments).has(ACTIVE));
  const liveCandidate={success:true,result:{deployments:[{id:'current',
  versions:[{version_id:VERSION,percentage:100}]}]}};
- await assert.rejects(()=>auditUndeployedCandidate({env,...fakeHttp({live:liveCandidate})}),/already serving/);
+ await assert.rejects(()=>auditUndeployedCandidate({env,...fakeHttp({live:liveCandidate})}),/AUDIT_FAILED stage=deployment-match reason=CANDIDATE_ALREADY_DEPLOYED/);
 });
 test('fail when active Worker already has email bindings or cannot identify version',async()=>{
  const current={...settings,result:{bindings:[...settings.result.bindings,
   {name:'RESEND_API_KEY',type:'secret_text'}]}};
- await assert.rejects(()=>auditUndeployedCandidate({env,...fakeHttp({setting:current})}),/unexpectedly contains/);
- await assert.rejects(()=>auditUndeployedCandidate({env,...fakeHttp({listData:{success:true,result:{items:[]}}})}),/unambiguously/);
+ await assert.rejects(()=>auditUndeployedCandidate({env,...fakeHttp({setting:current})}),/AUDIT_FAILED stage=active-worker-bindings reason=LIVE_EMAIL_BINDINGS_UNEXPECTED/);
+ await assert.rejects(()=>auditUndeployedCandidate({env,...fakeHttp({listData:{success:true,result:{items:[]}}})}),/AUDIT_FAILED stage=candidate-select reason=CANDIDATE_NOT_UNIQUE/);
 });
 test('read-only end-to-end test emits sanitized whitelist and only GET requests',async()=>{
  const f=fakeHttp();
