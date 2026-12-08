@@ -1,0 +1,33 @@
+name: Nipe production restore coverage contract (read-only)
+
+# This workflow evaluates source-code inventories only. No secrets, SQL,
+# production dataset download, worker deployment or Cloudflare access.
+on:
+  pull_request:
+    paths:
+      - 'worker/src/backup-service.ts'
+      - 'worker/src/restore-service.ts'
+      - 'scripts/nipe-production-recovery-coverage.mjs'
+      - 'tests/nipe-production-recovery-coverage.test.mjs'
+      - '.github/workflows/nipe-production-recovery-coverage.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fail-closed-coverage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Assert unbacked datasets and missing finance are NO-GO
+        run: node --test tests/nipe-production-recovery-coverage.test.mjs
+      - name: Mark coverage status explicitly
+        run: |
+          echo 'Nipe production recovery: NOT CERTIFIED.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Passing this job only proves the coverage gap is accurately detected.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'No backup was restored and no school data were inspected.' >> "$GITHUB_STEP_SUMMARY"
