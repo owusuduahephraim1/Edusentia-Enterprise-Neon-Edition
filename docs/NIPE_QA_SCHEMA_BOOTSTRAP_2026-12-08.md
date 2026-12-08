@@ -122,3 +122,21 @@ A Windows operator ran the owner-authorized schema-only import against the prote
 **Updated diagnostic behavior:** the local command now emits only fixed markers \`NIPE_QA_PHASE: SCHEMA_EXPORT_STARTED\`, \`SCHEMA_EXPORT_VERIFIED_IMPORT_STARTED\`, \`SCHEMA_IMPORT_TRANSACTION_COMPLETE\`, and \`SCHEMA_POSTFLIGHT_VERIFIED\`. Those markers contain no passwords or SQL. The operator should capture the single sanitized SQLSTATE if it fails and should never retry a failed install blindly. **The currently extracted older ZIP does not contain this update**. Obtain a fresh copy of the specific draft recovery branch before running another installation.
 
 **Release and disaster-recovery status remain NO-GO.** This does not certify a recovered database or restored archive. No production changes were made.
+
+
+## Confirmed QA schema fingerprint bug: SQLSTATE P0001 (8 December 2026)
+
+The diagnostic Windows retry reached `NIPE_QA_PHASE: SCHEMA_EXPORT_VERIFIED_IMPORT_STARTED` but terminated with `QA_SCHEMA_APPLY_FAILED_SQLSTATE_P0001`. Subsequent independent read-only Neon checks found **0** committed application tables, **0** application functions and **0** active `psql` sessions in `edusentia_nipe_disaster_recovery_20261207`. The single transaction rolled back.
+
+**Reproducible root-cause evidence from the identical 291-table QA source catalogue (read-only only):**
+
+| Session search_path | Calculated `format_type()`-based fingerprint |
+| --- | --- |
+| `public` | `a5eb6c07c78f238070b56aa919fbab5d` (expected) |
+| Empty (`''`) | `f705f29f7eaf46818f46a6fb1715cb0a` (mismatch) |
+
+The schema exporter deliberately clears `search_path`. The appended postflight `DO` block previously invoked `format_type(atttypid,atttypmod)` without restoring its `public` baseline. `format_type()` renders unqualified or schema-qualified user-defined type names depending on `search_path`. The pinned fingerprint therefore changed even when the underlying catalogue did not. The unqualified fingerprint check then raised the generic PL/pgSQL `P0001` error and rolled back the entire installation. This is a specifically **reproduced postflight fingerprint defect**, not evidence of corrupted production records. Other unrelated `P0001` throw sites theoretically exist, so the corrected code retains distinct guard codes if a further failure arises.
+
+**Corrective code (draft PR #154, not merged/deployed):** before calculating the in-transaction postflight fingerprint, the `DO` block now executes `PERFORM pg_catalog.set_config('search_path','public',true);` so the source and destination fingerprint calculations use the same name-resolution settings. Its exception codes are now `PZ101` (wrong recovery database) and `PZ102` (table-count/fingerprint mismatch). A synthetic regression test verifies the normalization precedes the fingerprint calculation and records the two independently observed fingerprints.
+
+**Safety constraints:** only the named protected QA recovery database may receive schema definitions; the source remains the separate synthetic QA database; no actual school archive, authentication secrets or production R2 objects are involved. Before the next operator-run QA schema-only installation, confirm latest CI checks pass, download the **updated recovery branch** (the existing Windows folder is stale), rerun a read-only preflight, and verify target is still empty. Never merge this draft PR as a substitute for complete recovery acceptance. If any further SQLSTATE occurs, stop without retrying.
