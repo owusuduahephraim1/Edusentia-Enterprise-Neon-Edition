@@ -19,13 +19,20 @@ test("production isolated restore start fails closed without a real executor",()
 });
 test("status does not misrepresent in-memory checks as physical recovery",()=>{
   const status=handler.slice(handler.indexOf('if(action==="isolated_restore_status")'),handler.indexOf('if(action==="isolated_restore_start")'));
-  assert.match(status,/start_allowed:false/);
+  assert.match(status,/start_allowed:nipeRecoveryAllowed/);
+  assert.match(handler,/NIS_REAL_RECOVERY_EXECUTOR_READY==="true"/);
+  assert.match(handler,/NIS_RECOVERY_WORKFLOW_DISPATCH_TOKEN/);
+  assert.match(handler,/ctx.tenantCode==="NIS-000001"/);
+  assert.match(handler,/ref:"main"/);
+  assert.match(handler,/realRestorationCertified:false/);
   assert.match(status,/full_school_recovery_certified:false/);
   assert.match(status,/no_live_data_modified:true/);
 });
-test("UI has separate disabled safe restore, with no live restore route reuse",()=>{
+test("UI displays queued protected execution without false completion",()=>{
   assert.match(frontend,/<h4>Test Restore Safely<\/h4>/);
   assert.match(frontend,/isolatedStatus\?\.start_allowed===true\?'':'disabled'/);
   assert.match(frontend,/scheduledBackup\("isolated_restore_start"/);
+  assert.match(frontend,/status!=="queued"/);
+  assert.match(frontend,/Safe restore test queued/);
   assert.match(frontend,/scheduledBackup\("execute_restore_import"/);
 });
