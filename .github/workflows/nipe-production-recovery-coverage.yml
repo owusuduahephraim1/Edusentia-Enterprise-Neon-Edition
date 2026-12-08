@@ -11,14 +11,17 @@ on:
       - 'scripts/nipe-production-recovery-coverage.mjs'
       - 'scripts/nipe-production-isolated-target-gate.mjs'
       - 'scripts/nipe-production-schema-scope-audit.mjs'
+      - 'scripts/nipe-production-data-continuity-audit.mjs'
       - 'scripts/nipe-production-zip-input.mjs'
       - 'scripts/nipe-isolated-atomic-import.mjs'
       - 'scripts/nipe-recovery-only-object-stage.mjs'
       - 'scripts/nipe-isolated-recovery-coordinator.mjs'
       - 'config/nipe-production-recovery-schema-inventory-20261208.json'
+      - 'config/nipe-production-data-continuity-check-20261208.json'
       - 'tests/nipe-production-recovery-coverage.test.mjs'
       - 'tests/nipe-production-isolated-target-gate.test.mjs'
       - 'tests/nipe-production-schema-scope-audit.test.mjs'
+      - 'tests/nipe-production-data-continuity-audit.test.mjs'
       - 'tests/nipe-production-zip-input.test.mjs'
       - 'tests/nipe-isolated-atomic-import.test.mjs'
       - 'tests/nipe-real-postgres-atomic.test.mjs'
@@ -55,6 +58,8 @@ jobs:
         run: node --test tests/nipe-production-zip-input.test.mjs
       - name: Detect unclassified tables in real Nipe production catalog
         run: node --test tests/nipe-production-schema-scope-audit.test.mjs
+      - name: Detect active credential, audit and R2 metadata gaps from real Nipe counts
+        run: node --test tests/nipe-production-data-continuity-audit.test.mjs
       - name: Enforce isolated production restore target and no live side effects
         run: node --test tests/nipe-production-isolated-target-gate.test.mjs
       - name: Verify UI distinguishes integrity rehearsal from actual recovery
