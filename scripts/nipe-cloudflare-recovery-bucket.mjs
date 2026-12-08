@@ -47,15 +47,22 @@ export async function provisionNipeRecoveryBucket({
     current.result?.result?.name!==LIVE)
   refuse("NIS_R2_LIVE_ACCOUNT_IDENTITY_NOT_VERIFIED");
  const existing=await api("GET",root+"/"+RECOVERY);
- if(existing.status===200)
-  refuse("NIS_R2_RECOVERY_BUCKET_ALREADY_EXISTS_REVIEW_REQUIRED");
- if(existing.status!==404)
+ let createdThisRun=false;
+ if(existing.status===200){
+  // Idempotent read-only check of the EXACT requested bucket.
+  // Never create, overwrite, or change a bucket that already exists.
+  if(existing.result?.success!==true||
+     existing.result?.result?.name!==RECOVERY)
+   refuse("NIS_R2_EXISTING_RECOVERY_BUCKET_IDENTITY_MISMATCH");
+ }else if(existing.status===404){
+  const created=await api("POST",root,{name:RECOVERY});
+  if(![200,201].includes(created.status)||created.result?.success!==true||
+     created.result?.result?.name!==RECOVERY)
+   refuse("NIS_R2_RECOVERY_BUCKET_CREATION_FAILED");
+  createdThisRun=true;
+ }else{
   refuse("NIS_R2_RECOVERY_BUCKET_EXISTENCE_UNVERIFIED");
-
- const created=await api("POST",root,{name:RECOVERY});
- if(![200,201].includes(created.status)||created.result?.success!==true||
-    created.result?.result?.name!==RECOVERY)
-  refuse("NIS_R2_RECOVERY_BUCKET_CREATION_FAILED");
+ }
 
  const readback=await api("GET",root+"/"+RECOVERY);
  if(readback.status!==200||readback.result?.success!==true||
@@ -73,7 +80,9 @@ export async function provisionNipeRecoveryBucket({
   refuse("NIS_R2_RECOVERY_BUCKET_CUSTOM_DOMAINS_NOT_REFUTED");
 
  return {
-  status:"NIS_PRIVATE_RECOVERY_R2_BUCKET_CREATED",
+  status:createdThisRun?"NIS_PRIVATE_RECOVERY_R2_BUCKET_CREATED":
+    "NIS_PRIVATE_RECOVERY_R2_BUCKET_EXISTING_VERIFIED",
+  createdThisRun,
   existingAccountVerified:true,
   bucketName:RECOVERY,
   distinctFromLiveBucket:true,
