@@ -8,7 +8,7 @@ const BASE={
  CLOUDFLARE_API_TOKEN:"SYNTHETIC_TEST_CLOUDFLARE_TOKEN_ONLY",
  NIS_R2_BUCKET_SETUP_APPROVAL:"CREATE-PRIVATE-NIPE-RECOVERY-BUCKET-ONLY"
 };
-function fakeCloudflare({exists=false,badAccount=false,publicDev=false,customDomain=false,failCreate=false}={}){
+function fakeCloudflare({exists=false,badAccount=false,badExistingIdentity=false,publicDev=false,customDomain=false,failCreate=false}={}){
  const calls=[];
  const fetcher=async(url,request)=>{
   const path=new URL(url).pathname;
@@ -47,7 +47,7 @@ function fakeCloudflare({exists=false,badAccount=false,publicDev=false,customDom
     !x.pathname.includes("/domains/")){
    if(!created)return {
     status:exists?200:404,json:async()=>exists?
-     {success:true,result:{name:RECOVERY}}:{success:false,errors:[]}
+     {success:true,result:{name:badExistingIdentity?"unexpected-existing-bucket":RECOVERY}}:{success:false,errors:[]}
    };
   }
   return fetcher(url,request);
@@ -69,8 +69,23 @@ test("owner-approved action only creates distinct private recovery bucket in ver
  assert.ok(mocked.calls.every(x=>!["PUT","PATCH","DELETE"].includes(x.method)));
  assert.equal(mocked.calls.some(x=>x.method==="POST"&&x.path.includes("/"+LIVE)),false);
 });
-test("wrong account and existing recovery bucket are refused without writes",async()=>{
- for(const state of [{badAccount:true},{exists:true}]){
+test("existing verified private recovery bucket succeeds without any mutation",async()=>{
+ const mock=fakeCloudflare({exists:true});
+ const result=await provisionNipeRecoveryBucket({
+  env:BASE,fetcher:mock.fetcher
+ });
+ assert.equal(result.status,"NIS_PRIVATE_RECOVERY_R2_BUCKET_EXISTING_VERIFIED");
+ assert.equal(result.createdThisRun,false);
+ assert.equal(result.existingAccountVerified,true);
+ assert.equal(result.bucketName,RECOVERY);
+ assert.equal(result.publicR2DevDisabled,true);
+ assert.equal(result.customDomainsAbsent,true);
+ assert.equal(result.fullSchoolRestorationCertified,false);
+ assert.equal(mock.calls.filter(x=>x.method!=="GET").length,0);
+ assert.equal(mock.calls.filter(x=>x.method==="POST").length,0);
+});
+test("wrong account or unexpected existing bucket identity is refused without writes",async()=>{
+ for(const state of [{badAccount:true},{exists:true,badExistingIdentity:true}]){
   const mock=fakeCloudflare(state);
   await assert.rejects(()=>provisionNipeRecoveryBucket({
    env:BASE,fetcher:mock.fetcher
@@ -79,7 +94,8 @@ test("wrong account and existing recovery bucket are refused without writes",asy
  }
 });
 test("public exposure or custom domains block verified recovery-bucket acceptance",async()=>{
- for(const state of [{publicDev:true},{customDomain:true}]){
+ for(const state of [{publicDev:true},{customDomain:true},
+  {exists:true,publicDev:true},{exists:true,customDomain:true}]){
   const mock=fakeCloudflare(state);
   await assert.rejects(()=>provisionNipeRecoveryBucket({
    env:BASE,fetcher:mock.fetcher
