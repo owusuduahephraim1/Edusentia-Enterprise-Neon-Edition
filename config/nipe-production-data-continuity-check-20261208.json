@@ -1,0 +1,155 @@
+{
+  "observation_date": "2026-12-08",
+  "source": "Nipe live production Neon: read-only per-table COUNT(*) across user data, independent queries",
+  "project_id": "calm-grass-25059501",
+  "branch_id": "br-billowing-sun-b5jctvmk",
+  "database": "edusentia_nis_000001",
+  "consistency": "not a transactional snapshot; counts can change while the school is in use",
+  "purpose": "safeguard planning and regression tests only; excludes student records and credentials",
+  "datasets": [
+    {
+      "table": "authn.users",
+      "observed_rows": 5,
+      "strategy": "preserve_security_sensitive",
+      "requirement": "Identity account mapping must be recoverable and tested"
+    },
+    {
+      "table": "authn.password_credentials",
+      "observed_rows": 5,
+      "strategy": "preserve_security_sensitive",
+      "requirement": "Encrypted archive and password hash continuity require role and encryption-key controls"
+    },
+    {
+      "table": "authn.mfa_totp_factors",
+      "observed_rows": 3,
+      "strategy": "preserve_security_sensitive",
+      "requirement": "MFA secrets must be protected and independently verified after restore"
+    },
+    {
+      "table": "authn.mfa_recovery_codes",
+      "observed_rows": 8,
+      "strategy": "preserve_security_sensitive",
+      "requirement": "Recovery-code state must be secured; consider invalidation and reissue under approved security policy"
+    },
+    {
+      "table": "authn.sessions",
+      "observed_rows": 131,
+      "strategy": "invalidate_on_restore",
+      "requirement": "Existing sessions must not authenticate automatically in recovery"
+    },
+    {
+      "table": "authn.login_challenges",
+      "observed_rows": 76,
+      "strategy": "invalidate_on_restore",
+      "requirement": "Do not replay pending login challenges"
+    },
+    {
+      "table": "audit.events",
+      "observed_rows": 200,
+      "strategy": "preserve_append_only",
+      "requirement": "Security/audit event history must remain independently verifiable"
+    },
+    {
+      "table": "audit.security_events",
+      "observed_rows": 0,
+      "strategy": "preserve_append_only",
+      "requirement": "Preserve append-only security history whenever nonempty"
+    },
+    {
+      "table": "storage.object_metadata",
+      "observed_rows": 514,
+      "strategy": "reconcile_with_r2",
+      "requirement": "Metadata alone does not prove R2 bytes are safely backed up"
+    },
+    {
+      "table": "app.schema_migrations",
+      "observed_rows": 135,
+      "strategy": "schema_version_reconcile",
+      "requirement": "Schema revision and migration lineage must match deployed code"
+    },
+    {
+      "table": "app.tenant_memberships",
+      "observed_rows": 5,
+      "strategy": "preserve_security_sensitive",
+      "requirement": "Membership and role continuity must be validated"
+    },
+    {
+      "table": "app.tenants",
+      "observed_rows": 1,
+      "strategy": "preserve_tenant_state",
+      "requirement": "Original tenant identity and isolation boundaries must be verified"
+    },
+    {
+      "table": "app.school_settings",
+      "observed_rows": 1,
+      "strategy": "preserve_tenant_state",
+      "requirement": "Restore school-specific settings and references"
+    },
+    {
+      "table": "public.audit_log",
+      "observed_rows": 1143,
+      "strategy": "preserve_append_only",
+      "requirement": "Portable backup exports but current loader does not replay this table"
+    },
+    {
+      "table": "public.audit_log_archives",
+      "observed_rows": 0,
+      "strategy": "preserve_append_only",
+      "requirement": "Archive history requires explicit retention recovery"
+    },
+    {
+      "table": "public.audit_log_archive_entries",
+      "observed_rows": 0,
+      "strategy": "preserve_append_only",
+      "requirement": "Archive-entry history requires explicit retention recovery"
+    },
+    {
+      "table": "public.backup_exports",
+      "observed_rows": 4,
+      "strategy": "preserve_recovery_history",
+      "requirement": "Backup catalogue must remain safe and link to authenticated storage"
+    },
+    {
+      "table": "public.backup_storage_objects",
+      "observed_rows": 307,
+      "strategy": "preserve_recovery_history",
+      "requirement": "Backup inventory links must be independently reconciled"
+    },
+    {
+      "table": "public.recovery_test_runs",
+      "observed_rows": 6,
+      "strategy": "preserve_recovery_history",
+      "requirement": "Recovery-test history is a regulated audit concern"
+    },
+    {
+      "table": "public.school_restore_jobs",
+      "observed_rows": 0,
+      "strategy": "preserve_recovery_history",
+      "requirement": "Restore jobs must not be fabricated by a rehearsal"
+    },
+    {
+      "table": "public.teaching_resources",
+      "observed_rows": 0,
+      "strategy": "restore_when_nonempty",
+      "requirement": "Teacher resource data cannot be omitted once used"
+    },
+    {
+      "table": "public.teaching_lesson_plans",
+      "observed_rows": 0,
+      "strategy": "restore_when_nonempty",
+      "requirement": "Lesson-planning content must be recoverable when used"
+    },
+    {
+      "table": "public.finance_fee_transactions",
+      "observed_rows": 0,
+      "strategy": "restore_when_nonempty",
+      "requirement": "Financial ledger must be covered even while empty"
+    },
+    {
+      "table": "public.finance_fee_invoices",
+      "observed_rows": 0,
+      "strategy": "restore_when_nonempty",
+      "requirement": "Invoices must be covered even while empty"
+    }
+  ]
+}
