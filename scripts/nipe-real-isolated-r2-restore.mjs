@@ -58,7 +58,12 @@ function requireAdapter(adapter,name){
   refuse("NIS_R2_"+name+"_BUCKET_IDENTITY_REFUSED");
 }
 function sourceToTargetKey(sourceKey,tenantPrefix,runId){
- return "isolated-recovery/"+runId+"/"+sourceKey.slice(tenantPrefix.length);
+ // Preserve the exact database-backed R2 object key in the distinct
+ // private recovery bucket. A run-specific prefix breaks the restored
+ // application's storage.object_metadata references.
+ if(!sourceKey.startsWith(tenantPrefix)||!UUID.test(runId))
+  refuse("NIS_R2_RECOVERED_KEY_IDENTITY_INVALID");
+ return sourceKey;
 }
 function bytes(input){
  if(input instanceof Uint8Array)return Buffer.from(input);
@@ -78,7 +83,7 @@ export async function restoreActualNipeProtectedR2({
  if(source===target)refuse("NIS_R2_SOURCE_TARGET_SAME_ADAPTER");
  if(await source.headBucket()!==true||await target.headBucket()!==true)
   refuse("NIS_R2_BUCKET_IDENTITY_UNVERIFIED");
- const outPrefix="isolated-recovery/"+env.NIS_RECOVERY_RUN_ID+"/";
+ const outPrefix=prefix;
  if(await target.prefixHasObjects(outPrefix))
   refuse("NIS_R2_RECOVERY_PREFIX_NOT_EMPTY");
  // Validate the entire inventory against the source before writing a byte.
@@ -265,7 +270,9 @@ export async function preflightNipeRealR2Access({env=process.env}={}){
  const {source,target}=await makeS3Adapters(env);
  if(await source.headBucket()!==true||await target.headBucket()!==true)
   refuse("NIS_R2_PRIVATE_S3_CREDENTIALS_OR_BUCKET_UNAVAILABLE");
- if(await target.prefixHasObjects("isolated-recovery/"+env.NIS_RECOVERY_RUN_ID+"/"))
+ if(!UUID.test(env.NIS_RECOVERY_TENANT_ID||""))
+  refuse("NIS_R2_RECOVERY_TENANT_ID_INVALID");
+ if(await target.prefixHasObjects("tenants/"+env.NIS_RECOVERY_TENANT_ID+"/"))
   refuse("NIS_R2_RECOVERY_PREFIX_NOT_EMPTY");
  return {sourceReadAccessVerified:true,targetPrivateAccessVerified:true,
   recoveryPrefixEmpty:true};
