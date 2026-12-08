@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {auditUndeployedCandidate,assertAuditContext,assertSafeCandidate,
- normalizeBindings,selectCandidateVersion,deploymentVersionIds,
+ normalizeBindings,selectCandidateVersion,deploymentVersionIds,currentDeploymentSnapshot,assertSafeLiveVersion,
  CANDIDATE_WINDOW_START,STAGING_RUN,safeAuditFailureCode,AUDIT_PHASES}
  from '../scripts/audit-resend-undeployed-worker-version.mjs';
 
@@ -33,18 +33,28 @@ const list={success:true,result:{items:[{id:VERSION,metadata:{created_on:'2026-1
 const details={success:true,result:{id:VERSION,resources:{bindings:bindings()}}};
 const deployments={success:true,result:{deployments:[{id:'current',
  versions:[{version_id:ACTIVE,percentage:100}]}]}};
-const settings={success:true,result:{bindings:[
- ...secret.filter(x=>x!=='RESEND_API_KEY'&&x!=='EMAIL_FROM').map(name=>({name,type:'secret_text'})),
- ...Object.entries(plain).map(([name,text])=>({name,type:'plain_text',text})),
- {name:'OBJECTS',type:'r2_bucket'}
-]}};
-function fakeHttp({version=details,listData=list,live=deployments,setting=settings}={}){
- let paths=[];
+const currentBindings=()=>{
+ const b=bindings();
+ delete b.RESEND_API_KEY;
+ delete b.EMAIL_FROM;
+ return b;
+};
+const deployedDetail={success:true,result:{id:ACTIVE,resources:{bindings:currentBindings()}}};
+function fakeHttp({version=details,listData=list,live=deployments,
+ activeVersion=deployedDetail,liveAfter=null}={}){
+ const paths=[];
+ let deploymentCalls=0;
  const fetchImpl=async(url,args)=>{
-  assert.equal(args.method,'GET');paths.push(url);
-  const result=url.endsWith('/deployments')?live:
-   url.endsWith('/settings')?setting:
-   url.endsWith('/versions/'+VERSION)?version:listData;
+  assert.equal(args.method,'GET');
+  paths.push(url);
+  let result;
+  if(url.endsWith('/deployments')){
+   deploymentCalls++;
+   result=deploymentCalls>1&&liveAfter?liveAfter:live;
+  }else if(url.endsWith('/versions/'+ACTIVE))result=activeVersion;
+  else if(url.endsWith('/versions/'+VERSION))result=version;
+  else if(url.includes('/versions?'))result=listData;
+  else throw Error('Unexpected mock Cloudflare endpoint');
   return {ok:true,status:200,json:async()=>result};
  };
  return {fetchImpl,paths};
@@ -84,11 +94,41 @@ test('deployed candidate is never misrepresented as undeployed',async()=>{
  versions:[{version_id:VERSION,percentage:100}]}]}};
  await assert.rejects(()=>auditUndeployedCandidate({env,...fakeHttp({live:liveCandidate})}),/AUDIT_FAILED stage=deployment-match reason=CANDIDATE_ALREADY_DEPLOYED/);
 });
-test('fail when active Worker already has email bindings or cannot identify version',async()=>{
- const current={...settings,result:{bindings:[...settings.result.bindings,
-  {name:'RESEND_API_KEY',type:'secret_text'}]}};
- await assert.rejects(()=>auditUndeployedCandidate({env,...fakeHttp({setting:current})}),/AUDIT_FAILED stage=active-worker-bindings reason=LIVE_EMAIL_BINDINGS_UNEXPECTED/);
- await assert.rejects(()=>auditUndeployedCandidate({env,...fakeHttp({listData:{success:true,result:{items:[]}}})}),/AUDIT_FAILED stage=candidate-select reason=CANDIDATE_NOT_UNIQUE/);
+test('fail when explicitly deployed version has email bindings or candidate is missing',async()=>{
+ const liveWithEmail={...deployedDetail,result:{...deployedDetail.result,
+  resources:{bindings:bindings()}}};
+ await assert.rejects(()=>auditUndeployedCandidate({env,...fakeHttp({activeVersion:liveWithEmail})}),
+  /AUDIT_FAILED stage=active-worker-bindings reason=LIVE_EMAIL_BINDINGS_UNEXPECTED/);
+ await assert.rejects(()=>auditUndeployedCandidate({
+  env,...fakeHttp({listData:{success:true,result:{items:[]}}})
+ }),/AUDIT_FAILED stage=candidate-select reason=CANDIDATE_NOT_UNIQUE/);
+});
+test('script-level latest settings are NOT evidence of deployed version bindings',async()=>{
+ const f=fakeHttp();
+ const result=await auditUndeployedCandidate({env,fetchImpl:f.fetchImpl});
+ assert.equal(result.outcome,'PASS_UNDEPLOYED_CANDIDATE');
+ assert.ok(f.paths.every(x=>!x.endsWith('/settings')));
+ assert.ok(f.paths.some(x=>x.endsWith('/versions/'+ACTIVE)));
+ assert.ok(f.paths.some(x=>x.endsWith('/versions/'+VERSION)));
+ assert.equal(result.active_deployed_versions_inspected,1);
+ assert.equal(result.active_deployment_stable_after_recheck,true);
+});
+test('select only current deployment rather than any historical deployment',()=>{
+ const historical={success:true,result:{deployments:[
+  {id:'old',created_on:'2026-12-01T00:00:00Z',versions:[{version_id:VERSION,percentage:100}]},
+  {id:'new',created_on:'2026-12-08T06:20:00Z',versions:[{version_id:ACTIVE,percentage:100}]}
+ ]}};
+ assert.equal(currentDeploymentSnapshot(historical).deployment_id,'new');
+ assert.deepEqual([...deploymentVersionIds(historical)],[ACTIVE]);
+ assert.throws(()=>currentDeploymentSnapshot({success:true,result:{deployments:[
+  {id:'a',versions:[{version_id:ACTIVE,percentage:100}]},
+  {id:'b',versions:[{version_id:VERSION,percentage:100}]}
+ ]}}),/chronology/);
+});
+test('fail closed if active deployment changes after binding verification',async()=>{
+ const changed={success:true,result:{deployments:[{id:'changed',versions:[{version_id:ACTIVE,percentage:100}]}]}};
+ await assert.rejects(()=>auditUndeployedCandidate({env,...fakeHttp({liveAfter:changed})}),
+  /AUDIT_FAILED stage=deployment-recheck reason=DEPLOYMENT_CHANGED_DURING_AUDIT/);
 });
 test('read-only end-to-end test emits sanitized whitelist and only GET requests',async()=>{
  const f=fakeHttp();
@@ -98,9 +138,9 @@ test('read-only end-to-end test emits sanitized whitelist and only GET requests'
  assert.equal(result.candidate_serving_production_traffic,false);
  assert.equal(result.candidate_secret_binding_count,9);
  assert.equal(result.actions_performed,'read-only GET requests');
- assert.equal(f.paths.length,4);
+ assert.equal(f.paths.length,5);
  assert.deepEqual(f.paths.map(x=>x.split('/').at(-1)),
-  ['versions?per_page=100&page=1','deployments','settings',VERSION]);
+  ['versions?per_page=100&page=1','deployments',ACTIVE,VERSION,'deployments']);
  assert.ok(!JSON.stringify(result).includes(env.CLOUDFLARE_API_TOKEN));
 });
 test('workflow uses only read-only protected manual audit, no new Cloudflare secret',()=>{
@@ -126,7 +166,7 @@ test('read-only audit identifies exact failed API phase with HTTP status only',a
  await assert.rejects(()=>auditUndeployedCandidate({
   env,fetchImpl:f.fetchImpl
  }),/AUDIT_FAILED stage=candidate-select reason=CANDIDATE_NOT_UNIQUE/);
- assert.equal(f.paths.length,3);
+ assert.equal(f.paths.length,2);
 });
 test('audit classifies candidate binding mismatch and deployment drift without exposing content',async()=>{
  await assert.rejects(()=>auditUndeployedCandidate({
@@ -143,8 +183,9 @@ test('safe diagnostics never log raw tokens or provider messages',()=>{
  assert.equal(safeAuditFailureCode(new Error(secret)),'UNCLASSIFIED_SAFE_FAILURE');
  assert.equal(safeAuditFailureCode(new Error('Read-only Cloudflare API returned HTTP 429')),'HTTP_429');
  assert.deepEqual(AUDIT_PHASES,[
-  'authorization','versions-list','deployments-list','live-settings','candidate-select',
-  'deployment-match','active-worker-bindings','candidate-version-get','candidate-version-bindings'
+  'authorization','versions-list','deployments-list','candidate-select',
+  'deployment-match','active-version-get','active-worker-bindings',
+  'candidate-version-get','candidate-version-bindings','deployment-recheck'
  ]);
  const script=readFileSync('scripts/audit-resend-undeployed-worker-version.mjs','utf8');
  assert.match(script,/AUDIT_FAILED stage=/);
