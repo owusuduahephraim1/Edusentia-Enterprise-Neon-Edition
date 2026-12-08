@@ -80,6 +80,13 @@ test("tampered input, wrong bucket and path traversal fail closed",async()=>{
   assert.equal(bucket.store.size,0);
  }
 });
+test("aggregate object size over 512 MiB is refused before any R2 write",async()=>{
+ const bucket=fakeBucket(),objects=fixture();
+ objects[0].original_size=536870912;
+ await assert.rejects(()=>stageSyntheticObjects(opts(bucket,objects)),
+   /RECOVERY_OBJECT_TOTAL_BYTES_EXCEEDED/);
+ assert.equal(bucket.calls.length,0);
+});
 test("checksum mismatch after upload refuses completion",async()=>{
  const b=fakeBucket({readbackCorrupt:true});
  await assert.rejects(()=>stageSyntheticObjects(opts(b,[fixture()[0]])),
