@@ -1068,7 +1068,7 @@
         button.textContent="Restoring school…";
         const result=await api().scheduledBackup("execute_restore_import",{job_id:prepared.job_id,confirmation:"RESTORE SCHOOL"});
         if(String(result?.status||"")!=="completed")throw new Error("The restore did not complete.");
-        closeModal();notify("School restore completed","The selected backup was restored successfully. The automatic pre-restore safety backup was retained.","success");
+        closeModal();notify("Portable restore completed","Supported school data was restored and its verified pre-restore safety backup retained. Complete finance, audit, and full-database recovery remains uncertified.","success");
         const input=byId("restoreZipFile");if(input)input.value="";await renderBackup();
       }catch(e){
         if(prepared?.job_id)await api().scheduledBackup("cancel_restore_import",{job_id:prepared.job_id}).catch(()=>null);
