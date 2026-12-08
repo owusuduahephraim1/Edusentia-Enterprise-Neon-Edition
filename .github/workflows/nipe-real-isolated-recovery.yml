@@ -63,6 +63,12 @@ jobs:
           pg_dump --version | grep -E 'PostgreSQL\) 17\.'
           pg_restore --version | grep -E 'PostgreSQL\) 17\.'
           psql --version | grep -E 'PostgreSQL\) 17\.'
+      - name: Verify private-data processing approval
+        env:
+          NIS_PRIVATE_DATA_PROCESSING_APPROVED: ${{ vars.NIS_PRIVATE_DATA_PROCESSING_APPROVED }}
+        run: |
+          set -euo pipefail
+          test "$NIS_PRIVATE_DATA_PROCESSING_APPROVED" = "true"
       - name: Recover real Nipe database and protected R2 into isolation
         env:
           NIS_RECOVERY_EXECUTOR_APPROVAL: RUN-NIPE-GENUINE-ISOLATED-FULL-SCHOOL-RECOVERY-ONLY
