@@ -33,6 +33,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Install pinned workspace dependencies for encrypted ZIP fixture tests
+        run: npm ci --ignore-scripts
       - name: Assert unbacked datasets and missing finance are NO-GO
         run: node --test tests/nipe-production-recovery-coverage.test.mjs
       - name: Verify real encrypted ZIP input reader with synthetic fixtures only
