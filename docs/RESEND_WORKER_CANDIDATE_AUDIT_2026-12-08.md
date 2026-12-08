@@ -32,3 +32,15 @@ The audit logs only allowlisted metadata: version ID, timestamp, number of secre
 After CI review and merge, open GitHub Actions → **Audit undeployed Resend Worker candidate bindings (read-only)**, select `main` and `AUDIT_ONLY`, and approve `edusentia-worker-production` environment. Compare its sanitized result to the production acceptance record. Do not rerun the previous candidate-creation workflow, because that would attempt a second Worker version.
 
 **Critical:** This audit is not permission to deploy the staged version. Real encrypted Nipe archive restoration, multi-school backup engine validation, role and applicant replay acceptance, Paystack merchant commercial evidence, and exact-commit reviewed release remain separately required.
+
+## Failed first read-only audit and safe diagnostic repair, 8 December 2026
+
+Owner-approved [Actions run #48003914415](https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/48003914415) entered through the expected `main`/ `AUDIT_ONLY` guard and the required environment review. `verify-cloudflare-versions` failed within the Node script with the intentionally opaque `Cloudflare version audit FAILED CLOSED` message. There was no mutation step; **the failed job neither created nor deployed a Worker version**. This **does not** invalidate the earlier successful candidate staging run #48002167333, but it also does **not** independently certify candidate bindings.
+
+The prior diagnostic suppressed all error reasons, which prevents distinguishing expired Cloudflare permissions, HTTP 403 on the versions endpoints, a list schema difference, ambiguous candidate selection, or an unexpected binding. Therefore, do not guess the cause or request broader Cloudflare scopes in advance.
+
+The follow-up changes only the **read-only script and its tests**, retaining the same protected workflow and GET-only operations. It replaces parallel requests with clearly sequenced phases: `versions-list`, `deployments-list`, `live-settings`, `candidate-select`, `deployment-match`, `active-worker-bindings`, `candidate-version-get` and `candidate-version-bindings`. When an audit fails, it prints only a fixed phase and a sanitized reason code, such as `HTTP_403`, `VERSION_LIST_SCHEMA` or `CANDIDATE_BINDINGS_INVARIANT`. **Raw Cloudflare API error bodies, credentials, request URLs and binding values remain suppressed.**
+
+After the corrective PR passes review and merges, trigger a **NEW** manual `AUDIT_ONLY` run from `main`. Do not rerun the old failure SHA. If the result indicates missing permissions, determine only the minimum existing-account Cloudflare permission actually required by the named endpoint; do not create an additional account or rotate existing credentials. If it indicates a version response difference, fix only the parser and rerun synthetic tests. Never install another candidate version to repair this read-only audit.
+
+Production status remains **NO_GO**.
