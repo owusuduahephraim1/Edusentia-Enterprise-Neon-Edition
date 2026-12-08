@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {randomUUID} from "node:crypto";
 import {
- checkAllInOneRecoveryInputs,runAllInOneNipeRecovery
+ checkAllInOneRecoveryInputs,runAllInOneNipeRecovery,verifyNipeNeonBranchIsolation
 } from "../scripts/nipe-all-in-one-genuine-isolated-recovery.mjs";
 const env=()=>({
  NIS_RECOVERY_EXECUTOR_APPROVAL:"RUN-NIPE-GENUINE-ISOLATED-FULL-SCHOOL-RECOVERY-ONLY",
@@ -13,8 +13,9 @@ const env=()=>({
  NIS_RECOVERY_TARGET_PROTECTED:"true",
  NIS_PRODUCTION_SOURCE_BRANCH_ID:"br-billowing-sun-b5jctvmk",
  NIS_R2_RECOVERY_BUCKET_PRIVATE_VERIFIED:"true",
- NIS_PRODUCTION_SOURCE_URL:"postgresql://dummy-host/synthetic-not-real",
- NIS_ISOLATED_DATABASE_URL:"postgresql://dummy-host/synthetic-not-real",
+ NIS_PRODUCTION_SOURCE_URL:"postgresql://edusentia_owner:synthetic-pass-only@ep-green-night-b5ctawee.c-7.us-east-2.aws.neon.tech/edusentia_nis_000001?sslmode=require",
+ NIS_ISOLATED_DATABASE_URL:"postgresql://nipe_isolated_restore_20261208:synthetic-pass-only@ep-soft-snow-b5pdbtl4.c-7.us-east-2.aws.neon.tech/edusentia_nis_real_recovery_20261208?sslmode=require",
+ NIS_NEON_API_KEY:"SYNTHETIC-neon-test-key-only",
  NIS_FULL_PG_KEY_HEX:"a".repeat(64),
  NIS_R2_SOURCE_ACCESS_KEY_ID:"SYNTHETIC-source-key-only",
  NIS_R2_SOURCE_SECRET_ACCESS_KEY:"SYNTHETIC-source-secret-only",
@@ -36,16 +37,17 @@ const deps=()=>({
   expectedFiles:3,restoredFiles:3,sourceBucketUntouched:true
  }),
  verifyPrivateR2:async()=>({private:true,providerVerified:true}),
+ verifyNeon:async()=>({providerVerified:true,targetProtected:true}),
  createDir:async()=>undefined,
  runId:randomUUID()
 });
 test("single-call recovery performs every required physical stage in order",async()=>{
  const order=[],mock=deps();
- for(const name of ["verifyPrivateR2","exportDb","restoreDb","restoreR2"]){
+ for(const name of ["verifyNeon","verifyPrivateR2","exportDb","restoreDb","restoreR2"]){
   const fn=mock[name];mock[name]=async(...args)=>{order.push(name);return fn(...args);};
  }
  const result=await runAllInOneNipeRecovery({env:env(),...mock});
- assert.deepEqual(order,["verifyPrivateR2","exportDb","restoreDb","restoreR2"]);
+ assert.deepEqual(order,["verifyNeon","verifyPrivateR2","exportDb","restoreDb","restoreR2"]);
  assert.equal(result.actualSchoolDatabaseRestored,true);
  assert.equal(result.physicallyRestoredAndVerifiedFiles,3);
  assert.equal(result.applicationRecoveryVerified,false);
@@ -91,4 +93,16 @@ test("an R2 copy with partial verification never produces a successful result",a
    expectedFiles:3,restoredFiles:2,sourceBucketUntouched:true
   })
  }),/NIS_ONE_PASS_PROTECTED_R2_RESTORE_INCOMPLETE/);
+});
+
+test("Neon provider proof rejects unprotected recovery targets before any writes",async()=>{
+ const e=env(),root="https://console.neon.tech/api/v2/projects/calm-grass-25059501/branches/";
+ const fake=async url=>({status:200,async json(){
+  const id=url.slice(root.length);
+  return {branch:{id,project_id:"calm-grass-25059501",
+   protected:id==="br-morning-block-b5d9nn4y"?false:true,default:false}};
+ }});
+ await assert.rejects(()=>verifyNipeNeonBranchIsolation({
+  env:e,fetcher:fake
+ }),/NIS_NEON_RECOVERY_TARGET_NOT_PROTECTED_AND_ISOLATED/);
 });
