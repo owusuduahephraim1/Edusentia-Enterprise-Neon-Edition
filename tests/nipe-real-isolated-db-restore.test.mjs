@@ -64,7 +64,12 @@ function fakeWorkflow({preflight=TARGET+"|"+LOGIN+"|0",postflight="274|0|0",
   writable.end(Buffer.from("SYNTHETIC_PG_RESTORE_BYTES"));
   return {authenticatedTwice:true};
  };
- return {runSql,spawnProcess,authenticate,unseal,sql,calls};
+ const inspectArchive=async()=>{
+  calls.push("inspectArchive");
+  return {status:"NIS_FULL_PG_ARCHIVE_CATALOG_MATCHED_READ_ONLY",
+    verifiedTables:274,noDatabaseConnected:true};
+ };
+ return {runSql,spawnProcess,authenticate,unseal,inspectArchive,sql,calls};
 }
 test("target is strictly the protected recovery database, not live Nipe",()=>{
  const x=verifyIsolatedTarget({
@@ -103,7 +108,7 @@ test("verified isolated NIPG import sanitizes sessions, then clearly reports DB-
  assert.equal(r.restoredLiveLoginChallenges,0);
  assert.equal(r.protectedR2FilesRestored,false);
  assert.equal(r.realFullSchoolRestoreCertified,false);
- assert.deepEqual(f.calls,["psql","pg_restore","psql","psql"]);
+ assert.deepEqual(f.calls,["psql","inspectArchive","pg_restore","psql","psql"]);
  assert.ok(f.sql.some(q=>q.includes("DELETE FROM authn.sessions")));
  assert.ok(f.sql.some(q=>q.includes("DELETE FROM authn.login_challenges")));
  assert.equal(JSON.stringify(r).includes(TEST_PASSWORD),false);
@@ -113,6 +118,18 @@ test("nonempty recovery target fails before decrypting or writing anything",asyn
  await assert.rejects(()=>performIsolatedDatabaseRestore({env:BASE,...f}),
   /NIS_RECOVERY_DESTINATION_NOT_EMPTY_OR_WRONG_LOGIN/);
  assert.deepEqual(f.calls,["psql"]);
+});
+test("offline wrong-school or incomplete archive catalog refuses before any database mutation",async()=>{
+ const f=fakeWorkflow();
+ f.inspectArchive=async()=>{
+  f.calls.push("inspectArchive");
+  return {status:"NIS_FULL_PG_ARCHIVE_CATALOG_MATCHED_READ_ONLY",
+   verifiedTables:273,noDatabaseConnected:true};
+ };
+ await assert.rejects(()=>performIsolatedDatabaseRestore({env:BASE,...f}),
+  /NIS_FULL_ARCHIVE_CATALOG_PREFLIGHT_REFUSED/);
+ assert.deepEqual(f.calls,["psql","inspectArchive"]);
+ assert.ok(!f.calls.includes("pg_restore"));
 });
 test("wrong full archive SHA-256 refuses before invoking pg_restore",async()=>{
  const f=fakeWorkflow({authSha:"ab".repeat(32)});
