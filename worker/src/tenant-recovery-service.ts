@@ -30,8 +30,12 @@ export async function schoolRecoveryBinding(env:Env,ctx:SessionContext){
  if(rows.length!==1)refuse("School registry entry not found","recovery_tenant_not_found",404);
  return checkRecoveryTenantContext(ctx,rows[0] as TenantBinding);
 }
+// A real multi-tenant PostgreSQL restore and isolated application test
+// have not yet been independently certified. Configuration alone cannot
+// enable this feature before the physical executor is reviewed.
+const PHYSICAL_MULTI_TENANT_EXECUTOR_CERTIFIED=false;
 function ready(env:Env){
- return env.EDUSENTIA_MULTITENANT_RECOVERY_READY==="true"&&
+ return PHYSICAL_MULTI_TENANT_EXECUTOR_CERTIFIED&& env.EDUSENTIA_MULTITENANT_RECOVERY_READY==="true"&&
    env.EDUSENTIA_MULTITENANT_RECOVERY_APPROVED==="true"&&
    String(env.EDUSENTIA_MULTITENANT_RECOVERY_DISPATCH_TOKEN||"").length>=30;
 }
