@@ -61,6 +61,26 @@ test("tampered archive cannot authenticate and cannot be restored",async t=>{
  await assert.rejects(()=>authenticateFullPgArchive({encryptedPath:path,keyHex:TEST_KEY}),
   /FULL_PG_ENVELOPE_PROCESSING_FAILED/);
 });
+test("failed pg_dump must never publish an authenticated partial archive",async t=>{
+ const path=await createPlace(t);
+ await assert.rejects(()=>sealFullPgStream({
+  input:Readable.from([synthetic]),outputPath:path,keyHex:TEST_KEY,
+  verifySourceCompleted:async()=>{throw Error("SIMULATED_PG_DUMP_EXIT_NONZERO");}
+ }),/FULL_PG_ENVELOPE_PROCESSING_FAILED/);
+ assert.deepEqual(await readdir(path.slice(0,path.lastIndexOf("/"))),[]);
+});
+test("successfully completed pg_dump source can publish an authenticated archive",async t=>{
+ const path=await createPlace(t);
+ let verified=false;
+ const sealed=await sealFullPgStream({
+  input:Readable.from([synthetic]),outputPath:path,keyHex:TEST_KEY,
+  verifySourceCompleted:async()=>{verified=true;}
+ });
+ assert.equal(verified,true);
+ assert.equal(sealed.unencryptedSourceSha256,sha(synthetic));
+ const proof=await authenticateFullPgArchive({encryptedPath:path,keyHex:TEST_KEY});
+ assert.equal(proof.authenticated,true);
+});
 test("wrong key refuses authentication and cannot be used to restore",async t=>{
  const path=await createPlace(t);
  await sealFullPgStream({input:Readable.from([synthetic]),outputPath:path,keyHex:TEST_KEY});
