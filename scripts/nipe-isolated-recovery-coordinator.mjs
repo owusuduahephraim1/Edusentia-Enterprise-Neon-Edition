@@ -47,7 +47,7 @@ export async function runSyntheticRecoveryOrchestration({
      security.liveDatabaseWritesDenied!==true||
      security.liveR2WritesDenied!==true||
      security.externalSideEffectsDisabled!==true||
-     security.coverageScope==="production_full")
+     security.coverageScope!=="synthetic_only")
    refuse("RECOVERY_COORDINATOR_PREFLIGHT_REFUSED");
   await emit("preflight_passed");
 
