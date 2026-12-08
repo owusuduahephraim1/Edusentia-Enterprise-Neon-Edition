@@ -38,6 +38,7 @@ const base=()=>({
 const mockStages=(order=[])=>({
  readRegistry:async()=>{order.push("registry");return registered;},
  validatePgTargets:()=>{order.push("pg_target");return {tenant:scope};},
+ attestNeon:async()=>{order.push("neon_provider");return {providerAttested:true,noNeonWrites:true};},
  attestR2:async()=>{order.push("cloudflare_private");return {providerPrivate:true};},
  sqlQa:async()=>{order.push("isolated_sql_qa");return {status:"ISOLATED_TENANT_SQL_CONTINUITY_VERIFIED",foreignTenantMetadataRows:0,restoredSessionsInvalidated:true};},
  postgres:async()=>{order.push("actual_postgres");return {
@@ -53,7 +54,7 @@ const mockStages=(order=[])=>({
 });
 test("one physical job validates registry, privacy, actual PostgreSQL, then actual tenant R2",async()=>{
  const order=[];const result=await executeTenantPhysicalRecovery({env:base(),...mockStages(order)});
- assert.deepEqual(order,["registry","pg_target","cloudflare_private","actual_postgres","isolated_sql_qa","temporary_r2","actual_r2"]);
+ assert.deepEqual(order,["registry","pg_target","neon_provider","cloudflare_private","actual_postgres","isolated_sql_qa","temporary_r2","actual_r2"]);
  assert.equal(result.actualIsolatedPostgresRestored,true);
  assert.equal(result.actualProtectedR2FilesRestored,true);
  assert.equal(result.isolatedSqlContinuityVerified,true);
