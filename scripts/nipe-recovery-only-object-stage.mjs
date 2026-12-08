@@ -16,6 +16,7 @@ const UUID=/^[a-z0-9]{8}-[a-z0-9-]{10,52}$/;
 const SHA=/^[a-f0-9]{64}$/i;
 const MAX_ITEMS=20000;
 const MAX_ITEM_BYTES=536870912;
+const MAX_TOTAL_BYTES=536870912;
 const HEX=bytes=>createHash("sha256").update(bytes).digest("hex");
 
 export class RecoveryObjectRefusal extends Error{
@@ -45,7 +46,7 @@ export async function stageSyntheticObjects({
     typeof loadPlainObject!=="function")
   refuse("RECOVERY_OBJECT_INVENTORY_INVALID");
  const prefix="isolated-recovery/"+runId+"/";
- const names=new Set(),validated=[];let count=0,bytesRestored=0;
+ const names=new Set(),validated=[];let count=0,bytesRestored=0,declaredBytes=0;
  // Validate the complete destination inventory before writing even one item.
  // Invalid paths or duplicates must not create a partially populated bucket.
  for(const obj of objects){
@@ -58,6 +59,8 @@ export async function stageSyntheticObjects({
   const key=prefix+obj.source_bucket+"/"+original.split("/").map(encodeURIComponent).join("/");
   if(names.has(key))refuse("RECOVERY_OBJECT_DUPLICATE");
   names.add(key);
+  declaredBytes+=obj.original_size;
+  if(declaredBytes>MAX_TOTAL_BYTES)refuse("RECOVERY_OBJECT_TOTAL_BYTES_EXCEEDED");
   validated.push({obj,key});
  }
  // A recovery prefix must be empty, avoiding overwrite of an earlier test.
