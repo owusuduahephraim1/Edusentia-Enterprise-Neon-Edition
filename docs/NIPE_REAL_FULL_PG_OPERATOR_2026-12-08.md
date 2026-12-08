@@ -6,7 +6,7 @@
 
 - **Assistant:** implements, reviews and tests the guarded backup/restore code; independently checks production Neon's public metadata, branch isolation and authorized recovery progress.
 - **Nipe account owner:** performs local operations requiring the direct production database URL, encryption key or privately held R2 credentials. **Never share these secrets in chat, a GitHub issue, a workflow log, source code or screenshots.**
-- **Source:** Nipe existing Neon project `calm-grass-25059501`, primary branch `br-billowing-sun-b5jctvmk`, database `edusentia_nis_000001`, direct PostgreSQL endpoint, role `edusentia_owner`.
+- **Source:** Nipe existing Neon project `calm-grass-25059501`, primary branch `br-billowing-sun-b5jctvmk`, database `edusentia_nis_000001`, direct PostgreSQL endpoint, role `edusentia_runtime`.
 - **Approved recovery destination:** *separate* protected child branch `br-morning-block-b5d9nn4y`, database `edusentia_nis_real_recovery_20261208`, restricted role `nipe_isolated_restore_20261208`. As independently checked, this target initially has zero application tables and the restricted role cannot connect to the copied primary Nipe database.
 - **Cloudflare protected storage:** original live bucket remains untouched; distinct private recovery bucket `edusentia-nipe-real-recovery-20261208` was verified as created (GitHub workflow run #1).
 
@@ -32,7 +32,7 @@ Prepare:
 - A trusted Windows workstation with sufficient free disk space, outside the Git checkout and untrusted cloud-sync paths.
 - An existing private output directory, for example `D:\SchoolRecovery\Nipe\`, with access restricted to the owner.
 - A unique **32-byte cryptographically secure random encryption key**, represented by exactly 64 hexadecimal characters. Keep the original key in an offline secure password manager or separate protected medium. Losing this key makes the snapshot unrecoverable. **Do not paste the key into chat or take screenshots of it.**
-- The direct, non-pooled **Neon production owner** connection URL. It must point only to the pinned Nipe production endpoint and database with `sslmode=require`.
+- The direct, non-pooled **Neon production read-authorized** connection URL. It must point only to the pinned Nipe production endpoint and database with `sslmode=require`.
 - A chosen low-write activity window. The PostgreSQL export uses a consistent database transaction, but the R2 ZIP and full PG dump do **not** create a common atomic snapshot of both services. Record the independent recovery points and reconcile cross-system references during acceptance.
 
 Run from the fresh extracted branch folder:
