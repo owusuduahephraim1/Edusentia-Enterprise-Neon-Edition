@@ -1,6 +1,7 @@
 name: Nipe one-time recovery-only R2 bucket setup
 
 # One exact internal branch and approved commit message trigger.
+# The job may run at most once; existing buckets are refused.
 # This job never reads/writes live bucket objects or creates API credentials.
 on:
   push:
