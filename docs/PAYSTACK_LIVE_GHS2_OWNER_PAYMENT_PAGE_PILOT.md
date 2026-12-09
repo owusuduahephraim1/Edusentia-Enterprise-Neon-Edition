@@ -36,3 +36,14 @@ The optional GitHub workflow `.github/workflows/paystack-live-ghs2-proof.yml` ex
 ## Release boundary
 
 The external GHS 2.00 merchant payment does **not** test Edusentia's own checkout, provider-signed webhook, finance ledger or school licensing. Production prices remain unchanged; `BILLING_CHECKOUT_ENABLED=false`, `PAYSTACK_MODE=disabled` and `PAYSTACK_LIVE_APPROVED=false`. Full public commercial payments stay **NO-GO** pending separately certified end-to-end evidence.
+
+## QA payment-reconciliation follow-up (2026-12-09)
+
+- Independently inspected the **synthetic** Neon QA master `damp-bird-25634962` read-only. Its billing ledger contains **five** checkout orders: **one `active`** and **four `initiating`**. The four were logged as **`checkout_initialization_uncertain`**. The QA order amount was 100 minor units and is **not** the real GHS 2.00 merchant-only pilot.
+- Event counts from QA: one `authorization_issued`, four `checkout_initialization_uncertain`, one `checkout_initialized`, and one `payment_verified`. These are historic QA records, **not proof of four failed or charged transactions**.
+- The **production** Neon master remains at **zero** Edusentia billing orders/events, which is expected because the completed real Paystack transaction used a separate fixed-amount Payment Page.
+- An independent read-only view of the authenticated Paystack v2 Payment Pages screen confirms `Edusentia Production Payment Verification` is **Inactive** and fixed at **GHS 2.00**, closing the single merchant pilot's open payment-link risk.
+- Do not replay checkout initialization or mark any of the four uncertain TEST orders paid without Paystack TEST-side server verification of their **original reference**, amount, currency and provider domain. The protected per-order Super Admin reconciliation route exists; run only under verified TEST credentials and MFA.
+- A new candidate in this Draft PR requires the Paystack Verify response's `domain` to match TEST or specifically approved LIVE mode both when settling the order and when issuing licence authorization. Unit tests enforce rejection of matching-reference cross-environment responses.
+
+**Status: Merchant acceptance GO; Edusentia hosted checkout, signed webhooks, four uncertain QA orders and licence activation remain NO-GO for unrestricted production.**
