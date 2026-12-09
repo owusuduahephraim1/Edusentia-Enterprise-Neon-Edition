@@ -48,6 +48,11 @@ function harness(override={}){
       school_name:state.school.school_name,status:"pending",tenant_code:null,
       database_state:null}]:[]);
   }
+  if(q.startsWith("update platform.registration_applicant_accounts")&&q.includes("set session_token_hash=null")){
+    if(state.account?.session_token_hash===values[0])
+      state.account.session_token_hash=null;
+    state.mutations++;return Promise.resolve([]);
+  }
   if(q.startsWith("update platform.registration_applicant_accounts")&&q.includes("set session_token_hash=")){
     state.account.session_token_hash=values[0];state.mutations++;return Promise.resolve([]);
   }
@@ -55,11 +60,6 @@ function harness(override={}){
     const valid=state.account?.session_token_hash===values[0]&&state.account?.verified_at;
     return Promise.resolve(valid?[{registration_id:UUID,school_name:state.school.school_name,
       status:"pending",tenant_code:null,database_state:null}]:[]);
-  }
-  if(q.startsWith("update platform.registration_applicant_accounts")&&q.includes("set session_token_hash=null")){
-    if(state.account?.session_token_hash===values[0])
-      state.account.session_token_hash=null;
-    state.mutations++;return Promise.resolve([]);
   }
   throw Error("Unexpected synthetic query: "+q.slice(0,120));
  };
@@ -161,10 +161,12 @@ test("untrusted verification destination fails before creating a school or sendi
  assert.equal(h.state.account,null);
  assert.equal(h.state.emails.length,0);
 });
-test("disabled production flags reject public applicant account creation before any mutation",async()=>{
+test("disabled verified applicant workflow falls back to legacy registration without creating applicant credentials",async()=>{
  const h=harness({SCHOOL_APPLICANT_LOGIN_ENABLED:"false"});
  const response=await h.act("/api/public/school-registration",{schoolName:"Synthetic QA School"});
- assert.equal(response.status,503);
+ // Existing legacy school-registration route is handled separately by
+ // platform-routes.ts; do not silently change pre-existing manual intake.
+ assert.equal(response,null);
  assert.equal(h.state.mutations,0);
  assert.equal(h.state.emails.length,0);
 });
