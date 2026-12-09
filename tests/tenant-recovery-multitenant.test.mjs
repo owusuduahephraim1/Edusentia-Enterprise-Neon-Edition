@@ -55,7 +55,12 @@ const provider=calls=>async(url,init)=>{
 test("one shared platform broker issues two distinct 900-second tenant-scoped sessions",async()=>{
  const calls=[];
  const pair=await mintTenantRecoveryCredentialPair({env,tenantId:A,fetcher:provider(calls)});
- assert.deepEqual(calls.map(x=>x.permission),["object-read-only","object-read-write"]);
+ assert.deepEqual(calls.map(x=>x.actions),[
+  ["HeadObject","GetObject","ListObjectsV2"],
+  ["HeadObject","GetObject","ListObjectsV2","PutObject"]
+ ]);
+ assert.ok(calls.every(x=>!("permission" in x)),"Cloudflare actions and permission cannot coexist");
+ assert.ok(calls.every(x=>!x.actions.includes("DeleteObject")&&!x.actions.includes("CopyObject")));
  assert.deepEqual(calls.map(x=>x.prefixes),[["tenants/"+A+"/"],["tenants/"+A+"/"]]);
  assert.deepEqual(calls.map(x=>x.ttlSeconds),[900,900]);
  assert.equal(pair.sourceSession.bucket,bucket);
