@@ -10,6 +10,11 @@ Production Neon platform read-only inspection after the screenshot reported **0 
 
 **Release decision:** Paystack merchant dashboard acceptance **GO** for the one GHS 2.00 payment; full Edusentia production checkout, webhook reconciliation and school licensing **NO-GO**, pending independent evidence.
 
+### Payment page closeout status
+
+The account owner subsequently confirmed that the **Publish this page** switch was turned **OFF** after the successful GHS 2.00 payment. This is **owner-reported deactivation**, not independently re-read from a current Paystack page detail or API. The only available authenticated Paystack browser tab during follow-up was Transactions, so an independent inactive-page status remains unverified. Do not request any further payment, and do not republish the payment page to obtain test evidence. No payer identity, private payment reference, or checkout URL is retained here. The merchant acceptance evidence is already sufficient to close the bounded pilot, while full Edusentia production billing stays NO-GO.
+
+
 
 ## Owner action in upgraded Paystack dashboard
 
