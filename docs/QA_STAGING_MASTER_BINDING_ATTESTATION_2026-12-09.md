@@ -12,13 +12,15 @@ The independent Neon QA project is `damp-bird-25634962`, branch `br-cool-sun-be6
 
 The new `qa-staging-master-db-attestation.yml` workflow uses the existing `teacher-library-staging` protected environment, existing `TEACHER_STAGING_WORKER_NEON_URL` secret and approved `TEACHER_STAGING_NEON_HOST` variable. The script verifies the URL in process memory and authenticates to that exact QA database. It requires the expected project, branch, database, restricted role, one synthetic tenant and zero Nipe tenant records.
 
-**Only after that preflight passes** and a fresh Cloudflare serving-version safety audit succeeds, a separate owner-only, main-branch, explicit manual action may replace `DATABASE_URL` on **`edusentia-enterprise-neon-api-staging`**, through `wrangler secret put ... --env staging`. The value is piped over stdin and never printed or stored in the repository. This step creates/updates a staging Worker version; it is not a read-only action.
+**Only after that preflight passes** and a fresh Cloudflare serving-version safety audit succeeds, a separate owner-only, main-branch, explicit manual action may prepare a new `DATABASE_URL` on **`edusentia-enterprise-neon-api-staging`**, using `wrangler versions secret put ... --env staging`. The value is piped over stdin and never printed or stored in the repository. This creates an **undeployed staging candidate** and must not change serving traffic.
 
-After the replacement, the workflow reruns binding/flag audit and negative Nipe resolver probe. A fully successful run provides constructive evidence of the installed *staging master binding*, rather than guessing an existing encrypted value.
+The workflow snapshots every existing staging binding (only names/types and one-way fingerprints of nonsecret metadata), requires exactly one serving baseline version, then compares the candidate's entire non-target binding fingerprint and safety flags against that baseline. The original approved `EMAIL_FROM`, Turnstile, R2, Resend and Paystack bindings must survive. **Only a matching candidate may be deployed** with `wrangler versions deploy candidate@100% --env staging`. A final check verifies that the exact candidate is serving at 100%, with other bindings preserved, before the protected applicant-config audit and negative Nipe resolver probe run. If the candidate differs, the workflow fails before any staging deployment.
+
+A fully successful protected run provides constructive evidence of the installed *staging master binding*, rather than guessing an existing encrypted value. The protected manual job is a staging configuration change, not a read-only action.
 
 ## Release boundaries
 
-- The proposal is a **Draft PR, unmerged**. Its pull-request checks are synthetic only; no credential or Cloudflare operation happens before an explicitly approved protected manual run on main.
+- The proposal remains a **Draft PR pending review**. Its pull-request checks are synthetic only; no credential or Cloudflare operation happens before an explicitly approved protected manual run on main.
 - **Do not** run in a general PR, on production, or with any `c-7` / cloned Nipe branch.
 - The stage-only master reset does **not** attest a separate `PROVISIONER_DATABASE_URL`, `LICENSE_RENEWAL_DATABASE_URL` or other database-bearing secret. Those require independent QA-only proof before full provisioning or renewal testing.
 - Preserve the already configured Resend sender, official staging-only Turnstile test secret, R2 bucket, Access gate, signed webhooks and disabled checkout flags.
