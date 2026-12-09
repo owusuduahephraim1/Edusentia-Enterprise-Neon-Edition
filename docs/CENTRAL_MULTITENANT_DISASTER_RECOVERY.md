@@ -63,3 +63,13 @@ Configure the protected environment variable `EDUSENTIA_RECOVERY_APPROVED_TENANT
 ## Pilot infrastructure verified on December 9, 2026
 
 The shared R2 recovery bucket was created with public access disabled. The GitHub environment is restricted to the main branch, requires owner review, and disallows administrator bypass. Its approved tenant ID was obtained from the live platform registry. Processing approval is limited to Nipe. The source read-only and target read/write account parents are restricted to their respective buckets and expire on January 8, 2027. Their IDs and bearer tokens are environment secrets. The physical job selects the corresponding parent bearer for each mint. Its separate Cloudflare metadata credential only needs bucket and public-access configuration reads. The retained restore step receives only the target parent for object access. Production acceptance remains pending.
+
+## Read-only recovery acceptance checkpoint (2026-12-09)
+
+The previously designated isolated Neon branch `br-morning-block-b5d9nn4y` contains database `edusentia_nis_real_recovery_20261208`, but **it has zero application tables**. The expected `public.students`, `public.school_settings` and `storage.object_metadata` tables are not installed there. This establishes that preparation of this destination did **not** complete physical restoration. Never certify disaster recovery on the basis of its existence.
+
+Draft PR #159 now restricts Cloudflare temporary R2 session permissions to exact `HeadObject`, `GetObject`, `ListObjectsV2` and optional `PutObject` actions, excluding deletion, copy and administrative permissions. Synthetic regression and dedicated recovery contracts passed, but cannot certify a real recovered school.
+
+A separate safe preflight was merged through PR #163 onto `main`, adding `.github/workflows/edusentia-recovery-readiness-preflight.yml`. The workflow is **read-only**, owner-authorized, and restricted to the `edusentia-platform-recovery` environment. Run operation `retain-database` first to report unresolved environment **names**; only run `restore-retained-database` once a real versioned archive has been durably captured and authenticated. The preflight cannot check provider reachability or certify a restore. Do not enable the school-facing recovery button, merge physical executor code, or expose secrets until production-derived database and R2 file restoration into a genuinely private destination passes independent acceptance.
+
+**Current release decision: NO-GO, no verified Nipe full physical restore or independent application recovery.**
