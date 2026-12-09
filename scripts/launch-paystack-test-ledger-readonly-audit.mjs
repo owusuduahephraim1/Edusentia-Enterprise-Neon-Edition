@@ -41,7 +41,7 @@ export function assertUncertainQaOrders(orders){
      order.status!=="initiating"||
      Number(order.amount_minor)!==100||
      order.currency!=="GHS"||
-     order.provider_transaction_id!=null||
+     (order.provider_transaction_id!=null&&order.provider_transaction_id!=="")||
      Boolean(order.checkout_url)||
      order.verified_at!=null)
     refuse("QA_UNCERTAIN_ORDER_BOUNDARY_CHANGED");
