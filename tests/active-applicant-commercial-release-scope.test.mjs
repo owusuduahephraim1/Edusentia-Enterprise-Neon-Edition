@@ -13,7 +13,7 @@ test("active launch scope is only verified applicant onboarding and paid commerc
  assert.match(active,/B\. Full commercial school onboarding/);
  assert.match(active,/Gate A:\s*NO-GO/);
  assert.match(active,/Gate B:\s*NO-GO/);
- assert.match(tracker,/limited active launch engineering to/);
+ assert.match(tracker,/narrowed current engineering and launch preparation to/);
  assert.match(historical,/historical December 5 release requirement/i);
 });
 test("independent complete disaster recovery is deferred without deleting or waiving operating safeguards",()=>{
