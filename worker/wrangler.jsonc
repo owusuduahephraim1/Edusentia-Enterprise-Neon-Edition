@@ -33,12 +33,16 @@
   "triggers": {
     "crons": [
       "*/5 * * * *",
+      "*/2 * * * *",
       "0 2 * * *"
     ]
   },
   "env": {
     "staging": {
       "workers_dev": true,
+      "limits": {
+        "cpu_ms": 30000
+      },
       "vars": {
         "APP_ORIGIN": "https://edusentia-library-staging.pages.dev",
         "ADDITIONAL_APP_ORIGINS": "",
@@ -54,7 +58,9 @@
         "TENANT_TEMPLATE_DATABASE": "edusentia_tenant_template",
         "TURNSTILE_TEST_MODE": "true",
         "PAYSTACK_WEBHOOK_SIGNING_MODE": "legacy",
-        "PAYSTACK_QA_TEST_CONTACT_EMAIL": "edusentia-test+qa-admin@example.com"
+        "PAYSTACK_QA_TEST_CONTACT_EMAIL": "edusentia-test+qa-admin@example.com",
+        "BACKUP_VERIFY_STAGE_BATCH_STAGING": "2",
+        "BACKUP_RECOVERY_RECONCILIATION_ENABLED": "false"
       },
       "r2_buckets": [
         {

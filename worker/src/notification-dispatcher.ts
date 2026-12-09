@@ -68,6 +68,14 @@ export async function dispatchScheduledNotifications(env:Env){
     console.log(JSON.stringify({level:"info",service:"notification-dispatcher",disabled:true,reason:"email_provider_not_configured"}));
     return {processed:0,failed:0,tenants:0,disabled:true};
   }
+  // Installing production credentials must never automatically flush queued
+  // notification emails. Owner-controlled activation follows one synthetic
+  // delivery, bounce/suppression and school-licence acceptance.
+  if(env.NOTIFICATION_EMAIL_LIVE_APPROVED!=="true"){
+    console.log(JSON.stringify({level:"info",service:"notification-dispatcher",
+      disabled:true,reason:"email_delivery_not_approved"}));
+    return {processed:0,failed:0,tenants:0,disabled:true};
+  }
 
   const master=db(env);
   const rows=await master`

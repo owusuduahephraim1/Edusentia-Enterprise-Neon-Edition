@@ -37,6 +37,8 @@ concurrency:
 jobs:
   deploy-staging:
     # A pre-merge PR staging run requires explicit repository opt-in and same-repository provenance.
+    # Backup QA opt-in confirmed by owner; this PR synchronization evaluates the protected gate.
+    # Do not run a production deploy, bypass environment approval, or copy production data.
     # The manual dispatch becomes available once this workflow exists on the default branch.
     if: >-
       (github.event_name == 'workflow_dispatch' && inputs.confirm_nonproduction == true)
@@ -56,6 +58,11 @@ jobs:
           github.event.pull_request.head.repo.full_name == github.repository &&
           github.head_ref == 'feat/license-renewal-management-centre' &&
           vars.LICENSE_RENEWAL_STAGING_PR_ENABLED == 'true')
+      || (github.event_name == 'pull_request' &&
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          github.head_ref == 'fix/backup-verify-cpu-resumable-20261206' &&
+          vars.BACKUP_VERIFY_STAGING_PR_ENABLED == 'true' &&
+          vars.BACKUP_VERIFY_STAGING_REDEPLOY_APPROVED == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: teacher-library-staging
@@ -109,13 +116,15 @@ jobs:
             echo "::error::Approved synthetic QA tenant code is required before staging deployment"
             exit 1
           }
-          if [ "$RENEWAL_STAGING" != "true" ]; then
-            # Teacher Library staging still requires an authenticated synthetic teacher.
+          if [ "$RENEWAL_STAGING" = "true" ]; then
+            echo "Renewal-only staging: Teacher Library sign-in checks excluded; restricted renewal database and Platform AAL2 sign-off remain mandatory."
+          elif [ "${GITHUB_HEAD_REF:-}" = "fix/backup-verify-cpu-resumable-20261206" ]; then
+            echo "Backup-only staging: unrelated Teacher Library sign-in excluded; QA host, staging R2, Worker permissions and synthetic-data quarantine remain mandatory."
+          else
+            # All Teacher Library / Ghana staging runs still require synthetic teacher credentials.
             for item in "$TEACHER_STAGING_QA_TEACHER_EMAIL" "$TEACHER_STAGING_QA_TEACHER_PASSWORD"; do
               test -n "$item" || { echo "::error::Synthetic QA teacher account configuration is required before staging deployment"; exit 1; }
             done
-          else
-            echo "Renewal-only staging: Teacher Library sign-in checks excluded; restricted renewal database and Platform AAL2 sign-off remain mandatory."
           fi
       - name: Require synthetic Ghana QA identities before any staging deployment
         if: github.event_name == 'pull_request' && github.head_ref == 'feature/ghana-wassce-2027-evidence-audit'
@@ -160,6 +169,11 @@ jobs:
              [ "${{ github.head_ref }}" = "feature/ghana-wassce-2027-evidence-audit" ]; then
             psql "$TENANT_URL" -X -v ON_ERROR_STOP=1 -f database/reference-compat/verify-ghana-stage3-after-readonly.sql
           fi
+      - name: Require certified 0092/0095 backup migrations and audited ACL on isolated staging
+        if: github.event_name == 'pull_request' && github.head_ref == 'fix/backup-verify-cpu-resumable-20261206'
+        env:
+          BACKUP_RECOVERY_QA_ENABLED: ${{ vars.BACKUP_RECOVERY_QA_ENABLED }}
+        run: node scripts/backup-staging-schema-attestation.mjs
       - name: Refuse staging deployment containing cloned production school records
         run: node scripts/verify-teacher-staging-data.mjs
       - name: Require restricted renewal QA identity and owner-installed migrations before staging publish
@@ -274,6 +288,28 @@ jobs:
             exit 1
           fi
           echo "TEACHER_STAGING_WORKER_URL=$WORKER_URL" >> "$GITHUB_ENV"
+      - name: Confirm deployed QA Worker CPU cap and R2 isolation via read-only Cloudflare API
+        if: github.head_ref == 'fix/backup-verify-cpu-resumable-20261206'
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --max-time 25 \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/edusentia-enterprise-neon-api-staging/settings" \
+            -o "$RUNNER_TEMP/qa-backup-worker-settings.json"
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          const response=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+"/qa-backup-worker-settings.json","utf8"));
+          if(response.success!==true)throw Error("Cloudflare Worker settings could not be attested");
+          const config=response.result||{};
+          if(Number(config.limits?.cpu_ms)!==30000)
+            throw Error("Staging CPU limit is not the reviewed 30000 ms; deployment requires investigation");
+          const objects=(config.bindings||[]).filter(x=>x.name==="OBJECTS");
+          if(objects.length!==1||objects[0].type!=="r2_bucket"||
+             objects[0].bucket_name!=="edusentia-teacher-library-staging")
+            throw Error("Staging Worker R2 binding is not isolated to the approved QA bucket");
+          console.log("QA Worker settings attested: CPU 30000 ms, dedicated R2 bucket");
+          NODE
       - name: Black-box HTTP, CORS and authentication tests against deployed staging Worker
         run: node scripts/smoke-teacher-staging.mjs
       - name: Confirm unauthenticated renewal route rejects access on staging
@@ -311,6 +347,12 @@ jobs:
           npx wrangler r2 object delete "$OBJECT" --remote --force
           uploaded=false
           echo "Staging R2 put/get/delete passed"
+      - name: 167 MB and 93 encrypted objects - real isolated staging R2 round-trip
+        # Earlier staging synthetic transport passed; future resource-heavy repeats
+        # require separate opt-in and cannot run on every unrelated PR sync.
+        if: github.event_name == 'pull_request' && github.head_ref == 'fix/backup-verify-cpu-resumable-20261206' && vars.BACKUP_R2_RETEST_APPROVED == 'true'
+        timeout-minutes: 15
+        run: node scripts/backup-r2-staging-load.mjs
       - name: Stage private PDF.js text extraction assets for dedicated staging UI
         shell: bash
         run: |
@@ -354,7 +396,7 @@ jobs:
           console.log("Published staging Pages config is isolated to staging Worker and test-only Turnstile");
           NODE
       - name: Authenticated synthetic Teacher Library login, class/subject access and privilege smoke
-        if: env.RENEWAL_STAGING != 'true'
+        if: env.RENEWAL_STAGING != 'true' && github.head_ref != 'fix/backup-verify-cpu-resumable-20261206'
         run: node scripts/teacher-library-staging-authenticated-smoke.mjs
       - name: Authenticated synthetic Ghana CASS MFA and independent review smoke
         if: github.event_name == 'pull_request' && github.head_ref == 'feature/ghana-wassce-2027-evidence-audit'

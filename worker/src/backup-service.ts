@@ -540,7 +540,7 @@ async function runRecoveryTest(env:Env,sql:TenantSql,ctx:SessionContext,backupId
   }
 }
 
-async function schedulePolicy(sql:TenantSql,ctx:SessionContext){
+async function schedulePolicy(env:Env,sql:TenantSql,ctx:SessionContext){
   const [policyRows,featureRows,snapshotRows]=await tenantTx<any[]>(sql,ctx,txn=>[
     txn`select public.backup_worker_schedule_policy() result`,
     txn`select public.license_feature_enabled('scheduled_backup') enabled`,
@@ -550,11 +550,16 @@ async function schedulePolicy(sql:TenantSql,ctx:SessionContext){
   return {
     ...policy,
     scheduled_available:(featureRows[0] as any)?.enabled===true,
+    // Controls are disabled until both rollout flag and tenant journal schema
+    // are ready. A "recovery" job is currently an integrity rehearsal only.
+    integrity_verification_available:backupAsyncEnabled(env)&&await backupAsyncSchemaInstalled(sql),
+    recovery_reconciliation_available:env.BACKUP_RECOVERY_RECONCILIATION_ENABLED==="true"&&await backupReconciliationSchemaInstalled(sql),
+    independent_restore_certified:false,
     plan_code:String(snapshot?.plan?.code||snapshot?.plan_code||"")
   };
 }
 
-async function setSchedulePolicy(sql:TenantSql,ctx:SessionContext,mode:string){
+async function setSchedulePolicy(env:Env,sql:TenantSql,ctx:SessionContext,mode:string){
   if(ctx.assuranceLevel<2)fail("Multi-factor authentication is required to change automatic backup settings","mfa_required",403);
   const normalized=String(mode||"").trim().toLowerCase();
   if(!["off","weekly","monthly"].includes(normalized))fail("Backup schedule must be Off, Weekly, or Monthly","validation_error",422);
@@ -563,7 +568,7 @@ async function setSchedulePolicy(sql:TenantSql,ctx:SessionContext,mode:string){
     txn`select public.backup_worker_set_schedule_policy(${normalized},${ctx.userId}::uuid) result`
   ]);
   const policy=(rows[0] as any)?.result||{};
-  return {...policy,scheduled_available:normalized!=="off"?true:(await schedulePolicy(sql,ctx)).scheduled_available};
+  return {...policy,scheduled_available:normalized!=="off"?true:(await schedulePolicy(env,sql,ctx)).scheduled_available};
 }
 
 export async function handleScheduledBackupCompat(env:Env,sql:TenantSql,ctx:SessionContext,body:Record<string,unknown>){
@@ -572,15 +577,30 @@ export async function handleScheduledBackupCompat(env:Env,sql:TenantSql,ctx:Sess
   if(action==="backup_now"){
     const backup=await performFullBackup(env,sql,ctx,"manual");
     if(!backup?.id)fail("The school backup could not be created","backup_create_failed",500);
-    const verified=await verifyBackup(env,sql,ctx,String(backup.id));
-    return {...backup,...verified,ready:true};
+    // Creation is complete independently of verification. Never run a full
+    // 167MB+ decrypt/checksum workload inside a browser HTTP request.
+    if(!backupAsyncEnabled(env))
+      return {...backup,ready:false,verification_status:"not_tested",
+        verification_message:"Encrypted backup saved. Resumable verification is not enabled."};
+    const job=await queueBackupVerification(env,sql,ctx,String(backup.id),"verification");
+    // Do not let queued job.status shadow backup.status='completed'!
+    return {...backup,...job,status:"completed",job_status:String(job.status),
+      ready:false,verification_status:"not_tested"};
   }
   if(action==="create")return performFullBackup(env,sql,ctx,"manual");
-  if(action==="policy")return schedulePolicy(sql,ctx);
-  if(action==="set_schedule")return setSchedulePolicy(sql,ctx,String(body.mode||""));
-  if(action==="verify")return verifyBackup(env,sql,ctx,String(body.backup_id||""));
-  if(action==="verify_latest")return verifyBackup(env,sql,ctx,null);
-  if(action==="recovery_test")return runRecoveryTest(env,sql,ctx,String(body.backup_id||""));
+  if(action==="policy")return schedulePolicy(env,sql,ctx);
+  if(action==="set_schedule")return setSchedulePolicy(env,sql,ctx,String(body.mode||""));
+  if(action==="verify")return queueBackupVerification(env,sql,ctx,String(body.backup_id||""),"verification");
+  if(action==="verify_latest"){
+    const latest=await getBackup(sql,ctx,null);
+    if(!latest)fail("No completed backup exists","backup_not_found",404);
+    return queueBackupVerification(env,sql,ctx,latest.id,"verification");
+  }
+  if(action==="recovery_test")return queueBackupVerification(env,sql,ctx,String(body.backup_id||""),"recovery");
+  if(action==="job_status")return backupJobStatus(env,sql,ctx,String(body.job_id||""));
+  if(action==="job_latest")return latestBackupJob(env,sql,ctx,String(body.backup_id||""));
+  if(action==="recovery_review_candidates")return recoveryReconciliationPreview(env,sql,ctx);
+  if(action==="recovery_reconcile_one")return reconcileLegacyRecoveryAttempt(env,sql,ctx,body);
   if(action==="delete_failed")return deleteFailedBackup(env,sql,ctx,String(body.backup_id||""));
   if(action==="storage_maintenance")return performStorageMaintenance(env,sql,ctx);
   fail("Unsupported backup action","unsupported_action",400);
@@ -615,14 +635,17 @@ export async function dispatchScheduledBackups(env:Env){
         email:String(raw.email||""),
         displayName:String(raw.display_name||"System Administrator")
       };
-      const policy=await schedulePolicy(sql,ctx);
+      const policy=await schedulePolicy(env,sql,ctx);
       const mode=String(policy.mode||"off");
       if(!policy.scheduled_available||!["weekly","monthly"].includes(mode)){skipped++;return;}
       const nextAt=Date.parse(String(policy.next_scheduled_backup_at||""));
       if(Number.isFinite(nextAt)&&nextAt>Date.now()){skipped++;return;}
       await performStorageMaintenance(env,sql,ctx);
       const backup=await performFullBackup(env,sql,ctx,"scheduled");
-      if(backup?.id)await verifyBackup(env,sql,ctx,String(backup.id));
+      if(backup?.id&&backupAsyncEnabled(env))
+        await queueBackupVerification(env,sql,ctx,String(backup.id),"verification");
+      else if(backup?.id)
+        console.warn(JSON.stringify({service:"scheduled-backup",event:"verification_not_configured",tenant:ctx.tenantCode}));
       completed++;
     }));
     for(const result of results)if(result.status==="rejected"){
@@ -633,4 +656,307 @@ export async function dispatchScheduledBackups(env:Env){
   const summary={completed,failed,skipped,tenants:tenants.length};
   console.log(JSON.stringify({level:"info",service:"scheduled-backup",...summary}));
   return summary;
+}
+
+// Release-gated durable verification, designed for Workers with sufficient CPU
+// quota. Each Cron invocation verifies at most ONE bounded stage/one R2 item.
+// No API request performs the whole restore rehearsal anymore.
+type VerificationKind="verification"|"recovery";
+type VerificationClaim={
+  id:string;backup_id:string;kind:VerificationKind;phase:"manifest"|"database"|"objects"|"finalize";
+  next_object:number;total_objects:number;checked_tables:number;checked_rows:number;
+  checked_objects:number;checked_bytes:number;lease_token:string;attempts:number;
+};
+function backupAsyncEnabled(env:Env){return env.BACKUP_ASYNC_VERIFY_ENABLED==="true";}
+async function backupReconciliationSchemaInstalled(sql:TenantSql){
+  const rows=await sql`select
+    to_regclass('public.backup_recovery_reconciliation_events') is not null as ledger,
+    to_regprocedure('public.backup_recovery_reconcile_one(uuid,uuid,timestamp with time zone,text)') is not null as reconcile,
+    to_regprocedure('public.backup_recovery_review_candidates(uuid)') is not null as preview`;
+  return (rows[0] as any)?.ledger===true&&(rows[0] as any)?.reconcile===true&&
+    (rows[0] as any)?.preview===true;
+}
+async function requireRecoveryReconciliation(env:Env,sql:TenantSql,ctx:SessionContext){
+  if(env.BACKUP_RECOVERY_RECONCILIATION_ENABLED!=="true"||
+     !await backupReconciliationSchemaInstalled(sql))
+    fail("Historical recovery review is unavailable until the protected audit schema is certified",
+      "recovery_reconciliation_not_configured",503);
+  if(ctx.role!=="system_admin"||ctx.assuranceLevel<2)
+    fail("MFA-qualified system administrator required","mfa_required",403);
+  await licence(sql,ctx,"manual_backup",false);
+}
+async function recoveryReconciliationPreview(env:Env,sql:TenantSql,ctx:SessionContext){
+  await requireRecoveryReconciliation(env,sql,ctx);
+  const [rows]=await tenantTx<any[]>(sql,ctx,txn=>[
+    txn`select public.backup_recovery_review_candidates(${ctx.userId}::uuid) result`
+  ]);
+  return (rows[0] as any)?.result||{candidates:[]};
+}
+async function reconcileLegacyRecoveryAttempt(
+  env:Env,sql:TenantSql,ctx:SessionContext,body:Record<string,unknown>
+){
+  await requireRecoveryReconciliation(env,sql,ctx);
+  const id=String(body.recovery_test_id||"");
+  const startedAt=String(body.expected_started_at||"");
+  const reason=String(body.reason_code||"");
+  if(!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id))
+    fail("A valid recovery rehearsal ID is required","validation_error",422);
+  if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(startedAt)||
+     !Number.isFinite(Date.parse(startedAt)))
+    fail("Original rehearsal timestamp is required","validation_error",422);
+  if(!["legacy_worker_exit_unconfirmed","legacy_cpu_limit_suspected",
+        "operator_confirmed_worker_exit"].includes(reason))
+    fail("Select a documented interruption reason","validation_error",422);
+  const [rows]=await tenantTx<any[]>(sql,ctx,txn=>[
+    txn`select public.backup_recovery_reconcile_one(
+      ${id}::uuid,${ctx.userId}::uuid,${startedAt}::timestamptz,${reason}) result`
+  ]);
+  return (rows[0] as any)?.result||{status:"not_reconciled"};
+}
+function backupAsyncUnavailable():never{
+  fail("Resumable verification is not yet certified on this Worker. No backup data was modified. Contact the platform administrator.","backup_verification_not_configured",503);
+}
+async function backupAsyncSchemaInstalled(sql:TenantSql){
+  const rows=await sql`select
+    to_regclass('public.backup_verification_jobs') is not null as jobs,
+    to_regprocedure('public.backup_async_claim()') is not null as claim,
+    to_regprocedure('public.backup_recovery_reconcile_one(uuid,uuid,timestamp with time zone,text)') is not null as audited_reconciliation`;
+  return (rows[0] as any)?.jobs===true&&(rows[0] as any)?.claim===true&&
+    (rows[0] as any)?.audited_reconciliation===true;
+}
+async function queueBackupVerification(
+  env:Env,sql:TenantSql,ctx:SessionContext,backupId:string,kind:VerificationKind
+){
+  if(!backupAsyncEnabled(env))backupAsyncUnavailable();
+  await licence(sql,ctx,"manual_backup",false);
+  if(ctx.assuranceLevel<2)fail("MFA required to verify school backups","mfa_required",403);
+  if(!/^[0-9a-f-]{36}$/i.test(backupId))fail("A valid backup ID is required","validation_error",422);
+  if(!await backupAsyncSchemaInstalled(sql))backupAsyncUnavailable();
+  const [rows]=await tenantTx<any[]>(sql,ctx,txn=>[
+    txn`select public.backup_async_begin(${backupId}::uuid,${ctx.userId}::uuid,${kind}) result`
+  ]);
+  const job=(rows[0] as any)?.result;
+  if(!job?.job_id)fail("Unable to enqueue backup verification","backup_job_enqueue_failed",503);
+  return {...job,backup_id:backupId,ready:false,queued:true};
+}
+async function latestBackupJob(env:Env,sql:TenantSql,ctx:SessionContext,backupId:string){
+  if(!backupAsyncEnabled(env))return {status:"not_configured"};
+  await licence(sql,ctx,"manual_backup",false);
+  if(ctx.assuranceLevel<2)fail("MFA required","mfa_required",403);
+  if(!/^[0-9a-f-]{36}$/i.test(backupId))fail("Invalid backup ID","validation_error",422);
+  const [rows]=await tenantTx<any[]>(sql,ctx,txn=>[
+    txn`select public.backup_async_latest(${backupId}::uuid,${ctx.userId}::uuid) result`
+  ]);
+  return (rows[0] as any)?.result||{status:"none"};
+}
+async function backupJobStatus(env:Env,sql:TenantSql,ctx:SessionContext,jobId:string){
+  if(!backupAsyncEnabled(env))backupAsyncUnavailable();
+  await licence(sql,ctx,"manual_backup",false);
+  if(ctx.assuranceLevel<2)fail("MFA required","mfa_required",403);
+  if(!/^[0-9a-f-]{36}$/i.test(jobId))fail("Invalid verification job","validation_error",422);
+  const [rows]=await tenantTx<any[]>(sql,ctx,txn=>[
+    txn`select public.backup_async_status(${jobId}::uuid,${ctx.userId}::uuid) result`
+  ]);
+  const job=(rows[0] as any)?.result;
+  if(!job)fail("Verification job not found","backup_job_missing",404);
+  return job;
+}
+async function verifyStageManifest(
+  env:Env,sql:TenantSql,ctx:SessionContext,backup:BackupRow,material:{key:CryptoKey;hint:string}
+){
+  const manifest=JSON.parse(dec.decode(await decryptPayload(await readBackupBytes(env,ctx,backup.manifest_path),material.key))) as BackupManifest;
+  if(manifest.format_version!==FORMAT_VERSION||manifest.backup_id!==backup.id||manifest.backup_key!==backup.backup_key||
+      manifest.encryption?.key_hint!==material.hint)
+    fail("Encrypted manifest identity or encryption key is invalid","backup_manifest_invalid",422);
+  if(manifest.database.path!==backup.database_path||!manifest.database.checksum)
+    fail("Encrypted backup database path or checksum is invalid","backup_manifest_invalid",422);
+  const inventory=await getInventory(sql,ctx,backup.id);
+  const items=asArray<StoredObject>(manifest.storage?.objects);
+  if(inventory.length!==items.length)
+    fail("Encrypted R2 inventory count does not match the manifest","backup_inventory_failed",422);
+  const index=new Map(items.map(item=>[item.backup_path,item]));
+  if(index.size!==items.length)
+    fail("Encrypted R2 manifest contains duplicate backup object paths","backup_inventory_failed",422);
+  for(const item of inventory){
+    const original=index.get(item.backup_path);
+    if(!original||original.checksum!==item.checksum||Number(original.original_size)!==Number(item.original_size)
+        ||original.source_bucket!==item.source_bucket||original.source_path!==item.source_path)
+      fail("Encrypted R2 inventory disagrees with the signed manifest","backup_inventory_failed",422);
+  }
+  return {manifest,inventory};
+}
+async function advanceBackupJob(sql:TenantSql,claim:VerificationClaim,phase:string,
+  nextPhase:string,nextObject:number,total:number,tables=0,rows=0,objects=0,bytes=0){
+  const r=await sql`select public.backup_async_advance(
+    ${claim.id}::uuid,${claim.lease_token}::uuid,${phase},${nextPhase},
+    ${nextObject},${total},${tables},${rows}::bigint,${objects},${bytes}::bigint
+  ) advanced`;
+  if((r[0] as any)?.advanced!==true)
+    fail("Verification lease expired or checkpoint moved","backup_job_lease_lost",409);
+}
+async function processBackupVerificationStage(
+  env:Env,sql:TenantSql,ctx:SessionContext,claim:VerificationClaim
+){
+  const backup=await getBackup(sql,ctx,claim.backup_id);
+  if(!backup||backup.status!=="completed"||backup.backup_type!=="full")
+    fail("Completed full backup is unavailable","backup_not_found",404);
+  const material=await encryptionMaterial(env);
+  const phase=claim.phase;
+  if(phase==="finalize"){
+    const rows=await sql`select public.backup_async_finish(
+      ${claim.id}::uuid,${claim.lease_token}::uuid) finished`;
+    if((rows[0] as any)?.finished!==true)
+      fail("Final checksum checkpoint or lease is incomplete","backup_job_lease_lost",409);
+    return "passed";
+  }
+  const {manifest,inventory}=await verifyStageManifest(env,sql,ctx,backup,material);
+  if(phase==="manifest"){
+    await advanceBackupJob(sql,claim,"manifest","database",0,inventory.length);
+    return "progress";
+  }
+  if(phase==="database"){
+    // This is one isolated stage, not combined with 93+ stored objects.
+    // Never automatically downgrade a too-large or unverified snapshot.
+    const sealed=await readBackupBytes(env,ctx,manifest.database.path);
+    if(sealed.byteLength>64*1024*1024)
+      fail("Database encrypted snapshot exceeds the staged Worker memory budget","backup_job_resource_limit",503);
+    const databaseBytes=await gunzip(await decryptPayload(sealed,material.key));
+    if(databaseBytes.byteLength>96*1024*1024)
+      fail("Decompressed database exceeds the staged Worker memory budget","backup_job_resource_limit",503);
+    if(await sha256Bytes(databaseBytes)!==manifest.database.checksum)
+      fail("Database snapshot checksum failed","backup_checksum_failed",422);
+    const payload=JSON.parse(dec.decode(databaseBytes)) as any;
+    let tables=0,rows=0;
+    for(const [table,count] of Object.entries(manifest.database.row_counts||{})){
+      const source=table==="auth_users"?payload.auth_users:payload.tables?.[table];
+      if(!Array.isArray(source)||source.length!==Number(count))
+        fail("Database table row count is inconsistent","backup_row_count_failed",422);
+      tables++;rows+=source.length;
+    }
+    if(tables<1)fail("Database manifest declares no verified tables","backup_manifest_invalid",422);
+    await advanceBackupJob(sql,claim,"database",inventory.length===0?"finalize":"objects",0,inventory.length,tables,rows);
+    return "progress";
+  }
+  if(phase==="objects"){
+    const offset=Number(claim.next_object);
+    if(!Number.isInteger(offset)||offset<0||offset>=inventory.length||inventory.length!==claim.total_objects)
+      fail("Verification journal offset or inventory changed","backup_job_state_invalid",422);
+    const item=inventory[offset];
+    if(Number(item.encrypted_size||0)>32*1024*1024)
+      fail("Single encrypted object exceeds the staged Worker memory budget","backup_job_resource_limit",503);
+    const original=await decryptPayload(await readBackupBytes(env,ctx,item.backup_path),material.key);
+    if(original.byteLength!==Number(item.original_size)||await sha256Bytes(original)!==item.checksum)
+      fail("Protected storage object failed checksum validation","backup_storage_checksum_failed",422);
+    const next=offset+1;
+    await advanceBackupJob(sql,claim,"objects",next===inventory.length?"finalize":"objects",
+      next,inventory.length,0,0,1,original.byteLength);
+    return "progress";
+  }
+  fail("Unsupported persisted verification phase","backup_job_state_invalid",422);
+}
+export async function dispatchBackupVerificationJobs(env:Env,scheduledTime?:number){
+  if(!backupAsyncEnabled(env))return {disabled:true,processed:0};
+  const master=db(env);
+  // DEFAULT: one tenant stage per dedicated TWO-minute Cron. Two stages is
+  // an explicitly controlled QA capacity experiment, never a production default.
+  // This improves a 10-school mathematical bound from 80h to 32h, but remains
+  // unverified under live Worker CPU, retries and multi-school conditions.
+  // Sequential processing bounds peak isolate memory; scheduled invocations
+  // still share one CPU budget, so this is NOT a production SLA certification.
+  const stagesPerTick=env.APP_ORIGIN==="https://edusentia-library-staging.pages.dev" &&
+    env.BACKUP_VERIFY_STAGE_BATCH_STAGING==="2" ? 2 : 1;
+  // The rotated contiguous window advances by batch size. Every eligible
+  // school appears in the full roster, including positions after the first
+  // 100. No tenant is processed twice within the same Cron tick.
+  // Use scheduledTime (UTC epoch ms) rather than wall-clock receipt time:
+  // delayed delivery must not silently shift a school's fair roster slot.
+  const scheduledEpoch=Number.isFinite(scheduledTime)?Math.floor(Number(scheduledTime)/1000):
+    Math.floor(Date.now()/1000);
+  const tenants=await master`
+    with active as (
+      select tenant_code,database_name,
+        row_number() over (order by tenant_code)-1 as position,
+        count(*) over () as total
+      from platform.tenant_control
+      where status='active' and database_state='isolated_ready'
+        and database_name is not null
+    ), slot as (
+      select floor(${scheduledEpoch}::bigint/120)::bigint as tick
+    )
+    select a.tenant_code,a.database_name
+    from active a cross join slot s
+    where mod(a.position-mod(s.tick*${stagesPerTick}::bigint,a.total)+a.total,a.total)
+      <${stagesPerTick}::bigint
+    order by mod(a.position-mod(s.tick*${stagesPerTick}::bigint,a.total)+a.total,a.total)
+    limit ${stagesPerTick}`;
+  let processed=0,failed=0,skipped=0;
+  const stagingTelemetry=env.APP_ORIGIN==="https://edusentia-library-staging.pages.dev";
+  const batchStarted=stagingTelemetry?performance.now():0;
+  // One stage per selected tenant, maximum two only in explicitly opted-in
+  // staging. A 15s elapsed-time cutoff prevents starting a second large
+  // stage late in a shared 30s CPU-budget invocation; Cloudflare's own
+  // cpuTimeMs and exceededMemory must still be checked independently.
+  for(const tenant of tenants as any[]){
+    if(stagesPerTick>1&&performance.now()-batchStarted>15000){
+      skipped++;
+      console.warn(JSON.stringify({service:"backup-async-verify",
+        event:"qa_stage_batch_wall_budget_reached",stage_batch:stagesPerTick}));
+      break;
+    }
+    try{
+      const sql=tenantDb(env,String(tenant.database_name));
+      if(!await backupAsyncSchemaInstalled(sql)){
+        // When verification is enabled, missing migrations or functions are a
+        // configuration failure, NOT an idle queue. Never silently consume
+        // the tenant's scheduling slot and mask a broken recovery SLA.
+        failed++;
+        console.error(JSON.stringify({service:"backup-async-verify",
+          event:"configuration_error",code:"backup_verification_schema_not_certified"}));
+        continue;
+      }
+      // Exact school/administrator context, never access another school's DB.
+      const rows=await sql`select public.backup_worker_scheduled_context() context`;
+      const raw=(rows[0] as any)?.context;
+      if(!raw){skipped++;continue;}
+      const ctx:SessionContext={
+        sessionId:"backup-verify-cron",userId:String(raw.user_id),
+        tenantId:String(raw.tenant_id),tenantCode:String(raw.tenant_code),
+        tenantName:String(raw.tenant_name),databaseName:String(tenant.database_name),
+        role:"system_admin",assuranceLevel:2,email:String(raw.email||""),
+        displayName:"Backup verification service"
+      };
+      // Historical incomplete rehearsals are NEVER bulk-updated by Cron.
+      // An MFA-qualified administrator may review and reconcile one ID at a
+      // time through the audited 0095 operator workflow.
+      const claimRows=await sql`select public.backup_async_claim() claim`;
+      const claim=(claimRows[0] as any)?.claim as VerificationClaim|null;
+      if(!claim?.id){skipped++;continue;}
+      const stageStarted=stagingTelemetry?performance.now():0;
+      try{
+        await processBackupVerificationStage(env,sql,ctx,claim);
+        processed++;
+        if(stagingTelemetry)console.info(JSON.stringify({
+          service:"backup-async-verify",event:"qa_checkpoint_verified",
+          phase:claim.phase,stage_batch:stagesPerTick,
+          elapsed_wall_ms:Math.round(performance.now()-stageStarted)
+        }));
+      }catch(err:any){
+        const code=String(err?.code||"backup_job_execution_error");
+        const integrity=Number(err?.status)===422||Number(err?.status)===404;
+        await sql`select public.backup_async_release(
+          ${claim.id}::uuid,${claim.lease_token}::uuid,${code},${integrity})`.catch(()=>undefined);
+        failed++;
+        console.error(JSON.stringify({service:"backup-async-verify",code,
+          phase:claim.phase,...(stagingTelemetry?{
+            event:"qa_checkpoint_failed",stage_batch:stagesPerTick,
+            elapsed_wall_ms:Math.round(performance.now()-stageStarted)
+          }:{})}));
+      }
+    }catch(err:any){
+      failed++;
+      console.error(JSON.stringify({service:"backup-async-verify",
+        code:String(err?.code||"dispatch_error")}));
+    }
+  }
+  return {disabled:false,processed,failed,skipped};
 }

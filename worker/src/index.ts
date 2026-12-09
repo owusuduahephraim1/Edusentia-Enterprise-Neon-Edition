@@ -2,7 +2,7 @@ import type { Env } from "./types";
 import { route } from "./routes";
 import { corsHeaders, error, isAllowedAppOrigin, withHeaders } from "./http";
 import { dispatchScheduledNotifications } from "./notification-dispatcher";
-import { dispatchScheduledBackups } from "./backup-service";
+import { dispatchScheduledBackups,dispatchBackupVerificationJobs } from "./backup-service";
 import { platformPackageMaintenance } from "./platform-package-service";
 import { db } from "./db";
 export default { async fetch(request:Request,env:Env):Promise<Response>{
@@ -28,7 +28,15 @@ export default { async fetch(request:Request,env:Env):Promise<Response>{
   }
 },
   async scheduled(controller:ScheduledController,env:Env,ctx:ExecutionContext):Promise<void>{
-    ctx.waitUntil(dispatchScheduledNotifications(env));
+    // Preserve the existing notification cadence and daily maintenance.
+    // The verification Cron is separate so a faster queue schedule cannot
+    // produce duplicate notifications or accidentally accelerate payments.
+    if(controller.cron==="*/5 * * * *" || controller.cron==="0 2 * * *")
+      ctx.waitUntil(dispatchScheduledNotifications(env));
+    // Still fail-closed in dispatchBackupVerificationJobs() until explicitly
+    // authorized; one stage per tick and no production two-stage override.
+    if(controller.cron==="*/2 * * * *")
+      ctx.waitUntil(dispatchBackupVerificationJobs(env,controller.scheduledTime));
     if(controller.cron==="0 2 * * *"){
       ctx.waitUntil(dispatchScheduledBackups(env));
       ctx.waitUntil(platformPackageMaintenance(env,db(env)));

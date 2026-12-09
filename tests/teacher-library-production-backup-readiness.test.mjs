@@ -42,8 +42,32 @@ test("release gate checks recovery-backed full backups for every populated schoo
   assert.match(BACKUP_CHECK_SQL,/recovery_test_runs r/);
   assert.match(BACKUP_CHECK_SQL,/r\.status='passed'/);
   assert.match(BACKUP_CHECK_SQL,/checked_tables,0\)>0/);
+  assert.match(BACKUP_CHECK_SQL,/ORDER BY recent.completed_at DESC/);
+  assert.match(BACKUP_CHECK_SQL,/b.id=\(/);
+  assert.match(BACKUP_CHECK_SQL,/offsite_copied_at IS NOT NULL/);
+  assert.match(BACKUP_CHECK_SQL,/offsite_copy_note/);
+  assert.match(BACKUP_CHECK_SQL,/b.offsite_copied_at>=b.completed_at/);
+  assert.match(BACKUP_CHECK_SQL,/b.offsite_copied_at<=now\(\)/);
+  assert.match(BACKUP_CHECK_SQL,/r.checked_storage_bytes,0\)>=b.storage_bytes/);
+  assert.match(BACKUP_CHECK_SQL,/jsonb_each_text/);
+  assert.match(BACKUP_CHECK_SQL,/checked_storage_objects,0\)>0/);
+  assert.match(BACKUP_CHECK_SQL,/checked_storage_bytes,0\)>=b.storage_bytes/);
+  assert.match(BACKUP_CHECK_SQL,/pending.status IN \('pending','processing'\)/);
   assert.doesNotMatch(BACKUP_CHECK_SQL,/DELETE FROM|UPDATE |INSERT INTO|TRUNCATE |DROP /i);
 });
+test("latest backup requirement never accepts an older 72-hour backup in preference to an unverified newest one",()=>{
+  // The release SQL must pin b.id to the most recently completed full
+  // backup. A WHERE EXISTS for any passed backup would falsely greenlight
+  // the current Nipe state (newest untested, older passed, zero offsite).
+  assert.match(BACKUP_CHECK_SQL,/WHERE b.id=\(\s*SELECT recent.id/);
+  assert.match(BACKUP_CHECK_SQL,/ORDER BY recent.completed_at DESC NULLS LAST, recent.created_at DESC, recent.id DESC/);
+  assert.doesNotMatch(BACKUP_CHECK_SQL,/WHERE b.backup_type='full' AND b.status='completed'\s+AND b.verification_status='passed'/);
+  assert.match(BACKUP_CHECK_SQL,/AND b.verification_checked_at>=b.completed_at/);
+  assert.match(BACKUP_CHECK_SQL,/AND b.offsite_copied_at IS NOT NULL/);
+  assert.match(BACKUP_CHECK_SQL,/b.checksum ~/);
+  assert.match(BACKUP_CHECK_SQL,/AND NOT EXISTS \(/);
+});
+
 test("PostgreSQL 17 can concatenate public relation names with explicitly cast relation kinds",()=>{
   // A bare c.relkind is pg_catalog."char". Text || "char" is ambiguous
   // in PG17, resulting in SQLSTATE 42725 and blocking production release.

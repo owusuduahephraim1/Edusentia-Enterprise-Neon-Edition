@@ -56,7 +56,8 @@ test("automatic backups are plan gated and obey weekly or monthly tenant policy"
   assert.match(worker,/next_scheduled_backup_at/);
   assert.match(worker,/\["weekly","monthly"\]\.includes\(mode\)/);
   assert.match(worker,/performFullBackup\(env,sql,ctx,"scheduled"\)/);
-  assert.match(worker,/verifyBackup\(env,sql,ctx,String\(backup\.id\)\)/);
+  assert.match(worker,/queueBackupVerification\(env,sql,ctx,String\(backup\.id\),"verification"\)/);
+  assert.doesNotMatch(worker,/if\(backup\?\.id\)await verifyBackup\(env,sql,ctx,String\(backup\.id\)\)/);
   assert.match(worker,/action==="delete_failed"/);
   assert.match(worker,/deleteFailedBackup/);
 });
@@ -91,7 +92,7 @@ test("backup workspace provides simple one-click backup and protected one-confir
   assert.match(enterprise,/Create backup/);
   assert.match(enterprise,/scheduledBackup\("backup_now"\)/);
   assert.match(worker,/action==="backup_now"/);
-  assert.match(worker,/verifyBackup\(env,sql,ctx,String\(backup\.id\)\)/);
+  assert.match(worker,/queueBackupVerification\(env,sql,ctx,String\(backup\.id\),"verification"\)/);
   assert.match(enterprise,/Automatic backup & advanced tools/);
   assert.match(enterprise,/Weekly/);
   assert.match(enterprise,/Monthly/);
@@ -143,7 +144,10 @@ test("routine production deploy preserves previously provisioned backup encrypti
   const workflow=read(".github/workflows/deploy-worker.yml");
   const wrangler=read("worker/wrangler.jsonc");
   const secretGate=read("scripts/verify-worker-secret-bindings.mjs");
-  assert.doesNotMatch(wrangler,/"cpu_ms"/);
+  const config=JSON.parse(wrangler);
+  assert.equal(Object.hasOwn(config,"limits"),false,"production CPU limits must not change");
+  assert.equal(config.env?.staging?.limits?.cpu_ms,30000,
+    "staging-only CPU limit must be explicitly isolated");
   assert.match(workflow,/verify-worker-secret-bindings\.mjs/);
   assert.match(secretGate,/BACKUP_ENCRYPTION_KEY/);
   assert.match(secretGate,/BACKUP_SIGNING_SECRET/);
@@ -169,7 +173,9 @@ test("recovery verification batches R2 checks within a memory budget without wea
 
 test("recovery interface verifies server result and distinguishes interrupted requests from confirmed failures",()=>{
   const ui=read("frontend/parity-enterprise-workspaces.js");
-  assert.match(ui,/result\?\.recovery_status!=="passed"/);
+  assert.match(ui,/!result\?\.job_id/);
+  assert.match(ui,/scheduleBackupProgress\(result\.job_id,"recovery"\)/);
+  assert.match(ui,/Verification in progress/);
   assert.match(ui,/get_recovery_console/);
   assert.match(ui,/latest\?\.status==="processing"/);
   assert.match(ui,/latest\?\.status==="failed"/);

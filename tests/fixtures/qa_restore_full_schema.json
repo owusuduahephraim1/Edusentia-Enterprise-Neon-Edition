@@ -1,0 +1,49 @@
+{
+  "school_settings": [
+    {
+      "id": "20000000-0000-4000-8000-000000000033",
+      "school_name": "QA Synthetic Recovery School",
+      "motto": "Knowledge, Character, Excellence",
+      "address": "",
+      "phone": "",
+      "email": "",
+      "website": "",
+      "logo_url": "assets/school-logo.png",
+      "report_title": "Student Terminal Report",
+      "report_footer": "This report is issued by the school.",
+      "head_name": "",
+      "timezone": "Africa/Accra",
+      "locale": "en-GH",
+      "report_number_prefix": "SCH",
+      "primary_colour": "#0a2f73",
+      "accent_colour": "#f1b51c",
+      "verification_base_url": "",
+      "created_at": "2026-12-06T00:00:00+00:00",
+      "updated_at": "2026-12-06T00:00:00+00:00",
+      "promotion_cutoff_score": 50,
+      "tenant_code": "SCH-000000",
+      "identifier_root": "SCH000000",
+      "institution_type": "basic_jhs",
+      "certificate_completion_class_id": null,
+      "certificate_footer_text": "Issued under the authority of the school administration.",
+      "backup_retention_days": 30,
+      "backup_minimum_copies": 7,
+      "backup_schedule_mode": "off",
+      "backup_schedule_updated_at": null
+    }
+  ],
+  "profiles": [
+    {
+      "id": "10000000-0000-4000-8000-000000000011",
+      "full_name": "QA Administrator",
+      "role": "system_admin",
+      "active": true,
+      "mfa_required": true,
+      "phone": "",
+      "last_seen_at": null,
+      "created_at": "2026-12-06T00:00:00+00:00",
+      "updated_at": "2026-12-06T00:00:00+00:00",
+      "must_change_password": false
+    }
+  ]
+}

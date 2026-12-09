@@ -10,18 +10,43 @@ import {validateProductionConnection} from "./verify-teacher-production-readines
 export const BACKUP_CHECK_SQL = [
   "SELECT CASE WHEN EXISTS (",
   " SELECT 1 FROM public.backup_exports b",
-  " WHERE b.backup_type='full' AND b.status='completed'",
+  " WHERE b.id=(",
+  "   SELECT recent.id FROM public.backup_exports recent",
+  "   WHERE recent.backup_type='full' AND recent.status='completed'",
+  "   ORDER BY recent.completed_at DESC NULLS LAST, recent.created_at DESC, recent.id DESC",
+  "   LIMIT 1",
+  " )",
+  " AND b.backup_type='full' AND b.status='completed'",
   " AND b.verification_status='passed' AND b.encrypted IS TRUE",
   " AND b.completed_at > now() - interval '72 hours'",
   " AND b.expires_at > now() AND b.verification_checked_at IS NOT NULL",
+  " AND b.verification_checked_at>=b.completed_at",
   " AND coalesce(b.storage_bytes,0)>0",
+  " AND b.checksum ~ '^[a-f0-9]{64}$'",
   " AND nullif(b.manifest_path,'') IS NOT NULL",
   " AND nullif(b.database_path,'') IS NOT NULL",
+  // This is a minimum DB-side receipt requirement, not independent proof that
+  // the remote object exists: that requires a separate provider readback gate.
+  " AND b.offsite_copied_at IS NOT NULL",
+  " AND b.offsite_copied_at>=b.completed_at",
+  " AND b.offsite_copied_at<=now()",
+  " AND nullif(btrim(coalesce(b.offsite_copy_note,'')),'') IS NOT NULL",
   " AND EXISTS (",
   "   SELECT 1 FROM public.recovery_test_runs r",
   "   WHERE r.backup_export_id=b.id AND r.status='passed'",
   "   AND coalesce(r.checked_tables,0)>0",
+  "   AND coalesce(r.checked_storage_objects,0)>0",
+  "   AND coalesce(r.checked_storage_bytes,0)>=b.storage_bytes",
+  "   AND coalesce(r.checked_storage_objects,0)>=",
+  "     (SELECT coalesce(sum(item.value::int),0) FROM jsonb_each_text(",
+  "       coalesce(b.storage_object_counts,'{}'::jsonb)) item)",
   "   AND r.completed_at>=b.completed_at",
+  " )",
+  // Open/stranded recovery tests cannot be silently treated as success.
+  " AND NOT EXISTS (",
+  "   SELECT 1 FROM public.recovery_test_runs pending",
+  "   WHERE pending.backup_export_id=b.id",
+  "   AND pending.status IN ('pending','processing')",
   " )",
   ") THEN 1 ELSE 0 END"
 ].join(" ");
@@ -118,7 +143,7 @@ export function verifyBackupReadiness({bootstrapUrl,run=execReadOnly}){
       try{verifyWwmOnboardingOnly(target,run);continue;}
       catch{throw Error("WWM onboarding-only exception failed; production migration blocked.");}
     }
-    throw Error("Recent, verified, encrypted backup and passed recovery test absent for school "+
+    throw Error("Latest encrypted full backup verification, independent offsite receipt or completed recovery proof absent for school "+
       tenantCode+". Production migration blocked.");
   }
   return {checked:seen.size,approved:true};

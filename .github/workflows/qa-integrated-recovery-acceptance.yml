@@ -1,0 +1,263 @@
+name: Synthetic same-archive Neon + private R2 recovery rehearsal (protected opt-in)
+
+on:
+  pull_request:
+    paths:
+      - 'scripts/qa_integrated_recovery_rehearsal.py'
+      - 'scripts/qa_recovery_archive.py'
+      - 'scripts/qa_recovery_neon_import.py'
+      - 'scripts/qa_recovery_candidate_r2.mjs'
+      - 'scripts/qa_protected_recovery_ledger.py'
+      - 'scripts/qa-staging-worker-telemetry.mjs'
+      - 'tests/qa-staging-worker-telemetry.test.mjs'
+      - 'tests/test_qa_integrated_recovery_rehearsal.py'
+      - 'tests/test_qa_recovery_neon_import.py'
+      - 'tests/test_qa_recovery_r2_candidate.py'
+      - '.github/workflows/qa-integrated-recovery-acceptance.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qa-one-source-archive-recovery
+  cancel-in-progress: false
+
+jobs:
+  local-archive-and-remote-scope:
+    name: Offline one-archive privacy and rollback safety gates
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.head_ref == 'fix/backup-verify-cpu-resumable-20261206'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      remote_approved_source: ${{ steps.scope.outputs.remote_approved_source }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 2
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Install pinned authenticated ZIP crypto dependency
+        run: python -m pip install --disable-pip-version-check --no-input cryptography==46.0.4
+      - name: Validate one encrypted synthetic archive and 10 protected table inventories offline
+        run: python -m unittest discover -s tests -p 'test_qa_integrated_recovery_rehearsal.py' -v
+      - name: Validate isolated Neon preflight and rollback-only contracts offline
+        run: python -m unittest discover -s tests -p 'test_qa_recovery_neon_import.py' -v
+      - name: Validate sealed ZIP and object integrity before remote R2 calls
+        run: python -m unittest discover -s tests -p 'test_qa_recovery_r2_candidate.py' -v
+      - name: Require latest commit to change integrated recovery code before paid R2
+        id: scope
+        shell: bash
+        run: |
+          set -euo pipefail
+          if git rev-parse --verify HEAD^ >/dev/null 2>&1; then
+            git diff --name-only HEAD^ HEAD > "$RUNNER_TEMP/qa-archive-changed.txt"
+            if grep -Eq '^(scripts/qa_integrated_recovery_rehearsal.py|scripts/qa_recovery_archive.py|scripts/qa_recovery_neon_import.py|scripts/qa_recovery_candidate_r2.mjs|scripts/qa_protected_recovery_ledger.py|tests/test_qa_integrated_recovery_rehearsal.py|tests/test_qa_recovery_neon_import.py|tests/test_qa_recovery_r2_candidate.py|\.github/workflows/qa-integrated-recovery-acceptance.yml)$' "$RUNNER_TEMP/qa-archive-changed.txt"; then
+              echo 'remote_approved_source=true' >> "$GITHUB_OUTPUT"
+            else
+              echo 'remote_approved_source=false' >> "$GITHUB_OUTPUT"
+            fi
+          else
+            echo 'remote_approved_source=false' >> "$GITHUB_OUTPUT"
+          fi
+
+  qa-worker-analytics-readonly:
+    name: Staging Worker measured CPU and memory (read-only)
+    needs: local-archive-and-remote-scope
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.head_ref == 'fix/backup-verify-cpu-resumable-20261206' &&
+      vars.BACKUP_RECOVERY_QA_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    environment: teacher-library-staging
+    timeout-minutes: 8
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.TEACHER_STAGING_CF_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.TEACHER_STAGING_CF_ACCOUNT_ID }}
+      BACKUP_RECOVERY_QA_ENABLED: ${{ vars.BACKUP_RECOVERY_QA_ENABLED }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Validate staging-only scope and grouped metrics
+        run: node --test tests/qa-staging-worker-telemetry.test.mjs
+      - name: Query 24-hour staging Worker CPU and memory only
+        run: node scripts/qa-staging-worker-telemetry.mjs
+      - name: Save non-secret metrics artifact
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: staging-worker-cpu-memory-observed
+          path: ${{ runner.temp }}/staging-worker-metrics.json
+          retention-days: 14
+
+  sealed-r2-four-object-acceptance:
+    name: QA encrypted archive + protected private R2 transport and cleanup
+    needs: local-archive-and-remote-scope
+    if: >-
+      needs.local-archive-and-remote-scope.outputs.remote_approved_source == 'true' &&
+      vars.BACKUP_VERIFY_STAGING_PR_ENABLED == 'true' &&
+      vars.BACKUP_RECOVERY_QA_ENABLED == 'true' &&
+      vars.BACKUP_INTEGRATED_RESTORE_QA_APPROVED != 'true'
+    runs-on: ubuntu-latest
+    environment: teacher-library-staging
+    timeout-minutes: 14
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: synthetic-only-no-production
+          POSTGRES_USER: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      QA_LOCAL_PG_ACCEPTANCE_URL: postgresql://postgres:synthetic-only-no-production@127.0.0.1:5432/postgres
+      CLOUDFLARE_API_TOKEN: ${{ secrets.TEACHER_STAGING_CF_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.TEACHER_STAGING_CF_ACCOUNT_ID }}
+      BACKUP_RECOVERY_QA_ENABLED: ${{ vars.BACKUP_RECOVERY_QA_ENABLED }}
+      BACKUP_VERIFY_STAGING_PR_ENABLED: ${{ vars.BACKUP_VERIFY_STAGING_PR_ENABLED }}
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - run: python -m pip install --disable-pip-version-check --no-input cryptography==46.0.4 'psycopg[binary]==3.2.13'
+      - run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Require existing dedicated QA R2 bucket; no resource creation
+        run: |
+          set -euo pipefail
+          npx wrangler r2 bucket info edusentia-teacher-library-staging --json > "$RUNNER_TEMP/integrated-r2-bucket.json"
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          const payload=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+"/integrated-r2-bucket.json","utf8"));
+          if((payload.result||payload).name!=="edusentia-teacher-library-staging")
+            throw Error("Isolated staging R2 bucket was not attested");
+          NODE
+      - name: Confirm same encrypted ZIP in R2 and protected PostgreSQL immutable ledger with rollback
+        run: python scripts/qa_integrated_recovery_rehearsal.py --mode sealed-r2
+      - name: Record isolated QA scope
+        if: success()
+        run: |
+          {
+            echo "### Same encrypted archive / staging R2 PASS"
+            echo "Protected 64-table encrypted archive (2 nonempty protected synthetic rows) and 4 private objects verified from remote R2."
+            echo "5/5 temporary QA R2 objects deleted; 10 protected archive receipts tested for immutability and rollback in disposable localhost Postgres."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  same-archive-neon-r2-replay:
+    name: QA single-source Neon and R2 replay (separate privileged opt-in)
+    needs: local-archive-and-remote-scope
+    if: >-
+      needs.local-archive-and-remote-scope.outputs.remote_approved_source == 'true' &&
+      vars.BACKUP_VERIFY_STAGING_PR_ENABLED == 'true' &&
+      vars.BACKUP_RECOVERY_QA_ENABLED == 'true' &&
+      vars.BACKUP_INTEGRATED_RESTORE_QA_APPROVED == 'true'
+    runs-on: ubuntu-latest
+    environment: teacher-library-staging
+    timeout-minutes: 14
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: synthetic-only-no-production
+          POSTGRES_USER: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      QA_LOCAL_PG_ACCEPTANCE_URL: postgresql://postgres:synthetic-only-no-production@127.0.0.1:5432/postgres
+      CLOUDFLARE_API_TOKEN: ${{ secrets.TEACHER_STAGING_CF_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.TEACHER_STAGING_CF_ACCOUNT_ID }}
+      QA_RECOVERY_DATABASE_URL: ${{ secrets.QA_RECOVERY_DATABASE_URL }}
+      BACKUP_INTEGRATED_RESTORE_QA_APPROVED: ${{ vars.BACKUP_INTEGRATED_RESTORE_QA_APPROVED }}
+      BACKUP_RECOVERY_QA_ENABLED: ${{ vars.BACKUP_RECOVERY_QA_ENABLED }}
+      BACKUP_VERIFY_STAGING_PR_ENABLED: ${{ vars.BACKUP_VERIFY_STAGING_PR_ENABLED }}
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - run: python -m pip install --disable-pip-version-check --no-input cryptography==46.0.4 'psycopg[binary]==3.2.13'
+      - run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Require existing dedicated QA R2 bucket before any Neon import
+        run: |
+          set -euo pipefail
+          npx wrangler r2 bucket info edusentia-teacher-library-staging --json > "$RUNNER_TEMP/integrated-r2-bucket.json"
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          const payload=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+"/integrated-r2-bucket.json","utf8"));
+          if((payload.result||payload).name!=="edusentia-teacher-library-staging")
+            throw Error("Dedicated isolated QA R2 bucket not attested");
+          NODE
+      - name: Import only into a pristine, pinned recovery database with source SHA equal to QA R2
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$QA_RECOVERY_DATABASE_URL" || { echo "Protected QA recovery URL is not configured"; exit 1; }
+          python scripts/qa_integrated_recovery_rehearsal.py --mode integrated | tee "$RUNNER_TEMP/qa-integrated-receipt.json"
+      - name: Confirm one-archive receipt for R2, Neon, protected audits and cleanup
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          const r=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+"/qa-integrated-receipt.json","utf8"));
+          if(r.status!=="QA_ONE_ARCHIVE_NEON_AND_R2_VERIFIED" ||
+             r.database_imported!==true || r.r2_verified!==true ||
+             r.protected_audit_ledger_verified!==true ||
+             r.protected_audit_rollback_verified!==true ||
+             r.protected_receipts!==10 || r.r2_cleanup_objects!==5 ||
+             r.r2_cleanup_failed!==0 || r.operational_tables!==54 ||
+             r.protected_tables_archived_not_replayed!==10 ||
+             r.cutover_authorized!==false ||
+             r.durable_archive_provenance_verified!==true ||
+             r.neon_job_archive_sha256!==r.source_archive_sha256 ||
+             r.neon_job_archive_bytes!==r.source_archive_bytes ||
+             !Number.isSafeInteger(r.source_archive_bytes) ||
+             r.source_archive_bytes<=0 ||
+             !/^[a-f0-9]{64}$/.test(r.source_archive_sha256))
+            throw Error("Same-archive recovery receipt incomplete or unsafe");
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,
+            "### Synthetic one-archive Neon + QA R2 replay VERIFIED\\n"+
+            "One authenticated ZIP SHA-256: \`"+r.source_archive_sha256+"\`\\n"+
+            "Cloud Neon: 54 operational tables; sealed R2 ZIP + 4 private objects SHA-256 readback PASS.\\n"+
+            "10 protected-table audit receipts in disposable local Postgres, mutation denial + rollback PASS.\\n"+
+            "5/5 staging R2 objects removed, zero cleanup failures.\\n"+
+            "Original live namespace, production Worker, school records and payments untouched.\\n"+
+            "No production cross-resource cutover or independent Nipe restore certified.\\n");
+          NODE
+      - name: Attach exact synthetic integration receipt (no credentials)
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-one-archive-neon-r2-verification
+          path: ${{ runner.temp }}/qa-integrated-receipt.json
+          retention-days: 14

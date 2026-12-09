@@ -11,7 +11,14 @@
     constructor(message,status,code,details){super(message);this.name="ApiError";this.status=status;this.code=code;this.details=details;}
   }
 
+  // Defensive circuit breaker against a stale legacy bootstrap RPC retry loop.
+  // 401 never authorizes entry; this only avoids uncontrolled repeat HTTP calls
+  // while the browser has no valid school session.
+  let legacyBootstrapDeniedUntil=0;
   async function request(path,options={}){
+    const protectedLegacyBootstrap=String(path||"")==="/api/compat/rpc/get_bootstrap_data";
+    if(protectedLegacyBootstrap&&Date.now()<legacyBootstrapDeniedUntil)
+      throw new ApiError("School session required; sign in before loading workspace data.",401,"unauthenticated");
     if(!apiBase||!/^https:\/\//i.test(apiBase))throw new ApiError("API is not configured",0,"api_not_configured");
     const headers=new Headers(options.headers||{});
     if(options.body!=null&&!(options.body instanceof FormData)&&!headers.has("content-type"))headers.set("content-type","application/json");
@@ -26,7 +33,16 @@
     });
     const type=response.headers.get("content-type")||"";
     const payload=type.includes("application/json")?await response.json().catch(()=>({})):await response.text();
-    if(!response.ok){const e=payload?.error||{};throw new ApiError(e.message||`Request failed (${response.status})`,response.status,e.code||"request_failed",e.details);}
+    if(!response.ok){
+      if(protectedLegacyBootstrap&&response.status===401)
+        legacyBootstrapDeniedUntil=Date.now()+15000;
+      const e=payload?.error||{};
+      throw new ApiError(e.message||`Request failed (${response.status})`,
+        response.status,e.code||"request_failed",e.details);
+    }
+    if((path==="/api/session"&&payload?.authenticated===true)
+       ||path==="/api/auth/login"||path==="/api/auth/mfa/complete")
+      legacyBootstrapDeniedUntil=0;
     return payload;
   }
   const post=(path,body={})=>request(path,{method:"POST",body});

@@ -37,6 +37,14 @@ export interface Env {
   PAYSTACK_WEBHOOK_SECRET?: string;
   RESEND_API_KEY?: string;
   EMAIL_FROM?: string;
+  /** Separate owner-approved gate to prevent bulk sends on first credential install. */
+  NOTIFICATION_EMAIL_LIVE_APPROVED?: string;
+  /** Protected rollout. Requires independently installed tenant-only job schema. */
+  BACKUP_ASYNC_VERIFY_ENABLED?: string;
+  /** Separately approved operator-only historical recovery reconciliation. */
+  BACKUP_RECOVERY_RECONCILIATION_ENABLED?: string;
+  /** QA-only two-tenant Cron batch; ignored outside exact isolated staging origin. */
+  BACKUP_VERIFY_STAGE_BATCH_STAGING?: string;
   BACKUP_ENCRYPTION_KEY?: string;
   BACKUP_SIGNING_SECRET?: string;
   RESTORE_IMPORT_KEY?: string;

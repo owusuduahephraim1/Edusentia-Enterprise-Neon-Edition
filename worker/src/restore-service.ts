@@ -7,6 +7,18 @@ import { performFullBackup } from "./backup-service";
 
 const FORMAT_VERSION=2,SCHEMA_VERSION="7.4.0",MAX_UPLOAD=524288000;
 const BACKUP_BUCKET="system-backups",RESTORE_PREFIX="restore-imports";
+// Full-school in-place restore is NOT crash-consistent across tenant SQL and R2.
+// It buffers a full ZIP within the 128 MB Worker isolate, clears live tables,
+// and writes subsequent tables/objects in separate transactions. Until the
+// isolated-database, versioned-storage, audited-cutover engine is implemented
+// and independently recovery-tested, NO request or feature flag may invoke it.
+const CERTIFIED_ISOLATED_RESTORE_ENGINE=false;
+function requireCertifiedRestoreEngine():void {
+  if(!CERTIFIED_ISOLATED_RESTORE_ENGINE)
+    fail("Full-school restore is temporarily unavailable while isolated, rollback-safe recovery is being certified. Your existing school data has not been changed.",
+      "restore_engine_not_certified",503);
+}
+
 const RESTORABLE_TABLES=[
   // Restore identity and academic parents before school_settings because
   // certificate_completion_class_id can reference classes.
@@ -95,6 +107,11 @@ async function restoreJob(sql:TenantSql,ctx:SessionContext,id:string){
 
 export async function handleRestoreTransfer(request:Request,env:Env){
   const url=new URL(request.url);if(url.pathname!=="/api/restore/transfer")return null;
+  // Previously issued signed transfer links must not bypass disabled recovery.
+  if(!CERTIFIED_ISOLATED_RESTORE_ENGINE)
+    return new Response("Full-school restore is not certified; no upload was accepted.",{
+      status:503,headers:{"cache-control":"no-store"}
+    });
   if(request.method!=="PUT")return new Response("Method not allowed",{status:405});
   const payload=await verifyTransfer(env,url.searchParams.get("token")||"");
   if(!payload||payload.op!=="restore-upload")return new Response("Invalid or expired restore transfer",{status:403,headers:{"cache-control":"no-store"}});
@@ -115,6 +132,7 @@ export async function handleRestoreTransfer(request:Request,env:Env){
 
 export async function prepareRestore(env:Env,sql:TenantSql,ctx:SessionContext,body:Record<string,unknown>,origin:string){
   if(ctx.role!=="system_admin"||ctx.assuranceLevel<2)fail("A verified System Administrator session is required","mfa_required",403);
+  requireCertifiedRestoreEngine();
   await licence(sql,ctx);
   const fileName=String(body.file_name||""),fileSize=Number(body.file_size||0),checksum=String(body.checksum||"").toLowerCase();
   if(!/\.zip$/i.test(fileName)||fileSize<1||fileSize>MAX_UPLOAD||!/^[a-f0-9]{64}$/.test(checksum))fail("A valid ZIP up to 500 MB, size and SHA-256 checksum are required","restore_upload_invalid",422);
@@ -207,6 +225,7 @@ async function reconcileBucket(env:Env,sql:TenantSql,ctx:SessionContext,bucket:s
 
 export async function executeRestore(env:Env,sql:TenantSql,ctx:SessionContext,body:Record<string,unknown>){
   if(ctx.role!=="system_admin"||ctx.assuranceLevel<2)fail("A verified System Administrator session is required","mfa_required",403);
+  requireCertifiedRestoreEngine();
   const snap=await licence(sql,ctx);if(String(body.confirmation||"")!=="RESTORE SCHOOL")fail("Typed confirmation is invalid","restore_confirmation_invalid",422);
   const id=String(body.job_id||"");if(!/^[0-9a-f-]{36}$/i.test(id))fail("Restore job is required","validation_error",422);
   const job=await restoreJob(sql,ctx,id);if(!job)fail("Restore job not found","not_found",404);

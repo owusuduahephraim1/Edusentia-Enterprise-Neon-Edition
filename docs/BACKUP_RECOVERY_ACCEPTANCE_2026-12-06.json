@@ -1,0 +1,525 @@
+{
+  "schema_version": 1,
+  "project": "Edusentia-Enterprise-Neon-Edition",
+  "release_scope": "Draft PR #141. Production Worker, database, R2 and live secrets unchanged.",
+  "qa_source": "Neon disposable branch br-wandering-waterfall-be97d8zz",
+  "recovery_snapshot_sha256": "0b7762b4994ce5c894ab9746ebb53742031ec158fabbea8802243e8faafee852",
+  "checks": {
+    "workers_paid_active": {
+      "passed": true,
+      "evidence": "Owner dashboard, 2026-12-06"
+    },
+    "staging_worker_cpu_binding": {
+      "passed": true,
+      "evidence": "https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/47689897993"
+    },
+    "verified_r2_archive_93_objects": {
+      "passed": true,
+      "evidence": "2026-12-07 protected staging synthetic recovered ZIP R2 acceptance: https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/47765992823 ; SHA-256 source-manifest-bound pre-upload and readback verification, 93/93 objects",
+      "uploaded_objects": 93,
+      "checksum_verified_objects": 93,
+      "cleanup_objects": 93,
+      "cleanup_failed": 0,
+      "encrypted_source_bytes": 167369898,
+      "uploaded_plaintext_bytes": 167366829,
+      "limitation": "Synthetic isolated QA R2 object transport/cleanup only; no same-archive Neon import, live namespace cutover, Worker CPU budget proof, or independent Nipe restore"
+    },
+    "qa_atomic_neon_54_table_replay": {
+      "passed": true,
+      "evidence": "Disposable QA: edusentia_backup_restore_archive_qa, 54/54 tables, 2 rows, admin identity"
+    },
+    "qa_archive_sha_bound_to_neon": {
+      "passed": true,
+      "evidence": "CI run #47706711486 decrypted snapshot SHA-256 matched read-only QA pgcrypto hash"
+    },
+    "qa_shadow_cas_rollback": {
+      "passed": true,
+      "evidence": "Disposable QA shadow 0→1→2 CAS, no live tenant mapping changes"
+    },
+    "same_authenticated_archive_r2_and_neon_cutover": {
+      "passed": false,
+      "evidence": "2026-12-07 protected run #47804937799: isolated real cloud-Neon import of exactly the SAME authenticated synthetic ZIP verified from dedicated R2 succeeded. SHA-256 e0a913e34ff6ab8d930cca2fbf6c946c1d383d9520bc3e4b0bb0a7cacf9c272d; 54 operational table inventories, 2 validated rows, 10 protected archived table inventories, 4 private R2 objects plus sealed ZIP SHA readback and 5/5 QA object cleanup; immutable receipts/rollback in disposable local PostgreSQL. Independent Neon read confirmed 1 synthetic user/profile/tenant/completed restore and zero students. This target is now occupied and cannot be reused. The persisted QA restore-job package_checksum is a synthetic placeholder rather than the actual ZIP SHA; durable same-source audit provenance and live cross-resource namespace cutover/rollback are NOT certified. No production namespace routing or Nipe data changed. Additional QA 2026-12-07: clean separate current-template Neon database edusentia_backup_restore_provenance_qa completed 54-table/two-row SQL replay and retained supplied SHA/14226 bytes in the committed restore job. This establishes database source-provenance propagation but does not authenticate the ZIP in this new test or implement atomic R2 routing. Still NO GO. New pristine single-use QA recovery DB edusentia_backup_restore_finalqa_20261207 on same approved disposable QA branch is prepared with 0093, zero users/tenants/jobs, no Worker helper execution privilege. A strict QA-only source-secret URI transform to this exact fresh DB is committed, but the protected end-to-end run remains separately opt-in and has not yet executed for this target. 2026-12-07 11:49 UTC: protected fresh-target SAME authenticated source ZIP R2+real cloud Neon integration #47813690359 SUCCESS, ZIP and committed job both SHA-256 336520d376dd282ad180e5a4ed66ca150798e363a5047c9105178a898b80a30a, byte size 14226; all 54 operational inventories/2 approved synthetic rows verified, 4 private R2 test files plus sealed ZIP read back and all 5 removed, 10 protected table source inventories and local immutable receipts verified. Independent Neon SQL confirms 1 synthetic tenant/user/profile, 1 completed job with exact source SHA and bytes, 0 students. Previous checksum-placeholder DEFECT is now fixed and integrated-proven. Remaining part of this combined release control: versioned production R2 namespace, real application-wide cutover, reversible pointer switching and live-school restore authorization NOT certified."
+    },
+    "actual_cloudflare_worker_cpu_memory": {
+      "passed": false,
+      "evidence": "Staging Worker paid CPU configuration verified, but authentic 167MB application Worker invocation not instrumented 2026-12-07 genuine Cloudflare staging Worker Analytics, run #47812021885: 1108 requests, 0 errors, CPU p50 5.391 ms/p99 16.945 ms and isolate memory p99 39,107,224 bytes across returned analytics groups. This is routine staging traffic ONLY, not a measured 167MB Worker archive verification or ten-school 72h scheduler load, so resource control remains unpassed."
+    },
+    "production_r2_namespace_routing_and_rollback": {
+      "passed": false,
+      "evidence": "Only synthetic QA shadow pointer exists; active Worker object namespace routing not migrated 2026-12-07 run #47818647774 PASS: actual staging Cloudflare R2 two synthetic objects read and hashed before/after local PostgreSQL CAS pointer switch and rollback, stale generation and duplicate rollback rejected, source unchanged, 4 pointer audit events, both R2 objects deleted with zero failures. Production Worker still uses old direct R2 paths; no app-wide versioned namespace routing or real cross-resource cutover certification."
+    },
+    "privacy_and_audit_tables_controlled_restore": {
+      "passed": false,
+      "evidence": "2026-12-07 run #47794307299 safely preserved all 10 source table count/SHA-256 receipts, including 2 nonempty synthetic protected rows sealed inside the original QA ZIP, and verified immutable append-only QA receipt persistence plus failure rollback in disposable LOCAL PostgreSQL 17. This does not implement approved retention, signed durable evidence escrow, cloud-Neon identity-bound privacy reconciliation or production audit-chain restoration, which remain blocked. 2026-12-07 run #47804937799 now also binds protected archive table inventories to the SAME encrypted ZIP imported into cloud Neon, but the ten protected source tables remain archived, not replayed, and immutable receipts were tested only in disposable local PostgreSQL. Independent durable audit escrow, identity-authorized ten-table reconciliation, retention policy and live proof remain unverified. 2026-12-07 11:49 UTC: integrated protected source SHA now persisted in real cloud Neon job, but the 10 original protected source table rows remain only encrypted/inventoried. QA database generated audit_log entries through restore triggers; they do not prove protected source-table replay or an approved durable retention escrow. Live privacy/audit recovery remains NO GO."
+    },
+    "multischool_72h_load_acceptance": {
+      "passed": false,
+      "evidence": "Single-school default; staging-only two-tenant batch awaits real Worker load and CPU acceptance 2026-12-07 new explicit 20%-reserve capacity model CI: 10 schools need optimistic 80h at one tenant-stage per five-minute Cron, which exceeds 72h; staging-only 2-per-tick projects 40h, but its Cron is off and actual Worker load is unmeasured. No capacity certification. Owner authorization 2026-12-07: draft code now separates two-minute backup Cron from preexisting five-minute notification Cron, uses scheduledTime to pick tenant roster slot, and conservatively models ten schools at 32h (vs the currently deployed 80h). Worker Quality CI passed revised contract at commit 114fa983. This is branch-only and remains disabled in production; NO 72-hour real multi-school measurement, no paid Worker full-size CPU acceptance. Production capacity NOT CERTIFIED."
+    },
+    "nipe_independently_recoverable_offsite_backup": {
+      "passed": false,
+      "evidence": "Owner screenshots show Dec 6 backup Completed/Not Tested, three Processing legacy integrity rehearsals with 0 rows and no Completed At, older Dec 3 and Nov 29 passed in-memory checks. This is NOT a verified offsite Neon/R2 restore. 2026-12-07: Live Neon master read-only registry shows one active isolated tenant, but linked administrative and provisioner roles lack SELECT on this tenant's backup/recovery tables (SQLSTATE 42501). No privileges elevated; current Nipe checksum/offsite-restore status could not be revalidated, so production certification remains FALSE. 2026-12-07 direct read-only connection with existing edusentia_owner role to real edusentia_nis_000001 was denied at database CONNECT with SQLSTATE 42501. No data access granted, no privilege escalation or independent offsite recovery claimed. 2026-12-07 OWNER-AUTHORIZED production tenant BACKUP METADATA read via preexisting role edusentia_runtime succeeded (owner/provisioner roles lacked ACL, no privileges changed). 4 completed encrypted full backups; 3 earlier verifications passed. Latest Dec 6 backup 167369898 bytes COMPLETED but verification_status=not_tested, offsite_copied_at NULL; latest recovery test marked processing since Dec 6. All four have offsite_copied_at NULL and no independent offsite replay. Live students not read, no records updated. Production DR control categorically NOT CERTIFIED. 2026-12-07: strengthened source preflight query actually executed against authorized live Nipe backup metadata read-only and returned 0. Requires most recently completed encrypted full backup verified after completion, evidence of timely offsite transfer, full volume/object inventory recovery test and no unfinished test. No false positive using older verified backup."
+    },
+    "owner_signed_protected_release": {
+      "passed": false,
+      "evidence": "PR #141 remains draft and unmerged; production changes require separate approval 2026-12-07: User expressly authorized production-certification work and requested YES-GO, but direct production audit proves newest Nipe recovery untested and zero offsite copies, and Paystack prices/live checkout remain disabled. Authorization is NOT technical certification. Do not merge the 72-file draft PR or enable commercial production while objective gates fail. 2026-12-07 PR #141 draft deployment check hardened against older verified backup masking unverified latest Nipe backup and missing offsite copy; live Nipe query returned blocked. Application-release cannot be classified YES-GO by a green CI suite while objective production backup facts fail."
+    },
+    "staging_two_stage_scheduler_runtime_load_test": {
+      "passed": false,
+      "evidence": "Draft Worker CI passed after update; real CPU and queue load not yet measured 2026-12-07: draft code adds dedicated two-minute Cron and protects preexisting notification cadence; staging Cron remains OFF, so no actual staged queue/retry/lease CPU telemetry measured at full size. This control remains NOT CERTIFIED."
+    },
+    "resumable_checkpoint_resume_and_retry_exhaustion_qa": {
+      "passed": true,
+      "evidence": "2026-12-06 disposable Neon database edusentia_backup_verify_interruption_qa: 0092 and 0095 installed, manifest/database/two-object/finalize checkpoint replay, expired lease CAS rejection and resumed stage, terminal retry exhaustion classified interrupted with backup status not_tested. Separate CI: backup-async-journal-qa.yml."
+    },
+    "explicit_mfa_legacy_reconciliation_qa": {
+      "passed": true,
+      "evidence": "Disposable Neon QA migration 0095: MFA denied, 2-hour stale rehearsal reviewed and changed to interrupted, duplicate denied, 1 immutable reconciliation event and 1 administrator audit log entry, source backup status unchanged; no production migration. Current staging and production feature flag disabled."
+    },
+    "protected_ten_table_snapshot_inventory_qa": {
+      "passed": true,
+      "evidence": "Synthetic archive QA run 47763037363 passed: all ten excluded privacy, retention, security, audit and diagnostic tables have SHA-256/row-count receipts; Neon importer rejects missing or altered category evidence. QA snapshot only, no operational replay of these ten tables."
+    },
+    "qa_r2_cleanup_fail_closed": {
+      "passed": true,
+      "evidence": "2026-12-07 run https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/47765992823 ; QA_CANDIDATE_CLEANUP_OK, 93 objects_deleted, 0 cleanup_failed, unique synthetic QA prefix only. Clean exit; crash-interrupted orphan scavenging remains separately unproven.",
+      "objects_deleted": 93,
+      "cleanup_failed": 0
+    },
+    "protected_staging_backup_schema_qa": {
+      "passed": true,
+      "evidence": "2026-12-07 protected read-only GitHub Actions staging attestation https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/47778612980 ; schema 0092 + 0095 installed only on Neon qa-main branch br-cool-sun-be6i7z3v, database edusentia_qa_000001; all 10 independent migration/function/audit-trigger/RLS/restricted-access conditions passed; no production data or Worker changed.",
+      "verified_conditions": 10,
+      "target": "br-cool-sun-be6i7z3v/edusentia_qa_000001"
+    },
+    "staging_sql_transaction_rollback_smoke": {
+      "passed": true,
+      "evidence": "2026-12-07 read-write Neon QA transaction on br-cool-sun-be6i7z3v/edusentia_qa_000001: ephemeral synthetic completed full backup created, backup_async_begin and lease claim accepted, manifest checkpoint advanced, wrong lease and premature finish both rejected, legacy bulk-reconciliation returned 0; savepoint rolled back; final verification 0 backup_exports and 0 backup_verification_jobs. This proves SQL state-machine behavior only, not Cloudflare CPU budget or full archive restore.",
+      "all_synthetic": true,
+      "rollback_verified": true,
+      "persisted_smoke_jobs": 0,
+      "persisted_smoke_backups": 0
+    }
+  },
+  "commercial_flags": {
+    "PAYSTACK_MODE": "disabled",
+    "PAYSTACK_LIVE_APPROVED": "false",
+    "BILLING_CHECKOUT_ENABLED": "false",
+    "SCHOOL_APPLICANT_LOGIN_ENABLED": "default_disabled"
+  },
+  "nipe_administrator_backup_ui_observation": {
+    "observation_date": "2026-12-06",
+    "evidence": "Owner-provided screenshot of Nipe International School Backup & Restore administrator page",
+    "latest_full_backup_date": "2026-12-06",
+    "latest_full_backup_status": "completed",
+    "latest_full_backup_integrity_status": "not_tested",
+    "earlier_visible_integrity_statuses": [
+      {
+        "date": "2026-12-03",
+        "status": "verified"
+      },
+      {
+        "date": "2026-11-29",
+        "status": "verified"
+      },
+      {
+        "date": "2026-09-27",
+        "status": "verified"
+      }
+    ],
+    "automatic_schedule_setting": "off",
+    "screenshot_proves_independent_recovery": false,
+    "screenshot_proves_offsite_copies": false,
+    "evidence_boundary": "Current Nipe screen: latest Dec 6 full backup Completed / Not Tested; three unfinished Processing recovery rehearsals with zero rows and no completion timestamp; two passed in-memory checksum rehearsals. Neither verified offsite restore nor archived object namespace cutover is evidenced.",
+    "recovery_history": {
+      "evidence": "Third owner screenshot, scrolled to STATUS, TEST TYPE, CREATED AT, STARTED AT, CHECKED ROWS, COMPLETED AT",
+      "latest_passed_at_utc": "2026-12-03T05:57:14.381883+00:00",
+      "latest_failed_summary": "no latest failed timestamp shown",
+      "visible_status_counts": {
+        "processing": 3,
+        "passed": 2
+      },
+      "processing_rehearsals": [
+        {
+          "date": "2026-12-06",
+          "checked_rows": 0,
+          "completed_at": null
+        },
+        {
+          "date": "2026-12-03",
+          "checked_rows": 0,
+          "completed_at": null
+        },
+        {
+          "date": "2026-12-03",
+          "checked_rows": 0,
+          "completed_at": null
+        }
+      ],
+      "passed_rehearsals": [
+        {
+          "date": "2026-12-03",
+          "checked_rows": 1558,
+          "completed_at_present": true
+        },
+        {
+          "date": "2026-11-29",
+          "checked_rows": 1223,
+          "completed_at_present": true
+        }
+      ],
+      "independent_restore_proven": false,
+      "interpretation": "Three legacy in-memory integrity rehearsals show Processing, zero checked rows and no completed timestamp. They are candidates for controlled reconciliation but the associated production table is not readable by available connector role. Passed checksums are not independent Neon+R2 restorations."
+    }
+  },
+  "last_validated_at_utc": "2026-12-07",
+  "production_neon_read_only_review": {
+    "review_date": "2026-12-07",
+    "project": "calm-grass-25059501",
+    "main_branch": "br-billowing-sun-b5jctvmk",
+    "active_isolated_registered_tenants": 1,
+    "source": "Neon read-only master tenant registry",
+    "tenant_backup_inspection": "BLOCKED_BY_INTENTIONAL_ACL",
+    "permission_sqlstate": "42501",
+    "backup_integrity_evidence_updated": false,
+    "tenant_acl_changed": false,
+    "production_data_changed": false
+  },
+  "qa_one_archive_sealed_r2_and_local_postgres_rehearsal": {
+    "passed": true,
+    "checked_at_utc": "2026-12-07T09:53:11Z",
+    "run": "https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/47794307299",
+    "source_archive_sha256": "c0bbaf0edf6e91c6de8fc33720cbbe7daab178fb4b46823e91efbacd4b585450",
+    "source_scope": "fresh synthetic AES-GCM encrypted ZIP, no live school/learner data",
+    "complete_source_inventory_tables": 64,
+    "operational_tables_verified_locally": 54,
+    "protected_archive_table_receipts": 10,
+    "protected_nonempty_synthetic_rows": 2,
+    "sealed_encrypted_archive_staged_to_isolated_r2": true,
+    "private_r2_objects_readback_verified": 4,
+    "staging_r2_objects_deleted": 5,
+    "staging_r2_cleanup_failed": 0,
+    "local_postgres17_immutable_audit_ledger_passed": true,
+    "unauthorized_audit_mutation_rejected": true,
+    "local_postgres17_injected_savepoint_rollback_passed": true,
+    "separate_cloud_neon_atomic_import_executed": false,
+    "immutable_offsite_audit_retention_certified": false,
+    "cloud_worker_cpu_memory_tested": false,
+    "cross_resource_atomic_cutover_certified": false,
+    "production_data_changed": false,
+    "limitations": "Single encrypted archive was verified in real staging R2 and disposable LOCAL PostgreSQL 17 audit ledger. The Neon-specific import job was separately gated and intentionally SKIPPED because protected QA recovery owner credentials/pristine target were not provisioned. No live tenant cutover, durable audit escrow, rollback of a production Worker namespace, or Nipe restore certified."
+  },
+  "qa_cloud_neon_new_pristine_target": {
+    "provisioned": true,
+    "project_id": "damp-bird-25634962",
+    "qa_branch_id": "br-sweet-glitter-bego4og5",
+    "branch_name": "qa-integrated-restore-final-20261207",
+    "database": "edusentia_backup_restore_zip_qa",
+    "owner": "edusentia_provisioner",
+    "execution_role": "edusentia_owner",
+    "synthetic_template": "edusentia_tenant_template",
+    "qa_only_atomic_migration_0093_installed": true,
+    "worker_execute_privilege": false,
+    "temporary_public_schema_create_revoked": true,
+    "valid_54_table_cloud_neon_replay_succeeded": true,
+    "valid_replay_synthetic_operational_rows": 2,
+    "valid_replay_transaction_rolled_back_to_pristine": true,
+    "late_invalid_uuid_rejected_sqlstate": "22P02",
+    "late_failure_transaction_rolled_back_to_pristine": true,
+    "same_authenticated_source_zip_as_staging_r2": true,
+    "protected_qa_database_url_secret_verified_in_github": true,
+    "protected_integrated_replay_job_executed": true,
+    "cross_resource_cutover_authorized": false,
+    "production_data_changed": false,
+    "documentation": "docs/QA_INTEGRATED_RESTORE_PROVISIONED_2026-12-07.md",
+    "currently_pristine": false,
+    "imported_single_use_consumed": true,
+    "post_import_counts": {
+      "auth_users": 1,
+      "profiles": 1,
+      "tenants": 1,
+      "completed_restore_jobs": 1,
+      "students": 0,
+      "school_settings": 1
+    },
+    "post_import_read_verified": true
+  },
+  "qa_one_archive_real_neon_r2_integrated_rehearsal": {
+    "passed": true,
+    "verified_at_utc": "2026-12-07T10:57:07Z",
+    "run": "https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/47804937799",
+    "protected_job_id": "146580447902",
+    "receipt_artifact_id": "16053635359",
+    "exact_authenticated_archive_sha256": "e0a913e34ff6ab8d930cca2fbf6c946c1d383d9520bc3e4b0bb0a7cacf9c272d",
+    "staging_r2_encrypted_zip_sha_readback": true,
+    "staging_r2_private_objects_verified": 4,
+    "staging_r2_temporary_objects_deleted": 5,
+    "staging_r2_cleanup_failures": 0,
+    "target_qa_project": "damp-bird-25634962",
+    "target_qa_branch": "br-sweet-glitter-bego4og5",
+    "target_database": "edusentia_backup_restore_zip_qa",
+    "cloud_neon_54_table_import_committed": true,
+    "neon_verified_operational_rows": 2,
+    "protected_table_inventories_archived": 10,
+    "protected_nonempty_synthetic_source_rows": 2,
+    "disposable_local_postgres_immutable_receipts_verified": 10,
+    "local_postgres_injected_rollback_verified": true,
+    "signed_cloud_offsite_audit_retention_certified": false,
+    "independent_live_school_restore_certified": false,
+    "live_cross_resource_namespace_cutover_certified": false,
+    "qa_restore_job_actual_source_sha_persisted": false,
+    "qa_restore_job_checksum_observed": "SHA-256 placeholder, not original source SHA (requires separate fix before durable source-bound audit certification)",
+    "production_changed": false,
+    "release_approved": false
+  },
+  "qa_provenance_second_disposable_neon_20261207": {
+    "passed": true,
+    "scope": "real cloud Neon SQL-only synthetic replay; NOT authenticated ZIP reimport and NOT production",
+    "project": "damp-bird-25634962",
+    "branch": "br-sweet-glitter-bego4og5",
+    "database": "edusentia_backup_restore_provenance_qa",
+    "current_template_cloned": true,
+    "qa_only_atomic_migration_0093_installed": true,
+    "temporary_owner_create_privilege_revoked": true,
+    "worker_can_execute_privileged_helper": false,
+    "operational_tables_replayed": 54,
+    "operational_rows_replayed": 2,
+    "completed_restore_job_persisted": true,
+    "supplied_test_checksum": "300852a7f4f7f4d4ee1c2a08cdead87e3dc9f40a930884bfc92c86c512dfc089",
+    "supplied_test_bytes": 14226,
+    "stored_job_checksum_matched": true,
+    "stored_job_bytes_matched": true,
+    "no_r2_restore": true,
+    "no_live_namespace_cutover": true,
+    "no_real_student_records": true,
+    "current_qa_db_consumed": true,
+    "limitations": "Testing input SHA and source size against the job record confirms database propagation, not that a ZIP uploaded to this separate SQL-only test was authenticated. A new integrated source-matched ZIP+Neon replay on another pristine target is still needed."
+  },
+  "qa_multischool_capacity_envelope_20261207": {
+    "passed_model_only": true,
+    "policy": "Analytical planning reserve 20%; not an operational guarantee",
+    "cron_minutes": 5,
+    "stages_per_backup": 96,
+    "production_default_stages_per_tick": 1,
+    "ten_school_optimistic_hours": 80,
+    "ten_school_with_staging_two_per_tick_optimistic_hours": 40,
+    "maximum_production_schools_at_20pct_planning_reserve": 7,
+    "owner_target_hours": 72,
+    "observed_worker_cpu_memory": false,
+    "observed_real_scheduler_72h": false,
+    "production_batch_unchanged": true,
+    "actual_release_capacity_certified": false,
+    "workflow": "https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/47808256567",
+    "draft_2min_schedule_added": true,
+    "draft_10_school_optimistic_hours": 32,
+    "production_as_deployed_still_5min": true
+  },
+  "production_commercial_readonly_20261207": {
+    "verified": true,
+    "scope": "Neon production master count-only read via preexisting owner identity, no writes",
+    "project": "calm-grass-25059501",
+    "branch": "main",
+    "active_school_tenants": 1,
+    "live_billing_orders": 0,
+    "live_billing_events": 0,
+    "enabled_subscription_prices": 0,
+    "enabled_addon_prices": 0,
+    "existing_authorizations": 1,
+    "owner_billing_migrations_through": "0025m",
+    "currently_enabled_for_new_paid_schools": false,
+    "live_paystack_activation_approved": false
+  },
+  "nipe_offsite_backup_readonly_20261207": {
+    "status": "NOT_AUTHORIZED",
+    "target_database": "edusentia_nis_000001",
+    "sqlstate": "42501",
+    "detail": "Existing authorized master owner role lacks CONNECT on this private tenant database; no other role, credential, or privilege bypass was attempted.",
+    "independent_offsite_backup_read_or_restore_performed": false
+  },
+  "actual_cloudflare_staging_analytics_20261207": {
+    "observed": true,
+    "query_window_start_utc": "2026-12-06T11:38:07.023Z",
+    "query_window_end_utc": "2026-12-07T11:38:07.023Z",
+    "script": "edusentia-enterprise-neon-api-staging",
+    "requests": 1108,
+    "errors": 0,
+    "cpu_time_p50_ms": 5.391,
+    "cpu_time_p99_ms": 16.945,
+    "isolate_memory_p99_bytes": 39107224,
+    "bucket_quantile_scope": "max_returned_group_not_global_distribution",
+    "sampled_groups": 1,
+    "analytics_group_limit_reached": false,
+    "worker_configured_cpu_limit_ms": 30000,
+    "worker_isolate_memory_limit_bytes": 134217728,
+    "full_archive_167mb_worker_invoke_tested": false,
+    "actual_scheduler_72h_tested": false,
+    "full_archive_performance_certified": false,
+    "production_changed": false,
+    "run": "https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/47812021885"
+  },
+  "qa_new_pristine_restoration_target_20261207": {
+    "provisioned": true,
+    "neon_project": "damp-bird-25634962",
+    "branch": "br-sweet-glitter-bego4og5",
+    "database": "edusentia_backup_restore_finalqa_20261207",
+    "migrated_0093": true,
+    "privileged_worker_replay_execution": false,
+    "temporary_schema_create_revoked": true,
+    "owner_secret_remains_scoped_to_consumed_qa_db": true,
+    "import_url_isolated_path_derivation_reviewed": true,
+    "source_match_encrypted_zip_neon_r2_replay_started": true,
+    "protected_approval_variable_confirmed_enabled": true,
+    "source_match_replay_certified": true,
+    "production_changed": false,
+    "preflight_counts": {
+      "users": 0,
+      "profiles": 0,
+      "tenants": 0,
+      "restore_jobs": 0
+    },
+    "currently_pristine": false,
+    "consumed_single_use": true,
+    "post_import_counts": {
+      "users": 1,
+      "profiles": 1,
+      "tenants": 1,
+      "restore_jobs": 1,
+      "completed_restore_jobs": 1,
+      "students": 0,
+      "school_settings": 1
+    },
+    "verified_persisted_sha256": "336520d376dd282ad180e5a4ed66ca150798e363a5047c9105178a898b80a30a",
+    "verified_persisted_source_bytes": 14226,
+    "verified_run": "https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/47813690359"
+  },
+  "github_actions_qa_workflow_runner_temp_fix": {
+    "passed": true,
+    "description": "Eliminated invalid job-level runner.temp expression from all staging telemetry jobs; use runner RUNNER_TEMP inside executing test script.",
+    "observed_workflow_successes": [
+      "https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/47812021744",
+      "https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/47812021885"
+    ],
+    "original_supabase_reference_used": false
+  },
+  "qa_integrated_zip_neon_r2_with_durable_sha_20261207": {
+    "passed": true,
+    "verified_at_utc": "2026-12-07T11:49:46Z",
+    "protected_run": "https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/47813690359",
+    "integrated_job_id": "146610417853",
+    "receipt_artifact_id": "16057650085",
+    "source_archive_sha256": "336520d376dd282ad180e5a4ed66ca150798e363a5047c9105178a898b80a30a",
+    "source_archive_bytes": 14226,
+    "staged_r2_archive_sha_verified": true,
+    "staged_r2_private_objects_verified": 4,
+    "r2_temporary_objects_deleted": 5,
+    "r2_cleanup_failed": 0,
+    "cloud_neon_project": "damp-bird-25634962",
+    "disposable_branch": "br-sweet-glitter-bego4og5",
+    "consumed_single_use_database": "edusentia_backup_restore_finalqa_20261207",
+    "operational_tables": 54,
+    "validated_source_operational_rows": 2,
+    "independently_verified_neon_counts": {
+      "auth_users": 1,
+      "profiles": 1,
+      "tenants": 1,
+      "completed_restore_jobs": 1,
+      "students": 0,
+      "school_settings": 1
+    },
+    "completed_restore_job_sha_verified": true,
+    "completed_restore_job_size_verified": true,
+    "completed_restore_job_auth_users_reconciled": 1,
+    "protected_table_inventories_in_sealed_source": 10,
+    "protected_nonempty_synthetic_source_rows": 2,
+    "protected_receipts_in_disposable_local_postgres": 10,
+    "protected_receipt_rollback_verified": true,
+    "protected_original_rows_independently_replayed_in_cloud_neon": false,
+    "independent_privacy_retention_approved": false,
+    "cross_resource_live_namespace_cutover_verified": false,
+    "production_backup_recovery_certified": false,
+    "entire_eight_control_release_certified": false,
+    "production_modified": false
+  },
+  "nipe_production_authorized_backup_metadata_20261207": {
+    "verified_at_utc": "2026-12-07",
+    "source": "Existing Neon production database role edusentia_runtime, SELECT on backup metadata only, no student data opened",
+    "database": "edusentia_nis_000001",
+    "project_id": "calm-grass-25059501",
+    "default_branch": "main",
+    "completed_encrypted_full_backups": 4,
+    "verified_backups_ever_passed": 3,
+    "most_recent_backup_created_at": "2026-12-06T16:13:02.835Z",
+    "most_recent_backup_completed_at": "2026-12-06T16:15:45.646Z",
+    "most_recent_backup_encrypted": true,
+    "most_recent_backup_storage_bytes": 167369898,
+    "most_recent_backup_verification_status": "not_tested",
+    "last_successful_rehearsal_at": "2026-12-03T05:57:14.381Z",
+    "last_successful_rehearsal_tables_checked": 65,
+    "last_successful_rehearsal_storage_objects_checked": 91,
+    "any_offsite_copy_documented": false,
+    "offsite_copy_count": 0,
+    "latest_recovery_rehearsal_status": "processing",
+    "latest_recovery_rehearsal_created_at": "2026-12-06T16:17:49.273Z",
+    "operator_dashboard_function_mfa_restricted": true,
+    "independent_offsite_rehydration_proven": false,
+    "nipe_live_metadata_modified": false,
+    "acceptance": false
+  },
+  "qa_two_minute_verification_draft_20261207": {
+    "implemented": true,
+    "commit": "114fa983d8a8396d87cc7fcff501df8b8e013257",
+    "branch_only": true,
+    "production_deployed": false,
+    "verification_engine_enabled_in_production": false,
+    "dedicated_cron": "*/2 * * * *",
+    "existing_notification_cron_preserved": "*/5 * * * *",
+    "existing_daily_maintenance_preserved": "0 2 * * *",
+    "scheduled_epoch_used_to_pick_fair_roster": true,
+    "per_invocation_stages_per_tick": 1,
+    "old_5min_ten_school_lower_bound_hours": 80,
+    "new_2min_ten_school_lower_bound_hours": 32,
+    "stage_2_in_staging_experiment_lower_bound_hours": 16,
+    "target_72h_sla_proven": false,
+    "production_167mb_worker_load_tested": false,
+    "actual_time_and_retry_headroom_tested": false,
+    "review_note": "This is a mathematical scheduling improvement only. Disabled in production until real tests and release."
+  },
+  "qa_remote_r2_synthetic_cas_switch_rollback_20261207": {
+    "result": "PASSED",
+    "run": "https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/47818647774",
+    "receipt_artifact_id": "16057739122",
+    "isolated_bucket": "edusentia-teacher-library-staging",
+    "staging_remote_objects_written": 2,
+    "remote_checksums_verified": true,
+    "old_source_object_sha256": "1e45336fce450f7314af9f9af388d7d5a0820eadfc49cf1d0587d52ab4786492",
+    "candidate_object_sha256": "fa53618980783ec241f82aa0d42fe9dc02a0fd2d250bab34720f5b89b8a0e91e",
+    "post_switch_source_preserved": true,
+    "post_rollback_source_preserved": true,
+    "stale_cas_rejected": true,
+    "duplicate_rollback_rejected": true,
+    "local_postgresql_pointer_events": 4,
+    "temporary_r2_objects_removed": 2,
+    "cleanup_failures": 0,
+    "real_worker_object_routing_changed": false,
+    "production_r2_changed": false,
+    "nipe_data_touched": false,
+    "certification_boundary": "Actual staging R2 object readback paired with localhost QA PostgreSQL CAS; not a deployed Worker versioned namespace or live Neon cross-resource atomic commit."
+  },
+  "production_backup_preflight_latest_full_offsite_20261207": {
+    "code_commit": "aec4e3d947481a55053c7a19b2c10caa59ad1bba",
+    "latest_completed_full_backup_required": true,
+    "latest_backup_sha256_format_required": true,
+    "latest_backup_recent_and_not_expired_required": true,
+    "latest_backup_verified_after_completion_required": true,
+    "offsite_timestamp_after_completion_required": true,
+    "offsite_note_nonempty_required": true,
+    "recovery_test_passed_with_complete_declared_object_and_byte_inventory_required": true,
+    "no_pending_or_processing_restore_test_for_latest_backup_required": true,
+    "independently_readback_verified_in_secondary_provider": false,
+    "tested_against_authorized_live_nipe_metadata": true,
+    "actual_nipe_result": 0,
+    "production_school_data_modified": false,
+    "production_release_admission_authorized": false,
+    "note": "Fail-closed required release readiness preflight; database receipt alone cannot certify physical offsite copy without independent provider readback."
+  }
+}
