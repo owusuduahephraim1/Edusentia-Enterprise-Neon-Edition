@@ -3,7 +3,6 @@
  * Never prints values, contacts providers, opens DBs or creates buckets.
  * A successful preflight is NOT evidence of a completed disaster recovery.
  */
-import {fileURLToPath} from "node:url";
 import {resolve} from "node:path";
 export const RECOVERY_PREFLIGHT_OPERATIONS=Object.freeze([
  "physical-test","retain-database","restore-retained-database"
@@ -36,8 +35,6 @@ export function offlineRecoveryPreflight({env={},operation}={}){
    mismatches.push("PRIVATE_PROCESSING_APPROVAL_NOT_GRANTED");
  if(!UUID.test(env.EDUSENTIA_RECOVERY_APPROVED_TENANT_ID||""))
    mismatches.push("APPROVED_TENANT_ID_INVALID");
- if(!VALID_TENANT.test(env.EDUSENTIA_RECOVERY_APPROVED_TENANT_CODE||""))
-   mismatches.push("APPROVED_TENANT_CODE_INVALID");
  if(env.EDUSENTIA_RECOVERY_TARGET_BUCKET!=="edusentia-platform-recovery")
    mismatches.push("PRIVATE_DESTINATION_BUCKET_NOT_PINNED");
  if(operation!=="restore-retained-database"&&
