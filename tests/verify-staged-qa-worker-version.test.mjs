@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   bindingFingerprint,assertVersionParity,parseCandidateId,
-  baseline,verifyCandidate,StagedVersionRefusal
+  baseline,verifyCandidate,verifyDeployment,StagedVersionRefusal
 } from "../scripts/verify-staged-qa-worker-version.mjs";
 const CURRENT="11111111-1111-4111-8111-111111111111";
 const CANDIDATE="22222222-2222-4222-8222-222222222222";
@@ -91,6 +91,21 @@ test("candidate ID parsing refuses ambiguity, unchanged version or missing id",(
  assert.equal(parseCandidateId("Created Version ID: "+CANDIDATE,CURRENT),CANDIDATE);
  for(const output of ["",CURRENT,CANDIDATE+" "+CURRENT,"secret successfully uploaded"])
    assert.throws(()=>parseCandidateId(output,CURRENT),StagedVersionRefusal);
+});
+test("post deployment requires exact verified candidate at 100 percent traffic",async()=>{
+ const original=await baseline({env,fetcher:provider()});
+ const after={success:true,result:{deployments:[{
+   id:"deploy-id-2",versions:[{version_id:CANDIDATE,percentage:100}]
+ }]}};
+ const accepted=await verifyDeployment({
+   before:original,candidateId:CANDIDATE,env,
+   fetcher:provider(version(CURRENT),version(CANDIDATE),after)
+ });
+ assert.equal(accepted.publishedToStagingOnly,true);
+ assert.equal(accepted.preexistingBindingsPreserved,true);
+ await assert.rejects(()=>verifyDeployment({
+   before:original,candidateId:CANDIDATE,env,fetcher:provider()
+ }),StagedVersionRefusal);
 });
 test("source scope and binding drift fail closed",async()=>{
  await assert.rejects(()=>baseline({env:{...env,GITHUB_REF:"refs/heads/main-evil"},fetcher:provider()}),StagedVersionRefusal);
