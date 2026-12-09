@@ -1,9 +1,7 @@
 import {join, resolve} from "node:path";
-import {execFile, spawn} from "node:child_process";
-import {promisify} from "node:util";
 import {S3Client, GetObjectCommand} from "@aws-sdk/client-s3";
 import {retainPgArchive, retrievePgArchive} from "./tenant-retained-pg-archive.mjs";
-import {unsealVerifiedFullPgToWritable} from "./tenant-full-pg-archive-envelope.mjs";
+import {restoreVerifiedDatabase} from "./tenant-retained-local-restore.mjs";
 import {mintScopedTenantR2Session} from "./tenant-recovery-r2-credentials.mjs";
 import {makeTenantR2Adapters} from "./tenant-recovery-r2-provider.mjs";
 import {assertPhysicalRecoveryRuntime} from "./tenant-genuine-physical-recovery.mjs";
@@ -45,17 +43,7 @@ async function run() {
   }};
   const file = join(dir,"retained.edpg");
   const {proof} = await retrievePgArchive({...args,file,store});
-  const pg = {PATH:env.PATH,PGHOST:socket,PGPORT:"5432",PGUSER:"recovery_local",
-    PGDATABASE:"tenant_recovery_"+identity.runId.replaceAll("-","").slice(0,28)};
-  const sql = async statement => (await promisify(execFile)("psql",["-XAtw","-v","ON_ERROR_STOP=1","-c",statement],{env:pg})).stdout.trim();
-  if (await sql("SELECT current_database()||'|'||current_user||'|'||(SELECT count(*) FROM pg_tables WHERE schemaname NOT IN ('pg_catalog','information_schema'))") !== pg.PGDATABASE+"|recovery_local|0") throw new Error();
-  const child = spawn("pg_restore",["--single-transaction","--exit-on-error","--no-owner","--no-acl","--no-password","--dbname="+pg.PGDATABASE],{env:pg,stdio:["pipe","ignore","ignore"]});
-  const done = new Promise((ok,bad)=>{child.once("error",bad);child.once("close",code=>code===0?ok():bad(new Error()));});
-  await Promise.all([done,unsealVerifiedFullPgToWritable({encryptedPath:file,keyHex:args.archiveKey,verified:proof,writable:child.stdin})]);
-  await sql("BEGIN; DELETE FROM authn.login_challenges; DELETE FROM authn.sessions; COMMIT;");
-  if (await sql("SELECT tenant_code FROM public.school_settings") !== identity.tenantCode ||
-      await sql("SELECT (SELECT count(*) FROM authn.sessions)+(SELECT count(*) FROM authn.login_challenges)") !== "0" ||
-      await sql("SELECT count(*) FROM storage.object_metadata WHERE tenant_id IS DISTINCT FROM '"+identity.tenantId+"'::uuid") !== "0") throw new Error();
+  await restoreVerifiedDatabase({file, proof, identity, archiveKey:args.archiveKey, socket});
   return "Restored the retained database on the private socket and verified school identity and session invalidation.";
 }
 try { console.log(await run()); }

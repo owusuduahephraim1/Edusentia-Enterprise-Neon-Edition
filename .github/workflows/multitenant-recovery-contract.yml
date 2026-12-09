@@ -32,6 +32,15 @@ jobs:
         run: |
           set -euo pipefail
           node --test tests/tenant-recovery-multitenant.test.mjs tests/tenant-real-physical-recovery-contract.test.mjs tests/tenant-retained-pg-archive.test.mjs
-      - name: Verify no physical restoration is executed in CI
+      - name: Describe the synthetic test boundary
         run: |
           echo 'This CI job used synthetic data and cannot certify production recovery.'
+      - name: Exercise source-offline restore with synthetic PostgreSQL 17 data
+        env:
+          RUN_RETAINED_PG17_TEST: 'true'
+        run: |
+          set -euo pipefail
+          docker run --rm --user postgres --network none \
+            -v "$GITHUB_WORKSPACE:/project:ro" -v "$(command -v node):/usr/local/bin/node:ro" \
+            -w /project -e RUN_RETAINED_PG17_TEST=true postgres:17-bookworm \
+            node --test tests/tenant-retained-postgres17.test.mjs
