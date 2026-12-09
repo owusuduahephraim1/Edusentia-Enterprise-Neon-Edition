@@ -57,7 +57,7 @@ test("baseline snapshots exact serving Worker, keeps all other binding identitie
  const result=await baseline({env,fetcher:provider()});
  assert.equal(result.sourceVersion,CURRENT);
  assert.equal(result.bindingFingerprint.length,bindings().length-1);
- assert.match(JSON.stringify(result),/edusentia-teacher-library-staging/);
+ assert.equal(result.bindingFingerprint.find(x=>x.name==="OBJECTS").type,"r2_bucket");
  assert.ok(!JSON.stringify(result).includes("no-reply@notify.edusentia.com"));
 });
 test("candidate accepted only when previous binding identities and gated flags preserved",async()=>{
