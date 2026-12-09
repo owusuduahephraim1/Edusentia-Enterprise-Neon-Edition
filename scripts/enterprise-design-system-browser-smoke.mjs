@@ -17,7 +17,7 @@ assert.match(platformHtml,/<body class="pa-page eds-enterprise-ui">/);
 assert.match(schoolHtml,new RegExp("enterprise-design-system\\.css\\?v="+version));
 assert.match(platformHtml,new RegExp("enterprise-design-system\\.css\\?v="+version));
 assert.match(sw,new RegExp("enterprise-design-system\\.css\\?v="+version));
-assert.match(sw,/edusentia-neon-v56-report-subject-cards-v10/);
+assert.match(sw,/edusentia-neon-v57-student-directory-full-height-v1/);
 assert(schoolHtml.indexOf("sba-scores.css")<schoolHtml.indexOf("enterprise-design-system.css"));
 assert(platformHtml.indexOf("platform-r40-v9-list-resilience.css")<platformHtml.indexOf("enterprise-design-system.css"));
 assert(existsSync(path.join(dir,"assets/edusentia-mark.svg")));
