@@ -1,5 +1,6 @@
 import {join, resolve} from "node:path";
 import {S3Client, GetObjectCommand} from "@aws-sdk/client-s3";
+import {retainFiles,restoreFiles} from "./tenant-retained-files.mjs";
 import {retainPgArchive, retrievePgArchive} from "./tenant-retained-pg-archive.mjs";
 import {restoreVerifiedDatabase} from "./tenant-retained-local-restore.mjs";
 import {mintScopedTenantR2Session} from "./tenant-recovery-r2-credentials.mjs";
@@ -19,12 +20,13 @@ async function run() {
     const registered = await readTrustedTenantRegistry({env, requested});
     const provider = await attestProductionTenantNeon({env});
     if (!provider.providerAttested || !provider.noNeonWrites) throw new Error();
-    const {target} = await makeTenantR2Adapters({env,tenantId:requested.tenantId});
+    const {source,target} = await makeTenantR2Adapters({env,tenantId:requested.tenantId});
     const capturedAt = new Date().toISOString();
     const db = await fullTenantPostgresRecovery({env, requested, registered});
     await inspectRecoveredTenantSql({env,requested,registered,restored:db});
+    await retainFiles({identity,keys:db.protectedObjectKeys,source,store:target,manifestKey:args.manifestKey});
     await retainPgArchive({...args,file:db.encryptedFile,store:target,capturedAt});
-    return "Retained and read back an encrypted database archive.";
+    return "Retained the encrypted database archive and its protected file inventory.";
   }
   if (process.argv[2] !== "restore") throw new Error();
   const dir = resolve(env.RUNNER_TEMP, "edusentia-recovery");
@@ -43,8 +45,9 @@ async function run() {
   }};
   const file = join(dir,"retained.edpg");
   const {proof} = await retrievePgArchive({...args,file,store});
-  await restoreVerifiedDatabase({file, proof, identity, archiveKey:args.archiveKey, socket});
-  return "Restored the retained database on the private socket and verified school identity and session invalidation.";
+  const keys = await restoreVerifiedDatabase({file, proof, identity, archiveKey:args.archiveKey, socket});
+  await restoreFiles({identity,keys,store,manifestKey:args.manifestKey,output:join(dir,"retained-files")});
+  return "Restored version-matched protected files and the retained database on the private socket and verified school identity and session invalidation.";
 }
 try { console.log(await run()); }
 catch { console.error("Retained database operation failed."); process.exitCode=1; }

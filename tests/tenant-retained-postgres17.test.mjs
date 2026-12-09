@@ -6,6 +6,7 @@ import {mkdtemp, readFile, writeFile, rm, mkdir} from "node:fs/promises";
 import {join} from "node:path";
 import {tmpdir} from "node:os";
 import {sealFullPgStream} from "../scripts/tenant-full-pg-archive-envelope.mjs";
+import {retainFiles,restoreFiles} from "../scripts/tenant-retained-files.mjs";
 import {retainPgArchive, retrievePgArchive} from "../scripts/tenant-retained-pg-archive.mjs";
 import {restoreVerifiedDatabase} from "../scripts/tenant-retained-local-restore.mjs";
 
@@ -29,11 +30,17 @@ test("PostgreSQL 17 restores a retained tenant after the synthetic source is rem
   run("createdb",[source]);
   sql(source,`CREATE TABLE public.school_settings(tenant_code text); INSERT INTO public.school_settings VALUES ('TST-000001');
     CREATE SCHEMA authn; CREATE TABLE authn.sessions(id int); INSERT INTO authn.sessions VALUES (1);
-    CREATE TABLE authn.login_challenges(id int); CREATE SCHEMA storage; CREATE TABLE storage.object_metadata(tenant_id uuid);
+    CREATE TABLE authn.login_challenges(id int); CREATE SCHEMA storage; CREATE TABLE storage.object_metadata(tenant_id uuid,object_key text,status text);
+    INSERT INTO storage.object_metadata VALUES ('${identity.tenantId}','tenants/${identity.tenantId}/report-pdfs/sample.pdf','active');
     CREATE SCHEMA finance; CREATE TABLE finance.payments(amount numeric); INSERT INTO finance.payments VALUES (130.50);`);
   const keys={archiveKey:randomBytes(32).toString("hex"),manifestKey:randomBytes(32).toString("hex")};
-  const store={putNew:(key,bytes)=>writeFile(join(dir,key.split("/").at(-1)),bytes,{flag:"wx"}),
-    get:key=>readFile(join(dir,key.split("/").at(-1)))};
+  const blobs=new Map();
+  const store={async putNew(k,v){assert.ok(!blobs.has(k));blobs.set(k,Buffer.from(v));},async get(k){assert.ok(blobs.has(k));return blobs.get(k);}};
+  const fileKey="tenants/"+identity.tenantId+"/report-pdfs/sample.pdf";
+  const sources=new Map([[fileKey,Buffer.from("private synthetic report")]]);
+  const sourceFiles={async head(k){return {etag:"fixture",size:sources.get(k).length};},async get(k){return sources.get(k);}};
+  await retainFiles({identity,keys:[fileKey],source:sourceFiles,store,manifestKey:keys.manifestKey});
+  sources.clear();
   const dump=spawn("pg_dump",["-Fc",source],{env:pg,stdio:["ignore","pipe","inherit"]});
   const done=new Promise((ok,bad)=>{dump.once("error",bad);dump.once("close",code=>code===0?ok():bad(new Error("pg_dump failed")));});
   const file=join(dir,"archive");
@@ -43,7 +50,10 @@ test("PostgreSQL 17 restores a retained tenant after the synthetic source is rem
   run("dropdb",[source]);
   run("createdb",[target]);
   const {proof}=await retrievePgArchive({identity,file,store,...keys});
-  await restoreVerifiedDatabase({file,proof,identity,archiveKey:keys.archiveKey,socket});
+  const restoredKeys=await restoreVerifiedDatabase({file,proof,identity,archiveKey:keys.archiveKey,socket});
+  const output=join(dir,"files");
+  await restoreFiles({identity,keys:restoredKeys,store,manifestKey:keys.manifestKey,output});
+  assert.equal(await readFile(join(output,fileKey),"utf8"),"private synthetic report");
   assert.equal(sql(target,"SELECT amount FROM finance.payments"),"130.50");
   assert.equal(sql(target,"SELECT count(*) FROM authn.sessions"),"0");
 });
