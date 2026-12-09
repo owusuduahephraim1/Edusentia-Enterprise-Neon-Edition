@@ -63,7 +63,7 @@ try{
   await dialog.locator('[data-report-tab="subjects"]').click();
   assert.equal(await dialog.locator('[data-report-pane="subjects"]').isVisible(),true);
   assert.equal(await dialog.locator('[data-report-pane="overview"]').isVisible(),false);
-  assert.equal(await dialog.locator('[data-report-subject="0"]').isDisabled(),true,
+  assert.equal(await dialog.locator('[data-report-subject="0"]').first().isDisabled(),true,
     "SBA-managed marks must remain read-only");
   // Weighted values are a display-only view of canonical SBA data.
   // Raw teacher marks (20/20, 38/40, 13/20) must remain unmodified.
