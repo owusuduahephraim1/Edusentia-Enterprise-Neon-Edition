@@ -102,7 +102,7 @@ try{
        return {dockY:dock.getBoundingClientRect().top,
          dockH:dock.getBoundingClientRect().height,
          barY:bar.getBoundingClientRect().top,
-         offset:parseFloat(bar.parentElement.style.getPropertyValue("--eds-banner-dock-height"))};
+         offset:parseFloat(getComputedStyle(bar).getPropertyValue("--eds-banner-dock-height"))};
      },shell+" .eds-banner-dock");
      assert(Math.abs(coords.dockY)<3,s.role+" navy banner not pinned above white toolbar");
      assert(Math.abs(coords.barY-coords.dockH)<4,s.role+" white toolbar must dock beneath banner");
