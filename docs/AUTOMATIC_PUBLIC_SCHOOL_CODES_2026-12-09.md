@@ -55,6 +55,46 @@ A fresh *child of QA*, never serving Cloudflare staging or Nipe production, was 
 
 **Status:** The feature code and isolated QA schema are validated, **not deployed to the production master or live Worker**. The production database-first release gate below is still mandatory.
 
+## Production backup/recovery gate, read-only finding (2026-12-09)
+
+**Release is held. No production schema or Worker changes are authorized until this gate passes.**
+
+Verified directly against production Neon project `calm-grass-25059501`, branch
+`br-billowing-sun-b5jctvmk` (main), master database `edusentia`, and existing
+isolated Nipe tenant database `edusentia_nis_000001`, using read-only queries:
+
+- Exactly one existing master tenant, permanent tenant code `NIS-000001`, active
+  and `isolated_ready`; no new public-code master table or migration marker.
+- Nipe's latest full encrypted backup completed **2026-12-08 19:17 UTC**,
+  `status=completed`, `verification_status=passed`, with a manifest,
+  encrypted data, nonzero storage size, and unexpired retention.
+- The Dec 8 backup has **zero** related passed `recovery_test_runs`. An
+  older Dec 6 full backup has a passed rehearsal but exceeds the production
+  deployment gate's **72-hour** freshness threshold.
+- Exactly the existing fail-closed release expression in
+  `scripts/verify-teacher-production-backup-readiness.mjs` evaluates to
+  `backup_gate_pass=0`. Do not bypass or weaken it.
+- Production migration `0025n` and application changes are **not deployed**;
+  PR remains **draft, unmerged**.
+
+**Required authenticated owner action, non-destructive:** In Nipe International
+School's existing System Administrator session, open **Backup & Restore**.
+Expand **Automatic backup & advanced tools**, locate the most recent successful
+full backup from Dec 8, and press **Recovery test**. The dedicated
+**Operations → Run recovery rehearsal** control also targets the latest backup.
+This executes the existing authenticated `scheduledBackup("recovery_test",...)`
+operation, which checks decrypted in-memory database contents and protected
+storage checksums **without performing physical restore or overwriting school
+data**. It writes only the authorized recovery-test audit result. Do **not**
+click **Restore backup**, upload a ZIP, or run disaster-recovery imports.
+
+The technical preflight must then be repeated read-only. Only after
+`backup_gate_pass=1`, ownership, migration ordering and production change
+authorization are confirmed may the additive schema migration run first. A
+separate `deploy-worker.yml` assertion now blocks a release if the public
+alias column, immutable reservation triggers or least-privilege ACLs are
+missing, even when backup readiness passes.
+
 ## Protected production database-first release gate
 
 Do **not merge** this branch into auto-deploying `main` first. Worker authentication and public lookups depend on the new `platform.tenant_control.public_school_code` column. Publishing Worker source before migrating the master would break existing school sign-in/public resolution.
