@@ -10,7 +10,7 @@ const root=path.resolve("frontend");
 const fixture=readFileSync("tests/fixtures/report-card-workspace-v9.html");
 const allowed=new Set(["style.css","enterprise-design-system.css",
  "enterprise-academic-roles-v3.css","enterprise-accessibility-v5.css",
- "report-card-workspace-menu-v9.css","report-card-workspace-menu-v9.js",
+ "report-card-workspace-menu-v9.css","report-card-subject-cards-v10.css","report-card-workspace-menu-v9.js",
  "parity-reports.js","assets/edusentia-mark.svg"]);
 const server=http.createServer((req,res)=>{
  const pathname=new URL(req.url,"http://127.0.0.1").pathname;
@@ -35,7 +35,7 @@ await new Promise(ok=>server.listen(0,"127.0.0.1",ok));
 const browser=await chromium.launch({headless:true});
 try{
  mkdirSync("artifacts/report-card-workspace-v9",{recursive:true});
- for(const width of [390,768,1440]){
+ for(const width of [320,390,768,1180,1440]){
   const page=await browser.newPage({viewport:{width,height:900},deviceScaleFactor:1});
   const errors=[];
   page.on("pageerror",e=>errors.push(String(e)));
@@ -65,6 +65,48 @@ try{
   assert.equal(await dialog.locator('[data-report-pane="overview"]').isVisible(),false);
   assert.equal(await dialog.locator('[data-report-subject="0"]').first().isDisabled(),true,
     "SBA-managed marks must remain read-only");
+
+  // Regression: no left/right scrolling or clipped component/total fields
+  // at narrow phones, tablets, standard laptops or desktop resolutions.
+  assert.equal(await dialog.locator(".eds-report-subject-card").count(),2,
+    "Each subject must occupy its own responsive accessible card");
+  for(const selector of [
+    ".eds-report-tabs",'[data-report-pane="subjects"]',
+    ".eds-report-subjects-list",".eds-report-subject-card",
+    ".eds-report-subject-body",".eds-report-component-grid",
+    ".eds-report-subject-summary"
+  ]){
+    const geometries=await dialog.locator(selector).evaluateAll(nodes=>
+      nodes.map(el=>({
+        width:el.clientWidth,
+        scrollWidth:el.scrollWidth,
+        visible:el.getBoundingClientRect().width>0
+      })));
+    assert(geometries.length>0,"Missing responsive region "+selector);
+    for(const item of geometries){
+      assert(item.visible,selector+" must be visible at "+width);
+      assert(item.scrollWidth<=item.width+2,
+        selector+" must not scroll horizontally at "+width+"px; overflow="+
+        (item.scrollWidth-item.width));
+    }
+  }
+  const bounds=await dialog.locator('[data-report-pane="subjects"]').evaluate(pane=>{
+    const p=pane.getBoundingClientRect();
+    return [...pane.querySelectorAll(".eds-report-component-grid .score-input,.eds-report-subject-initials .score-input")].map(el=>{
+      const r=el.getBoundingClientRect();
+      return {inside:r.left>=p.left-2&&r.right<=p.right+2,width:r.width};
+    });
+  });
+  assert(bounds.length>=7,"Both SBA and manual report entries must remain visible");
+  assert(bounds.every(x=>x.inside&&x.width>0),
+    "All assessment values and teacher initials must fit horizontally at "+width);
+  assert.equal(await dialog.locator(".eds-report-subject-kind").first().innerText(),
+    "SBA weighted marks");
+  assert.equal(await dialog.locator('[data-report-initials="0"]').isDisabled(),true,
+    "SBA initials remain protected");
+  assert(await dialog.locator(".eds-report-subject-summary").first().innerText()
+    .then(text=>/Total/.test(text)&&/Grade/.test(text)&&/Teacher initials/.test(text)),
+    "Total, grade and teacher initials must remain in view");
   // Weighted values are a display-only view of canonical SBA data.
   // Raw teacher marks (20/20, 38/40, 13/20) must remain unmodified.
   for(const [id,value,max] of [
@@ -104,7 +146,7 @@ try{
   assert.equal(await dialog.locator("#reportEditorMessage").count(),1);
   await dialog.locator('[data-report-tab="history"]').click();
   assert(await dialog.locator('[data-report-pane="history"]').isVisible());
-  if(width===1440||width===390)
+  if(width===1440||width===390||width===320)
    await page.screenshot({path:"artifacts/report-card-workspace-v9/report-dialog-"+width+".png"});
   await page.evaluate(()=>{window.qaAllowClose=true});
   await dialog.locator('[data-report-close]').click();

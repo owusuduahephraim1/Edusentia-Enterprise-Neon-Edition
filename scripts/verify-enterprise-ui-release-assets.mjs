@@ -19,6 +19,7 @@ const schoolAssets=[
   "enterprise-sticky-headers-v7.js",
   "enterprise-sticky-headers-v8.css",
   "enterprise-sticky-headers-v8.js",
+  "report-card-subject-cards-v10.css",
   "parity-reports.js",
   "official-report-card-template.js",
   "assets/vendor/pdfjs-3.11.174.min.js"
@@ -90,6 +91,8 @@ function manifest(){
   assert(platform.includes('license-renewal-centre.css?v=renewal-hero-flow-v3'),"Platform login must load the renewal feature styles");
   assert(file("platform-saas-admin.js").toString("utf8").includes("window.EdusentiaRenewalCenter?.mount"),
     "Production Licensing must mount the Renewal Management Centre");
+  assert(school.includes("20261209-no-horizontal-scroll-v10"),"Missing responsive report card layout release");
+  assert(worker.includes('"./report-card-subject-cards-v10.css?v=20261209-no-horizontal-scroll-v10"'),"Offline PWA missing responsive report card layout");
   assert(school.includes("20261203-pdfjs-recovery-v3"),"Missing pinned report PDF renderer");
   return {school,platform,applicant,assets:[...selected.values()]};
 }
