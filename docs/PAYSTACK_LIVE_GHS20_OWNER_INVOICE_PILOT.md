@@ -1,45 +1,33 @@
-# Paystack Live: one owner-approved GHS 20 merchant verification
+# Paystack Live pilot: exact GHS 2.00, one payment
 
-**Status: preparation only. Payment NOT initiated, charged, or verified. Production Edusentia billing remains NO-GO.**
+**Current authorization:** ONE payment, exactly **GHS 2.00** (200 pesewas), replacing the previously authorized GHS 20.00 pilot. **No live payment has been verified in this workflow.** The commercial Edusentia billing release remains NO-GO.
 
-## Authorization boundary
-- One actual payment, maximum **GHS 20.00 total charged**. Do not retry a checkout after ambiguous outcome without checking its Paystack status.
-- Payee: the owner's already authenticated **Nana K IT Solutions Consult** Paystack merchant.
-- This is **merchant payment acceptance**, NOT a school licence, plan purchase, subscription, payment request for a new school, or a payment collected through Edusentia.
-- Do not enable `BILLING_CHECKOUT_ENABLED`, `PAYSTACK_LIVE_APPROVED`, public school applicant registration, any plan or add-on price, or an existing school's financial ledger. Do not alter Nipe production records.
-- No payer credentials, card data, invoice URL, transaction reference, secret keys, or verification codes in chat, GitHub commits, public logs, or screenshots.
+## Actual Paystack account-owner workflow
 
-## Simplest account-owner action, no paid browser service
+The owner already created the **Edusentia Production Payment Verification** one-time page in the upgraded Paystack Live dashboard at https://dashboard.paystack.com/v2/command-center, originally with a fixed GHS 20.00 amount. Do NOT pay the original amount.
 
-Use the **upgraded Paystack v2 dashboard** at https://dashboard.paystack.com/v2/command-center.
+1. In the dashboard select **Payments → Payment pages**, then open **Edusentia Production Payment Verification** and choose **Edit**. Official guidance: https://support.paystack.com/en/articles/2132546
+2. Keep the one-time page, description and **fixed amount** setting, but replace **GHS 20.00** with **GHS 2.00**. Save.
+3. Confirm both the payment-page list and the hosted checkout display **GHS 2.00**. If edit is unavailable, **deactivate the GHS 20 page first**, then create a replacement non-recurring fixed-GHS-2 page, keeping the link private.
+4. Never change school plan prices, add-ons, licences, or public Edusentia billing switches to facilitate this pilot.
+5. Authorize **one** GHS 2.00 payment through Paystack only after confirming the final amount payable including any customer surcharges is **at most GHS 2.00**. If greater or uncertain, stop without payment.
+6. If the provider response is delayed/pending, **do not retry**. Check Transactions first for one matching paid transaction.
+7. After a verified Paystack Live **Success**, immediately **deactivate** the one-time payment page. A one-time Paystack Payment Page is non-recurring, not necessarily single-use.
+8. Share only whether Paystack reports **Success**, **Pending**, or **Failed**. Never share API keys, private transaction references, payer/card details, verification codes, or a payment URL.
 
-1. Confirm the merchant name **Nana K IT Solutions Consult**, `Live mode`, and GHS.
-2. In the left navigation expand **Payments**, select **Invoices**, then **Request a Payment**. If that label is absent, locate Invoices under Payments. [Official Paystack Invoices guide](https://support.paystack.com/en/articles/2130882).
-3. Select **Simple Invoice**, not recurring, subscription or Product Payment Page. Send only to a private payer email you control, not to a public school address by default.
-4. Set amount **GHS 20.00**, currency GHS, note `Edusentia production merchant payment verification; no school licence or recurring service`. No additional line items, taxes, tips, extra fees, or subaccount splits.
-5. Review the invoice and **Send request**. Creating/sending the invoice is not the charge.
-6. From the invoice email, open Paystack's hosted checkout. Verify the TOTAL payable is no more than GHS 20.00. If greater, **cancel without paying**. Authorize exactly **one payment** in Paystack only.
-7. Use the Paystack Live **Payments > Transactions** and **Invoices** pages to verify one matching **successful GHS 20.00** transaction, the same invoice marked paid, and the payment link no longer accepting payment. Do not repeat a checkout while its result is pending or uncertain.
-8. Report only `Invoice payment verified in Paystack Live` or `Payment not verified`, without references, payer/card information, screenshots showing private details, or financial tokens.
+## Independent optional read-only provider proof
 
-Paystack says its individual invoice payment link expires after completion; this makes a targeted invoice safer than a reusable public one-time Payment Page. A dashboard success alone does not prove any Edusentia webhook or licence flow.
+The isolated review script `scripts/paystack-live-ghs20-readonly-proof.mjs` retains a historical filename but now enforces **GHS 2.00**, **not GHS 20.00**. It uses Paystack **GET** `/transaction/verify/{reference}`, and never initializes a transaction, sends a webhook, writes to Neon, or activates a school.
 
-## Optional independent API verification, restricted and read-only
+It rejects:
+- a payment amount other than **200 pesewas**;
+- a transaction not in Paystack **Live** mode or not marked `success`;
+- wrong currency/reference or a recurring plan;
+- the **old** GHS 20 read-only approval string;
+- any public logs of customer identity, reference, authorization or card information.
 
-`scripts/paystack-live-ghs20-readonly-proof.mjs` accepts **one already completed, external merchant** reference kept exclusively in protected environment secret storage. It only calls Paystack `GET /transaction/verify/{reference}`, never payment creation, webhooks, app APIs, refunds, or Neon.
+A protected GitHub Environment `paystack-live-verification` must be restricted to `main` with owner approval. The owner, **only after payment**, may privately store `PAYSTACK_LIVE_PILOT_SECRET_KEY` and `PAYSTACK_LIVE_PILOT_REFERENCE` as GitHub environment secrets. Avoid duplicating a highly privileged live API key where possible; promptly rotate/remove any temporary copy after the audit. The manually dispatched read-only workflow only runs after reviewed publication to `main`; select `VERIFY_EXISTING_GHS2_ONLY`.
 
-It fails closed unless Paystack reports:
-- merchant `live` domain and `status=success`;
-- exactly GHS 20.00 (`amount=2000` in pesewas), matching original reference;
-- no recurring plan;
-- an owner-approved single-purpose read-only run.
+## Certification boundary
 
-Only if independent provider API proof is desired **after the payment**:
-1. Create and protect GitHub Environment `paystack-live-verification`, restrict to `main` with owner review.
-2. Store `PAYSTACK_LIVE_PILOT_SECRET_KEY` and `PAYSTACK_LIVE_PILOT_REFERENCE` there as environment secrets, **never chat or source**. The Paystack Live secret is intrinsically privileged, so delete its additional GitHub copy when this audit is finished. Do not modify the production Cloudflare Worker secret.
-3. Once this reviewed audit workflow is merged to `main`, manually dispatch `.github/workflows/paystack-live-ghs20-proof.yml` with `VERIFY_EXISTING_GHS20_ONLY`; review only the non-PII success or refusal code.
-
-The script never collects money, and it cannot conclude the entire Edusentia payments integration is ready.
-
-## Remaining production gates after the pilot
-The school billing integration remains disabled. Actual integration acceptance needs a separate authorized, bounded end-to-end test of the **Edusentia hosted checkout**, provider signed webhook, Neon billing order and event, idempotent reconciliation, platform MFA approval, and a deliberately chosen synthetic or protected school entitlement. A payment made directly using a Paystack Invoice must **not** be inserted or falsely attributed to `platform.billing_orders`. Preserve the prior Paystack sandbox evidence independently.
+Successful GHS 2 merchant payment confirms Paystack merchant acceptance only. It does NOT prove Edusentia production hosted checkout, webhook delivery, billing ledger reconciliation, school subscription provisioning, authorization or academic service recovery. Keep `BILLING_CHECKOUT_ENABLED=false`, `PAYSTACK_MODE=disabled`, `PAYSTACK_LIVE_APPROVED=false`, and all production school subscription price rows untouched. The full commercial release remains NO-GO until separately verified end to end.
