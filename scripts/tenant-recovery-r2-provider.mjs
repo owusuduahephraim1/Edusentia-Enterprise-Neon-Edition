@@ -96,8 +96,11 @@ export async function makeTenantR2Adapters({
   if(writable)shared.put=async(key,buffer,ContentType)=>{
    if(!(buffer instanceof Uint8Array)||buffer.length>512*1024*1024)
     refuse("RECOVERY_R2_UPLOAD_INVALID");
+   // Atomic conditional write protects an isolated tenant's recovered files
+   // against a concurrent creator between HeadObject and PutObject. Never
+   // overwrite a partially staged recovery or another run's object.
    await send(aws.PutObjectCommand,{Key:key,Body:buffer,
-    ContentType:ContentType||"application/octet-stream"});
+    ContentType:ContentType||"application/octet-stream",IfNoneMatch:"*"});
   };
   return shared;
  }
