@@ -102,6 +102,7 @@ jobs:
           # all existing secret types and every other staging flag/binding.
           # Only NOW may the exact verified staged version receive traffic.
           (cd worker && npx --no-install wrangler versions deploy "$CANDIDATE_ID@100%" --env staging --yes)
+          node scripts/verify-staged-qa-worker-version.mjs deployed "$BASELINE" "$CANDIDATE_ID"
       - name: Verify STAGING serving Worker flags and binding AFTER change
         env:
           EDUSENTIA_LAUNCH_QA_ACTION: AUDIT_BOTH_READ_ONLY
