@@ -17,6 +17,8 @@ const schoolAssets=[
   "enterprise-accessibility-v5.css",
   "enterprise-sticky-headers-v7.css",
   "enterprise-sticky-headers-v7.js",
+  "enterprise-sticky-headers-v8.css",
+  "enterprise-sticky-headers-v8.js",
   "parity-reports.js",
   "official-report-card-template.js",
   "assets/vendor/pdfjs-3.11.174.min.js"
@@ -59,7 +61,7 @@ function manifest(){
       assert(bytes.length>100,"Unexpected empty or missing UI asset: "+name);
       if(name.endsWith(".js"))assert(!bytes.subarray(0,100).toString().toLowerCase().includes("<!doctype"),"JavaScript source must not be the HTML shell: "+name);
       if(name.endsWith(".css"))assert(!bytes.subarray(0,100).toString().toLowerCase().includes("<!doctype"),"Stylesheet must not be the HTML shell: "+name);
-      if(page===schoolPage&&["enterprise-sticky-headers-v7.js","enterprise-sticky-headers-v7.css"].includes(name)){
+      if(page===schoolPage&&["enterprise-sticky-headers-v7.js","enterprise-sticky-headers-v7.css","enterprise-sticky-headers-v8.js","enterprise-sticky-headers-v8.css"].includes(name)){
         assert(worker.includes('"./'+ref+'"'),"Offline shell does not precache "+ref);
       }
       if(selected.has(name))assert.equal(selected.get(name).ref,ref,"School and platform must share the same versioned URL for "+name);
@@ -82,6 +84,8 @@ function manifest(){
   }
   assert(school.includes("20261203-sticky-v7"),"Missing current school sticky UI release");
   assert(platform.includes("20261203-sticky-v7"),"Missing current platform sticky UI release");
+  assert(school.includes("20261209-sticky-v8"),"Missing new school sticky stack");
+  assert(platform.includes("20261209-sticky-v8"),"Missing new platform sticky stack");
   assert(platform.includes('license-renewal-centre.js?v=renewal-layout-v2'),"Platform login must load the renewal feature bundle");
   assert(platform.includes('license-renewal-centre.css?v=renewal-hero-flow-v3'),"Platform login must load the renewal feature styles");
   assert(file("platform-saas-admin.js").toString("utf8").includes("window.EdusentiaRenewalCenter?.mount"),
