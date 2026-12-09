@@ -16,6 +16,14 @@ The preserved Supabase reference in the user's Library was checked before this f
 
 The synthetic regression suite exercises generated SQL, a mocked provider outage, stale concurrent updates and protected production feature flags.
 
+## Production Resend binding audit accepted (2026-12-09)
+
+- GitHub Actions **run #12** (`48298327492`) for `resend-undeployed-candidate-audit.yml` on `main` completed **Success**.
+- Independently inspected job `verify-cloudflare-versions` log: `PASS_UNDEPLOYED_CANDIDATE`, `active_worker_email_binding_policy=protected-pair`, original Worker essential secrets present, and required `RESEND_API_KEY` / `EMAIL_FROM` secret binding types confirmed on the **serving** version.
+- All existing Paystack and public onboarding release guards remained disabled; staging candidate was **not** deployed; deployment was stable before and after the audit.
+- No secret values, email token, transaction references, new school registrations, or production writes were exposed or performed.
+- This **closes the Cloudflare serving-version binding audit only**. It does **not** establish successful applicant-specific delivery, OTP/link redemption, isolated staging applicant workflows, or public onboarding authorization.
+
 ## Still required before public onboarding
 1. Protected Cloudflare Worker **serving-version** audit on `main` with approved real binding policy and no production flag changes.
 2. Review this PR's Worker Quality Gate, then deploy via an independently approved production release only after safe synthetic staging E2E testing. Do **not** merge simply because the unit tests pass; a Worker file change could trigger production deployment.
