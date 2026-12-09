@@ -15,9 +15,17 @@ export async function mintScopedTenantR2Session({
  ttlSeconds=900,fetcher=fetch
 }={}){
  const prefix=tenantObjectPrefix(tenantId);
+ const sourceParent=bucket===env.EDUSENTIA_RECOVERY_SOURCE_BUCKET&&parentAccessKeyId===env.EDUSENTIA_RECOVERY_SOURCE_PARENT_ACCESS_KEY_ID;
+ const targetParent=bucket===env.EDUSENTIA_RECOVERY_TARGET_BUCKET&&parentAccessKeyId===env.EDUSENTIA_RECOVERY_TARGET_PARENT_ACCESS_KEY_ID;
+ // Dedicated pilot tokens are selected by both parent ID and bucket. A
+ // configured pair must never fall back to a broader metadata credential.
+ const dedicated=env.EDUSENTIA_RECOVERY_SOURCE_PARENT_TOKEN!==undefined||
+   env.EDUSENTIA_RECOVERY_TARGET_PARENT_TOKEN!==undefined;
+ const token=dedicated?(sourceParent?env.EDUSENTIA_RECOVERY_SOURCE_PARENT_TOKEN:
+   targetParent?env.EDUSENTIA_RECOVERY_TARGET_PARENT_TOKEN:null):env.EDUSENTIA_RECOVERY_CF_API_TOKEN;
  if(!ACCOUNT.test(env.EDUSENTIA_RECOVERY_CF_ACCOUNT_ID||"")||
-    typeof env.EDUSENTIA_RECOVERY_CF_API_TOKEN!=="string"||
-    env.EDUSENTIA_RECOVERY_CF_API_TOKEN.length<20||
+    typeof token!=="string"||
+    token.length<20||
     !BUCKET.test(bucket||"")||
     typeof parentAccessKeyId!=="string"||parentAccessKeyId.length<16||
     !["object-read-only","object-read-write"].includes(permission)||
@@ -29,7 +37,7 @@ export async function mintScopedTenantR2Session({
  let response;
  try{response=await fetcher(url,{method:"POST",headers:{
    "Content-Type":"application/json",
-   Authorization:"Bearer "+env.EDUSENTIA_RECOVERY_CF_API_TOKEN
+   Authorization:"Bearer "+token
  },body:JSON.stringify(request)});}catch{
   refuse("TENANT_R2_CREDENTIAL_PROVIDER_UNAVAILABLE");
  }

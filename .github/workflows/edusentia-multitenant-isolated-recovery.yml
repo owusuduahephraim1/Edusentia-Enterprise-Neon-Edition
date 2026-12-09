@@ -81,6 +81,10 @@ jobs:
           initdb -D "$ROOT/pgdata" --auth=trust --username=recovery_local --no-instructions >/dev/null
           pg_ctl -D "$ROOT/pgdata" -o "-c listen_addresses='' -c unix_socket_directories='$ROOT/socket'" -w start >/dev/null
           DB="tenant_recovery_$(echo "$RECOVERY_RUN_ID" | tr -d '-' | cut -c1-28)"
+          # PostgreSQL dumps reference these production policy roles by name.
+          # Only non-login placeholders exist inside this disposable cluster.
+          psql -X -v ON_ERROR_STOP=1 -h "$ROOT/socket" -U recovery_local -d postgres \
+            -c 'CREATE ROLE edusentia_runtime NOLOGIN; CREATE ROLE edusentia_worker_runtime NOLOGIN;'
           createdb -h "$ROOT/socket" -U recovery_local "$DB"
           echo "EDUSENTIA_RECOVERY_PRIVATE_DIR=$ROOT" >> "$GITHUB_ENV"
           echo "EDUSENTIA_RECOVERY_LOCAL_PG_SOCKET=$ROOT/socket" >> "$GITHUB_ENV"
@@ -110,7 +114,9 @@ jobs:
           EDUSENTIA_RECOVERY_CF_API_TOKEN: ${{ secrets.EDUSENTIA_RECOVERY_CF_API_TOKEN }}
           EDUSENTIA_RECOVERY_SOURCE_BUCKET: edusentia-enterprise-neon
           EDUSENTIA_RECOVERY_TARGET_BUCKET: edusentia-platform-recovery
+          EDUSENTIA_RECOVERY_SOURCE_PARENT_TOKEN: ${{ secrets.EDUSENTIA_RECOVERY_SOURCE_PARENT_TOKEN }}
           EDUSENTIA_RECOVERY_SOURCE_PARENT_ACCESS_KEY_ID: ${{ secrets.EDUSENTIA_RECOVERY_SOURCE_PARENT_ACCESS_KEY_ID }}
+          EDUSENTIA_RECOVERY_TARGET_PARENT_TOKEN: ${{ secrets.EDUSENTIA_RECOVERY_TARGET_PARENT_TOKEN }}
           EDUSENTIA_RECOVERY_TARGET_PARENT_ACCESS_KEY_ID: ${{ secrets.EDUSENTIA_RECOVERY_TARGET_PARENT_ACCESS_KEY_ID }}
         run: |
           set -euo pipefail
@@ -130,7 +136,7 @@ jobs:
           EDUSENTIA_RECOVERY_PG_KEY_HEX: ${{ secrets.EDUSENTIA_RECOVERY_PG_KEY_HEX }}
           EDUSENTIA_RECOVERY_MANIFEST_KEY_HEX: ${{ secrets.EDUSENTIA_RECOVERY_MANIFEST_KEY_HEX }}
           EDUSENTIA_RECOVERY_CF_ACCOUNT_ID: ${{ secrets.EDUSENTIA_RECOVERY_CF_ACCOUNT_ID }}
-          EDUSENTIA_RECOVERY_CF_API_TOKEN: ${{ secrets.EDUSENTIA_RECOVERY_CF_API_TOKEN }}
+          EDUSENTIA_RECOVERY_TARGET_PARENT_TOKEN: ${{ secrets.EDUSENTIA_RECOVERY_TARGET_PARENT_TOKEN }}
           EDUSENTIA_RECOVERY_TARGET_PARENT_ACCESS_KEY_ID: ${{ secrets.EDUSENTIA_RECOVERY_TARGET_PARENT_ACCESS_KEY_ID }}
           EDUSENTIA_RECOVERY_TARGET_BUCKET: edusentia-platform-recovery
         run: node scripts/tenant-retained-recovery-runner.mjs restore

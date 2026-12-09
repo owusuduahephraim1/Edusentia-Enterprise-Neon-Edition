@@ -31,3 +31,20 @@ test("retained chunks restore with no source, detect tampering, and preserve an 
   await assert.rejects(retrievePgArchive({...args,file}),/chunk mismatch/);
   await assert.rejects(access(file),/ENOENT/);
 });
+
+test("offline R2 mint uses only the configured target parent",async()=>{
+  const {mintScopedTenantR2Session}=await import("../scripts/tenant-recovery-r2-credentials.mjs");
+  const env={
+    EDUSENTIA_RECOVERY_CF_ACCOUNT_ID:"a".repeat(32),
+    EDUSENTIA_RECOVERY_TARGET_BUCKET:"pilot-target",
+    EDUSENTIA_RECOVERY_TARGET_PARENT_TOKEN:"synthetic-target-bearer-token",
+    EDUSENTIA_RECOVERY_TARGET_PARENT_ACCESS_KEY_ID:"synthetic-target-parent-id"
+  };
+  const args={env,tenantId:randomUUID(),bucket:"pilot-target",parentAccessKeyId:env.EDUSENTIA_RECOVERY_TARGET_PARENT_ACCESS_KEY_ID,
+    permission:"object-read-only",fetcher:async(_url,req)=>{
+      assert.equal(req.headers.Authorization,"Bearer "+env.EDUSENTIA_RECOVERY_TARGET_PARENT_TOKEN);
+      return {status:200,json:async()=>({success:true,result:{accessKeyId:"test",secretAccessKey:"test",sessionToken:"test"}})};
+    }};
+  await mintScopedTenantR2Session(args);
+  await assert.rejects(mintScopedTenantR2Session({...args,bucket:"pilot-source"}),/CONFIGURATION_INVALID/);
+});
