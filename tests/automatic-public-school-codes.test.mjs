@@ -14,7 +14,7 @@ test('public short codes automatically allocate only at protected tenant creatio
   assert.match(migration,/platform\.school_prefix\(reg\.school_name\)/i);
   assert.match(migration,/extract\(year from reg\.created_at at time zone 'Africa\/Accra'\)/i);
   assert.match(migration,/pg_advisory_xact_lock\(/i);
-  assert.match(migration,/public_school_code_reservations/i);
+  assert.match(migration,/school_public_code_reservations/i);
   assert.match(migration,/public_school_code_is_immutable/i);
   assert.match(migration,/public_school_code_is_permanent/i);
   assert.match(migration,/school_public_code_exhausted/i);
