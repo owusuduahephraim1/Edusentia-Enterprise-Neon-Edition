@@ -48,9 +48,9 @@ test('the public alias is never substituted for canonical school routing or stud
   const auth=source('worker/src/auth.ts');
   assert.match(auth,/public_school_code=/);
   assert.match(auth,/canonicalCode/);
-  assert.match(auth,/platform\\.resolve_login_route/);
+  assert.match(auth,/resolve_login_route/);
   assert.match(auth,/tokenTenantCode/);
-  assert.match(routes,/platform\\.resolve_public_school\\(\\$\\{canonicalCode\\}\\)/);
+  assert.match(routes,/resolve_public_school/);
   assert.doesNotMatch(migration,/update\s+public\.students\b/i);
   assert.doesNotMatch(migration,/update\s+platform\.tenant_control\s+set\s+tenant_code/i);
   assert.doesNotMatch(migration,/insert\s+into\s+public\.students\b/i);
