@@ -116,6 +116,33 @@ export async function verifyCandidate({before,candidateId,env=process.env,fetche
     existingBindingsPreserved:true,allCommercialAndApplicantGatesDisabled:true,
     eligibleForExplicitStagingOnlyDeployment:true});
 }
+export async function verifyDeployment({before,candidateId,env=process.env,fetcher=fetch}={}){
+  if(!before||!EXACT_UUID.test(String(candidateId||""))||candidateId===before.sourceVersion)
+    refuse("STAGE_FINAL_VERSION_ID_INVALID");
+  const {get}=await createInspector({env,fetcher});
+  const dep=currentDeploymentSnapshot(await get("/deployments"));
+  if(dep.deployment_id===before.deploymentId||
+     dep.versions.length!==1||dep.versions[0].version_id!==candidateId||
+     dep.versions[0].percentage!==100)
+    refuse("STAGE_EXPECTED_CANDIDATE_NOT_SERVING");
+  const info=await get("/versions/"+encodeURIComponent(candidateId));
+  if(info.result?.id!==candidateId)refuse("STAGE_SERVING_VERSION_ID_MISMATCH");
+  inspectStagingVersion(info.result,candidateId);
+  const raw=info.result.resources.bindings;
+  const item=Array.isArray(raw)?raw.find(x=>x.name==="OBJECTS"):raw?.OBJECTS;
+  if(item?.type!=="r2_bucket"||
+     item.bucket_name!=="edusentia-teacher-library-staging")
+    refuse("STAGE_FINAL_R2_TARGET_MISMATCH");
+  assertVersionParity(before.bindingFingerprint,bindingFingerprint(raw));
+  return Object.freeze({
+    outcome:"STAGING_VERIFIED_QA_CANDIDATE_SERVING",
+    candidateVersionId:candidateId,
+    publishedToStagingOnly:true,
+    preexistingBindingsPreserved:true,
+    productionWrites:0
+  });
+}
+
 const args=process.argv.slice(2);
 if(args.length){
   (async()=>{
@@ -131,6 +158,10 @@ if(args.length){
     }else if(action==="verify" && args.length===3){
       const before=JSON.parse(fs.readFileSync(args[1],"utf8"));
       const result=await verifyCandidate({before,candidateId:args[2]});
+      process.stdout.write(JSON.stringify(result)+"\n");
+    }else if(action==="deployed" && args.length===3){
+      const before=JSON.parse(fs.readFileSync(args[1],"utf8"));
+      const result=await verifyDeployment({before,candidateId:args[2]});
       process.stdout.write(JSON.stringify(result)+"\n");
     }else refuse("STAGE_COMMAND_NOT_RECOGNIZED");
   })().catch(e=>{
