@@ -39,6 +39,7 @@ test("reject live keys, wrong DB hosts and arbitrary dispatches before any exter
 });
 test("only four exact non-activated synthetic TEST orders are accepted",()=>{
  assert.equal(assertUncertainQaOrders(orders()),true);
+ assert.equal(assertUncertainQaOrders(orders().map(x=>({...x,provider_transaction_id:""}))),true);
  for(const bad of [
   orders().slice(0,3),
   orders().map((x,i)=>i===0?{...x,status:"active"}:x),
