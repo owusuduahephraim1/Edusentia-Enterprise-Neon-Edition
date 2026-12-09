@@ -58,8 +58,8 @@ test("Tabs provide keyboard support, count, clean state after save and mobile ac
  assert.match(css,/\.eds-report-pane\[hidden\]/);
 });
 test("PWA serves popup CSS and controller before the report module, with versioned release references",()=>{
- const cssRef="report-card-workspace-menu-v9.css?v=20261209-sba-weighted-v2";
- const jsRef="report-card-workspace-menu-v9.js?v=20261209-sba-weighted-v2";
+ const cssRef="report-card-workspace-menu-v9.css?v=20261204-report-menu-v9";
+ const jsRef="report-card-workspace-menu-v9.js?v=20261204-report-menu-v9";
  const reportRef="parity-reports.js?v=20261209-sba-weighted-v2";
  assert(html.includes(cssRef));
  assert(html.includes(jsRef));
