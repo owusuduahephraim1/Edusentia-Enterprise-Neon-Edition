@@ -1,5 +1,8 @@
 # Edusentia Enterprise | Multi-school commercial launch evidence and acceptance
 
+> **Active workstream update, December 9, 2026:** The owner has deferred **independent complete disaster recovery** and limited active launch engineering to **verified applicant onboarding** and **paid commercial onboarding**. The BKP-02 full off-site restore drill below is a *historical December 5 release requirement*, not an active task in the revised plan. See [active applicant and commercial release scope](ACTIVE_APPLICANT_COMMERCIAL_RELEASE_SCOPE_2026-12-09.md). Existing operational backups, security, student-data/privacy requirements, contracts and mandatory safeguards are **not** waived. Do not claim independent disaster recovery is complete or available. The two active release gates remain NO-GO pending genuine E2E acceptance.
+
+
 **Checkpoint:** 2026-12-05 (UTC). **Status:** **NO-GO for unsupervised external paid-school onboarding**. This file is a controlled operator record, not a certificate of legal compliance, merchant activation, completed disaster recovery or commercial customer consent.
 
 ## Verified production state
