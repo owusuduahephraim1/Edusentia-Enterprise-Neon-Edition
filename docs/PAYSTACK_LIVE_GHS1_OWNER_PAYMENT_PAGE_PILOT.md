@@ -8,7 +8,7 @@ The owner already created the **Edusentia Production Payment Verification** one-
 
 1. In the dashboard select **Payments → Payment pages**, then open **Edusentia Production Payment Verification** and choose **Edit**. Official guidance: https://support.paystack.com/en/articles/2132546
 2. Keep the one-time page, description and **fixed amount** setting, but replace **GHS 20.00** with **GHS 1.00**. Save.
-3. Confirm both the payment-page list and the hosted checkout display **GHS 1.00**. If edit is unavailable, **deactivate the GHS 20 page first**, then create a replacement non-recurring fixed-GHS-2 page, keeping the link private.
+3. Confirm both the payment-page list and the hosted checkout display **GHS 1.00**. If edit is unavailable, **deactivate the GHS 20 page first**, then create a replacement non-recurring fixed-GHS-1 page, keeping the link private.
 4. Never change school plan prices, add-ons, licences, or public Edusentia billing switches to facilitate this pilot.
 5. Authorize **one** GHS 1.00 payment through Paystack only after confirming the final amount payable including any customer surcharges is **at most GHS 1.00**. If greater or uncertain, stop without payment.
 6. If the provider response is delayed/pending, **do not retry**. Check Transactions first for one matching paid transaction.
@@ -20,7 +20,7 @@ The owner already created the **Edusentia Production Payment Verification** one-
 The isolated review script `scripts/paystack-live-ghs1-readonly-proof.mjs` enforces **GHS 1.00**, **not GHS 20.00**. It uses Paystack **GET** `/transaction/verify/{reference}`, and never initializes a transaction, sends a webhook, writes to Neon, or activates a school.
 
 It rejects:
-- a payment amount other than **200 pesewas**;
+- a payment amount other than **100 pesewas**;
 - a transaction not in Paystack **Live** mode or not marked `success`;
 - wrong currency/reference or a recurring plan;
 - the superseded GHS 2 and GHS 20 read-only approval strings;
