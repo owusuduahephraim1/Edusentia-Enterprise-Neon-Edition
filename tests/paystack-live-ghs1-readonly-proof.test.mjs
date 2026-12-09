@@ -2,8 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {
-  auditLiveGhs2Payment,validatePilotConfiguration,
-  attestLiveGhs2Payment
+  auditLiveGhs1Payment,validatePilotConfiguration,
+  attestLiveGhs1Payment
 } from "../scripts/paystack-live-ghs1-readonly-proof.mjs";
 
 const env={
@@ -20,7 +20,7 @@ const payload=()=>({
 });
 test("strictly read-only provider GET attests exact GHS 1 live payment without logging private provider data",async()=>{
   let requests=0;
-  const result=await auditLiveGhs2Payment({env,fetcher:async(url,options)=>{
+  const result=await auditLiveGhs1Payment({env,fetcher:async(url,options)=>{
     requests++;
     assert.equal(options.method,"GET");
     assert.equal(options.redirect,"error");
@@ -41,6 +41,8 @@ test("strictly read-only provider GET attests exact GHS 1 live payment without l
 test("configuration refuses an unapproved run, missing key, test-mode key, and school-ledger reference",()=>{
   for(const bad of [
     {PAYSTACK_LIVE_PILOT_OWNER_APPROVAL:""},
+    {PAYSTACK_LIVE_PILOT_OWNER_APPROVAL:"VERIFY_ONE_EXISTING_GHS2_PAYMENT_READ_ONLY"},
+    {PAYSTACK_LIVE_PILOT_OWNER_APPROVAL:"VERIFY_ONE_EXISTING_GHS20_PAYMENT_READ_ONLY"},
     {PAYSTACK_LIVE_PILOT_SECRET_KEY:"sk_test_test_test_test_test"},
     {PAYSTACK_LIVE_PILOT_SECRET_KEY:""},
     {PAYSTACK_LIVE_PILOT_REFERENCE:"EDS-00000000-0000-4000-8000-000000000001"},
@@ -56,16 +58,16 @@ test("provider verification refuses wrong amount, reference, domain, status, cur
     {plan:{id:12}}
   ];
   for(const changed of changes)assert.throws(()=>
-    attestLiveGhs2Payment({...payload(),data:{...payload().data,...changed}},
+    attestLiveGhs1Payment({...payload(),data:{...payload().data,...changed}},
       env.PAYSTACK_LIVE_PILOT_REFERENCE));
 });
 test("provider failures remain closed, with no fallback to transaction creation",async()=>{
-  await assert.rejects(auditLiveGhs2Payment({env,fetcher:async()=>({
+  await assert.rejects(auditLiveGhs1Payment({env,fetcher:async()=>({
     status:401,ok:false,json:async()=>payload()
   })}),/PILOT_PROVIDER_READ_REFUSED/);
-  await assert.rejects(auditLiveGhs2Payment({env,fetcher:async()=>{throw Error("private key in error");}}),
+  await assert.rejects(auditLiveGhs1Payment({env,fetcher:async()=>{throw Error("private key in error");}}),
     /PILOT_PROVIDER_READ_UNAVAILABLE/);
-  await assert.rejects(auditLiveGhs2Payment({env,fetcher:async()=>({
+  await assert.rejects(auditLiveGhs1Payment({env,fetcher:async()=>({
     status:200,ok:true,json:async()=>({status:false})
   })}),/PILOT_PROVIDER_VERIFICATION_UNSUCCESSFUL/);
   const source=readFileSync("scripts/paystack-live-ghs1-readonly-proof.mjs","utf8");
