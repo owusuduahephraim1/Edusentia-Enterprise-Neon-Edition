@@ -8,6 +8,8 @@ on:
       - '.github/workflows/qa-staging-master-db-attestation.yml'
       - 'scripts/attest-staging-qa-master-source.mjs'
       - 'tests/attest-staging-qa-master-source.test.mjs'
+      - 'scripts/verify-staged-qa-worker-version.mjs'
+      - 'tests/verify-staged-qa-worker-version.test.mjs'
   workflow_dispatch:
     inputs:
       action:
@@ -36,7 +38,8 @@ jobs:
         run: |
           set -euo pipefail
           node --check scripts/attest-staging-qa-master-source.mjs
-          node --test tests/attest-staging-qa-master-source.test.mjs
+          node --check scripts/verify-staged-qa-worker-version.mjs
+          node --test tests/attest-staging-qa-master-source.test.mjs tests/verify-staged-qa-worker-version.test.mjs
       - name: Declare no remote activity
         run: echo 'Synthetic tests only. No Neon, Cloudflare, email, payments or production activity.' >> "$GITHUB_STEP_SUMMARY"
 
@@ -75,16 +78,30 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/launch-applicant-staging-readonly-audit.mjs
-      - name: Owner-approved DATABASE_URL replacement on STAGING Worker only
-        working-directory: worker
+      - name: Create UNDEPLOYED staging candidate, verify all bindings, then release STAGING only
         shell: bash
         run: |
           set -euo pipefail
           test -n "$TEACHER_STAGING_WORKER_NEON_URL"
-          # Authenticated synthetic QA Neon project/branch and restricted role.
-          # stdin prevents secret appearance in process arguments and source.
-          printf '%s' "$TEACHER_STAGING_WORKER_NEON_URL" |
-            npx --no-install wrangler secret put DATABASE_URL --env staging
+          # First snapshot exact serving staging version and every other binding.
+          # The metadata snapshot contains hashes, not secret or plaintext values.
+          BASELINE="$RUNNER_TEMP/edusentia-staging-binding-baseline.json"
+          CANDIDATE_LOG="$RUNNER_TEMP/edusentia-staging-candidate.log"
+          node scripts/verify-staged-qa-worker-version.mjs baseline "$BASELINE"
+          # versions secret put must NOT change serving traffic. Keep CLI output
+          # private: the only extracted value is a nonsecret new version UUID.
+          if ! (cd worker && printf '%s' "$TEACHER_STAGING_WORKER_NEON_URL" |
+              npx --no-install wrangler versions secret put DATABASE_URL --env staging
+              ) > "$CANDIDATE_LOG" 2>&1; then
+            echo "::error::STAGING_CANDIDATE_UPLOAD_FAILED"
+            exit 1
+          fi
+          CANDIDATE_ID="$(node scripts/verify-staged-qa-worker-version.mjs candidate-id "$BASELINE" "$CANDIDATE_LOG")"
+          node scripts/verify-staged-qa-worker-version.mjs verify "$BASELINE" "$CANDIDATE_ID"
+          # The above refuses drift of EMAIL_FROM, Turnstile, R2, Paystack,
+          # all existing secret types and every other staging flag/binding.
+          # Only NOW may the exact verified staged version receive traffic.
+          (cd worker && npx --no-install wrangler versions deploy "$CANDIDATE_ID@100%" --env staging --yes)
       - name: Verify STAGING serving Worker flags and binding AFTER change
         env:
           EDUSENTIA_LAUNCH_QA_ACTION: AUDIT_BOTH_READ_ONLY
