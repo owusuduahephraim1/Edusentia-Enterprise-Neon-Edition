@@ -6,7 +6,7 @@
  */
 import {resolve} from "node:path";
 import {pathToFileURL} from "node:url";
-const MINOR=2000; // GHS 20.00, the exact owner-authorized ceiling.
+const MINOR=200; // GHS 2.00, the revised exact owner-authorized amount.
 const REF=/^[A-Za-z0-9][A-Za-z0-9_.=-]{5,99}$/;
 export class PaystackPilotRefusal extends Error{
  constructor(code){super(code);this.name="PaystackPilotRefusal";this.code=code;}
@@ -16,7 +16,7 @@ const refuse=code=>{throw new PaystackPilotRefusal(code);};
 export function validatePilotConfiguration(env={}){
  const key=env.PAYSTACK_LIVE_PILOT_SECRET_KEY;
  const reference=env.PAYSTACK_LIVE_PILOT_REFERENCE;
- if(env.PAYSTACK_LIVE_PILOT_OWNER_APPROVAL!=="VERIFY_ONE_EXISTING_GHS20_PAYMENT_READ_ONLY")
+ if(env.PAYSTACK_LIVE_PILOT_OWNER_APPROVAL!=="VERIFY_ONE_EXISTING_GHS2_PAYMENT_READ_ONLY")
   refuse("PILOT_OWNER_APPROVAL_REQUIRED");
  if(typeof key!=="string"||!/^sk_live_[A-Za-z0-9_-]{12,}$/.test(key))
   refuse("PILOT_PROTECTED_LIVE_KEY_REQUIRED");
@@ -27,7 +27,7 @@ export function validatePilotConfiguration(env={}){
  return {key,reference};
 }
 
-export function attestLiveGhs20Payment(payload,reference){
+export function attestLiveGhs2Payment(payload,reference){
  if(!REF.test(reference)||/^EDS(?:QA)?-/i.test(reference))
   refuse("PILOT_REFERENCE_INVALID");
  if(payload?.status!==true||!payload?.data||typeof payload.data!=="object")
@@ -49,7 +49,7 @@ export function attestLiveGhs20Payment(payload,reference){
  });
 }
 
-export async function auditLiveGhs20Payment({env=process.env,fetcher=fetch}={}){
+export async function auditLiveGhs2Payment({env=process.env,fetcher=fetch}={}){
  const {key,reference}=validatePilotConfiguration(env);
  let response;
  try{
@@ -65,12 +65,12 @@ export async function auditLiveGhs20Payment({env=process.env,fetcher=fetch}={}){
   refuse("PILOT_PROVIDER_READ_REFUSED");
  let payload;
  try{payload=await response.json();}catch{refuse("PILOT_PROVIDER_RESPONSE_INVALID");}
- return attestLiveGhs20Payment(payload,reference);
+ return attestLiveGhs2Payment(payload,reference);
 }
 
 if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){
  try{
-  const report=await auditLiveGhs20Payment();
+  const report=await auditLiveGhs2Payment();
   // No customer name, email, reference, transaction ID or payment instrument.
   process.stdout.write(JSON.stringify(report)+"\n");
  }catch(e){
