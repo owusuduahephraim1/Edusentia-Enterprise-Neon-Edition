@@ -1,0 +1,49 @@
+name: Edusentia private recovery settings preflight (read-only)
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        type: choice
+        required: true
+        options: [physical-test, retain-database, restore-retained-database]
+permissions:
+  contents: read
+jobs:
+  protected-settings-inventory:
+    if: ${{ github.repository == 'owusuduahephraim1/Edusentia-Enterprise-Neon-Edition' && github.ref == 'refs/heads/main' && github.actor == 'owusuduahephraim1' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    environment:
+      name: edusentia-platform-recovery
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Inspect settings presence without external services or writes
+        env:
+          EDUSENTIA_RECOVERY_PREFLIGHT_OPERATION: ${{ inputs.operation }}
+          EDUSENTIA_RECOVERY_PRIVATE_PROCESSING_APPROVED: ${{ vars.EDUSENTIA_RECOVERY_PRIVATE_PROCESSING_APPROVED }}
+          EDUSENTIA_RECOVERY_APPROVED_TENANT_ID: ${{ vars.EDUSENTIA_RECOVERY_APPROVED_TENANT_ID }}
+          EDUSENTIA_RECOVERY_TARGET_BUCKET: edusentia-platform-recovery
+          EDUSENTIA_RECOVERY_PRODUCTION_HOST: ${{ vars.EDUSENTIA_RECOVERY_PRODUCTION_HOST }}
+          EDUSENTIA_RECOVERY_CF_ACCOUNT_ID: ${{ secrets.EDUSENTIA_RECOVERY_CF_ACCOUNT_ID }}
+          EDUSENTIA_RECOVERY_CF_API_TOKEN: ${{ secrets.EDUSENTIA_RECOVERY_CF_API_TOKEN }}
+          EDUSENTIA_RECOVERY_PG_KEY_HEX: ${{ secrets.EDUSENTIA_RECOVERY_PG_KEY_HEX }}
+          EDUSENTIA_RECOVERY_MANIFEST_KEY_HEX: ${{ secrets.EDUSENTIA_RECOVERY_MANIFEST_KEY_HEX }}
+          EDUSENTIA_RECOVERY_PLATFORM_URL: ${{ secrets.EDUSENTIA_RECOVERY_PLATFORM_URL }}
+          EDUSENTIA_RECOVERY_NEON_API_KEY: ${{ secrets.EDUSENTIA_RECOVERY_NEON_API_KEY }}
+          EDUSENTIA_RECOVERY_SOURCE_PARENT_TOKEN: ${{ secrets.EDUSENTIA_RECOVERY_SOURCE_PARENT_TOKEN }}
+          EDUSENTIA_RECOVERY_SOURCE_PARENT_ACCESS_KEY_ID: ${{ secrets.EDUSENTIA_RECOVERY_SOURCE_PARENT_ACCESS_KEY_ID }}
+          EDUSENTIA_RECOVERY_TARGET_PARENT_TOKEN: ${{ secrets.EDUSENTIA_RECOVERY_TARGET_PARENT_TOKEN }}
+          EDUSENTIA_RECOVERY_TARGET_PARENT_ACCESS_KEY_ID: ${{ secrets.EDUSENTIA_RECOVERY_TARGET_PARENT_ACCESS_KEY_ID }}
+        run: |
+          set -euo pipefail
+          node scripts/tenant-recovery-readiness-preflight.mjs
+      - name: State release boundary
+        if: always()
+        run: |
+          echo 'Read-only secrets-presence check only. No DB connection, Cloudflare API call, backup, restore, email or payment was performed.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Physical and application disaster recovery remain NO-GO pending real isolated acceptance.' >> "$GITHUB_STEP_SUMMARY"
