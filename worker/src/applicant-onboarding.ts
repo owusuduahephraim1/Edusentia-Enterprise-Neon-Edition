@@ -140,17 +140,25 @@ export async function handleApplicantOnboarding(
     const found=await sql`select a.registration_id,r.school_name from platform.registration_applicant_accounts a
        join platform.school_registrations r on r.id=a.registration_id
        where a.email_normalized=${email} and a.verified_at is null and r.status='pending'
-         and a.verification_send_count<5
+         -- Restore eligibility after one hour; keep 90-second cooldown.
+         and (a.verification_send_count<5
+              or a.verification_sent_at<now()-interval '1 hour')
          and (a.verification_sent_at is null or a.verification_sent_at<now()-interval '90 seconds')
        order by a.created_at desc limit 1`;
     if(found[0]){
       const row=found[0] as any,token=randomToken(32),hash=await verificationHash(env,token);
       const updated=await sql`update platform.registration_applicant_accounts
          set verification_token_hash=${hash},verification_expires_at=now()+interval '30 minutes',
-             verification_sent_at=now(),verification_send_count=verification_send_count+1,updated_at=now()
+             verification_send_count=case
+               when verification_sent_at is null or verification_sent_at<now()-interval '1 hour'
+                 then 1 else verification_send_count+1 end,
+             verification_sent_at=now(),updated_at=now()
          where registration_id=${row.registration_id}::uuid and verified_at is null
-           and verification_send_count<5
-           and verification_sent_at<now()-interval '90 seconds'
+           and (verification_send_count<5
+                or verification_sent_at<now()-interval '1 hour')
+           and (verification_sent_at is null or verification_sent_at<now()-interval '90 seconds')
+           and exists(select 1 from platform.school_registrations r
+             where r.id=registration_id and r.status='pending')
          returning registration_id`;
       if(updated[0]){
         try{await sendVerification(env,email,String(row.school_name),token,String(row.registration_id));}
