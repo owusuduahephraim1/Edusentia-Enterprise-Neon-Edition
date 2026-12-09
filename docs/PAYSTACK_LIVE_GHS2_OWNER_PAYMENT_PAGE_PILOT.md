@@ -1,6 +1,15 @@
 # Paystack Live: single GHS 2.00 merchant-only verification
 
-**Authorized payment:** Exactly one Paystack Live payment of **GHS 2.00 (200 pesewas)**. The GHS 1.00 proposal was superseded because the merchant's minimum is GHS 2.00. Previous GHS 20.00 approval is also superseded. No payment is confirmed by this document.
+**Authorized payment:** Exactly one Paystack Live payment of **GHS 2.00 (200 pesewas)**. The GHS 1.00 proposal was superseded because the merchant's minimum is GHS 2.00. Previous GHS 20.00 approval is also superseded.
+
+## Merchant dashboard acceptance evidence (December 9, 2026)
+
+The account owner provided a Paystack dashboard screenshot showing **Live mode**, exactly **GHS 2.00**, transaction status **Success**, channel **Mobile money**, and payment recorded at **11:16 AM on December 9, 2026**. This is **merchant dashboard acceptance PASS** for one payment. The screenshot contains payer identifiers; **do not commit or duplicate that screenshot or any transaction reference in this repository**. An independently authenticated Paystack API verification has not yet been executed. The private payment page was still active at the time of the last page-status screenshot; **deactivation must be verified separately**.
+
+Production Neon platform read-only inspection after the screenshot reported **0 billing orders and 0 billing events**, consistent with this being a direct Paystack Payment Page charge outside Edusentia school checkout. No Edusentia school licence was authorized from this pilot.
+
+**Release decision:** Paystack merchant dashboard acceptance **GO** for the one GHS 2.00 payment; full Edusentia production checkout, webhook reconciliation and school licensing **NO-GO**, pending independent evidence.
+
 
 ## Owner action in upgraded Paystack dashboard
 
