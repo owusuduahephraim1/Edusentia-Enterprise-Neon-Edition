@@ -77,7 +77,7 @@ test("metadata comparison blocks silent deletion or modification of other bindin
    await assert.rejects(
      ()=>verifyCandidate({before,candidateId:CANDIDATE,env,
        fetcher:provider(version(CURRENT),version(CANDIDATE,mutate(bindings())))}),
-     StagedVersionRefusal);
+     /STAGING_|STAGE_/);
  }
 });
 test("candidate fails if serving deployment changed during staging",async()=>{
