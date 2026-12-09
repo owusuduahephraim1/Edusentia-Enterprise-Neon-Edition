@@ -1,3 +1,5 @@
+> **SUPERSEDED BY OWNER'S LATEST ONE-MAILBOX DECISION, 7 DECEMBER 2026:** This historical two-mailbox proposal must NOT be used to purchase or provision two users. The current approved configuration is **one Zoho Mail Lite 5 GB user, `info@edusentia.com` only**. Do not create `support@edusentia.com` or its alias without new owner authorization. Follow [the current single-mailbox activation plan](ZOHO_MAIL_LITE_OWNER_SELECTION_2026-12-07.md) instead. No Zoho subscription, DNS change or actual mailbox activation has yet been verified.
+
 # Edusentia Enterprise: Zoho Mail Lite production activation runbook
 
 **Prepared:** 26 November 2026
