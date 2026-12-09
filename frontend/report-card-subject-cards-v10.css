@@ -1,0 +1,247 @@
+/*
+ * Edusentia Enterprise | Report Card Workspace V10
+ * Accessible subject cards. A five-component SBA scheme wraps to fit the
+ * modal instead of extending the old minimum-760px table horizontally.
+ * Vertical reading/scrolling remains available for many subjects.
+ */
+.eds-enterprise-ui #reportWorkspaceDialog [data-report-pane="subjects"]{
+  min-width:0;
+  overflow-x:hidden;
+}
+.eds-enterprise-ui #reportWorkspaceDialog .eds-report-subjects-list.table-wrap{
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:12px;
+  min-width:0;
+  width:100%;
+  max-width:100%;
+  box-sizing:border-box;
+  padding:11px;
+  margin-top:12px;
+  overflow-x:hidden;
+  overflow-y:visible;
+  border:1px solid #dce6f2;
+  background:#f5f8fc;
+  border-radius:14px;
+}
+.eds-enterprise-ui #reportWorkspaceDialog .eds-report-subject-card{
+  min-width:0;
+  width:100%;
+  box-sizing:border-box;
+  padding:14px;
+  background:#fff;
+  border:1px solid #dae5f0;
+  border-radius:13px;
+  box-shadow:0 2px 7px rgba(22,57,105,.035);
+}
+.eds-enterprise-ui #reportWorkspaceDialog .eds-report-subject-card--sba{
+  border-left:3px solid #2677bd;
+}
+.eds-enterprise-ui #reportWorkspaceDialog .eds-report-subject-heading{
+  display:flex;
+  align-items:flex-start;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:6px 10px;
+  min-width:0;
+  margin:0 0 11px;
+  padding-bottom:10px;
+  border-bottom:1px solid #e9eef5;
+}
+.eds-enterprise-ui #reportWorkspaceDialog .eds-report-subject-name{
+  min-width:0;
+  flex:1 1 150px;
+}
+.eds-enterprise-ui #reportWorkspaceDialog .eds-report-subject-name h5{
+  margin:0 0 3px;
+  color:#12385e;
+  font-weight:800;
+  font-size:14px;
+  line-height:1.3;
+  overflow-wrap:anywhere;
+}
+.eds-enterprise-ui #reportWorkspaceDialog .eds-report-subject-name small{
+  display:block;
+  color:#687d92;
+  font-size:11px;
+}
+.eds-enterprise-ui #reportWorkspaceDialog .eds-report-subject-kind{
+  flex:0 0 auto;
+  max-width:100%;
+  padding:5px 9px;
+  border:1px solid #dce8f4;
+  border-radius:999px;
+  background:#f2f6fa;
+  font-size:10px;
+  line-height:1.2;
+  color:#3c5a78;
+  font-weight:750;
+  overflow-wrap:anywhere;
+}
+.eds-enterprise-ui #reportWorkspaceDialog .eds-report-subject-card--sba .eds-report-subject-kind{
+  background:#e9f3ff;
+  border-color:#cfe0f1;
+  color:#14548c;
+}
+.eds-enterprise-ui #reportWorkspaceDialog .eds-report-subject-body{
+  display:grid;
+  grid-template-columns:minmax(0,1fr) minmax(190px,242px);
+  align-items:start;
+  gap:12px;
+  min-width:0;
+  width:100%;
+}
+.eds-enterprise-ui #reportWorkspaceDialog .eds-report-component-grid{
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(min(100%,135px),1fr));
+  align-content:start;
+  gap:8px;
+  min-width:0;
+  width:100%;
+}
+.eds-enterprise-ui #reportWorkspaceDialog .eds-report-component-grid>.chip{
+  display:flex;
+  flex-direction:column;
+  align-items:stretch;
+  justify-content:flex-start;
+  gap:5px;
+  box-sizing:border-box;
+  width:100%;
+  min-width:0;
+  max-width:100%;
+  min-height:76px;
+  margin:0;
+  padding:10px;
+  white-space:normal;
+  overflow-wrap:anywhere;
+  border-radius:10px;
+  background:#f6f9fd;
+  border:1px solid #dfe8f2;
+  color:#244666;
+  font-weight:780;
+  font-size:12px;
+}
+.eds-enterprise-ui #reportWorkspaceDialog .eds-report-component-grid>.sba-weighted-component{
+  background:#eef5ff;
+  border-color:#cbdff2;
+}
+.eds-enterprise-ui #reportWorkspaceDialog .eds-report-component-grid .sba-weighted-label{
+  display:block;
+  margin:0;
+  color:#3d678e;
+  font-weight:650;
+  font-size:10px;
+  white-space:normal;
+}
+.eds-enterprise-ui #reportWorkspaceDialog .eds-report-component-grid>.chip .score-input{
+  display:block;
+  box-sizing:border-box;
+  width:100%;
+  max-width:100%;
+  min-width:0;
+  height:34px;
+  margin:0;
+  padding:5px 8px;
+  font-size:14px;
+  font-weight:750;
+  font-variant-numeric:tabular-nums;
+  text-align:center;
+}
+.eds-enterprise-ui #reportWorkspaceDialog .eds-report-subject-summary{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  align-items:start;
+  gap:8px;
+  min-width:0;
+  width:100%;
+}
+.eds-enterprise-ui #reportWorkspaceDialog .eds-report-subject-summary-item{
+  display:flex;
+  min-width:0;
+  flex-direction:column;
+  gap:4px;
+  box-sizing:border-box;
+  padding:9px 10px;
+  background:#f7fafc;
+  border:1px solid #e1eaf3;
+  border-radius:10px;
+}
+.eds-enterprise-ui #reportWorkspaceDialog .eds-report-subject-summary-item>span{
+  color:#5b728c;
+  font-size:10px;
+  font-weight:750;
+  letter-spacing:.02em;
+}
+.eds-enterprise-ui #reportWorkspaceDialog .eds-report-subject-summary-item>strong{
+  min-width:0;
+  color:#123f72;
+  font-size:17px;
+  line-height:1.2;
+  font-weight:850;
+  font-variant-numeric:tabular-nums;
+  overflow-wrap:anywhere;
+}
+.eds-enterprise-ui #reportWorkspaceDialog .eds-report-subject-initials{
+  grid-column:1/-1;
+}
+.eds-enterprise-ui #reportWorkspaceDialog .eds-report-subject-initials .score-input{
+  box-sizing:border-box;
+  width:100%;
+  min-width:0;
+  max-width:100%;
+  height:34px;
+  padding:5px 8px;
+  margin:0;
+}
+@media (max-width:1080px){
+  .eds-enterprise-ui #reportWorkspaceDialog .eds-report-subject-body{
+    grid-template-columns:minmax(0,1fr);
+  }
+  .eds-enterprise-ui #reportWorkspaceDialog .eds-report-subject-summary{
+    grid-template-columns:repeat(3,minmax(0,1fr));
+  }
+  .eds-enterprise-ui #reportWorkspaceDialog .eds-report-subject-initials{grid-column:auto}
+}
+@media (max-width:600px){
+  .eds-enterprise-ui #reportWorkspaceDialog .eds-report-tabs{
+    flex-wrap:wrap;
+    overflow-x:visible;
+    gap:1px 4px;
+  }
+  .eds-enterprise-ui #reportWorkspaceDialog .eds-report-tab{
+    flex:0 1 auto;
+    white-space:normal;
+    font-size:11px;
+    padding:9px 8px;
+  }
+  .eds-enterprise-ui #reportWorkspaceDialog .eds-report-subjects-list.table-wrap{
+    gap:9px;
+    padding:7px;
+  }
+  .eds-enterprise-ui #reportWorkspaceDialog .eds-report-subject-card{
+    padding:10px;
+  }
+  .eds-enterprise-ui #reportWorkspaceDialog .eds-report-component-grid{
+    grid-template-columns:repeat(auto-fit,minmax(min(100%,120px),1fr));
+    gap:7px;
+  }
+  .eds-enterprise-ui #reportWorkspaceDialog .eds-report-subject-summary{
+    grid-template-columns:repeat(2,minmax(0,1fr));
+  }
+  .eds-enterprise-ui #reportWorkspaceDialog .eds-report-subject-initials{
+    grid-column:1/-1;
+  }
+  .eds-enterprise-ui #reportWorkspaceDialog .eds-report-student-heading .page-actions,
+  .eds-enterprise-ui #reportWorkspaceDialog .eds-report-actions-footer .eds-report-action-buttons{
+    flex-wrap:wrap;
+    overflow-x:visible;
+  }
+}
+@media print{
+  .eds-enterprise-ui #reportWorkspaceDialog .eds-report-subjects-list.table-wrap,
+  .eds-enterprise-ui #reportWorkspaceDialog .eds-report-subject-card,
+  .eds-enterprise-ui #reportWorkspaceDialog .eds-report-subject-body{
+    break-inside:avoid;
+    overflow:visible;
+  }
+}
