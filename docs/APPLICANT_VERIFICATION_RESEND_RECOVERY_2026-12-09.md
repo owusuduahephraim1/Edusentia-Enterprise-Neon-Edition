@@ -35,3 +35,13 @@ When `SCHOOL_APPLICANT_LOGIN_ENABLED=false`, the dedicated applicant handler int
 4. Independently verify sender authorization, recipient inbox delivery and correct canonical application hostname. Never log the verification token or pass it through chat.
 
 **Release status:** Applicant onboarding NO-GO; changes here are a reliability prerequisite, not production authorization.
+
+## Staging acceptance checkpoint (2026-12-09)
+
+Read-only inspection of the isolated `damp-bird-25634962` QA master verified **zero** `platform.registration_applicant_accounts` rows. No actual applicant account, real verification-link delivery or credential redemption in staging has been executed. The historical single synthetic QA tenant and its unrelated billing records remain untouched.
+
+A synthetic end-to-end request harness for the existing applicant Worker handler now covers school registration, mocked sender and canonical link, token inspection, single-use redemption and replay rejection, password creation, applicant-only login, session, logout, untrusted destination rejection and disabled verified applicant feature fallback. The **Worker Quality Gate passed** after the fixture was corrected; it does not establish a real provider delivery or actual QA Neon database transaction.
+
+Before production approval: protected staging Resend/Turnstile bindings must be verified, an owner-controlled QA inbox must receive the actual single-use link, the link must redeem only once on the isolated QA environment, and licence + academic access must remain blocked until authorized. No live production Nipe records may be used to create the test school.
+
+**Current release decision: NO-GO for real applicant onboarding; code coverage improved, real controlled staging E2E pending.**
