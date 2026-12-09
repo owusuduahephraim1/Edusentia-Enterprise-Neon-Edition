@@ -8,6 +8,9 @@ const ids={
   term:"00000000-0000-4000-8000-000000000080",
   clazz:"00000000-0000-4000-8000-000000000050",
   subject:"00000000-0000-4000-8000-000000000060",
+  alternateClass:"00000000-0000-4000-8000-000000000051",
+  alternateSubject:"00000000-0000-4000-8000-000000000061",
+  alternateSameClassSubject:"00000000-0000-4000-8000-000000000062",
   scheme:"00000000-0000-4000-8000-000000000110"
 };
 const components=[
@@ -21,7 +24,11 @@ const base={
   role:"subject_teacher",
   academic_years:[{id:ids.year,name:"2026/2027",is_active:true}],
   terms:[{id:ids.term,academic_year_id:ids.year,name:"Term 1",is_active:true}],
-  assignments:[{class_id:ids.clazz,class_name:"QA Basic 3",subject_id:ids.subject,subject_name:"QA Mathematics"}],
+  assignments:[
+    {class_id:ids.clazz,class_name:"QA Basic 3",subject_id:ids.subject,subject_name:"QA Mathematics"},
+    {class_id:ids.clazz,class_name:"QA Basic 3",subject_id:ids.alternateSameClassSubject,subject_name:"QA Science"},
+    {class_id:ids.alternateClass,class_name:"QA Basic 4",subject_id:ids.alternateSubject,subject_name:"QA Computing"}
+  ],
   scopes:[{term_id:ids.term,class_id:ids.clazz,subject_id:ids.subject,scheme_id:ids.scheme}],
   enabled:true,
 };
@@ -180,6 +187,29 @@ try{
   assert.equal(enabled.payload.class_id,ids.clazz);
   assert.equal(enabled.payload.subject_id,ids.subject);
   assert(await admin.page.locator("#sbaGrid tbody tr").count()===2);
+  // Regression: an authorized admin adding an unapproved scope must NOT be
+  // returned to the first approved Basic 3 / Mathematics context.
+  await admin.page.locator("#sbaAddScope").click();
+  await admin.page.locator("#sbaPilotClass").selectOption(ids.alternateClass);
+  assert.equal(await admin.page.locator("#sbaPilotClass").inputValue(),ids.alternateClass,
+    "Selecting Basic 4 must remain Basic 4 after re-render");
+  assert.equal(await admin.page.locator("#sbaPilotSubject").inputValue(),ids.alternateSubject,
+    "Basic 4 must use its available subject");
+  await admin.page.locator("#sbaPilotClass").selectOption(ids.clazz);
+  await admin.page.locator("#sbaPilotSubject").selectOption(ids.alternateSameClassSubject);
+  assert.equal(await admin.page.locator("#sbaPilotClass").inputValue(),ids.clazz);
+  assert.equal(await admin.page.locator("#sbaPilotSubject").inputValue(),ids.alternateSameClassSubject,
+    "Selecting a different subject in Basic 3 must persist");
+  assert(await admin.page.locator("#sbaEnable").isDisabled(),
+    "Changing scope must invalidate a prior scheme preview");
+  await admin.page.locator("#sbaPilotClass").selectOption(ids.alternateClass);
+  await admin.page.locator("#sbaPilotPreview").click();
+  const previewCall=await admin.page.evaluate(()=>
+    window.TEST_CALLS.filter(x=>x.path.startsWith("/api/sba/preview-scope?")).at(-1).path);
+  const previewUrl=new URL(previewCall,"https://staging.invalid");
+  assert.equal(previewUrl.searchParams.get("class_id"),ids.alternateClass);
+  assert.equal(previewUrl.searchParams.get("subject_id"),ids.alternateSubject,
+    "Pilot preview must request selected new subject, not the prior approved one");
   assert.deepEqual(admin.errors,[]);
   await admin.page.close();
   console.log("SBA real Chromium synthetic UI: desktop row-save, mobile learner cards, admin scope preview/approval PASS");
