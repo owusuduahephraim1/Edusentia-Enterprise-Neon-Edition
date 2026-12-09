@@ -1,0 +1,76 @@
+name: Paystack GHS1 Live merchant-only verification (read only)
+
+# No deploy, checkout initialization, webhook, database operation, or charges.
+on:
+  pull_request:
+    paths:
+      - 'scripts/paystack-live-ghs1-readonly-proof.mjs'
+      - 'tests/paystack-live-ghs1-readonly-proof.test.mjs'
+      - '.github/workflows/paystack-live-ghs1-proof.yml'
+  workflow_dispatch:
+    inputs:
+      intent:
+        type: choice
+        required: true
+        options: [VERIFY_EXISTING_GHS1_ONLY]
+        description: Verify one ALREADY completed GHS1 payment, never create one
+
+permissions:
+  contents: read
+
+concurrency:
+  group: paystack-live-ghs1-proof
+  cancel-in-progress: false
+
+jobs:
+  synthetic-contract:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run synthetic-only bounded live verifier contracts
+        run: |
+          set -euo pipefail
+          node --check scripts/paystack-live-ghs1-readonly-proof.mjs
+          node --test tests/paystack-live-ghs1-readonly-proof.test.mjs
+      - name: Record non-production test boundary
+        run: echo 'Synthetic tests only. No payment was initialized or verified against Paystack Live.' >> "$GITHUB_STEP_SUMMARY"
+
+  verify-existing:
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.repository == 'owusuduahephraim1/Edusentia-Enterprise-Neon-Edition' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor == 'owusuduahephraim1' &&
+      inputs.intent == 'VERIFY_EXISTING_GHS1_ONLY'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    environment:
+      name: paystack-live-verification
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Query only Paystack GET verify for a separately completed single GHS1 payment
+        env:
+          PAYSTACK_LIVE_PILOT_OWNER_APPROVAL: VERIFY_ONE_EXISTING_GHS1_PAYMENT_READ_ONLY
+          PAYSTACK_LIVE_PILOT_SECRET_KEY: ${{ secrets.PAYSTACK_LIVE_PILOT_SECRET_KEY }}
+          PAYSTACK_LIVE_PILOT_REFERENCE: ${{ secrets.PAYSTACK_LIVE_PILOT_REFERENCE }}
+        run: |
+          set -euo pipefail
+          node scripts/paystack-live-ghs1-readonly-proof.mjs
+      - name: Declare limits
+        if: always()
+        run: |
+          echo 'Read-only verification of an existing external merchant transaction only.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'No Edusentia billing order, webhook, licence, applicant or production data was modified.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Merchant payment verification does not authorize public billing or certify full Edusentia payments.' >> "$GITHUB_STEP_SUMMARY"
