@@ -94,7 +94,7 @@ test("every registered role, extension, and standalone platform console uses the
 
   assert.match(platformStyle,/\.pa-workspace-loading-grid\{display:grid/);
   assert.match(platformHtml,/platform-saas-admin\.js\?v=platform-licensing-flow-v1/);
-  assert.match(sw,/edusentia-neon-v56-report-subject-cards-v10/);
+  assert.match(sw,/edusentia-neon-v57-student-directory-full-height-v1/);
   assert.ok(sw.includes('./platform-saas-admin.js?v=platform-licensing-flow-v1'));
   assert.ok(sw.includes('./license-renewal-centre.css?v=renewal-hero-flow-v3'));
   assert.ok(sw.includes('./license-renewal-centre.js?v=renewal-layout-v2'));

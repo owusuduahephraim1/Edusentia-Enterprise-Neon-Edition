@@ -1,0 +1,66 @@
+/*
+ * Student Directory: viewport-filling list.
+ *
+ * The shared tenant-list resilience controls deliberately limit long tables
+ * to 420px, leaving a large empty area below the Student Directory in desktop
+ * workspaces. Scope this adjustment strictly to the certified student list.
+ * Keep native keyboard scrolling, sticky column headings and Expand/Restore.
+ * Do not modify school identifiers or student records.
+ */
+.eds-enterprise-ui #content #studentCertifiedResults{
+  min-width:0;
+}
+.eds-enterprise-ui #content #studentCertifiedResults .eds-student-directory-scroll{
+  box-sizing:border-box;
+  width:100%;
+  min-width:0;
+  height:clamp(340px,calc(100dvh - 325px),1200px);
+  max-height:none!important;
+  overflow-x:auto!important;
+  overflow-y:auto!important;
+  overscroll-behavior:contain;
+  scrollbar-gutter:stable;
+  scroll-behavior:auto;
+  -webkit-overflow-scrolling:touch;
+  background:#fff;
+}
+.eds-enterprise-ui #content #studentCertifiedResults .eds-student-directory-scroll table{
+  min-width:100%;
+  margin-bottom:0;
+}
+.eds-enterprise-ui #content #studentCertifiedResults .eds-student-directory-scroll thead th{
+  position:sticky;
+  top:0;
+  z-index:5;
+  background:#f3f8ff;
+  box-shadow:0 1px 0 #dbe6f1;
+}
+/* Existing shared Expand list control is preserved. In expanded mode the
+ * document grows naturally instead of trapping the directory within a box. */
+.eds-enterprise-ui #content #studentCertifiedResults .eds-student-directory-scroll.tenant-scroll-region-expanded{
+  height:auto!important;
+  max-height:none!important;
+  overflow-y:visible!important;
+}
+.eds-enterprise-ui #content #studentCertifiedResults .eds-student-directory-scroll:focus-visible{
+  outline:3px solid rgba(31,108,199,.27);
+  outline-offset:-3px;
+}
+@media(max-width:820px){
+  .eds-enterprise-ui #content #studentCertifiedResults .eds-student-directory-scroll{
+    height:clamp(300px,calc(100dvh - 425px),960px);
+  }
+}
+@media(max-width:560px){
+  .eds-enterprise-ui #content #studentCertifiedResults .eds-student-directory-scroll{
+    height:clamp(280px,calc(100dvh - 455px),920px);
+    scrollbar-gutter:stable;
+  }
+}
+@media print{
+  .eds-enterprise-ui #content #studentCertifiedResults .eds-student-directory-scroll{
+    height:auto!important;
+    max-height:none!important;
+    overflow:visible!important;
+  }
+}
