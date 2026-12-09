@@ -39,28 +39,28 @@ No existing Nipe school or student code is changed; no existing aliases are infe
 
 ## Isolated QA execution evidence (December 9, 2026)
 
-A fresh *child of QA*, never serving Cloudflare staging or Nipe production, was created in Neon project \`damp-bird-25634962\`:
+A fresh *child of QA*, never serving Cloudflare staging or Nipe production, was created in Neon project `damp-bird-25634962`:
 
-- QA child branch: \`qa-public-school-code-wwm26-20261209\` (\`br-muddy-night-beo70iaz\`)
-- Parent: \`qa-main\` (\`br-cool-sun-be6i7z3v\`)
-- Database: \`edusentia\`
-- Additive master migration \`0025n_automatic_public_school_codes\` successfully applied as 19 statements in one SQL transaction.
-- Read-back: 1 migration marker, both tenant-control protection triggers and the reservation immutability trigger, 0 existing public aliases, 0 Nipe records, 0 applicant records, 0 direct reservation INSERT permission for \`edusentia_worker_runtime\`.
+- QA child branch: `qa-public-school-code-wwm26-20261209` (`br-muddy-night-beo70iaz`)
+- Parent: `qa-main` (`br-cool-sun-be6i7z3v`)
+- Database: `edusentia`
+- Additive master migration `0025n_automatic_public_school_codes` successfully applied as 19 statements in one SQL transaction.
+- Read-back: 1 migration marker, both tenant-control protection triggers and the reservation immutability trigger, 0 existing public aliases, 0 Nipe records, 0 applicant records, 0 direct reservation INSERT permission for `edusentia_worker_runtime`.
 - A real Neon SQL trial inserted three *synthetic* registration/tenant pairs inside a transaction SAVEPOINT and observed:
-  - \`WWM-000101\` -> \`WWM26\`
-  - \`WWM-000102\` -> \`WWM26-02\`
-  - \`WWM-000103\` -> \`WWM27\`
-- Immediately rolled back to the savepoint **before commit**. A final SQL read showed \`durable_alias_count=0\`, \`synthetic_tenant_rows=0\`, \`synthetic_registration_rows=0\`. The QA child schema remains installed; **no synthetic schools or aliases persist**.
+  - `WWM-000101` -> `WWM26`
+  - `WWM-000102` -> `WWM26-02`
+  - `WWM-000103` -> `WWM27`
+- Immediately rolled back to the savepoint **before commit**. A final SQL read showed `durable_alias_count=0`, `synthetic_tenant_rows=0`, `synthetic_registration_rows=0`. The QA child schema remains installed; **no synthetic schools or aliases persist**.
 - Dedicated GitHub disposable PostgreSQL 16 checks and the full Node, Worker, and Teacher Library validations passed.
 
 **Status:** The feature code and isolated QA schema are validated, **not deployed to the production master or live Worker**. The production database-first release gate below is still mandatory.
 
 ## Protected production database-first release gate
 
-Do **not merge** this branch into auto-deploying \`main\` first. Worker authentication and public lookups depend on the new \`platform.tenant_control.public_school_code\` column. Publishing Worker source before migrating the master would break existing school sign-in/public resolution.
+Do **not merge** this branch into auto-deploying `main` first. Worker authentication and public lookups depend on the new `platform.tenant_control.public_school_code` column. Publishing Worker source before migrating the master would break existing school sign-in/public resolution.
 
 1. Independently verify the production master project, branch, database, current role, backup health and the Nipe tenant baseline with read-only SQL; compare to the approved production identity. Do not use QA/staging encrypted credentials.
-2. Obtain authorization from the protected production environment reviewer for the *additive master migration only*. Apply \`0025n\` atomically, with no insertion, update or deletion of preexisting tenant/student records.
+2. Obtain authorization from the protected production environment reviewer for the *additive master migration only*. Apply `0025n` atomically, with no insertion, update or deletion of preexisting tenant/student records.
 3. Read back migration marker, NULL public codes for existing tenants, preserved Nipe canonical code and student counts, new trigger identities and constrained permissions. Refuse to publish the Worker if any check fails.
 4. Only then merge this PR and run the production Worker/Pages protected release with its normal health and exact-asset verification. Existing production applicant registration and Paystack LIVE gates remain unchanged.
 5. Authenticated UAT: create a **new permitted registration** only through normal approval when onboarding itself is authorized; assert short code and canonical routing, no duplicate code under concurrent approvals, correct MFA, no changes to preexisting schools.
