@@ -31,7 +31,7 @@ jobs:
       - name: Execute synthetic cross-tenant and physical recovery contracts
         run: |
           set -euo pipefail
-          node --test tests/tenant-recovery-multitenant.test.mjs tests/tenant-real-physical-recovery-contract.test.mjs tests/tenant-retained-pg-archive.test.mjs
+          node --test tests/tenant-recovery-multitenant.test.mjs tests/tenant-real-physical-recovery-contract.test.mjs tests/tenant-retained-pg-archive.test.mjs tests/tenant-retained-r2-atomic-write.test.mjs
       - name: Describe the synthetic test boundary
         run: |
           echo 'This CI job used synthetic data and cannot certify production recovery.'
