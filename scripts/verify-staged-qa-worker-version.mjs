@@ -12,21 +12,24 @@ import {inspectStagingVersion} from "./launch-applicant-staging-readonly-audit.m
 const WORKER="edusentia-enterprise-neon-api-staging";
 const REPO="owusuduahephraim1/Edusentia-Enterprise-Neon-Edition";
 const UUID=/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi;
+const EXACT_UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export class StagedVersionRefusal extends Error {
   constructor(code){super(code);this.name="StagedVersionRefusal";this.code=code;}
 }
 const refuse=code=>{throw new StagedVersionRefusal(code);};
 const hash=obj=>createHash("sha256").update(JSON.stringify(obj)).digest("hex");
-const sorted=object=>Object.fromEntries(Object.entries(object).sort(([a],[b])=>a.localeCompare(b)));
+const canonical=object=>Object.fromEntries(Object.entries(object).sort(([a],[b])=>a.localeCompare(b)));
 export function bindingFingerprint(raw){
   const bindings=normalizeBindings(raw);
   if(new Set(bindings.map(x=>x.name)).size!==bindings.length)
     refuse("STAGE_DUPLICATE_BINDINGS");
-  // Preserve every binding other than the deliberately changed DATABASE_URL.
-  // Cloudflare secrets have write-only values: compare name/type, never content.
-  return bindings.filter(x=>x.name!=="DATABASE_URL").map(x=>({
+  // Preserve each non-target binding including target-specific R2 metadata.
+  // Cloudflare secrets are write-only: compare their name/type, never content.
+  const rawList=Array.isArray(raw)?raw:
+    Object.entries(raw).map(([name,value])=>({name,...value}));
+  return rawList.filter(x=>x.name!=="DATABASE_URL").map(x=>({
     name:x.name,type:x.type,
-    digest:x.type==="plain_text"?hash(String(x.text??"")):null
+    digest:x.type==="secret_text"?null:hash(canonical(x))
   })).sort((a,b)=>a.name.localeCompare(b.name));
 }
 export function assertVersionParity(before,after){
@@ -78,6 +81,10 @@ export async function baseline({env=process.env,fetcher=fetch}={}){
   const bindings=normalizeBindings(json.result?.resources?.bindings);
   if(bindings.find(x=>x.name==="OBJECTS")?.type!=="r2_bucket")
     refuse("STAGE_R2_BUCKET_BINDING_MISSING");
+  const raw=json.result.resources.bindings;
+  const item=Array.isArray(raw)?raw.find(x=>x.name==="OBJECTS"):raw?.OBJECTS;
+  if(item?.bucket_name!=="edusentia-teacher-library-staging")
+    refuse("STAGE_R2_BUCKET_NOT_SYNTHETIC");
   return Object.freeze({
     sourceVersion:id,
     deploymentId:dep.deployment_id,
@@ -85,8 +92,7 @@ export async function baseline({env=process.env,fetcher=fetch}={}){
   });
 }
 export async function verifyCandidate({before,candidateId,env=process.env,fetcher=fetch}={}){
-  if(!before||!UUID.test(String(candidateId||"")))refuse("STAGE_INVALID_CANDIDATE_ID");
-  UUID.lastIndex=0;
+  if(!before||!EXACT_UUID.test(String(candidateId||"")))refuse("STAGE_INVALID_CANDIDATE_ID");
   const {get}=await createInspector({env,fetcher});
   const dep=currentDeploymentSnapshot(await get("/deployments"));
   if(dep.deployment_id!==before.deploymentId ||
@@ -100,6 +106,10 @@ export async function verifyCandidate({before,candidateId,env=process.env,fetche
   const bindings=normalizeBindings(json.result.resources.bindings);
   if(bindings.find(x=>x.name==="OBJECTS")?.type!=="r2_bucket")
     refuse("STAGE_CANDIDATE_R2_BINDING_MISSING");
+  const raw=json.result.resources.bindings;
+  const item=Array.isArray(raw)?raw.find(x=>x.name==="OBJECTS"):raw?.OBJECTS;
+  if(item?.bucket_name!=="edusentia-teacher-library-staging")
+    refuse("STAGE_CANDIDATE_R2_TARGET_MISMATCH");
   assertVersionParity(before.bindingFingerprint,
     bindingFingerprint(json.result.resources.bindings));
   return Object.freeze({candidateVersionInspected:true,
