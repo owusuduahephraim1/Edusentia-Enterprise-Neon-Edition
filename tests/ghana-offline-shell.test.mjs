@@ -13,7 +13,7 @@ test("Ghana standards and teacher planning assets use the same cache-busted URLs
     assert.ok(html.includes(asset), "Missing app asset "+asset);
     assert.ok(sw.includes("./"+asset), "Missing offline shell asset "+asset);
   }
-  assert.match(sw,/edusentia-neon-v55-sba-pilot-weighted-sticky-v8/);
+  assert.match(sw,/edusentia-neon-v56-report-subject-cards-v10/);
 });
 test("Phase 3 Principal/Teacher assets and review navigation remain pinned for offline use",()=>{
   for(const asset of [
