@@ -17,6 +17,7 @@ on:
       - 'scripts/enterprise-role-navigation-acceptance-v6.mjs'
       - 'scripts/enterprise-sticky-headers-v7-browser-smoke.mjs'
       - 'scripts/enterprise-sticky-headers-v8-browser-smoke.mjs'
+      - 'scripts/student-directory-viewport-browser-smoke.mjs'
       - 'frontend/enterprise-sticky-headers-v8.css'
       - 'frontend/enterprise-sticky-headers-v8.js'
       - 'frontend/sba-scores.js'
@@ -126,6 +127,16 @@ jobs:
         run: node scripts/enterprise-sticky-headers-v7-browser-smoke.mjs
       - name: Verify Phase 8 navy above white header stack and live actions across role viewports
         run: node scripts/enterprise-sticky-headers-v8-browser-smoke.mjs
+      - name: Verify Student Directory fills viewport and expands in six synthetic Chromium viewports
+        run: node scripts/student-directory-viewport-browser-smoke.mjs
+      - name: Save synthetic student directory viewport screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: student-directory-viewport-responsive
+          path: artifacts/student-directory-viewport/*.png
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Save Phase 7 synthetic sticky header screenshots
         if: always()
         uses: actions/upload-artifact@v4
