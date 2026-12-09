@@ -27,7 +27,7 @@ export function validatePilotConfiguration(env={}){
  return {key,reference};
 }
 
-export function attestLiveGhs2Payment(payload,reference){
+export function attestLiveGhs1Payment(payload,reference){
  if(!REF.test(reference)||/^EDS(?:QA)?-/i.test(reference))
   refuse("PILOT_REFERENCE_INVALID");
  if(payload?.status!==true||!payload?.data||typeof payload.data!=="object")
@@ -49,7 +49,7 @@ export function attestLiveGhs2Payment(payload,reference){
  });
 }
 
-export async function auditLiveGhs2Payment({env=process.env,fetcher=fetch}={}){
+export async function auditLiveGhs1Payment({env=process.env,fetcher=fetch}={}){
  const {key,reference}=validatePilotConfiguration(env);
  let response;
  try{
@@ -65,12 +65,12 @@ export async function auditLiveGhs2Payment({env=process.env,fetcher=fetch}={}){
   refuse("PILOT_PROVIDER_READ_REFUSED");
  let payload;
  try{payload=await response.json();}catch{refuse("PILOT_PROVIDER_RESPONSE_INVALID");}
- return attestLiveGhs2Payment(payload,reference);
+ return attestLiveGhs1Payment(payload,reference);
 }
 
 if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){
  try{
-  const report=await auditLiveGhs2Payment();
+  const report=await auditLiveGhs1Payment();
   // No customer name, email, reference, transaction ID or payment instrument.
   process.stdout.write(JSON.stringify(report)+"\n");
  }catch(e){
