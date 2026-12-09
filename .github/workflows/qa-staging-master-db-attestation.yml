@@ -1,0 +1,115 @@
+name: Edusentia staging QA master DB binding attestation (owner-only)
+
+# PRs run only synthetic tests. Manual job is a staging-only secret rebind,
+# guarded by explicit owner dispatch and environment review.
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/qa-staging-master-db-attestation.yml'
+      - 'scripts/attest-staging-qa-master-source.mjs'
+      - 'tests/attest-staging-qa-master-source.test.mjs'
+  workflow_dispatch:
+    inputs:
+      action:
+        type: choice
+        required: true
+        options: [ATTEST_AND_REBIND_STAGING_ONLY]
+        description: 'Replace ONLY staging DATABASE_URL with verified synthetic QA master login'
+
+permissions:
+  contents: read
+concurrency:
+  group: edusentia-qa-staging-master-binding
+  cancel-in-progress: false
+
+jobs:
+  synthetic-only:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Test fail-closed QA identity and scope checks without credentials
+        run: |
+          set -euo pipefail
+          node --check scripts/attest-staging-qa-master-source.mjs
+          node --test tests/attest-staging-qa-master-source.test.mjs
+      - name: Declare no remote activity
+        run: echo 'Synthetic tests only. No Neon, Cloudflare, email, payments or production activity.' >> "$GITHUB_STEP_SUMMARY"
+
+  protected-staging-only-rebind:
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.repository == 'owusuduahephraim1/Edusentia-Enterprise-Neon-Edition' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor == 'owusuduahephraim1' &&
+      inputs.action == 'ATTEST_AND_REBIND_STAGING_ONLY'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    environment:
+      name: teacher-library-staging
+    env:
+      EDUSENTIA_QA_DB_ACTION: ${{ inputs.action }}
+      TEACHER_STAGING_WORKER_NEON_URL: ${{ secrets.TEACHER_STAGING_WORKER_NEON_URL }}
+      TEACHER_STAGING_EXPECTED_HOST: ${{ vars.TEACHER_STAGING_NEON_HOST }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.TEACHER_STAGING_CF_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.TEACHER_STAGING_CF_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Install pinned repository dependencies without lifecycle hooks
+        run: npm ci --ignore-scripts
+      - name: Recheck safe synthetic identity preflight
+        run: |
+          set -euo pipefail
+          node --test tests/attest-staging-qa-master-source.test.mjs
+          node scripts/attest-staging-qa-master-source.mjs
+      - name: Verify STAGING serving Worker remains gated BEFORE change
+        env:
+          EDUSENTIA_LAUNCH_QA_ACTION: AUDIT_BOTH_READ_ONLY
+        run: |
+          set -euo pipefail
+          node scripts/launch-applicant-staging-readonly-audit.mjs
+      - name: Owner-approved DATABASE_URL replacement on STAGING Worker only
+        working-directory: worker
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$TEACHER_STAGING_WORKER_NEON_URL"
+          # Authenticated synthetic QA Neon project/branch and restricted role.
+          # stdin prevents secret appearance in process arguments and source.
+          printf '%s' "$TEACHER_STAGING_WORKER_NEON_URL" |
+            npx --no-install wrangler secret put DATABASE_URL --env staging
+      - name: Verify STAGING serving Worker flags and binding AFTER change
+        env:
+          EDUSENTIA_LAUNCH_QA_ACTION: AUDIT_BOTH_READ_ONLY
+        run: |
+          set -euo pipefail
+          node scripts/launch-applicant-staging-readonly-audit.mjs
+      - name: Probe staging read-only without registering a school
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import {probeNeonStagingIsolation} from './scripts/staging-neon-isolation-public-probe.mjs';
+          const r=await probeNeonStagingIsolation();
+          if(r.status!=='PRODUCTION_SCHOOL_NOT_IN_STAGING')
+            throw Error('STAGING_PUBLIC_ISOLATION_PROBE_NOT_PASSED');
+          console.log(JSON.stringify({status:r.status,checks:r.checks}));
+          NODE
+      - name: Record scope and remaining prerequisites
+        if: always()
+        run: |
+          {
+            echo '### QA staging master DB binding'
+            echo 'Verified QA project, branch and restricted role before any secret replacement.'
+            echo 'Check job success before asserting staging binding acceptance.'
+            echo 'Only staging DATABASE_URL may be written; production and activation remain disabled.'
+            echo 'Does NOT attest separate PROVISIONER_DATABASE_URL or LICENSE_RENEWAL_DATABASE_URL.'
+            echo 'No applicant, email, Paystack charge, webhook, licence or production school is created.'
+          } >> "$GITHUB_STEP_SUMMARY"
