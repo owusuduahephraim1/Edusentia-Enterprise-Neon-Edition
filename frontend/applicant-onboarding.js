@@ -84,7 +84,8 @@ if(setup){
     byId("applicantResendPanel")?.classList.add("hidden");
     details.dataset.phase=accepted?status:"closed";
     byId("applicantStatusSchool").textContent=record.schoolName||"School application";
-    byId("applicantStatusReference").textContent="Application reference: "+String(record.registrationId||"");
+    byId("applicantStatusReference").textContent="Application reference: "+String(record.registrationId||"")+
+      (record.publicSchoolCode?" · Public school code: "+String(record.publicSchoolCode):"");
     const statuses={pending:"Pending Super Administrator review",
       provisioning:"Approved, secure school setup in progress",
       active:ready?"School account ready for sign-in":"Approved, school setup in progress",
@@ -114,7 +115,7 @@ if(setup){
       :"Contact the Edusentia Platform Super Administrator through your school's approved support channel if you need to discuss this decision.";
     const link=byId("applicantSchoolSignIn");
     if(ready){
-      link.href="./index.html?school="+encodeURIComponent(String(record.tenantCode));
+      link.href="./index.html?school="+encodeURIComponent(String(record.publicSchoolCode||record.tenantCode));
       link.classList.remove("hidden");
     }else{
       link.classList.add("hidden");
