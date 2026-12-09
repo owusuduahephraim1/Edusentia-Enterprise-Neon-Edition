@@ -37,7 +37,13 @@ window.qaEditor={
  subjects:[
   {subject_id:"s1",scheme_id:"scheme1",result_id:"result1",subject_name:"Computing (ICT)",
     subject_code:"CI0181",total_score:45.5,grade:"8",can_score:true,
-    components:[{component_id:"c1",code:"TEST1",raw_score:20,maximum_score:20}]},
+    components:[
+      {component_id:"c1",code:"TEST1",raw_score:20,weighted_score:10,maximum_score:20,weight:10},
+      {component_id:"c3",code:"TEST2",raw_score:20,weighted_score:10,maximum_score:20,weight:10},
+      {component_id:"c4",code:"GROUP",raw_score:38,weighted_score:19,maximum_score:40,weight:20},
+      {component_id:"c5",code:"PROJECT",raw_score:13,weighted_score:6.5,maximum_score:20,weight:10},
+      {component_id:"c6",code:"EXAM",raw_score:0,weighted_score:0,maximum_score:100,weight:50}
+    ]},
   {subject_id:"s2",scheme_id:"scheme2",result_id:null,subject_name:"Mathematics",
     subject_code:"MAT",total_score:0,grade:"",can_score:false,
     components:[{component_id:"c2",code:"CA",raw_score:0,maximum_score:50}]}

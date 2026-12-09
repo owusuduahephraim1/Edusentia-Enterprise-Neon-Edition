@@ -390,6 +390,29 @@
       String(scope.class_id)===String(student.class_id)&&
       String(scope.subject_id)===String(subject.subject_id));
     const hasSbaSubjects=subjects.some(sbaSubjectMode);
+    // SBA report columns show canonical weighted contributions, not raw
+    // marks. Only manually managed subjects use editable raw-score controls.
+    // Never send displayed weighted values back as raw assessment entries.
+    const renderReportComponent=(component,index,fromSba,canEditManual)=>{
+      const label=String(component.code||component.name||"Component");
+      const source=component.raw_score??0;
+      const maximum=component.maximum_score??0;
+      const weighted=component.weighted_score;
+      const converted=weighted===null||weighted===undefined?
+        (Number(maximum)>0?Math.round(Number(source)/Number(maximum)*Number(component.weight||0)*100)/100:0):
+        Number(weighted);
+      const shown=fromSba?converted:source;
+      const cap=fromSba?component.weight:maximum;
+      const description=fromSba?
+        label+" weighted contribution: "+shown+" of "+cap+
+        " (original "+source+" of "+maximum+" in SBA Scores Entry)":
+        label+" raw mark out of "+maximum;
+      return '<label class="chip'+(fromSba?' sba-weighted-component':'')+'">'+
+        esc(label)+(fromSba?'<small class="sba-weighted-label">Weighted / '+esc(cap)+'</small>':'')+
+        ' <input class="score-input" data-report-subject="'+index+'" data-component-id="'+esc(component.component_id)+
+        '" aria-label="'+esc(description)+'" title="'+esc(description)+'" type="number" min="0" max="'+esc(cap)+
+        '" step=".01" value="'+esc(shown)+'" '+(!fromSba&&canEditManual?' data-raw-report-score="true"':'disabled readonly')+'></label>';
+    };
     const canTeacherComment=Boolean(editor?.can_edit_teacher_comment);
     const canPrincipalComment=Boolean(editor?.can_edit_principal_comment);
     const suggestions=suggestedReportComments(editor);
@@ -407,8 +430,8 @@
         <label class="field full"><span>Principal comment ${canPrincipalComment?'<button id="reportSuggestPrincipal" type="button" class="button ghost small">Use academic suggestion</button>':""}</span><textarea name="head_comment" ${canPrincipalComment?"":"disabled"}>${esc(proposedPrincipal)}</textarea></label><p class="muted" style="grid-column:1/-1">${esc(suggestions.note)} Principal comments must be saved separately before approval.</p>
       </div>
       <div class="section-title"><h4>Subject results</h4><span class="chip">${subjects.length} subjects</span></div>
-      ${hasSbaSubjects?'<div class="panel pad" style="margin:8px 0;background:#eff6ff;border-left:3px solid #2563a8"><strong>Marks managed in SBA Scores Entry</strong><p class="muted">Assessment marks are read-only here. Open SBA Scores Entry to enter or correct components. Report comments and conduct fields can still be saved without rewriting marks.</p></div>':""}
-      <div class="table-wrap"><table><thead><tr><th>Subject</th><th>Components</th><th>Total</th><th>Grade</th><th>Initials</th></tr></thead><tbody>${subjects.map((s,i)=>`<tr><td><strong>${esc(s.subject_name||"")}</strong><br><small>${esc(s.subject_code||"")}</small></td><td>${(s.components||[]).map(c=>`<label class="chip">${esc(c.code||c.name)} <input class="score-input" data-report-subject="${i}" data-component-id="${esc(c.component_id)}" type="number" min="0" max="${esc(c.maximum_score)}" step=".01" value="${esc(c.raw_score||0)}" ${s.can_score&&!sbaSubjectMode(s)?"":"disabled"}></label>`).join("")}</td><td>${esc(s.total_score||0)}</td><td>${esc(s.grade||"—")}</td><td><input class="score-input" data-report-initials="${i}" value="${esc(s.teacher_initials||"")}" ${s.can_score&&!sbaSubjectMode(s)?"":"disabled"}></td></tr>`).join("")}</tbody></table></div>
+      ${hasSbaSubjects?'<div class="panel pad" style="margin:8px 0;background:#eff6ff;border-left:3px solid #2563a8"><strong>Marks managed in SBA Scores Entry</strong><p class="muted">These columns show weighted contributions, not the original raw marks. Open SBA Scores Entry to view or correct raw marks. Report comments and conduct fields can still be saved without rewriting scores.</p></div>':""}
+      <div class="table-wrap"><table><thead><tr><th>Subject</th><th>Components</th><th>Total</th><th>Grade</th><th>Initials</th></tr></thead><tbody>${subjects.map((s,i)=>`<tr><td><strong>${esc(s.subject_name||"")}</strong><br><small>${esc(s.subject_code||"")}</small></td><td>${(s.components||[]).map(c=>renderReportComponent(c,i,sbaSubjectMode(s),s.can_score)).join("")}</td><td>${esc(s.total_score||0)}</td><td>${esc(s.grade||"—")}</td><td><input class="score-input" data-report-initials="${i}" value="${esc(s.teacher_initials||"")}" ${s.can_score&&!sbaSubjectMode(s)?"":"disabled"}></td></tr>`).join("")}</tbody></table></div>
       <div class="page-actions">${editor.can_edit?'<button id="reportSaveAdvanced" class="button primary" type="submit">Save report</button>':""}${canPrincipalComment?'<button id="reportSavePrincipalComment" class="button primary" type="button">Save principal comment</button>':""}${(editor.allowed_transitions||[]).map(t=>`<button class="button secondary report-transition" type="button" data-transition="${esc(t)}">${esc(String(t).replaceAll("_"," "))}</button>`).join("")}${report.id&&["draft","returned"].includes(report.status||"")?'<button id="reportDeleteDraft" class="button danger" type="button">Delete draft</button>':""}</div><p id="reportEditorMessage" class="form-message hidden" role="alert"></p></form></div>
       ${report.id?`<section class="panel pad"><h4>Workflow history</h4><div class="timeline">${(editor.workflow||[]).slice(0,10).map(w=>`<div class="timeline-item"><span class="timeline-dot"></span><div class="timeline-copy"><strong>${esc(w.to_status||w.action||"Update")}</strong><small>${formatDateTime(w.created_at)}${w.comment?` • ${esc(w.comment)}`:""}</small></div></div>`).join("")||'<p class="muted">No workflow events.</p>'}</div></section>`:""}`;
     window.EdusentiaReportWorkspaceMenu?.enhance?.(box,editor);

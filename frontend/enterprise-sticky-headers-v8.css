@@ -1,0 +1,179 @@
+/*
+ * Edusentia Enterprise | Phase 8 global header hierarchy
+ * Navy school/platform identity first, white connectivity/notification
+ * toolbar second. Both stay visible, without intercepting the actual
+ * action element or changing authenticated app routes.
+ */
+.eds-enterprise-ui :is(#appShell,#paConsole){
+  --eds-banner-dock-height:0px;
+}
+.eds-enterprise-ui :is(#appShell .workspace,#paConsole .pa-workspace)>.eds-banner-dock{
+  position:sticky;
+  top:0;
+  z-index:65;
+  display:block;
+  min-width:0;
+  padding:10px clamp(12px,2vw,26px) 0;
+  background:#f2f6fb;
+}
+.eds-enterprise-ui .eds-banner-dock[hidden]{display:none!important}
+.eds-enterprise-ui #appShell .topbar,
+.eds-enterprise-ui #paConsole .pa-topbar {
+  position:sticky!important;
+  top:var(--eds-banner-dock-height,0px);
+  z-index:61;
+}
+/* The original heading retains all event handlers. Keep the same design
+ * vocabulary as enterprise-design-system.css after moving it from main. */
+.eds-enterprise-ui .eds-banner-dock :is(.page-head,.pa-page-head){
+  display:flex;
+  position:relative;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:clamp(10px,1.4vw,16px);
+  min-height:72px;
+  padding:11px clamp(13px,1.5vw,18px);
+  margin:0;
+  border-radius:14px;
+  border:1px solid #244e88;
+  background:linear-gradient(112deg,#07265e 0%,#104383 61%,#14638c 100%);
+  box-shadow:0 6px 18px rgba(9,45,96,.15);
+  isolation:isolate;
+  color:#fff;
+}
+.eds-enterprise-ui .eds-banner-dock :is(.page-head,.pa-page-head)::before{
+  content:"";
+  flex:0 0 43px;
+  width:43px;
+  height:43px;
+  border-radius:11px;
+  background:#fff url("assets/edusentia-mark.svg") center / 34px 34px no-repeat;
+  box-shadow:0 4px 13px rgba(2,25,60,.19);
+}
+.eds-enterprise-ui .eds-banner-dock :is(.page-head,.pa-page-head)>div:first-child{
+  flex:1 1 190px;
+  min-width:0;
+}
+.eds-enterprise-ui .eds-banner-dock :is(.page-head,.pa-page-head) h3{
+  color:#fff;
+  font-size:clamp(18px,1.55vw,22px);
+  font-weight:850;
+  line-height:1.2;
+  margin:0;
+}
+.eds-enterprise-ui .eds-banner-dock :is(.page-head,.pa-page-head) p{
+  color:#d7e9f7;
+  font-size:clamp(11px,.87vw,12px);
+  line-height:1.35;
+  margin:3px 0 0;
+}
+.eds-enterprise-ui .eds-banner-dock :is(.page-head .page-actions,.pa-page-head .pa-actions){
+  margin-left:auto;
+  flex:0 1 auto;
+  display:flex;
+  gap:8px;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:flex-end;
+}
+.eds-enterprise-ui .eds-banner-dock :is(.page-head,.pa-page-head) :is(button,a):focus-visible{
+  outline:3px solid #a6e7d9;
+  outline-offset:2px;
+}
+.eds-enterprise-ui .eds-banner-dock .page-head .button.primary,
+.eds-enterprise-ui .eds-banner-dock .pa-page-head .pa-primary{
+  background:#fff;
+  color:#0d448a;
+}
+.eds-enterprise-ui .eds-banner-dock .page-head .button.secondary,
+.eds-enterprise-ui .eds-banner-dock .pa-page-head .pa-btn.secondary{
+  background:rgba(255,255,255,.14);
+  border:1px solid rgba(226,242,255,.38);
+  color:#fff;
+}
+/* SBA has its own E mark and branded banner. Use that original, not
+ * an extra logo, and compact it to preserve assessment table height. */
+.eds-enterprise-ui .eds-banner-dock .sba-banner{
+  margin:0;
+  min-height:72px;
+  border-radius:14px;
+  padding:11px clamp(13px,1.6vw,18px);
+  box-shadow:0 6px 18px rgba(9,45,96,.15);
+}
+.eds-enterprise-ui .eds-banner-dock .sba-banner .sba-mark{
+  flex:0 0 43px;
+  height:43px;
+  width:43px;
+}
+.eds-enterprise-ui .eds-banner-dock .sba-banner h3{
+  font-size:clamp(18px,1.55vw,22px);
+}
+.eds-enterprise-ui .eds-banner-dock .sba-banner p{
+  font-size:12px;
+  line-height:1.35;
+}
+.eds-enterprise-ui .eds-banner-dock .sba-banner .sba-eyebrow{font-size:10px}
+/* A persistent toolbar directly beneath the banner avoids hiding sync,
+ * notifications and user actions behind the blue page identity. */
+.eds-enterprise-ui #appShell .topbar,
+.eds-enterprise-ui #paConsole .pa-topbar{
+  min-height:61px;
+  box-shadow:0 4px 13px rgba(16,49,91,.08);
+}
+@media(max-width:820px){
+  .eds-enterprise-ui :is(#appShell .workspace,#paConsole .pa-workspace)>.eds-banner-dock{
+    padding:7px 10px 0;
+  }
+  .eds-enterprise-ui .eds-banner-dock :is(.page-head,.pa-page-head){
+    min-height:61px;
+    padding:9px 10px;
+    gap:9px;
+    border-radius:11px;
+  }
+  .eds-enterprise-ui .eds-banner-dock :is(.page-head,.pa-page-head)::before{
+    flex-basis:33px;
+    width:33px;height:33px;
+    background-size:27px 27px;
+  }
+  .eds-enterprise-ui .eds-banner-dock :is(.page-head,.pa-page-head) h3{font-size:16px}
+  .eds-enterprise-ui .eds-banner-dock :is(.page-head,.pa-page-head) p{font-size:11px}
+  .eds-enterprise-ui .eds-banner-dock :is(.page-head .page-actions,.pa-page-head .pa-actions){
+    min-width:0;
+    margin-left:0;
+    width:100%;
+    flex:1 1 100%;
+    flex-wrap:nowrap;
+    justify-content:flex-start;
+    overflow-x:auto;
+    overflow-y:hidden;
+    padding-bottom:3px;
+    scrollbar-width:thin;
+  }
+  .eds-enterprise-ui .eds-banner-dock :is(.page-head .page-actions,.pa-page-head .pa-actions)>*{
+    flex:0 0 auto;
+    white-space:nowrap;
+  }
+  .eds-enterprise-ui .eds-banner-dock .sba-banner{
+    min-height:61px;
+    padding:9px 11px;
+  }
+  .eds-enterprise-ui .eds-banner-dock .sba-banner p{
+    display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;
+    line-clamp:2;overflow:hidden;
+  }
+}
+@media(max-width:520px){
+  .eds-enterprise-ui .eds-banner-dock .sba-banner-tag{display:none}
+  .eds-enterprise-ui #appShell .topbar,
+  .eds-enterprise-ui #paConsole .pa-topbar{padding:9px 11px}
+}
+@media print{
+  .eds-enterprise-ui :is(#appShell .workspace,#paConsole .pa-workspace)>.eds-banner-dock{
+    position:static;
+    padding:0;
+    background:transparent;
+    box-shadow:none;
+  }
+  .eds-enterprise-ui #appShell .topbar,
+  .eds-enterprise-ui #paConsole .pa-topbar{position:static!important;top:auto}
+}

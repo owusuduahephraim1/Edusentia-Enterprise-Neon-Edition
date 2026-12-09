@@ -63,8 +63,23 @@ try{
   await dialog.locator('[data-report-tab="subjects"]').click();
   assert.equal(await dialog.locator('[data-report-pane="subjects"]').isVisible(),true);
   assert.equal(await dialog.locator('[data-report-pane="overview"]').isVisible(),false);
-  assert.equal(await dialog.locator('[data-report-subject="0"]').isDisabled(),true,
+  assert.equal(await dialog.locator('[data-report-subject="0"]').first().isDisabled(),true,
     "SBA-managed marks must remain read-only");
+  // Weighted values are a display-only view of canonical SBA data.
+  // Raw teacher marks (20/20, 38/40, 13/20) must remain unmodified.
+  for(const [id,value,max] of [
+    ["c1","10","10"],["c3","10","10"],["c4","19","20"],
+    ["c5","6.5","10"],["c6","0","50"]
+  ]){
+    const field=dialog.locator('[data-component-id="'+id+'"]');
+    assert.equal(await field.inputValue(),value,"Weighted value for "+id);
+    assert.equal(await field.getAttribute("max"),max,"Weighted maximum for "+id);
+    assert.equal(await field.isDisabled(),true,"SBA marks must stay read-only");
+  }
+  assert.match(await dialog.locator('[data-component-id="c1"]').getAttribute("title"),
+    /original 20 of 20 in SBA Scores Entry/);
+  const before=await page.evaluate(()=>JSON.stringify(window.qaEditor.subjects[0].components));
+  assert.match(before,/"raw_score":20/);
   assert(await dialog.locator("#reportPrintLatest").isVisible(),
     "Print / Save PDF must be available inside report popup");
   assert(await dialog.locator("#reportSaveAdvanced").isVisible(),

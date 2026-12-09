@@ -12,7 +12,11 @@
   const setContent=html=>{byId("content").innerHTML=html;};
   const approvedScopes=()=>arr(state.context?.scopes);
   const allAssignments=()=>arr(state.context?.assignments);
-  const currentAssignments=()=>state.context?.enabled?
+  // The score register is confined to approved scopes, but the administrator
+  // must be able to choose an unapproved class/subject while proposing a NEW
+  // pilot. Filtering the management form to approved scopes silently reset
+  // its selectors to the original Basic 3/Computing pilot on every change.
+  const currentAssignments=()=>state.context?.enabled&&!state.manageScopes?
     allAssignments().filter(a=>approvedScopes().some(scope=>
       scope.term_id===state.term&&scope.class_id===a.class_id&&scope.subject_id===a.subject_id)):
     allAssignments();

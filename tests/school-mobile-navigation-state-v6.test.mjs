@@ -35,6 +35,6 @@ test("Phase 6 busts only the application shell JS while preserving finance and P
  assert(html.includes(revision)&&sw.includes("./"+revision));
  assert.match(html,/finance-accounts\.js\?v=20261203-family-finance-v4/);
  assert.match(html,/enterprise-finance-family-student-v4\.css\?v=20261203-family-finance-v4/);
- assert.match(sw,/edusentia-neon-v54-subscription-billing-v1/);
+ assert.match(sw,/edusentia-neon-v55-sba-pilot-weighted-sticky-v8/);
  assert.match(html,/verify-card\.html/);
 });

@@ -16,6 +16,12 @@ on:
       - 'scripts/enterprise-accessibility-browser-smoke.mjs'
       - 'scripts/enterprise-role-navigation-acceptance-v6.mjs'
       - 'scripts/enterprise-sticky-headers-v7-browser-smoke.mjs'
+      - 'scripts/enterprise-sticky-headers-v8-browser-smoke.mjs'
+      - 'frontend/enterprise-sticky-headers-v8.css'
+      - 'frontend/enterprise-sticky-headers-v8.js'
+      - 'frontend/sba-scores.js'
+      - 'frontend/sba-scores.css'
+      - 'frontend/parity-reports.js'
       - 'frontend/enterprise-sticky-headers-v7.css'
       - 'frontend/enterprise-sticky-headers-v7.js'
       - 'scripts/official-report-card-template-browser-smoke.mjs'
@@ -118,6 +124,8 @@ jobs:
           retention-days: 7
       - name: Verify Phase 7 sticky blue E-logo page headers on all role viewports
         run: node scripts/enterprise-sticky-headers-v7-browser-smoke.mjs
+      - name: Verify Phase 8 navy above white header stack and live actions across role viewports
+        run: node scripts/enterprise-sticky-headers-v8-browser-smoke.mjs
       - name: Save Phase 7 synthetic sticky header screenshots
         if: always()
         uses: actions/upload-artifact@v4
