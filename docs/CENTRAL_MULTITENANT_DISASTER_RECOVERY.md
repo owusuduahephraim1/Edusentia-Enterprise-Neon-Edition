@@ -73,3 +73,17 @@ Draft PR #159 now restricts Cloudflare temporary R2 session permissions to exact
 A separate safe preflight was merged through PR #163 onto `main`, adding `.github/workflows/edusentia-recovery-readiness-preflight.yml`. The workflow is **read-only**, owner-authorized, and restricted to the `edusentia-platform-recovery` environment. Run operation `retain-database` first to report unresolved environment **names**; only run `restore-retained-database` once a real versioned archive has been durably captured and authenticated. The preflight cannot check provider reachability or certify a restore. Do not enable the school-facing recovery button, merge physical executor code, or expose secrets until production-derived database and R2 file restoration into a genuinely private destination passes independent acceptance.
 
 **Current release decision: NO-GO, no verified Nipe full physical restore or independent application recovery.**
+
+## Recovery configuration preflight #1 (December 9, 2026)
+
+Protected manual run [#1](https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/48304784348) executed `retain-database` on reviewed `main`. Its actual log returned `ready:false`, `checked:10`, `mismatches:[]`, and precisely five **missing secret names**:
+
+- `EDUSENTIA_RECOVERY_PG_KEY_HEX` (independently generated 32 random bytes, hex encoded)
+- `EDUSENTIA_RECOVERY_MANIFEST_KEY_HEX` (different independently generated 32 random bytes, hex encoded)
+- `EDUSENTIA_RECOVERY_PLATFORM_URL` (direct TLS connection to the pinned source master Neon database, not a recovered target)
+- `EDUSENTIA_RECOVERY_NEON_API_KEY` (Neon provider metadata read/attestation credential)
+- `EDUSENTIA_RECOVERY_CF_API_TOKEN` (account-scoped Cloudflare Workers R2 Storage Read, used only for R2 bucket configuration inspection)
+
+**Owner-only action:** Set these as secrets in GitHub Actions environment `edusentia-platform-recovery`. Do not commit, paste into chat, add them to a Nipe-only environment, or share screenshots showing values. Keep the two independent archive keys in an approved offline recovery vault so retained backups stay decryptable after a GitHub secret rotation. The five already recognized credentials and environment variables need not be recreated.
+
+This failure is correct *fail-closed behavior*, not a failed restore. No provider connectivity, production backup, R2 file transfer, decryption, isolated target restore, or recovered application was attempted. Once the owner saves the five values, rerun `retain-database` **preflight only**, not the physical recovery job. NO-GO persists until independent physical and application acceptance evidence is provided.
