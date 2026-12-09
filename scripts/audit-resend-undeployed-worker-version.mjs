@@ -107,14 +107,17 @@ export function currentDeploymentSnapshot(json){
 export function deploymentVersionIds(json){
  return new Set(currentDeploymentSnapshot(json).versions.map(v=>v.version_id));
 }
-export function assertSafeLiveVersion(version,expectedVersionId){
+export function assertSafeLiveVersion(version,expectedVersionId,emailPolicy='absent'){
+ if(!['absent','protected-pair'].includes(emailPolicy))throw Error('Invalid live email binding policy');
  if(version?.id!==expectedVersionId)
   throw Error('Active Worker version identity mismatch');
  const b=normalizeBindings(version?.resources?.bindings);
  const names=new Map(b.map(x=>[x.name,x]));
  if(names.size!==b.length)
   throw Error('Active Worker bindings cannot be verified');
- if(names.has('RESEND_API_KEY')||names.has('EMAIL_FROM'))
+ if(emailPolicy==='protected-pair' && ['RESEND_API_KEY','EMAIL_FROM'].some(name=>names.get(name)?.type!=='secret_text'))
+  throw Error('Protected live email binding pair missing or incorrectly typed');
+ if(emailPolicy==='absent' && (names.has('RESEND_API_KEY')||names.has('EMAIL_FROM')))
   throw Error('Worker unexpectedly contains the candidate email bindings');
  for(const name of REQUIRED)
   if(names.get(name)?.type!=='secret_text')
@@ -124,7 +127,7 @@ export function assertSafeLiveVersion(version,expectedVersionId){
   if(names.get(name)?.type!=='plain_text'||names.get(name)?.text!==value)
    throw Error('Active Worker protected commercial flags unexpected: '+name);
  }
- if(names.get('SCHOOL_APPLICANT_LOGIN_ENABLED')?.text==='true')
+ if(names.has('SCHOOL_APPLICANT_LOGIN_ENABLED') && (names.get('SCHOOL_APPLICANT_LOGIN_ENABLED').type!=='plain_text' || names.get('SCHOOL_APPLICANT_LOGIN_ENABLED').text!=='false'))
   throw Error('Active Worker public applicant login unexpectedly enabled');
  if(names.get('OBJECTS')?.type!=='r2_bucket')
   throw Error('Active Worker original R2 binding missing');
@@ -164,6 +167,8 @@ export function safeAuditFailureCode(error){
  if(message==='Cloudflare version list unavailable')return 'VERSION_LIST_SCHEMA';
  if(message.startsWith('Cannot unambiguously identify the staged candidate'))return 'CANDIDATE_NOT_UNIQUE';
  if(message.includes('already serving live production traffic'))return 'CANDIDATE_ALREADY_DEPLOYED';
+ if(message==='Invalid live email binding policy')return 'LIVE_EMAIL_POLICY_INVALID';
+ if(message==='Protected live email binding pair missing or incorrectly typed')return 'LIVE_EMAIL_PAIR_INVALID';
  if(message.includes('Worker unexpectedly contains the candidate email bindings'))return 'LIVE_EMAIL_BINDINGS_UNEXPECTED';
  if(message.includes('Original deployed Worker essential secrets not preserved'))return 'LIVE_REQUIRED_SECRETS_MISSING';
  if(message.includes('Active Worker bindings cannot be verified')||
@@ -220,11 +225,12 @@ export async function auditUndeployedCandidate({env=process.env,fetchImpl=fetch}
   // an undeployed upload can change "latest script settings" while the
   // deployment continues to serve an older version. Query explicit IDs.
   phase='active-version-get';
+  const emailPolicy=env.EDUSENTIA_EXPECTED_LIVE_EMAIL_BINDINGS ?? 'absent';
   let verifiedLive=0;
   for(const activeId of active){
    const liveDetail=await getJson(root+'/versions/'+activeId,env,fetchImpl);
    phase='active-worker-bindings';
-   assertSafeLiveVersion(liveDetail.result,activeId);
+   assertSafeLiveVersion(liveDetail.result,activeId,emailPolicy);
    verifiedLive++;
    phase='active-version-get';
   }
@@ -251,7 +257,9 @@ export async function auditUndeployedCandidate({env=process.env,fetchImpl=fetch}
    candidate_email_from_secret_present:true,
    original_worker_secrets_present:true,
    staged_payments_and_onboarding_disabled:true,
-   active_worker_email_bindings_absent:true,
+   active_worker_email_bindings_absent:emailPolicy==='absent',
+   active_worker_email_binding_policy:emailPolicy,
+   active_deployment_versions:initialSnapshot.versions,
    active_deployed_versions_inspected:verifiedLive,
    active_deployment_stable_after_recheck:true,
    candidate_serving_production_traffic:false,

@@ -201,3 +201,19 @@ test('safe diagnostics never log raw tokens or provider messages',()=>{
  assert.doesNotMatch(script,/console\.(log|error)\(\s*error(\.message|\.stack)?\s*\)/);
  assert.doesNotMatch(script,/console\.(log|error)\(\s*json\s*\)/);
 });
+
+test('protected-pair policy validates both secrets on a different deployed version',async()=>{
+ const activeVersion={success:true,result:{id:ACTIVE,resources:{bindings:bindings()}}};
+ const current={...env,EDUSENTIA_EXPECTED_LIVE_EMAIL_BINDINGS:'protected-pair'};
+ const report=await auditUndeployedCandidate({env:current,...fakeHttp({activeVersion})});
+ assert.equal(report.active_worker_email_bindings_absent,false);
+ assert.equal(report.active_worker_email_binding_policy,'protected-pair');
+ for(const name of ['EMAIL_FROM','RESEND_API_KEY']){
+  const b=bindings();delete b[name];
+  const version={id:ACTIVE,resources:{bindings:b}};
+  assert.throws(()=>assertSafeLiveVersion(version,ACTIVE,'protected-pair'),/pair missing/);
+  b[name]={type:'plain_text',text:'fixture'};
+  assert.throws(()=>assertSafeLiveVersion(version,ACTIVE,'protected-pair'),/pair missing/);
+ }
+ assert.throws(()=>assertSafeLiveVersion(activeVersion.result,ACTIVE,'unknown'),/Invalid live email/);
+});
