@@ -74,7 +74,12 @@ test("private tenant recovery S3 adapters use conditional creates and refuse any
   assert.deepEqual(minted.map(x=>x.prefixes),[
     ["tenants/"+tenantId+"/"],["tenants/"+tenantId+"/"]
   ]);
-  assert.deepEqual(minted.map(x=>x.permission),["object-read-only","object-read-write"]);
+  assert.deepEqual(minted.map(x=>x.actions),[
+    ["HeadObject","GetObject","ListObjectsV2"],
+    ["HeadObject","GetObject","ListObjectsV2","PutObject"]
+  ]);
+  assert.ok(minted.every(x=>!("permission" in x)));
+  assert.ok(minted.every(x=>!x.actions.some(a=>/Delete|Copy|Admin/.test(a))),"No destructive object capabilities");
   const key="tenants/"+tenantId+"/student-photos/isolated.jpg";
   await target.put(key,new Uint8Array([1,2,3]),"image/jpeg");
   assert.deepEqual([...await target.get(key)],[1,2,3]);
