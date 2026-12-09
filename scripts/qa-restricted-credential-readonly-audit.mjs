@@ -171,6 +171,8 @@ export async function audit({env=process.env,fetcher=fetch,clients={}}={}){
     note:"Cloudflare secret names/types cannot authenticate encrypted targets. A separate protected staging-only candidate install and exact-version proof is required."};
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
-  audit().then(x=>process.stdout.write(JSON.stringify(x)+"\n"))
+  const cmd=process.argv[2]||"all";
+  const operation=cmd==="bindings"?checkServingBindings():cmd==="all"?audit():Promise.reject(new QaCredentialRefusal("QA_AUDIT_COMMAND_UNRECOGNIZED"));
+  operation.then(x=>process.stdout.write(JSON.stringify(x)+"\n"))
     .catch(e=>{process.stderr.write((e instanceof QaCredentialRefusal?e.code:"QA_RESTRICTED_ATTESTATION_FAILED")+"\n");process.exitCode=1;});
 }
