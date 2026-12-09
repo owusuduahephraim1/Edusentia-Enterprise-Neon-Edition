@@ -14,7 +14,7 @@
     const topbar=shell.querySelector(topbarSelector);
     const content=shell.querySelector(contentSelector);
     if(!topbar||!content||topbar.parentElement!==content.parentElement)return;
-    if(shell.querySelector(":scope > .eds-banner-dock"))return;
+    if(topbar.parentElement.querySelector(":scope > .eds-banner-dock"))return;
     const dock=document.createElement("div");
     dock.className="eds-banner-dock";
     dock.hidden=true;
@@ -29,7 +29,9 @@
     };
     const synchronize=()=>{
       const first=content.firstElementChild;
-      const incoming=first?.matches(selectors)?first:null;
+      // Licensing has an existing documented nonsticky banner exception:
+      // do not pin a large billing control header over its transaction grid.
+      const incoming=first?.matches(selectors)&&!first.matches(".pa-licensing-head")?first:null;
       if(incoming){
         // Keep the original interactive element, rather than re-creating it
         // and losing its registered click handlers.
