@@ -1,0 +1,25 @@
+# Applicant verification delivery failure: bounded retry and release checks
+
+**Status:** Code-only candidate in Draft PR. Production applicant registration remains DISABLED. No real applicant email, database row or school licence was created by this change.
+
+## Root-cause review
+The existing Neon-only platform registration flow inserts a pending `platform.school_registrations` record and `platform.registration_applicant_accounts` verification hash before calling Resend. Provider failure returns an error, but the row remains. The initial count is 1. The generic `/api/public/applicant/resend` endpoint permits another attempt only after 90 seconds, with a hard limit of five. After the fifth provider failure, the old policy permanently excluded the pending account and prevented a recoverable email verification.
+
+The preserved Supabase reference in the user's Library was checked before this fix: its `admissions_applicant_management_v1.sql` and `admissions_applicant_actions_v1.sql` implement **school-level student admissions**, not the Neon platform's new-school applicant identity and Resend verification flow. The Supabase reference is unchanged; the platforms are not conflated.
+
+## Candidate correction
+- Retains Turnstile enforcement and an atomic 90-second resend cooldown.
+- Retains no more than five attempts per recovery window; after the last attempt is at least one hour old, allows one new retry and resets the counter to 1.
+- Adds a same-statement pending-registration check before rotating the token.
+- Maintains generic 202 responses so an email's registration status is not disclosed.
+- Maintains hashed single-use 30-minute tokens and production billing/registration gates.
+
+The synthetic regression suite exercises generated SQL, a mocked provider outage, stale concurrent updates and protected production feature flags.
+
+## Still required before public onboarding
+1. Protected Cloudflare Worker **serving-version** audit on `main` with approved real binding policy and no production flag changes.
+2. Review this PR's Worker Quality Gate, then deploy via an independently approved production release only after safe synthetic staging E2E testing. Do **not** merge simply because the unit tests pass; a Worker file change could trigger production deployment.
+3. Real, isolated staging tests: first email provider failure followed by successful retry, exhausted attempt window followed by successful retry after one hour, invalid/expired links, replay rejection, applicant-only login, MFA approval, tenant provisioning, billing TEST-only, and zero Nipe production mutation.
+4. Independently verify sender authorization, recipient inbox delivery and correct canonical application hostname. Never log the verification token or pass it through chat.
+
+**Release status:** Applicant onboarding NO-GO; changes here are a reliability prerequisite, not production authorization.
