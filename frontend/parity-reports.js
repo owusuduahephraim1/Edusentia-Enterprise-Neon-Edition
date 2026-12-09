@@ -431,7 +431,25 @@
       </div>
       <div class="section-title"><h4>Subject results</h4><span class="chip">${subjects.length} subjects</span></div>
       ${hasSbaSubjects?'<div class="panel pad" style="margin:8px 0;background:#eff6ff;border-left:3px solid #2563a8"><strong>Marks managed in SBA Scores Entry</strong><p class="muted">These columns show weighted contributions, not the original raw marks. Open SBA Scores Entry to view or correct raw marks. Report comments and conduct fields can still be saved without rewriting scores.</p></div>':""}
-      <div class="table-wrap"><table><thead><tr><th>Subject</th><th>Components</th><th>Total</th><th>Grade</th><th>Initials</th></tr></thead><tbody>${subjects.map((s,i)=>`<tr><td><strong>${esc(s.subject_name||"")}</strong><br><small>${esc(s.subject_code||"")}</small></td><td>${(s.components||[]).map(c=>renderReportComponent(c,i,sbaSubjectMode(s),s.can_score)).join("")}</td><td>${esc(s.total_score||0)}</td><td>${esc(s.grade||"—")}</td><td><input class="score-input" data-report-initials="${i}" value="${esc(s.teacher_initials||"")}" ${s.can_score&&!sbaSubjectMode(s)?"":"disabled"}></td></tr>`).join("")}</tbody></table></div>
+      <div class="table-wrap eds-report-subjects-list" role="list" aria-label="Subject assessment results">
+        ${subjects.map((s,i)=>`<article class="eds-report-subject-card${sbaSubjectMode(s)?" eds-report-subject-card--sba":""}" role="listitem" aria-label="${esc(s.subject_name||"Subject")} assessment results">
+          <header class="eds-report-subject-heading"><div class="eds-report-subject-name">
+            <h5>${esc(s.subject_name||"Subject")}</h5><small>${esc(s.subject_code||"")}</small>
+          </div><span class="eds-report-subject-kind">${sbaSubjectMode(s)?"SBA weighted marks":"Report assessment"}</span></header>
+          <div class="eds-report-subject-body">
+            <div class="eds-report-component-grid" role="group" aria-label="${esc(s.subject_name||"Subject")} assessment components">
+              ${(s.components||[]).length?(s.components||[]).map(c=>renderReportComponent(c,i,sbaSubjectMode(s),s.can_score)).join(""):'<p class="muted">No assessment components configured for this subject.</p>'}
+            </div>
+            <div class="eds-report-subject-summary" aria-label="Final subject results">
+              <div class="eds-report-subject-summary-item"><span>Total</span><strong>${esc(s.total_score??0)}</strong></div>
+              <div class="eds-report-subject-summary-item"><span>Grade</span><strong>${esc(s.grade||"—")}</strong></div>
+              <label class="eds-report-subject-summary-item eds-report-subject-initials"><span>Teacher initials</span>
+                <input class="score-input" data-report-initials="${i}" aria-label="${esc(s.subject_name||"Subject")} teacher initials" value="${esc(s.teacher_initials||"")}" ${s.can_score&&!sbaSubjectMode(s)?"":"disabled"}>
+              </label>
+            </div>
+          </div>
+        </article>`).join("")}
+      </div>
       <div class="page-actions">${editor.can_edit?'<button id="reportSaveAdvanced" class="button primary" type="submit">Save report</button>':""}${canPrincipalComment?'<button id="reportSavePrincipalComment" class="button primary" type="button">Save principal comment</button>':""}${(editor.allowed_transitions||[]).map(t=>`<button class="button secondary report-transition" type="button" data-transition="${esc(t)}">${esc(String(t).replaceAll("_"," "))}</button>`).join("")}${report.id&&["draft","returned"].includes(report.status||"")?'<button id="reportDeleteDraft" class="button danger" type="button">Delete draft</button>':""}</div><p id="reportEditorMessage" class="form-message hidden" role="alert"></p></form></div>
       ${report.id?`<section class="panel pad"><h4>Workflow history</h4><div class="timeline">${(editor.workflow||[]).slice(0,10).map(w=>`<div class="timeline-item"><span class="timeline-dot"></span><div class="timeline-copy"><strong>${esc(w.to_status||w.action||"Update")}</strong><small>${formatDateTime(w.created_at)}${w.comment?` • ${esc(w.comment)}`:""}</small></div></div>`).join("")||'<p class="muted">No workflow events.</p>'}</div></section>`:""}`;
     window.EdusentiaReportWorkspaceMenu?.enhance?.(box,editor);
