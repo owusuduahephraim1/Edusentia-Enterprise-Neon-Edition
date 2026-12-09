@@ -1,0 +1,104 @@
+name: Edusentia applicant and commercial QA provider audit (read-only)
+
+# No deployment, applicant registration, email send, checkout, webhook or refund.
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/launch-two-track-staging-audit.yml'
+      - 'scripts/launch-applicant-staging-readonly-audit.mjs'
+      - 'scripts/launch-paystack-test-ledger-readonly-audit.mjs'
+      - 'tests/launch-applicant-staging-readonly-audit.test.mjs'
+      - 'tests/launch-paystack-test-ledger-readonly-audit.test.mjs'
+  workflow_dispatch:
+    inputs:
+      action:
+        type: choice
+        required: true
+        options: [AUDIT_BOTH_READ_ONLY]
+        description: 'Verify only staging email bindings and existing TEST payment references'
+
+permissions:
+  contents: read
+concurrency:
+  group: edusentia-two-track-readonly-provider-audit
+  cancel-in-progress: false
+
+jobs:
+  synthetic-contracts:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Synthetic-only metadata and TEST settlement safeguards
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --check scripts/launch-applicant-staging-readonly-audit.mjs
+          node --check scripts/launch-paystack-test-ledger-readonly-audit.mjs
+          node --test tests/launch-applicant-staging-readonly-audit.test.mjs tests/launch-paystack-test-ledger-readonly-audit.test.mjs
+      - name: Declare no production activity
+        run: echo 'Synthetic tests only. No provider queries, email delivery or payment.' >> "$GITHUB_STEP_SUMMARY"
+
+  staging-email-bindings:
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.repository == 'owusuduahephraim1/Edusentia-Enterprise-Neon-Edition' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor == 'owusuduahephraim1' &&
+      inputs.action == 'AUDIT_BOTH_READ_ONLY'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment:
+      name: teacher-library-staging
+    env:
+      EDUSENTIA_LAUNCH_QA_ACTION: ${{ inputs.action }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.TEACHER_STAGING_CF_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.TEACHER_STAGING_CF_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Inspect serving staging Worker binding types, never secret values
+        run: |
+          set -euo pipefail
+          node scripts/launch-applicant-staging-readonly-audit.mjs
+      - name: Declare staging proof boundary
+        if: always()
+        run: echo 'Read-only metadata cannot prove real email delivery, secret DB target, or a verified applicant.' >> "$GITHUB_STEP_SUMMARY"
+
+  qa-paystack-uncertain-orders:
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.repository == 'owusuduahephraim1/Edusentia-Enterprise-Neon-Edition' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor == 'owusuduahephraim1' &&
+      inputs.action == 'AUDIT_BOTH_READ_ONLY'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    environment:
+      name: teacher-library-staging
+    env:
+      EDUSENTIA_LAUNCH_QA_ACTION: ${{ inputs.action }}
+      TEACHER_STAGING_ADMIN_NEON_URL: ${{ secrets.TEACHER_STAGING_ADMIN_NEON_URL }}
+      PAYSTACK_QA_TEST_SECRET_KEY: ${{ secrets.PAYSTACK_QA_TEST_SECRET_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Install QA read-only SQL client
+        run: npm install --ignore-scripts
+      - name: Inspect existing four QA order references through Paystack TEST GET
+        run: |
+          set -euo pipefail
+          node scripts/launch-paystack-test-ledger-readonly-audit.mjs
+      - name: Declare financial proof boundary
+        if: always()
+        run: |
+          echo 'No new charges, provider POST, database writes, signed webhook or licence activation.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Public billing stays disabled pending full E2E tests and price/terms approval.' >> "$GITHUB_STEP_SUMMARY"
