@@ -1,0 +1,66 @@
+name: Automatic public school code allocation QA (synthetic PostgreSQL)
+
+on:
+  pull_request:
+    paths:
+      - 'database/migrations/0025n_automatic_public_school_codes.sql'
+      - 'tests/fixtures/automatic-public-school-codes-qa.sql'
+      - 'tests/automatic-public-school-codes.test.mjs'
+      - 'worker/src/platform-routes.ts'
+      - 'frontend/platform-saas-admin.js'
+      - '.github/workflows/automatic-public-school-codes-qa.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  public-codes-synthetic:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: synthetic-only-local-postgres
+          POSTGRES_DB: edusentia_short_code_qa
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d edusentia_short_code_qa"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: 5432
+      PGDATABASE: edusentia_short_code_qa
+      PGUSER: postgres
+      PGPASSWORD: synthetic-only-local-postgres
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Static contract safety checks
+        run: node --test tests/automatic-public-school-codes.test.mjs
+      - name: Apply additive master migration against disposable LOCAL PostgreSQL
+        run: |
+          set -euo pipefail
+          psql -v ON_ERROR_STOP=1 -X -f tests/fixtures/automatic-public-school-codes-qa.sql
+      - name: Verify installed code reservation and immutability invariants
+        run: |
+          set -euo pipefail
+          test "$(psql -XAtc "select count(*) from platform.school_public_code_reservations")" = "5"
+          test "$(psql -XAtc "select public_school_code from platform.tenant_control where school_name='Wood World Mission' and public_school_code='WWM26-03'")" = "WWM26-03"
+          test "$(psql -XAtc "select count(*) from app.schema_migrations where version='0025n_automatic_public_school_codes'")" = "1"
+          echo "PASS: collision-safe immutable school public codes validated in local synthetic PostgreSQL."
+      - name: Scope and disclosure
+        if: always()
+        run: |
+          {
+            echo 'Public school code QA is synthetic-only and uses disposable local PostgreSQL.'
+            echo 'No Neon project, Cloudflare Worker, Nipe tenant, real school account or production database accessed.'
+            echo 'No existing admission numbers, school tenant codes, applicant flags, payments or billing changed.'
+          } >> "$GITHUB_STEP_SUMMARY"
