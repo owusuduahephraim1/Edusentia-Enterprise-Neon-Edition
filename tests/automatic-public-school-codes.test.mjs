@@ -55,3 +55,19 @@ test('the public alias is never substituted for canonical school routing or stud
   assert.doesNotMatch(migration,/update\s+platform\.tenant_control\s+set\s+tenant_code/i);
   assert.doesNotMatch(migration,/insert\s+into\s+public\.students\b/i);
 });
+
+test('production deployment fails closed until backup recovery gate and 0025n schema attestation pass',()=>{
+  const wf=source('.github/workflows/deploy-worker.yml');
+  const backup=wf.indexOf('Require current verified encrypted school backups and non-destructive recovery tests');
+  const schema=wf.indexOf('Require owner-installed automatic school public-code schema before Worker release');
+  const install=wf.indexOf('Install production Neon schema and verify all tenants without rotating live credentials');
+  assert.ok(backup>0&&schema>backup&&install>schema,'backup and owner schema gates must precede production migrations');
+  assert.match(wf,/0025n_automatic_public_school_codes/);
+  assert.match(wf,/to_regclass\('platform\.school_public_code_reservations'\)/);
+  assert.match(wf,/platform\.tenant_control/);
+  assert.match(wf,/tenant_public_code_insert/);
+  assert.match(wf,/school_public_code_immutable/);
+  assert.match(wf,/public_school_code/);
+  assert.match(wf,/edusentia_nis_000001/);
+  assert.match(wf,/Install and attest 0025n using the protected database-owner release/);
+});
