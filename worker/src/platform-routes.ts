@@ -293,7 +293,16 @@ export async function platformRoute(request:Request,env:Env,requestId:string):Pr
       if(!verified[0])return error("applicant_not_verified","School approval requires the applicant's verified email and password setup",409,requestId);
     }
     const rows=await sql`select platform.approve_registration(${id}::uuid,${ctx.userId}::uuid) result`;
-    return json((rows[0] as any)?.result||{ok:true});
+    const approved=(rows[0] as any)?.result||{ok:true};
+    // The public alias is minted atomically by the database's protected
+    // tenant-insert trigger; the existing canonical code remains authoritative
+    // for routing, provisioning and historical records.
+    if(approved.tenant_id){
+      const aliases=await sql`select public_school_code from platform.tenant_control
+        where tenant_id=${String(approved.tenant_id)}::uuid limit 1`;
+      return json({...approved,public_school_code:(aliases[0] as any)?.public_school_code||null});
+    }
+    return json(approved);
   }
   id=uuidPath(p,/^\/api\/platform\/registrations\/([0-9a-f-]{36})\/deny$/i);
   if(method==="POST"&&id){const b=await readJson<any>(request),rows=await sql`select platform.deny_registration(${id}::uuid,${ctx.userId}::uuid,${String(b.reason||"")}) result`;return json((rows[0] as any)?.result||{ok:true});}
