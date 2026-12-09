@@ -88,11 +88,18 @@ export async function platformRoute(request:Request,env:Env,requestId:string):Pr
     }
   }
 
-  const schoolCode=p.match(/^\/api\/public\/schools\/([A-Za-z]{3}-\d{6})$/)?.[1];
+  const schoolCode=p.match(/^\/api\/public\/schools\/([A-Za-z]{3}-\d{6}|[A-Za-z]{3}\d{2}(?:-\d{2,6})?)$/)?.[1]?.toUpperCase();
   if(method==="GET"&&schoolCode){
-    const rows=await sql`select * from platform.resolve_public_school(${schoolCode})`;
+    let canonicalCode=schoolCode;
+    if(/^[A-Z]{3}[0-9]{2}(?:-[0-9]{2,6})?$/.test(schoolCode)){
+      const aliases=await sql`select tenant_code from platform.tenant_control
+        where public_school_code=${schoolCode}
+          and status='active' and database_state='isolated_ready' limit 1`;
+      canonicalCode=String((aliases[0] as any)?.tenant_code||schoolCode);
+    }
+    const rows=await sql`select * from platform.resolve_public_school(${canonicalCode})`;
     if(!rows[0])return error("school_not_found","School workspace was not found",404,requestId);
-    return json({ok:true,school:rows[0]});
+    return json({ok:true,school:{...rows[0],public_school_code:schoolCode===canonicalCode?null:schoolCode}});
   }
 
   if(method==="POST"&&p==="/api/public/access-recovery"){
@@ -293,7 +300,16 @@ export async function platformRoute(request:Request,env:Env,requestId:string):Pr
       if(!verified[0])return error("applicant_not_verified","School approval requires the applicant's verified email and password setup",409,requestId);
     }
     const rows=await sql`select platform.approve_registration(${id}::uuid,${ctx.userId}::uuid) result`;
-    return json((rows[0] as any)?.result||{ok:true});
+    const approved=(rows[0] as any)?.result||{ok:true};
+    // The public alias is minted atomically by the database's protected
+    // tenant-insert trigger; the existing canonical code remains authoritative
+    // for routing, provisioning and historical records.
+    if(approved.tenant_id){
+      const aliases=await sql`select public_school_code from platform.tenant_control
+        where tenant_id=${String(approved.tenant_id)}::uuid limit 1`;
+      return json({...approved,public_school_code:(aliases[0] as any)?.public_school_code||null});
+    }
+    return json(approved);
   }
   id=uuidPath(p,/^\/api\/platform\/registrations\/([0-9a-f-]{36})\/deny$/i);
   if(method==="POST"&&id){const b=await readJson<any>(request),rows=await sql`select platform.deny_registration(${id}::uuid,${ctx.userId}::uuid,${String(b.reason||"")}) result`;return json((rows[0] as any)?.result||{ok:true});}

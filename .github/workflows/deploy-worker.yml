@@ -261,6 +261,61 @@ jobs:
             fi
             echo 'Owner-installed renewal schema and least-privilege RPCs verified.'
           fi
+      # The new alias column is read during every school login. Verify it
+      # exists on the production master before any updated Worker is served.
+      - name: Require owner-installed automatic school public-code schema before Worker release
+        if: steps.deployment_config.outputs.ready == 'true'
+        shell: bash
+        env:
+          BOOTSTRAP_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL || secrets.DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          if [ ! -f database/migrations/0025n_automatic_public_school_codes.sql ]; then
+            echo 'No automatic public school-code feature in this release.'
+            exit 0
+          fi
+          ADMIN_DATABASE_URL="$(BOOTSTRAP_DATABASE_URL="$BOOTSTRAP_DATABASE_URL" node --input-type=module -e '
+            const u=new URL(process.env.BOOTSTRAP_DATABASE_URL);
+            u.hostname=u.hostname.replace("-pooler.",".");
+            u.pathname="/edusentia";
+            process.stdout.write(u.toString());
+          ')"
+          echo "::add-mask::$ADMIN_DATABASE_URL"
+          verified="$(psql "$ADMIN_DATABASE_URL" -XqAt -v ON_ERROR_STOP=1 -F '|' <<'SQL'
+          SELECT
+            current_database()='edusentia' AND current_user='edusentia_runtime',
+            (SELECT COUNT(*) FROM app.schema_migrations WHERE version='0025n_automatic_public_school_codes')=1,
+            to_regclass('platform.school_public_code_reservations') IS NOT NULL,
+            EXISTS(SELECT 1 FROM information_schema.columns
+                   WHERE table_schema='platform' AND table_name='tenant_control'
+                     AND column_name='public_school_code'),
+            (SELECT COUNT(*)=2 FROM pg_trigger
+             WHERE tgrelid='platform.tenant_control'::regclass
+               AND tgname IN ('tenant_public_code_insert','tenant_public_code_update_protection')
+               AND NOT tgisinternal),
+            (SELECT COUNT(*)=1 FROM pg_trigger
+             WHERE tgrelid='platform.school_public_code_reservations'::regclass
+               AND tgname='school_public_code_immutable'
+               AND NOT tgisinternal),
+            NOT has_table_privilege('edusentia_worker_runtime',
+              'platform.school_public_code_reservations','INSERT'),
+            NOT has_table_privilege('edusentia_worker_runtime',
+              'platform.school_public_code_reservations','UPDATE'),
+            NOT has_table_privilege('edusentia_worker_runtime',
+              'platform.school_public_code_reservations','DELETE'),
+            EXISTS(SELECT 1 FROM pg_indexes WHERE schemaname='platform'
+              AND indexname='platform_tenant_control_public_code_uidx'),
+            (SELECT COUNT(*)=1 FROM platform.tenant_control
+              WHERE tenant_code='NIS-000001' AND database_name='edusentia_nis_000001'
+                AND status='active' AND database_state='isolated_ready');
+          SQL
+          )" || { echo '::error::Production public-code master attestation query failed.'; exit 1; }
+          if [ "$verified" != 't|t|t|t|t|t|t|t|t|t|t' ]; then
+            echo '::error::Install and attest 0025n using the protected database-owner release BEFORE publishing the Worker.'
+            exit 1
+          fi
+          echo 'Public-code schema, immutable reservations, canonical Nipe identity and restricted ACLs verified.'
+
       - name: Install production Neon schema and verify all tenants without rotating live credentials
         if: steps.deployment_config.outputs.ready == 'true'
         env:

@@ -59,6 +59,15 @@ function fmt(v){if(!v)return "—";const d=new Date(v);return Number.isNaN(d.get
 function dateValue(v){const d=v?new Date(v):new Date();if(Number.isNaN(d.getTime()))return"";return d.toISOString().slice(0,10);}
 function plusDays(v,n){const d=v instanceof Date?new Date(v):new Date(v||Date.now());d.setUTCDate(d.getUTCDate()+n);return d;}
 function badge(v){const x=String(v||"unknown");return `<span class="pa-badge ${esc(x)}">${esc(x.replaceAll("_"," "))}</span>`;}
+function publicSchoolIdentity(tenant){
+  const canonical=String(tenant?.tenant_code||"");
+  const publicCode=String(tenant?.public_school_code||"").trim().toUpperCase();
+  // Retain canonical identifier alongside the shorter display alias.
+  // Canonical routing, deletion confirmations and finance remain untouched.
+  return publicCode
+    ?`<strong class="pa-public-school-code">${esc(publicCode)}</strong><br><small>System: <code>${esc(canonical)}</code></small>`
+    :`<code>${esc(canonical)}</code>`;
+}
 function money(v,c="USD"){if(v==null||v==="")return"Custom";try{return new Intl.NumberFormat("en",{style:"currency",currency:c,maximumFractionDigits:0}).format(Number(v));}catch{return String(v);}}
 function showAuth(mode="login"){
   state.session=null;setMobileDrawer(false);
@@ -266,7 +275,7 @@ function renderOverview(m){
       <div class="pa-info ${gate.ready?"success":"warning"}"><strong>${gate.ready?"Release gate ready":"Release gate requires attention"}</strong><span>Tenant release: ${esc(gate.tenant_release_code||"not registered")} · Active tenants: ${Number(checks.active_tenants||0)} · Drift: ${Number(checks.tenant_release_drift||0)+Number(checks.tenant_schema_drift||0)}</span></div>
     </div></section>
   </div>
-  <section class="pa-panel" style="margin-top:17px"><header class="pa-panel-head"><h4>Tenant control status</h4><button class="pa-btn secondary small" data-view-jump="tenants">Open tenants</button></header><div class="pa-panel-body">${health.length?health.map(t=>`<article class="pa-event"><strong>${esc(t.school_name)} · ${esc(t.tenant_code)}</strong><small>${esc(t.database_state)} · ${esc(t.plan_code)} · health ${esc(t.last_health_status)} · capacity ${esc(t.student_capacity_status)}</small></article>`).join(""):empty("No tenant schools have been approved yet.")}</div></section>`;
+  <section class="pa-panel" style="margin-top:17px"><header class="pa-panel-head"><h4>Tenant control status</h4><button class="pa-btn secondary small" data-view-jump="tenants">Open tenants</button></header><div class="pa-panel-body">${health.length?health.map(t=>`<article class="pa-event"><strong>${esc(t.school_name)} · ${esc(t.public_school_code||t.tenant_code)}</strong><small>${esc(t.database_state)} · ${esc(t.plan_code)} · health ${esc(t.last_health_status)} · capacity ${esc(t.student_capacity_status)}</small></article>`).join(""):empty("No tenant schools have been approved yet.")}</div></section>`;
 }
 function renderRegistrations(m){
   const rows=(m.registrations||[]).map(r=>{
@@ -285,7 +294,7 @@ function renderTenants(m){
   const recovery=new Map((m.recoveryRequests||[]).map(r=>[String(r.tenant_id),r]));
   const rows=(m.tenants||[]).map(t=>{
     const req=recovery.get(String(t.tenant_id)),ready=t.database_state==="isolated_ready",next=t.status==="active"?"suspended":"active";
-    return `<tr><td><code>${esc(t.tenant_code)}</code></td><td><strong>${esc(t.school_name)}</strong><br><small>${esc(t.admin_email)}</small></td><td>${badge(t.status)}</td><td>${esc(t.plan_code)}<br><small>${t.license_expires_at?fmt(t.license_expires_at):"No expiry"}</small></td><td>${ready?'<span class="pa-badge ready">isolated ready</span>':badge(t.database_state)}<br><small>${esc(t.database_name||"not created")}</small></td><td><strong>${Number(t.student_active_count||0)} / ${t.student_capacity_limit??"∞"}</strong><br><small>${esc(String(t.student_capacity_status||"unknown").replaceAll("_"," "))}${t.student_capacity_checked_at?` · checked ${fmt(t.student_capacity_checked_at)}`:" · not checked"}</small></td><td><div class="pa-actions">
+    return `<tr><td>${publicSchoolIdentity(t)}</td><td><strong>${esc(t.school_name)}</strong><br><small>${esc(t.admin_email)}</small></td><td>${badge(t.status)}</td><td>${esc(t.plan_code)}<br><small>${t.license_expires_at?fmt(t.license_expires_at):"No expiry"}</small></td><td>${ready?'<span class="pa-badge ready">isolated ready</span>':badge(t.database_state)}<br><small>${esc(t.database_name||"not created")}</small></td><td><strong>${Number(t.student_active_count||0)} / ${t.student_capacity_limit??"∞"}</strong><br><small>${esc(String(t.student_capacity_status||"unknown").replaceAll("_"," "))}${t.student_capacity_checked_at?` · checked ${fmt(t.student_capacity_checked_at)}`:" · not checked"}</small></td><td><div class="pa-actions">
       ${!ready?`<button class="pa-btn secondary small" data-action="provision" data-id="${t.tenant_id}">Provision</button>`:""}
       ${ready?`<button class="pa-btn secondary small" data-action="setup" data-id="${t.tenant_id}">Admin setup</button><button class="pa-btn ghost small" data-action="health" data-id="${t.tenant_id}">Health</button>`:""}
       ${ready?`<button class="pa-btn ${req?"warning":"ghost"} small" data-action="recovery" data-id="${t.tenant_id}" data-request="${req?.id||""}">${req?"Recovery request":"Reset admin access"}</button>`:""}
@@ -530,7 +539,7 @@ function openApproval(reg){
   <form id="paApprovalForm" class="pa-form"><label class="pa-field"><span>Licence period type</span><select name="periodType"><option value="academic_term">Academic Term</option><option value="academic_year">Academic Year</option></select></label>
   <label class="pa-field"><span>Period name</span><select name="periodLabel">${periodLabelOptions("academic_term")}</select></label>
   <div class="pa-form-grid"><label class="pa-field"><span>Coverage starts</span><input name="startsAt" type="date" value="${start}" required></label><label class="pa-field"><span>Coverage ends</span><input name="expiresAt" type="date" value="${end}" required></label></div>
-  <label class="pa-field"><span>Grace period</span><select name="graceDays"><option ${Number(t.license_grace_days||0)===0?"selected":""}>0</option><option ${Number(t.license_grace_days||0)===7?"selected":""}>7</option><option ${Number(t.license_grace_days||0)===14?"selected":""}>14</option><option>30</option><option>60</option></select></label>
+  <label class="pa-field"><span>Grace period</span><select name="graceDays"><option ${Number(reg.initial_license_grace_days??14)===0?"selected":""}>0</option><option ${Number(reg.initial_license_grace_days??14)===7?"selected":""}>7</option><option ${Number(reg.initial_license_grace_days??14)===14?"selected":""}>14</option><option>30</option><option>60</option></select></label>
   <div class="pa-info warning"><strong>Approval queues an isolated tenant database.</strong><span>The school starts on Starter and receives no plaintext database credentials.</span></div>
   <div class="pa-modal-actions"><button class="pa-btn ghost" data-modal-close type="button">Cancel</button><button class="pa-primary" type="submit">Approve and queue provisioning</button></div></form>`);
   const form=$("#paApprovalForm"),type=form.elements.periodType,label=form.elements.periodLabel;
@@ -538,7 +547,12 @@ function openApproval(reg){
   form.addEventListener("submit",async e=>{e.preventDefault();const b=form.querySelector('button[type="submit"]'),v=Object.fromEntries(new FormData(form));b.disabled=true;try{
     const startIso=new Date(String(v.startsAt)+"T00:00:00.000Z").toISOString(),endIso=new Date(String(v.expiresAt)+"T23:59:59.999Z").toISOString();
     await api().configureInitialLicense(reg.id,{periodType:v.periodType,periodLabel:v.periodLabel,startsAt:startIso,expiresAt:endIso,graceDays:Number(v.graceDays)});
-    await api().approveRegistration(reg.id);closeModal();status("Registration approved and isolated provisioning queued.","success");await load(true);
+    const approval=await api().approveRegistration(reg.id);closeModal();
+    const publicCode=String(approval?.public_school_code||"").trim();
+    status(publicCode
+      ?"School "+publicCode+" registered automatically. Isolated provisioning queued."
+      :"Registration approved and isolated provisioning queued.","success");
+    await load(true);
   }catch(err){status(err.message||String(err),"error");}finally{b.disabled=false;}});
 }
 function openCapacity(t){
