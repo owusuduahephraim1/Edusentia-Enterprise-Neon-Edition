@@ -6,6 +6,11 @@ run-name: Tenant isolated physical recovery ${{ inputs.run_id }}
 on:
   workflow_dispatch:
     inputs:
+      operation:
+        type: choice
+        options: [physical-test, retain-database, restore-retained-database]
+        default: physical-test
+        description: Database archive operations use a version identified by run_id
       run_id:
         type: string
         required: true
@@ -48,10 +53,13 @@ jobs:
           node-version: '22'
       - name: Require private-data processing approval
         env:
+          PERMITTED_TENANT: ${{ vars.EDUSENTIA_RECOVERY_APPROVED_TENANT_ID }}
+          REQUESTED_TENANT: ${{ inputs.tenant_id }}
           APPROVED: ${{ vars.EDUSENTIA_RECOVERY_PRIVATE_PROCESSING_APPROVED }}
         run: |
           set -euo pipefail
           test "$APPROVED" = "true"
+          test -n "$PERMITTED_TENANT" && test "$REQUESTED_TENANT" = "$PERMITTED_TENANT"
       - name: Install PostgreSQL 17 locally on ephemeral runner
         run: |
           set -euo pipefail
@@ -81,7 +89,10 @@ jobs:
       - name: Install private object API client
         run: npm install --no-save --ignore-scripts --no-audit --no-fund @aws-sdk/client-s3@3.1185.0
       - name: Execute real tenant PostgreSQL and private R2 readback
+        if: inputs.operation != 'restore-retained-database'
         env:
+          RECOVERY_OPERATION: ${{ inputs.operation }}
+          EDUSENTIA_RECOVERY_MANIFEST_KEY_HEX: ${{ secrets.EDUSENTIA_RECOVERY_MANIFEST_KEY_HEX }}
           EDUSENTIA_RECOVERY_PHYSICAL_APPROVAL: RECOVER-ONE-REGISTERED-TENANT-IN-ISOLATION-ONLY
           EDUSENTIA_RECOVERY_OWNER_APPROVAL: REAL-TENANT-ISOLATED-POSTGRES-ONLY
           EDUSENTIA_RECOVERY_PRIVATE_PROCESSING_APPROVED: ${{ vars.EDUSENTIA_RECOVERY_PRIVATE_PROCESSING_APPROVED }}
@@ -104,7 +115,25 @@ jobs:
         run: |
           set -euo pipefail
           umask 077
-          node scripts/tenant-genuine-physical-recovery.mjs
+          if [ "$RECOVERY_OPERATION" = retain-database ]; then
+            node scripts/tenant-retained-recovery-runner.mjs capture
+          else
+            node scripts/tenant-genuine-physical-recovery.mjs
+          fi
+      - name: Recover retained database without Neon or source bucket access
+        if: inputs.operation == 'restore-retained-database'
+        env:
+          EDUSENTIA_RECOVERY_RUN_ID: ${{ inputs.run_id }}
+          EDUSENTIA_RECOVERY_TENANT_ID: ${{ inputs.tenant_id }}
+          EDUSENTIA_RECOVERY_TENANT_CODE: ${{ inputs.tenant_code }}
+          EDUSENTIA_RECOVERY_DATABASE_NAME: ${{ inputs.database_name }}
+          EDUSENTIA_RECOVERY_PG_KEY_HEX: ${{ secrets.EDUSENTIA_RECOVERY_PG_KEY_HEX }}
+          EDUSENTIA_RECOVERY_MANIFEST_KEY_HEX: ${{ secrets.EDUSENTIA_RECOVERY_MANIFEST_KEY_HEX }}
+          EDUSENTIA_RECOVERY_CF_ACCOUNT_ID: ${{ secrets.EDUSENTIA_RECOVERY_CF_ACCOUNT_ID }}
+          EDUSENTIA_RECOVERY_CF_API_TOKEN: ${{ secrets.EDUSENTIA_RECOVERY_CF_API_TOKEN }}
+          EDUSENTIA_RECOVERY_TARGET_PARENT_ACCESS_KEY_ID: ${{ secrets.EDUSENTIA_RECOVERY_TARGET_PARENT_ACCESS_KEY_ID }}
+          EDUSENTIA_RECOVERY_TARGET_BUCKET: edusentia-platform-recovery
+        run: node scripts/tenant-retained-recovery-runner.mjs restore
       - name: Sanitize and destroy local sensitive recovery state
         if: always()
         run: |
@@ -122,3 +151,4 @@ jobs:
           echo 'A successful physical job proves local PostgreSQL and scoped private R2 restoration, not full live application recovery.' >> "$GITHUB_STEP_SUMMARY"
           echo 'Independent school finance, audit, authentication, report and application recovery tests and RTO/RPO approval are mandatory.' >> "$GITHUB_STEP_SUMMARY"
           echo 'No production database or source R2 object was written by this job.' >> "$GITHUB_STEP_SUMMARY"
+

@@ -79,9 +79,19 @@ export async function makeTenantR2Adapters({
     return buffer;
    },
    async list(prefix){
-    const m=await send(aws.ListObjectsV2Command,{Prefix:prefix,MaxKeys:1});
-    return m?.Contents||[];
+    // A database archive lives beside, never inside, protected file categories.
+    // With a delimiter the entire reserved archive directory is one entry.
+    const page=await send(aws.ListObjectsV2Command,{Prefix:prefix,Delimiter:"/",MaxKeys:2});
+    if(!page||page.IsTruncated===true)return [{occupied:true}];
+    return [...(page.Contents||[]),...(page.CommonPrefixes||[]).filter(
+      entry=>entry.Prefix!==prefix+"pg-archives/")];
    }
+  };
+  if(writable)shared.putNew=async(key,bytes)=>{
+   if(!(bytes instanceof Uint8Array)||bytes.length>8*1024*1024)
+    refuse("RECOVERY_R2_ARCHIVE_CHUNK_INVALID");
+   const saved=await send(aws.PutObjectCommand,{Key:key,Body:bytes,IfNoneMatch:"*"});
+   if(!saved)refuse("RECOVERY_R2_ARCHIVE_WRITE_FAILED");
   };
   if(writable)shared.put=async(key,buffer,ContentType)=>{
    if(!(buffer instanceof Uint8Array)||buffer.length>512*1024*1024)
@@ -95,3 +105,4 @@ export async function makeTenantR2Adapters({
   target:build(pair.targetSession,{writable:true}),
   providerPrivate:true,sourceReadOnly:true};
 }
+

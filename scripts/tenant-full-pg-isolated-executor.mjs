@@ -177,7 +177,9 @@ export async function fullTenantPostgresRecovery({
   keyHex:env.EDUSENTIA_RECOVERY_PG_KEY_HEX});
  if(proof?.authenticated!==true||proof.artifactSha256!==encrypted.encryptedArtifactSha256)
   refuse("RECOVERY_PG_ARCHIVE_AUTHENTICATION_FAILED");
- const list=spawned("pg_restore",["--list"],{},spawnProcess);
+ // pg_restore --list can exit after reading only the TOC. Drain the
+ // remaining input so the envelope's complete second pass can authenticate.
+ const list=spawned("sh",["-c",'pg_restore --list; result=$?; cat >/dev/null; exit "$result"'],{},spawnProcess);
  let toc="",tooLarge=false;
  list.proc.stdout.on("data",b=>{
   toc+=b.toString("utf8");
@@ -226,3 +228,4 @@ export async function fullTenantPostgresRecovery({
   sourceDatabaseReadOnly:true,restoredSessionsInvalidated:true,
   applicationAcceptancePassed:false,fullSchoolRecoveryCertified:false};
 }
+
