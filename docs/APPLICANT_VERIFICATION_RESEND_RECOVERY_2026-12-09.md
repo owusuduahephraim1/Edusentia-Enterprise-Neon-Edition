@@ -24,6 +24,10 @@ The synthetic regression suite exercises generated SQL, a mocked provider outage
 - No secret values, email token, transaction references, new school registrations, or production writes were exposed or performed.
 - This **closes the Cloudflare serving-version binding audit only**. It does **not** establish successful applicant-specific delivery, OTP/link redemption, isolated staging applicant workflows, or public onboarding authorization.
 
+## Legacy registration compatibility boundary
+
+When `SCHOOL_APPLICANT_LOGIN_ENABLED=false`, the dedicated applicant handler intentionally returns control to the pre-existing manual `/api/public/school-registration` handler in `worker/src/platform-routes.ts`. Existing school-registration intake and administrator handoff therefore remain available as designed, but **verified applicant account creation, email-link redemption, paid activation, and unsupervised new-school onboarding are not enabled**. The synthetic lifecycle tests preserve this established behavior rather than incorrectly demanding a 503 from the legacy route. Do not confuse a pending legacy registration with a verified and authorized new school.
+
 ## Still required before public onboarding
 1. Protected Cloudflare Worker **serving-version** audit on `main` with approved real binding policy and no production flag changes.
 2. Review this PR's Worker Quality Gate, then deploy via an independently approved production release only after safe synthetic staging E2E testing. Do **not** merge simply because the unit tests pass; a Worker file change could trigger production deployment.
