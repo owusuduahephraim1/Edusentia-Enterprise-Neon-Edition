@@ -14,7 +14,17 @@ function privilegedRoleRequiresMfa(role:unknown){return ["system_admin","platfor
 
 async function routeForLogin(env:Env,email:string,tenantCode:string){
   const master=db(env);
-  const rows=await master`select * from platform.resolve_login_route(${email},${tenantCode||null})`;
+  // Accept an approved short PUBLIC school code at sign-in, but always route
+  // to the permanent internal tenant code. Session tokens, tenant DB names,
+  // access controls and MFA challenges continue to use canonical identity.
+  let canonicalCode=tenantCode;
+  if(/^[A-Z]{3}[0-9]{2}(?:-[0-9]{2,6})?$/.test(tenantCode)){
+    const aliases=await master`select tenant_code from platform.tenant_control
+      where public_school_code=${tenantCode}
+        and status='active' and database_state='isolated_ready' limit 1`;
+    canonicalCode=String((aliases[0] as any)?.tenant_code||tenantCode);
+  }
+  const rows=await master`select * from platform.resolve_login_route(${email},${canonicalCode||null})`;
   if(!rows.length)throw Object.assign(new Error("The email or institution could not be found"),{code:"invalid_credentials",status:401});
   if(rows.length>1&&!tenantCode)throw Object.assign(new Error("This email belongs to more than one school. Enter the institution code."),{code:"tenant_selection_required",status:409});
   return rows[0] as any;
