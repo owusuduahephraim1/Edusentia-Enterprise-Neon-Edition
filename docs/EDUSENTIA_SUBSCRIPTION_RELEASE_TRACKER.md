@@ -1,5 +1,18 @@
 # Edusentia commercial subscription release tracker
 
+## Current release workstream decision, December 9, 2026
+
+**The project owner has explicitly narrowed current engineering and launch preparation to (1) applicant email verification/onboarding, and (2) paid commercial onboarding.** Independent complete disaster recovery is **DEFERRED** and no longer an *active release workstream* unless the owner reauthorizes it. See [active release scope](ACTIVE_APPLICANT_COMMERCIAL_RELEASE_SCOPE_2026-12-09.md).
+
+Preserve legacy backup safeguards and continuity records, and never delete backups, relax student-data security, or claim DR readiness. All separate mandatory privacy, security, contracts, operational backup, billing and tenant isolation obligations still apply. A legal or mandatory data-protection control cannot be waived by reprioritizing the optional full recovery project.
+
+**Live release:** AUTH/MAIL **NO-GO** pending real staging verification and onboarding; commercial/payments **NO-GO** pending actual Edusentia hosted TEST webhook, reconciliation, approved price card, MFA licence activation and controlled production evidence. The GHS 2 merchant-only pilot **passed** and its private Payment Page was independently confirmed **Inactive**; this does not enable public school checkout.
+
+**Engineering PRs:** applicant retry and synthetic onboarding PR #162, commercial Paystack environment guard PR #161, both remain Draft/unmerged. Central independent DR PR #159 is Draft and **PAUSED**. Do not run its restoration or solicit its remaining secrets.
+
+**Historical tracker content below is retained as dated evidence.** Older directions to require an independent off-site *full restore drill* as part of active launch sequencing are superseded by the owner's project deferral; legal, basic backup, contractual, student-data and operational safety requirements are **not** superseded.
+
+
 ## Latest verified release state: master migrations installed (December 5, 2026)
 
 - The repository owner **explicitly approved** production master migrations `0025h` to `0025k` with live Paystack disabled. All 16 SQL statements were applied to the Neon production `main` branch **master database `edusentia` only**, in one transaction as `edusentia_owner`; PR #115 code was not deployed or merged.
