@@ -33,7 +33,13 @@ export async function mintScopedTenantR2Session({
   refuse("TENANT_R2_TEMPORARY_CREDENTIAL_CONFIGURATION_INVALID");
  const url="https://api.cloudflare.com/client/v4/accounts/"+
    env.EDUSENTIA_RECOVERY_CF_ACCOUNT_ID+"/r2/temp-access-credentials";
- const request={bucket,parentAccessKeyId,permission,ttlSeconds,prefixes:[prefix]};
+ // Object-level actions are deliberately narrower than object-read-write:
+ // the recovery runner never needs DeleteObject, CopyObject or bucket admin.
+ // Cloudflare permits either permission or actions, not both.
+ const actions=permission==="object-read-write"
+   ?["HeadObject","GetObject","ListObjectsV2","PutObject"]
+   :["HeadObject","GetObject","ListObjectsV2"];
+ const request={bucket,parentAccessKeyId,actions,ttlSeconds,prefixes:[prefix]};
  let response;
  try{response=await fetcher(url,{method:"POST",headers:{
    "Content-Type":"application/json",
