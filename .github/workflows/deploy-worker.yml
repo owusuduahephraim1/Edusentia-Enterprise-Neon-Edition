@@ -70,7 +70,11 @@ jobs:
               echo 'Source merge authorized only. Production Worker, template, tenant migrations and R2 writes are skipped.'
               echo 'Protected QA credentials, isolated encrypted restore, locked-template readiness and immutable student baseline must be certified before activation.'
             } >> "$GITHUB_STEP_SUMMARY"
-            exit 0
+            # The Pages workflow_run trigger treats a successful Worker
+            # workflow as approval to publish matching frontend code. A
+            # skipped deploy marked success would bypass that safety gate.
+            echo "::error::Student alias production activation is not certified. Refusing Worker AND dependent frontend publication."
+            exit 1
           fi
           echo 'ready=true' >> "$GITHUB_OUTPUT"
   deploy:
