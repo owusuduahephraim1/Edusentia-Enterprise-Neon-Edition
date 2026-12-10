@@ -1,0 +1,74 @@
+name: Nipe Paystack serving webhook read-only attestation (NO CHARGE)
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/nipe-paystack-serving-webhook-readonly.yml"
+      - "scripts/nipe-paystack-serving-webhook-readonly-audit.mjs"
+      - "scripts/audit-production-paystack-worker-bindings.mjs"
+      - "tests/nipe-paystack-serving-webhook-readonly-audit.test.mjs"
+      - "tests/audit-production-paystack-worker-bindings.test.mjs"
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/nipe-paystack-serving-webhook-readonly.yml"
+      - "scripts/nipe-paystack-serving-webhook-readonly-audit.mjs"
+      - "scripts/audit-production-paystack-worker-bindings.mjs"
+      - "tests/nipe-paystack-serving-webhook-readonly-audit.test.mjs"
+      - "tests/audit-production-paystack-worker-bindings.test.mjs"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: nipe-paystack-serving-webhook-get-only-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  synthetic-readonly-security-contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Verify GET-only production URL and Worker metadata acceptance
+        run: |
+          set -euo pipefail
+          node --check scripts/nipe-paystack-serving-webhook-readonly-audit.mjs
+          node --test \
+             tests/nipe-paystack-serving-webhook-readonly-audit.test.mjs \
+             tests/audit-production-paystack-worker-bindings.test.mjs \
+             tests/audit-nipe-worker-rollback-baseline.test.mjs
+      - name: State synthetic test limitation
+        if: always()
+        run: |
+          {
+            echo "### Nipe serving webhook: synthetic GET-only contract"
+            echo "- No Cloudflare secrets, Paystack POST, events, database or deployment."
+            echo "- No webhook signature delivered by Paystack was tested."
+          } >> "$GITHUB_STEP_SUMMARY"
+  actual-serving-readonly:
+    needs: synthetic-readonly-security-contract
+    if: >-
+      github.repository == 'owusuduahephraim1/Edusentia-Enterprise-Neon-Edition' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: GET current 100% Cloudflare Worker and existing webhook path, no POST
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_ACCOUNT_ID"
+          test -n "$CLOUDFLARE_API_TOKEN"
+          node scripts/nipe-paystack-serving-webhook-readonly-audit.mjs
