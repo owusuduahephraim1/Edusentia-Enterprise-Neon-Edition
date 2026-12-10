@@ -222,6 +222,40 @@ async function signatureValid(env:Env,body:string,headers:Headers){
 export async function handleBillingWebhook(request:Request,env:Env,sql:any,requestId:string):Promise<Response|null>{
   if(new URL(request.url).pathname!=="/api/billing/paystack/webhook")return null;
   if(request.method!=="POST")return error("method_not_allowed","POST required",405,requestId);
+  // Temporary LIVE webhook-origin diagnostic, deliberately separate from
+  // merchant activation. This accepts ONLY a timestamped, whsec_-signed
+  // provider ping with a short expiry, while every payment switch remains
+  // disabled. No database read/write, transaction verification or checkout.
+  // A synthetic HMAC does not prove a Paystack-originated delivery; corroborate
+  // with Paystack's own event log and the serving Worker's audit log.
+  if(env.PAYSTACK_WEBHOOK_DIAGNOSTIC_ENABLED==="true"){
+    const expiresAt=Date.parse(String(env.PAYSTACK_WEBHOOK_DIAGNOSTIC_EXPIRES_AT||""));
+    const validWindow=Number.isFinite(expiresAt)&&
+      expiresAt>Date.now()&&expiresAt<=Date.now()+6*60*60*1000;
+    const modeIsDisabled=env.PAYSTACK_MODE==="disabled"&&
+      env.BILLING_CHECKOUT_ENABLED!=="true"&&
+      env.PAYSTACK_LIVE_APPROVED!=="true";
+    const whsecReady=env.PAYSTACK_WEBHOOK_SIGNING_MODE==="modern"&&
+      /^whsec_[A-Za-z0-9_-]{8,}$/.test(String(env.PAYSTACK_WEBHOOK_SECRET||""));
+    if(!validWindow||!modeIsDisabled||!whsecReady)
+      return error("billing_not_configured","Payment provider is not configured",503,requestId);
+    if(!/^application\/json(?:\s*;|\s*$)/i.test(String(request.headers.get("content-type")||"")))
+      return error("unsupported_media_type","JSON content type required",415,requestId);
+    const probeBody=await request.text();
+    if(probeBody.length>2048)
+      return error("payload_too_large","Webhook ping exceeds safe limit",413,requestId);
+    if(!await signatureValid(env,probeBody,request.headers))
+      return error("invalid_signature","Webhook authorization failed",403,requestId);
+    let probeEvent:any;
+    try{probeEvent=JSON.parse(probeBody);}
+    catch{return error("invalid_webhook_payload","JSON object required",400,requestId);}
+    if(!probeEvent||typeof probeEvent!=="object"||Array.isArray(probeEvent)||
+       probeEvent.event!=="ping")
+      return error("billing_not_configured","Payment events remain disabled",503,requestId);
+    // Safe operational audit marker only. Never log body, credentials or sender.
+    console.info(JSON.stringify({event:"paystack_signed_ping_verified",requestId}));
+    return json({ok:true,ping:true,checkoutEnabled:false,paymentProcessed:false});
+  }
   // Webhooks are allowed when checkout is later paused so already-initialized
   // orders can settle. They are NEVER accepted in a disabled/wrong-key
   // provider environment. A valid HMAC alone cannot override this gate.

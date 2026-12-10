@@ -1,0 +1,50 @@
+name: Nipe Paystack signed ping-only diagnostic (NO CHARGE)
+on:
+  pull_request:
+    paths:
+      - "worker/src/subscription-billing.ts"
+      - "worker/src/types.ts"
+      - "worker/wrangler.jsonc"
+      - "tests/nipe-paystack-signed-ping-only.test.mjs"
+      - ".github/workflows/nipe-paystack-signed-ping-only.yml"
+  push:
+    branches: [main]
+    paths:
+      - "worker/src/subscription-billing.ts"
+      - "worker/src/types.ts"
+      - "worker/wrangler.jsonc"
+      - "tests/nipe-paystack-signed-ping-only.test.mjs"
+      - ".github/workflows/nipe-paystack-signed-ping-only.yml"
+permissions:
+  contents: read
+concurrency:
+  group: nipe-paystack-signed-ping-no-charge-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  synthetic-hmac-and-closed-billing:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Verify genuine Worker raw-body cryptography using synthetic secrets only
+        run: |
+          set -euo pipefail
+          node --test tests/nipe-paystack-signed-ping-only.test.mjs
+          node --test tests/paystack-webhook-signature.test.mjs
+          node --test tests/paystack-webhook-payload-acceptance.test.mjs
+          node --test tests/subscription-billing-contract.test.mjs
+      - name: Show limitations of no-charge synthetic testing
+        if: always()
+        run: |
+          {
+            echo '### Paystack signed-ping diagnostic: synthetic HMAC testing only'
+            echo '- No Paystack API key, whsec credential, Neon connection, Cloudflare token or R2 secrets.'
+            echo '- Signed ping accepted only under explicit 6-hour diagnostic flag; charge.success refused.'
+            echo '- Checkout remains OFF; no transaction, licence, storage or database change.'
+            echo '- Does NOT verify actual Paystack-originated delivery or serving Worker version.'
+          } >> "$GITHUB_STEP_SUMMARY"
