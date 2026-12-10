@@ -28,6 +28,9 @@ export interface Env {
   PAYSTACK_MODE?: string;
   /** Explicit webhook signing method: disabled, legacy (sk_*), or modern (whsec_*). */
   PAYSTACK_WEBHOOK_SIGNING_MODE?: string;
+  /** Time-limited no-charge Paystack ping-only diagnostic; never accepts charge.success. */
+  PAYSTACK_WEBHOOK_DIAGNOSTIC_ENABLED?: string;
+  PAYSTACK_WEBHOOK_DIAGNOSTIC_EXPIRES_AT?: string;
   /** Expiring test-only checkout gate; never used to authorize live payments. */
   PAYSTACK_QA_TEST_CHECKOUT_EXPIRES_AT?: string;
   /** TEST-only synthetic billing contact, never used for production users. */
