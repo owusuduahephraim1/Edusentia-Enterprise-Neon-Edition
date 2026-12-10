@@ -40,11 +40,14 @@ test('super admin sees both short and canonical codes and cannot force a client 
   assert.match(ui,/Number\(reg\.initial_license_grace_days\?\?14\)/);
 });
 test('the public alias is never substituted for canonical school routing or student admission',()=>{
-  for(const path of ['worker/src/tenant-db.ts','worker/src/provisioning.ts']){
-    const text=source(path);
-    assert.match(text,/tenant_code|tenantCode/);
-    assert.doesNotMatch(text,/public_school_code/);
-  }
+  const tenantDb=source('worker/src/tenant-db.ts');
+  assert.match(tenantDb,/tenant_code|tenantCode/);
+  assert.doesNotMatch(tenantDb,/public_school_code/);
+  const provisioner=source('worker/src/provisioning.ts');
+  assert.match(provisioner,/tenantDatabaseName\(String\(t\.tenant_code\)\)/);
+  assert.match(provisioner,/tc\.public_school_code/);
+  assert.match(provisioner,/app\.configure_student_public_school_code/);
+  assert.doesNotMatch(provisioner,/tenantDatabaseName\(String\(t\.public_school_code\)\)/);
   const auth=source('worker/src/auth.ts');
   assert.match(auth,/public_school_code=/);
   assert.match(auth,/canonicalCode/);
