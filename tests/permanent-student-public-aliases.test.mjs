@@ -82,3 +82,24 @@ test("production Worker release verifies every isolated tenant migration before 
   assert.match(gate,/student_public_aliases\)=0/);
   assert.match(gate,/not has_table_privilege/);
 });
+
+test("portable encrypted backups preserve aliases, immutable high-watermarks and legacy restore safety",()=>{
+  const backup=read("worker/src/backup-service.ts");
+  const restore=read("worker/src/restore-service.ts");
+  const migration=read("database/reference-compat/0103_student_public_alias_backup_restore.sql");
+  for(const table of ["student_public_alias_sequences","student_public_aliases"]){
+    assert(backup.includes('"'+table+'"'),"Backup inventory missing "+table);
+    assert(restore.includes('"'+table+'"'),"Restore inventory missing "+table);
+    assert(migration.includes("'"+table+"'"),"SQL allowlist missing "+table);
+  }
+  assert.match(migration,/greatest\(public\.student_public_alias_sequences\.last_number,excluded\.last_number\)/);
+  assert.match(migration,/Immutable historical admission alias conflict/);
+  assert.match(migration,/on conflict\(student_id\) do nothing/);
+  assert.match(restore,/restore_public_admissions_missing/);
+  assert.match(restore,/archivedPublicCode!==currentPublicCode/);
+  assert.match(restore,/school_restore_apply_student_public_alias_table/);
+  assert.match(installer,/run_once "0103_student_public_alias_backup_restore"/);
+  const gate=read("scripts/verify-student-public-alias-release-readiness.mjs");
+  assert.match(gate,/0103_student_public_alias_backup_restore/);
+  assert.match(gate,/school_restore_apply_student_public_alias_table/);
+});
