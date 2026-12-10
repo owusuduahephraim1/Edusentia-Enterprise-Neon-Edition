@@ -2,7 +2,9 @@ name: Nipe GH₵2 billing-only Worker candidate (dry-run, no deploy)
 
 # Build ONLY the exact 2026-12-09 published Worker with 3 reviewed payment
 # guard files from main. No student-alias code or 0102/0103/0104 migrations.
-# This pipeline NEVER calls Cloudflare APIs or Paystack and cannot collect GHS.
+# PRs have no production credentials and use --dry-run only. After merger
+# the main-only job may upload a DISABLED version, never deploy traffic.
+# No job initiates Paystack requests or real-money transactions.
 on:
   pull_request:
     paths:
