@@ -42,7 +42,9 @@ test("Main-only cloud version upload preserves deployed traffic and payment rest
   assert.match(uploadJob,/github\.ref == 'refs\/heads\/main'/);
   assert.match(uploadJob,/needs: isolated-worker-build/);
   assert.match(uploadJob,/node source\/scripts\/audit-production-paystack-worker-bindings\.mjs/);
-  assert.ok(uploadJob.includes('npx wrangler versions upload --config wrangler-upload-limited.jsonc --env="" --strict --keep-vars'));
+  assert.ok(uploadJob.includes('npx --yes wrangler@4.151.3 versions upload --config wrangler-upload-limited.jsonc --env="" --strict --keep-vars'));
+  assert.match(uploadJob,/Cloudflare[\s\S]*fixed this in released Wrangler 4\.151\.3/);
+  assert.doesNotMatch(uploadJob,/npx wrangler versions upload --config/);
   assert.ok(uploadJob.includes('pattern:"api.edusentia.com",zone_name:"edusentia.com"'));
   assert.ok(uploadJob.includes('custom_domain:true,enabled:true,previews_enabled:false'));
   assert.ok(uploadJob.includes('upload.workers_dev=true'));
