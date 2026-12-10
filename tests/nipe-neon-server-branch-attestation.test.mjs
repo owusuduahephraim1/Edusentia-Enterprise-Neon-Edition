@@ -46,7 +46,7 @@ test('incorrect target branch stops before any connection attempt',async()=>{
 });
 test('server-query process performs only parameterless SELECT and hides credentials',async()=>{
  const child=new EventEmitter(),stdout=new EventEmitter(),stderr=new EventEmitter();
- child.stdout=stdout;child.stderr=stderr;child.kill=()=>{};
+ child.stdout=stdout;child.stderr=stderr;child.kill=()=>{};stderr.resume=()=>{};
  const runner=(exe,args,opts)=>{
    assert.equal(exe,'psql');assert.equal(args.at(-2),'-c');
    assert.match(args.at(-1),/^SELECT json_build_object/);
