@@ -64,3 +64,14 @@ test('server-query process performs only parameterless SELECT and hides credenti
  });
  assert.equal(checkServerBranchEvidence(txt,SOURCE),true);
 });
+
+test('missing postmaster Neon setting and synthetic session overrides fail closed',()=>{
+ const source=JSON.parse(evidence(SOURCE));
+ for(const changes of [
+  {branch:null},{branch:'fake-branch'},{context:null},
+  {origin:'session'},{origin:'database'}
+ ]){
+  assert.throws(()=>checkServerBranchEvidence(JSON.stringify({...source,...changes}),SOURCE),
+   /NIS_NEON_SQL_SERVER_BRANCH_IDENTITY_MISMATCH/);
+ }
+});
