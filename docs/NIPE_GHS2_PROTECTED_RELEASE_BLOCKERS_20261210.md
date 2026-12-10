@@ -2,6 +2,39 @@
 
 **Status: NO-GO for live collection, 10 December 2026.** This document is a handoff grounded in actual protected GitHub Actions and Neon/Cloudflare read-only verification. It does not authorize release.
 
+
+## Verified Work-mode continuation, 10 December 2026, 18:59 UTC
+
+**This updates the older lists of missing credentials below. The earlier blocked runs remain historical audit evidence, not current inventory. Live payment remains NO-GO.**
+
+### Configuration completed in protected accounts
+
+- Isolated Nipe restore database URL is now saved in the protected GitHub `nipe-production-recovery` environment, with `NIS_PRIVATE_DATA_PROCESSING_APPROVED=true`. The approved `br-morning-block-b5d9nn4y` recovery branch is protected; its isolated database, under the dedicated restore login, still contains zero user tables.
+- Separate Cloudflare R2 source read-only and target read/write S3 credentials were installed for the correct buckets. Their four protected GitHub secret entries are present. **These credentials expire 17 December 2026.** Existing Cloudflare account secrets were preserved.
+- A dedicated 256-bit NIPG full PostgreSQL archive encryption key was installed as a protected GitHub environment secret. Full archive decryption/restoration and independently tested escrow are still outstanding.
+- In the protected Paystack verification environment, the owner securely installed the existing Live API and webhook secret credentials. An owner-approved GET-only run successfully authenticated the Paystack Live merchant, then stopped because the configured production webhook appears only as a **legacy all-events endpoint**, not a unique enabled modern webhook subscribing to charge.success. No transaction or genuine modern signed webhook was tested.
+- Release approvals and reviewers were hardened to main-only. Nipe recovery uses the documented sole-owner dispatch/review procedure without administrator bypass; Paystack independent-review protections were restored after its one-run exception. Do not loosen these protected environments.
+
+### Exact remaining production recovery credentials and data safeguards
+
+1. `NIS_PRODUCTION_SOURCE_URL`: no dedicated `nipe_backup_readonly` production source login has been provisioned or demonstrated to see every required record under forced RLS while having no effective write paths. Direct inspection shows that the existing `edusentia_runtime` user has INSERT, UPDATE, DELETE, BYPASSRLS, CREATEROLE and CREATEDB privileges, and cannot serve as the backup-only credential. There are **289 physical school tables in 11 schemas**, of which **235 enable RLS and 152 force RLS**. A source-name match, plain SELECT grant or session read-only switch is insufficient.
+2. `NIS_NEON_API_KEY`: no proven Viewer-only identity has been supplied for live branch protection inspection. Neon project-scoped organization keys provide Editor-level authority and must not be installed merely to make readiness green. A strictly Viewer-authorized personal identity or independently reviewed equivalent is required.
+
+The last protected readiness execution [#48604873810](https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/48604873810) predates the R2 and archive-key installation; its seven missing entries are no longer the authoritative current list. No later fully passing protected recovery job has been demonstrated.
+
+### Continuing recovery implementation and unchanged production boundary
+
+Draft [PR #155](https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/pull/155) incorporates the current **289-table/11-schema** catalog and a new PostgreSQL server-configured `neon.branch_id` attestation. Direct Neon SELECT verified this setting on the real production and isolated recovery branches has `postmaster` context and configuration-file origin. Its new recovery gate checks both connected branches before dump, restore or R2 work. That defense in depth does **not** replace protected-branch API evidence or source privilege review. Draft-only synthetic tests have been added; CI verification is **not yet complete**, and draft PR #155 must not be merged wholesale or deployed without reviewing unrelated Worker/frontend changes.
+
+Nipe remains on the Professional control-plane plan, with 58 active students, three withdrawn, zero billing orders/events and the GH₵2.00 Enterprise Academic Term price unchanged. A different `app.tenant_licenses` record still shows Starter; the Upgrade Plan UI was traced to `platform.tenant_control`. No entitlement has been changed. The latest NISB2 application backup completed on 8 December 2026 at 19:17 UTC and passed recorded verification; its 72-hour release-freshness gate closes **11 December 2026, 19:17 UTC**. The 98-object encrypted R2 copy remains valid ciphertext integrity evidence, not proof of physical restore.
+
+**Release order:** finish least-privilege source export and independent provider branch verification; rerun protected readiness; complete authenticated full-PostgreSQL and isolated R2 physical restore with application-level acceptance; coordinate legacy-to-modern Paystack endpoint and serving-Worker signing cutover while checkout remains disabled; verify genuine signed delivery; refresh the time-limited backup when necessary; seek explicit owner approval for billing-only Worker promotion and, separately, exactly one owner-initiated GH₵2.00 payment. Keep student-alias activation isolated. **Payment HOLD.**
+
+**Latest engineering evidence:** [Issue #180](https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/issues/180), particularly [Work-mode credential completion](https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/issues/180#issuecomment-7596214860) and [server-branch identity continuation](https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/issues/180#issuecomment-7597038536).
+
+---
+
+
 ## Verified protections
 
 The latest completed Nipe full encrypted NISB2 backup is from 8 December 2026. Its linked encrypted recovery rehearsal passed 65 tables, 1,964 rows and 95 protected storage attachments. The entire 98-object sealed archive, 169,543,617 bytes, was copied into the existing private same-account recovery R2 bucket and full SHA-256 readback passed in [run #48579492857](https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/48579492857). This establishes ciphertext integrity only, not independent physical restoration.
