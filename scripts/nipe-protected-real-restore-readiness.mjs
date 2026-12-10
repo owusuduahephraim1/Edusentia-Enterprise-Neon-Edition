@@ -29,7 +29,7 @@ export function auditProtectedRecoveryPrereqs(env={}){
   if(env.NIS_PRIVATE_DATA_PROCESSING_APPROVED!=='true')
     invalid.push('NIS_PRIVATE_DATA_PROCESSING_APPROVED');
   if(env.NIS_PRODUCTION_SOURCE_URL &&
-    !matching(env.NIS_PRODUCTION_SOURCE_URL,SOURCE_HOST,SOURCE_DB,'edusentia_runtime'))
+    !matching(env.NIS_PRODUCTION_SOURCE_URL,SOURCE_HOST,SOURCE_DB,'nipe_backup_readonly'))
     invalid.push('NIS_PRODUCTION_SOURCE_URL identity');
   if(env.NIS_ISOLATED_DATABASE_URL &&
     !matching(env.NIS_ISOLATED_DATABASE_URL,TARGET_HOST,TARGET_DB,'nipe_isolated_restore_20261208'))

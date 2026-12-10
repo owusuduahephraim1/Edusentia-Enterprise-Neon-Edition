@@ -14,7 +14,7 @@ The 100% original Worker rollback version is 429af7c9-7a9a-4d89-ab2f-ddf6e0d491f
 
 Navigate to repository Settings > Environments > nipe-production-recovery. Actual protected [run #48584968142](https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/48584968142) passed offline tests but failed closed because the following eight protected environment secret names were unavailable:
 
-- NIS_PRODUCTION_SOURCE_URL: Direct Neon production source, host ep-green-night-b5ctawee.c-7.us-east-2.aws.neon.tech, role edusentia_runtime, database edusentia_nis_000001, TLS sslmode=require; strictly read-only source.
+- NIS_PRODUCTION_SOURCE_URL: Direct Neon production source, host ep-green-night-b5ctawee.c-7.us-east-2.aws.neon.tech, role nipe_backup_readonly, database edusentia_nis_000001, TLS sslmode=require; dedicated read-only source. Before provisioning this secret, independently attest effective privileges and complete dump visibility across forced-RLS tables. Do not install the write-capable application login. The draft restore executor must enforce the same identity before release.
 - NIS_ISOLATED_DATABASE_URL: Dedicated isolated recovery-only role nipe_isolated_restore_20261208 on protected branch br-morning-block-b5d9nn4y, host ep-soft-snow-b5pdbtl4.c-7.us-east-2.aws.neon.tech, database edusentia_nis_real_recovery_20261208, TLS sslmode=require. Target was independently verified EMPTY.
 - NIS_FULL_PG_KEY_HEX: Privately generated 32 cryptographically random bytes, encoded as 64 hex characters, stored as a secret. Used only for the separate NIPG01 full PostgreSQL archive; never export or reuse the Cloudflare Worker BACKUP_ENCRYPTION_KEY.
 - NIS_NEON_API_KEY: Protected, least-privilege Neon branch identity inspection credential.
