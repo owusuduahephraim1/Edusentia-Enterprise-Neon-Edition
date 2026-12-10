@@ -21,6 +21,8 @@ test("Checkout is explicitly disabled by default in all configured Worker enviro
  assert.equal(wrangler.vars.BILLING_CHECKOUT_ENABLED,"false");
  assert.equal(wrangler.vars.PAYSTACK_MODE,"disabled");
  assert.equal(wrangler.vars.PAYSTACK_LIVE_APPROVED,"false");
+ assert.equal(wrangler.vars.PAYSTACK_LIVE_PILOT_SCOPE,"disabled");
+ assert.equal(wrangler.vars.PAYSTACK_LIVE_PILOT_EXPIRES_AT,"");
  assert.equal(wrangler.env.staging.vars.BILLING_CHECKOUT_ENABLED,"false");
  assert.equal(wrangler.env.staging.vars.PAYSTACK_MODE,"disabled");
  assert.equal(wrangler.env.staging.vars.PAYSTACK_LIVE_APPROVED,"false");
@@ -56,12 +58,23 @@ test("Legacy Test Mode uses sk_test_ for signed webhooks without requiring whsec
  assert.equal(isReady({...legacy,PAYSTACK_WEBHOOK_SIGNING_MODE:"modern"}),false);
 });
 
-test("Live billing cannot start without independent live-mode approval",()=>{
+test("Live billing requires independent live approval and a 24h Nipe GH₵2.00 scope",()=>{
  const live={...valid,PAYSTACK_MODE:"live",PAYSTACK_SECRET_KEY:"sk_live_synthetic_merchant_key"};
+ const pilot={
+   ...live,
+   PAYSTACK_LIVE_APPROVED:"true",
+   PAYSTACK_LIVE_PILOT_SCOPE:"nis-enterprise-term-ghs2-v1",
+   PAYSTACK_LIVE_PILOT_EXPIRES_AT:new Date(Date.now()+8*60*60*1000).toISOString()
+ };
  assert.equal(isReady(live),false);
- assert.equal(isReady({...live,PAYSTACK_LIVE_APPROVED:"true"}),true);
- assert.equal(isReady({...live,PAYSTACK_WEBHOOK_SIGNING_MODE:"legacy",PAYSTACK_WEBHOOK_SECRET:"",PAYSTACK_LIVE_APPROVED:"true"}),true);
- assert.equal(isReady({...live,PAYSTACK_LIVE_APPROVED:"true",PAYSTACK_SECRET_KEY:"sk_test_wrong_mode"}),false);
+ assert.equal(isReady({...live,PAYSTACK_LIVE_APPROVED:"true"}),false,"Global live flags alone cannot activate unrestricted real-money checkout");
+ assert.equal(isReady(pilot),true);
+ assert.equal(isReady({...pilot,PAYSTACK_WEBHOOK_SIGNING_MODE:"legacy",PAYSTACK_WEBHOOK_SECRET:""}),true);
+ assert.equal(isReady({...pilot,PAYSTACK_SECRET_KEY:"sk_test_wrong_mode"}),false);
+ assert.equal(isReady({...pilot,PAYSTACK_LIVE_PILOT_SCOPE:"all-schools"}),false);
+ assert.equal(isReady({...pilot,PAYSTACK_LIVE_PILOT_SCOPE:"disabled"}),false);
+ for(const value of ["", "bad",new Date(Date.now()-1000).toISOString(),new Date(Date.now()+48*60*60*1000).toISOString()])
+   assert.equal(isReady({...pilot,PAYSTACK_LIVE_PILOT_EXPIRES_AT:value}),false,value);
 });
 test("Neither mode can bypass the enabled feature switch",()=>{
  for(const mode of ["test","live"]){
