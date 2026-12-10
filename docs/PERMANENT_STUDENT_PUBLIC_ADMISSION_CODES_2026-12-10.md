@@ -1,0 +1,36 @@
+# Permanent short public student admission numbers
+**Date:** 10 December 2026
+**Status:** QA implementation. No production migration or Nipe renumbering authorized by this PR.
+
+## Supabase baseline and Neon safeguards
+Read the preserved Supabase reference archive in the Edusentia Enterprise Library before implementation. Its student directory, enrollments and `generate_school_identifier` use a canonical `admission_no`. In the Neon edition, migrations `0058_reusable_student_admission_numbers` and `0080_shared_division_student_admission_numbers` permit **canonical number reuse after archive**, while `save_student` inserts the student before inserting their first enrollment. Therefore, stripping leading zeros from `admission_no` would not create a safe permanent identity. Do not change either reference implementation.
+
+## Additive design
+`database/reference-compat/0102_permanent_student_public_aliases.sql` adds:
+- A nullable, immutable-once-set `school_settings.public_school_code`, configured only by protected tenant provisioning from the master-approved public code (`WWM26`, etc.). Existing schools without an approved alias keep NULL.
+- A separate, append-only `student_public_aliases` mapping based on immutable student UUID and distinct never-reused public number, with no cascading delete or personal data.
+- A monotonic `student_public_alias_sequences` allocator per **original admission division**, using PostgreSQL's atomic `ON CONFLICT DO UPDATE` and a per-student transaction advisory lock.
+- An `AFTER INSERT ON enrollments` trigger so the initial admission class determines the alias. `CR` (Crèche), `KG`, `NS`, `BS` etc. come from the already approved `student_class_identifier_prefix` mapping. Promotion and later class changes never alter the public alias.
+- Restricted table privileges and read-only wrappers around the **existing class/role/archive-scoped** `search_students_v5` and `get_student_record_v5` certified routines. These preserve the original authorization and add `public_admission_no` in authorized responses. A public alias search also resolves to the student UUID, avoiding confusion when a canonical number has been recycled.
+- Provisioner calling `app.configure_student_public_school_code` before a new isolated tenant becomes ready. No extra school-identifier configuration step for nontechnical administrators.
+
+The UI shows the public alias first where available and the canonical admission number beneath it. The Student Directory CSV adds `public_admission_no` **without removing** `admission_no`. Existing Nipe report cards, signed QR links, archival reports, enrollment records and student portal integration still use the canonical admission number. Do not change those until separately reviewed for full alias compatibility.
+
+## QA evidence
+- Dedicated Neon project `damp-bird-25634962`, **child branch only** `qa-student-public-aliases-20261210` (`br-fancy-silence-befb59hi`), database `edusentia_qa_000001`. A 28-statement additive migration completed atomically. Master QA and production remain untouched.
+- Verified schema migration marker, allocation trigger and no public alias INSERT permission for `edusentia_worker_runtime`.
+- Inside a SQL SAVEPOINT, used a synthetic configured school (`WWM-000001` -> `WWM26`), two newly enrolled Basic 5 learners. Returned `WWM26-STU-BS1` and `WWM26-STU-BS2`, retaining old `WWM000001-STU-BS001/002`.
+- A direct attempt to update an issued alias returned SQLSTATE 42501 as intended.
+- Authenticated test using synthetic QA administrator role confirmed `search_students_public_v1` and `get_student_record_public_v1` recognize short public IDs.
+- After archiving the original student and reusing canonical `WWM000001-STU-BS001`, the new student received `WWM26-STU-BS3`. Original alias `WWM26-STU-BS1` remained linked to the archived UUID.
+- Every synthetic user, alias, enrollment, class update and temporary school-code setting was **rolled back to the savepoint**; readback: zero student records and aliases.
+
+## Production gates
+1. Pass all Node, Chromium, Worker, tenant template and disposable Postgres checks. Confirm full historical import, report publication and student portal compatibility.
+2. Obtain protected owner approval for **tenant schema** `0102` on the locked template and existing isolated tenant databases. Verify Nipe school short code is NULL, Nipe student counts and admissions identical, no generated aliases for historical students.
+3. Verify tenant-template and serving Workers use the same certified schema before publishing code. Do **not** serve the new certified wrappers until `0102` is installed in every tenant database that may be routed.
+4. Confirm new school provisioning receives the master public code and sets it one time, and that school-specific MFA and role boundaries remain intact.
+5. Perform a user-visible read-only UAT for a synthetic new school, then activate approved future registrations through their existing protected flow.
+6. Do not enable public applicant onboarding, Paystack LIVE, disaster recovery, or historical Nipe alias backfill in this release.
+
+**Limits:** Only Student Directory and Student Record editing show short aliases in this first stage. Report cards, certificates, ID card QR, external exports and their signed historical identifiers remain canonical. Any proposal to replace those must retain dual identification, auditability and reissue controls.
