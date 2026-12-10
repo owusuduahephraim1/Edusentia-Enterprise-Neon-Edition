@@ -87,7 +87,7 @@ function manifest(){
   }
   assert(school.includes("20261203-sticky-v7"),"Missing current school sticky UI release");
   assert(platform.includes("20261203-sticky-v7"),"Missing current platform sticky UI release");
-  assert(school.includes("20261209-sticky-v8"),"Missing new school sticky stack");
+  assert(school.includes("20261210-mobile-compact-v1"),"Missing new school sticky stack");
   assert(platform.includes("20261209-sticky-v8"),"Missing new platform sticky stack");
   assert(platform.includes('license-renewal-centre.js?v=renewal-layout-v2'),"Platform login must load the renewal feature bundle");
   assert(platform.includes('license-renewal-centre.css?v=renewal-hero-flow-v3'),"Platform login must load the renewal feature styles");
