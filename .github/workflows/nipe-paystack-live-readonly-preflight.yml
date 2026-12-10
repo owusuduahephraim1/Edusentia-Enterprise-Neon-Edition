@@ -1,0 +1,60 @@
+name: Nipe Paystack Live GET-only credential and webhook preflight (NO CHARGE)
+on:
+  pull_request:
+    paths:
+      - 'scripts/nipe-paystack-live-readonly-preflight.mjs'
+      - 'tests/nipe-paystack-live-readonly-preflight.test.mjs'
+      - '.github/workflows/nipe-paystack-live-readonly-preflight.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/nipe-paystack-live-readonly-preflight.mjs'
+      - 'tests/nipe-paystack-live-readonly-preflight.test.mjs'
+      - '.github/workflows/nipe-paystack-live-readonly-preflight.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: nipe-paystack-live-readonly
+  cancel-in-progress: false
+jobs:
+  synthetic-contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Verify strict no-charge, no-provider-write contracts
+        run: |
+          node --check scripts/nipe-paystack-live-readonly-preflight.mjs
+          node --test tests/nipe-paystack-live-readonly-preflight.test.mjs
+  protected-live-merchant-readonly:
+    if: >-
+      github.event_name != 'pull_request' &&
+      github.ref == 'refs/heads/main' &&
+      github.repository == 'owusuduahephraim1/Edusentia-Enterprise-Neon-Edition'
+    needs: synthetic-contract
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    environment:
+      name: paystack-live-verification
+    env:
+      PAYSTACK_LIVE_PILOT_SECRET_KEY: ${{ secrets.PAYSTACK_LIVE_PILOT_SECRET_KEY }}
+      PAYSTACK_LIVE_PILOT_WEBHOOK_SECRET: ${{ secrets.PAYSTACK_LIVE_PILOT_WEBHOOK_SECRET }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Verify actual Paystack Live read API and registered endpoint (GET only)
+        run: node scripts/nipe-paystack-live-readonly-preflight.mjs
+      - name: Declare NO PAYMENT and NO DEPLOY boundaries
+        if: always()
+        run: |
+          {
+            echo 'PROTECTED LIVE verification, read-only GET. No transaction initialized, no charge, no webhook ping.'
+            echo 'This does not prove the encrypted Cloudflare Worker binding equals the GitHub protected credential.'
+            echo 'NISB2 physical restore and payment-specific Worker version promotion remain independently blocked.'
+          } >> "$GITHUB_STEP_SUMMARY"
