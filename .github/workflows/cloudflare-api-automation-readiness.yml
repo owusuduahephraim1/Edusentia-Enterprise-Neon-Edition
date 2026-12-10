@@ -1,0 +1,67 @@
+name: Cloudflare GitHub Actions API readiness (read-only)
+
+# No TinyFish, no live deploy, no API mutation. PRs execute offline tests only.
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/cloudflare-api-automation-readiness.yml"
+      - "scripts/cloudflare-api-automation-readiness.mjs"
+      - "tests/cloudflare-api-automation-readiness.test.mjs"
+      - "scripts/verify-worker-secret-bindings.mjs"
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/cloudflare-api-automation-readiness.yml"
+      - "scripts/cloudflare-api-automation-readiness.mjs"
+      - "tests/cloudflare-api-automation-readiness.test.mjs"
+      - "scripts/verify-worker-secret-bindings.mjs"
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudflare-api-readonly-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  offline-contract-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Validate audit source without privileged API access
+        run: |
+          set -euo pipefail
+          node --check scripts/cloudflare-api-automation-readiness.mjs
+          node --test tests/cloudflare-api-automation-readiness.test.mjs
+
+  authenticated-readonly-audit:
+    if: >-
+      github.event_name != 'pull_request' &&
+      github.ref == 'refs/heads/main' &&
+      github.repository == 'owusuduahephraim1/Edusentia-Enterprise-Neon-Edition'
+    needs: offline-contract-tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Verify existing Cloudflare token, Worker bindings and R2 access
+        run: |
+          set -euo pipefail
+          node scripts/cloudflare-api-automation-readiness.mjs
