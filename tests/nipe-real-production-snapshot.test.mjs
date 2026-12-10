@@ -70,7 +70,8 @@ test("a zero-exit synthetic pg_dump publishes encrypted archive only, then authe
  const pg=fakePg();
  const result=await exportNipeFullSnapshot({
   env:{...BASE,NIS_RECOVERY_OUTPUT_FILE:output},
-  spawnProcess:pg.spawnProcess
+  spawnProcess:pg.spawnProcess,
+  verifySource:async()=>({qualifiedForIsolatedPgDumpAttempt:true,sourceCatalogAudited:true})
  });
  assert.equal(result.archiveFormat,"NIPG01");
  assert.equal(result.encryptedArtifactVerified,true);
@@ -108,7 +109,8 @@ test("nonzero pg_dump fails without publishing incomplete encrypted data",async 
  const output=join(folder,"failed.nipg");
  await assert.rejects(()=>exportNipeFullSnapshot({
   env:{...BASE,NIS_RECOVERY_OUTPUT_FILE:output},
-  spawnProcess:fakePg({exitCode:1}).spawnProcess
+  spawnProcess:fakePg({exitCode:1}).spawnProcess,
+  verifySource:async()=>({qualifiedForIsolatedPgDumpAttempt:true,sourceCatalogAudited:true})
  }),/NIS_ENCRYPTED_FULL_SNAPSHOT_FAILED/);
  assert.deepEqual(await readdir(folder),[]);
 });
@@ -123,4 +125,17 @@ test("missing owner authorization and key cannot run any postgres command",async
    spawnProcess:()=>{throw Error("SPAWN_SHOULD_NOT_BE_CALLED");}
   }));
  }
+});
+
+test("standalone production export refuses insufficient source RLS privileges before pg_dump",async t=>{
+ const folder=await mkdtemp(join(tmpdir(),"nipe-no-source-bypass-"));
+ t.after(async()=>rm(folder,{recursive:true,force:true}));
+ let pgCalled=false;
+ await assert.rejects(()=>exportNipeFullSnapshot({
+  env:{...BASE,NIS_RECOVERY_OUTPUT_FILE:join(folder,"blocked.nipg")},
+  verifySource:async()=>({qualifiedForIsolatedPgDumpAttempt:false,sourceCatalogAudited:true}),
+  spawnProcess:()=>{pgCalled=true;throw Error("SHOULD_NEVER_SPAWN_PG_DUMP");}
+ }),/NIS_FULL_PG_SOURCE_PRIVILEGE_PREFLIGHT_REFUSED/);
+ assert.equal(pgCalled,false);
+ assert.deepEqual(await readdir(folder),[]);
 });
