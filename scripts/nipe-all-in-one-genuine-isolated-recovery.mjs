@@ -12,6 +12,7 @@ import {resolve,join,isAbsolute} from "node:path";
 import {pathToFileURL} from "node:url";
 import {mkdir} from "node:fs/promises";
 import {verifyNipePostmasterBranchAttestation} from "./nipe-neon-server-branch-attestation.mjs";
+import {verifyNipeFullPgSourcePrivileges} from "./nipe-pg-dump-source-privilege-audit.mjs";
 import {exportNipeFullSnapshot,validateProductionSource} from "./nipe-real-production-snapshot.mjs";
 import {performIsolatedDatabaseRestore,verifyIsolatedTarget} from "./nipe-real-isolated-db-restore.mjs";
 import {
@@ -86,6 +87,7 @@ export async function runAllInOneNipeRecovery({
  verifyPrivateR2=verifyNipePrivateRecoveryBucket,
  verifyNeon=verifyNipeNeonBranchIsolation,
  verifySql=verifyNipePostmasterBranchAttestation,
+ verifySource=verifyNipeFullPgSourcePrivileges,
  verifyR2Access=preflightNipeRealR2Access,
  createDir=mkdir,runId=env.NIS_RECOVERY_RUN_ID||randomUUID()
 }={}){
@@ -93,7 +95,7 @@ export async function runAllInOneNipeRecovery({
  if(!UUID.test(runId))refuse("NIS_ONE_PASS_RECOVERY_RUN_ID_INVALID");
  // Never export or write any data until BOTH live source and isolated target
  // identities have been validated locally and attested by Neon control plane.
- validateProductionSource({
+ const sourceLogin=validateProductionSource({
   url:env.NIS_PRODUCTION_SOURCE_URL,
   branchId:env.NIS_PRODUCTION_SOURCE_BRANCH_ID,
   approval:"NIPE-FULL-SNAPSHOT-READ-ONLY"
@@ -115,6 +117,14 @@ export async function runAllInOneNipeRecovery({
     sqlProof.serverSettingContext!=="postmaster")
   refuse("NIS_ONE_PASS_NEON_SQL_BRANCH_ATTESTATION_REFUSED");
  // Preserve independent provider-control-plane proof of branch protection.
+ // Catalog-only privilege audit must pass before any source records are
+ // dumped, before any R2 copy, and before the protected target is written.
+ // Full pg_dump requires BYPASSRLS across 152 FORCE-RLS tables, while the
+ // login must lack direct/indirect write and cross-tenant capabilities.
+ const sourceProof=await verifySource({pgEnv:sourceLogin.childEnv});
+ if(sourceProof?.qualifiedForIsolatedPgDumpAttempt!==true||
+    sourceProof?.sourceCatalogAudited!==true)
+  refuse("NIS_ONE_PASS_SOURCE_FULL_PG_PRIVILEGE_GATE_REFUSED");
  const neonProof=await verifyNeon({env});
  if(neonProof?.providerVerified!==true||neonProof?.targetProtected!==true)
   refuse("NIS_ONE_PASS_NEON_RECOVERY_TARGET_PROVIDER_REFUSED");
