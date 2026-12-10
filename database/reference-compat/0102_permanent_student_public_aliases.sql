@@ -35,6 +35,22 @@ drop trigger if exists student_public_alias_immutable on public.student_public_a
 create trigger student_public_alias_immutable before update or delete on public.student_public_aliases
 for each row execute function public.reject_student_public_alias_change();
 
+-- Once a school is assigned a public identity, ordinary school edits
+-- cannot replace or clear it. The initial assignment remains provisioning-only.
+create or replace function public.guard_student_public_school_code_update() returns trigger
+language plpgsql security definer set search_path=pg_catalog as $f$
+begin
+ if old.public_school_code is not null and new.public_school_code is distinct from old.public_school_code then
+  raise exception 'student_public_school_code_is_permanent' using errcode='42501';
+ end if;
+ return new;
+end $f$;
+drop trigger if exists student_public_school_code_immutable on public.school_settings;
+create trigger student_public_school_code_immutable before update of public_school_code
+ on public.school_settings for each row
+ execute function public.guard_student_public_school_code_update();
+revoke all on function public.guard_student_public_school_code_update() from public;
+
 -- Only Worker provisioning may call; not registered as a browser RPC.
 create or replace function app.configure_student_public_school_code(canonical_code text,short_code text)
 returns boolean language plpgsql security definer set search_path=pg_catalog,public,app as $f$
