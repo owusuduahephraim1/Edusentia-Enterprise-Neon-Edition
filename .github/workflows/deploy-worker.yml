@@ -42,7 +42,40 @@ env:
   CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
 jobs:
+  # A source-code merge is not permission to modify live school schemas.
+  # Existing protected QA credential attestations and physical restore checks
+  # remain outstanding. Default to a clean NO-DEPLOY for every Worker run
+  # whose source contains the unreleased student-alias SQL.
+  student_alias_activation_gate:
+    runs-on: ubuntu-24.04
+    outputs:
+      ready: ${{ steps.allow.outputs.ready }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: allow
+        name: Refuse premature production student alias activation
+        shell: bash
+        env:
+          STUDENT_ALIAS_PRODUCTION_RELEASE_APPROVED: ${{ vars.STUDENT_ALIAS_PRODUCTION_RELEASE_APPROVED }}
+        run: |
+          set -euo pipefail
+          if test -f database/reference-compat/0102_permanent_student_public_aliases.sql &&
+             test -f database/reference-compat/0103_student_public_alias_backup_restore.sql &&
+             test "$STUDENT_ALIAS_PRODUCTION_RELEASE_APPROVED" != true; then
+            echo 'ready=false' >> "$GITHUB_OUTPUT"
+            {
+              echo '### Permanent student alias release: NOT ACTIVATED'
+              echo 'Source merge authorized only. Production Worker, template, tenant migrations and R2 writes are skipped.'
+              echo 'Protected QA credentials, isolated encrypted restore, locked-template readiness and immutable student baseline must be certified before activation.'
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          echo 'ready=true' >> "$GITHUB_OUTPUT"
   deploy:
+    needs: student_alias_activation_gate
+    if: needs.student_alias_activation_gate.outputs.ready == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
