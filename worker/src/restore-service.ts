@@ -239,6 +239,11 @@ export async function executeRestore(env:Env,sql:TenantSql,ctx:SessionContext,bo
     await tenantTx<any[]>(sql,ctx,txn=>[txn`select public.school_restore_clear_operational_data(${id}::uuid)`]);
     const tables=prepared.payload.tables||{};
     for(const table of RESTORABLE_TABLES){
+      // Legacy archives made before public aliases remain valid for schools
+      // without a short public code (such as historical Nipe). Do not invent
+      // inventory rows absent from their signed backup manifest.
+      if((table==="student_public_aliases"||table==="student_public_alias_sequences")&&
+         !Array.isArray(tables[table]))continue;
       const rows=Array.isArray(tables[table])?tables[table].map(r=>remap(r,map)):[];
       // Preserve historical permanent aliases and monotonic division
       // sequences; these tables are reconciled, never cleared or renumbered.
