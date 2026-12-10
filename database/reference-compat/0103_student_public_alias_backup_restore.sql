@@ -155,7 +155,7 @@ begin
  if clean_name='student_public_alias_sequences' then
    -- Persist the highest ever issued number; a restore must never rewind it.
    insert into public.student_public_alias_sequences(class_prefix,last_number,updated_at)
-   select r.class_prefix,r.last_number,r.updated_at
+   select r.class_prefix,r.last_number,coalesce(r.updated_at,now())
    from jsonb_populate_recordset(null::public.student_public_alias_sequences,target_rows) r
    on conflict(class_prefix) do update
      set last_number=greatest(public.student_public_alias_sequences.last_number,excluded.last_number),
@@ -175,7 +175,7 @@ begin
    if corrupt then raise exception 'Immutable historical admission alias conflict' using errcode='23505';end if;
    insert into public.student_public_aliases
       (student_id,public_admission_no,school_code,class_prefix,serial_no,created_at)
-   select r.student_id,r.public_admission_no,r.school_code,r.class_prefix,r.serial_no,r.created_at
+   select r.student_id,r.public_admission_no,r.school_code,r.class_prefix,r.serial_no,coalesce(r.created_at,now())
    from jsonb_populate_recordset(null::public.student_public_aliases,target_rows) r
    on conflict(student_id) do nothing;
    get diagnostics new_count=row_count;
