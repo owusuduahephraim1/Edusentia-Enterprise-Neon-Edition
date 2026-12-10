@@ -21,7 +21,9 @@
     "PAYSTACK_LIVE_PILOT_SCOPE": "disabled",
     "PAYSTACK_LIVE_PILOT_EXPIRES_AT": "",
     "TENANT_TEMPLATE_DATABASE": "edusentia_tenant_template",
-    "PAYSTACK_WEBHOOK_SIGNING_MODE": "disabled"
+    "PAYSTACK_WEBHOOK_SIGNING_MODE": "disabled",
+    "PAYSTACK_WEBHOOK_DIAGNOSTIC_ENABLED": "false",
+    "PAYSTACK_WEBHOOK_DIAGNOSTIC_EXPIRES_AT": ""
   },
   "ai": {
     "binding": "AI"
