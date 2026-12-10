@@ -29,8 +29,14 @@ const isReady=(env:Env)=>{
   // the owner forgets to redeploy the disabled Worker. Never permit open-ended
   // test checkout in any environment.
   const testWindow=Number.isFinite(testExpiry)&&testExpiry>now&&testExpiry<=now+48*60*60*1000;
+  // A LIVE payment pilot is never an unbounded commercial launch. It
+  // self-closes within 24 hours, even if no one manually revokes a flag.
+  const livePilotExpiry=Date.parse(String(env.PAYSTACK_LIVE_PILOT_EXPIRES_AT||""));
+  const livePilotWindow=Number.isFinite(livePilotExpiry)&&
+    livePilotExpiry>now&&livePilotExpiry<=now+24*60*60*1000&&
+    env.PAYSTACK_LIVE_PILOT_SCOPE==="nis-enterprise-term-ghs2-v1";
   const modeReady=(mode==="test"&&key.startsWith("sk_test_")&&testWindow)||
-    (mode==="live"&&key.startsWith("sk_live_")&&env.PAYSTACK_LIVE_APPROVED==="true");
+    (mode==="live"&&key.startsWith("sk_live_")&&env.PAYSTACK_LIVE_APPROVED==="true"&&livePilotWindow);
   return env.BILLING_CHECKOUT_ENABLED==="true"&&signingReady&&modeReady;
 };
 function paymentCallbackUrl(env:Env,request:Request){
@@ -119,6 +125,10 @@ async function confirmPaidOrder(env:Env,sql:any,reference:string){
   if(["paid_awaiting_approval","activation_issued","active"].includes(o.status))return o;
   if(!["initiating","pending_payment","failed"].includes(o.status))throw fail("Payment order cannot be verified in its current state","invalid_order_state",409);
   const verification:any=await paystack(env,"/transaction/verify/"+encodeURIComponent(reference));
+  // The externally verified transaction must belong to the same Paystack
+  // merchant environment as the signed server-side request.
+  if(env.PAYSTACK_MODE==="live"&&verification?.domain!=="live")
+    throw fail("Provider transaction is not from the approved live environment","payment_domain_mismatch",409);
   if(String(verification?.status)!=="success")return o;
   if(verification.reference!==reference||Number(verification.amount)!==Number(o.amount_minor)||String(verification.currency).toUpperCase()!=="GHS"){
     await sql`insert into platform.billing_events(order_id,event_type,details)
@@ -152,7 +162,7 @@ async function assertPaidOrderStillSettled(env:Env,sql:any,orderId:string){
   const matched=String(payment?.reference)===String(order.reference)
     &&Number(payment?.amount)===Number(order.amount_minor)
     &&String(payment?.currency||"").toUpperCase()===String(order.currency);
-  if(!matched){
+  if(!matched||(env.PAYSTACK_MODE==="live"&&payment?.domain!=="live")){
     await sql`insert into platform.billing_events(order_id,event_type,details)
       values(${orderId}::uuid,'approval_provider_mismatch',
       ${JSON.stringify({reference:String(order.reference)})}::jsonb)`;
@@ -254,7 +264,10 @@ export async function handleSchoolBilling(request:Request,env:Env,sql:any,ctx:Se
     const prices=await sql`select p.plan_code,lp.name as plan_name,p.period_type,p.amount_minor,p.currency,p.enabled
       from platform.billing_prices p join platform.license_plans lp on lp.code=p.plan_code
       where lp.active=true order by lp.sort_order,p.period_type`;
-    const currentRows=await sql`select plan_code from platform.tenant_control where tenant_id=${ctx.tenantId}::uuid limit 1`;
+    const currentRows=await sql`select plan_code,tenant_code from platform.tenant_control where tenant_id=${ctx.tenantId}::uuid limit 1`;
+    const checkoutReady=isReady(env)&&(
+      env.PAYSTACK_MODE!=="live"||String((currentRows[0] as any)?.tenant_code||"")==="NIS-000001"
+    );
     const addOns=await sql`select code,name,description,amount_minor,currency,enabled,fulfilment_ready
       from platform.billing_addon_prices order by code`;
     const orders=await sql`select o.id,o.reference,o.plan_code,o.period_type,o.amount_minor,o.currency,o.status,
@@ -262,16 +275,30 @@ export async function handleSchoolBilling(request:Request,env:Env,sql:any,ctx:Se
       from platform.billing_orders o
       left join platform.plan_authorizations a on a.id=o.authorization_id
       where o.tenant_id=${ctx.tenantId}::uuid order by o.created_at desc limit 15`;
-    return json({ok:true,checkoutReady:isReady(env),paymentMode:isReady(env)?env.PAYSTACK_MODE:"disabled",currentPlanCode:String((currentRows[0] as any)?.plan_code||''),prices,addOns,orders});
+    return json({ok:true,checkoutReady,paymentMode:checkoutReady?env.PAYSTACK_MODE:"disabled",currentPlanCode:String((currentRows[0] as any)?.plan_code||''),prices,addOns,orders});
   }
 
   if(method==="POST"&&p==="/api/billing/checkout"){
     requireSchoolMfa(ctx);
     if(!isReady(env))return error("billing_not_configured","Online checkout is not enabled by the platform",503,requestId);
     const b=await readJson<any>(request);
-    const planCode=clean(b.planCode,32).toLowerCase(),periodType=clean(b.periodType,32),requestKey=clean(b.requestKey,64);
-    if(!PLANS.has(planCode)||!PERIODS.has(periodType)||!UUID.test(requestKey))
+    const planCode=clean(b.planCode,32).toLowerCase(),periodType=clean(b.periodType,32);
+    const submittedKey=clean(b.requestKey,64);
+    if(!PLANS.has(planCode)||!PERIODS.has(periodType)||!UUID.test(submittedKey))
       return error("invalid_purchase_selection","Choose a valid plan, period and purchase request",422,requestId);
+    const pilot=env.PAYSTACK_MODE==="live";
+    // The fixed per-tenant idempotency key enforces AT MOST ONE persisted
+    // payment request under the master database's unique(tenant_id,request_key).
+    // Concurrent browser requests cannot create two different pilot orders.
+    const requestKey=pilot?"00000000-0000-4000-8000-000000000026":submittedKey;
+    if(pilot){
+      if(planCode!=="enterprise"||periodType!=="academic_term")
+        return error("live_pilot_scope_denied","The live pilot is limited to Enterprise Academic Term",403,requestId);
+      const tenant=await sql`select tenant_code from platform.tenant_control
+        where tenant_id=${ctx.tenantId}::uuid and status='active' limit 1`;
+      if(String((tenant[0] as any)?.tenant_code||"")!=="NIS-000001")
+        return error("live_pilot_scope_denied","Live checkout is restricted to the approved school",403,requestId);
+    }
     const quoted=await sql`select p.amount_minor,p.currency from platform.billing_prices p
       join platform.license_plans lp on lp.code=p.plan_code
       where p.plan_code=${planCode} and p.period_type=${periodType}
@@ -282,7 +309,10 @@ export async function handleSchoolBilling(request:Request,env:Env,sql:any,ctx:Se
         where tc.tenant_id=${ctx.tenantId}::uuid and tc.status='active' limit 1
       ) limit 1`;
     if(!quoted[0])return error("price_not_authorized","This plan and licence period cannot currently be purchased",409,requestId);
-    const amount=Number((quoted[0] as any).amount_minor),contact=emailFor(ctx,env);
+    const amount=Number((quoted[0] as any).amount_minor),currency=String((quoted[0] as any).currency||"");
+    if(pilot&&(amount!==200||currency!=="GHS"))
+      return error("live_pilot_price_mismatch","The live pilot requires exactly GH₵2.00",409,requestId);
+    const contact=emailFor(ctx,env);
     const old=await sql`select * from platform.billing_orders
       where tenant_id=${ctx.tenantId}::uuid and request_key=${requestKey}::uuid limit 1`;
     if(old[0]){
@@ -295,6 +325,12 @@ export async function handleSchoolBilling(request:Request,env:Env,sql:any,ctx:Se
     }
     const count=await sql`select count(*)::integer as n from platform.billing_orders
       where tenant_id=${ctx.tenantId}::uuid and created_at>now()-interval '1 hour'`;
+    if(pilot){
+      const anyPrior=await sql`select count(*)::integer as n from platform.billing_orders
+        where tenant_id=${ctx.tenantId}::uuid`;
+      if(Number((anyPrior[0] as any)?.n||0)!==0)
+        return error("live_pilot_already_attempted","Only one live Nipe pilot checkout is authorized. Reconcile the existing order.",409,requestId);
+    }
     if(Number((count[0] as any)?.n||0)>=6)return error("checkout_limit","Too many checkout requests. Try again later.",429,requestId);
     const reference="EDS-"+crypto.randomUUID();
     const inserted=await sql`insert into platform.billing_orders
