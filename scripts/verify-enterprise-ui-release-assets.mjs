@@ -95,7 +95,7 @@ function manifest(){
     "Production Licensing must mount the Renewal Management Centre");
   assert(school.includes("20261209-no-horizontal-scroll-v10"),"Missing responsive report card layout release");
   assert(worker.includes('"./report-card-subject-cards-v10.css?v=20261209-no-horizontal-scroll-v10"'),"Offline PWA missing responsive report card layout");
-  assert(worker.includes('"./student-directory-viewport-scroll-v1.css?v=20261209-full-list-v1"'),"Offline PWA missing student directory full-height styles");
+  assert(worker.includes('"./student-directory-viewport-scroll-v1.css?v=20261210-short-alias-v1"'),"Offline PWA missing student directory full-height styles");
   assert(worker.includes('"./parity-students.js?v=20261210-short-alias-v1"'),"Offline PWA missing current student directory");
   assert(school.includes("20261203-pdfjs-recovery-v3"),"Missing pinned report PDF renderer");
   return {school,platform,applicant,assets:[...selected.values()]};
