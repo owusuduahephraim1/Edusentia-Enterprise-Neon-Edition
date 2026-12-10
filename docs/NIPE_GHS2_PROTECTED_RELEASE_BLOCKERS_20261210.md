@@ -3,6 +3,24 @@
 **Status: NO-GO for live collection, 10 December 2026.** This document is a handoff grounded in actual protected GitHub Actions and Neon/Cloudflare read-only verification. It does not authorize release.
 
 
+## Further approved execution checkpoint, 10 December 2026, approximately 19:15 UTC
+
+**Read this section before the earlier historical requirements. Production is still NO-GO.**
+
+- After the owner approved continuation, the restricted role creation API was tried with `access=read_only`, database `edusentia_nis_000001` and precisely the 11 Nipe application schemas. Neon returned **permission denied to create role; nothing was changed**. Direct SQL confirmed `nipe_backup_readonly` still does not exist. Do not force a role grant or use a wider administrator credential to evade this provider restriction.
+- Existing non-login `edusentia_nipe_backup_reader` already has SELECT on all **289** Nipe tables and no INSERT, UPDATE or DELETE privileges; it is still `NOLOGIN`. **20 forced-RLS public tables** lack a backup-reader-applicable SELECT policy, including `public.students`, `public.student_reports`, `public.subject_results`, `public.guardian_links`, `public.profiles`, `public.class_subjects` and `public.user_class_access`. Turning this role into a login or simply granting SELECT will not prove a full, consistent 289-table export. Live policies must not be disabled and production SELECT scopes must not be broadened just for passing CI.
+- In draft PR #155, the actual Neon postmaster-configured server branch attestation is now wired before any recovery export or write. **38 synthetic tests passed**, with no production credentials, in [run #48624206648](https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/48624206648). The temporary conflicting PR-target workflow was removed from main by [PR #197](https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/pull/197) after the draft's credential-free push workflow passed. No real restore was run.
+- Paystack official [webhooks guidance](https://paystack.com/docs/v2/developer-tools/integration/webhooks) confirms that a **legacy dashboard webhook URL can receive modern timestamped `Paystack-Signature` events** when a `whsec_` signing secret is active. The separately managed [Webhook Endpoints API](https://paystack.com/docs/api/webhook-endpoints/) is in **pilot**; a missing multi-endpoint record is not proof the configured legacy URL cannot accept modern signed delivery. The earlier `EXACT_ENABLED_PRODUCTION_WEBHOOK_NOT_UNIQUE` stop was therefore an overly strict diagnostic, not proof of a merchant misconfiguration.
+- [PR #198](https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/pull/198) corrected that GET-only preflight, distinguishing Live API authentication from optional multi-endpoint inventory and genuine signed delivery. Its synthetic checks passed and it was merged. The protected Live-check [run #48625093730](https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/48625093730) is **waiting for GitHub environment deployment approval**, not currently complete. An owner's chat approval does not bypass the required GitHub review.
+- Actual modern signed delivery on the **serving** Worker still needs evidence: the current production configuration has checkout and signing mode disabled, and the inactive billing candidate has not been promoted. Do not send real events to a disabled webhook handler or turn on checkout simply to prove delivery. A narrowly reviewed webhook-only serving version with checkout off requires an independent protected release decision and rollback control after recovery gates.
+- Read-only final ledger recheck: Nipe remains `professional`, exactly **zero** master billing orders and events; isolated `edusentia_nis_real_recovery_20261208` has **zero** user tables. No payment, transaction initiation, student alias activation, database restore or licence mutation.
+
+**Revised release dependency:** securely prove full source coverage under forced RLS or use a separately reviewed, provider-attested and protected point-in-time snapshot export pathway; finish true isolated multi-schema PostgreSQL and R2 restoration; verify provider Live signing against the serving Worker (legacy URL acceptable when signed); refresh backup as needed; only then authorize the billing-only release and the one intended GH₵2.00 payment.
+
+---
+
+
+
 ## Verified Work-mode continuation, 10 December 2026, 18:59 UTC
 
 **This updates the older lists of missing credentials below. The earlier blocked runs remain historical audit evidence, not current inventory. Live payment remains NO-GO.**
