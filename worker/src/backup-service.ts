@@ -1,4 +1,5 @@
 import { schoolAccessForTenantId } from "./school-access";
+import { schoolRecoveryAction } from "./tenant-recovery-service";
 // Backup scheduling release: manual backup for all licensed schools; weekly/monthly automation for eligible plans. Production runtime repair verified for stable encryption secrets and resilient maintenance reads.
 // Backup interruption recovery: stale processing rows are reconciled before a new one-click backup.
 // Backup metadata writes are batched so manual backup stays within Free-plan external subrequest limits.
@@ -569,6 +570,8 @@ async function setSchedulePolicy(sql:TenantSql,ctx:SessionContext,mode:string){
 export async function handleScheduledBackupCompat(env:Env,sql:TenantSql,ctx:SessionContext,body:Record<string,unknown>){
   if(ctx.role!=="system_admin")fail("School System Administrator access required","forbidden",403);
   const action=String(body.action||"backup_now");
+  if(action==="isolated_restore_status"||action==="isolated_restore_start")
+    return schoolRecoveryAction(env,ctx,action);
   if(action==="backup_now"){
     const backup=await performFullBackup(env,sql,ctx,"manual");
     if(!backup?.id)fail("The school backup could not be created","backup_create_failed",500);

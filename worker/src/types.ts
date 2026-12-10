@@ -40,6 +40,10 @@ export interface Env {
   BACKUP_ENCRYPTION_KEY?: string;
   BACKUP_SIGNING_SECRET?: string;
   RESTORE_IMPORT_KEY?: string;
+  /** Disabled until the platform-wide isolated recovery executor is certified. */
+  EDUSENTIA_MULTITENANT_RECOVERY_READY?: string;
+  EDUSENTIA_MULTITENANT_RECOVERY_APPROVED?: string;
+  EDUSENTIA_MULTITENANT_RECOVERY_DISPATCH_TOKEN?: string;
   BACKUP_MAX_OBJECTS?: string;
   BACKUP_MAX_BYTES?: string;
   RCE_PACKAGE_SIGNING_PRIVATE_JWK?: string;
