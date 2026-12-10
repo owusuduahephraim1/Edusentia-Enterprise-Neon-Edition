@@ -81,11 +81,14 @@ test("production Worker release verifies every isolated tenant migration before 
   assert.match(gate,/public_school_code is null/);
   assert.match(gate,/student_public_aliases\)=0/);
   assert.match(gate,/not has_table_privilege/);
-  assert.match(gate,/not exists\\([\\s\\S]*from public\\.student_public_aliases a/);
-  assert.match(gate,/left join public\\.student_public_alias_sequences s/);
-  assert.match(gate,/s\\.last_number<a\\.serial_no/);
-  assert.match(gate,/ss\\.public_school_code=a\\.school_code/);
-  assert.match(gate,/a\\.public_admission_no<>/);
+  for(const required of [
+    "and not exists(",
+    "from public.student_public_aliases a",
+    "left join public.student_public_alias_sequences s",
+    "s.last_number<a.serial_no",
+    "ss.public_school_code=a.school_code",
+    "a.public_admission_no<>"
+  ]) assert.ok(gate.includes(required),"missing release invariant: "+required);
 });
 
 test("portable encrypted backups preserve aliases, immutable high-watermarks and legacy restore safety",()=>{
