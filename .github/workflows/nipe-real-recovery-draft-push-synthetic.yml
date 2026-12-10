@@ -7,8 +7,12 @@ on:
       - ".github/workflows/nipe-real-recovery-draft-push-synthetic.yml"
       - "scripts/nipe-neon-server-branch-attestation.mjs"
       - "scripts/nipe-all-in-one-genuine-isolated-recovery.mjs"
+      - "scripts/nipe-pg-dump-source-privilege-audit.mjs"
+      - "scripts/nipe-real-production-snapshot.mjs"
       - "tests/nipe-neon-server-branch-attestation.test.mjs"
       - "tests/nipe-all-in-one-genuine-isolated-recovery.test.mjs"
+      - "tests/nipe-pg-dump-source-privilege-audit.test.mjs"
+      - "tests/nipe-real-production-snapshot.test.mjs"
 permissions:
   contents: read
 concurrency:
@@ -38,9 +42,12 @@ jobs:
         run: |
           node --check scripts/nipe-neon-server-branch-attestation.mjs
           node --check scripts/nipe-all-in-one-genuine-isolated-recovery.mjs
+          node --check scripts/nipe-pg-dump-source-privilege-audit.mjs
+          node --check scripts/nipe-real-production-snapshot.mjs
           node --test \
             tests/nipe-neon-server-branch-attestation.test.mjs \
             tests/nipe-all-in-one-genuine-isolated-recovery.test.mjs \
+            tests/nipe-pg-dump-source-privilege-audit.test.mjs \
             tests/nipe-real-production-snapshot.test.mjs \
             tests/nipe-real-isolated-db-restore.test.mjs \
             tests/nipe-real-isolated-r2-restore.test.mjs \
