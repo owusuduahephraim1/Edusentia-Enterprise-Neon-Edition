@@ -38,6 +38,7 @@ const deps=()=>({
  }),
  verifyPrivateR2:async()=>({private:true,providerVerified:true}),
  verifyNeon:async()=>({providerVerified:true,targetProtected:true}),
+ verifySource:async()=>({qualifiedForIsolatedPgDumpAttempt:true,sourceCatalogAudited:true}),
  verifySql:async()=>({sqlBranchIdentityVerified:true,
   sourceBranchId:"br-billowing-sun-b5jctvmk",
   targetBranchId:"br-morning-block-b5d9nn4y",serverSettingContext:"postmaster"}),
@@ -49,11 +50,11 @@ const deps=()=>({
 });
 test("single-call recovery performs every required physical stage in order",async()=>{
  const order=[],mock=deps();
- for(const name of ["verifySql","verifyNeon","verifyPrivateR2","verifyR2Access","exportDb","restoreDb","restoreR2"]){
+ for(const name of ["verifySql","verifySource","verifyNeon","verifyPrivateR2","verifyR2Access","exportDb","restoreDb","restoreR2"]){
   const fn=mock[name];mock[name]=async(...args)=>{order.push(name);return fn(...args);};
  }
  const result=await runAllInOneNipeRecovery({env:env(),...mock});
- assert.deepEqual(order,["verifySql","verifyNeon","verifyPrivateR2","verifyR2Access","exportDb","restoreDb","restoreR2"]);
+ assert.deepEqual(order,["verifySql","verifySource","verifyNeon","verifyPrivateR2","verifyR2Access","exportDb","restoreDb","restoreR2"]);
  assert.equal(result.actualSchoolDatabaseRestored,true);
  assert.equal(result.physicallyRestoredAndVerifiedFiles,3);
  assert.equal(result.applicationRecoveryVerified,false);
@@ -140,4 +141,16 @@ test("SQL branch attestation must pass before provider or storage stage",async()
   exportDb:async()=>{exportCalled=true;}
  }),/NIS_ONE_PASS_NEON_SQL_BRANCH_ATTESTATION_REFUSED/);
  assert.equal(providerCalled,false);assert.equal(exportCalled,false);
+});
+
+test("full-backup source privilege gate blocks exporting any school records",async()=>{
+ let provider=false,exported=false;
+ await assert.rejects(()=>runAllInOneNipeRecovery({
+  env:env(),...deps(),verifySource:async()=>({
+   qualifiedForIsolatedPgDumpAttempt:false,sourceCatalogAudited:true
+  }),
+  verifyNeon:async()=>{provider=true;return {providerVerified:true,targetProtected:true};},
+  exportDb:async()=>{exported=true;}
+ }),/NIS_ONE_PASS_SOURCE_FULL_PG_PRIVILEGE_GATE_REFUSED/);
+ assert.equal(provider,false);assert.equal(exported,false);
 });
