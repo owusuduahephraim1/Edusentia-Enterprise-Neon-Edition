@@ -110,6 +110,15 @@ async function paystack(env:Env,path:string,options?:RequestInit){
   }
   return payload.data;
 }
+// A successful reference and amount cannot settle a charge across Paystack's
+// separate TEST and LIVE merchant environments.
+function providerDomainMatches(env:Env,verification:any){
+ const mode=String(env.PAYSTACK_MODE||"disabled"),key=String(env.PAYSTACK_SECRET_KEY||"");
+ const domain=String(verification?.domain||"");
+ return (mode==="test"&&key.startsWith("sk_test_")&&domain==="test")||
+   (mode==="live"&&env.PAYSTACK_LIVE_APPROVED==="true"&&
+    key.startsWith("sk_live_")&&domain==="live");
+}
 async function confirmPaidOrder(env:Env,sql:any,reference:string){
   if(!REF.test(reference))throw fail("Invalid payment reference");
   const rows=await sql`select id,reference,amount_minor,currency,status from platform.billing_orders
@@ -119,6 +128,8 @@ async function confirmPaidOrder(env:Env,sql:any,reference:string){
   if(["paid_awaiting_approval","activation_issued","active"].includes(o.status))return o;
   if(!["initiating","pending_payment","failed"].includes(o.status))throw fail("Payment order cannot be verified in its current state","invalid_order_state",409);
   const verification:any=await paystack(env,"/transaction/verify/"+encodeURIComponent(reference));
+  if(!providerDomainMatches(env,verification))
+    throw fail("Paystack payment does not match the authorized provider environment","payment_provider_mode_mismatch",409);
   if(String(verification?.status)!=="success")return o;
   if(verification.reference!==reference||Number(verification.amount)!==Number(o.amount_minor)||String(verification.currency).toUpperCase()!=="GHS"){
     await sql`insert into platform.billing_events(order_id,event_type,details)
@@ -149,6 +160,8 @@ async function assertPaidOrderStillSettled(env:Env,sql:any,orderId:string){
   if(!["paid_awaiting_approval","activation_issued"].includes(String(order.status))||!order.verified_at)
     throw fail("Only previously verified paid orders can receive licence codes","order_not_authorizable",409);
   const payment:any=await paystack(env,"/transaction/verify/"+encodeURIComponent(String(order.reference)));
+  if(!providerDomainMatches(env,payment))
+    throw fail("Paystack payment does not match the authorized provider environment","payment_provider_mode_mismatch",409);
   const matched=String(payment?.reference)===String(order.reference)
     &&Number(payment?.amount)===Number(order.amount_minor)
     &&String(payment?.currency||"").toUpperCase()===String(order.currency);
