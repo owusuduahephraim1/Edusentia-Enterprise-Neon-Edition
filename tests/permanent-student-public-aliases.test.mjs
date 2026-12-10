@@ -82,13 +82,13 @@ test("production Worker release verifies every isolated tenant migration before 
   assert.match(gate,/student_public_aliases\)=0/);
   assert.match(gate,/not has_table_privilege/);
   for(const required of [
-    "and not exists(",
-    "from public.student_public_aliases a",
-    "left join public.student_public_alias_sequences s",
-    "s.last_number<a.serial_no",
-    "ss.public_school_code=a.school_code",
-    "a.public_admission_no<>"
-  ]) assert.ok(gate.includes(required),"missing release invariant: "+required);
+    "0104_student_public_alias_release_integrity",
+    "app.verify_student_public_alias_release_integrity",
+    "not has_table_privilege('edusentia_worker_runtime'",
+    "Unexpected school control-plane metadata",
+    "const approvedShortCode="
+  ])assert.ok(gate.includes(required),"missing release invariant: "+required);
+  assert.doesNotMatch(gate,/from public\\.student_public_aliases a/,"Maintenance role must not inspect private alias rows directly");
 });
 
 test("portable encrypted backups preserve aliases, immutable high-watermarks and legacy restore safety",()=>{
@@ -107,6 +107,7 @@ test("portable encrypted backups preserve aliases, immutable high-watermarks and
   assert.match(restore,/archivedPublicCode!==currentPublicCode/);
   assert.match(restore,/school_restore_apply_student_public_alias_table/);
   assert.match(installer,/run_once "0103_student_public_alias_backup_restore"/);
+  assert.match(installer,/run_once "0104_student_public_alias_release_integrity"/);
   const gate=read("scripts/verify-student-public-alias-release-readiness.mjs");
   assert.match(gate,/0103_student_public_alias_backup_restore/);
   assert.match(gate,/school_restore_apply_student_public_alias_table/);
@@ -121,6 +122,8 @@ test("locked tenant template must certify public student IDs and backups before 
   for(const identifier of [
     "0102_permanent_student_public_aliases",
     "0103_student_public_alias_backup_restore",
+    "0104_student_public_alias_release_integrity",
+    "app.verify_student_public_alias_release_integrity",
     "student_public_alias_immutable",
     "allocate_student_public_alias_on_enrollment",
     "school_restore_apply_student_public_alias_table",
