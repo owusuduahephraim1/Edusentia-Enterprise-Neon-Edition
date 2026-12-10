@@ -4,6 +4,7 @@ import type { Env, SessionContext } from "./types";
 import type { TenantSql } from "./tenant-db";
 import { tenantTx } from "./db";
 import { performFullBackup } from "./backup-service";
+import { assertPermanentStudentAliasRestoreInventory } from "./student-public-alias-restore-guards.js";
 
 const FORMAT_VERSION=2,SCHEMA_VERSION="7.4.0",MAX_UPLOAD=524288000;
 const BACKUP_BUCKET="system-backups",RESTORE_PREFIX="restore-imports";
@@ -12,7 +13,7 @@ const RESTORABLE_TABLES=[
   // certificate_completion_class_id can reference classes.
   "profiles","teachers","headteachers","academic_years","terms","classes","school_settings",
   "id_card_settings","id_card_deletion_tombstones","subjects","class_subjects","class_timetable_entries","school_prospectuses",
-  "school_prospectus_sections","school_prospectus_items","school_prospectus_revisions","user_class_access","students",
+  "school_prospectus_sections","school_prospectus_items","school_prospectus_revisions","user_class_access","students","student_public_alias_sequences","student_public_aliases",
   "student_guardians","guardian_links","enrollments","student_id_cards","id_card_events","staff_id_cards",
   "staff_id_card_events","class_attendance_registers","student_attendance_entries","grading_scales","assessment_schemes",
   "assessment_components","student_reports","subject_scores","subject_results","assessment_score_entries",
@@ -218,14 +219,52 @@ export async function executeRestore(env:Env,sql:TenantSql,ctx:SessionContext,bo
   await tenantTx<any[]>(sql,ctx,txn=>[txn`select public.school_restore_set_status(${id}::uuid,'validating','','Encrypted package uploaded and checksum verified.')`]);
   try{
     const prepared=await parseRestore(env,ctx,bytes,snap);
+    // Older packages cannot prove immutable short-ID history for a school
+    // that has already issued public student aliases. Reject before any
+    // destructive restore-clear step, never silently reconstruct/reuse IDs.
+    const [schoolRows]=await tenantTx<any[]>(sql,ctx,txn=>[
+      txn`select public_school_code from public.school_settings limit 1`
+    ]);
+    const currentPublicCode=String((schoolRows[0] as any)?.public_school_code||"");
+    const archivedSchool=(prepared.payload.tables?.school_settings as any[])?.[0]||{};
+    const archivedPublicCode=String(archivedSchool.public_school_code||"");
+    // This identity never changes in either direction: a historical legacy
+    // school cannot silently gain a public code through an imported backup.
+    if(archivedPublicCode!==currentPublicCode)
+      fail("Restore package's public school identity does not match the existing immutable identity","restore_school_public_identity_mismatch",409);
+    if(currentPublicCode){
+      if(!Array.isArray(prepared.payload.tables?.student_public_aliases)||
+         !Array.isArray(prepared.payload.tables?.student_public_alias_sequences))
+        fail("Restore package predates permanent student admission identities and is not safe to restore","restore_public_admissions_missing",409);
+      // Strictly validate every restored alias and allocator high-watermark
+      // BEFORE reconciling identities, pre-backup, or clearing live records.
+      // Signed/encrypted backup data can still be internally inconsistent.
+      try{
+        assertPermanentStudentAliasRestoreInventory(prepared.payload.tables,currentPublicCode);
+      }catch{
+        fail("Permanent student admission inventory is inconsistent or contains a rewound allocator","restore_public_admissions_integrity_failed",422);
+      }
+    }
     const map=await reconcileUsers(sql,ctx,prepared.payload.auth_users||[]);
     const pre=await performFullBackup(env,sql,ctx,"pre_restore");
     await tenantTx<any[]>(sql,ctx,txn=>[txn`select public.backup_worker_set_restore_prebackup(${id}::uuid,${ctx.userId}::uuid,${String(pre.id)}::uuid)`]);
     await tenantTx<any[]>(sql,ctx,txn=>[txn`select public.school_restore_clear_operational_data(${id}::uuid)`]);
     const tables=prepared.payload.tables||{};
     for(const table of RESTORABLE_TABLES){
+      // Legacy archives made before public aliases remain valid for schools
+      // without a short public code (such as historical Nipe). Do not invent
+      // inventory rows absent from their signed backup manifest.
+      if((table==="student_public_aliases"||table==="student_public_alias_sequences")&&
+         !Array.isArray(tables[table]))continue;
       const rows=Array.isArray(tables[table])?tables[table].map(r=>remap(r,map)):[];
-      await tenantTx<any[]>(sql,ctx,txn=>[txn`select public.school_restore_apply_table(${id}::uuid,${table},${JSON.stringify(rows)}::jsonb)`]);
+      // Preserve historical permanent aliases and monotonic division
+      // sequences; these tables are reconciled, never cleared or renumbered.
+      const permanentAlias=table==="student_public_aliases"||table==="student_public_alias_sequences";
+      await tenantTx<any[]>(sql,ctx,txn=>[
+        permanentAlias
+          ?txn`select public.school_restore_apply_student_public_alias_table(${id}::uuid,${table},${JSON.stringify(rows)}::jsonb)`
+          :txn`select public.school_restore_apply_table(${id}::uuid,${table},${JSON.stringify(rows)}::jsonb)`
+      ]);
     }
     await tenantTx<any[]>(sql,ctx,txn=>[txn`select public.backup_worker_rebuild_memberships(${ctx.tenantId}::uuid)`]);
     const expected=new Map<string,Set<string>>();for(const b of BUCKETS)expected.set(b,new Set());

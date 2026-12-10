@@ -46,7 +46,7 @@ export async function provisionIsolatedTenant(env:Env,tenantId:string,actorId:st
   const master=db(env);
   const rows=await master`
     select tc.tenant_id,tc.registration_id,tc.tenant_code,tc.school_name,tc.institution_type,tc.admin_email,tc.status,
-           tc.database_name,tc.database_state,tc.plan_code,tc.license_started_at,tc.license_expires_at,
+           tc.database_name,tc.database_state,tc.public_school_code,tc.plan_code,tc.license_started_at,tc.license_expires_at,
            r.contact_name
       from platform.tenant_control tc
       join platform.school_registrations r on r.id=tc.registration_id
@@ -55,6 +55,14 @@ export async function provisionIsolatedTenant(env:Env,tenantId:string,actorId:st
   const t=rows[0] as any;
   if(!t)throw Object.assign(new Error("Tenant was not found"),{code:"tenant_not_found",status:404});
   if(t.status==="denied")throw Object.assign(new Error("Denied schools cannot be provisioned"),{code:"tenant_denied",status:409});
+  // The master-approved short school code is the only source of truth.
+  // This is a no-op for legacy schools such as Nipe, which have no alias.
+  const configurePublicStudentCode=async(tenantSql:any)=>{
+    if(!t.public_school_code)return;
+    await tenantSql`select app.configure_student_public_school_code(
+      ${String(t.tenant_code)},${String(t.public_school_code)}
+    ) result`;
+  };
   if(t.database_state==="isolated_ready"&&t.database_name){
     const tenantSql=tenantDb(env,String(t.database_name));
     const [healthRows,release]=await Promise.all([
@@ -62,6 +70,7 @@ export async function provisionIsolatedTenant(env:Env,tenantId:string,actorId:st
       inspectTenantRelease(tenantSql)
     ]);
     if(!release.ready)throw Object.assign(new Error("Tenant certified release verification failed"),{code:"tenant_release_invalid",status:503});
+    await configurePublicStudentCode(tenantSql);
     await transferApplicantPassword(env,master,tenantSql,t);
     return {ok:true,alreadyReady:true,databaseName:t.database_name,health:(healthRows[0] as any)?.result,release};
   }
@@ -86,6 +95,7 @@ export async function provisionIsolatedTenant(env:Env,tenantId:string,actorId:st
       ${String(t.admin_email)},${String(t.contact_name||"System Administrator")},${String(t.plan_code||"starter")},
       ${t.license_started_at}::timestamptz,${t.license_expires_at}::timestamptz
     ) result`;
+    await configurePublicStudentCode(tenantSql);
     await transferApplicantPassword(env,master,tenantSql,t);
     const [healthRows,release]=await Promise.all([
       tenantSql`select app.platform_health_snapshot(${tenantId}::uuid) result`,

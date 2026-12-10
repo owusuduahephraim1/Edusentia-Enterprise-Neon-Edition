@@ -21,7 +21,7 @@ for(const file of ["finance-accounts.js?v=20261203-family-finance-v4",
   assert(index.includes(file),"Missing Phase 4 HTML reference: "+file);
   assert(sw.includes("./"+file),"Missing Phase 4 PWA entry: "+file);
 }
-assert.match(sw,/edusentia-neon-v57-student-directory-full-height-v1/);
+assert.match(sw,/edusentia-neon-v58-short-student-aliases-v1/);
 assert.match(finance,/role="tablist"/);
 assert.match(app,/eds-family-children-head/);
 assert(!css.includes("!important"),"Phase 4 styling must not rely on high-priority global overrides");

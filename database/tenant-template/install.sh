@@ -137,6 +137,49 @@ user_workspace_parity_ok="$(psql "$TEMPLATE_URL" -Atc "select exists(select 1 fr
 backup_schedule_ok="$(psql "$TEMPLATE_URL" -Atc "select exists(select 1 from information_schema.columns where table_schema='public' and table_name='school_settings' and column_name='backup_schedule_mode') and exists(select 1 from information_schema.columns where table_schema='public' and table_name='backup_exports' and column_name='trigger_mode') and exists(select 1 from information_schema.columns where table_schema='public' and table_name='backup_exports' and column_name='heartbeat_at') and has_function_privilege('edusentia_worker_runtime','public.backup_worker_schedule_policy()','execute') and has_function_privilege('edusentia_worker_runtime','public.backup_worker_set_schedule_policy(text,uuid)','execute') and has_function_privilege('edusentia_worker_runtime','public.backup_worker_read_batch(uuid,jsonb)','execute')")"
 grading_scale_contract_ok="$(psql "$TEMPLATE_URL" -Atc "select exists(select 1 from information_schema.columns where table_schema='public' and table_name='grading_scales' and column_name='interpretation' and is_nullable='NO') and position('interpretation' in pg_get_functiondef('public.save_grading_scale(jsonb)'::regprocedure))>0")"
 
+# Assert the permanent public student identity contract while the template is
+# connected, before it is locked for new-school cloning. The Worker may not
+# serve alias-aware student endpoints unless both additive migrations, the
+# immutable allocator, restricted RPCs and the encrypted-backup allowlists
+# are present in the actual template. No school/student data is read or changed.
+student_public_alias_contract_ok="$(psql "$TEMPLATE_URL" -XAt -v ON_ERROR_STOP=1 <<'SQL'
+SELECT
+  (SELECT count(*)=1 FROM app.schema_migrations WHERE version='0102_permanent_student_public_aliases')
+  AND (SELECT count(*)=1 FROM app.schema_migrations WHERE version='0103_student_public_alias_backup_restore')
+  AND to_regclass('public.student_public_aliases') IS NOT NULL
+  AND to_regclass('public.student_public_alias_sequences') IS NOT NULL
+  AND EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='public'
+    AND table_name='school_settings' AND column_name='public_school_code')
+  AND (SELECT count(*)=1 FROM pg_trigger WHERE tgrelid='public.enrollments'::regclass
+    AND tgname='allocate_student_public_alias_on_enrollment' AND NOT tgisinternal)
+  AND (SELECT count(*)=1 FROM pg_trigger WHERE tgrelid='public.student_public_aliases'::regclass
+    AND tgname='student_public_alias_immutable' AND NOT tgisinternal)
+  AND (SELECT count(*)=1 FROM pg_trigger WHERE tgrelid='public.school_settings'::regclass
+    AND tgname='student_public_school_code_immutable' AND NOT tgisinternal)
+  AND has_schema_privilege('edusentia_worker_runtime','app','USAGE')
+  AND has_function_privilege('edusentia_worker_runtime',
+    'app.configure_student_public_school_code(text,text)','EXECUTE')
+  AND has_function_privilege('edusentia_worker_runtime',
+    'public.search_students_public_v1(text,uuid,public.student_status,text,integer,integer)','EXECUTE')
+  AND has_function_privilege('edusentia_worker_runtime',
+    'public.get_student_record_public_v1(uuid)','EXECUTE')
+  AND has_function_privilege('edusentia_worker_runtime',
+    'public.school_restore_apply_student_public_alias_table(uuid,text,jsonb)','EXECUTE')
+  AND NOT has_table_privilege('edusentia_worker_runtime','public.student_public_aliases','INSERT')
+  AND NOT has_table_privilege('edusentia_worker_runtime','public.student_public_aliases','UPDATE')
+  AND NOT has_table_privilege('edusentia_worker_runtime','public.student_public_aliases','DELETE')
+  AND position('student_public_aliases' IN
+    pg_get_functiondef('public.backup_worker_read_batch(uuid,jsonb)'::regprocedure))>0
+  AND position('student_public_alias_sequences' IN
+    pg_get_functiondef('public.backup_worker_read_batch(uuid,jsonb)'::regprocedure))>0
+  AND position('student_public_aliases' IN
+    pg_get_functiondef('public.backup_worker_read_table(text,integer,integer)'::regprocedure))>0
+  AND position('student_public_alias_sequences' IN
+    pg_get_functiondef('public.backup_worker_read_table(text,integer,integer)'::regprocedure))>0;
+SQL
+)"
+
+
 echo "Tenant template validation: runtime_schema=$tenant_runtime_schema compat_schema=$compat_schema compat_version=$compat_version bootstrap_count=$bootstrap_count worker_rpc_count=$worker_rpc_count plan_tiering_count=$plan_tiering_count runtime_acl_ok=$runtime_acl_ok admission_reuse_ok=$admission_reuse_ok student_photo_contract_ok=$student_photo_contract_ok principal_photo_contract_ok=$principal_photo_contract_ok operational_repairs_ok=$operational_repairs_ok user_workspace_parity_ok=$user_workspace_parity_ok backup_schedule_ok=$backup_schedule_ok grading_scale_contract_ok=$grading_scale_contract_ok"
 
 test "$tenant_runtime_schema" = "0020"
@@ -153,6 +196,8 @@ test "$operational_repairs_ok" = "t"
 test "$user_workspace_parity_ok" = "t"
 test "$backup_schedule_ok" = "t"
 test "$grading_scale_contract_ok" = "t"
+echo "Student public aliases template read-only certification: $student_public_alias_contract_ok"
+test "$student_public_alias_contract_ok" = "t"
 
 if [ "$(template_owner)" = "edusentia_runtime" ] || [ "$(template_owner)" = "edusentia_owner" ]; then
   psql "$MASTER_URL" -v ON_ERROR_STOP=1 -c "alter database \"$TEMPLATE_DB\" owner to edusentia_provisioner;"

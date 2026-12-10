@@ -30,7 +30,7 @@ test("startup splash uses supplied gradient and original E with animated centere
   assert.match(css,/@media\(prefers-reduced-motion:reduce\)\{\.loader-spinner\{animation:none/);
   assert.doesNotMatch(css.slice(css.indexOf(".loader-screen{"),css.indexOf(".spinner{")),/backdrop-filter/);
   assert.ok(sw.includes("./assets/edusentia-startup-blue.avif"));
-  assert.ok(sw.includes('edusentia-neon-v57-student-directory-full-height-v1'));
+  assert.ok(sw.includes('edusentia-neon-v58-short-student-aliases-v1'));
   assert.ok(fs.existsSync(image),"Bundled startup image must be locally available for offline PWA use");
   const binary=fs.readFileSync(image);
   assert.ok(binary.length>=3000&&binary.length<=20000,"Background must be lightweight");
