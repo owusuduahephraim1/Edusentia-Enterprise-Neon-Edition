@@ -139,6 +139,7 @@ reconcile_once_recorded "0098_teacher_library_schedule_and_deletion" "$DIR/0098_
 reconcile_once_recorded "0099_teacher_lesson_approved_historical_removal" "$DIR/0099_teacher_lesson_approved_historical_removal.sql"
 run_once "0100_sba_scores_entry_foundation" "$DIR/0100_sba_scores_entry_foundation.sql"
 run_once "0101_sba_csv_import" "$DIR/0101_sba_csv_import.sql"
+run_once "0102_permanent_student_public_aliases" "$DIR/0102_permanent_student_public_aliases.sql"
 
 # Schema, row-level security and restricted grants are mandatory even for the
 # empty template. Do not expose the Worker before the post-migration check.
