@@ -141,6 +141,7 @@ run_once "0100_sba_scores_entry_foundation" "$DIR/0100_sba_scores_entry_foundati
 run_once "0101_sba_csv_import" "$DIR/0101_sba_csv_import.sql"
 run_once "0102_permanent_student_public_aliases" "$DIR/0102_permanent_student_public_aliases.sql"
 run_once "0103_student_public_alias_backup_restore" "$DIR/0103_student_public_alias_backup_restore.sql"
+run_once "0104_student_public_alias_release_integrity" "$DIR/0104_student_public_alias_release_integrity.sql"
 
 # Schema, row-level security and restricted grants are mandatory even for the
 # empty template. Do not expose the Worker before the post-migration check.
