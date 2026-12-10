@@ -79,7 +79,10 @@ test("production Worker release verifies every isolated tenant migration before 
   assert.match(gate,/student_public_alias_immutable/);
   assert.match(gate,/NIS-000001/);
   assert.match(gate,/public_school_code is null/);
-  assert.match(gate,/student_public_aliases\)=0/);
+  // Nipe with NULL public school code must never have an issued alias;
+  // verify it through the private attestation, not a maintenance direct read.
+  assert.match(read("database/reference-compat/0104_student_public_alias_release_integrity.sql"),
+    /a\.school_code is distinct from expected_public_code/);
   assert.match(gate,/not has_table_privilege/);
   for(const required of [
     "0104_student_public_alias_release_integrity",
