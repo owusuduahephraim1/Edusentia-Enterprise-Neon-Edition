@@ -1,0 +1,52 @@
+name: Paystack production Worker metadata readiness (read only)
+on:
+  pull_request:
+    paths:
+      - 'scripts/audit-production-paystack-worker-bindings.mjs'
+      - 'tests/audit-production-paystack-worker-bindings.test.mjs'
+      - '.github/workflows/paystack-production-worker-readiness.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/audit-production-paystack-worker-bindings.mjs'
+      - 'tests/audit-production-paystack-worker-bindings.test.mjs'
+      - '.github/workflows/paystack-production-worker-readiness.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate read-only Cloudflare auditing
+        run: |
+          node --check scripts/audit-production-paystack-worker-bindings.mjs
+          node --test tests/audit-production-paystack-worker-bindings.test.mjs
+  authenticated-readonly-worker-check:
+    if: >-
+      github.event_name != 'pull_request' &&
+      github.ref == 'refs/heads/main' &&
+      github.repository == 'owusuduahephraim1/Edusentia-Enterprise-Neon-Edition'
+    needs: offline-tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Inspect existing deployed Paystack flags and secret binding presence
+        run: |
+          node scripts/audit-production-paystack-worker-bindings.mjs
