@@ -46,7 +46,7 @@ test("Main-only cloud version upload preserves deployed traffic and payment rest
   assert.match(uploadJob,/--experimental-provision=false --experimental-auto-create=false/);
   assert.match(uploadJob,/npx wrangler deployments list --json/);
   assert.match(uploadJob,/if\(JSON\.stringify\(before\)!==JSON\.stringify\(after\)\)/);
-  assert.doesNotMatch(uploadJob,/wrangler versions deploy|wrangler secret put|npx wrangler deploy(?! --dry-run)|curl .*api\.paystack\.co/);
+  assert.doesNotMatch(uploadJob,/wrangler versions deploy|wrangler secret put|npx wrangler deploy(?=\s|$)|curl .*api\.paystack\.co/);
 });
 test("both repo source and copied candidate remain fail-closed until a separately controlled activation",()=>{
   for(const [name,expected] of Object.entries({
