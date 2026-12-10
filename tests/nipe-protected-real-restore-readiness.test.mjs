@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {auditProtectedRecoveryPrereqs} from '../scripts/nipe-protected-real-restore-readiness.mjs';
 const good={
   NIS_PRIVATE_DATA_PROCESSING_APPROVED:'true',
-  NIS_PRODUCTION_SOURCE_URL:'postgresql://edusentia_runtime:synthetic_secret@ep-green-night-b5ctawee.c-7.us-east-2.aws.neon.tech/edusentia_nis_000001?sslmode=require',
+  NIS_PRODUCTION_SOURCE_URL:'postgresql://nipe_backup_readonly:synthetic_secret@ep-green-night-b5ctawee.c-7.us-east-2.aws.neon.tech/edusentia_nis_000001?sslmode=require',
   NIS_ISOLATED_DATABASE_URL:'postgresql://nipe_isolated_restore_20261208:synthetic_secret@ep-soft-snow-b5pdbtl4.c-7.us-east-2.aws.neon.tech/edusentia_nis_real_recovery_20261208?sslmode=require',
   NIS_FULL_PG_KEY_HEX:'a'.repeat(64),
   NIS_NEON_API_KEY:'synthetic_dryrun_neon_credential',
@@ -35,4 +35,12 @@ test('refuses production as restore target or wrong production login',()=>{
 test('requires independent R2 source and recovery credentials',()=>{
   const r=auditProtectedRecoveryPrereqs({...good,NIS_R2_TARGET_ACCESS_KEY_ID:good.NIS_R2_SOURCE_ACCESS_KEY_ID});
   assert.equal(r.ready,false);
+});
+
+test('rejects the write-capable runtime login on the correct production endpoint',()=>{
+  const url = new URL(good.NIS_PRODUCTION_SOURCE_URL);
+  url.username = 'edusentia_runtime';
+  const report = auditProtectedRecoveryPrereqs({...good,NIS_PRODUCTION_SOURCE_URL:url.href});
+  assert.equal(report.ready,false);
+  assert.ok(report.invalid.includes('NIS_PRODUCTION_SOURCE_URL identity'));
 });
