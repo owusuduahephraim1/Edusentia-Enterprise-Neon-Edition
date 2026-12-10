@@ -42,7 +42,13 @@ test("Main-only cloud version upload preserves deployed traffic and payment rest
   assert.match(uploadJob,/github\.ref == 'refs\/heads\/main'/);
   assert.match(uploadJob,/needs: isolated-worker-build/);
   assert.match(uploadJob,/node source\/scripts\/audit-production-paystack-worker-bindings\.mjs/);
-  assert.match(uploadJob,/npx wrangler versions upload --env="" --strict --keep-vars/);
+  assert.match(uploadJob,/npx wrangler versions upload --config wrangler-upload-limited\\.jsonc --env="" --strict --keep-vars/);
+  assert.match(uploadJob,/pattern:"api\\.edusentia\\.com",zone_name:"edusentia\\.com",custom_domain:true/);
+  assert.match(uploadJob,/upload\\.triggers\\.crons=\\["0 2 \\* \\* \\*","\\*\\/5 \\* \\* \\* \\*"\\]/);
+  assert.match(uploadJob,/delete upload\\.vars\\.PAYSTACK_LIVE_PILOT_SCOPE/);
+  assert.match(uploadJob,/delete upload\\.vars\\.PAYSTACK_LIVE_PILOT_EXPIRES_AT/);
+  assert.match(uploadJob,/Unexpected enabled payment setting/);
+  assert.match(uploadJob,/Unreviewed production schedule/);
   assert.match(uploadJob,/--experimental-provision=false --experimental-auto-create=false/);
   assert.match(uploadJob,/npx wrangler deployments list --json/);
   assert.match(uploadJob,/if\(JSON\.stringify\(before\)!==JSON\.stringify\(after\)\)/);
