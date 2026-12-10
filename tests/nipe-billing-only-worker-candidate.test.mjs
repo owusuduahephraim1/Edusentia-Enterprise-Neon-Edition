@@ -5,6 +5,7 @@ import {readFileSync} from "node:fs";
 const workflow=readFileSync(new URL("../.github/workflows/nipe-billing-only-worker-candidate.yml",import.meta.url),"utf8");
 const pilot=readFileSync(new URL("../worker/src/subscription-billing.ts",import.meta.url),"utf8");
 const cfg=JSON.parse(readFileSync(new URL("../worker/wrangler.jsonc",import.meta.url),"utf8"));
+const [buildJob,uploadJob]=workflow.split("\n  upload-disabled-worker-version-only:");
 
 test("isolated Worker candidate is tied to the last real successful production Worker commit",()=>{
   assert.match(workflow,/ref: 1a8601922e5f58e7a23ae60ae9bd8895d695c65b/);
@@ -15,7 +16,7 @@ test("isolated Worker candidate is tied to the last real successful production W
   assert.match(workflow,/if \[ "\$changed" != "\$expected" \]/);
 });
 test("only explicit reviewed payment code and types enter candidate; no alias code",()=>{
-  const copies=workflow.split("\n").map(x=>x.trim())
+  const copies=buildJob.split("\n").map(x=>x.trim())
     .filter(x=>x.startsWith("cp source/worker/"));
   assert.deepEqual(copies,[
     "cp source/worker/src/subscription-billing.ts candidate/worker/src/subscription-billing.ts",
@@ -28,12 +29,24 @@ test("only explicit reviewed payment code and types enter candidate; no alias co
   assert.match(workflow,/grep -R -Fq 'student_public_aliases' candidate\/worker\/src/);
   assert.match(workflow,/grep -R -Fq 'student_public_alias_sequences' candidate\/worker\/src/);
 });
-test("CI cannot write Cloudflare, access production secrets or initialize Paystack",()=>{
+test("Pull-request validation cannot access production Cloudflare or Paystack secrets",()=>{
   assert.match(workflow,/permissions:\s+contents: read/);
-  assert.match(workflow,/npx wrangler deploy --dry-run/);
-  assert.doesNotMatch(workflow,/CLOUDFLARE_API_TOKEN:|NEON_DATABASE_URL:|PAYSTACK_SECRET_KEY:|wrangler secret put|curl .*api\.paystack\.co/);
-  assert.match(workflow,/source and regression unit tests/);
-  assert.match(workflow,/Bundle the isolated production candidate without uploading or deploying/);
+  assert.match(buildJob,/npx wrangler deploy --dry-run/);
+  assert.doesNotMatch(buildJob,/CLOUDFLARE_API_TOKEN:|NEON_DATABASE_URL:|PAYSTACK_SECRET_KEY:|wrangler secret put|curl .*api\.paystack\.co/);
+  assert.match(buildJob,/source and regression unit tests/);
+  assert.match(buildJob,/Bundle the isolated production candidate without uploading or deploying/);
+});
+test("Main-only cloud version upload preserves deployed traffic and payment restrictions",()=>{
+  assert.match(workflow,/push:\s*\n\s*branches: \[main\]/);
+  assert.match(uploadJob,/github\.event_name == 'push'/);
+  assert.match(uploadJob,/github\.ref == 'refs\/heads\/main'/);
+  assert.match(uploadJob,/needs: isolated-worker-build/);
+  assert.match(uploadJob,/node source\/scripts\/audit-production-paystack-worker-bindings\.mjs/);
+  assert.match(uploadJob,/npx wrangler versions upload --env="" --strict --keep-vars/);
+  assert.match(uploadJob,/--experimental-provision=false --experimental-auto-create=false/);
+  assert.match(uploadJob,/npx wrangler deployments list --json/);
+  assert.match(uploadJob,/if\(JSON\.stringify\(before\)!==JSON\.stringify\(after\)\)/);
+  assert.doesNotMatch(uploadJob,/wrangler versions deploy|wrangler secret put|npx wrangler deploy(?! --dry-run)|curl .*api\.paystack\.co/);
 });
 test("both repo source and copied candidate remain fail-closed until a separately controlled activation",()=>{
   for(const [name,expected] of Object.entries({
