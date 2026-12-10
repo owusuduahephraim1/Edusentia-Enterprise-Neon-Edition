@@ -8,7 +8,7 @@ import {
 } from "../scripts/nipe-full-pg-archive-toc.mjs";
 
 const catalog=JSON.parse(readFileSync(
- "config/nipe-production-recovery-schema-inventory-20261208.json","utf8"));
+ "config/nipe-production-recovery-schema-inventory-20261210.json","utf8"));
 function fullToc({dbname="edusentia_nis_000001",version="17.12",format="CUSTOM",
  dropTable=null,extraTable=null,extensions=["btree_gist","citext","pgcrypto"]}={}){
  const lines=[
@@ -32,12 +32,12 @@ function fullToc({dbname="edusentia_nis_000001",version="17.12",format="CUSTOM",
  if(extraTable)lines.push((id++)+"; 1259 1234 TABLE "+extraTable.replace("."," ")+" synthetic_owner");
  return lines.join("\n")+"\n";
 }
-test("exact 274-table, nine-schema, PG17 Nipe archive catalog passes without connecting to a database",()=>{
+test("exact 289-table, eleven-schema, PG17 Nipe archive catalog passes without connecting to a database",()=>{
  const report=assessFullPgToc({text:fullToc(),catalog});
  assert.equal(report.status,"NIS_FULL_PG_ARCHIVE_CATALOG_MATCHED_READ_ONLY");
- assert.equal(report.verifiedTables,274);
+ assert.equal(report.verifiedTables,289);
  assert.equal(report.sourceServerMajor,17);
- assert.equal(report.verifiedSchemas.length,9);
+ assert.equal(report.verifiedSchemas.length,11);
  assert.deepEqual(report.verifiedRequiredExtensions,["btree_gist","citext","pgcrypto"]);
  assert.equal(report.archiveImported,false);
  assert.equal(report.realFullSchoolRestoreCertified,false);
@@ -57,6 +57,8 @@ test("missing, unexpected and duplicate physical tables cannot be silently resto
  const first="academics.academic_years";
  for(const input of [
   fullToc({dropTable:first}),
+  fullToc({dropTable:"ops.restore_jobs"}),
+  fullToc({dropTable:"platform.license_plans"}),
   fullToc({extraTable:"evil.extra_table"}),
   fullToc()+"5000; 1259 1234 TABLE academics academic_years synthetic_owner\n"
  ]){
@@ -106,7 +108,7 @@ test("authenticated read-only pg_restore --list stream verifies exact catalog wi
    return {authenticatedTwice:true};
   }
  });
- assert.equal(report.verifiedTables,274);
+ assert.equal(report.verifiedTables,289);
  assert.equal(commands.length,1);
  assert.equal(commands[0].exe,"pg_restore");
  assert.deepEqual(commands[0].args,["--list"]);

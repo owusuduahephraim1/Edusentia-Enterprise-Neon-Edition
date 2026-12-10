@@ -11,7 +11,7 @@ import {
 } from "../scripts/nipe-real-production-snapshot.mjs";
 
 const KEY="7f".repeat(32);
-const URL="postgresql://edusentia_runtime:synthetic-not-real-password-12345@"+
+const URL="postgresql://nipe_backup_readonly:synthetic-not-real-password-12345@"+
  "ep-green-night-b5ctawee.c-7.us-east-2.aws.neon.tech/edusentia_nis_000001?sslmode=require";
 const BASE={
  NIS_PRODUCTION_SOURCE_URL:URL,
@@ -38,13 +38,14 @@ test("real source connection guard rejects pooled host, wrong tenant, role and s
   url:URL,branchId:BASE.NIS_PRODUCTION_SOURCE_BRANCH_ID,
   approval:BASE.NIS_READ_ONLY_SNAPSHOT_APPROVAL
  });
- assert.equal(valid.childEnv.PGUSER,"edusentia_runtime");
+ assert.equal(valid.childEnv.PGUSER,"nipe_backup_readonly");
  assert.equal(valid.childEnv.PGDATABASE,"edusentia_nis_000001");
  assert.equal(valid.childEnv.PGSSLMODE,"require");
  for(const item of [
   {url:URL.replace("ep-green-night","ep-green-night-pooler")},
   {url:URL.replace("edusentia_nis_000001","edusentia_qa_000001")},
-  {url:URL.replace("edusentia_runtime","edusentia_owner")},
+  {url:URL.replace("nipe_backup_readonly","edusentia_owner")},
+  {url:URL.replace("nipe_backup_readonly","edusentia_runtime")},
   {url:URL.replace("sslmode=require","sslmode=disable")},
   {url:URL.replace("sslmode=require","sslmode=require&application_name=unapproved")},
   {branchId:"br-withered-mode-bezu6i5q"},
@@ -77,7 +78,7 @@ test("a zero-exit synthetic pg_dump publishes encrypted archive only, then authe
  assert.equal(result.fullSchoolRecoveryCertified,false);
  const observed=pg.seen();
  assert.equal(observed.binary,"pg_dump");
- assert.equal(observed.options.env.PGUSER,"edusentia_runtime");
+ assert.equal(observed.options.env.PGUSER,"nipe_backup_readonly");
  assert.equal(observed.options.env.PGDATABASE,"edusentia_nis_000001");
  assert.equal(observed.options.env.PGPASSWORD,"synthetic-not-real-password-12345");
  assert.equal(observed.args.join(" ").includes("synthetic-not-real-password"),false);

@@ -139,7 +139,7 @@ export async function runAllInOneNipeRecovery({
   };
   const database=await restoreDb({env:dbEnv});
   if(database?.status!=="NIS_ISOLATED_DATABASE_ONLY_RESTORED_R2_AND_APP_PENDING"||
-     database.verifiedSchemaTables!==274||
+     database.verifiedSchemaTables!==289||
      database.actualSchoolDatabaseRestored!==true||
      database.restoredLiveAuthSessions!==0||
      database.restoredLiveLoginChallenges!==0)

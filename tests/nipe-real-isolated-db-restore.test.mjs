@@ -23,7 +23,7 @@ const BASE={
  NIS_FULL_PG_KEY_HEX:"fe".repeat(32),
  NIS_EXPECTED_ENCRYPTED_SHA256:SHA
 };
-function fakeWorkflow({preflight=TARGET+"|"+LOGIN+"|0",postflight="274|0|0",
+function fakeWorkflow({preflight=TARGET+"|"+LOGIN+"|0",postflight="289|0|0",
  restoreCode=0,authSha=SHA,auth=true}={}){
  const sql=[],calls=[];
  const runSql=async(exe,args,env)=>{
@@ -67,7 +67,7 @@ function fakeWorkflow({preflight=TARGET+"|"+LOGIN+"|0",postflight="274|0|0",
  const inspectArchive=async()=>{
   calls.push("inspectArchive");
   return {status:"NIS_FULL_PG_ARCHIVE_CATALOG_MATCHED_READ_ONLY",
-    verifiedTables:274,noDatabaseConnected:true};
+    verifiedTables:289,noDatabaseConnected:true};
  };
  return {runSql,spawnProcess,authenticate,unseal,inspectArchive,sql,calls};
 }
@@ -144,7 +144,7 @@ test("failing pg_restore never reports full-school recovery success",async()=>{
  assert.equal(f.calls.filter(x=>x==="psql").length,1);
 });
 test("postflight any auth session or missing table is refusal",async()=>{
- for(const post of ["274|2|0","274|0|1","273|0|0"]){
+ for(const post of ["289|2|0","289|0|1","273|0|0"]){
   const f=fakeWorkflow({postflight:post});
   await assert.rejects(()=>performIsolatedDatabaseRestore({env:BASE,...f}),
    /NIS_ISOLATED_DATABASE_POSTFLIGHT_INCOMPLETE/);

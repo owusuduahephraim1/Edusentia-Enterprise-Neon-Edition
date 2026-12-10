@@ -25,7 +25,7 @@ const SOURCE=Object.freeze({
  branchId:"br-billowing-sun-b5jctvmk",
  host:"ep-green-night-b5ctawee.c-7.us-east-2.aws.neon.tech",
  database:"edusentia_nis_000001",
- role:"edusentia_runtime"
+ role:"nipe_backup_readonly"
 });
 const APPROVAL="NIPE-FULL-SNAPSHOT-READ-ONLY";
 const repoRoot=resolve(dirname(fileURLToPath(import.meta.url)),"..");

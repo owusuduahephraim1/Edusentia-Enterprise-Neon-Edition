@@ -88,7 +88,7 @@ try {
       Secret-Env "NIS_RECOVERY_OUTPUT_FILE" $path
       Secret-Env "NIS_PRODUCTION_SOURCE_BRANCH_ID" "br-billowing-sun-b5jctvmk"
       Secret-Env "NIS_READ_ONLY_SNAPSHOT_APPROVAL" $phrase
-      Secret-Env "NIS_PRODUCTION_SOURCE_URL" (Read-Private "Production read-authorized edusentia_runtime DIRECT connection URL (hidden)")
+      Secret-Env "NIS_PRODUCTION_SOURCE_URL" (Read-Private "Production read-authorized nipe_backup_readonly DIRECT connection URL (hidden)")
       Secret-Env "NIS_FULL_PG_KEY_HEX" (Read-Private "64-character offline-kept encryption key (hidden)")
       Invoke-Node "scripts/nipe-real-production-snapshot.mjs" "export"
       Write-Host "Encrypted database snapshot created. R2 storage is NOT included."

@@ -41,12 +41,12 @@ const requireCatalog=catalog=>{
    expected.add(id);
   }
  }
- if(expected.size!==274||Object.keys(catalog.schemaTables).length!==9)
+ if(expected.size!==289||Object.keys(catalog.schemaTables).length!==11)
   refuse("NIS_ARCHIVE_CATALOG_REVALIDATION_REQUIRED");
  return expected;
 };
 const inventory=()=>JSON.parse(readFileSync(
- resolve(ROOT,"config/nipe-production-recovery-schema-inventory-20261208.json"),"utf8"));
+ resolve(ROOT,"config/nipe-production-recovery-schema-inventory-20261210.json"),"utf8"));
 /**
  * Parse the normal pg_restore -l output. Testable without decrypting files.
  * Never return free-form archive header text, SQL, original owners, or names

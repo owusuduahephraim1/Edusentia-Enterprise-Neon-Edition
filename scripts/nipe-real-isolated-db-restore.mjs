@@ -97,7 +97,7 @@ const postflightSql=[
  "SELECT",
  "(SELECT COUNT(*)::int FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace",
  "WHERE c.relkind IN ('r','p') AND n.nspname IN",
- "('public','app','academics','authn','audit','documents','finance','services','storage'))::text",
+ "('public','app','academics','authn','audit','documents','finance','ops','platform','services','storage'))::text",
  "|| '|' || (SELECT COUNT(*)::int FROM authn.sessions)::text",
  "|| '|' || (SELECT COUNT(*)::int FROM authn.login_challenges)::text"
 ].join(" ");
@@ -144,7 +144,7 @@ export async function performIsolatedDatabaseRestore({
      env.NIS_EXPECTED_ENCRYPTED_SHA256.toLowerCase())
   refuse("NIS_FULL_ARCHIVE_SHA256_IDENTITY_MISMATCH");
 
- // Confirm exact Nipe SOURCE identity, all 274 TABLE definitions, nine
+ // Confirm exact Nipe SOURCE identity, all 289 TABLE definitions, eleven
  // production schemas and required PostgreSQL extensions from the archive
  // *without* a database connection. Refuse a partial or unrelated backup
  // before spawning the database-writing pg_restore process.
@@ -152,7 +152,7 @@ export async function performIsolatedDatabaseRestore({
   encryptedPath:path,keyHex:env.NIS_FULL_PG_KEY_HEX,verified:proof
  });
  if(scope?.status!=="NIS_FULL_PG_ARCHIVE_CATALOG_MATCHED_READ_ONLY"||
-    scope?.verifiedTables!==274||scope?.noDatabaseConnected!==true)
+    scope?.verifiedTables!==289||scope?.noDatabaseConnected!==true)
   refuse("NIS_FULL_ARCHIVE_CATALOG_PREFLIGHT_REFUSED");
 
  const restore=spawnProcess("pg_restore",[
@@ -190,11 +190,11 @@ export async function performIsolatedDatabaseRestore({
   "--no-password","-c",invalidateSql],pgEnv);
  const post=await runSql("psql",["-X","-At",
   "-v","ON_ERROR_STOP=1","--no-password","-c",postflightSql],pgEnv);
- if(post!=="274|0|0")
+ if(post!=="289|0|0")
   refuse("NIS_ISOLATED_DATABASE_POSTFLIGHT_INCOMPLETE");
  return {
   status:"NIS_ISOLATED_DATABASE_ONLY_RESTORED_R2_AND_APP_PENDING",
-  recoveryDatabase:DEST.database,verifiedSchemaTables:274,
+  recoveryDatabase:DEST.database,verifiedSchemaTables:289,
   restoredLiveAuthSessions:0,restoredLiveLoginChallenges:0,
   sourceEncryptedSha256:proof.artifactSha256,
   sourceArchiveAuthenticated:true,

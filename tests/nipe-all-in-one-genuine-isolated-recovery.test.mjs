@@ -13,7 +13,7 @@ const env=()=>({
  NIS_RECOVERY_TARGET_PROTECTED:"true",
  NIS_PRODUCTION_SOURCE_BRANCH_ID:"br-billowing-sun-b5jctvmk",
  NIS_R2_RECOVERY_BUCKET_PRIVATE_VERIFIED:"true",
- NIS_PRODUCTION_SOURCE_URL:"postgresql://edusentia_runtime:synthetic-pass-only@ep-green-night-b5ctawee.c-7.us-east-2.aws.neon.tech/edusentia_nis_000001?sslmode=require",
+ NIS_PRODUCTION_SOURCE_URL:"postgresql://nipe_backup_readonly:synthetic-pass-only@ep-green-night-b5ctawee.c-7.us-east-2.aws.neon.tech/edusentia_nis_000001?sslmode=require",
  NIS_ISOLATED_DATABASE_URL:"postgresql://nipe_isolated_restore_20261208:synthetic-pass-only@ep-soft-snow-b5pdbtl4.c-7.us-east-2.aws.neon.tech/edusentia_nis_real_recovery_20261208?sslmode=require",
  NIS_NEON_API_KEY:"SYNTHETIC-neon-test-key-only",
  NIS_FULL_PG_KEY_HEX:"a".repeat(64),
@@ -29,7 +29,7 @@ const deps=()=>({
  exportDb:async()=>({encryptedArtifactVerified:true,archiveSha256:"e".repeat(64)}),
  restoreDb:async()=>({
   status:"NIS_ISOLATED_DATABASE_ONLY_RESTORED_R2_AND_APP_PENDING",
-  verifiedSchemaTables:274,actualSchoolDatabaseRestored:true,
+  verifiedSchemaTables:289,actualSchoolDatabaseRestored:true,
   restoredLiveAuthSessions:0,restoredLiveLoginChallenges:0
  }),
  restoreR2:async()=>({
@@ -84,7 +84,7 @@ test("DB-only result cannot continue to R2 or be accepted as full recovery",asyn
  await assert.rejects(()=>runAllInOneNipeRecovery({
   env:env(),...deps(),restoreDb:async()=>({
    status:"SYNTHETIC_ISOLATED_TRANSACTION_TEST_COMPLETED",
-   verifiedSchemaTables:274,actualSchoolDatabaseRestored:false
+   verifiedSchemaTables:289,actualSchoolDatabaseRestored:false
   }),restoreR2:async()=>{r2Called=true;}
  }),/NIS_ONE_PASS_FULL_POSTGRES_RESTORE_INCOMPLETE/);
  assert.equal(r2Called,false);
