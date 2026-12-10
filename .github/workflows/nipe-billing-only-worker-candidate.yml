@@ -1,0 +1,115 @@
+name: Nipe GH₵2 billing-only Worker candidate (dry-run, no deploy)
+
+# Build ONLY the exact 2026-12-09 published Worker with 3 reviewed payment
+# guard files from main. No student-alias code or 0102/0103/0104 migrations.
+# This pipeline NEVER calls Cloudflare APIs or Paystack and cannot collect GHS.
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/nipe-billing-only-worker-candidate.yml"
+      - "tests/nipe-billing-only-worker-candidate.test.mjs"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nipe-billing-only-candidate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  isolated-worker-build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout reviewed target source without write token
+        uses: actions/checkout@v4
+        with:
+          path: source
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Checkout exact last successfully published production Worker
+        uses: actions/checkout@v4
+        with:
+          path: candidate
+          persist-credentials: false
+          ref: 1a8601922e5f58e7a23ae60ae9bd8895d695c65b
+          fetch-depth: 1
+      - name: Install Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Assert no undeployed student-alias logic and copy ONLY billing pilot changes
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C candidate rev-parse HEAD)" = 1a8601922e5f58e7a23ae60ae9bd8895d695c65b
+          test "$(git -C source rev-parse HEAD)" = "$GITHUB_SHA" || {
+            echo "Source SHA mismatch. Refuse unrelated or stale checkout."
+            exit 1
+          }
+          test ! -f candidate/database/reference-compat/0102_permanent_student_public_aliases.sql
+          test ! -f candidate/database/reference-compat/0103_student_public_alias_backup_restore.sql
+          test ! -f candidate/database/reference-compat/0104_student_public_alias_release_integrity.sql
+          cp source/worker/src/subscription-billing.ts candidate/worker/src/subscription-billing.ts
+          cp source/worker/src/types.ts candidate/worker/src/types.ts
+          cp source/worker/wrangler.jsonc candidate/worker/wrangler.jsonc
+          cp source/tests/subscription-billing-mode.test.mjs candidate/tests/subscription-billing-mode.test.mjs
+          cp source/tests/paystack-live-nipe-single-pilot.test.mjs candidate/tests/paystack-live-nipe-single-pilot.test.mjs
+          cp source/tests/paystack-qa-synthetic-email-recovery.test.mjs candidate/tests/paystack-qa-synthetic-email-recovery.test.mjs
+          echo "candidate worker file changes relative to deployed source:"
+          changed="$(git -C candidate diff --name-only -- worker | LC_ALL=C sort)"
+          expected="$(printf '%s\n' worker/src/subscription-billing.ts worker/src/types.ts worker/wrangler.jsonc | LC_ALL=C sort)"
+          if [ "$changed" != "$expected" ]; then
+            echo "::error::Unexpected Worker changes in isolated candidate"
+            exit 1
+          fi
+          if grep -R -Fq 'student_public_aliases' candidate/worker/src; then
+            echo "::error::Undeployed student-alias functionality found in candidate Worker"
+            exit 1
+          fi
+          if grep -R -Fq 'student_public_alias_sequences' candidate/worker/src; then
+            echo "::error::Undeployed student-alias sequence logic found in candidate Worker"
+            exit 1
+          fi
+          node --input-type=module <<'NODE'
+          import {readFileSync} from "node:fs";
+          const cfg=JSON.parse(readFileSync("candidate/worker/wrangler.jsonc","utf8"));
+          const vars=cfg.vars;
+          for(const [key,value] of Object.entries({
+            BILLING_CHECKOUT_ENABLED:"false",PAYSTACK_MODE:"disabled",
+            PAYSTACK_LIVE_APPROVED:"false",PAYSTACK_WEBHOOK_SIGNING_MODE:"disabled",
+            PAYSTACK_LIVE_PILOT_SCOPE:"disabled",PAYSTACK_LIVE_PILOT_EXPIRES_AT:""
+          })){
+            if(vars[key]!==value)throw Error("Payment default is not disabled: "+key);
+          }
+          if(cfg.name!=="edusentia-enterprise-neon-api")throw Error("Wrong target Worker");
+          if(cfg.r2_buckets?.[0]?.bucket_name!=="edusentia-enterprise-neon")
+            throw Error("Existing production R2 binding changed");
+          console.log("Exactly three isolated Worker source/config files patched; no student alias or enabled payments.");
+          NODE
+      - name: Run source and regression unit tests on isolated candidate
+        working-directory: candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --ignore-scripts --no-audit --no-fund
+          npm run check:worker
+          node --test tests/subscription-billing-mode.test.mjs tests/paystack-live-nipe-single-pilot.test.mjs tests/paystack-qa-synthetic-email-recovery.test.mjs tests/paystack-webhook-signature.test.mjs tests/subscription-billing-signatures.test.mjs
+      - name: Bundle the isolated production candidate without uploading or deploying
+        working-directory: candidate/worker
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/nipe-billing-only-dry-run"
+          test -d "$RUNNER_TEMP/nipe-billing-only-dry-run"
+          echo "PASS: isolated billing-only Worker bundles with all collections disabled."
+          {
+            echo "### Nipe GH₵2 billing-only candidate: no Cloudflare changes"
+            echo "- Base: last successful published Worker source 1a8601922e5f58e7a23ae60ae9bd8895d695c65b"
+            echo "- Applied changes: subscription-billing.ts, types.ts, wrangler.jsonc only"
+            echo "- 0102/0103/0104 student alias migrations and Worker logic: excluded"
+            echo "- Production secret values: not accessed or logged"
+            echo "- Production collection: remains **disabled**"
+            echo "- Cloudflare API upload/deploy, Neon writes and Paystack requests: **none**"
+          } >> "$GITHUB_STEP_SUMMARY"
