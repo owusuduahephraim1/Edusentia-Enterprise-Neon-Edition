@@ -1,0 +1,66 @@
+name: Nipe genuine physical restore secret and scope preflight (NO RESTORE)
+on:
+  pull_request:
+    paths:
+      - 'scripts/nipe-protected-real-restore-readiness.mjs'
+      - 'tests/nipe-protected-real-restore-readiness.test.mjs'
+      - '.github/workflows/nipe-protected-real-restore-readiness.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/nipe-protected-real-restore-readiness.mjs'
+      - 'tests/nipe-protected-real-restore-readiness.test.mjs'
+      - '.github/workflows/nipe-protected-real-restore-readiness.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: nipe-real-recovery-readonly-prerequisites
+  cancel-in-progress: false
+jobs:
+  synthetic-contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Verify fail-closed real-recovery target and secret-format contracts
+        run: |
+          node --check scripts/nipe-protected-real-restore-readiness.mjs
+          node --test tests/nipe-protected-real-restore-readiness.test.mjs
+  protected-presence-and-scope:
+    if: >-
+      github.event_name != 'pull_request' &&
+      github.ref == 'refs/heads/main' &&
+      github.repository == 'owusuduahephraim1/Edusentia-Enterprise-Neon-Edition'
+    needs: synthetic-contract
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment:
+      name: nipe-production-recovery
+    env:
+      NIS_PRIVATE_DATA_PROCESSING_APPROVED: ${{ vars.NIS_PRIVATE_DATA_PROCESSING_APPROVED }}
+      NIS_PRODUCTION_SOURCE_URL: ${{ secrets.NIS_PRODUCTION_SOURCE_URL }}
+      NIS_ISOLATED_DATABASE_URL: ${{ secrets.NIS_ISOLATED_DATABASE_URL }}
+      NIS_FULL_PG_KEY_HEX: ${{ secrets.NIS_FULL_PG_KEY_HEX }}
+      NIS_NEON_API_KEY: ${{ secrets.NIS_NEON_API_KEY }}
+      NIS_R2_SOURCE_ACCESS_KEY_ID: ${{ secrets.NIS_R2_SOURCE_ACCESS_KEY_ID }}
+      NIS_R2_SOURCE_SECRET_ACCESS_KEY: ${{ secrets.NIS_R2_SOURCE_SECRET_ACCESS_KEY }}
+      NIS_R2_TARGET_ACCESS_KEY_ID: ${{ secrets.NIS_R2_TARGET_ACCESS_KEY_ID }}
+      NIS_R2_TARGET_SECRET_ACCESS_KEY: ${{ secrets.NIS_R2_TARGET_SECRET_ACCESS_KEY }}
+      NIS_CLOUDFLARE_ACCOUNT_ID: ${{ secrets.NIS_CLOUDFLARE_ACCOUNT_ID }}
+      NIS_CLOUDFLARE_API_TOKEN: ${{ secrets.NIS_CLOUDFLARE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Inspect protected credential presence and exact isolated target only
+        run: node scripts/nipe-protected-real-restore-readiness.mjs
+      - name: Declare no physical restore, secret use or source access
+        if: always()
+        run: |
+          echo 'No R2 GET/PUT, Cloudflare API, Neon API, pg_dump, pg_restore, decryption, application restore or payment.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'This preflight does not approve execution or certify live Nipe physical restoration.' >> "$GITHUB_STEP_SUMMARY"
