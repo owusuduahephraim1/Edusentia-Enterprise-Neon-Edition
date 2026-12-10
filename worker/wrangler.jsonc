@@ -18,6 +18,8 @@
     "SCHOOL_ACCESS_GATE_ENABLED": "false",
     "PAYSTACK_MODE": "disabled",
     "PAYSTACK_LIVE_APPROVED": "false",
+    "PAYSTACK_LIVE_PILOT_SCOPE": "disabled",
+    "PAYSTACK_LIVE_PILOT_EXPIRES_AT": "",
     "TENANT_TEMPLATE_DATABASE": "edusentia_tenant_template",
     "PAYSTACK_WEBHOOK_SIGNING_MODE": "disabled"
   },

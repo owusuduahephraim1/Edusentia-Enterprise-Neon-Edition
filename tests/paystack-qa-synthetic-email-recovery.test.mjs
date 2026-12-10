@@ -56,7 +56,9 @@ test("Normal legitimate school billing email is not rewritten in test or live",(
 });
 
 test("Only real staging checkout uses protected contact selector and preserves legacy callback path",()=>{
- assert.match(code,/const amount=Number\(\(quoted\[0\] as any\)\.amount_minor\),contact=emailFor\(ctx,env\);/);
+  assert.match(code,/const amount=Number\(\(quoted\[0\] as any\)\.amount_minor\)/);
+  assert.match(code,/const contact=emailFor\(ctx,env\);/);
+  assert.match(code,/if\(pilot&&\(amount!==200\|\|currency!=="GHS"\)\)/);
  assert.match(code,/email:contact,amount,currency:"GHS",reference,callback_url:paymentCallbackUrl\(env,request\)/);
  assert.match(code,/providerInitialized=true;/);
  const workflow=fs.readFileSync(".github/workflows/paystack-qa-sandbox-e2e-stage.yml","utf8");
