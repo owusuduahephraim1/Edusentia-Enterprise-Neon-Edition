@@ -1,0 +1,66 @@
+name: Student public alias private release integrity (synthetic PostgreSQL)
+
+on:
+  pull_request:
+    paths:
+      - 'database/reference-compat/0104_student_public_alias_release_integrity.sql'
+      - 'database/reference-compat/install-operational-parity.sh'
+      - 'database/tenant-template/install.sh'
+      - 'scripts/verify-student-public-alias-release-readiness.mjs'
+      - 'tests/permanent-student-public-aliases.test.mjs'
+      - 'tests/student-alias-private-release-attestation.test.mjs'
+      - 'tests/fixtures/student-alias-private-release-integrity-qa.sql'
+      - '.github/workflows/student-public-alias-release-integrity-qa.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  isolated-sql-integrity:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: student-alias-synthetic-local-only
+          POSTGRES_DB: edusentia_alias_attestation_synthetic
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d edusentia_alias_attestation_synthetic"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: 5432
+      PGDATABASE: edusentia_alias_attestation_synthetic
+      PGUSER: postgres
+      PGPASSWORD: student-alias-synthetic-local-only
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check new-school identity, attestation and release gate source contracts
+        run: |
+          node --check scripts/verify-student-public-alias-release-readiness.mjs
+          node --test tests/permanent-student-public-aliases.test.mjs tests/student-alias-private-release-attestation.test.mjs
+      - name: Install exact attestation migration and test corrupt synthetic aliases
+        run: |
+          set -euo pipefail
+          psql -X -v ON_ERROR_STOP=1 -f tests/fixtures/student-alias-private-release-integrity-qa.sql
+      - name: Scope and controls
+        if: always()
+        run: |
+          {
+            echo '### Synthetic student alias release checks'
+            echo '- Disposable LOCAL PostgreSQL 16; no Neon QA or production write.'
+            echo '- No school, student, R2, Cloudflare Worker, application deployment or billing changes.'
+            echo '- Negative controls include a rewound allocator, forged school code, malformed alias and missing enrollment mapping.'
+            echo '- Existing protected production activation hold remains unchanged.'
+          } >> "$GITHUB_STEP_SUMMARY"
