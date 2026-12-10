@@ -103,3 +103,23 @@ test("portable encrypted backups preserve aliases, immutable high-watermarks and
   assert.match(gate,/0103_student_public_alias_backup_restore/);
   assert.match(gate,/school_restore_apply_student_public_alias_table/);
 });
+
+test("locked tenant template must certify public student IDs and backups before lock",()=>{
+  const template=read("database/tenant-template/install.sh");
+  const operationalInstall=template.indexOf('TARGET_DATABASE_URL="$TEMPLATE_URL" bash database/reference-compat/install-operational-parity.sh');
+  const verify=template.indexOf("student_public_alias_contract_ok=");
+  const lock=template.lastIndexOf("with allow_connections false;");
+  assert(operationalInstall>=0&&verify>operationalInstall&&lock>verify,"template verification must follow installation and precede lock");
+  for(const identifier of [
+    "0102_permanent_student_public_aliases",
+    "0103_student_public_alias_backup_restore",
+    "student_public_alias_immutable",
+    "allocate_student_public_alias_on_enrollment",
+    "school_restore_apply_student_public_alias_table",
+    "student_public_alias_sequences",
+    "student_public_aliases",
+    "backup_worker_read_batch",
+    "backup_worker_read_table"
+  ])assert(template.slice(verify,lock).includes(identifier),"missing template certification for "+identifier);
+  assert(template.includes('test "$student_public_alias_contract_ok" = "t"'),"missing fail-closed template gate");
+});
