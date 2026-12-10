@@ -16,7 +16,7 @@ const SOURCE_BUCKETS=[
 const TABLES=[
   "school_settings","id_card_settings","id_card_deletion_tombstones","profiles","teachers","headteachers",
   "academic_years","terms","classes","subjects","class_subjects","class_timetable_entries","school_prospectuses",
-  "school_prospectus_sections","school_prospectus_items","school_prospectus_revisions","user_class_access","students",
+  "school_prospectus_sections","school_prospectus_items","school_prospectus_revisions","user_class_access","students","student_public_alias_sequences","student_public_aliases",
   "student_guardians","guardian_links","enrollments","student_id_cards","id_card_events","staff_id_cards",
   "staff_id_card_events","class_attendance_registers","student_attendance_entries","grading_scales","assessment_schemes",
   "assessment_components","student_reports","subject_scores","subject_results","assessment_score_entries",
