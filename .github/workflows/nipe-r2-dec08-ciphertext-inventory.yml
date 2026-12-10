@@ -1,0 +1,56 @@
+name: Nipe December 8 encrypted archive R2 inventory (read only)
+on:
+  pull_request:
+    paths:
+      - 'scripts/nipe-r2-dec08-ciphertext-inventory.mjs'
+      - 'tests/nipe-r2-dec08-ciphertext-inventory.test.mjs'
+      - '.github/workflows/nipe-r2-dec08-ciphertext-inventory.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/nipe-r2-dec08-ciphertext-inventory.mjs'
+      - 'tests/nipe-r2-dec08-ciphertext-inventory.test.mjs'
+      - '.github/workflows/nipe-r2-dec08-ciphertext-inventory.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: nipe-r2-inventory-readonly
+  cancel-in-progress: false
+jobs:
+  offline-security-contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - run: |
+          node --check scripts/nipe-r2-dec08-ciphertext-inventory.mjs
+          node --test tests/nipe-r2-dec08-ciphertext-inventory.test.mjs
+  actual-neon-and-r2-inventory:
+    if: >-
+      github.event_name != 'pull_request' &&
+      github.ref == 'refs/heads/main' &&
+      github.repository == 'owusuduahephraim1/Edusentia-Enterprise-Neon-Edition'
+    needs: offline-security-contract
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL || secrets.DATABASE_URL }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Verify exact production R2 source and recovery inventory (GET only)
+        run: node scripts/nipe-r2-dec08-ciphertext-inventory.mjs
+      - name: Preserve NO-GO for full physical restore and Live payment
+        if: always()
+        run: |
+          echo 'R2 LIST and Neon SELECT only. No ciphertext GET, PUT, DELETE, application restore, payment, Cloudflare Worker upload or promotion.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Full independent R2 restore and live Paystack verification remain blocked.' >> "$GITHUB_STEP_SUMMARY"
