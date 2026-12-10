@@ -52,3 +52,18 @@ test("Invalid identity, denial and duplicates never pass",async()=>{
  const dup=mock([...baseline,baseline[0]]);
  await assert.rejects(audit({accountId,token,fetcher:dup.fetcher}),/duplicated/);
 });
+
+test("Active diagnostic flag or nonempty expiry is rejected on serving Worker",async()=>{
+ for(const binding of [
+  {name:"PAYSTACK_WEBHOOK_DIAGNOSTIC_ENABLED",type:"plain_text",text:"true"},
+  {name:"PAYSTACK_WEBHOOK_DIAGNOSTIC_ENABLED",type:"secret_text"},
+  {name:"PAYSTACK_WEBHOOK_DIAGNOSTIC_EXPIRES_AT",type:"plain_text",text:"2026-12-11T01:00:00Z"}
+ ]){
+  const m=mock([...baseline,binding]);
+  await assert.rejects(audit({accountId,token,fetcher:m.fetcher}),/diagnostic/i);
+ }
+ const h=mock([...baseline,
+  {name:"PAYSTACK_WEBHOOK_DIAGNOSTIC_ENABLED",type:"plain_text",text:"false"},
+  {name:"PAYSTACK_WEBHOOK_DIAGNOSTIC_EXPIRES_AT",type:"plain_text",text:""}]);
+ assert.equal((await audit({accountId,token,fetcher:h.fetcher})).allPaymentSwitchesDisabled,true);
+});

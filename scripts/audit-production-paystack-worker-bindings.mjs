@@ -38,6 +38,14 @@ export async function auditDeployedPaystackBindings({token,accountId,fetcher=fet
     if(b?.type!=="plain_text"||b.text!==value)
       fail("Production payment collection controls are not fully disabled: "+name);
   }
+  // Diagnostic is not permitted to remain enabled by accident.
+  // The original deployed Worker predates this variable, so "absent" is OFF.
+  const diagnostic=byName.get("PAYSTACK_WEBHOOK_DIAGNOSTIC_ENABLED");
+  if(diagnostic&&(diagnostic.type!=="plain_text"||diagnostic.text!=="false"))
+    fail("Unexpected active production diagnostic mode");
+  const diagExpiry=byName.get("PAYSTACK_WEBHOOK_DIAGNOSTIC_EXPIRES_AT");
+  if(diagExpiry&&(diagExpiry.type!=="plain_text"||diagExpiry.text!==""))
+    fail("Unexpected production diagnostic expiry");
   const secret=name=>byName.get(name)?.type==="secret_text";
   const report=Object.freeze({
     productionMode:"disabled",
