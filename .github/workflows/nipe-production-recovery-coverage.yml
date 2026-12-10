@@ -15,6 +15,7 @@ on:
       - 'scripts/nipe-production-zip-input.mjs'
       - 'scripts/nipe-full-pg-archive-envelope.mjs'
       - 'scripts/nipe-real-production-snapshot.mjs'
+      - 'scripts/nipe-neon-server-branch-attestation.mjs'
       - 'scripts/nipe-real-isolated-db-restore.mjs'
       - 'scripts/nipe-full-pg-archive-toc.mjs'
       - 'scripts/nipe-cloudflare-recovery-bucket.mjs'
@@ -33,6 +34,7 @@ on:
       - 'tests/nipe-production-zip-input.test.mjs'
       - 'tests/nipe-full-pg-archive-envelope.test.mjs'
       - 'tests/nipe-real-production-snapshot.test.mjs'
+      - 'tests/nipe-neon-server-branch-attestation.test.mjs'
       - 'tests/nipe-real-isolated-db-restore.test.mjs'
       - 'tests/nipe-full-pg-archive-toc.test.mjs'
       - 'tests/nipe-cloudflare-recovery-bucket.test.mjs'
@@ -90,6 +92,8 @@ jobs:
         run: node --test tests/nipe-real-isolated-db-restore.test.mjs
       - name: Validate production export guard without connecting to Neon
         run: node --test tests/nipe-real-production-snapshot.test.mjs
+      - name: Verify provider-configured Neon postmaster branch identity (synthetic SQL adapter only)
+        run: node --test tests/nipe-neon-server-branch-attestation.test.mjs
       - name: Verify encrypted whole-Postgres snapshot envelope integrity and tamper refusal
         run: node --test tests/nipe-full-pg-archive-envelope.test.mjs
       - name: Verify real encrypted ZIP input reader with synthetic fixtures only
