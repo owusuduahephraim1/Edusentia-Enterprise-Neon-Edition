@@ -19,6 +19,7 @@ import {writeFile} from "node:fs/promises";
 import {
  sealFullPgStream,authenticateFullPgArchive
 } from "./nipe-full-pg-archive-envelope.mjs";
+import {verifyNipeFullPgSourcePrivileges} from "./nipe-pg-dump-source-privilege-audit.mjs";
 
 const SOURCE=Object.freeze({
  projectId:"calm-grass-25059501",
@@ -98,7 +99,8 @@ function publicInfo(result){
  };
 }
 export async function exportNipeFullSnapshot({
- env=process.env,spawnProcess=spawn,seal=sealFullPgStream
+ env=process.env,spawnProcess=spawn,seal=sealFullPgStream,
+ verifySource=verifyNipeFullPgSourcePrivileges
 }={}){
  const validated=validateProductionSource({
   url:env.NIS_PRODUCTION_SOURCE_URL,
@@ -111,6 +113,14 @@ export async function exportNipeFullSnapshot({
  if(existsSync(out)||existsSync(out+".metadata.json"))
   refuse("NIS_ENCRYPTED_OUTPUT_ALREADY_EXISTS");
  if(!existsSync(dirname(out)))refuse("NIS_OUTPUT_DIRECTORY_MISSING");
+
+ // Direct CLI export must also enforce the same stringent catalog gate.
+ // Without this check, calling the standalone export binary could bypass
+ // the all-in-one recovery workflow's privileged-source rejection.
+ const privileges=await verifySource({pgEnv:validated.childEnv});
+ if(privileges?.qualifiedForIsolatedPgDumpAttempt!==true||
+    privileges?.sourceCatalogAudited!==true)
+   refuse("NIS_FULL_PG_SOURCE_PRIVILEGE_PREFLIGHT_REFUSED");
 
  // No connection string or password in process arguments or public logs.
  const pgEnv={
