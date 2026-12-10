@@ -25,6 +25,18 @@ The UI shows the public alias first where available and the canonical admission 
 - After archiving the original student and reusing canonical `WWM000001-STU-BS001`, the new student received `WWM26-STU-BS3`. Original alias `WWM26-STU-BS1` remained linked to the archived UUID.
 - A separate synthetic Crèche registration returned **\`WWM26-STU-CR1\`**, retaining the canonical **\`WWM000001-STU-CR001\`**. This was rolled back, including the temporary Crèche class.\n- Every synthetic user, alias, enrollment, class update and temporary school-code setting was **rolled back to the savepoint**; readback: zero student records and aliases.
 
+## Backup and restore parity verified in isolated QA
+
+The initial feature revealed that the encrypted backup exporter and restore service used fixed table inventories. Without adding the new alias maps and their serial allocator, recovering a newly registered school could inadvertently reissue a public student number. **This issue has been addressed before any production release.**
+
+- Additive migration `0103_student_public_alias_backup_restore.sql` extends the existing protected Worker backup table allowlists and introduces a narrow restore helper for these two permanent identity tables.
+- `worker/src/backup-service.ts` includes both `student_public_alias_sequences` and `student_public_aliases` in every new encrypted backup package.
+- `worker/src/restore-service.ts` replays the immutable alias rows **after** original student records but **before** enrollments that could otherwise trigger new numbers. Historical alias mappings are never cleared or overwritten. The serial high-watermark uses `GREATEST(existing, archived)`, so a restore cannot rewind numbering.
+- A mismatched historical alias row causes a restore error. Schools with an assigned public code cannot import older backup packages lacking either table or a matching public school identity. Legacy backup packages remain acceptable for schools with no public code, including Nipe, because the two absent tables are skipped instead of fabricating counts in the signed manifest.
+- The production release gate now requires **both tenant migrations 0102 and 0103**, read-only checks for restore helper ACLs and backup allowlist, all isolated school tenant databases migrated, and the Nipe school identity and zero historical aliases unchanged.
+
+**Real isolated SQL acceptance:** After applying 0103 on QA child `br-fancy-silence-befb59hi`, a synthetic processing backup successfully read both new tables through `backup_worker_read_batch`. A separately authenticated synthetic `school_restore_jobs` context replayed an identical saved alias idempotently, attempted a serial rewind (rejected by preservation of the higher number), and attempted an alias conflict (rejected with SQLSTATE 23505). All test jobs, students and aliases were rolled back to savepoints; counts returned to zero. This validates the **database layer** only, not an authenticated end-to-end R2 ZIP restore. The final protected staging acceptance must still verify encrypted ZIP round trips and no data loss.
+
 ## Production gates
 1. Pass all Node, Chromium, Worker, tenant template and disposable Postgres checks. Confirm full historical import, report publication and student portal compatibility.
 2. Obtain protected owner approval for **tenant schema** `0102` on the locked template and existing isolated tenant databases. Verify Nipe school short code is NULL, Nipe student counts and admissions identical, no generated aliases for historical students.
