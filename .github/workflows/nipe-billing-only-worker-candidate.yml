@@ -213,8 +213,13 @@ jobs:
             throw Error("Unreviewed production schedule: cannot reconcile Worker config");
           const upload=structuredClone(local);
           upload.routes=[{
-            pattern:"api.edusentia.com",zone_name:"edusentia.com",custom_domain:true
+            pattern:"api.edusentia.com",zone_name:"edusentia.com",
+            custom_domain:true,enabled:true,previews_enabled:false
           }];
+          // These two fields were explicitly true on the verified existing
+          // production Worker and must not be silently turned off.
+          upload.workers_dev=true;
+          upload.preview_urls=true;
           upload.triggers.crons=["0 2 * * *","*/5 * * * *"];
           delete upload.vars.PAYSTACK_LIVE_PILOT_SCOPE;
           delete upload.vars.PAYSTACK_LIVE_PILOT_EXPIRES_AT;
