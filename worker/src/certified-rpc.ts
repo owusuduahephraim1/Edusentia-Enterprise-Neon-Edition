@@ -301,7 +301,13 @@ export async function invokeCertifiedRpc(sql:Sql,ctx:SessionContext,operation:st
       const page=intArg(args,"page_number",{required:false,min:1,max:100000})??1;
       const requestedPageSize=intArg(args,"page_size",{required:false,min:1,max:500})??20;
       const pageSize=Math.min(100,requestedPageSize);
-      return singleResult(sql,ctx,txn=>txn`select public.search_students_v5(${search},${classId}::uuid,${status}::public.student_status,${archive},${page}::integer,${pageSize}::integer) result`);
+      return singleResult(sql,ctx,txn=>txn`select public.search_students_public_v1(${search},${classId}::uuid,${status}::public.student_status,${archive},${page}::integer,${pageSize}::integer) result`);
+    }
+    // Preserve certified RPC name and argument contract; enrich only permitted
+    // student records with a permanent public alias, never canonical rewrites.
+    case "get_student_record_v5":{
+      const studentId=uuidArg(args,"target_student_id",true);
+      return singleResult(sql,ctx,txn=>txn`select public.get_student_record_public_v1(${studentId}::uuid) result`);
     }
     case "mark_notifications_read":{
       const ids=uuidArrayArg(args,"notification_ids");
