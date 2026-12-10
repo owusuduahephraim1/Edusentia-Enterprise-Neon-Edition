@@ -1,0 +1,216 @@
+name: Nipe signed ping Worker version upload (DISABLED, NO TRAFFIC)
+# Only a reviewed, disabled version. Never deploy to the production route.
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/nipe-paystack-ping-disabled-version.yml"
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/nipe-paystack-ping-disabled-version.yml"
+permissions:
+  contents: read
+concurrency:
+  group: nipe-paystack-disabled-version-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  reproduce-isolated-worker:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: source
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: candidate
+          fetch-depth: 1
+          ref: 1a8601922e5f58e7a23ae60ae9bd8895d695c65b
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Enforce exactly three reviewed files, no student alias, all payment modes OFF
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C source rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C candidate rev-parse HEAD)" = 1a8601922e5f58e7a23ae60ae9bd8895d695c65b
+          test ! -f candidate/database/reference-compat/0102_permanent_student_public_aliases.sql
+          test ! -f candidate/database/reference-compat/0103_student_public_alias_backup_restore.sql
+          test ! -f candidate/database/reference-compat/0104_student_public_alias_release_integrity.sql
+          cp source/worker/src/subscription-billing.ts candidate/worker/src/subscription-billing.ts
+          cp source/worker/src/types.ts candidate/worker/src/types.ts
+          cp source/worker/wrangler.jsonc candidate/worker/wrangler.jsonc
+          cp source/tests/nipe-paystack-signed-ping-only.test.mjs candidate/tests/nipe-paystack-signed-ping-only.test.mjs
+          changed="$(git -C candidate diff --name-only -- worker | LC_ALL=C sort)"
+          expected="$(printf '%s\n' worker/src/subscription-billing.ts worker/src/types.ts worker/wrangler.jsonc | LC_ALL=C sort)"
+          if test "$changed" != "$expected"; then echo "::error::Unexpected Worker source diff"; exit 1; fi
+          if grep -R -Fq student_public_aliases candidate/worker/src ||
+             grep -R -Fq student_public_alias_sequences candidate/worker/src; then
+            echo "::error::Unreleased student-alias feature included"; exit 1
+          fi
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const c=JSON.parse(fs.readFileSync('candidate/worker/wrangler.jsonc','utf8'));
+          const required={
+            BILLING_CHECKOUT_ENABLED:'false',
+            PAYSTACK_MODE:'disabled',
+            PAYSTACK_LIVE_APPROVED:'false',
+            PAYSTACK_WEBHOOK_SIGNING_MODE:'disabled',
+            PAYSTACK_WEBHOOK_DIAGNOSTIC_ENABLED:'false',
+            PAYSTACK_WEBHOOK_DIAGNOSTIC_EXPIRES_AT:''
+          };
+          for(const [k,v] of Object.entries(required)){
+            if(c.vars?.[k]!==v)throw Error('Non-disabled payment diagnostic default: '+k);
+          }
+          if(c.name!=='edusentia-enterprise-neon-api' ||
+             c.r2_buckets?.[0]?.bucket_name!=='edusentia-enterprise-neon')
+            throw Error('Wrong Worker or R2 production binding');
+          console.log('Only reviewed three-file overlay; all payment and diagnostic switches disabled.');
+          NODE
+      - name: Typecheck and cryptographic contract
+        working-directory: candidate
+        run: |
+          set -euo pipefail
+          npm install --ignore-scripts --no-audit --no-fund
+          npm run check:worker
+          node --test tests/nipe-paystack-signed-ping-only.test.mjs \
+            tests/paystack-webhook-signature.test.mjs \
+            tests/paystack-webhook-payload-acceptance.test.mjs \
+            tests/subscription-billing-contract.test.mjs
+      - name: Bundle only, no Cloudflare API call
+        working-directory: candidate/worker
+        run: |
+          set -euo pipefail
+          npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/nipe-paystack-ping-disabled"
+          test -d "$RUNNER_TEMP/nipe-paystack-ping-disabled"
+  upload-undeployed-disabled-version:
+    # Only after the exact isolated build passed on protected main.
+    if: >-
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      github.repository == 'owusuduahephraim1/Edusentia-Enterprise-Neon-Edition'
+    needs: reproduce-isolated-worker
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: source
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: candidate
+          ref: 1a8601922e5f58e7a23ae60ae9bd8895d695c65b
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Read-only Cloudflare attestation BEFORE any candidate upload
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN" && test -n "$CLOUDFLARE_ACCOUNT_ID"
+          node source/scripts/audit-production-paystack-worker-bindings.mjs
+          node source/scripts/audit-nipe-worker-rollback-baseline.mjs \
+            > "$RUNNER_TEMP/baseline-identity.log"
+          grep -Fq '429af7c9-7a9a-4d89-ab2f-ddf6e0d491f8' "$RUNNER_TEMP/baseline-identity.log"
+          echo "Original single 100%-traffic Worker baseline confirmed; no secret values read."
+      - name: Reproduce approved isolated Worker and assert exact diff
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C source rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C candidate rev-parse HEAD)" = 1a8601922e5f58e7a23ae60ae9bd8895d695c65b
+          for p in 0102_permanent_student_public_aliases 0103_student_public_alias_backup_restore 0104_student_public_alias_release_integrity; do
+            test ! -f "candidate/database/reference-compat/$p.sql"
+          done
+          cp source/worker/src/subscription-billing.ts candidate/worker/src/subscription-billing.ts
+          cp source/worker/src/types.ts candidate/worker/src/types.ts
+          cp source/worker/wrangler.jsonc candidate/worker/wrangler.jsonc
+          cp source/tests/nipe-paystack-signed-ping-only.test.mjs candidate/tests/nipe-paystack-signed-ping-only.test.mjs
+          changed="$(git -C candidate diff --name-only -- worker | LC_ALL=C sort)"
+          expected="$(printf '%s\n' worker/src/subscription-billing.ts worker/src/types.ts worker/wrangler.jsonc | LC_ALL=C sort)"
+          test "$changed" = "$expected"
+          if grep -R -Fq student_public_aliases candidate/worker/src ||
+             grep -R -Fq student_public_alias_sequences candidate/worker/src; then
+            echo "::error::Student-alias logic would be included"; exit 1
+          fi
+      - name: Strict upload of a DISABLED version; deployment traffic must not change
+        working-directory: candidate/worker
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --ignore-scripts --no-audit --no-fund
+          npm run check
+          node --test ../tests/nipe-paystack-signed-ping-only.test.mjs
+          npx wrangler deployments list --json > "$RUNNER_TEMP/deployments-before.json"
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const config=JSON.parse(fs.readFileSync('wrangler.jsonc','utf8'));
+          const vars=config.vars||{};
+          for(const [name,value] of Object.entries({
+            BILLING_CHECKOUT_ENABLED:'false',PAYSTACK_MODE:'disabled',
+            PAYSTACK_LIVE_APPROVED:'false',PAYSTACK_WEBHOOK_SIGNING_MODE:'disabled',
+            PAYSTACK_WEBHOOK_DIAGNOSTIC_ENABLED:'false',
+            PAYSTACK_WEBHOOK_DIAGNOSTIC_EXPIRES_AT:''
+          })){if(vars[name]!==value)throw Error('Refusing non-disabled candidate: '+name);}
+          if(config.name!=='edusentia-enterprise-neon-api'||config.r2_buckets?.[0]?.bucket_name!=='edusentia-enterprise-neon')
+            throw Error('Unexpected target Worker or R2 bucket');
+          if(JSON.stringify(config.triggers?.crons)!==JSON.stringify(['*/5 * * * *','0 2 * * *']))
+            throw Error('Unknown production cron ordering');
+          // Normalize only known production custom-domain and schedule presentation.
+          const out=structuredClone(config);
+          out.routes=[{pattern:'api.edusentia.com',zone_name:'edusentia.com',
+            custom_domain:true,enabled:true,previews_enabled:false}];
+          out.workers_dev=true;out.preview_urls=true;
+          out.triggers.crons=['0 2 * * *','*/5 * * * *'];
+          // Existing production version did not expose unapproved activation variables.
+          delete out.vars.PAYSTACK_LIVE_PILOT_SCOPE;
+          delete out.vars.PAYSTACK_LIVE_PILOT_EXPIRES_AT;
+          fs.writeFileSync('wrangler-ping-disabled-upload.jsonc',JSON.stringify(out,null,2)+'\n');
+          NODE
+          tag="nipe-paystack-ping-disabled-$GITHUB_SHA"
+          # STRICT upload, no actual route deployment; preserve existing secrets.
+          npx --yes wrangler@4.151.3 versions upload \
+            --config wrangler-ping-disabled-upload.jsonc --env="" --strict \
+            --keep-vars --experimental-provision=false --experimental-auto-create=false \
+            --tag "$tag" \
+            --message "Nipe provider-signed-ping diagnostic only, DISABLED; NO CHECKOUT; UNDEPLOYED"
+          npx wrangler deployments list --json > "$RUNNER_TEMP/deployments-after.json"
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const d=process.env.RUNNER_TEMP;
+          const before=JSON.parse(fs.readFileSync(d+'/deployments-before.json','utf8'));
+          const after=JSON.parse(fs.readFileSync(d+'/deployments-after.json','utf8'));
+          if(JSON.stringify(before)!==JSON.stringify(after))
+            throw Error('CRITICAL: active Worker deployment changed during version upload; halt');
+          console.log('Confirmed: original 100%-traffic Worker deployment unchanged.');
+          NODE
+          npx wrangler versions list --json > "$RUNNER_TEMP/nipe-webhook-versions.json"
+          if ! grep -Fq "$tag" "$RUNNER_TEMP/nipe-webhook-versions.json"; then
+            echo "::error::Disabled undeployed diagnostic version not found in Cloudflare"; exit 1
+          fi
+          {
+            echo '### Nipe Paystack: disabled diagnostic Worker candidate uploaded, NO DEPLOY'
+            echo "- Source base: frozen published SHA 1a8601922e5f58e7a23ae60ae9bd8895d695c65b"
+            echo "- Candidate tag: \`$tag\`"
+            echo '- Only three Worker files patched; no student-alias release'
+            echo '- All collection, webhook signing and ping diagnostic defaults: OFF'
+            echo '- Production traffic allocation: unchanged (100% original)'
+            echo '- Merchant keys: preserved, contents not read'
+            echo '- No Paystack API request, webhook POST, real payment, R2 write or Neon change'
+            echo '- Genuine provider delivery: NOT VERIFIED'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Re-attest production still has disabled payment bindings
+        shell: bash
+        run: |
+          set -euo pipefail
+          node source/scripts/audit-production-paystack-worker-bindings.mjs
+          node source/scripts/audit-nipe-worker-rollback-baseline.mjs >/dev/null
