@@ -6,8 +6,9 @@ test("Teacher Library Chromium acceptance runs on supported Ubuntu image",()=>{
   const workflow=readFileSync(new URL("../.github/workflows/teacher-planning-library-ci.yml",import.meta.url),"utf8");
   const start=workflow.indexOf("  teacher-library-checks:");
   const install=workflow.indexOf("      - name: Install pinned Chromium browser test runtime",start);
-  const end=workflow.indexOf("\n  ",start+2);
-  const job=workflow.slice(start,end>0?end:undefined);
+  const remaining=workflow.slice(start);
+  const nextJob=remaining.match(/\n  [a-zA-Z0-9_-]+:\s*\n/);
+  const job=remaining.slice(0,nextJob?.index ?? undefined);
   assert(start>=0&&install>start,"Teacher Library job and browser installation must exist");
   assert.match(job,/runs-on: ubuntu-24\.04/);
   assert.doesNotMatch(job,/runs-on: ubuntu-latest/);
