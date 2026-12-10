@@ -32,7 +32,9 @@ jobs:
           node --test tests/nipe-protected-real-restore-readiness.test.mjs
   protected-presence-and-scope:
     if: >-
-      github.event_name != 'pull_request' &&
+      github.event_name == 'workflow_dispatch' &&
+      github.actor == 'owusuduahephraim1' &&
+      github.triggering_actor == 'owusuduahephraim1' &&
       github.ref == 'refs/heads/main' &&
       github.repository == 'owusuduahephraim1/Edusentia-Enterprise-Neon-Edition'
     needs: synthetic-contract
