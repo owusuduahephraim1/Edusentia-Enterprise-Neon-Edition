@@ -23,9 +23,9 @@ export function assertPermanentStudentAliasRestoreInventory(tables,existingPubli
 
   const highWatermarks=new Map();
   for(const s of sequences){
-    const prefix=s?.class_prefix,serial=Number(s?.last_number);
+    const prefix=s?.class_prefix,serial=s?.last_number;
     if(typeof prefix!=="string"||!PREFIX.test(prefix)
-      ||!Number.isInteger(serial)||serial<0||serial>MAX
+      ||typeof serial!=="number"||!Number.isInteger(serial)||serial<0||serial>MAX
       ||s?.last_number===null||s?.last_number===undefined
       ||highWatermarks.has(prefix))reject();
     highWatermarks.set(prefix,serial);
@@ -33,13 +33,13 @@ export function assertPermanentStudentAliasRestoreInventory(tables,existingPubli
 
   const seenStudents=new Set(),seenNumbers=new Set();
   for(const a of aliases){
-    const prefix=a?.class_prefix,serial=Number(a?.serial_no);
+    const prefix=a?.class_prefix,serial=a?.serial_no;
     const studentId=a?.student_id,number=a?.public_admission_no;
     if(typeof prefix!=="string"||!PREFIX.test(prefix)
       ||typeof studentId!=="string"||!UUID.test(studentId)
       ||typeof number!=="string"
       ||a?.school_code!==code
-      ||!Number.isInteger(serial)||serial<1||serial>MAX
+      ||typeof serial!=="number"||!Number.isInteger(serial)||serial<1||serial>MAX
       ||a?.serial_no===null||a?.serial_no===undefined
       ||number!==code+"-STU-"+prefix+String(serial)
       ||!highWatermarks.has(prefix)||highWatermarks.get(prefix)<serial
