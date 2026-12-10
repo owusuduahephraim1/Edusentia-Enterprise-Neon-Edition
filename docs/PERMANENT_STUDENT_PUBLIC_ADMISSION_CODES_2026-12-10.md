@@ -23,7 +23,7 @@ The UI shows the public alias first where available and the canonical admission 
 - A direct attempt to update an issued alias returned SQLSTATE 42501 as intended.
 - Authenticated test using synthetic QA administrator role confirmed `search_students_public_v1` and `get_student_record_public_v1` recognize short public IDs.
 - After archiving the original student and reusing canonical `WWM000001-STU-BS001`, the new student received `WWM26-STU-BS3`. Original alias `WWM26-STU-BS1` remained linked to the archived UUID.
-- Every synthetic user, alias, enrollment, class update and temporary school-code setting was **rolled back to the savepoint**; readback: zero student records and aliases.
+- A separate synthetic Crèche registration returned **\`WWM26-STU-CR1\`**, retaining the canonical **\`WWM000001-STU-CR001\`**. This was rolled back, including the temporary Crèche class.\n- Every synthetic user, alias, enrollment, class update and temporary school-code setting was **rolled back to the savepoint**; readback: zero student records and aliases.
 
 ## Production gates
 1. Pass all Node, Chromium, Worker, tenant template and disposable Postgres checks. Confirm full historical import, report publication and student portal compatibility.
