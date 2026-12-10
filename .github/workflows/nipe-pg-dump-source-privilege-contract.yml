@@ -1,0 +1,43 @@
+name: Nipe full PostgreSQL backup source privilege contract (NO DATA ACCESS)
+on:
+  pull_request:
+    paths:
+      - "scripts/nipe-pg-dump-source-privilege-audit.mjs"
+      - "tests/nipe-pg-dump-source-privilege-audit.test.mjs"
+      - ".github/workflows/nipe-pg-dump-source-privilege-contract.yml"
+  push:
+    branches: [main]
+    paths:
+      - "scripts/nipe-pg-dump-source-privilege-audit.mjs"
+      - "tests/nipe-pg-dump-source-privilege-audit.test.mjs"
+      - ".github/workflows/nipe-pg-dump-source-privilege-contract.yml"
+permissions:
+  contents: read
+concurrency:
+  group: nipe-pg-dump-source-privilege-synthetic
+  cancel-in-progress: true
+jobs:
+  catalog-only-synthetic-security-contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Enforce audited, no-data RLS and privilege contracts
+        run: |
+          set -euo pipefail
+          node --check scripts/nipe-pg-dump-source-privilege-audit.mjs
+          node --test tests/nipe-pg-dump-source-privilege-audit.test.mjs
+      - name: Declare the strict non-recovery boundary
+        if: always()
+        run: |
+          {
+            echo "### Nipe backup role contract: synthetic ONLY"
+            echo "- No real login, school records, pg_dump, R2, Neon API, Cloudflare or Paystack credentials."
+            echo "- Passing tests only validate fail-closed role and catalog-check behavior."
+            echo "- No PostgreSQL restore, live Worker release, webhook verification or payment authorized."
+          } >> "$GITHUB_STEP_SUMMARY"
