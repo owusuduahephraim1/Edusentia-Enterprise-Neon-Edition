@@ -1,0 +1,63 @@
+name: Nipe GH₵2 prepayment backup and ledger gate (read only)
+on:
+  pull_request:
+    paths:
+      - 'scripts/nipe-payment-recovery-preflight.mjs'
+      - 'tests/nipe-payment-recovery-preflight.test.mjs'
+      - '.github/workflows/nipe-payment-recovery-preflight.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/nipe-payment-recovery-preflight.mjs'
+      - 'tests/nipe-payment-recovery-preflight.test.mjs'
+      - '.github/workflows/nipe-payment-recovery-preflight.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: nipe-ghs2-readonly-preflight
+  cancel-in-progress: false
+jobs:
+  synthetic-guard-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Offline fail-closed query and connection-contract tests
+        run: |
+          node --check scripts/nipe-payment-recovery-preflight.mjs
+          node --test tests/nipe-payment-recovery-preflight.test.mjs
+  protected-neon-backup-ledger-read:
+    if: >-
+      github.event_name != 'pull_request' &&
+      github.ref == 'refs/heads/main' &&
+      github.repository == 'owusuduahephraim1/Edusentia-Enterprise-Neon-Edition'
+    needs: synthetic-guard-tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      BOOTSTRAP_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL || secrets.DATABASE_URL }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Install read-only PostgreSQL client
+        run: |
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y postgresql-client >/dev/null
+          fi
+      - name: Re-evaluate actual Nipe live backup and unchanged master ledger
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/nipe-payment-recovery-preflight.mjs
+      - name: Preserve separate unreleased payment and physical recovery boundaries
+        if: always()
+        run: |
+          echo 'This job only reads protected Neon metadata. It never certifies NISB2/R2 independent physical restore, provider merchant credentials, live webhooks or a Worker deployment.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Student alias activation gate is untouched. Checkout remains NO-GO.' >> "$GITHUB_STEP_SUMMARY"
