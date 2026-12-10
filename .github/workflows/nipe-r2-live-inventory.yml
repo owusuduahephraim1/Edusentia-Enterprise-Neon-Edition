@@ -1,0 +1,45 @@
+name: Nipe source and recovery R2 inventory attestation (read-only)
+
+on:
+  pull_request:
+    paths:
+      - 'scripts/nipe-r2-live-inventory.mjs'
+      - '.github/workflows/nipe-r2-live-inventory.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  nipe-inventory:
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.head_ref == 'ops/nipe-r2-same-account-recovery-20261207'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL || secrets.DATABASE_URL }}
+      NIPE_R2_PREFLIGHT_OUTPUT: /tmp/nipe-readonly-r2-inventory.json
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install lockfile dependencies with scripts disabled
+        run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Attest latest Nipe completed backup inventory against source and recovery R2
+        run: node scripts/nipe-r2-live-inventory.mjs
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: nipe-source-backup-inventory-readonly
+          path: /tmp/nipe-readonly-r2-inventory.json
+          retention-days: 7
+          if-no-files-found: error
+      - name: State read-only result
+        if: success()
+        run: |
+          echo 'Nipe Neon newest encrypted full-backup metadata was matched to both same-account R2 prefixes.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'No R2 object GET, PUT or DELETE; no SQL INSERT, UPDATE, DELETE or DDL.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'This is not a copy verification or a restoration certificate.' >> "$GITHUB_STEP_SUMMARY"
