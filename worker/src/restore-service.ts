@@ -4,6 +4,7 @@ import type { Env, SessionContext } from "./types";
 import type { TenantSql } from "./tenant-db";
 import { tenantTx } from "./db";
 import { performFullBackup } from "./backup-service";
+import { assertPermanentStudentAliasRestoreInventory } from "./student-public-alias-restore-guards.js";
 
 const FORMAT_VERSION=2,SCHEMA_VERSION="7.4.0",MAX_UPLOAD=524288000;
 const BACKUP_BUCKET="system-backups",RESTORE_PREFIX="restore-imports";
@@ -227,11 +228,22 @@ export async function executeRestore(env:Env,sql:TenantSql,ctx:SessionContext,bo
     const currentPublicCode=String((schoolRows[0] as any)?.public_school_code||"");
     const archivedSchool=(prepared.payload.tables?.school_settings as any[])?.[0]||{};
     const archivedPublicCode=String(archivedSchool.public_school_code||"");
+    // This identity never changes in either direction: a historical legacy
+    // school cannot silently gain a public code through an imported backup.
+    if(archivedPublicCode!==currentPublicCode)
+      fail("Restore package's public school identity does not match the existing immutable identity","restore_school_public_identity_mismatch",409);
     if(currentPublicCode){
-      if(archivedPublicCode!==currentPublicCode)fail("Restore package's public school identity does not match the existing immutable identity","restore_school_public_identity_mismatch",409);
       if(!Array.isArray(prepared.payload.tables?.student_public_aliases)||
          !Array.isArray(prepared.payload.tables?.student_public_alias_sequences))
         fail("Restore package predates permanent student admission identities and is not safe to restore","restore_public_admissions_missing",409);
+      // Strictly validate every restored alias and allocator high-watermark
+      // BEFORE reconciling identities, pre-backup, or clearing live records.
+      // Signed/encrypted backup data can still be internally inconsistent.
+      try{
+        assertPermanentStudentAliasRestoreInventory(prepared.payload.tables,currentPublicCode);
+      }catch{
+        fail("Permanent student admission inventory is inconsistent or contains a rewound allocator","restore_public_admissions_integrity_failed",422);
+      }
     }
     const map=await reconcileUsers(sql,ctx,prepared.payload.auth_users||[]);
     const pre=await performFullBackup(env,sql,ctx,"pre_restore");
