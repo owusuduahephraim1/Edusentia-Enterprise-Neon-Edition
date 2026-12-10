@@ -19,20 +19,32 @@ export function verifyStudentAliasRelease({bootstrapUrl,run=query}){
   if(run(master,`select count(*)::int from pg_database
     where datname='edusentia_tenant_template' and not datallowconn`)!=="1")
     throw Error("Tenant template must be locked before Worker deploy");
-  const databases=run(master,`select database_name from platform.tenant_control
-     where database_state='isolated_ready' order by tenant_code`).split("\n").filter(Boolean);
-  if(!databases.length)throw Error("No isolated-ready school databases");
-  for(const name of databases){
-    if(!/^edusentia_[a-z0-9_]{3,50}$/.test(name)||name==="edusentia_tenant_template")
-      throw Error("Unexpected isolated school database");
+  const tenants=run(master,`select tenant_code||'|'||database_name||'|'||coalesce(public_school_code,'')
+     from platform.tenant_control
+     where database_state='isolated_ready'
+     order by tenant_code`).split("\n").filter(Boolean);
+  if(!tenants.length)throw Error("No isolated-ready school databases");
+  const databases=[];
+  for(const row of tenants){
+    const parts=row.split("|");
+    if(parts.length!==3)throw Error("Unexpected school control-plane metadata");
+    const [canonical,name,publicCode]=parts;
+    if(!/^[A-Z]{3}-[0-9]{6}$/.test(canonical)||
+       !/^edusentia_[a-z0-9_]{3,50}$/.test(name)||
+       name==="edusentia_tenant_template"||
+       (publicCode!==""&&!/^[A-Z]{3}[0-9]{2}(?:-[0-9]{2,6})?$/.test(publicCode)))
+      throw Error("Unexpected isolated school database or public identity");
+    databases.push(name);
     const t=new URL(master);t.pathname="/"+name;
-    const nipe=name==="edusentia_nis_000001"?`
-      and (select count(*) from public.school_settings where tenant_code='NIS-000001' and public_school_code is null)=1
-      and (select count(*) from public.student_public_aliases)=0`:"";
+    const approvedShortCode=publicCode===""?"null":"'"+publicCode+"'";
+    const nipe=canonical==="NIS-000001"?
+      `and (select count(*) from public.school_settings
+            where tenant_code='NIS-000001' and public_school_code is null)=1`:"";
     const result=run(t,`select (
       current_database()='${name}' and current_user='edusentia_runtime'
       and (select count(*) from app.schema_migrations where version='0102_permanent_student_public_aliases')=1
       and (select count(*) from app.schema_migrations where version='0103_student_public_alias_backup_restore')=1
+      and (select count(*) from app.schema_migrations where version='0104_student_public_alias_release_integrity')=1
       and has_function_privilege('edusentia_worker_runtime',
          'public.school_restore_apply_student_public_alias_table(uuid,text,jsonb)','EXECUTE')
       and position('student_public_aliases' in
@@ -56,19 +68,15 @@ export function verifyStudentAliasRelease({bootstrapUrl,run=query}){
       and not has_table_privilege('edusentia_worker_runtime','public.student_public_aliases','INSERT')
       and not has_table_privilege('edusentia_worker_runtime','public.student_public_aliases','UPDATE')
       and not has_table_privilege('edusentia_worker_runtime','public.student_public_aliases','DELETE')
-      -- Every issued short identity must still be backed by a monotonic
-      -- sequence and the original immutable school identity after restore.
-      -- A missing or rewound allocator would otherwise reissue old numbers.
-      and not exists(
-        select 1 from public.student_public_aliases a
-        left join public.student_public_alias_sequences s
-          on s.class_prefix=a.class_prefix
-        left join public.school_settings ss
-          on ss.public_school_code=a.school_code
-        where s.class_prefix is null or s.last_number<a.serial_no
-          or ss.tenant_code is null
-          or a.public_admission_no<>(a.school_code||'-STU-'||a.class_prefix||a.serial_no::text)
-      )
+      -- The restricted maintenance role receives only an attested Boolean.
+      -- Raw alias tables remain private, even when owned by a different role.
+      and has_function_privilege('edusentia_runtime',
+         'app.verify_student_public_alias_release_integrity(text,text)','EXECUTE')
+      and not has_function_privilege('edusentia_worker_runtime',
+         'app.verify_student_public_alias_release_integrity(text,text)','EXECUTE')
+      and not has_table_privilege('edusentia_worker_runtime',
+         'public.student_public_aliases','SELECT')
+      and app.verify_student_public_alias_release_integrity('${canonical}',${approvedShortCode})
       ${nipe}
     )::int`);
     if(result!=="1")throw Error("Short admission schema or Nipe baseline missing from a tenant");
