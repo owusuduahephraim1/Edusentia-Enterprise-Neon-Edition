@@ -188,7 +188,40 @@ jobs:
           tag="nipe-ghs2-disabled-${GITHUB_SHA:0:12}"
           # Record the ACTIVE traffic allocation before an undeployed upload.
           npx wrangler deployments list --json > "$RUNNER_TEMP/deployments-before.json"
-          npx wrangler versions upload --env="" --strict --keep-vars \
+          # Wrangler --strict previously refused upload because the live
+          # Cloudflare dashboard owns api.edusentia.com, cron presentation
+          # order, and two pilot vars absent on the presently deployed code.
+          # Normalize ONLY those observed differences in an ephemeral config.
+          # Leave the two pilot vars ABSENT so even a future mistaken global
+          # switch cannot make this as-yet-undeployed version charge money.
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          const local=JSON.parse(fs.readFileSync("wrangler.jsonc","utf8"));
+          if(local.name!=="edusentia-enterprise-neon-api")throw Error("Unexpected Worker name");
+          const disabled={
+            BILLING_CHECKOUT_ENABLED:"false",
+            PAYSTACK_MODE:"disabled",
+            PAYSTACK_LIVE_APPROVED:"false",
+            PAYSTACK_WEBHOOK_SIGNING_MODE:"disabled",
+            PAYSTACK_LIVE_PILOT_SCOPE:"disabled",
+            PAYSTACK_LIVE_PILOT_EXPIRES_AT:""
+          };
+          for(const [key,value] of Object.entries(disabled))
+            if(local.vars?.[key]!==value)throw Error("Unexpected enabled payment setting: "+key);
+          const expectedCrons=["*/5 * * * *","0 2 * * *"];
+          if(JSON.stringify(local.triggers?.crons)!==JSON.stringify(expectedCrons))
+            throw Error("Unreviewed production schedule: cannot reconcile Worker config");
+          const upload=structuredClone(local);
+          upload.routes=[{
+            pattern:"api.edusentia.com",zone_name:"edusentia.com",custom_domain:true
+          }];
+          upload.triggers.crons=["0 2 * * *","*/5 * * * *"];
+          delete upload.vars.PAYSTACK_LIVE_PILOT_SCOPE;
+          delete upload.vars.PAYSTACK_LIVE_PILOT_EXPIRES_AT;
+          fs.writeFileSync("wrangler-upload-limited.jsonc",JSON.stringify(upload,null,2)+"\n");
+          console.log("Matched existing production API custom domain/cron; pilot activation vars remain absent in uploaded candidate.");
+          NODE
+          npx wrangler versions upload --config wrangler-upload-limited.jsonc --env="" --strict --keep-vars \
             --experimental-provision=false --experimental-auto-create=false \
             --tag "$tag" \
             --message "Nipe GH₵2 single-order pilot code, DISABLED, no student-alias migrations"
