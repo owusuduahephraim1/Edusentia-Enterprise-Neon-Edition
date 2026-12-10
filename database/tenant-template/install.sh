@@ -146,6 +146,13 @@ student_public_alias_contract_ok="$(psql "$TEMPLATE_URL" -XAt -v ON_ERROR_STOP=1
 SELECT
   (SELECT count(*)=1 FROM app.schema_migrations WHERE version='0102_permanent_student_public_aliases')
   AND (SELECT count(*)=1 FROM app.schema_migrations WHERE version='0103_student_public_alias_backup_restore')
+  AND (SELECT count(*)=1 FROM app.schema_migrations WHERE version='0104_student_public_alias_release_integrity')
+  AND has_function_privilege('edusentia_runtime',
+    'app.verify_student_public_alias_release_integrity(text,text)','EXECUTE')
+  AND NOT has_function_privilege('edusentia_worker_runtime',
+    'app.verify_student_public_alias_release_integrity(text,text)','EXECUTE')
+  AND NOT has_table_privilege('edusentia_worker_runtime',
+    'public.student_public_aliases','SELECT')
   AND to_regclass('public.student_public_aliases') IS NOT NULL
   AND to_regclass('public.student_public_alias_sequences') IS NOT NULL
   AND EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='public'
