@@ -1,0 +1,48 @@
+name: Nipe Paystack staged Worker smoke, GET only
+on:
+  pull_request:
+    paths:
+      - 'scripts/nipe-billing-version-readonly-preview.mjs'
+      - 'tests/nipe-billing-version-readonly-preview.test.mjs'
+      - '.github/workflows/nipe-billing-version-readonly-preview.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/nipe-billing-version-readonly-preview.mjs'
+      - 'tests/nipe-billing-version-readonly-preview.test.mjs'
+      - '.github/workflows/nipe-billing-version-readonly-preview.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline-authorization-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Confirm fixed read-only endpoints and anonymous denial behavior
+        run: |
+          node --check scripts/nipe-billing-version-readonly-preview.mjs
+          node --test tests/nipe-billing-version-readonly-preview.test.mjs
+  current-production-and-staged-preview-GET:
+    if: >-
+      github.event_name != 'pull_request' &&
+      github.ref == 'refs/heads/main' &&
+      github.repository == 'owusuduahephraim1/Edusentia-Enterprise-Neon-Edition'
+    needs: offline-authorization-tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: GET-only health and anonymous authorization smoke
+        run: node scripts/nipe-billing-version-readonly-preview.mjs
