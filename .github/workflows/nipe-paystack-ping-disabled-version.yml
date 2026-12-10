@@ -149,7 +149,9 @@ jobs:
           set -euo pipefail
           npm install --ignore-scripts --no-audit --no-fund
           npm run check
-          node --test ../tests/nipe-paystack-signed-ping-only.test.mjs
+          # This test opens worker/src/... relative to the repository root.
+          # Run from candidate/, not candidate/worker/, to avoid a false-failure.
+          (cd .. && node --test tests/nipe-paystack-signed-ping-only.test.mjs)
           npx wrangler deployments list --json > "$RUNNER_TEMP/deployments-before.json"
           node --input-type=module <<'NODE'
           import fs from 'node:fs';
