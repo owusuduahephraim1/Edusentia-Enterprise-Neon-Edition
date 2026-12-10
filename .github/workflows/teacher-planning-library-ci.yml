@@ -38,7 +38,11 @@ permissions:
   contents: read
 jobs:
   teacher-library-checks:
-    runs-on: ubuntu-latest
+    # Ubuntu 26.04 lacks fonts-freefont-ttf and multiple dependencies still
+    # requested by Playwright Chromium's --with-deps installer. Pin the
+    # verified Ubuntu 24.04 browser test runtime until Playwright supports
+    # the newer image; do not skip real browser acceptance checks.
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v5
