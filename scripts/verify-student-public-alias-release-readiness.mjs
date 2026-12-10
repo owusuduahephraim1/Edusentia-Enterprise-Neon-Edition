@@ -32,6 +32,11 @@ export function verifyStudentAliasRelease({bootstrapUrl,run=query}){
     const result=run(t,`select (
       current_database()='${name}' and current_user='edusentia_runtime'
       and (select count(*) from app.schema_migrations where version='0102_permanent_student_public_aliases')=1
+      and (select count(*) from app.schema_migrations where version='0103_student_public_alias_backup_restore')=1
+      and has_function_privilege('edusentia_worker_runtime',
+         'public.school_restore_apply_student_public_alias_table(uuid,text,jsonb)','EXECUTE')
+      and position('student_public_aliases' in
+        pg_get_functiondef('public.backup_worker_read_batch(uuid,jsonb)'::regprocedure))>0
       and to_regclass('public.student_public_aliases') is not null
       and to_regclass('public.student_public_alias_sequences') is not null
       and exists(select 1 from information_schema.columns where table_schema='public'
