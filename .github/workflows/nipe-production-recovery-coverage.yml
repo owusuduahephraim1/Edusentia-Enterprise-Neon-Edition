@@ -1,0 +1,185 @@
+name: Nipe production restore coverage contract (read-only)
+
+# This workflow evaluates source-code inventories only. No secrets, SQL,
+# production dataset download, worker deployment or Cloudflare access.
+on:
+  pull_request:
+    paths:
+      - 'worker/src/backup-service.ts'
+      - 'worker/src/restore-service.ts'
+      - 'frontend/parity-enterprise-workspaces.js'
+      - 'scripts/nipe-production-recovery-coverage.mjs'
+      - 'scripts/nipe-production-isolated-target-gate.mjs'
+      - 'scripts/nipe-production-schema-scope-audit.mjs'
+      - 'scripts/nipe-production-data-continuity-audit.mjs'
+      - 'scripts/nipe-production-zip-input.mjs'
+      - 'scripts/nipe-full-pg-archive-envelope.mjs'
+      - 'scripts/nipe-real-production-snapshot.mjs'
+      - 'scripts/nipe-real-isolated-db-restore.mjs'
+      - 'scripts/nipe-full-pg-archive-toc.mjs'
+      - 'scripts/nipe-cloudflare-recovery-bucket.mjs'
+      - 'scripts/nipe-real-production-recovery-windows.ps1'
+      - 'scripts/nipe-isolated-atomic-import.mjs'
+      - 'scripts/nipe-recovery-only-object-stage.mjs'
+      - 'scripts/nipe-isolated-recovery-coordinator.mjs'
+      - 'config/nipe-production-recovery-schema-inventory-20261208.json'
+      - 'config/nipe-production-data-continuity-check-20261208.json'
+      - 'config/nipe-production-protected-r2-census-20261208.json'
+      - 'tests/nipe-production-recovery-coverage.test.mjs'
+      - 'tests/nipe-production-protected-r2-parity.test.mjs'
+      - 'tests/nipe-production-isolated-target-gate.test.mjs'
+      - 'tests/nipe-production-schema-scope-audit.test.mjs'
+      - 'tests/nipe-production-data-continuity-audit.test.mjs'
+      - 'tests/nipe-production-zip-input.test.mjs'
+      - 'tests/nipe-full-pg-archive-envelope.test.mjs'
+      - 'tests/nipe-real-production-snapshot.test.mjs'
+      - 'tests/nipe-real-isolated-db-restore.test.mjs'
+      - 'tests/nipe-full-pg-archive-toc.test.mjs'
+      - 'tests/nipe-cloudflare-recovery-bucket.test.mjs'
+      - 'tests/nipe-real-production-windows-operator.test.mjs'
+      - 'tests/nipe-full-pg-archive-envelope-postgres.test.mjs'
+      - 'tests/nipe-isolated-atomic-import.test.mjs'
+      - 'tests/nipe-real-postgres-atomic.test.mjs'
+      - 'tests/nipe-full-database-snapshot-postgres.sh'
+      - 'tests/nipe-recovery-only-object-stage.test.mjs'
+      - 'tests/nipe-isolated-recovery-coordinator.test.mjs'
+      - 'tests/nipe-production-backup-scope.test.mjs'
+      - 'tests/nipe-production-recovery-ui-contract.test.mjs'
+      - 'tests/nipe-isolated-restore-admin-gate.test.mjs'
+      - 'tests/nipe-restore-prebackup-safety.test.mjs'
+      - 'scripts/nipe-real-isolated-r2-restore.mjs'
+      - 'scripts/nipe-all-in-one-genuine-isolated-recovery.mjs'
+      - 'tests/nipe-real-isolated-r2-restore.test.mjs'
+      - 'tests/nipe-all-in-one-genuine-isolated-recovery.test.mjs'
+      - 'tests/nipe-real-recovery-runner-security.test.mjs'
+      - '.github/workflows/nipe-real-isolated-recovery.yml'
+      - '.github/workflows/nipe-production-recovery-coverage.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fail-closed-coverage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install pinned workspace dependencies for encrypted ZIP fixture tests
+        run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Assert unbacked datasets and missing finance are NO-GO
+        run: node --test tests/nipe-production-recovery-coverage.test.mjs
+      - name: Verify Principal signature R2 coverage against real Nipe inventory
+        run: node --test tests/nipe-production-protected-r2-parity.test.mjs
+      - name: Enforce truthful portable backup scope and rehearsal semantics
+        run: node --test tests/nipe-production-backup-scope.test.mjs
+      - name: Exercise synthetic atomic staging and R2 readback without live connections
+        run: node --test tests/nipe-isolated-atomic-import.test.mjs tests/nipe-recovery-only-object-stage.test.mjs
+      - name: Refuse partial cross-system restores and false recovery certification
+        run: node --test tests/nipe-isolated-recovery-coordinator.test.mjs
+      - name: Validate Windows owner recovery launcher never exposes secrets
+        run: node --test tests/nipe-real-production-windows-operator.test.mjs
+      - name: Verify private Cloudflare recovery bucket management with fake API only
+        run: node --test tests/nipe-cloudflare-recovery-bucket.test.mjs
+      - name: Verify decrypted PostgreSQL TOC matches all 274 Nipe tables before import
+        run: node --test tests/nipe-full-pg-archive-toc.test.mjs
+      - name: Guard real recovery-only Neon import and session invalidation
+        run: node --test tests/nipe-real-isolated-db-restore.test.mjs
+      - name: Validate production export guard without connecting to Neon
+        run: node --test tests/nipe-real-production-snapshot.test.mjs
+      - name: Verify encrypted whole-Postgres snapshot envelope integrity and tamper refusal
+        run: node --test tests/nipe-full-pg-archive-envelope.test.mjs
+      - name: Verify real encrypted ZIP input reader with synthetic fixtures only
+        run: node --test tests/nipe-production-zip-input.test.mjs
+      - name: Detect unclassified tables in real Nipe production catalog
+        run: node --test tests/nipe-production-schema-scope-audit.test.mjs
+      - name: Detect active credential, audit and R2 metadata gaps from real Nipe counts
+        run: node --test tests/nipe-production-data-continuity-audit.test.mjs
+      - name: Enforce isolated production restore target and no live side effects
+        run: node --test tests/nipe-production-isolated-target-gate.test.mjs
+      - name: Verify UI distinguishes integrity rehearsal from actual recovery
+        run: node --test tests/nipe-production-recovery-ui-contract.test.mjs
+      - name: Verify MFA, fail-closed safe restore controls and pre-restore protection
+        run: node --test tests/nipe-isolated-restore-admin-gate.test.mjs tests/nipe-restore-prebackup-safety.test.mjs
+      - name: Verify single-call actual PostgreSQL and R2 recovery fail-closed contracts
+        run: node --test tests/nipe-real-isolated-r2-restore.test.mjs tests/nipe-all-in-one-genuine-isolated-recovery.test.mjs
+      - name: Verify protected runner and recovered-file key security
+        run: node --test tests/nipe-real-recovery-runner-security.test.mjs
+      - name: Mark coverage status explicitly
+        run: |
+          echo 'Nipe production recovery: NOT CERTIFIED.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Passing this job only proves the coverage gap is accurately detected.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'No backup was restored and no school data were inspected.' >> "$GITHUB_STEP_SUMMARY"
+
+  real-postgres-atomic:
+    name: Synthetic atomic import against disposable PostgreSQL
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: synthetic_recovery
+          POSTGRES_PASSWORD: synthetic-ci-only
+          POSTGRES_DB: edusentia_nis_real_recovery_20261208
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U synthetic_recovery -d edusentia_nis_real_recovery_20261208"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      NIS_SYNTHETIC_PG_SERVICE: '1'
+      NIS_SYNTHETIC_PG_URL: postgresql://synthetic_recovery:synthetic-ci-only@127.0.0.1:5432/edusentia_nis_real_recovery_20261208
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install disposable CI PostgreSQL test driver only
+        run: npm install --no-save --ignore-scripts --no-audit --no-fund pg@8.23.1
+      - name: Test real PostgreSQL commit, rollback and no-production-target guards
+        run: node --test tests/nipe-real-postgres-atomic.test.mjs
+      - name: Exercise full nine-schema pg_dump and pg_restore using synthetic records only
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: docker exec -i -e NIS_SYNTHETIC_PG_SERVICE=1 "$PG_CONTAINER" sh -s < tests/nipe-full-database-snapshot-postgres.sh
+      - name: Encrypted full nine-schema snapshot and authenticated restore integration
+        env:
+          NIS_SYNTHETIC_PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: node --test tests/nipe-full-pg-archive-envelope-postgres.test.mjs
+      - name: Explicitly disclaim disaster-recovery certification
+        if: always()
+        run: |
+          echo 'This PostgreSQL service contained synthetic records only.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'No Nipe production backup, Neon branch, or Cloudflare R2 bucket was restored.' >> "$GITHUB_STEP_SUMMARY"
+
+  windows-owner-preflight:
+    name: Windows no-secret Nipe full-snapshot operator preflight
+    runs-on: windows-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Provide version-only synthetic PostgreSQL 17 CLI shims
+        shell: pwsh
+        run: |
+          $mock = Join-Path $env:RUNNER_TEMP 'nipe-postgres-synthetic-cli'
+          New-Item -ItemType Directory -Path $mock -Force | Out-Null
+          foreach ($name in @('pg_dump','pg_restore','psql')) {
+            $file = Join-Path $mock ($name + '.cmd')
+            Set-Content -Path $file -Value "@echo off`r`necho $name (PostgreSQL) 17.12`r`n" -Encoding Ascii
+          }
+          Add-Content -Path $env:GITHUB_PATH -Value $mock
+      - name: Execute Windows owner preflight without credentials or network access
+        shell: pwsh
+        run: |
+          .\scripts\nipe-real-production-recovery-windows.ps1 -Action Preflight
+      - name: Confirm test did not connect to school data
+        run: echo "Only synthetic CLI versions were tested. No production credentials, database or Cloudflare objects accessed."

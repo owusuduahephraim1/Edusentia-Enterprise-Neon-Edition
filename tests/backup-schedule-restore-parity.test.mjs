@@ -174,6 +174,6 @@ test("recovery interface verifies server result and distinguishes interrupted re
   assert.match(ui,/latest\?\.status==="processing"/);
   assert.match(ui,/latest\?\.status==="failed"/);
   assert.match(ui,/latest\?\.status==="passed"/);
-  assert.match(ui,/Recovery status unknown/);
+  assert.match(ui,/Rehearsal status unknown/);
   assert.match(ui,/Refresh Backup & Restore and check Recovery history/);
 });

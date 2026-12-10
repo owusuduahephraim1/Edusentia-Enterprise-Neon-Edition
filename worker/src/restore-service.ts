@@ -3,7 +3,7 @@ import JSZip from "jszip";
 import type { Env, SessionContext } from "./types";
 import type { TenantSql } from "./tenant-db";
 import { tenantTx } from "./db";
-import { performFullBackup } from "./backup-service";
+import { performFullBackup, verifyBackup } from "./backup-service";
 
 const FORMAT_VERSION=2,SCHEMA_VERSION="7.4.0",MAX_UPLOAD=524288000;
 const BACKUP_BUCKET="system-backups",RESTORE_PREFIX="restore-imports";
@@ -163,11 +163,23 @@ async function parseRestore(env:Env,ctx:SessionContext,bytes:Uint8Array,licenceS
   if(Number.isFinite(maxStudents)&&maxStudents>=0&&activeStudents>maxStudents)fail(`Backup contains ${activeStudents} active students but the current plan permits ${maxStudents}`,"restore_capacity_exceeded",409);
   if(Number.isFinite(maxTeachers)&&maxTeachers>=0&&activeTeachers>maxTeachers)fail(`Backup contains ${activeTeachers} active teachers but the current plan permits ${maxTeachers}`,"restore_capacity_exceeded",409);
 
+  // Identity must be exact. A school name is editable and is not a tenant identifier.
   const settings=(Array.isArray(tables.school_settings)?tables.school_settings[0]:{}) as any;
-  const sourceCode=String(settings?.tenant_code||"").toUpperCase(),sourceName=normalizeSchool(settings?.school_name);
-  if(/^[A-Z]{3}-\d{6}$/.test(sourceCode)){if(sourceCode!==ctx.tenantCode)fail(`Backup belongs to tenant ${sourceCode}, not ${ctx.tenantCode}`,"restore_wrong_tenant",409);}
-  else if(sourceName&&sourceName!==normalizeSchool(ctx.tenantName))fail("Backup school identity does not match this tenant","restore_wrong_tenant",409);
+  const sourceCode=String(settings?.tenant_code||"").toUpperCase();
+  if(!/^[A-Z]{3}-\d{6}$/.test(sourceCode)||sourceCode!==ctx.tenantCode)
+    fail("Backup tenant identity does not match the signed-in school","restore_wrong_tenant",409);
+  // Every table the legacy portable restore will clear must have a declared
+  // inventory, including legitimately empty tables, before a live write.
+  for(const table of RESTORABLE_TABLES)
+    if(!Object.prototype.hasOwnProperty.call(manifest.database.row_counts,table))
+      fail(`Missing restore dataset inventory: ${table}`,"restore_incomplete_scope",409);
 
+  // The legacy live restore intentionally does not reconcile Principal files.
+  // If the archive includes them, refuse instead of silently ignoring data,
+  // or broadening the live destructive R2 deletion scope.
+  if(manifest.storage.objects.some(o=>o?.source_bucket==="principal-signatures")||
+     manifest.storage.buckets?.includes("principal-signatures"))
+    fail("This backup requires isolated recovery for Principal signature files","restore_requires_isolated_recovery",409);
   const objects=(manifest.storage.objects||[]).filter(o=>(BUCKETS as readonly string[]).includes(o.source_bucket)),seen=new Set<string>(),counts:Record<string,number>={};
   for(const o of objects){
     const id=`${o.source_bucket}/${o.source_path}`;if(!o.source_path||seen.has(id))fail("Backup manifest has duplicate/missing storage path","restore_manifest_invalid",422);seen.add(id);cleanPath(o.source_path);
@@ -218,9 +230,16 @@ export async function executeRestore(env:Env,sql:TenantSql,ctx:SessionContext,bo
   await tenantTx<any[]>(sql,ctx,txn=>[txn`select public.school_restore_set_status(${id}::uuid,'validating','','Encrypted package uploaded and checksum verified.')`]);
   try{
     const prepared=await parseRestore(env,ctx,bytes,snap);
-    const map=await reconcileUsers(sql,ctx,prepared.payload.auth_users||[]);
+    // PREBACKUP IS A HARD GATE: never reconcile identities, clear records, or
+    // touch school documents before a fresh safety backup has passed the same
+    // authenticated database/R2 checksum verification as a manual backup.
     const pre=await performFullBackup(env,sql,ctx,"pre_restore");
+    if(!pre?.id)fail("Pre-restore safety backup could not be completed","restore_prebackup_failed",409);
+    const verified=await verifyBackup(env,sql,ctx,String(pre.id));
+    if(verified.status!=="passed"||verified.backup_id!==pre.id)
+      fail("Pre-restore safety backup failed independent verification","restore_prebackup_unverified",409);
     await tenantTx<any[]>(sql,ctx,txn=>[txn`select public.backup_worker_set_restore_prebackup(${id}::uuid,${ctx.userId}::uuid,${String(pre.id)}::uuid)`]);
+    const map=await reconcileUsers(sql,ctx,prepared.payload.auth_users||[]);
     await tenantTx<any[]>(sql,ctx,txn=>[txn`select public.school_restore_clear_operational_data(${id}::uuid)`]);
     const tables=prepared.payload.tables||{};
     for(const table of RESTORABLE_TABLES){
@@ -236,14 +255,15 @@ export async function executeRestore(env:Env,sql:TenantSql,ctx:SessionContext,bo
       expected.get(item.source_bucket)?.add(item.source_path);
     }
     for(const b of BUCKETS)await reconcileBucket(env,sql,ctx,b,expected.get(b)||new Set());
-    const notes=`Full school restore passed: ${RESTORABLE_TABLES.length} table inventories processed, ${prepared.objects.length} protected R2 objects restored and checksum-verified, stale protected objects reconciled, and ${map.size} authentication identities reconciled. Restored identities without credentials must reset passwords.`;
+    const notes=`Portable-subset restore completed: ${RESTORABLE_TABLES.length} table inventories processed, ${prepared.objects.length} protected R2 objects restored and checksum-verified, stale protected objects reconciled, and ${map.size} authentication identities reconciled. Complete PostgreSQL/finance/audit recovery is NOT certified. Restored identities without credentials must reset passwords.`;
     await tenantTx<any[]>(sql,ctx,txn=>[txn`select public.school_restore_complete(
       ${id}::uuid,${JSON.stringify(prepared.manifest.database.row_counts)}::jsonb,${JSON.stringify(prepared.manifest.storage.object_counts)}::jsonb,
       ${(prepared.payload.auth_users||[]).length}::integer,${map.size}::integer,${prepared.manifest.backup_key},${prepared.manifest.schema_version},
       ${String((prepared.payload.tables?.school_settings as any[])?.[0]?.school_name||"")},${ctx.tenantCode},${notes}
     )`]);
     await env.OBJECTS.delete(key).catch(()=>undefined);await markDeleted(sql,ctx,key).catch(()=>undefined);
-    return {job_id:id,status:"completed",verification_notes:notes};
+    return {job_id:id,status:"completed",verification_notes:notes,
+      restore_scope:"portable_core_subset",full_school_recovery_certified:false};
   }catch(e:any){
     const message=String(e?.message||e);await env.OBJECTS.delete(key).catch(()=>undefined);await markDeleted(sql,ctx,key).catch(()=>undefined);
     await tenantTx<any[]>(sql,ctx,txn=>[txn`select public.school_restore_set_status(${id}::uuid,'failed',${message.slice(0,2000)},'Restore stopped with structured error evidence; terminal upload removed.')`]).catch(()=>undefined);

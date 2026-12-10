@@ -40,6 +40,11 @@ export interface Env {
   BACKUP_ENCRYPTION_KEY?: string;
   BACKUP_SIGNING_SECRET?: string;
   RESTORE_IMPORT_KEY?: string;
+  /** Only a protected, dedicated recovery runner may be dispatched. */
+  NIS_RECOVERY_WORKFLOW_DISPATCH_TOKEN?: string;
+  /** Off until one-time provider and runner configuration is reviewed. */
+  NIS_REAL_RECOVERY_EXECUTOR_READY?: string;
+
   BACKUP_MAX_OBJECTS?: string;
   BACKUP_MAX_BYTES?: string;
   RCE_PACKAGE_SIGNING_PRIVATE_JWK?: string;

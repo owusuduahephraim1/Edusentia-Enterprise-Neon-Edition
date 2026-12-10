@@ -1,0 +1,65 @@
+{
+  "observed_date": "2026-12-08",
+  "source_database": "edusentia_nis_000001",
+  "source_project_id": "calm-grass-25059501",
+  "source_branch_id": "br-billowing-sun-b5jctvmk",
+  "comparison_backup_id": "ae0773aa-fb8d-4b54-bf3e-b207e5ec9d96",
+  "comparison_backup_completed_at": "2026-12-06T16:15:45.646Z",
+  "observation_source": "Read-only counts: storage.object_metadata where status=active and latest public.backup_storage_objects by source_bucket",
+  "note": "Historical backup and current production are from different times. Matching counts do not independently prove object identity, unchanged bytes, or that currently active files existed at snapshot time.",
+  "physical_r2_objects_independently_verified": false,
+  "contains_personal_files": false,
+  "groups": [
+    {
+      "bucket": "student-photos",
+      "active_production_metadata": 57,
+      "objects_recorded_in_latest_backup": 57
+    },
+    {
+      "bucket": "staff-photos",
+      "active_production_metadata": 8,
+      "objects_recorded_in_latest_backup": 8
+    },
+    {
+      "bucket": "school-branding",
+      "active_production_metadata": 16,
+      "objects_recorded_in_latest_backup": 16
+    },
+    {
+      "bucket": "report-pdfs",
+      "active_production_metadata": 0,
+      "objects_recorded_in_latest_backup": 0
+    },
+    {
+      "bucket": "headteacher-signatures",
+      "active_production_metadata": 0,
+      "objects_recorded_in_latest_backup": 0
+    },
+    {
+      "bucket": "principal-signatures",
+      "active_production_metadata": 1,
+      "objects_recorded_in_latest_backup": 0
+    },
+    {
+      "bucket": "report-card-templates",
+      "active_production_metadata": 12,
+      "objects_recorded_in_latest_backup": 12
+    },
+    {
+      "bucket": "certificate-pdfs",
+      "active_production_metadata": 0,
+      "objects_recorded_in_latest_backup": 0
+    },
+    {
+      "bucket": "certificate-templates",
+      "active_production_metadata": 0,
+      "objects_recorded_in_latest_backup": 0
+    }
+  ],
+  "total_active_protected_metadata": 94,
+  "total_recorded_latest_backup_objects": 93,
+  "discrepancies": [
+    "principal-signatures category omitted from old backup-source and restore bucket lists"
+  ],
+  "conclusion": "NO_GO_UNVERIFIED_PROTECTED_FILE_COVERAGE"
+}

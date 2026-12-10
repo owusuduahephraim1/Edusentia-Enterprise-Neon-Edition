@@ -1,0 +1,102 @@
+name: Nipe real isolated recovery (protected ephemeral runner)
+run-name: Nipe isolated recovery ${{ inputs.run_id }}
+
+# Deliberately never runs on push, pull_request, or schedule.
+# Only the authenticated school admin backend dispatches the action.
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Server-issued job UUID
+        type: string
+        required: true
+      tenant_id:
+        description: Server-issued school tenant UUID
+        type: string
+        required: true
+      tenant_code:
+        description: Exact Nipe school identity
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nipe-real-isolated-recovery
+  cancel-in-progress: false
+
+jobs:
+  actual-isolated-recovery:
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'owusuduahephraim1/Edusentia-Enterprise-Neon-Edition' && inputs.tenant_code == 'NIS-000001' }}
+    runs-on: ubuntu-24.04
+    environment:
+      name: nipe-production-recovery
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout reviewed protected default branch
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Set up Node recovery runtime
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install pinned private R2 S3 client
+        run: npm install --no-save --ignore-scripts --no-audit --no-fund @aws-sdk/client-s3@3.1185.0
+      - name: Install verified PostgreSQL 17 client on temporary runner
+        run: |
+          set -euo pipefail
+          sudo install -d -m 755 /usr/share/keyrings
+          curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo gpg --dearmor -o /usr/share/keyrings/postgresql-pgdg.gpg
+          printf 'deb [signed-by=/usr/share/keyrings/postgresql-pgdg.gpg] https://apt.postgresql.org/pub/repos/apt noble-pgdg main\n' | sudo tee /etc/apt/sources.list.d/pgdg.list > /dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client-17
+      - name: Ensure correct PostgreSQL CLI version
+        run: |
+          command -v pg_dump
+          command -v pg_restore
+          command -v psql
+          pg_dump --version | grep -E 'PostgreSQL\) 17\.'
+          pg_restore --version | grep -E 'PostgreSQL\) 17\.'
+          psql --version | grep -E 'PostgreSQL\) 17\.'
+      - name: Verify private-data processing approval
+        env:
+          NIS_PRIVATE_DATA_PROCESSING_APPROVED: ${{ vars.NIS_PRIVATE_DATA_PROCESSING_APPROVED }}
+        run: |
+          set -euo pipefail
+          test "$NIS_PRIVATE_DATA_PROCESSING_APPROVED" = "true"
+      - name: Recover real Nipe database and protected R2 into isolation
+        env:
+          NIS_RECOVERY_EXECUTOR_APPROVAL: RUN-NIPE-GENUINE-ISOLATED-FULL-SCHOOL-RECOVERY-ONLY
+          NIS_RECOVERY_SOURCE_TENANT_CODE: NIS-000001
+          NIS_RECOVERY_TENANT_ID: ${{ inputs.tenant_id }}
+          NIS_RECOVERY_RUN_ID: ${{ inputs.run_id }}
+          NIS_RECOVERY_PRIVATE_DIR: ${{ runner.temp }}/nipe-recovery
+          NIS_PRODUCTION_SOURCE_BRANCH_ID: br-billowing-sun-b5jctvmk
+          NIS_RECOVERY_TARGET_PROJECT_ID: calm-grass-25059501
+          NIS_RECOVERY_TARGET_BRANCH_ID: br-morning-block-b5d9nn4y
+          NIS_RECOVERY_TARGET_PROTECTED: 'true'
+          NIS_R2_RECOVERY_BUCKET_PRIVATE_VERIFIED: 'true'
+          NIS_NEON_API_KEY: ${{ secrets.NIS_NEON_API_KEY }}
+          NIS_PRODUCTION_SOURCE_URL: ${{ secrets.NIS_PRODUCTION_SOURCE_URL }}
+          NIS_ISOLATED_DATABASE_URL: ${{ secrets.NIS_ISOLATED_DATABASE_URL }}
+          NIS_FULL_PG_KEY_HEX: ${{ secrets.NIS_FULL_PG_KEY_HEX }}
+          NIS_CLOUDFLARE_ACCOUNT_ID: ${{ secrets.NIS_CLOUDFLARE_ACCOUNT_ID }}
+          NIS_CLOUDFLARE_API_TOKEN: ${{ secrets.NIS_CLOUDFLARE_API_TOKEN }}
+          NIS_R2_SOURCE_ACCESS_KEY_ID: ${{ secrets.NIS_R2_SOURCE_ACCESS_KEY_ID }}
+          NIS_R2_SOURCE_SECRET_ACCESS_KEY: ${{ secrets.NIS_R2_SOURCE_SECRET_ACCESS_KEY }}
+          NIS_R2_TARGET_ACCESS_KEY_ID: ${{ secrets.NIS_R2_TARGET_ACCESS_KEY_ID }}
+          NIS_R2_TARGET_SECRET_ACCESS_KEY: ${{ secrets.NIS_R2_TARGET_SECRET_ACCESS_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          node scripts/nipe-all-in-one-genuine-isolated-recovery.mjs
+      - name: Disclose precise acceptance limitations
+        if: always()
+        run: |
+          echo 'Passing this job means actual PostgreSQL and R2 readback tests succeeded on the isolated target, never the live school.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Independent application authorization, finance, audit and workflow QA is still required for disaster-recovery certification.' >> "$GITHUB_STEP_SUMMARY"
