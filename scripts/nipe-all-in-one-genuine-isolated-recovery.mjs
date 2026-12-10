@@ -11,6 +11,7 @@ import {randomUUID} from "node:crypto";
 import {resolve,join,isAbsolute} from "node:path";
 import {pathToFileURL} from "node:url";
 import {mkdir} from "node:fs/promises";
+import {verifyNipePostmasterBranchAttestation} from "./nipe-neon-server-branch-attestation.mjs";
 import {exportNipeFullSnapshot,validateProductionSource} from "./nipe-real-production-snapshot.mjs";
 import {performIsolatedDatabaseRestore,verifyIsolatedTarget} from "./nipe-real-isolated-db-restore.mjs";
 import {
@@ -84,6 +85,7 @@ export async function runAllInOneNipeRecovery({
  restoreR2=runNipeActualR2Stage,
  verifyPrivateR2=verifyNipePrivateRecoveryBucket,
  verifyNeon=verifyNipeNeonBranchIsolation,
+ verifySql=verifyNipePostmasterBranchAttestation,
  verifyR2Access=preflightNipeRealR2Access,
  createDir=mkdir,runId=env.NIS_RECOVERY_RUN_ID||randomUUID()
 }={}){
@@ -103,6 +105,16 @@ export async function runAllInOneNipeRecovery({
   protectedBranch:true,
   ownerApproval:"RESTORE-NIPE-FULL-PG-TO-ISOLATED-DB-ONLY"
  });
+ // Independently confirm each connected Postgres server reports the pinned
+ // Neon branch ID from a postmaster-only, provider-configured setting.
+ // Endpoint URLs and caller-supplied branch variables are NOT sufficient.
+ const sqlProof=await verifySql({env});
+ if(sqlProof?.sqlBranchIdentityVerified!==true||
+    sqlProof.sourceBranchId!=="br-billowing-sun-b5jctvmk"||
+    sqlProof.targetBranchId!=="br-morning-block-b5d9nn4y"||
+    sqlProof.serverSettingContext!=="postmaster")
+  refuse("NIS_ONE_PASS_NEON_SQL_BRANCH_ATTESTATION_REFUSED");
+ // Preserve independent provider-control-plane proof of branch protection.
  const neonProof=await verifyNeon({env});
  if(neonProof?.providerVerified!==true||neonProof?.targetProtected!==true)
   refuse("NIS_ONE_PASS_NEON_RECOVERY_TARGET_PROVIDER_REFUSED");
