@@ -226,7 +226,13 @@ jobs:
           fs.writeFileSync("wrangler-upload-limited.jsonc",JSON.stringify(upload,null,2)+"\n");
           console.log("Matched existing production API custom domain/cron; pilot activation vars remain absent in uploaded candidate.");
           NODE
-          npx wrangler versions upload --config wrangler-upload-limited.jsonc --env="" --strict --keep-vars \
+          # Wrangler 4.135.0 has a confirmed false-positive --strict diff:
+          # API-omitted default R2 jurisdiction is mapped as an own undefined
+          # property and falsely treated as a destructive change. Cloudflare
+          # fixed this in released Wrangler 4.151.3 (workers-sdk #16359).
+          # Change ONLY the version-upload CLI; preserve --strict, app lockfile,
+          # existing bindings, production config and all no-deploy guards.
+          npx --yes wrangler@4.151.3 versions upload --config wrangler-upload-limited.jsonc --env="" --strict --keep-vars \
             --experimental-provision=false --experimental-auto-create=false \
             --tag "$tag" \
             --message "Nipe GH₵2 single-order pilot code, DISABLED, no student-alias migrations"
