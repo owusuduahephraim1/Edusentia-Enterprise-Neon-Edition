@@ -7,7 +7,7 @@ import path from "node:path";
 import {chromium} from "playwright";
 const root=path.resolve("frontend");
 const files=["style.css","platform-saas-admin.css","platform-r40-mobile.css",
- "enterprise-design-system.css","enterprise-sticky-headers-v7.css",
+ "enterprise-design-system.css","enterprise-academic-roles-v3.css","enterprise-sticky-headers-v7.css",
  "enterprise-sticky-headers-v8.css","sba-scores.css",
  "enterprise-sticky-headers-v7.js","enterprise-sticky-headers-v8.js",
  "assets/edusentia-mark.svg"];
@@ -20,11 +20,21 @@ const scenarios=[
   {role:"platform-licensing",kind:"pa-licensing-head",platform:true,exception:true}
 ];
 function fixture(s){
+ const teacher=s.role==="teacher";
+ const heading=teacher?"Class and Subject Teacher Dashboard":"School and Platform Workspace";
+ const description=teacher?"Home-class responsibilities and subject teaching assignments":"Synthetic assessment controls";
+ const actionMarkup=teacher?
+  '<button class="button secondary" data-original-action type="button">My Class</button>'+
+  '<button class="button secondary" type="button">Attendance</button>'+
+  '<button class="button secondary" type="button">My Subjects</button>'+
+  '<button class="button secondary" type="button">Teacher Library</button>'+
+  '<button class="button secondary" data-last-action type="button">Report Cards</button>':
+  '<button data-original-action type="button">Review scope</button>';
  const bodyHeader=s.kind==="sba-banner"?
   '<section class="sba-banner"><span class="sba-mark"><img src="/asset/assets/edusentia-mark.svg" alt=""></span><div><h3>SBA Scores Entry</h3><p>Approved synthetic testing scope</p></div></section>':
   '<div class="'+(s.exception?"pa-page-head pa-licensing-head":s.kind)+'">'+
-  '<div><h3>School and Platform Workspace</h3><p>Synthetic assessment controls</p></div>'+
-  '<div class="'+(s.platform?"pa-actions":"page-actions")+'"><button data-original-action type="button">Review scope</button></div></div>';
+  '<div><h3>'+heading+'</h3><p>'+description+'</p></div>'+
+  '<div class="'+(s.platform?"pa-actions":"page-actions")+'">'+actionMarkup+'</div></div>';
  const topbar=s.platform?
   '<header class="pa-topbar"><div class="pa-title"><h2>Platform</h2></div><span>● Connected</span></header>':
   '<header class="topbar"><div class="topbar-title"><h2>School</h2></div><div class="topbar-actions">● Connected</div></header>';
@@ -65,7 +75,7 @@ let passed=0;
 try{
  mkdirSync("artifacts/sticky-headers-v8",{recursive:true});
  for(const s of scenarios){
-  for(const width of [390,768,1366]){
+  for(const width of [320,390,768,1366]){
    const page=await browser.newPage({viewport:{width,height:820},deviceScaleFactor:1});
    const errors=[];page.on("pageerror",e=>errors.push(String(e)));
    await page.goto("http://127.0.0.1:"+server.address().port+"/fixture/"+s.role,{waitUntil:"networkidle"});
@@ -88,6 +98,24 @@ try{
      },shell+" .eds-banner-dock");
      assert(relative.bottom<=relative.barTop+3,"Navy banner must be above white toolbar");
      assert.equal(relative.topOfPage,0);
+     if(width<=390 && s.kind!=="sba-banner"){
+       const metrics=await hero.evaluate(el=>{
+         const action=el.querySelector(".page-actions,.pa-actions");
+         const style=getComputedStyle(el);
+         return {direction:style.flexDirection,height:el.getBoundingClientRect().height,
+           actionCount:action?.children.length||0,
+           actionWidth:action?.clientWidth||0,
+           actionScrollWidth:action?.scrollWidth||0};
+       });
+       assert.equal(metrics.direction,"row",s.role+" mobile hero must not revert to a vertical flex column");
+       assert(metrics.height<=210,s.role+" mobile hero consumes excessive viewport height: "+metrics.height);
+       if(s.role==="teacher"){
+         assert.equal(metrics.actionCount,5,"All five teacher actions must remain available");
+         assert(metrics.actionScrollWidth>metrics.actionWidth,"Teacher actions must scroll within the banner instead of stretching it");
+         await hero.locator("[data-last-action]").scrollIntoViewIfNeeded();
+         assert(await hero.locator("[data-last-action]").isVisible(),"The last teacher action must remain reachable");
+       }
+     }
      if(!s.role.includes("sba")){
        await hero.locator("[data-original-action]").click();
        assert.equal(await page.evaluate(()=>window.qaHeaderClicks),1,
@@ -136,8 +164,8 @@ try{
    await page.close();
   }
  }
- assert.equal(passed,15);
- console.log("PASS Phase 8: 15 responsive synthetic header/toolbar and dynamic routing checks");
+ assert.equal(passed,20);
+ console.log("PASS Phase 8: 20 responsive synthetic header/toolbar and dynamic routing checks");
 }finally{
  await browser.close();
  await new Promise(ok=>server.close(ok));

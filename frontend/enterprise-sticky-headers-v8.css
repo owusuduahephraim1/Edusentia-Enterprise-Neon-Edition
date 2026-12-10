@@ -125,7 +125,16 @@
     padding:7px 10px 0;
   }
   .eds-enterprise-ui .eds-banner-dock :is(.page-head,.pa-page-head){
+    /* The certified base mobile page-head is flex-direction:column.
+     * The dock relocates that heading above the toolbar, where keeping the
+     * column direction turns 190px/100% flex bases into vertical spacers.
+     * Explicitly restore a ROW so the logo/title sit together and the
+     * horizontally scrollable actions wrap directly underneath. */
+    flex-direction:row;
+    align-items:center;
+    align-content:flex-start;
     min-height:61px;
+    height:auto;
     padding:9px 10px;
     gap:9px;
     border-radius:11px;
