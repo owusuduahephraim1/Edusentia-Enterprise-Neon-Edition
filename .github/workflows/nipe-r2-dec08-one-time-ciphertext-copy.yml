@@ -1,0 +1,134 @@
+name: Nipe Dec 8 pinned private R2 encrypted archive copy and full readback
+# One-time direct production ciphertext copy into existing PRIVATE recovery bucket.
+# No backup decryption, original R2 writes, tenant SQL writes, Worker deploy or payment.
+on:
+  pull_request:
+    paths:
+      - 'scripts/nipe-r2-existing-token-copy.mjs'
+      - 'scripts/nipe-r2-live-inventory.mjs'
+      - 'tests/nipe-r2-existing-token-copy.test.mjs'
+      - '.github/workflows/nipe-r2-dec08-one-time-ciphertext-copy.yml'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/nipe-r2-dec08-one-time-ciphertext-copy.yml'
+permissions:
+  contents: read
+concurrency:
+  group: nipe-dec08-ciphertext-recovery-copy-once
+  cancel-in-progress: false
+jobs:
+  offline-safety-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Test strict single-archive empty-prefix and immutable copy rules
+        run: |
+          node --check scripts/nipe-r2-existing-token-copy.mjs
+          node --check scripts/nipe-r2-live-inventory.mjs
+          node --test tests/nipe-r2-existing-token-copy.test.mjs
+          node scripts/nipe-r2-existing-token-copy.mjs --self-test
+  exact-one-time-copy-with-full-ciphertext-readback:
+    if: >-
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      github.repository == 'owusuduahephraim1/Edusentia-Enterprise-Neon-Edition'
+    needs: offline-safety-tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL || secrets.DATABASE_URL }}
+      NIPE_APPROVED_BACKUP_ID: '0a86c3fd-27a2-4b2f-bfd5-fa308c2f93d1'
+      NIPE_REQUIRE_EMPTY_DEST: 'true'
+      NIPE_R2_SELECTED_CONFIG_PATH: /tmp/nipe-r2-approved-selection.json
+      NIPE_R2_PREFLIGHT_OUTPUT: /tmp/nipe-r2-precopy-inventory.json
+      R2_EVIDENCE_PATH: /tmp/nipe-r2-dec08-ciphertext-readback.json
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Require dedicated exact-commit workflow change, never automatic retry
+        shell: bash
+        run: |
+          set -euo pipefail
+          changed="$(git show --pretty=format: --name-only HEAD)"
+          grep -Fxq '.github/workflows/nipe-r2-dec08-one-time-ciphertext-copy.yml' <<< "$changed" || {
+            echo '::error::One-time source-commit authorization absent.'
+            exit 1
+          }
+      - name: Install repository dependencies without lifecycle scripts
+        run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Confirm exact latest completed Nipe encrypted archive and empty private destination
+        run: |
+          node scripts/nipe-r2-live-inventory.mjs
+          test -s "$NIPE_R2_SELECTED_CONFIG_PATH"
+          test "$(stat -c '%a' "$NIPE_R2_SELECTED_CONFIG_PATH")" = '600'
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const record=JSON.parse(fs.readFileSync('/tmp/nipe-r2-precopy-inventory.json','utf8'));
+          if(record.backup_id!=='0a86c3fd-27a2-4b2f-bfd5-fa308c2f93d1'||
+             record.source_object_count!==98||
+             record.encrypted_storage_count!==95||
+             record.recovery_existing_objects!==0||
+             record.complete_archive_bytes!==169543617||
+             record.verification_status!=='passed')
+            throw Error('Exact Nipe 8 December production source/destination selection is not certified');
+          console.log('PASS: selected exact verified Nipe 8 December archive, 98 source / 0 destination.');
+          NODE
+      - name: Copy existing encrypted bytes to private same-account recovery prefix only
+        run: |
+          node scripts/nipe-r2-existing-token-copy.mjs
+          test -s "$R2_EVIDENCE_PATH"
+      - name: Verify each encrypted destination object full SHA256 readback and final immutable inventories
+        env:
+          NIPE_REQUIRE_EMPTY_DEST: 'false'
+          NIPE_R2_SELECTED_CONFIG_PATH: ''
+          NIPE_R2_PREFLIGHT_OUTPUT: /tmp/nipe-r2-final-inventory.json
+        run: |
+          node scripts/nipe-r2-live-inventory.mjs
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const before=JSON.parse(fs.readFileSync('/tmp/nipe-r2-precopy-inventory.json','utf8'));
+          const after=JSON.parse(fs.readFileSync('/tmp/nipe-r2-final-inventory.json','utf8'));
+          const proof=JSON.parse(fs.readFileSync('/tmp/nipe-r2-dec08-ciphertext-readback.json','utf8'));
+          const id='0a86c3fd-27a2-4b2f-bfd5-fa308c2f93d1';
+          if(before.backup_id!==id||after.backup_id!==id||proof.backup_id!==id||
+            before.recovery_existing_objects!==0||after.recovery_existing_objects!==98||
+            before.source_object_count!==98||after.source_object_count!==98||
+            before.complete_archive_bytes!==169543617||
+            after.complete_archive_bytes!==169543617||
+            proof.objects_verified!==98||proof.bytes_verified!==169543617||
+            proof.status!=='complete-ciphertext-readback'||
+            proof.full_neon_restore_certified!==false)
+            throw Error('Nipe December 8 SHA256 ciphertext-copy acceptance failed');
+          console.log('PASS: all 98 encrypted R2 source/recovery objects SHA256 byte-compared.');
+          console.log('This confirms ciphertext durability only. Independent NISB2 physical restore remains NOT CERTIFIED.');
+          NODE
+      - name: Save strictly non-sensitive ciphertext recovery evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: nipe-dec08-verified-r2-ciphertext-readback
+          path: |
+            /tmp/nipe-r2-precopy-inventory.json
+            /tmp/nipe-r2-final-inventory.json
+            /tmp/nipe-r2-dec08-ciphertext-readback.json
+          retention-days: 30
+          if-no-files-found: error
+      - name: Remove ephemeral backup path/config and preserve other release holds
+        if: always()
+        shell: bash
+        run: |
+          rm -f /tmp/nipe-r2-approved-selection.json
+          {
+            echo '### Nipe Dec 8 ciphertext copy (existing private recovery bucket)'
+            echo 'Exact selected backup only; no source writes, no backup decryption, no Neon writes, no Worker promotion, no charge.'
+            echo 'Full isolated NISB2/Neon+R2 physical restore remains **NOT CERTIFIED**.'
+            echo 'Payment and student-alias activation stay **DISABLED**.'
+          } >> "$GITHUB_STEP_SUMMARY"
