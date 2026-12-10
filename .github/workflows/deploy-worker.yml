@@ -355,6 +355,12 @@ jobs:
           # Stage 3 is an additive school upgrade; check every isolated school
           # before any Worker code or secret binding is deployed.
           NEON_PRODUCTION_MASTER_URL="$ADMIN_DATABASE_URL" node scripts/verify-ghana-production-readiness.mjs
+          # New public student aliases must be installed on the template AND
+          # every live tenant, with historical Nipe identifiers unchanged,
+          # before any compatible Worker is published.
+          if test -f database/reference-compat/0102_permanent_student_public_aliases.sql; then
+            NEON_PRODUCTION_MASTER_URL="$ADMIN_DATABASE_URL" node scripts/verify-student-public-alias-release-readiness.mjs
+          fi
 
           # Wrapper roles are created or revalidated by the controlled production bootstrap.
           # Runtime has ADMIN only on these password-bearing wrappers, never on the fixed service roles.
