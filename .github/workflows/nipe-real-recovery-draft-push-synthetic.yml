@@ -1,0 +1,56 @@
+name: Nipe recovery draft security tests (branch push, synthetic only)
+on:
+  push:
+    branches:
+      - design/nipe-production-real-restore-acceptance-20261208
+    paths:
+      - ".github/workflows/nipe-real-recovery-draft-push-synthetic.yml"
+      - "scripts/nipe-neon-server-branch-attestation.mjs"
+      - "scripts/nipe-all-in-one-genuine-isolated-recovery.mjs"
+      - "tests/nipe-neon-server-branch-attestation.test.mjs"
+      - "tests/nipe-all-in-one-genuine-isolated-recovery.test.mjs"
+permissions:
+  contents: read
+concurrency:
+  group: nipe-draft-synthetic-security
+  cancel-in-progress: true
+jobs:
+  credential-free-draft-recovery-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout this draft commit with no stored access token
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Assert draft head and no production deployment
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = "refs/heads/design/nipe-production-real-restore-acceptance-20261208"
+          test "$GITHUB_REPOSITORY" = "owusuduahephraim1/Edusentia-Enterprise-Neon-Edition"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Use Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Validate Postgres recovery source guards and actual branch ID contract
+        run: |
+          node --check scripts/nipe-neon-server-branch-attestation.mjs
+          node --check scripts/nipe-all-in-one-genuine-isolated-recovery.mjs
+          node --test \
+            tests/nipe-neon-server-branch-attestation.test.mjs \
+            tests/nipe-all-in-one-genuine-isolated-recovery.test.mjs \
+            tests/nipe-real-production-snapshot.test.mjs \
+            tests/nipe-real-isolated-db-restore.test.mjs \
+            tests/nipe-real-isolated-r2-restore.test.mjs \
+            tests/nipe-real-recovery-runner-security.test.mjs
+      - name: Never confuse synthetic checks with a physical restoration
+        if: always()
+        run: |
+          {
+            echo '## Nipe genuine recovery candidate: synthetic checks only'
+            echo '- Draft head was tested without environment secrets or database privileges.'
+            echo '- No real PostgreSQL data, R2 objects, Paystack transactions or Worker traffic touched.'
+            echo '- No real restore, no nine-schema/11-schema coverage certification, no Live collection.'
+          } >> "$GITHUB_STEP_SUMMARY"
