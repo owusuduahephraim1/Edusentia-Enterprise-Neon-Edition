@@ -61,3 +61,24 @@ test("fresh tenant-template and cached application include alias edition without
   assert.match(html,/parity-students\.js\?v=20261210-short-alias-v1/);
   assert.match(read("scripts/verify-enterprise-ui-release-assets.mjs"),/parity-students\.js\?v=20261210-short-alias-v1/);
 });
+test("school code remains immutable after initial provisioning",()=>{
+  assert.match(sql,/create trigger student_public_school_code_immutable before update of public_school_code/i);
+  assert.match(sql,/student_public_school_code_is_permanent/);
+  assert.match(sql,/revoke all on function public.guard_student_public_school_code_update\(\) from public/i);
+});
+test("production Worker release verifies every isolated tenant migration before publication",()=>{
+  const wf=read(".github/workflows/deploy-worker.yml");
+  const gate=read("scripts/verify-student-public-alias-release-readiness.mjs");
+  const migrate=wf.indexOf("Install production Neon schema and verify all tenants without rotating live credentials");
+  const check=wf.indexOf("verify-student-public-alias-release-readiness.mjs");
+  const publish=wf.indexOf("Final deploy and live health check");
+  assert(migrate>0&&check>migrate&&publish>check);
+  assert.match(gate,/validateProductionConnection/);
+  assert.match(gate,/0102_permanent_student_public_aliases/);
+  assert.match(gate,/student_public_school_code_immutable/);
+  assert.match(gate,/student_public_alias_immutable/);
+  assert.match(gate,/NIS-000001/);
+  assert.match(gate,/public_school_code is null/);
+  assert.match(gate,/student_public_aliases\)=0/);
+  assert.match(gate,/not has_table_privilege/);
+});
