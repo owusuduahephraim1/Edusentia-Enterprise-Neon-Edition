@@ -33,6 +33,10 @@ export interface Env {
   /** TEST-only synthetic billing contact, never used for production users. */
   PAYSTACK_QA_TEST_CONTACT_EMAIL?: string;
   PAYSTACK_LIVE_APPROVED?: string;
+  /** Owner-controlled, one-school GH₵2.00 live checkout scope, never a general release. */
+  PAYSTACK_LIVE_PILOT_SCOPE?: string;
+  /** UTC expiration less than 24 hours after first activation. */
+  PAYSTACK_LIVE_PILOT_EXPIRES_AT?: string;
   PAYSTACK_SECRET_KEY?: string;
   PAYSTACK_WEBHOOK_SECRET?: string;
   RESEND_API_KEY?: string;
