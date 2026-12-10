@@ -56,6 +56,19 @@ export function verifyStudentAliasRelease({bootstrapUrl,run=query}){
       and not has_table_privilege('edusentia_worker_runtime','public.student_public_aliases','INSERT')
       and not has_table_privilege('edusentia_worker_runtime','public.student_public_aliases','UPDATE')
       and not has_table_privilege('edusentia_worker_runtime','public.student_public_aliases','DELETE')
+      -- Every issued short identity must still be backed by a monotonic
+      -- sequence and the original immutable school identity after restore.
+      -- A missing or rewound allocator would otherwise reissue old numbers.
+      and not exists(
+        select 1 from public.student_public_aliases a
+        left join public.student_public_alias_sequences s
+          on s.class_prefix=a.class_prefix
+        left join public.school_settings ss
+          on ss.public_school_code=a.school_code
+        where s.class_prefix is null or s.last_number<a.serial_no
+          or ss.tenant_code is null
+          or a.public_admission_no<>(a.school_code||'-STU-'||a.class_prefix||a.serial_no::text)
+      )
       ${nipe}
     )::int`);
     if(result!=="1")throw Error("Short admission schema or Nipe baseline missing from a tenant");
