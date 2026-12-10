@@ -12,6 +12,8 @@ test("source-only student alias merge cannot automatically mutate production ten
   assert.match(workflow,/STUDENT_ALIAS_PRODUCTION_RELEASE_APPROVED: \$\{\{ vars\.STUDENT_ALIAS_PRODUCTION_RELEASE_APPROVED \}\}/);
   assert.match(workflow,/test "\$STUDENT_ALIAS_PRODUCTION_RELEASE_APPROVED" != true/);
   assert.match(workflow,/echo 'ready=false' >> "\$GITHUB_OUTPUT"/);
+  assert.match(workflow,/Student alias production activation is not certified/);
+  assert.match(workflow,/exit 1/,"A blocked Worker workflow must fail so Cloudflare Pages workflow_run cannot publish unmatched frontend assets");
   assert.match(workflow,/needs: student_alias_activation_gate/);
   assert.match(workflow,/if: needs\.student_alias_activation_gate\.outputs\.ready == 'true'/);
   assert.match(workflow,/Production Worker, template, tenant migrations and R2 writes are skipped/);
