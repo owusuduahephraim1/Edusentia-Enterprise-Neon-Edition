@@ -63,14 +63,14 @@ export function makeFiles(env){
     TURNSTILE_SECRET:"1x0000000000000000000000000000000AA",
     APPLICANT_QA_REGISTRATION_SECRET:key
   };
-  // Optional dedicated provider credential from the SAME protected staging
-  // environment. If absent, Wrangler must retain the baseline version's
-  // existing staging RESEND_API_KEY. A post-deploy check refuses lost secrets.
+  // Rebind a dedicated QA-only Resend API key on EVERY deployment. The
+  // observed #13 Wrangler upload contained only three new secret bindings,
+  // and the serving version did not prove Resend was preserved. Never depend
+  // on an opaque prior Worker version to retain email credentials implicitly.
   const provider=String(env.TEACHER_STAGING_RESEND_API_KEY||"");
-  if(provider){
-    if(!/^re_[A-Za-z0-9_-]{16,}$/.test(provider))refuse("QA_STAGING_RESEND_KEY_INVALID");
-    secrets.RESEND_API_KEY=provider;
-  }
+  if(!/^re_[A-Za-z0-9_-]{16,}$/.test(provider))
+    refuse("QA_PROTECTED_STAGING_RESEND_KEY_REQUIRED");
+  secrets.RESEND_API_KEY=provider;
   fs.writeFileSync(secretPath,JSON.stringify(secrets),{mode:0o600});
   return {config:CFG_FILE,secrets:secretPath};
 }
