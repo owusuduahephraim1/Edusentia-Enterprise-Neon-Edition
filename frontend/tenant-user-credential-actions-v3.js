@@ -457,15 +457,17 @@
     };
     byId("edsCredentialsSmsV3").onclick = () => {
       if (!hasSecret || !phone) return;
-      window.location.href = `sms:${encodeURIComponent(phone)}?body=${encodeURIComponent(credentialMessage(profile, secret))}`;
+      const link = `sms:${encodeURIComponent(phone)}?body=${encodeURIComponent(credentialMessage(profile, secret))}`;
+      if (window.EdusentiaExternalMessaging) {
+        void window.EdusentiaExternalMessaging.open(link, () => { window.location.href = link; });
+      } else window.location.href = link;
     };
     byId("edsCredentialsWhatsAppV3").onclick = () => {
       if (!hasSecret || !whatsappPhone) return;
-      window.open(
-        `https://wa.me/${whatsappPhone}?text=${encodeURIComponent(credentialMessage(profile, secret))}`,
-        "_blank",
-        "noopener,noreferrer",
-      );
+      const link = `https://wa.me/${whatsappPhone}?text=${encodeURIComponent(credentialMessage(profile, secret))}`;
+      if (window.EdusentiaExternalMessaging) {
+        void window.EdusentiaExternalMessaging.open(link, () => window.open(link, "_blank", "noopener,noreferrer"));
+      } else window.open(link, "_blank", "noopener,noreferrer");
     };
     byId("edsCredentialsRepairEmailV3")?.addEventListener("click", async () => {
       const button = byId("edsCredentialsRepairEmailV3");
