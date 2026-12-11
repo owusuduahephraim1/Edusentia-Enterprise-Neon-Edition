@@ -63,7 +63,7 @@ test("100% promotion is after verified 0% upload, has rollback and no-charge ser
   assert.match(rest,/nis-sba-payment-probe\.mjs before/);
   assert.match(rest,/nis-sba-payment-probe\.mjs after/);
   const probe=read("scripts/nis-sba-payment-probe.mjs");
-  assert.match(probe,/sba\.status!==401/);
+  assert.match(probe,/await verifyAnonymousSbaAccess\(\);\s*if\(action==="before"\)/);
   assert.match(probe,/method\.status!==405/);
   assert.match(probe,/response\.status!==503/);
   assert.match(probe,/JSON\.stringify\(prior\)!==JSON\.stringify\(snapshot\)/);
@@ -82,4 +82,28 @@ test("Serving proof uses deployment time and requires an unambiguous 100% rollou
       [{...live,versions:[...old.versions,...live.versions]}],
       [{...live,versions:[{version_id:"live",percentage:50}]}]])
     assert.throws(()=>assertServingDeployment(history,"live"));
+});
+
+import {verifyAnonymousSbaAccess} from "../scripts/nis-sba-access-probe.mjs";
+test("Anonymous SBA release probes exercise origin rejection and session rejection",async()=>{
+  const seen=[];
+  await verifyAnonymousSbaAccess(async(url,request)=>{
+    assert.equal(url,"https://api.edusentia.com/api/sba/standardize");
+    assert.equal(request.method,"POST");
+    assert.equal(request.credentials,"omit");
+    assert.deepEqual(JSON.parse(request.body),{action:"preview"});
+    const headers=new Headers(request.headers);
+    assert.equal(headers.has("authorization")||headers.has("cookie"),false);
+    const origin=headers.get("origin");
+    seen.push(origin);
+    return Response.json({error:{code:origin?"unauthenticated":"origin_denied"}},{status:origin?401:403});
+  });
+  assert.deepEqual(seen,[null,"https://app.edusentia.com"]);
+});
+test("Unexpected status, wrong denial reason and non-JSON all block promotion",async()=>{
+  for(const [status,body] of [[200,"{}"],[401,'{"error":{"code":"other"}}'],[403,"blocked"]]){
+    await assert.rejects(verifyAnonymousSbaAccess(async(_url,request)=>request.headers.Origin?
+      new Response(body,{status}):Response.json({error:{code:"origin_denied"}},{status:403})));
+  }
+  await assert.rejects(verifyAnonymousSbaAccess(async()=>Response.json({error:{code:"unauthenticated"}},{status:401})));
 });

@@ -3,6 +3,7 @@
 // BEFORE and AFTER the code-only Worker promotion. A closed/disabled payment
 // handler must remain disabled, never be "fixed" by activating checkout.
 import fs from "node:fs";
+import {verifyAnonymousSbaAccess} from "./nis-sba-access-probe.mjs";
 import {createHmac} from "node:crypto";
 const action=process.argv[2];
 const root=process.env.RUNNER_TEMP;
@@ -45,6 +46,7 @@ const snapshot={healthStatus:health.status,healthReady:healthBody.ok===true,
   getStatus:method.status,postStatus:response.status,
   pingOk:result?.ok===true,pingIgnored:result?.ignored===true,
   denialCode:result?.error?.code||null};
+await verifyAnonymousSbaAccess();
 if(action==="before"){
   fs.writeFileSync(root+"/nis-sba-payment-before.json",JSON.stringify(snapshot),{mode:0o600});
   console.log("Existing production "+policy.state+" webhook/health behavior recorded without initiating payment.");
@@ -52,10 +54,5 @@ if(action==="before"){
   const prior=JSON.parse(fs.readFileSync(root+"/nis-sba-payment-before.json","utf8"));
   if(JSON.stringify(prior)!==JSON.stringify(snapshot))
     throw Error("Serving Paystack webhook/health behavior changed; roll back code-only SBA release");
-  const sba=await fetch(base+"/api/sba/standardize",{
-    method:"POST",headers:{"Content-Type":"application/json"},
-    body:'{"action":"preview"}',signal:AbortSignal.timeout(15000)});
-  if(sba.status!==401)
-    throw Error("Unauthenticated NIS SBA endpoint must deny access with 401");
   console.log("SBA-only Worker release confirmed: exact same production payment behavior, authenticated SBA gate and healthy Worker.");
 }

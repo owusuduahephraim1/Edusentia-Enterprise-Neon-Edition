@@ -7,6 +7,7 @@ on:
       - 'scripts/nis-sba-serving-deployment.mjs'
       - 'scripts/nis-sba-payment-state-policy.mjs'
       - 'scripts/nis-sba-payment-probe.mjs'
+      - 'scripts/nis-sba-access-probe.mjs'
       - 'tests/nis-sba-owner-release-contract.test.mjs'
   workflow_dispatch:
     inputs:

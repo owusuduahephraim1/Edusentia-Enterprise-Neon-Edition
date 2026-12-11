@@ -58,7 +58,7 @@ test("Payment probes are synthetic and require matching pre/post statuses, not c
   assert.match(script,/response\.status!==503/);
   assert.match(script,/billing_not_configured/);
   assert.match(script,/JSON\.stringify\(prior\)!==JSON\.stringify\(snapshot\)/);
-  assert.match(script,/sba\.status!==401/);
+  assert.match(script,/await verifyAnonymousSbaAccess/);
   assert.match(workflow,/nis-sba-payment-probe\.mjs before/);
   assert.match(workflow,/nis-sba-payment-probe\.mjs after/);
   assert.doesNotMatch(workflow,/STUDENT_ALIAS_PRODUCTION_RELEASE_APPROVED|wrangler secret put/);
