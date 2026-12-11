@@ -103,3 +103,28 @@ test("Malformed optional field remains forbidden, as do stale active pilot value
   assert.throws(()=>validateServingPaymentBindings(future,now),/expired/);
   assert.throws(()=>validateServingPaymentBindings(future.filter(b=>b.name!=="PAYSTACK_LIVE_PILOT_EXPIRES_AT"),now),/expired/);
 });
+
+test("Cloudflare version GET may mask secrets; separate names-only API must confirm every required secret",()=>{
+  const base=bindings({mode:"disabled",checkout:"false",approved:"false",signing:"disabled",scope:"disabled",expiry:""});
+  const withoutSecrets=base.filter(x=>x.type!=="secret_text");
+  const namesOnly=base.filter(x=>x.type==="secret_text").map(x=>({name:x.name,type:x.type}));
+  assert.throws(()=>validateServingPaymentBindings(withoutSecrets,now),/cannot be verified/);
+  const result=validateServingPaymentBindings(withoutSecrets,now,namesOnly);
+  assert.equal(result.state,"disabled-after-pilot");
+  assert.equal(result.checkout,"false");
+  assert.deepEqual(namesOnly.map(x=>Object.keys(x)),Array.from({length:4},()=>["name","type"]));
+});
+test("Protect against invented, wrong-type, missing, duplicate and contradictory secret metadata",()=>{
+  const base=bindings({mode:"disabled",checkout:"false",approved:"false",signing:"disabled",scope:"disabled",expiry:""});
+  const withoutSecrets=base.filter(x=>x.type!=="secret_text");
+  const namesOnly=base.filter(x=>x.type==="secret_text").map(x=>({name:x.name,type:x.type}));
+  const name="PAYSTACK_SECRET_KEY";
+  assert.throws(()=>validateServingPaymentBindings(withoutSecrets,now,[]),/inventory unavailable/);
+  assert.throws(()=>validateServingPaymentBindings(withoutSecrets,now,namesOnly.filter(x=>x.name!==name)),/inventory unavailable|absent/);
+  assert.throws(()=>validateServingPaymentBindings(withoutSecrets,now,[...namesOnly,namesOnly[0]]),/malformed/);
+  assert.throws(()=>validateServingPaymentBindings(withoutSecrets,now,namesOnly.map(x=>x.name===name?{name,type:"plain_text"}:x)),/absent/);
+  const conflicting=base.map(x=>x.name===name?{...x,type:"secret_key"}:x);
+  assert.throws(()=>validateServingPaymentBindings(conflicting,now,namesOnly),/disagree/);
+  const badVariable=base.map(x=>x.name===name?{...x,type:"plain_text",text:"public"}:x);
+  assert.throws(()=>validateServingPaymentBindings(badVariable,now,namesOnly),/unexpected version type/);
+});
