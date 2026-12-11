@@ -36,7 +36,7 @@ test("Paid code delivery uses a visible recipient-confirmed native link and neve
   assert.match(admin,/id="paPaidReissueError"/);
   assert.match(admin,/inlineError\.textContent=message/);
   assert.match(admin,/expires \(72 hours after issue\)/);
-  assert.match(html,/platform-saas-admin\.js\?v=platform-licensing-flow-v1-paid-reissue-20261211/);
+  assert.match(html,/platform-saas-admin\.js\?v=platform-licensing-flow-v1-paid-reissue-20261211-live2/);
   assert.doesNotThrow(()=>new Function(admin));
 });
 
