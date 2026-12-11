@@ -67,6 +67,6 @@ test("School-admin UI displays individual protected scopes and never auto-select
 test("Host HTML and PWA cache use exact updated five-component SBA assets",()=>{
   for(const content of [html,sw]){
     assert.match(content,/sba-scores\.js\?v=20261211-schoolwide-fivecolumn-v1/);
-    assert.match(content,/sba-scores\.css\?v=20261211-schoolwide-fivecolumn-v1/);
+    assert.match(content,/sba-scores\.css\?v=20261211-sba-review-compact-v2/);
   }
 });
