@@ -1,0 +1,138 @@
+name: Applicant Self-Service Protected Staging Login Fix
+
+# An owner-approved code-only staging Worker patch. No email, registration,
+# school provisioning, payment, Pages publication or production deployment.
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/applicant-staging-login-hotfix.yml'
+      - 'worker/src/applicant-onboarding.ts'
+      - 'scripts/applicant-staging-real-email.mjs'
+      - 'scripts/applicant-staging-login-hotfix.mjs'
+      - 'tests/applicant-login-schema-compat.test.mjs'
+      - 'tests/applicant-staging-login-hotfix.test.mjs'
+  workflow_dispatch:
+    inputs:
+      action:
+        description: 'Approve patching only the already existing synthetic-QA staging Worker'
+        required: true
+        type: choice
+        options: [DEPLOY_STAGING_APPLICANT_LOGIN_FIX]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: edusentia-applicant-real-qa-staging-only
+  cancel-in-progress: false
+
+jobs:
+  synthetic-login-tests:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Check applicant schema compatibility and protected release contract
+        run: |
+          set -euo pipefail
+          npm install --ignore-scripts
+          node --check scripts/applicant-staging-login-hotfix.mjs
+          node --test tests/applicant-login-schema-compat.test.mjs tests/applicant-staging-login-hotfix.test.mjs
+          npm run check:worker
+
+  owner-intent:
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.repository == 'owusuduahephraim1/Edusentia-Enterprise-Neon-Edition' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor == 'owusuduahephraim1' &&
+      inputs.action == 'DEPLOY_STAGING_APPLICANT_LOGIN_FIX'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Require exact owner main-branch code-only staging authorization
+        env:
+          ACTION: ${{ inputs.action }}
+        run: |
+          set -euo pipefail
+          test "$ACTION" = 'DEPLOY_STAGING_APPLICANT_LOGIN_FIX'
+          echo 'Staging login Worker code only. No new email, registration, tenant or payment.'
+
+  staging-only-login-hotfix:
+    needs: owner-intent
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    environment: teacher-library-staging
+    env:
+      APPLICANT_LOGIN_FIX_ACTION: ${{ inputs.action }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.TEACHER_STAGING_CF_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.TEACHER_STAGING_CF_API_TOKEN }}
+      TEACHER_STAGING_EXPECTED_HOST: ${{ vars.TEACHER_STAGING_NEON_HOST }}
+      TEACHER_STAGING_WORKER_NEON_URL: ${{ secrets.TEACHER_STAGING_WORKER_NEON_URL }}
+      TEACHER_STAGING_ADMIN_NEON_URL: ${{ secrets.TEACHER_STAGING_ADMIN_NEON_URL }}
+      TEACHER_STAGING_SESSION_PEPPER: ${{ secrets.TEACHER_STAGING_SESSION_PEPPER }}
+      TEACHER_STAGING_RESEND_API_KEY: ${{ secrets.TEACHER_STAGING_RESEND_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Validate reviewed login patch and dry-run staging Worker
+        run: |
+          set -euo pipefail
+          npm install --ignore-scripts
+          node --test tests/applicant-login-schema-compat.test.mjs tests/applicant-staging-login-hotfix.test.mjs
+          npm run check:worker
+          (cd worker && npx wrangler deploy --env staging --dry-run --experimental-provision=false --experimental-auto-create=false) >/dev/null
+      - name: Install read-only PostgreSQL client
+        run: |
+          set -euo pipefail
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq postgresql-client
+          fi
+      - name: Attest current protected staging Worker and one existing verified QA applicant
+        run: |
+          set -euo pipefail
+          node scripts/applicant-staging-login-hotfix.mjs preflight
+      - name: Prepare new staging-only Worker config and fresh restricted secrets
+        run: |
+          set -euo pipefail
+          node scripts/applicant-staging-login-hotfix.mjs prepare
+      - name: Deploy ONLY existing staging Worker, preserving synthetic account
+        id: qa_deploy
+        run: |
+          set -euo pipefail
+          (cd worker && npx wrangler deploy --env staging --config .wrangler.applicant-login-hotfix.jsonc \
+            --secrets-file "$RUNNER_TEMP/applicant-login-hotfix-secrets.json" --keep-vars \
+            --experimental-provision=false --experimental-auto-create=false)
+      - name: Attest new serving Worker, existing QA account and healthy staging API
+        id: qa_verify
+        run: |
+          set -euo pipefail
+          node scripts/applicant-staging-login-hotfix.mjs verify
+      - name: Fail closed to locked-down staging Worker on deployment or verification failure
+        if: ${{ failure() && (steps.qa_deploy.outcome == 'failure' || steps.qa_verify.outcome == 'failure') }}
+        run: |
+          set -euo pipefail
+          node scripts/applicant-staging-login-hotfix.mjs rollback
+      - name: Document password-safe manual login recheck
+        if: success()
+        run: |
+          {
+            echo '## Staging applicant verified-login schema fix: Worker deployed and attested'
+            echo 'Existing verified QA applicant and isolated QA master preserved; no new applicant or email was created.'
+            echo 'Owner: retry existing applicant sign-in at https://edusentia-library-staging.pages.dev/applicant-status.html with the already-set QA password.'
+            echo 'Then run the existing protected Applicant Self-Service QA Redemption Read-only Confirmation.'
+            echo 'Production Worker, Nipe data, Paystack, commercial licences and school provisioning were unchanged.'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Erase ephemeral staging files
+        if: always()
+        run: |
+          rm -f worker/.wrangler.applicant-login-hotfix.jsonc \
+            "$RUNNER_TEMP/applicant-login-hotfix-secrets.json" \
+            "$RUNNER_TEMP/applicant-login-hotfix-before.json"
