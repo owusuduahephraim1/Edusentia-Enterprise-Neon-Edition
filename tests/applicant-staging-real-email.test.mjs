@@ -57,6 +57,7 @@ test("temporary Wrangler config is staging-only and forces every commercial swit
   assert.equal(safe.vars.PAYSTACK_MODE,"disabled");
   assert.equal(safe.env.staging.vars.SCHOOL_APPLICANT_LOGIN_ENABLED,"true");
   assert.equal(safe.env.staging.vars.APPLICANT_QA_OWNER_INBOX,QA_EMAIL);
+  assert.equal(safe.env.staging.vars.EMAIL_FROM,"Edusentia <no-reply@notify.edusentia.com>");
   assert.equal(safe.env.staging.vars.PAYSTACK_WEBHOOK_SIGNING_MODE,"disabled");
   assert.equal(safe.env.staging.r2_buckets[0].bucket_name,"edusentia-teacher-library-staging");
   assert.equal(config.env.staging.vars.SCHOOL_APPLICANT_LOGIN_ENABLED,undefined);
