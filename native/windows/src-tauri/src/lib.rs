@@ -6,6 +6,80 @@ use tauri::webview::{DownloadEvent, WebviewWindowBuilder};
 
 const MAX_DOCUMENT_BYTES: usize = 64 * 1024 * 1024;
 
+const MAX_MESSAGING_URL_CHARS: usize = 12_000;
+
+/// Keep the native opener narrow: no arbitrary URLs, local files, shell paths,
+/// redirects, extra parameters or unapproved recipients. Never log a URL,
+/// because it can contain a one-use licence code or temporary password.
+fn valid_messaging_target(candidate: &str) -> bool {
+    if candidate.is_empty() || candidate.len() > MAX_MESSAGING_URL_CHARS { return false; }
+    let Ok(url) = tauri::Url::parse(candidate) else { return false; };
+    if url.fragment().is_some()
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.port().is_some() { return false; }
+    let only_message_query = |expected: &str| {
+        let mut parameters = url.query_pairs();
+        match (parameters.next(), parameters.next()) {
+            (Some((key, value)), None) =>
+                key == expected && !value.trim().is_empty() && value.len() <= 8_000,
+            _ => false,
+        }
+    };
+    let phone_is_valid = |value: &str| {
+        let digits = value.strip_prefix('+').unwrap_or(value);
+        (8..=15).contains(&digits.len())
+            && !digits.starts_with('0')
+            && digits.bytes().all(|digit| digit.is_ascii_digit())
+    };
+    match url.scheme() {
+        "https" => url.host_str() == Some("wa.me")
+            && phone_is_valid(url.path().trim_start_matches('/'))
+            && url.path().matches('/').count() == 1
+            && only_message_query("text"),
+        "sms" => url.host_str().is_none()
+            && phone_is_valid(&url.path().replace("%2B", "+").replace("%2b", "+"))
+            && only_message_query("body"),
+        _ => false,
+    }
+}
+
+fn trusted_messaging_source(window: &tauri::WebviewWindow) -> bool {
+    if window.label() != "main" { return false; }
+    let Ok(url) = window.url() else { return false; };
+    url.scheme() == "https"
+        && url.host_str() == Some("owusuduahephraim1.github.io")
+        && url.path().starts_with("/Edusentia-Enterprise-Neon-Edition/")
+}
+
+/// This command runs only from the approved remotely hosted Edusentia window.
+/// The operating system, not the embedded WebView2 instance, opens the draft.
+/// No message is sent automatically; WhatsApp/SMS may need a desktop handler.
+#[tauri::command]
+async fn open_messaging_link(window: tauri::WebviewWindow, url: String) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    if !trusted_messaging_source(&window) || !valid_messaging_target(&url) {
+        return Err("The messaging link or application origin is not permitted.".into());
+    }
+    window.opener()
+        .open_url(url, None::<&str>)
+        .map_err(|_| "Windows has no available application for this messaging link. Use Copy message or open the link in a browser.".into())
+}
+
+fn open_messaging_target_from_webview(target: &str) {
+    if !valid_messaging_target(target) { return; }
+    let destination = target.to_string();
+    // Avoid blocking WebView2's synchronous navigation/window events.
+    std::thread::spawn(move || {
+        if tauri_plugin_opener::open_url(&destination, None::<&str>).is_err() {
+            // Never include the destination: the query may contain secrets.
+            eprintln!("edusentia_messaging_handler_unavailable");
+        }
+    });
+}
+
+
+
 #[derive(Serialize)]
 struct SavedDocument {
     filename: String,
@@ -148,6 +222,22 @@ fn configure_responsive_window(window: &tauri::WebviewWindow) -> tauri::Result<(
 mod tests {
     use super::*;
 
+    #[test]
+    fn native_whatsapp_sms_drafts_accept_only_trusted_destinations() {
+        assert!(valid_messaging_target("https://wa.me/233208282330?text=Please%20review"));
+        assert!(valid_messaging_target("sms:+233208282330?body=Please%20review"));
+        assert!(valid_messaging_target("sms:%2B233208282330?body=Please%20review"));
+        for blocked in [
+            "https://wa.me.evil.example/233208282330?text=x",
+            "https://wa.me@evil.example/233208282330?text=x",
+            "https://wa.me/233208282330?text=x&redirect=https://evil.example",
+            "https://wa.me/233208282330", "https://wa.me/abc?text=x",
+            "file:///C:/Users/user/Desktop/report.txt", "javascript:alert(1)",
+            "sms:123?body=x", "sms:+233208282330?body=x&unsafe=y",
+            "https://wa.me/233208282330?text=x#fragment",
+        ] { assert!(!valid_messaging_target(blocked), "unexpected accepted link"); }
+    }
+
     fn close(a: f64, b: f64) -> bool {
         (a - b).abs() < 0.000_001
     }
@@ -215,7 +305,8 @@ fn configure_native_updater(app: &tauri::App) -> tauri::Result<()> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![save_document])
+        .plugin(tauri_plugin_opener::init())
+        .invoke_handler(tauri::generate_handler![save_document, open_messaging_link])
         .setup(|app| {
             configure_native_updater(app)?;
             // create:false in the configuration lets us install the WebView2
@@ -235,6 +326,23 @@ pub fn run() {
                       {value: true, configurable: false});
                   }
                 "#)
+                // Open messaging drafts via the OS rather than attempting a
+                // blocked popup inside WebView2. Legacy links still work
+                // even when they do not use the new JavaScript adapter.
+                .on_new_window(|url, _| {
+                    if valid_messaging_target(url.as_str()) {
+                        open_messaging_target_from_webview(url.as_str());
+                        tauri::webview::NewWindowResponse::Deny
+                    } else {
+                        tauri::webview::NewWindowResponse::Allow
+                    }
+                })
+                .on_navigation(|url| {
+                    if valid_messaging_target(url.as_str()) {
+                        open_messaging_target_from_webview(url.as_str());
+                        false
+                    } else { true }
+                })
                 .on_download(|_, event| {
                     match event {
                         DownloadEvent::Requested { .. } => true,
