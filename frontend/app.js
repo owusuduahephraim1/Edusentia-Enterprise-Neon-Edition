@@ -17,7 +17,7 @@
   const turnstileSiteKey = String(window.EDS_MASTER_CONFIG?.turnstileSiteKey || "").trim();
   const platformMode = new URLSearchParams(location.search).get("platform")==="1";
   const state = {session:null, boot:null, access:null, view:"dashboard", loginSchool:null, authScope:platformMode?"platform":"tenant", brandLogoUrl:"", initialDashboardBootstrap:false};
-  let turnstileToken = "", turnstileWidgetId = null, mfaChallenge = "", pendingSession = null, pendingScope = state.authScope;
+  let turnstileToken = "", turnstileWidgetId = null, turnstileCallbackAt = 0, mfaChallenge = "", pendingSession = null, pendingScope = state.authScope;
   let registrationToken = "", registrationWidgetId = null, recoveryTurnstileToken = "", recoveryWidgetId = null;
 
   const NAV = [
@@ -358,31 +358,100 @@
   }
   function pageError(error){return `<div class="panel pad"><div class="verify-state invalid">${escapeHtml(friendly(error))}</div><p class="muted">Use Refresh to retry. If the problem continues, contact the platform administrator.</p></div>`; }
 
-  function resetTurnstile(){turnstileToken="";if(window.turnstile&&turnstileWidgetId!=null){try{window.turnstile.reset(turnstileWidgetId);}catch{}}}
-  // In Windows WebView2 and restored browser pages, Turnstile can display
-  // "Success!" even when its success callback did not update our JS variable.
-  // Read the live response from the SAME widget immediately before login.
-  // Never infer success from the appearance of the iframe; the Worker must
-  // still validate this one-time token with Cloudflare Siteverify.
+  function resetTurnstile(){
+    turnstileToken="";turnstileCallbackAt=0;
+    if(window.turnstile&&turnstileWidgetId!=null){
+      try{window.turnstile.reset(turnstileWidgetId);}catch{}
+    }
+  }
+  // Cloudflare supports success callbacks, getResponse and a hidden response
+  // field inside the HTML form. Read only the active login widget's evidence.
+  // Server-side Siteverify still validates every supplied token.
   function currentLoginTurnstileToken(){
     if(!turnstileSiteKey)return "";
     const widget=window.turnstile;
     if(!widget||turnstileWidgetId==null)return "";
     try{
       if(typeof widget.isExpired==="function"&&widget.isExpired(turnstileWidgetId)){
-        turnstileToken="";
-        return "";
+        turnstileToken="";turnstileCallbackAt=0;return "";
       }
-      if(typeof widget.getResponse==="function"){
-        const live=String(widget.getResponse(turnstileWidgetId)||"").trim();
-        turnstileToken=live.length<=2048?live:"";
-      }
-    }catch{turnstileToken="";}
+    }catch{
+      // A failed optional widget method must not discard a form token.
+    }
+    const normalize=value=>{
+      const valueText=String(value||"").trim();
+      return valueText.length>0&&valueText.length<=2048?valueText:"";
+    };
+    let fromApi="";
+    try{
+      if(typeof widget.getResponse==="function")
+        fromApi=normalize(widget.getResponse(turnstileWidgetId));
+    }catch{}
+    let fromForm="";
+    try{
+      const fields=byId("loginForm")?.querySelectorAll('input[name="cf-turnstile-response"]');
+      if(fields?.length===1)fromForm=normalize(fields[0]?.value);
+    }catch{}
+    const callbackRecent=turnstileCallbackAt>0&&Date.now()-turnstileCallbackAt<240000;
+    const fromCallback=callbackRecent?normalize(turnstileToken):"";
+    turnstileToken=fromApi||fromForm||fromCallback;
     return turnstileToken;
+  }
+  function showWindowsTurnstileRecovery(){
+    if(window.__EDUSENTIA_WINDOWS_DESKTOP__!==true)return;
+    const box=byId("nativeTurnstileRecovery");if(!box)return;
+    box.classList.remove("hidden");
+    const address=byId("nativeTurnstileBrowserUrl");
+    if(address){
+      const url=new URL("https://app.edusentia.com/");
+      const code=String(byId("tenantCode")?.value||"").trim().toUpperCase();
+      if(/^[A-Z0-9-]{1,64}$/.test(code))url.searchParams.set("school",code);
+      address.value=url.toString();
+    }
+  }
+  function hideWindowsTurnstileRecovery(){
+    byId("nativeTurnstileRecovery")?.classList.add("hidden");
+  }
+  function rebuildLoginTurnstile(){
+    turnstileToken="";turnstileCallbackAt=0;
+    const widget=window.turnstile;
+    if(widget&&turnstileWidgetId!=null){
+      try{widget.remove(turnstileWidgetId);}catch{}
+    }
+    turnstileWidgetId=null;
+    try{byId("turnstileWidget")?.replaceChildren();}catch{}
+    renderTurnstile();
+    message("Security check refreshed. Complete the verification before signing in.");
   }
   function renderTurnstile(){
     if(!turnstileSiteKey||!window.turnstile||turnstileWidgetId!=null||!byId("turnstileWidget"))return;
-    turnstileWidgetId=window.turnstile.render("#turnstileWidget",{sitekey:turnstileSiteKey,action:platformMode?"platform_login":"login",theme:"auto",size:"flexible",callback:token=>{turnstileToken=String(token||"");message("");},"expired-callback":()=>{turnstileToken="";message("Verification expired. Please verify again.","error");},"error-callback":()=>{turnstileToken="";message("Human verification could not be completed. Please try again.","error");}});
+    turnstileWidgetId=window.turnstile.render("#turnstileWidget",{
+      sitekey:turnstileSiteKey,action:platformMode?"platform_login":"login",
+      theme:"auto",size:"flexible","response-field":true,
+      callback:token=>{
+        turnstileToken=String(token||"").trim().slice(0,2048);
+        turnstileCallbackAt=turnstileToken?Date.now():0;
+        if(turnstileToken){hideWindowsTurnstileRecovery();message("");}
+      },
+      "expired-callback":()=>{
+        turnstileToken="";turnstileCallbackAt=0;
+        message("Verification expired. Please verify again.","error");
+      },
+      "timeout-callback":()=>{
+        turnstileToken="";turnstileCallbackAt=0;
+        message("Verification timed out. Refresh the security check.","error");
+      },
+      "unsupported-callback":()=>{
+        turnstileToken="";turnstileCallbackAt=0;
+        showWindowsTurnstileRecovery();
+        message("This embedded browser cannot complete Cloudflare verification. Use the secure browser sign-in link below.","error");
+      },
+      "error-callback":()=>{
+        turnstileToken="";turnstileCallbackAt=0;
+        showWindowsTurnstileRecovery();
+        message("Human verification could not be completed. Refresh the security check or use your browser.","error");
+      }
+    });
   }
   function renderRegistrationTurnstile(){
     if(!turnstileSiteKey||!window.turnstile||registrationWidgetId!=null||!byId("registrationTurnstile"))return;
@@ -1141,11 +1210,9 @@
   byId("loginForm")?.addEventListener("submit",async event=>{
     event.preventDefault();message("");const fd=new FormData(event.currentTarget),button=event.currentTarget.querySelector('button[type="submit"]');
     if(turnstileSiteKey&&!currentLoginTurnstileToken()){
-      // Reset a green-but-unusable or expired challenge instead of trapping
-      // a Windows EXE user behind a stale visual success state.
       if(turnstileWidgetId==null)renderTurnstile();
-      else resetTurnstile();
-      message("The security check did not provide a valid response. Complete the refreshed verification and try signing in again.","error");
+      showWindowsTurnstileRecovery();
+      message("Cloudflare has not provided a usable verification token. If the widget says Success, select Refresh security check or use the secure browser sign-in link.","error");
       return;
     }
     const tenantCode=String(fd.get("tenantCode")||byId("tenantCodeFallback")?.value||"").trim().toUpperCase();
@@ -1153,7 +1220,7 @@
     try{
       const result=await api().login(fd.get("email"),fd.get("password"),tenantCode,turnstileToken);
       const scope=result?.authScope==="platform"?"platform":"tenant";
-      turnstileToken="";state.authScope=scope;
+      turnstileToken="";turnstileCallbackAt=0;hideWindowsTurnstileRecovery();state.authScope=scope;
       if(result?.mfaRequired){beginMfa(result,scope);return;}
       if(scope==="platform"){location.replace("./platform-saas-admin.html");return;}
       await enter(result);
@@ -1218,6 +1285,21 @@
     }finally{
       button.disabled=false;
       button.textContent="I saved these codes";
+    }
+  });
+  byId("nativeTurnstileRetry")?.addEventListener("click",()=>rebuildLoginTurnstile());
+  byId("nativeTurnstileCopy")?.addEventListener("click",async()=>{
+    showWindowsTurnstileRecovery();
+    const value=String(byId("nativeTurnstileBrowserUrl")?.value||"");
+    const notice=byId("nativeTurnstileCopyNotice");
+    try{
+      if(!value||!window.navigator?.clipboard?.writeText)throw Error("clipboard unavailable");
+      await window.navigator.clipboard.writeText(value);
+      if(notice)notice.textContent="Secure sign-in address copied. Paste it into Chrome or Edge.";
+    }catch{
+      const input=byId("nativeTurnstileBrowserUrl");
+      input?.focus();input?.select();
+      if(notice)notice.textContent="Copy the selected address and paste it into Chrome or Edge.";
     }
   });
   byId("togglePassword")?.addEventListener("click",()=>{const input=byId("password"),showing=input?.type==="text";if(input)input.type=showing?"password":"text";byId("togglePassword").setAttribute("aria-label",showing?"Show password":"Hide password");});
