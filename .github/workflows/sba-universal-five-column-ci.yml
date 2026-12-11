@@ -1,0 +1,56 @@
+name: Universal five-column SBA standard (synthetic PostgreSQL 17)
+on:
+  pull_request:
+    paths:
+      - 'database/reference-compat/0105_universal_five_component_sba.sql'
+      - 'database/reference-compat/install-operational-parity.sh'
+      - 'worker/src/sba-scores.ts'
+      - 'frontend/sba-scores.js'
+      - 'tests/sba-universal-standard.test.mjs'
+      - 'tests/fixtures/sba-universal-five-column-synthetic-test.sql'
+      - '.github/workflows/sba-universal-five-column-ci.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  disposable-universal-sba:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: edusentia_runtime
+          POSTGRES_PASSWORD: synthetic_only
+          POSTGRES_DB: edusentia_nis_000001
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U edusentia_runtime -d edusentia_nis_000001"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 12
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: '5432'
+      PGUSER: edusentia_runtime
+      PGPASSWORD: synthetic_only
+      PGDATABASE: edusentia_nis_000001
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - name: Install PostgreSQL client
+        run: |
+          if ! command -v psql >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq postgresql-client
+          fi
+      - name: Verify universal tenant routing and no-record-rewrite contracts
+        run: node --test tests/sba-universal-standard.test.mjs
+      - name: Create disposable synthetic multi-class school
+        run: psql -X -v ON_ERROR_STOP=1 -f tests/fixtures/nis-sba-standardization-synthetic-base.sql >/dev/null
+      - name: Install generic tenant-wide standard, no production database
+        run: psql -X -v ON_ERROR_STOP=1 -f database/reference-compat/0105_universal_five_component_sba.sql >/dev/null
+      - name: Verify existing zero, report locks, MFA, bulk five-component scopes and new school default
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -f tests/fixtures/sba-universal-five-column-synthetic-test.sql
+          echo "### Universal SBA: PostgreSQL 17 synthetic gate passed; historical results intact" >> "$GITHUB_STEP_SUMMARY"
