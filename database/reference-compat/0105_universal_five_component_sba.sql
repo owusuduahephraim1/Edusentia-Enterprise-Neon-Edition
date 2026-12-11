@@ -14,7 +14,7 @@ CREATE TABLE IF NOT EXISTS public.sba_universal_standard_audit(
   approved_by uuid NOT NULL,
   policy_note text NOT NULL,
   approved_at timestamptz NOT NULL DEFAULT now(),
-  UNIQUE(tenant_id,term_id,class_id,subject_id)
+  CHECK (length(btrim(policy_note))>=30)
 );
 ALTER TABLE public.sba_universal_standard_audit ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.sba_universal_standard_audit FROM PUBLIC,edusentia_worker_runtime;
@@ -220,7 +220,7 @@ BEGIN
       INSERT INTO public.assessment_schemes(
         name,academic_year_id,term_id,class_id,subject_id,active,created_by)
       VALUES(concat_ws(' ',v_prefix,v_row->>'class_name',v_row->>'subject_name',
-          'SBA 50:50 -',v_term_name,v_year_name),
+          'SBA 50:50 Pilot -',v_term_name,v_year_name),
         v_year,v_term,(v_row->>'class_id')::uuid,
         (v_row->>'subject_id')::uuid,true,v_actor)
       RETURNING id INTO v_new;
@@ -255,9 +255,7 @@ BEGIN
       new_scheme_id,approved_by,policy_note)
     VALUES(v_tenant,v_term,(v_row->>'class_id')::uuid,
       (v_row->>'subject_id')::uuid,v_resolved,v_new,v_actor,v_note)
-    ON CONFLICT(tenant_id,term_id,class_id,subject_id) DO UPDATE SET
-      old_scheme_id=EXCLUDED.old_scheme_id,new_scheme_id=EXCLUDED.new_scheme_id,
-      approved_by=EXCLUDED.approved_by,policy_note=EXCLUDED.policy_note,approved_at=now();
+    ; -- Append-only audit event: never rewrite earlier policy authorizations.
     v_changed:=v_changed+1;
   END LOOP;
   RETURN jsonb_build_object('changes_applied',true,'changed_scopes',v_changed,
