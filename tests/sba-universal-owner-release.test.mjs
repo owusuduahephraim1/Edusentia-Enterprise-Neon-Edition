@@ -46,7 +46,7 @@ test("School migration is additive and identity-gated, marks are hash-checked",(
 });
 test("Worker remains pinned to current payment, requires signed probes and rollback",()=>{
   for(const needle of [
-    "payment-source/worker", "cmp candidate/worker/src/routes.ts",
+    "payment-source/$file", "cmp candidate/worker/src/routes.ts",
     "source/scripts/nis-sba-payment-probe.mjs before",
     "source/scripts/nis-sba-payment-probe.mjs after",
     "sba-universal-owner-version-attestation.mjs prepare",
