@@ -48,7 +48,7 @@ test("SBA navigation is gated by authenticated school setting and role",()=>{
   assert.equal(view.id,"sba_scores");
   assert.equal(view.when({sba_entry_enabled:true}),true);
   assert.match(shell,/sba_scores/);
-  assert.match(html,/sba-scores\.css\?v=20261211-schoolwide-fivecolumn-v1/);
+  assert.match(html,/sba-scores\.css\?v=20261211-sba-review-compact-v2/);
   assert.match(html,/sba-scores\.js\?v=20261211-schoolwide-fivecolumn-v1/);
   assert.match(sw,/sba-scores\.js\?v=20261211-schoolwide-fivecolumn-v1/);
   assert.match(css,/sba-table-scroll/);
