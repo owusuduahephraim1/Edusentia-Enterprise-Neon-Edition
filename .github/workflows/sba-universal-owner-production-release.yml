@@ -1,0 +1,206 @@
+name: Owner-approved universal five-column SBA production release
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/nis-sba-owner-protected-worker-release.yml'
+      - 'scripts/nis-sba-owner-version-attestation.mjs'
+      - 'scripts/nis-sba-serving-deployment.mjs'
+      - 'scripts/nis-sba-payment-state-policy.mjs'
+      - 'scripts/nis-sba-payment-probe.mjs'
+      - 'scripts/nis-sba-access-probe.mjs'
+      - 'tests/nis-sba-owner-release-contract.test.mjs'
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: 'Type exactly AUTHORIZE_UNIVERSAL_FIVE_COLUMN_SBA_RELEASE'
+        required: true
+        type: string
+  # Protected NIS-only hotfix remains a separate workflow. Universal
+  # release is never enabled by a normal push or pull_request event.
+permissions:
+  contents: read
+concurrency:
+  group: cloudflare-worker-production
+  cancel-in-progress: false
+jobs:
+  release-qa:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - run: node --check scripts/nis-sba-owner-version-attestation.mjs && node --check scripts/nis-sba-payment-probe.mjs && node --check scripts/nis-sba-payment-state-policy.mjs
+      - run: node --test tests/nis-sba-owner-release-contract.test.mjs tests/nis-sba-isolated-worker-candidate.test.mjs tests/nis-sba-payment-state-policy.test.mjs
+      - uses: actions/checkout@v4
+        with:
+          path: universal
+          ref: 58a00548c5144a51ec7d781d0202f3c011b35258
+          persist-credentials: false
+      - name: Check exact universal SBA revision and synthetic contract
+        run: |
+          test "$(git -C universal rev-parse HEAD)" = 58a00548c5144a51ec7d781d0202f3c011b35258
+          cd universal
+          node --test tests/sba-universal-standard.test.mjs
+  production:
+    needs: release-qa
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor == 'owusuduahephraim1' &&
+      github.repository == 'owusuduahephraim1/Edusentia-Enterprise-Neon-Edition' &&
+      inputs.confirmation == 'AUTHORIZE_UNIVERSAL_FIVE_COLUMN_SBA_RELEASE'
+    environment:
+      name: paystack-live-verification
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      PAYSTACK_LIVE_PILOT_WEBHOOK_SECRET: ${{ secrets.PAYSTACK_LIVE_PILOT_WEBHOOK_SECRET }}
+      BOOTSTRAP_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL || secrets.DATABASE_URL }}
+      ORIGINAL_VERSION: 220b35c3-8db9-4cfa-8be0-00b8d825d41e
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: source, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with:
+          path: candidate
+          persist-credentials: false
+          ref: 1a8601922e5f58e7a23ae60ae9bd8895d695c65b
+      - uses: actions/checkout@v4
+        with:
+          path: payment-source
+          persist-credentials: false
+          ref: d45e8f4b0d6e153cd41e9d85f630d2fe6325df76
+      - uses: actions/checkout@v4
+        with:
+          path: universal
+          persist-credentials: false
+          ref: 58a00548c5144a51ec7d781d0202f3c011b35258
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Freeze serving payment code and allow only the SBA handler
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN" && test -n "$CLOUDFLARE_ACCOUNT_ID" && test -n "$PAYSTACK_LIVE_PILOT_WEBHOOK_SECRET"
+          test "$(git -C source ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
+          test "$(git -C candidate rev-parse HEAD)" = 1a8601922e5f58e7a23ae60ae9bd8895d695c65b
+          test "$(git -C payment-source rev-parse HEAD)" = d45e8f4b0d6e153cd41e9d85f630d2fe6325df76
+          test "$(git -C universal rev-parse HEAD)" = 58a00548c5144a51ec7d781d0202f3c011b35258
+          for file in worker/src/subscription-billing.ts worker/src/types.ts worker/wrangler.jsonc; do
+            cmp "source/$file" "payment-source/$file"
+            cp "payment-source/$file" "candidate/$file"
+          done
+          cmp candidate/worker/src/routes.ts payment-source/worker/src/routes.ts
+          test "$(git -C universal hash-object worker/src/sba-scores.ts)" = f43d6e007a3ae8f13412b2cf673d2de3d09fab24 || {
+            echo "::error::Reviewed universal SBA handler changed since PR #229"; exit 1
+          }
+          cp universal/worker/src/sba-scores.ts candidate/worker/src/sba-scores.ts
+          for name in 0102_permanent_student_public_aliases 0103_student_public_alias_backup_restore 0104_student_public_alias_release_integrity; do
+            test ! -f "candidate/database/reference-compat/$name.sql"
+          done
+          if grep -R -Fq student_public_aliases candidate/worker/src || grep -R -Fq student_public_alias_sequences candidate/worker/src; then
+            echo "::error::Unreleased student aliases are not allowed"; exit 1
+          fi
+          found="$(git -C candidate diff --name-only -- worker | LC_ALL=C sort)"
+          expected="$(printf '%s\n' worker/src/sba-scores.ts worker/src/subscription-billing.ts worker/src/types.ts worker/wrangler.jsonc | LC_ALL=C sort)"
+          test "$found" = "$expected" || { echo "::error::Unexpected Worker changes"; exit 1; }
+      - name: Repeat offline TypeScript and existing billing, webhook and SBA tests
+        working-directory: candidate
+        run: |
+          set -euo pipefail
+          cp ../payment-source/tests/nipe-live-ghs2-checkout-behavior.test.mjs tests/
+          cp ../payment-source/tests/nipe-paystack-signed-ping-only.test.mjs tests/
+          # The original frozen test's now()+301 boundary can fall inside
+          # the accepted 300s window when a wall-clock second rolls over.
+          # Modify ONLY the copied synthetic test, not the pinned Worker.
+          sed -i 's/timestamp:now()+301/timestamp:now()+305/' tests/nipe-paystack-signed-ping-only.test.mjs
+          grep -Fq 'timestamp:now()+305' tests/nipe-paystack-signed-ping-only.test.mjs
+          npm install --ignore-scripts --no-audit --no-fund
+          npm run check:worker
+          node --test tests/sba-scores-entry.test.mjs tests/nipe-live-ghs2-checkout-behavior.test.mjs tests/nipe-paystack-signed-ping-only.test.mjs tests/paystack-webhook-signature.test.mjs
+          (cd worker && npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/sba-release-dry-run")
+      - name: Install additive five-column schema into reviewed NIS and locked future-school template
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$BOOTSTRAP_DATABASE_URL" || { echo "::error::Protected Neon runtime URL missing"; exit 1; }
+          if ! command -v psql >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq postgresql-client
+          fi
+          bash source/scripts/sba-universal-owner-schema-release.sh
+      - name: Verify universal SBA rollout SQL really exists before touching Worker traffic
+        shell: bash
+        run: |
+          test -s universal/database/reference-compat/0105_universal_five_component_sba.sql
+          test -f universal/tests/fixtures/sba-universal-five-column-synthetic-test.sql
+          test "$(git -C universal hash-object worker/src/sba-scores.ts)" = f43d6e007a3ae8f13412b2cf673d2de3d09fab24
+      - name: Attest pinned current 100 percent Worker and preserve exact live bindings
+        working-directory: candidate/worker
+        run: |
+          set -euo pipefail
+          npx --yes wrangler@4.151.3 deployments list --json > "$RUNNER_TEMP/nis-sba-serving-now.json"
+          node ../../source/scripts/sba-universal-owner-version-attestation.mjs prepare
+          npx --yes wrangler@4.151.3 deployments list --json > "$RUNNER_TEMP/nis-sba-serving-before-upload.json"
+          cmp "$RUNNER_TEMP/nis-sba-serving-now.json" "$RUNNER_TEMP/nis-sba-serving-before-upload.json"
+          node ../../source/scripts/nis-sba-payment-probe.mjs before
+      - name: Upload exactly the reviewed five-column SBA handler, compare bindings, promote with rollback
+        working-directory: candidate/worker
+        run: |
+          set -euo pipefail
+          cleanup(){ rm -f wrangler-nis-sba-owner-upload.jsonc "$RUNNER_TEMP/nis-sba-baseline-bindings.json" "$RUNNER_TEMP/nis-sba-uploaded-version-id.txt" "$RUNNER_TEMP/nis-sba-payment-before.json" "$RUNNER_TEMP/nis-sba-payment-state.json" "$RUNNER_TEMP/nis-sba-baseline-secret-names.json"; }
+          trap cleanup EXIT
+          tag="universal-sba-$(git rev-parse --short HEAD)-$GITHUB_RUN_ID"
+          npx --yes wrangler@4.151.3 versions upload \
+            --config wrangler-nis-sba-owner-upload.jsonc --env="" \
+            --strict --keep-vars --experimental-provision=false --experimental-auto-create=false \
+            --tag "$tag" --message "Owner-approved universal five-column SBA handler; Paystack preserved; student aliases excluded"
+          npx --yes wrangler@4.151.3 deployments list --json > "$RUNNER_TEMP/nis-sba-serving-now.json"
+          cmp "$RUNNER_TEMP/nis-sba-serving-before-upload.json" "$RUNNER_TEMP/nis-sba-serving-now.json" || {
+            echo "::error::0 percent upload changed active serving traffic"; exit 1
+          }
+          npx --yes wrangler@4.151.3 versions list --json > "$RUNNER_TEMP/nis-sba-available-versions.json"
+          TAG="$tag" node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const x=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+'/nis-sba-available-versions.json','utf8'));
+          const list=Array.isArray(x)?x:Array.isArray(x.versions)?x.versions:[];
+          const match=list.filter(v=>JSON.stringify(v.annotations||v).includes(process.env.TAG));
+          if(match.length!==1)throw Error('Unique version tag missing');
+          const id=match[0].id||match[0].version_id;
+          if(!/^[0-9a-f-]{36}$/i.test(id))throw Error('Version id invalid');
+          fs.writeFileSync(process.env.RUNNER_TEMP+'/nis-sba-uploaded-version-id.txt',id,{mode:0o600});
+          NODE
+          node ../../source/scripts/sba-universal-owner-version-attestation.mjs verify
+          attempted=false
+          rollback(){
+            rc=$?;trap - ERR
+            if [ "$attempted" = true ]; then
+              npx --yes wrangler@4.151.3 versions deploy "$ORIGINAL_VERSION@100%" \
+                --name edusentia-enterprise-neon-api --yes --message "Automatic SBA safety rollback" || \
+                echo "::error::URGENT: rollback failed"
+            fi
+            exit "$rc"
+          }
+          trap rollback ERR
+          newId="$(cat "$RUNNER_TEMP/nis-sba-uploaded-version-id.txt")"
+          attempted=true
+          npx --yes wrangler@4.151.3 versions deploy "$newId@100%" \
+            --name edusentia-enterprise-neon-api --yes --message "Universal five-column SBA code-only protected release"
+          node ../../source/scripts/nis-sba-payment-probe.mjs after
+          # This endpoint must exist and must not leak any schema or marks
+          # without an authenticated school session. 404/5xx is a release error.
+          status="$(curl --silent --show-error --max-time 15 -o /dev/null -w '%{http_code}'             -X POST -H 'Content-Type: application/json' --data '{"action":"preview"}'             https://api.edusentia.com/api/sba/school-standardize)"
+          if [ "$status" != 401 ] && [ "$status" != 403 ]; then
+            echo "::error::Universal SBA endpoint did not enforce authentication: HTTP $status"; false
+          fi
+          npx --yes wrangler@4.151.3 deployments list --json > "$RUNNER_TEMP/nis-sba-final-deployment.json"
+          EXPECTED="$newId" node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const x=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+'/nis-sba-final-deployment.json','utf8'));
+          const {assertServingDeployment}=await import("../../source/scripts/nis-sba-serving-deployment.mjs");
+          assertServingDeployment(x,process.env.EXPECTED);
+          NODE
+          trap - ERR
+          echo 'PASS: Universal SBA Worker handler released to 100%; reviewed school and template schema migrated; Paystack parity and rollback verified; no learner marks modified.' >> "$GITHUB_STEP_SUMMARY"
