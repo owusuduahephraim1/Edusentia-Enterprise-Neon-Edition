@@ -39,3 +39,17 @@ test("Paid code delivery uses a visible recipient-confirmed native link and neve
   assert.match(html,/platform-saas-admin\.js\?v=platform-licensing-flow-v1-paid-reissue-20261211/);
   assert.doesNotThrow(()=>new Function(admin));
 });
+
+test("Protected owner-only repair neither bypasses billing permissions nor mutates paid orders",()=>{
+  const job=read(".github/workflows/paid-code-reissue-master-fix.yml");
+  assert.match(job,/workflow_dispatch:/);
+  assert.match(job,/APPLY_NIPE_PAID_CODE_REISSUE_ACL_FIX/);
+  assert.match(job,/environment: paystack-live-verification/);
+  assert.match(job,/EDUSENTIA_PRODUCTION_OWNER_DATABASE_URL/);
+  assert.match(job,/ep-green-night-b5ctawee\.c-7\.us-east-2\.aws\.neon\.tech/);
+  assert.match(job,/role_db.*edusentia_owner\|edusentia/);
+  assert.match(job,/0025o_paid_license_reissue_runtime_privilege_fix\.sql/);
+  assert.match(job,/not has_table_privilege\('edusentia_runtime','platform.plan_authorizations','UPDATE'\)/);
+  assert.match(job,/test "\$after" = "\$BASELINE_COUNTS"/);
+  assert.doesNotMatch(job,/transaction\/initialize|checkout\.paystack|wrangler deploy/);
+});
