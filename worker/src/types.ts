@@ -20,6 +20,10 @@ export interface Env {
   PRODUCT_VERSION?: string;
   /** Registration-scoped accounts, disabled in every environment until reviewed. */
   SCHOOL_APPLICANT_LOGIN_ENABLED?: string;
+  /** Staging-only temporary protected header; never configured in production. */
+  APPLICANT_QA_REGISTRATION_SECRET?: string;
+  /** Staging-only exact permitted QA inbox for verification email. */
+  APPLICANT_QA_OWNER_INBOX?: string;
   /** Opt-in tenant-wide server enforcement of expired/unactivated access. */
   SCHOOL_ACCESS_GATE_ENABLED?: string;
   /** Paid school billing remains disabled unless explicitly opted in. */
