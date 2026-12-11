@@ -360,6 +360,16 @@
     const years=arr(state.context.academic_years),terms=currentTermList(),classes=[...new Map(currentAssignments().map(a=>[a.class_id,{id:a.class_id,name:a.class_name}])).values()];
     const subjects=currentSubjects().map(a=>({id:a.subject_id,name:a.subject_name}));
     const components=arr(state.roster.components),rows=arr(state.roster.rows);
+    const schemeName=state.roster.scheme?.name||"Assessment scheme";
+    const schoolCode=String(window.EdusentiaShell?.state?.session?.membership?.tenantCode||
+      window.EdusentiaShell?.state?.boot?.tenant?.code||"").split("-")[0];
+    const className=classes.find(c=>c.id===state.classId)?.name||"";
+    const subjectName=subjects.find(s=>s.id===state.subject)?.name||"";
+    const termName=terms.find(t=>t.id===state.term)?.name||"";
+    const yearName=years.find(y=>y.id===state.year)?.name||"";
+    const displaySchemeName=schemeName==="Edusentia SBA 50:50 Five-Component Default"?
+      [schoolCode,className,subjectName,"SBA 50:50 Pilot -",termName,yearName].filter(Boolean).join(" "):
+      schemeName;
     const submission=state.roster.submission||{},reviewed=["approved","submitted"].includes(submission.status);
     const writable=editable(),allReady=rows.length>0&&rows.every(r=>{
       const values=r.raw_scores||{};return required().every(c=>Object.hasOwn(values,c.id));
@@ -369,7 +379,7 @@
       ["Enrolled learners",rows.length,"Roster for selected class"],
       ["Completed",completed,"All required components saved"],
       ["Missing",rows.length-completed,"Learners awaiting entries"],
-      ["Assessment scheme",state.roster.scheme?.name||"Not configured","Weights are school configured"]
+      ["Assessment scheme",displaySchemeName,"Weights are school configured"]
     ];
     let headerContent=header("Enter each raw mark once. The existing Report Card engine calculates the official total.");
     headerContent+='<section class="panel pad sba-filters"><div class="sba-filter-row">'+
@@ -377,7 +387,7 @@
       '<label class="field"><span>Term</span><select id="sbaTerm">'+options(terms,"id","name",state.term)+'</select></label>'+
       '<label class="field"><span>Assigned class</span><select id="sbaClass">'+options(classes,"id","name",state.classId)+'</select></label>'+
       '<label class="field"><span>Subject</span><select id="sbaSubject">'+options(subjects,"id","name",state.subject)+'</select></label></div>'+
-      '<div class="sba-policy"><strong>'+esc(state.roster.scheme?.name||"Assessment scheme")+'</strong>'+
+      '<div class="sba-policy"><strong>'+esc(displaySchemeName)+'</strong>'+
       '<span>All marks use the school-approved component maximums and weights. Blank is missing, not zero.</span></div></section>';
     headerContent+='<div class="sba-metrics">'+cards.map(([label,value,detail])=>
       '<section class="sba-metric"><span>'+esc(text(label))+'</span><strong>'+esc(text(value))+'</strong><small>'+esc(detail)+'</small></section>'
