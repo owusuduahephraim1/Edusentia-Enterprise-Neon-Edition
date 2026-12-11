@@ -18,6 +18,12 @@ DECLARE
   v_original_reports integer;
   v_original_global_components integer;
 BEGIN
+  -- Each psql -f runs in a fresh PostgreSQL session. Establish isolated,
+  -- synthetic authenticated context again; never rely on a previous session.
+  PERFORM set_config('test.tenant','00000000-0000-4000-8000-000000000010',true);
+  PERFORM set_config('test.actor','00000000-0000-4000-8000-000000000020',true);
+  PERFORM set_config('test.role','system_admin',true);
+  PERFORM set_config('test.assurance','2',true);
   SELECT count(*) INTO v_original_scores FROM public.assessment_score_entries;
   SELECT count(*) INTO v_original_results FROM public.subject_results;
   SELECT count(*) INTO v_original_reports FROM public.student_reports;
