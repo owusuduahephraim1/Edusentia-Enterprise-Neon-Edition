@@ -44,7 +44,8 @@ test("Live worker upload checks active pinned version, billing secrets and ident
   assert.match(agent,/PAYSTACK_SECRET_KEY/);
   assert.match(agent,/PAYSTACK_WEBHOOK_SECRET/);
   assert.match(agent,/LICENSE_RENEWAL_DATABASE_URL/);
-  assert.match(agent,/v_saved_results|check\(actual\.bindings\)/);
+  assert.match(agent,/validateServingPaymentBindings\(actual\.bindings\)/);
+  assert.match(agent,/validateServingPaymentBindings\(uploaded\.bindings\)/);
   assert.match(agent,/original.*Worker version|serving Worker changed/i);
   assert.doesNotMatch(agent,/console\.log\([^)]*b\.text|console\.log\([^)]*process\.env\.CLOUDFLARE_API_TOKEN/);
 });
@@ -54,9 +55,12 @@ test("100% promotion is after verified 0% upload, has rollback and no-charge ser
   assert(upload>0&&verify>upload&&deploy>verify);
   assert.match(rest,/versions deploy "\$ORIGINAL_VERSION@100%"/);
   assert.match(rest,/trap rollback ERR/);
-  assert.match(rest,/signed no-charge Paystack webhook|signed no-charge/i);
-  assert.match(rest,/sba\.status!==401/);
-  assert.match(rest,/legacy\.status!==405/);
-  assert.match(rest,/p\.ignored!==true/);
+  assert.match(rest,/nis-sba-payment-probe\.mjs before/);
+  assert.match(rest,/nis-sba-payment-probe\.mjs after/);
+  const probe=read("scripts/nis-sba-payment-probe.mjs");
+  assert.match(probe,/sba\.status!==401/);
+  assert.match(probe,/method\.status!==405/);
+  assert.match(probe,/response\.status!==503/);
+  assert.match(probe,/JSON\.stringify\(prior\)!==JSON\.stringify\(snapshot\)/);
   assert.doesNotMatch(rest,/charge\.success|api\.paystack\.co|wrangler secret put|INSERT INTO public\.assessment_score_entries/);
 });
