@@ -53,16 +53,19 @@ test("Cloudflare Pages builds verified same-origin installer assets without a br
   assert.match(headers,/Content-Disposition: attachment; filename="Edusentia-Enterprise-Neon-Setup-x64\.exe"/);
 });
 
-test("Open Platform remains available with truthful security notes",()=>{
+test("Open Platform and accurate installation instructions remain after removing download-card fine print",()=>{
   assert.match(page,/class="nav-cta" href="https:\/\/app\.edusentia\.com\//);
   assert.match(section,/href="https:\/\/app\.edusentia\.com\/"[^>]*>Open Platform/);
   assert.match(section,/Android 6\.0 or newer/);
-  assert.match(section,/SmartScreen may display an unverified publisher warning/);
   assert.match(section,/internet connection is required/);
-  assert.match(section,/browser-backed launcher/i);
   assert.match(section,/Chrome or Edge app mode/);
   assert.match(section,/normal browser security verification and MFA/);
-  assert.match(section,/Authenti?code publisher signing is not yet configured/);
+  assert.doesNotMatch(section,/Windows EXE · Browser-backed desktop setup · Chrome or Edge recommended/);
+  assert.doesNotMatch(section,/Requires an internet connection and a supported desktop browser/);
+  assert.doesNotMatch(section,/Windows SmartScreen may display an unverified publisher warning/);
+  assert.doesNotMatch(section,/Signed with Edusentia's permanent Android release certificate/);
+  assert.match(section,/Android APK · Direct download/);
+  assert.doesNotMatch(section,/class="install-device__fineprint"/);
   assert.doesNotMatch(section,/No separate installer download is required|Add to Home screen/);
 });
 
