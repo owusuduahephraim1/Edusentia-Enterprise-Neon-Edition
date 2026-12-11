@@ -1,0 +1,98 @@
+name: NIS SBA isolated Worker candidate (DRY RUN ONLY)
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/nis-sba-isolated-worker-candidate.yml'
+      - 'tests/nis-sba-isolated-worker-candidate.test.mjs'
+      - 'worker/src/sba-scores.ts'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/nis-sba-isolated-worker-candidate.yml'
+      - 'tests/nis-sba-isolated-worker-candidate.test.mjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  isolated-build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: source, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with:
+          path: candidate
+          persist-credentials: false
+          ref: 1a8601922e5f58e7a23ae60ae9bd8895d695c65b
+      - uses: actions/checkout@v4
+        with:
+          path: payment-source
+          persist-credentials: false
+          ref: d45e8f4b0d6e153cd41e9d85f630d2fe6325df76
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Verify pinned live-payment source and only four allowed Worker changes
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C source rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C candidate rev-parse HEAD)" = 1a8601922e5f58e7a23ae60ae9bd8895d695c65b
+          test "$(git -C payment-source rev-parse HEAD)" = d45e8f4b0d6e153cd41e9d85f630d2fe6325df76
+          for file in worker/src/subscription-billing.ts worker/src/types.ts worker/wrangler.jsonc; do
+            cmp "source/$file" "payment-source/$file"
+            cp "payment-source/$file" "candidate/$file"
+          done
+          cmp candidate/worker/src/routes.ts payment-source/worker/src/routes.ts
+          cmp candidate/worker/src/sba-scores.ts payment-source/worker/src/sba-scores.ts
+          cp source/worker/src/sba-scores.ts candidate/worker/src/sba-scores.ts
+          for migration in 0102_permanent_student_public_aliases 0103_student_public_alias_backup_restore 0104_student_public_alias_release_integrity; do
+            test ! -f "candidate/database/reference-compat/$migration.sql"
+          done
+          if grep -R -Fq 'student_public_aliases' candidate/worker/src ||
+             grep -R -Fq 'student_public_alias_sequences' candidate/worker/src; then
+            echo "::error::Student-alias implementation found. Stop."; exit 1
+          fi
+          changed="$(git -C candidate diff --name-only -- worker | LC_ALL=C sort)"
+          expected="$(printf '%s\n' worker/src/sba-scores.ts worker/src/subscription-billing.ts worker/src/types.ts worker/wrangler.jsonc | LC_ALL=C sort)"
+          test "$changed" = "$expected" || { echo "::error::Unapproved Worker diff"; exit 1; }
+          grep -Fq '"/api/sba/standardize","standardize"' candidate/worker/src/sba-scores.ts
+          grep -Fq 'public.sba_standardize_nis_approved_scopes' candidate/worker/src/sba-scores.ts
+          grep -Fq 'handleSbaScores(request,sql,ctx,requestId)' candidate/worker/src/routes.ts
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const c=JSON.parse(fs.readFileSync('candidate/worker/wrangler.jsonc','utf8'));
+          for(const [key,value] of Object.entries({
+            BILLING_CHECKOUT_ENABLED:'false',PAYSTACK_MODE:'disabled',
+            PAYSTACK_LIVE_APPROVED:'false',PAYSTACK_WEBHOOK_SIGNING_MODE:'disabled',
+            PAYSTACK_WEBHOOK_DIAGNOSTIC_ENABLED:'false',
+            PAYSTACK_WEBHOOK_DIAGNOSTIC_EXPIRES_AT:'',
+            PAYSTACK_LIVE_PILOT_SCOPE:'disabled',PAYSTACK_LIVE_PILOT_EXPIRES_AT:''
+          }))if(c.vars?.[key]!==value)throw Error('Unsafe default: '+key);
+          if(c.name!=='edusentia-enterprise-neon-api'||
+             c.r2_buckets?.[0]?.bucket_name!=='edusentia-enterprise-neon'||
+             JSON.stringify(c.triggers?.crons)!==JSON.stringify(['*/5 * * * *','0 2 * * *']))
+            throw Error('Worker, R2, or cron changed');
+          NODE
+      - name: Run Worker TypeScript and existing production-payment/SBA tests
+        working-directory: candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp ../payment-source/tests/nipe-live-ghs2-checkout-behavior.test.mjs tests/
+          cp ../payment-source/tests/nipe-paystack-signed-ping-only.test.mjs tests/
+          npm install --ignore-scripts --no-audit --no-fund
+          npm run check:worker
+          node --test tests/sba-scores-entry.test.mjs tests/nipe-live-ghs2-checkout-behavior.test.mjs tests/nipe-paystack-signed-ping-only.test.mjs tests/paystack-live-nipe-single-pilot.test.mjs tests/paystack-webhook-signature.test.mjs tests/paystack-webhook-payload-acceptance.test.mjs
+      - name: Test SBA admin MFA and scope selection runtime
+        working-directory: source
+        run: node --test tests/nis-sba-isolated-worker-candidate.test.mjs
+      - name: Offline bundle, NO Cloudflare credentials or deployment
+        working-directory: candidate/worker
+        run: |
+          npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/nis-sba-worker-dry-run"
+          test -d "$RUNNER_TEMP/nis-sba-worker-dry-run"
+      - name: Report no-traffic outcome
+        if: always()
+        run: |
+          echo "NIS SBA: pinned frozen Worker plus original live-payment files and one new SBA handler; no student aliases, no production secret, no Cloudflare, Paystack or Neon write; no serving traffic change." >> "$GITHUB_STEP_SUMMARY"
