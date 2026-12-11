@@ -240,6 +240,8 @@
           '<p><strong>'+eligible.length+' eligible</strong>, '+current.length+' already standard, '+
           blocked.length+' protected by existing results or policy.</p>'+
           '<p class="muted"><strong>Five-column 50:50 standard (Computing blueprint):</strong> '+components+'</p>'+
+          (eligible.length?'<div class="button-row"><button type="button" class="button secondary" id="sbaSelectEligible">Select eligible subjects (up to 50)</button>'+
+          '<button type="button" class="button ghost" id="sbaClearEligible">Clear selection</button></div>':'')+
           '<div class="sba-standardize-list" role="group" aria-label="Review each school SBA scope">'+list+'</div>'+
           '<label class="field"><span>School-approved assessment policy and approver</span>'+
           '<textarea id="sbaStandardizeNote" maxlength="600" rows="3" placeholder="Record the approving school leader, year, term, five-component structure and selected classes and subjects."></textarea></label>'+
@@ -250,6 +252,15 @@
         '<button class="button primary" id="sbaStandardizeApply" type="button"'+(eligible.length?'':' disabled')+
         '>Approve selected eligible subjects</button>');
       byId("sbaStandardizeCancel").onclick=P.closeModal;
+      byId("sbaSelectEligible")?.addEventListener("click",()=>{
+        const candidates=Array.from(document.querySelectorAll("[data-sba-standard-scope]:not(:disabled)"));
+        candidates.forEach((input,index)=>{input.checked=index<50;});
+        if(candidates.length>50)
+          P.showMessage("sbaStandardizeMessage","First 50 eligible subjects selected. After approval, review the next group.");
+      });
+      byId("sbaClearEligible")?.addEventListener("click",()=>{
+        document.querySelectorAll("[data-sba-standard-scope]").forEach(input=>{input.checked=false;});
+      });
       byId("sbaStandardizeApply").onclick=async()=>{
         const selected=Array.from(document.querySelectorAll("[data-sba-standard-scope]:checked")).map(input=>{
           const s=rows[Number(input.dataset.sbaStandardScope)];
@@ -257,6 +268,7 @@
         });
         const note=(byId("sbaStandardizeNote")?.value||"").trim();
         if(!selected.length)return P.showMessage("sbaStandardizeMessage","Select at least one eligible class and subject.");
+        if(selected.length>50)return P.showMessage("sbaStandardizeMessage","Approve no more than 50 class-subject scopes at once.");
         if(note.length<30)return P.showMessage("sbaStandardizeMessage","Record the actual school policy and approving leader (at least 30 characters).");
         if(!await confirmChange("Apply the same TEST1, TEST2, GROUP, PROJECT and EXAM scheme to "+selected.length+
           " selected class-subject scopes? Existing saved marks are strictly preserved."))return;
