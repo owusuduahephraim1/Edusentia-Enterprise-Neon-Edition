@@ -1,0 +1,62 @@
+name: NIS SBA five-column rollout synthetic integrity (PostgreSQL 17)
+on:
+  pull_request:
+    paths:
+      - 'database/pilots/nis-000001-five-component-approved-scopes-workflow-20261211.sql'
+      - 'tests/fixtures/nis-sba-standardization-synthetic-*.sql'
+      - 'tests/nis-sba-standardization.test.mjs'
+      - 'frontend/sba-scores.js'
+      - 'worker/src/sba-scores.ts'
+      - '.github/workflows/nis-sba-five-component-safety.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  synthetic-school:
+    name: NIS five-component policy/missing-vs-zero safety (disposable PG17)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: edusentia_runtime
+          POSTGRES_PASSWORD: synthetic_only
+          POSTGRES_DB: edusentia_nis_000001
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U edusentia_runtime -d edusentia_nis_000001"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 12
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: '5432'
+      PGUSER: edusentia_runtime
+      PGPASSWORD: synthetic_only
+      PGDATABASE: edusentia_nis_000001
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install PostgreSQL 17 client
+        run: |
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq postgresql-client
+          fi
+      - name: Verify source/contract without real school data
+        run: node --test tests/nis-sba-standardization.test.mjs
+      - name: Create ONLY synthetic school, scope, score and report data
+        run: psql -X -v ON_ERROR_STOP=1 -f tests/fixtures/nis-sba-standardization-synthetic-base.sql
+      - name: Install exact NIS-only policy migration under synthetic school runtime
+        run: psql -X -v ON_ERROR_STOP=1 -f database/pilots/nis-000001-five-component-approved-scopes-workflow-20261211.sql
+      - name: Test MFA and scope fingerprint, immutable scores and report cards, rollback on blocked scopes
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -f tests/fixtures/nis-sba-standardization-synthetic-test.sql
+          echo "### NIS SBA: disposable PostgreSQL 17 proof passed" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Five-component template copied only to individually approved unscored subjects" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Live scores, zero entries and historical/locked reports untouched" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Required MFA, role ACL, fresh fingerprint and audit trail enforced" >> "$GITHUB_STEP_SUMMARY"
+          echo "- No live Neon connection or tenant database was used" >> "$GITHUB_STEP_SUMMARY"
