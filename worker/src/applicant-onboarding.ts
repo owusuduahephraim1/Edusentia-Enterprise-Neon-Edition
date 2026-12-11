@@ -268,7 +268,9 @@ export async function handleApplicantOnboarding(
     if(!validEmail(email)||!password||password.length>256||
        (requestedId&&!/^[0-9a-f-]{36}$/i.test(requestedId)))
       return error("invalid_credentials","The email or password is incorrect",401,requestId);
-    const rows=await sql`select a.*,r.school_name,r.status,tc.tenant_code,tc.public_school_code,tc.database_state
+    // The QA master predates migration 0025n; read optional school-code metadata
+    // via JSON so pending applicants can sign in without upgrading live schemas.
+    const rows=await sql`select a.*,r.school_name,r.status,tc.tenant_code,(to_jsonb(tc)->>'public_school_code') as public_school_code,tc.database_state
       from platform.registration_applicant_accounts a
       join platform.school_registrations r on r.id=a.registration_id
       left join platform.tenant_control tc on tc.registration_id=r.id
@@ -301,7 +303,7 @@ export async function handleApplicantOnboarding(
     const token=cookieValue(request,COOKIE);
     if(!validToken(token))return error("applicant_unauthenticated","Applicant sign-in is required",401,requestId);
     const hash=await sessionHash(env,token);
-    const rows=await sql`select a.registration_id,r.school_name,r.status,tc.tenant_code,tc.public_school_code,tc.database_state
+    const rows=await sql`select a.registration_id,r.school_name,r.status,tc.tenant_code,(to_jsonb(tc)->>'public_school_code') as public_school_code,tc.database_state
       from platform.registration_applicant_accounts a
       join platform.school_registrations r on r.id=a.registration_id
       left join platform.tenant_control tc on tc.registration_id=r.id
