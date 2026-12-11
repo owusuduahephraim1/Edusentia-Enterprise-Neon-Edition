@@ -10,7 +10,7 @@
     "windows": [
       {
         "title": "Edusentia Enterprise Neon Edition",
-        "url": "https://owusuduahephraim1.github.io/Edusentia-Enterprise-Neon-Edition/",
+        "url": "https://app.edusentia.com/",
         "width": 1200,
         "height": 760,
         "minWidth": 760,
@@ -34,7 +34,7 @@
           ],
           "remote": {
             "urls": [
-              "https://owusuduahephraim1.github.io/Edusentia-Enterprise-Neon-Edition/*"
+              "https://app.edusentia.com/*"
             ]
           },
           "local": false,
@@ -43,7 +43,8 @@
           ],
           "permissions": [
             "allow-save-document",
-            "allow-open-messaging-link"
+            "allow-open-messaging-link",
+            "allow-open-secure-browser-workspace"
           ]
         }
       ]
