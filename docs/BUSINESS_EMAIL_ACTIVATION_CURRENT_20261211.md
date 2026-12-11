@@ -2,7 +2,7 @@
 
 **Address:** \`info@edusentia.com\` (not \`info.edusentia.com\`).
 **Owner:** Nana K IT Solutions Consult.
-**Current state (11 December 2026):** **NOT INDEPENDENTLY VERIFIED**. The selected Zoho setup was documented in \`docs/ZOHO_MAIL_LITE_TWO_MAILBOX_ACTIVATION.md\`. Existing Gmail source searches did not demonstrate receiving at this address. This status is not proof a mailbox does or does not exist.
+**Current state (11 December 2026):** Owner explicitly confirms the existing Zoho business mailbox `info@edusentia.com` is provisioned and enabled. This is owner-attested, not independently authenticated by the connected tool. A live DNS audit confirms Zoho MX, one SPF, and DMARC. Physical inbound/outbound sending and DKIM alignment remain not independently verified. The selected Zoho setup was documented in \`docs/ZOHO_MAIL_LITE_TWO_MAILBOX_ACTIVATION.md\`. Existing Gmail source searches did not demonstrate receiving at this address. This status is not proof a mailbox does or does not exist.
 
 ## Read-only DNS check
 GitHub Actions workflow \`Edusentia Business Email DNS Audit (READ ONLY)\` reports MX, number of SPF policies, and DMARC presence for \`edusentia.com\`. It has no secrets and cannot change DNS. A healthy DNS report **does not** mean mail is operational.
@@ -21,3 +21,7 @@ GitHub Actions workflow \`Edusentia Business Email DNS Audit (READ ONLY)\` repor
 - Public DNS: MX, SPF uniqueness, DKIM selector, DMARC monitor policy verified.
 - Inbox: exact externally sent test received and external reply delivered.
 - Website: address only published after mail is operational, never with unsupported claims.
+
+## Owner-confirmed mailbox and website publication, 11 December 2026
+
+The owner clarified that `info@edusentia.com` already exists and is enabled. Do not buy a duplicate mailbox or modify existing Zoho MX, SPF or DMARC. The website's footer (home, privacy, security), enquiries call-to-action, FAQ, and automated website guide now use the owner-authorized `mailto:` contact. Independent send/receive tests and DKIM alignment are still pending verification, so this change does not certify email deliverability. Publication does not require storing account credentials in the repository.

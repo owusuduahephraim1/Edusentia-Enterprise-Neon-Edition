@@ -66,8 +66,17 @@ test("Open Platform remains available with truthful security notes",()=>{
   assert.doesNotMatch(section,/No separate installer download is required|Add to Home screen/);
 });
 
-test("Unverified info mailbox is not misrepresented as a working email channel",()=>{
-  assert.match(page,/Business email setup is in progress/);
-  assert.match(page,/Please use WhatsApp for enquiries/);
-  assert.doesNotMatch(page,/mailto:info@edusentia.com/);
+test("Owner-confirmed Edusentia business inbox is published consistently as mailto contact",()=>{
+  assert.match(page,/href="mailto:info@edusentia.com"/);
+  assert.match(page,/Email Edusentia Business Enquiries at info@edusentia.com/);
+  assert.match(page,/For enquiries, email/);
+  assert.doesNotMatch(page,/Business email setup is in progress/);
+  for(const file of ["public-site/privacy.html","public-site/security.html"]){
+    const content=fs.readFileSync(file,"utf8");
+    assert.match(content,/href="mailto:info@edusentia.com"/,file);
+    assert.doesNotMatch(content,/Business email setup is in progress/,file);
+  }
+  const chatbot=fs.readFileSync("public-site/chat-assistant.js","utf8");
+  assert.match(chatbot,/url:"mailto:info@edusentia.com"/);
+  assert.match(chatbot,/Do not include passwords, security codes or private student records/);
 });

@@ -34,8 +34,8 @@ test("Windows release retains a real checksum-verified NSIS installer and states
   assert.match(docs,/browser-backed/);
 });
 
-test("Never advertise an unverified mailbox in the public contact section",()=>{
-  assert.match(site,/Business email setup is in progress/);
-  assert.match(site,/Please use WhatsApp for enquiries/);
-  assert.doesNotMatch(site,/mailto:info@edusentia.com/);
+test("Owner-confirmed mailbox is published without claiming independent delivery verification",()=>{
+  assert.match(site,/href="mailto:info@edusentia.com"/);
+  assert.doesNotMatch(site,/Business email setup is in progress/);
+  assert.match(site,/https:\/\/wa\.me\/233240240898/);
 });
