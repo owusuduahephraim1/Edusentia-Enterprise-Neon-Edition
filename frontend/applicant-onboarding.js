@@ -157,7 +157,8 @@ if(setup){
     const button=event.currentTarget.querySelector('button[type="submit"]');button.disabled=true;
     try{
       const result=await api("/api/public/applicant/resend","POST",{
-        email:byId("applicantResendEmail").value,turnstileToken:resendToken
+        email:byId("applicantResendEmail").value,
+        registrationId:String(byId("applicantResendReference")?.value||"").trim(),turnstileToken:resendToken
       });
       message(result.message||"Check your email for the verification link.","success");
     }catch(e){message(e.message,"error");}

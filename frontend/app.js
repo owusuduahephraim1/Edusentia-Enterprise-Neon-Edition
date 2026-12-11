@@ -478,23 +478,39 @@
   }
   function resetRegistrationSuccess(){
     setRegistrationState(false);
-    const school=byId("registrationSuccessSchool"),meta=byId("registrationSuccessMeta"),actions=byId("registrationSuccessActions");
+    const school=byId("registrationSuccessSchool"),meta=byId("registrationSuccessMeta"),
+      actions=byId("registrationSuccessActions"),title=byId("registrationSuccessTitle"),
+      note=byId("registrationSuccessNote"),recovery=byId("registrationRecoveryLink");
     if(school)school.textContent="";
     if(meta)meta.textContent="";
     if(actions)actions.innerHTML="";
+    if(title)title.textContent="Your school is now awaiting platform review.";
+    if(note)note.textContent="Your registration was submitted successfully. You can alert the Platform Super Administrator immediately using WhatsApp or SMS.";
+    if(recovery)recovery.classList.add("hidden");
   }
   function showRegistrationSuccess(payload,result){
-    const registration=result?.registration||result||{},id=String(registration?.id||"").trim();
-    const school=byId("registrationSuccessSchool"),meta=byId("registrationSuccessMeta"),actions=byId("registrationSuccessActions");
+    const registration=result?.registration||result||{},id=String(registration?.id||"").trim(),
+      verificationRequired=result?.emailVerificationRequired===true;
+    const school=byId("registrationSuccessSchool"),meta=byId("registrationSuccessMeta"),
+      actions=byId("registrationSuccessActions"),title=byId("registrationSuccessTitle"),
+      note=byId("registrationSuccessNote");
     if(school)school.textContent=String(payload?.schoolName||"").trim();
     if(meta)meta.textContent=id?`Registration ID: ${id}`:"Registration submitted";
-    if(actions){
-      const cfg=window.EDS_MASTER_CONFIG||{},e164=normalizeRegistrationAlertPhone(cfg.platformAdminPhoneE164||cfg.platformAdminPhoneDisplay);
-      const message=registrationAlertMessage(payload,registration);
-      const smsPhone=String(cfg.platformAdminPhoneDisplay||("+"+e164)).replace(/\s+/g,"");
-      actions.innerHTML=e164
-        ? `<a class="button secondary registration-alert-whatsapp" href="https://wa.me/${encodeURIComponent(e164)}?text=${encodeURIComponent(message)}" target="_blank" rel="noopener noreferrer">Open WhatsApp</a><a class="button ghost registration-alert-sms" href="sms:${escapeHtml(smsPhone)}?body=${encodeURIComponent(message)}">Open SMS</a>`
-        : `<p class="muted">Platform administrator contact is not configured.</p>`;
+    if(verificationRequired){
+      if(title)title.textContent="Check your email to verify your school application.";
+      if(note)note.textContent="A single-use link has been sent to your registered email. Open it within 30 minutes and create your own password before platform review. Check spam or request another link from Application Status after 90 seconds.";
+      if(actions)actions.innerHTML='<a class="button secondary" href="./applicant-status.html">Application status and resend link</a>';
+    }else{
+      if(title)title.textContent="Your school is now awaiting platform review.";
+      if(note)note.textContent="Your registration was submitted successfully. You can alert the Platform Super Administrator immediately using WhatsApp or SMS.";
+      if(actions){
+        const cfg=window.EDS_MASTER_CONFIG||{},e164=normalizeRegistrationAlertPhone(cfg.platformAdminPhoneE164||cfg.platformAdminPhoneDisplay);
+        const message=registrationAlertMessage(payload,registration);
+        const smsPhone=String(cfg.platformAdminPhoneDisplay||("+"+e164)).replace(/\s+/g,"");
+        actions.innerHTML=e164
+          ? `<a class="button secondary registration-alert-whatsapp" href="https://wa.me/${encodeURIComponent(e164)}?text=${encodeURIComponent(message)}" target="_blank" rel="noopener noreferrer">Open WhatsApp</a><a class="button ghost registration-alert-sms" href="sms:${escapeHtml(smsPhone)}?body=${encodeURIComponent(message)}">Open SMS</a>`
+          : '<p class="muted">Platform administrator contact is not configured.</p>';
+      }
     }
     setRegistrationState(true);
     requestAnimationFrame(()=>byId("registrationSuccessClose")?.focus());
@@ -1328,13 +1344,13 @@
   });
   byId("togglePassword")?.addEventListener("click",()=>{const input=byId("password"),showing=input?.type==="text";if(input)input.type=showing?"password":"text";byId("togglePassword").setAttribute("aria-label",showing?"Show password":"Hide password");});
   byId("tenantCodeFallback")?.addEventListener("input",event=>{byId("tenantCode").value=String(event.currentTarget.value||"").trim().toUpperCase();});
-  byId("registerSchoolButton")?.addEventListener("click",()=>{const dialog=byId("registrationDialog"),form=byId("registrationForm"),msg=byId("registrationMessage");resetRegistrationSuccess();form?.reset();registrationToken="";if(msg){msg.textContent="";msg.dataset.kind="";}if(typeof dialog.showModal==="function")dialog.showModal();else dialog.setAttribute("open","");setTimeout(()=>{if(window.turnstile&&registrationWidgetId!=null){try{window.turnstile.reset(registrationWidgetId);}catch{}}renderRegistrationTurnstile();},0);});
+  byId("registerSchoolButton")?.addEventListener("click",()=>{const dialog=byId("registrationDialog"),form=byId("registrationForm"),msg=byId("registrationMessage");resetRegistrationSuccess();form?.reset();registrationToken="";if(msg){msg.textContent="";msg.dataset.kind="";}byId("registrationRecoveryLink")?.classList.add("hidden");if(typeof dialog.showModal==="function")dialog.showModal();else dialog.setAttribute("open","");setTimeout(()=>{if(window.turnstile&&registrationWidgetId!=null){try{window.turnstile.reset(registrationWidgetId);}catch{}}renderRegistrationTurnstile();},0);});
   const closeRegistration=()=>{const dialog=byId("registrationDialog");if(dialog?.open)dialog.close();resetRegistrationSuccess();};
   byId("registrationClose")?.addEventListener("click",closeRegistration);byId("registrationCancel")?.addEventListener("click",closeRegistration);byId("registrationSuccessClose")?.addEventListener("click",closeRegistration);byId("registrationDialog")?.addEventListener("click",event=>{if(event.target===event.currentTarget)closeRegistration();});
   byId("registrationForm")?.addEventListener("submit",async event=>{
     event.preventDefault();
     const form=event.currentTarget,button=form.querySelector('button[type="submit"]'),msg=byId("registrationMessage");
-    msg.textContent="";msg.dataset.kind="";
+    msg.textContent="";msg.dataset.kind="";byId("registrationRecoveryLink")?.classList.add("hidden");
     if(turnstileSiteKey&&!registrationToken){msg.textContent="Complete the human verification before submitting your registration.";msg.dataset.kind="error";renderRegistrationTurnstile();return;}
     button.disabled=true;
     try{
@@ -1354,7 +1370,12 @@
       showRegistrationSuccess(payload,result);
       return result;
     }catch(error){
-      msg.textContent=friendly(error);msg.dataset.kind="error";registrationToken="";
+      const recoverable=["applicant_email_unavailable","registration_already_open"].includes(String(error?.code||""))||
+        error instanceof TypeError;
+      msg.textContent=recoverable
+        ?"Registration may already be recorded. Check your inbox and use Application Status to resend a verification email. Do not submit a duplicate registration."
+        :friendly(error);
+      msg.dataset.kind="error";byId("registrationRecoveryLink")?.classList.toggle("hidden",!recoverable);registrationToken="";
       if(window.turnstile&&registrationWidgetId!=null){try{window.turnstile.reset(registrationWidgetId);}catch{}}
     }finally{button.disabled=false;}
   });
