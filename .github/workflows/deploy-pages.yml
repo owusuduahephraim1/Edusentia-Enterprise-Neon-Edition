@@ -1,6 +1,9 @@
 name: Deploy GitHub Pages
 on:
-  push: {branches: [main]}
+  # A workflow-only or documentation-only main update must not republish
+  # unreleased frontend source held behind a protected Worker release.
+  # Frontend changes still undergo the existing Worker-compatibility gates.
+  push: {branches: [main], paths: ["frontend/**"]}
   # Publish backend-affecting commits only after the production Worker deployed.
   # This avoids exposing the new frontend while tenant schema or Worker routes
   # are still being upgraded.

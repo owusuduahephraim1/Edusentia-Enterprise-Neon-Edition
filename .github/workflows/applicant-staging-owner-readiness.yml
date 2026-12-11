@@ -1,0 +1,89 @@
+name: Applicant Self-Service Owner Staging Read-only Readiness
+
+# This workflow never deploys, emails, creates accounts or touches production.
+# Real synthetic registration and inbox redemption require a later separate owner gate.
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/applicant-staging-owner-readiness.yml'
+      - 'scripts/applicant-staging-owner-readiness.mjs'
+      - 'tests/applicant-staging-owner-readiness.test.mjs'
+  workflow_dispatch:
+    inputs:
+      action:
+        description: 'Inspect only protected staging bindings and synthetic QA Neon master'
+        required: true
+        type: choice
+        options: [READ_ONLY_APPLICANT_STAGING]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: edusentia-owner-applicant-staging-readiness
+  cancel-in-progress: false
+
+jobs:
+  synthetic-contracts:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate owner-only synthetic staging readiness contracts
+        run: |
+          set -euo pipefail
+          node --check scripts/applicant-staging-owner-readiness.mjs
+          node --test tests/applicant-staging-owner-readiness.test.mjs
+      - name: Declare no external actions
+        run: echo 'Only synthetic in-process checks; no secrets, live provider, Cloudflare, Neon or applicant mutations.' >> "$GITHUB_STEP_SUMMARY"
+
+  owner-protected-staging-readiness:
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' &&
+      github.repository == 'owusuduahephraim1/Edusentia-Enterprise-Neon-Edition' &&
+      github.actor == 'owusuduahephraim1' &&
+      inputs.action == 'READ_ONLY_APPLICANT_STAGING'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    environment: teacher-library-staging
+    env:
+      APPLICANT_QA_ACTION: ${{ inputs.action }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.TEACHER_STAGING_CF_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.TEACHER_STAGING_CF_API_TOKEN }}
+      TEACHER_STAGING_EXPECTED_HOST: ${{ vars.TEACHER_STAGING_NEON_HOST }}
+      TEACHER_STAGING_WORKER_NEON_URL: ${{ secrets.TEACHER_STAGING_WORKER_NEON_URL }}
+      TEACHER_STAGING_ADMIN_NEON_URL: ${{ secrets.TEACHER_STAGING_ADMIN_NEON_URL }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify isolated synthetic QA identity and read-only Cloudflare staging bindings
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --test tests/applicant-staging-owner-readiness.test.mjs
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq postgresql-client
+          fi
+          node scripts/applicant-staging-owner-readiness.mjs
+      - name: Document proof boundary
+        if: success()
+        run: |
+          {
+            echo '## Applicant staging: read-only readiness passed'
+            echo 'QA branch, restricted/auditor Neon roles, empty synthetic applicant baseline and protected staging Worker binding metadata verified.'
+            echo 'The opaque Cloudflare DATABASE_URL secret target has NOT been independently proven from binding metadata alone.'
+            echo 'No real email, applicant registration, token redemption, tenant provisioning, production Worker release or payment was attempted.'
+            echo 'Next: separately protected QA-only real email, Turnstile, verification and applicant session acceptance before any production enablement.'
+          } >> "$GITHUB_STEP_SUMMARY"
