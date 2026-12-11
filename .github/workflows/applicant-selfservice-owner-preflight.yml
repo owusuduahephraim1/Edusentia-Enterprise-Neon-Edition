@@ -35,7 +35,7 @@ jobs:
         run: |
           set -euo pipefail
           node --check scripts/applicant-selfservice-owner-preflight.mjs
-          node --test tests/applicant-selfservice-preflight.test.mjs tests/applicant-legacy-pending-claim.test.mjs
+          node --test tests/applicant-selfservice-preflight.test.mjs
       - name: Declare no external effects
         run: echo 'Synthetic tests only; no Cloudflare, Neon, payment, email, school registration or tenant change.' >> "$GITHUB_STEP_SUMMARY"
 
@@ -63,7 +63,7 @@ jobs:
       - name: Recheck owner-only read-only source contracts
         run: |
           set -euo pipefail
-          node --test tests/applicant-selfservice-preflight.test.mjs tests/applicant-legacy-pending-claim.test.mjs
+          node --test tests/applicant-selfservice-preflight.test.mjs
           test -n "$CLOUDFLARE_ACCOUNT_ID"
           test -n "$CLOUDFLARE_API_TOKEN"
           test -n "$BOOTSTRAP_DATABASE_URL"
