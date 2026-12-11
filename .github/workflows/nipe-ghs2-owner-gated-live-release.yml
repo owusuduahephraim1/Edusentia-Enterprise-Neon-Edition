@@ -246,7 +246,7 @@ jobs:
           console.log("Live merchant/whsec format verified privately; Nipe-only checkout expires in one hour.");
           NODE
           npx --yes wrangler@4.151.3 deployments list --json > "$RUNNER_TEMP/nipe-deploy-before.json"
-          tag="nipe-single-ghs2-$(printf '%s' "$GITHUB_SHA" | cut -c 1-12)"
+          tag="nipe-single-ghs2-$(printf '%s' "$GITHUB_SHA" | cut -c 1-12)-${GITHUB_RUN_ID}"
           npx --yes wrangler@4.151.3 versions upload \
             --config wrangler-nipe-one-hour-upload.jsonc --env="" \
             --strict --keep-vars --secrets-file "$secret_file" \
