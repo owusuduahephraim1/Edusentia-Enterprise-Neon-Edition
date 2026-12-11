@@ -418,29 +418,57 @@ function openBillingAddOnPrice(code){
   };
 }
 function showPaidAuthorizationCode(result,o){
-      openModal("Paid licence authorization issued",`<div class="pa-info success"><strong>Approved and generated</strong><span>Copy this secure code now. Edusentia stores only its hash. The buttons below open messaging applications for supervised delivery; they do not automatically send.</span></div>
+      openModal("Paid licence authorization issued",`<div class="pa-info success"><strong>Approved and generated</strong><span>Copy this secure code now. Edusentia stores only its hash. Prepare a verified WhatsApp or SMS draft, then open it using the displayed link. Messages are never sent automatically. Codes expire 72 hours after issuance; if coverage starts later, replace the unused code closer to the start date.</span></div>
         <label class="pa-field"><span>One-time licence code</span><div class="pa-copy-field"><input id="paPaidGeneratedCode" readonly value="${esc(result.authorizationCode||"")}"><button id="paCopyPaidCode" type="button" class="pa-btn secondary">Copy code</button></div></label>
         <label class="pa-field"><span>Verified school recipient telephone (international format)</span><input id="paPaidRecipientPhone" type="tel" autocomplete="off" placeholder="+233XXXXXXXXX"></label>
-        <div class="pa-actions"><button id="paPaidWhatsApp" class="pa-btn secondary" type="button">Open WhatsApp</button><button id="paPaidSms" class="pa-btn secondary" type="button">Open SMS</button></div>
+        <div class="pa-actions"><button id="paPaidWhatsApp" class="pa-btn secondary" type="button">Prepare WhatsApp draft</button><button id="paPaidSms" class="pa-btn secondary" type="button">Prepare SMS draft</button></div>
+        <p id="paPaidMessageNotice" role="status" aria-live="polite" hidden></p>
+        <div id="paPaidMessageDraft" class="pa-actions hidden" hidden><a id="paPaidMessageReadyLink" class="pa-btn secondary" target="_blank" rel="noopener noreferrer">Open prepared message draft</a><button id="paPaidMessageCopy" class="pa-btn secondary" type="button">Copy message</button></div>
         <div class="pa-info warning"><strong>Recipient verification required</strong><span>Verify the school's authorized administrator and telephone number before opening a messaging application. The message is not sent until you approve it in the selected application.</span></div>
         <div class="pa-modal-actions"><button class="pa-btn ghost" data-modal-close type="button">Done</button></div>`);
       $("#paCopyPaidCode").onclick=()=>copy(result.authorizationCode||"");
+      const recipientInput=$("#paPaidRecipientPhone");
+      const draft=$("#paPaidMessageDraft"),draftLink=$("#paPaidMessageReadyLink");
+      const notice=$("#paPaidMessageNotice");
+      let preparedMessage="";
+      const clearDraft=()=>{
+        preparedMessage="";
+        draftLink.removeAttribute("href");
+        draft.hidden=true;
+        draft.classList.add("hidden");
+        notice.textContent="";
+        notice.hidden=true;
+      };
+      recipientInput.addEventListener("input",clearDraft);
       const openPaidMessage=channel=>{
-        const phone=String($("#paPaidRecipientPhone")?.value||"").trim().replace(/[\s()-]/g,"");
-        if(!/^\+[1-9]\d{7,14}$/.test(phone)){status("Enter the school's verified telephone in international format, for example +233XXXXXXXXX.","error");return;}
+        clearDraft();
+        const phone=String(recipientInput.value||"").trim().replace(/[\s()-]/g,"");
+        if(!/^\+[1-9]\d{7,14}$/.test(phone)){
+          notice.textContent="Enter the verified school administrator's telephone number in international format (for example +233XXXXXXXXX).";
+          notice.hidden=false;
+          return;
+        }
         if(!confirm("Confirm that "+phone+" belongs to the authorized school administrator before sharing the single-use licence code."))return;
-        const message="Edusentia school licence approval for "+String(o.school_name||"your school")+
+        preparedMessage="Edusentia school licence approval for "+String(o.school_name||"your school")+
           ". Plan: "+String(o.plan_code)+". Purchase reference: "+String(o.reference)+
           ". Your one-time activation code: "+String(result.authorizationCode||"")+
-          ". Use Upgrade Plan > Activate or renew within 72 hours. Do not share this code with others.";
+          ". Redeem only on or after the approved coverage start date, and before the code expires (72 hours after issue). If it expires, request a replacement. Do not pay again or share this code with others.";
         const link=channel==="whatsapp"
-          ?"https://wa.me/"+phone.slice(1)+"?text="+encodeURIComponent(message)
-          :"sms:"+phone+"?body="+encodeURIComponent(message);
-        const anchor=document.createElement("a");anchor.href=link;anchor.target="_blank";anchor.rel="noopener noreferrer";
-        document.body.appendChild(anchor);anchor.click();anchor.remove();
+          ?"https://wa.me/"+phone.slice(1)+"?text="+encodeURIComponent(preparedMessage)
+          :"sms:"+phone+"?body="+encodeURIComponent(preparedMessage);
+        // A real, explicit second click opens the draft. Programmatic anchor.click()
+        // after confirm() can be suppressed as a popup and gives no visible feedback.
+        draftLink.href=link;
+        draftLink.textContent=channel==="whatsapp"?"Open verified WhatsApp draft":"Open verified SMS draft";
+        draft.hidden=false;
+        draft.classList.remove("hidden");
+        notice.textContent="Recipient confirmed. Select the link below to open the prepared draft; review it in your messaging application before sending.";
+        notice.hidden=false;
+        draftLink.focus();
       };
       $("#paPaidWhatsApp").onclick=()=>openPaidMessage("whatsapp");
       $("#paPaidSms").onclick=()=>openPaidMessage("sms");
+      $("#paPaidMessageCopy").onclick=()=>{if(preparedMessage)void copy(preparedMessage);};
 
 }
 
@@ -490,6 +518,7 @@ function openBillingReissue(orderId){
     <form class="pa-form" id="paPaidReissueForm">
       <label class="pa-field"><span>Reason for replacing the code</span>
         <textarea name="reason" minlength="10" maxlength="300" required placeholder="Example: Original code expired before school administrator redeemed it"></textarea></label>
+      <p id="paPaidReissueError" class="pa-status error" role="alert" hidden></p>
       <div class="pa-modal-actions"><button class="pa-btn ghost" type="button" data-modal-close>Cancel</button>
         <button class="pa-primary" type="submit">Revoke old code and issue replacement</button></div>
     </form>`);
@@ -497,7 +526,9 @@ function openBillingReissue(orderId){
     e.preventDefault();
     const form=e.currentTarget,button=form.querySelector('[type="submit"]');
     const reason=String(new FormData(form).get("reason")||"").trim();
-    if(reason.length<10)return status("Please provide at least 10 characters explaining why replacement is required.","error");
+    const inlineError=$("#paPaidReissueError");
+    inlineError.hidden=true;inlineError.textContent="";
+    if(reason.length<10){inlineError.textContent="Please provide at least 10 characters explaining why replacement is required.";inlineError.hidden=false;return;}
     if(!confirm("Replace the unused licence code for "+String(o.school_name||"this school")+"? The previous code will no longer work."))return;
     button.disabled=true;
     try{
@@ -505,7 +536,10 @@ function openBillingReissue(orderId){
       showPaidAuthorizationCode(result,o);
       await load(true);
     }catch(err){
-      status(err?.message||String(err),"error");
+      const message=err?.message||String(err);
+      inlineError.textContent=message;
+      inlineError.hidden=false;
+      status(message,"error");
       button.disabled=false;
     }
   };
