@@ -56,12 +56,15 @@ async function makePage(browser,role,enabled,viewport){
     if(!enabled)context.scopes=[];
     const scoreRoster=structuredClone(roster);
     window.TEST_ROLE=role;window.TEST_CONTEXT=context;window.TEST_ROSTER=scoreRoster;
-    window.TEST_CALLS=[];window.TEST_VIEW=null;
+    window.TEST_CALLS=[];window.TEST_VIEW=null;window.TEST_SCHEME_NAME="";
     window.EdusentiaConfirm=async()=>true;
     // about:blank test pages can lack secure-context randomUUID; real Edusentia uses HTTPS.
     if(typeof window.crypto.randomUUID!=="function")
       Object.defineProperty(window.crypto,"randomUUID",{configurable:true,value:()=>ids.year.replace(/0070$/,"0501")});
-    window.EdusentiaShell={state:{boot:{sba_entry_enabled:enabled,sba_entry_scopes:context.scopes}}};
+    window.EdusentiaShell={state:{
+      session:{membership:{tenantCode:"NIS-000001"}},
+      boot:{tenant:{code:"NIS-000001"},sba_entry_enabled:enabled,sba_entry_scopes:context.scopes}
+    }};
     const esc=v=>String(v??"").replaceAll("&","&amp;").replaceAll("<","&lt;")
       .replaceAll(">","&gt;").replaceAll('"',"&quot;").replaceAll("'","&#39;");
     const api={
@@ -72,10 +75,33 @@ async function makePage(browser,role,enabled,viewport){
         if(path.startsWith("/api/sba/preview-scope?"))return {ok:true,result:{
           ...ids,term_id:ids.term,class_id:ids.clazz,subject_id:ids.subject,
           scheme_id:ids.scheme,component_signature:"a".repeat(32),
-          scheme_name:"Approved Synthetic 50:50",components, enrolled_learners:2,
+          scheme_name:window.TEST_SCHEME_NAME||"Approved Synthetic 50:50",
+          components, enrolled_learners:2,
           conflicting_results:0,locked_reports:0
         }};
         if(path.startsWith("/api/sba/roster?"))return {ok:true,result:scoreRoster};
+        if(path==="/api/sba/school-standardize"){
+          const scopes=[
+            {term_id:ids.term,class_id:ids.clazz,subject_id:ids.subject,
+              class_name:"QA Basic 3",subject_name:"QA Mathematics",status:"already_standard"},
+            {term_id:ids.term,class_id:ids.clazz,subject_id:ids.alternateSameClassSubject,
+              class_name:"QA Basic 3",subject_name:"QA Science",status:"eligible"},
+            {term_id:ids.term,class_id:ids.alternateClass,subject_id:ids.alternateSubject,
+              class_name:"QA Basic 4",subject_name:"QA Computing",status:"eligible"}
+          ];
+          if(payload.term_id!==ids.term)throw Error("Wrong synthetic school term");
+          if(payload.action==="preview")return {ok:true,result:{
+            term_id:ids.term,term_name:"Term 1",academic_year:"2026/2027",
+            scopes,components,fingerprint:"b".repeat(32),changes_applied:false}};
+          if(payload.action==="apply"){
+            if(payload.expected_fingerprint!=="b".repeat(32)||
+               payload.confirm!=="APPROVE FIVE-COMPONENT SBA"||
+               !Array.isArray(payload.selected_scopes))
+              throw Error("Invalid synthetic five-column approval");
+            return {ok:true,result:{changes_applied:true,
+              changed_scopes:payload.selected_scopes.length}};
+          }
+        }
         if(path==="/api/sba/configure"){
           context.enabled=Boolean(payload.enabled);
           if(payload.enabled){
@@ -212,6 +238,38 @@ try{
     "Pilot preview must request selected new subject, not the prior approved one");
   assert.deepEqual(admin.errors,[]);
   await admin.page.close();
+
+  // System-wide assessment parity: a different class and subject still
+  // previews the exact five columns, with that school's own scope title.
+  const schoolwide=await makePage(browser,"system_admin",true,{width:1320,height:950});
+  await schoolwide.page.locator("#sbaAddScope").click();
+  await schoolwide.page.locator("#sbaPilotClass").selectOption(ids.alternateClass);
+  await schoolwide.page.evaluate(()=>{
+    window.TEST_SCHEME_NAME="Edusentia SBA 50:50 Five-Component Default";
+  });
+  await schoolwide.page.locator("#sbaPilotPreview").click();
+  await schoolwide.page.getByText(
+    "NIS QA Basic 4 QA Computing SBA 50:50 Pilot - Term 1 2026/2027").waitFor();
+  assert.equal(await schoolwide.page.locator(".sba-component").count(),5);
+  assert(await schoolwide.page.locator("#sbaEnable").isEnabled(),
+    "New tenant's matching five-column school scope should be approvable");
+  await schoolwide.page.locator("#sbaStandardize").click();
+  await schoolwide.page.locator("#modalTitle").getByText("Standardize school SBA subjects").waitFor();
+  assert.equal(await schoolwide.page.locator("[data-sba-standard-scope]").count(),3);
+  await schoolwide.page.locator("[data-sba-standard-scope='2']").check();
+  await schoolwide.page.locator("#sbaStandardizeNote").fill(
+    "Synthetic NIS school administrator approved five-column Basic 4 Computing");
+  await schoolwide.page.locator("#sbaStandardizeApply").click();
+  await schoolwide.page.waitForFunction(()=>window.TEST_CALLS.some(c=>
+    c.path==="/api/sba/school-standardize"&&c.payload.action==="apply"));
+  const applied=await schoolwide.page.evaluate(()=>window.TEST_CALLS.findLast(c=>
+    c.path==="/api/sba/school-standardize"&&c.payload.action==="apply"));
+  assert.equal(applied.payload.term_id,ids.term);
+  assert.deepEqual(applied.payload.selected_scopes,[{
+    class_id:ids.alternateClass,subject_id:ids.alternateSubject
+  }]);
+  assert.deepEqual(schoolwide.errors,[]);
+  await schoolwide.page.close();
   console.log("SBA real Chromium synthetic UI: desktop row-save, mobile learner cards, admin scope preview/approval PASS");
 }finally{
   await browser.close();
