@@ -64,29 +64,37 @@ const OFFICIAL_BROWSER_WORKSPACE: &str = "https://app.edusentia.com/";
 /// Windows release entry point. The old embedded WebView2 login can visually
 /// pass Turnstile while failing to deliver the token. Never ship that path as
 /// the first choice for public desktop users. Open the exact official HTTPS
-/// application in a supported Microsoft Edge standalone app window instead.
+/// application in a supported Chrome/Edge standalone app window instead.
 /// This is a native NSIS-installed launcher, not an authentication bridge.
 #[cfg(target_os = "windows")]
 pub fn launch_supported_windows_client() -> bool {
     use std::{env, path::PathBuf, process::Command};
 
-    let mut edge_paths: Vec<PathBuf> = Vec::new();
-    // Protected Windows Program Files locations. No search via PATH, no
-    // cmd.exe, no PowerShell and no user-controlled URL or command line.
-    for env_name in ["ProgramFiles(x86)", "ProgramFiles"] {
+    let mut browser_paths: Vec<PathBuf> = Vec::new();
+    // Chrome is first because the owner's actual Chrome login was verified.
+    // Edge is the standard installed Windows fallback for other visitors.
+    // Never search PATH, evaluate shell strings or accept a dynamic URL.
+    for env_name in ["ProgramFiles", "ProgramFiles(x86)"] {
         if let Some(root) = env::var_os(env_name) {
-            edge_paths.push(PathBuf::from(root).join("Microsoft").join("Edge")
+            let root = PathBuf::from(root);
+            browser_paths.push(root.join("Google").join("Chrome")
+                .join("Application").join("chrome.exe"));
+            browser_paths.push(root.join("Microsoft").join("Edge")
                 .join("Application").join("msedge.exe"));
         }
     }
-    for edge in edge_paths {
-        if !edge.is_file() { continue; }
-        let launched = Command::new(&edge)
+    // Google Chrome also supports per-user installations. Opening a browser
+    // already installed by the current user does not grant it elevated rights.
+    if let Some(local_app_data) = env::var_os("LOCALAPPDATA") {
+        browser_paths.push(PathBuf::from(local_app_data).join("Google")
+            .join("Chrome").join("Application").join("chrome.exe"));
+    }
+    for browser in browser_paths {
+        if !browser.is_file() { continue; }
+        let launched = Command::new(&browser)
             .arg(format!("--app={OFFICIAL_BROWSER_WORKSPACE}"))
             .spawn();
-        if launched.is_ok() {
-            return true;
-        }
+        if launched.is_ok() { return true; }
     }
     // Older/managed Windows machines may not have Edge in the standard
     // location. Open their normal browser rather than entering the failing
