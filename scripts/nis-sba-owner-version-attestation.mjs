@@ -28,6 +28,22 @@ const view=async(id)=>{
   if(obj.id!==id||!Array.isArray(obj.bindings))throw Error("Worker version identity/bindings mismatch");
   return obj;
 };
+const listSecretNames=async()=>{
+  // Cloudflare's separate script endpoint verifies secret NAMES and TYPES.
+  // Never write or log the API response, even if an unexpected text property
+  // is present; only a stripped names/type list may leave this function.
+  const result=await api("/workers/scripts/"+WORKER+"/secrets");
+  if(!Array.isArray(result))throw Error("Cloudflare names-only secret GET unavailable");
+  const present=new Set(),stripped=[];
+  for(const secret of result){
+    if(typeof secret?.name!=="string"||typeof secret?.type!=="string"||
+      present.has(secret.name))throw Error("Cloudflare secret-name API malformed");
+    present.add(secret.name);
+    stripped.push({name:secret.name,type:secret.type});
+  }
+  return stripped.sort((a,b)=>a.name.localeCompare(b.name));
+};
+
 const digest=v=>createHash("sha256").update(JSON.stringify(v)).digest("hex");
 const descriptors=bindings=>bindings.map(b=>{
   if(!b?.name||!b?.type)throw Error("Incomplete Worker binding");
@@ -49,7 +65,9 @@ const assertServing=async()=>{
 if(mode==="prepare"){
   await assertServing();
   const actual=await view(PIN);
-  const payment=validateServingPaymentBindings(actual.bindings);
+  const verifiedSecretNames=await listSecretNames();
+  const payment=validateServingPaymentBindings(actual.bindings,Date.now(),verifiedSecretNames);
+  fs.writeFileSync(root+"/nis-sba-baseline-secret-names.json",JSON.stringify(verifiedSecretNames),{mode:0o600});
   fs.writeFileSync(root+"/nis-sba-payment-state.json",JSON.stringify(payment),{mode:0o600});
   const baseline=descriptors(actual.bindings);
   fs.writeFileSync(root+"/nis-sba-baseline-bindings.json",JSON.stringify(baseline),{mode:0o600});
@@ -72,7 +90,11 @@ if(mode==="prepare"){
   const newId=fs.readFileSync(root+"/nis-sba-uploaded-version-id.txt","utf8").trim();
   if(newId===PIN)throw Error("SBA candidate cannot be the existing production version");
   const uploaded=await view(newId);
-  const currentState=validateServingPaymentBindings(uploaded.bindings);
+  const confirmedSecrets=await listSecretNames();
+  const baselineSecrets=JSON.parse(fs.readFileSync(root+"/nis-sba-baseline-secret-names.json","utf8"));
+  if(JSON.stringify(confirmedSecrets)!==JSON.stringify(baselineSecrets))
+    throw Error("Cloudflare protected secret names/types changed during SBA code-only release");
+  const currentState=validateServingPaymentBindings(uploaded.bindings,Date.now(),confirmedSecrets);
   const reviewedState=JSON.parse(fs.readFileSync(root+"/nis-sba-payment-state.json","utf8"));
   if(JSON.stringify(currentState)!==JSON.stringify(reviewedState))
     throw Error("Uploaded Worker changed serving Paystack mode/checkout/signing; release refused");
