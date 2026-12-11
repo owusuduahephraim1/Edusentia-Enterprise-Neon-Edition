@@ -105,6 +105,10 @@ export async function handleApplicantOnboarding(
   const path=new URL(request.url).pathname,method=request.method.toUpperCase();
   const applicantRoute=path.startsWith("/api/public/applicant/");
   if(!enabled(env)){
+    // Test Turnstile is intentionally permissive. Never let the legacy
+    // unverified registration route accept public synthetic applicants.
+    if(env.TURNSTILE_TEST_MODE==="true"&&path==="/api/public/school-registration")
+      return error("applicant_qa_disabled","Staging registration is not enabled",503,requestId);
     if(applicantRoute)return error("applicant_login_disabled","Applicant account setup is not yet enabled",503,requestId);
     return null;
   }
