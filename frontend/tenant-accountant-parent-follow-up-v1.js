@@ -264,16 +264,29 @@
     byId("guardianReminderSms")?.addEventListener("click", async () => {
       const message = messageValue();
       if (!phone || !message) return;
-      await logContact(row, "sms", "opened", message);
+      const link = `sms:${phone}?body=${encodeURIComponent(message)}`;
+      if (window.EdusentiaExternalMessaging?.windowsHost) {
+        const result = await window.EdusentiaExternalMessaging.open(link);
+        if (!result.opened) return;
+        void logContact(row, "sms", "opened", message);
+      } else {
+        await logContact(row, "sms", "opened", message);
+        window.location.href = link;
+      }
       dialog.close();
-      window.location.href = `sms:${phone}?body=${encodeURIComponent(message)}`;
     });
-    byId("guardianReminderWhatsApp")?.addEventListener("click", () => {
+    byId("guardianReminderWhatsApp")?.addEventListener("click", async () => {
       const message = messageValue();
       if (!waPhone || !message) return;
-      const popup = window.open(`https://wa.me/${waPhone}?text=${encodeURIComponent(message)}`, "_blank");
-      if (popup) popup.opener = null;
-      else notify("WhatsApp window blocked", "Allow pop-ups for this site or use Copy message.", "warning");
+      const link = `https://wa.me/${waPhone}?text=${encodeURIComponent(message)}`;
+      if (window.EdusentiaExternalMessaging?.windowsHost) {
+        const result = await window.EdusentiaExternalMessaging.open(link);
+        if (!result.opened) return;
+      } else {
+        const popup = window.open(link, "_blank");
+        if (popup) popup.opener = null;
+        else notify("WhatsApp window blocked", "Allow pop-ups for this site or use Copy message.", "warning");
+      }
       void logContact(row, "whatsapp", "opened", message);
       dialog.close();
     });

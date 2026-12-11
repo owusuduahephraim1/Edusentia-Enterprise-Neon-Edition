@@ -563,11 +563,17 @@
       : "No phone contact is stored for this user. Copy the credentials or sign-in message instead.";
     sms.onclick = () => {
       if (!rawPhone) return;
-      window.location.href = `sms:${encodeURIComponent(rawPhone)}?body=${encodeURIComponent(message)}`;
+      const link = `sms:${encodeURIComponent(rawPhone)}?body=${encodeURIComponent(message)}`;
+      if (window.EdusentiaExternalMessaging)
+        void window.EdusentiaExternalMessaging.open(link, () => { window.location.href = link; });
+      else window.location.href = link;
     };
     whatsapp.onclick = () => {
       if (!whatsappPhone) return;
-      window.open(`https://wa.me/${whatsappPhone}?text=${encodeURIComponent(message)}`, "_blank", "noopener,noreferrer");
+      const link = `https://wa.me/${whatsappPhone}?text=${encodeURIComponent(message)}`;
+      if (window.EdusentiaExternalMessaging)
+        void window.EdusentiaExternalMessaging.open(link, () => window.open(link, "_blank", "noopener,noreferrer"));
+      else window.open(link, "_blank", "noopener,noreferrer");
     };
 
     if (!dialog.open) dialog.showModal();

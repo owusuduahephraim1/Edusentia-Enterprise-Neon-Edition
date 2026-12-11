@@ -97,7 +97,7 @@ test("Windows native shell parents dialogs, injects Windows marker, and retains 
   for (const cfg of [dev,release]){
     assert.equal(cfg.app.windows[0].label,"main");
     assert.equal(cfg.app.withGlobalTauri,true);
-    assert.deepEqual(cfg.app.security.capabilities[0].permissions,["allow-save-document"]);
+    assert.deepEqual(cfg.app.security.capabilities[0].permissions,["allow-save-document","allow-open-messaging-link"]);
     assert.deepEqual(cfg.app.security.capabilities[0].remote.urls,
       ["https://owusuduahephraim1.github.io/Edusentia-Enterprise-Neon-Edition/*"]);
   }
