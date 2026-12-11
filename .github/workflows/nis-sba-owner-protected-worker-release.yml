@@ -91,6 +91,11 @@ jobs:
           set -euo pipefail
           cp ../payment-source/tests/nipe-live-ghs2-checkout-behavior.test.mjs tests/
           cp ../payment-source/tests/nipe-paystack-signed-ping-only.test.mjs tests/
+          # The original frozen test's now()+301 boundary can fall inside
+          # the accepted 300s window when a wall-clock second rolls over.
+          # Modify ONLY the copied synthetic test, not the pinned Worker.
+          sed -i 's/timestamp:now()+301/timestamp:now()+305/' tests/nipe-paystack-signed-ping-only.test.mjs
+          grep -Fq 'timestamp:now()+305' tests/nipe-paystack-signed-ping-only.test.mjs
           npm install --ignore-scripts --no-audit --no-fund
           npm run check:worker
           node --test tests/sba-scores-entry.test.mjs tests/nipe-live-ghs2-checkout-behavior.test.mjs tests/nipe-paystack-signed-ping-only.test.mjs tests/paystack-webhook-signature.test.mjs
