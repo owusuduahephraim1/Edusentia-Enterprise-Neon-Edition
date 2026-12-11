@@ -121,3 +121,35 @@ BEGIN
    RAISE EXCEPTION 'Test fixture not reset correctly';
  END IF;
 END $fresh$;
+
+-- A second synthetic school, with its own tenant code in an otherwise
+-- isolated database, must receive the identical default and permissions.
+UPDATE app.tenants SET code='FEC-000002'
+WHERE id='00000000-0000-4000-8000-000000000010';
+DO $future_school$
+DECLARE v_preview jsonb;v_scope jsonb;v_applied jsonb;
+BEGIN
+  v_preview:=public.sba_standardize_school_scopes(jsonb_build_object(
+    'action','preview','term_id','76b04d5e-175d-40ef-90b3-9f55c8c4d0e6'));
+  SELECT value INTO v_scope FROM jsonb_array_elements(v_preview->'scopes') value
+    WHERE value->>'class_name'='Basic 4' AND value->>'subject_name'='Mathematics';
+  IF v_scope IS NULL OR v_scope->>'status'<>'eligible' THEN
+    RAISE EXCEPTION 'A newly onboarded school must offer Basic 4 Mathematics';
+  END IF;
+  v_applied:=public.sba_standardize_school_scopes(jsonb_build_object(
+    'action','apply','term_id',v_preview->>'term_id',
+    'expected_fingerprint',v_preview->>'fingerprint',
+    'policy_note','Synthetic FEC school leader approved unified 50:50 Basic 4 policy',
+    'confirm','APPROVE FIVE-COMPONENT SBA',
+    'selected_scopes',jsonb_build_array(jsonb_build_object(
+      'class_id',v_scope->>'class_id','subject_id',v_scope->>'subject_id'))));
+  IF (v_applied->>'changed_scopes')::integer<>1 THEN
+    RAISE EXCEPTION 'A separate school cannot apply its five-column policy';
+  END IF;
+  IF (SELECT count(*) FROM public.assessment_components ac
+      JOIN public.sba_entry_scopes sc ON sc.scheme_id=ac.scheme_id
+      WHERE sc.class_id=(v_scope->>'class_id')::uuid
+        AND sc.subject_id=(v_scope->>'subject_id')::uuid)<>5 THEN
+    RAISE EXCEPTION 'Second school Basic 4 Mathematics must use five columns';
+  END IF;
+END $future_school$;
