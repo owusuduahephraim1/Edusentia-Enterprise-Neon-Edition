@@ -8,6 +8,7 @@ on:
       - '.github/workflows/applicant-qa-public-codes.yml'
       - 'scripts/applicant-qa-public-code-gate.mjs'
       - 'tests/applicant-qa-public-code-gate.test.mjs'
+      - 'tests/fixtures/applicant-qa-approval-rollback.sql'
       - 'docs/APPLICANT_QA_PUBLIC_CODE_HANDOFF_20261211.md'
   workflow_dispatch:
     inputs:
@@ -15,11 +16,11 @@ on:
         required: true
         type: choice
         description: 'Read-only readiness, or install public code schema into ONLY verified synthetic Neon QA'
-        options: [CHECK_QA_PUBLIC_CODE_READINESS, INSTALL_QA_PUBLIC_CODES]
+        options: [CHECK_QA_PUBLIC_CODE_READINESS, INSTALL_QA_PUBLIC_CODES, REHEARSE_QA_APPROVAL_ROLLBACK]
       approval:
         required: false
         type: string
-        description: 'For install only, type I_APPROVE_QA_ONLY_PUBLIC_CODE_MIGRATION exactly'
+        description: 'Install: I_APPROVE_QA_ONLY_PUBLIC_CODE_MIGRATION; rehearsal: I_APPROVE_QA_ONLY_TRANSACTION_ROLLBACK'
 
 permissions:
   contents: read
@@ -50,7 +51,8 @@ jobs:
       github.ref == 'refs/heads/main' &&
       github.actor == 'owusuduahephraim1' &&
       (inputs.action == 'CHECK_QA_PUBLIC_CODE_READINESS' ||
-       inputs.action == 'INSTALL_QA_PUBLIC_CODES')
+       inputs.action == 'INSTALL_QA_PUBLIC_CODES' ||
+       inputs.action == 'REHEARSE_QA_APPROVAL_ROLLBACK')
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     environment: qa-template-maintenance
@@ -88,6 +90,11 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/applicant-qa-public-code-gate.mjs install
+      - name: Transaction-rolled-back protected Basic/JHS SHS and denied approval database rehearsal
+        if: inputs.action == 'REHEARSE_QA_APPROVAL_ROLLBACK'
+        run: |
+          set -euo pipefail
+          node scripts/applicant-qa-public-code-gate.mjs rehearse
       - name: Record truthful QA-only decision, no production release
         if: success()
         run: |
@@ -95,6 +102,6 @@ jobs:
             echo '### Applicant synthetic QA public-school-code prerequisite'
             echo 'Independent synthetic QA master and locked tenant template verified.'
             echo 'When install was selected, additive 0025n schema verified with unchanged applicant, registration and existing QA tenant fingerprints.'
-            echo 'No applicant approval, new tenant, password transfer, Paystack payment or production migration was executed.'
-            echo 'Next: independently attest a QA-only provisioner connection and prepare separated synthetic Basic/JHS and SHS approval tests.'
+            echo 'No committed applicant approval, new tenant, password transfer, Paystack payment or production migration was executed.'
+            echo 'Next: separately attest a QA-only provisioner connection, real MFA-protected API approval and restricted tenant provisioning.'
           } >> "$GITHUB_STEP_SUMMARY"
