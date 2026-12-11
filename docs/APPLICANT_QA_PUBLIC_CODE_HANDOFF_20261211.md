@@ -24,6 +24,8 @@ The approved Basic/JHS and SHS provisioning path depends on `platform.tenant_con
 
 **Never dispatch the old full registration/email workflow to install schema.** No new Resend delivery or QA password recreation is needed.
 
+After the additive schema reports `QA_PUBLIC_CODES_READY`, the same workflow offers **`REHEARSE_QA_APPROVAL_ROLLBACK`** with exact separate confirmation **`I_APPROVE_QA_ONLY_TRANSACTION_ROLLBACK`**. This tests the existing master SQL approval RPCs against two *temporary* Basic/JHS and Senior High verified synthetic applicants, confirms new-school public aliases and unpaid `pending_activation` restrictions, and verifies a third denial. All SQL changes are made within one explicit transaction ending in `ROLLBACK`; unchanged registration, account and tenant fingerprints are independently checked afterward. This is **database-layer rehearsal only**, not authenticated MFA HTTP acceptance, actual isolated tenant provisioning, or paid activation.
+
 The schema maintenance check is not sufficient to certify school provisioning or paid activation. Follow-on tests must separately:
 
 - attest a dedicated QA provisioner role/connection against the same **independent synthetic** branch and locked tenant template, without reusing a production secret;
