@@ -13,7 +13,7 @@ test("Production never runs on push or PR, only owner manual main with exact phr
   assert.match(rest,/github\.actor == 'owusuduahephraim1'/);
   assert.match(rest,/inputs\.confirmation == 'AUTHORIZE_NIS_SBA_CODE_ONLY_RELEASE'/);
   assert.match(rest,/environment:\s*\n\s+name: paystack-live-verification/);
-  assert.match(rest,/ORIGINAL_VERSION: 928cbcd4-84e3-417d-ba52-7d4e65586712/);
+  assert.match(rest,/ORIGINAL_VERSION: e11d9d60-fee8-45c3-901c-7b82bcf1a943/);
   assert.match(flow,/group: cloudflare-worker-production/);
   assert.match(flow,/cancel-in-progress: false/);
   assert.doesNotMatch(review,/CLOUDFLARE_API_TOKEN:|PAYSTACK_LIVE_PILOT_WEBHOOK_SECRET:/);
@@ -39,7 +39,7 @@ test("Live worker upload checks active pinned version, billing secrets and ident
   assert.match(rest,/cmp "\$RUNNER_TEMP\/nis-sba-serving-before-upload.json" "\$RUNNER_TEMP\/nis-sba-serving-now.json"/);
   assert.match(rest,/nis-sba-owner-version-attestation\.mjs verify/);
   assert.match(agent,/GET/);
-  assert.match(agent,/const PIN="928cbcd4-84e3-417d-ba52-7d4e65586712"/);
+  assert.match(agent,/const PIN="e11d9d60-fee8-45c3-901c-7b82bcf1a943"/);
   assert.match(agent,/b\.type==="plain_text"/);
   const policy=read("scripts/nis-sba-payment-state-policy.mjs");
   assert.match(policy,/PAYSTACK_SECRET_KEY/);
@@ -50,7 +50,8 @@ test("Live worker upload checks active pinned version, billing secrets and ident
   assert.match(agent,/validateServingPaymentBindings\(actual\.bindings,Date\.now\(\),verifiedSecretNames\)/);
   assert.match(agent,/validateServingPaymentBindings\(uploaded\.bindings,Date\.now\(\),confirmedSecrets\)/);
   assert.match(agent,/JSON\.stringify\(confirmedSecrets\)!==JSON\.stringify\(baselineSecrets\)/);
-  assert.match(agent,/original.*Worker version|serving Worker changed/i);
+  assert.match(agent,/assertServingDeployment\(data,PIN\)/);
+  assert.match(rest,/assertServingDeployment\(x,process.env.EXPECTED\)/);
   assert.doesNotMatch(agent,/console\.log\([^)]*b\.text|console\.log\([^)]*process\.env\.CLOUDFLARE_API_TOKEN/);
 });
 test("100% promotion is after verified 0% upload, has rollback and no-charge serving probes",()=>{
@@ -67,4 +68,18 @@ test("100% promotion is after verified 0% upload, has rollback and no-charge ser
   assert.match(probe,/response\.status!==503/);
   assert.match(probe,/JSON\.stringify\(prior\)!==JSON\.stringify\(snapshot\)/);
   assert.doesNotMatch(rest,/charge\.success|api\.paystack\.co|wrangler secret put|INSERT INTO public\.assessment_score_entries/);
+});
+
+import {assertServingDeployment} from "../scripts/nis-sba-serving-deployment.mjs";
+test("Serving proof uses deployment time and requires an unambiguous 100% rollout",()=>{
+  const old={created_on:"2026-12-10T00:00:00Z",versions:[{version_id:"old",percentage:100}]};
+  const live={created_on:"2026-12-11T08:49:14Z",versions:[{version_id:"live",percentage:100}]};
+  for(const history of [[old,live],{deployments:[live,old]}]){
+    assert.doesNotThrow(()=>assertServingDeployment(history,"live"));
+    assert.throws(()=>assertServingDeployment(history,"old"));
+  }
+  for(const history of [[],[live,live],[live,{...old,created_on:null}],
+      [{...live,versions:[...old.versions,...live.versions]}],
+      [{...live,versions:[{version_id:"live",percentage:50}]}]])
+    assert.throws(()=>assertServingDeployment(history,"live"));
 });
