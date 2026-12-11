@@ -50,7 +50,7 @@ export function inspectBindings(bindings,secretNames){
   // Preserve exactly the active payment/checkout/webhook settings at release.
   // A source config value is not authoritative over currently serving bindings.
   for(const name of ["PAYSTACK_MODE","PAYSTACK_LIVE_APPROVED","PAYSTACK_WEBHOOK_SIGNING_MODE"]){
-    if(plain(name)===null)fail("serving payment policy binding absent: "+name);
+    if(!plain(name))fail("serving payment policy binding absent or empty: "+name);
   }
   return Object.freeze({
     applicantLoginDisabled:true,schoolAccessGateDisabled:true,
