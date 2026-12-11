@@ -10,6 +10,27 @@ const SESSION_SECONDS=8*60*60;
 const ACCEPTED={ok:true,accepted:true,message:"If a pending application matches this email, a new verification message will be sent when permitted."};
 
 function enabled(env:Env){return env.SCHOOL_APPLICANT_LOGIN_ENABLED==="true";}
+// The public staging site uses test-only Turnstile. Its registration and
+// resend endpoints therefore require a second, private, ephemeral QA key.
+// Production (without TURNSTILE_TEST_MODE) never reads or needs this key.
+const QA_ORIGIN="https://edusentia-library-staging.pages.dev";
+function qaMutationAuthorized(env:Env,request:Request){
+  if(env.TURNSTILE_TEST_MODE!=="true")return true;
+  if(env.APP_ORIGIN!==QA_ORIGIN||env.BILLING_CHECKOUT_ENABLED!=="false"||
+     env.PAYSTACK_MODE!=="disabled"||env.PAYSTACK_LIVE_APPROVED!=="false")return false;
+  const stored=String(env.APPLICANT_QA_REGISTRATION_SECRET||"");
+  const supplied=String(request.headers.get("x-edusentia-qa-authorization")||"");
+  if(!/^[a-f0-9]{64}$/.test(stored)||!/^[a-f0-9]{64}$/.test(supplied))return false;
+  let delta=0;
+  for(let i=0;i<64;i++)delta|=stored.charCodeAt(i)^supplied.charCodeAt(i);
+  return delta===0;
+}
+function qaRecipientAuthorized(env:Env,email:string){
+  if(env.TURNSTILE_TEST_MODE!=="true")return true;
+  return env.APP_ORIGIN===QA_ORIGIN &&
+    String(env.APPLICANT_QA_OWNER_INBOX||"")==="info@edusentia.com" &&
+    email==="info@edusentia.com";
+}
 function normalizedEmail(raw:unknown){return String(raw||"").trim().toLowerCase().slice(0,254);}
 function validEmail(email:string){return email.length<=254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);}
 function validToken(token:string){return /^[0-9a-f]{64}$/i.test(token);}
@@ -96,6 +117,8 @@ export async function handleApplicantOnboarding(
       :null;
 
   if(method==="POST"&&path==="/api/public/school-registration"){
+    if(!qaMutationAuthorized(env,request))
+      return error("applicant_qa_restricted","Staging QA registration requires protected authorization",403,requestId);
     if(!env.RESEND_API_KEY||!env.EMAIL_FROM)
       return error("applicant_email_unavailable","School registration email verification is not configured",503,requestId);
     const b=await readJson<any>(request);
@@ -106,6 +129,8 @@ export async function handleApplicantOnboarding(
       phone=String(b.contactPhone||"").trim().slice(0,60),
       country=String(b.country||"").trim().slice(0,100),
       institutionType=String(b.institutionType||"basic_jhs").trim().toLowerCase();
+    if(!qaRecipientAuthorized(env,email))
+      return error("applicant_qa_recipient_restricted","Staging verification is limited to the authorized QA inbox",403,requestId);
     if(school.length<2||contact.length<2||!validEmail(email)||
        !["basic_jhs","senior_high"].includes(institutionType))
       return error("invalid_registration","Enter valid school and contact details",422,requestId);
@@ -134,9 +159,12 @@ export async function handleApplicantOnboarding(
   }
 
   if(method==="POST"&&path==="/api/public/applicant/resend"){
+    if(!qaMutationAuthorized(env,request))
+      return error("applicant_qa_restricted","Staging QA resend requires protected authorization",403,requestId);
     const b=await readJson<any>(request);
     await verifyTurnstile(env,String(b.turnstileToken||""),request,"applicant_resend");
     const email=normalizedEmail(b.email),reference=String(b.registrationId||"").trim();
+    if(!qaRecipientAuthorized(env,email))return json(ACCEPTED,202);
     if(!validEmail(email)||(reference&&!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(reference)))
       return json(ACCEPTED,202);
     // Never disclose whether an application exists. Reject missing provider
