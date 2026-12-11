@@ -4,7 +4,7 @@ import fs from "node:fs";
 import vm from "node:vm";
 import {stripTypeScriptTypes} from "node:module";
 import {
- ACTION,ORIGIN,QA_EMAIL,WORKER_URL,prepareConfig,verifyBindings,
+ ACTION,ORIGIN,QA_EMAIL,WORKER_URL,prepareConfig,verifyBindings,normalizeQaVersionBindings,
  BEFORE_SQL,AFTER_SQL,guard
 } from "../scripts/applicant-staging-real-email.mjs";
 
@@ -73,7 +73,7 @@ test("temporary Wrangler config is staging-only and forces every commercial swit
 test("protected real staging deployment validates secret names, R2, exact flags and sender",()=>{
   const keyName=(name,value)=>({name,type:"plain_text",text:value});
   const bindings=[
-    ...["DATABASE_URL","SESSION_PEPPER","RESEND_API_KEY","APPLICANT_QA_REGISTRATION_SECRET"].map(name=>({name,type:"secret_text"})),
+    ...["DATABASE_URL","SESSION_PEPPER","RESEND_API_KEY","TURNSTILE_SECRET","APPLICANT_QA_REGISTRATION_SECRET"].map(name=>({name,type:"secret_text"})),
     keyName("EMAIL_FROM","Edusentia <no-reply@notify.edusentia.com>"),
     keyName("APP_ORIGIN",ORIGIN),
     keyName("APPLICANT_SETUP_URL",ORIGIN+"/applicant-setup.html"),
@@ -88,11 +88,21 @@ test("protected real staging deployment validates secret names, R2, exact flags 
     {name:"OBJECTS",type:"r2_bucket",bucket_name:"edusentia-teacher-library-staging"}
   ];
   assert.equal(verifyBindings(bindings),true);
+  const normalized=normalizeQaVersionBindings(bindings);
+  assert.equal(verifyBindings(normalized),true);
+  assert.equal(normalized.find(x=>x.name==="OBJECTS").bucket_name,
+    "edusentia-teacher-library-staging");
+  const mapping=Object.fromEntries(bindings.map(({name,...metadata})=>[name,metadata]));
+  assert.equal(verifyBindings(normalizeQaVersionBindings(mapping)),true);
+  assert.throws(()=>normalizeQaVersionBindings(bindings.map(x=>
+    x.name==="OBJECTS"?{name:x.name,type:x.type}:x
+  )),/QA_R2_BUCKET_METADATA_UNAVAILABLE/);
   for(const [name,value] of [
     ["SCHOOL_APPLICANT_LOGIN_ENABLED","false"],["PAYSTACK_MODE","live"],
     ["APP_ORIGIN","https://app.edusentia.com"],["APPLICANT_QA_OWNER_INBOX","other@example.com"]
   ])assert.throws(()=>verifyBindings(bindings.map(b=>b.name===name?{...b,text:value}:b)),/QA_BINDING_MISMATCH/);
   assert.throws(()=>verifyBindings(bindings.filter(b=>b.name!=="RESEND_API_KEY")) ,/QA_REQUIRED_SECRET_MISSING/);
+  assert.throws(()=>verifyBindings(bindings.filter(b=>b.name!=="TURNSTILE_SECRET")) ,/QA_REQUIRED_SECRET_MISSING/);
 });
 test("read-only QA master before and after verifies exact synthetic identity without exposing token",()=>{
   assert.match(BEFORE_SQL,/neon.branch_id/);
