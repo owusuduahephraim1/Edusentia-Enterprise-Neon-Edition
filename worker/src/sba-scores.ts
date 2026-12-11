@@ -13,6 +13,7 @@ const ACTIONS=new Map([
   ["/api/sba/review","review"],
   ["/api/sba/configure","configure"],
   ["/api/sba/standardize","standardize"],
+  ["/api/sba/school-standardize","school_standardize"],
   ["/api/sba/import/validate","import_validate"],
   ["/api/sba/import/commit","import_commit"]
 ]);
@@ -57,7 +58,7 @@ export async function handleSbaScores(request:Request,sql:Sql,ctx:SessionContext
   if(!ROLES.has(ctx.role))return error("forbidden","SBA Scores Entry is limited to academic school staff",403,requestId);
   if((action==="configure"||action==="review")&&!["system_admin","principal"].includes(ctx.role))
     return error("forbidden","School leadership is required",403,requestId);
-  if(action==="standardize"&&ctx.role!=="system_admin")
+  if((action==="standardize"||action==="school_standardize")&&ctx.role!=="system_admin")
     return error("forbidden","Only the NIS School System Administrator may standardize approved SBA scopes",403,requestId);
   if(action==="configure"&&(ctx.role!=="system_admin"||ctx.assuranceLevel<2))
     return error("mfa_required","School System Administrator MFA is required to configure SBA Entry",403,requestId);
@@ -98,9 +99,11 @@ export async function handleSbaScores(request:Request,sql:Sql,ctx:SessionContext
     return error("invalid_scheme","Select the reviewed and approved assessment scheme",422,requestId);
   if(action==="configure"&&payload.enabled===true&&!/^[0-9a-f]{32}$/.test(String(payload.expected_signature||"")))
     return error("invalid_scheme","Review the exact current component weights before enabling",422,requestId);
-  if(action==="standardize"){
+  if(action==="standardize"||action==="school_standardize"){
     if(payload.action!=="preview"&&payload.action!=="apply")
       return error("invalid_action","Choose an SBA standardization preview or apply",422,requestId);
+    if(action==="school_standardize"&&!ID.test(String(payload.term_id||"")))
+      return error("invalid_term","Select a valid school term before standardizing",422,requestId);
     if(payload.action==="apply"&&ctx.assuranceLevel<2)
       return error("mfa_required","Verified School System Administrator MFA is required to approve new assessment schemes",403,requestId);
     if(payload.action==="apply"){
@@ -113,7 +116,9 @@ export async function handleSbaScores(request:Request,sql:Sql,ctx:SessionContext
         return error("approval_required","Record the school-approved policy and confirm the exact five-component configuration",422,requestId);
     }
     const [standard]=await tenantTx<any[]>(sql,ctx,txn=>[
-      txn`select public.sba_standardize_nis_approved_scopes(${JSON.stringify(payload)}::jsonb) result`
+      action==="school_standardize"
+        ?txn`select public.sba_standardize_school_scopes(${JSON.stringify(payload)}::jsonb) result`
+        :txn`select public.sba_standardize_nis_approved_scopes(${JSON.stringify(payload)}::jsonb) result`
     ]);
     return json({ok:true,result:(standard[0] as any)?.result||{}});
   }
