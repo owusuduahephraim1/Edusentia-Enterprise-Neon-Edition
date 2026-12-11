@@ -26,7 +26,7 @@ test("Versioned browser source and service worker both load the reviewed SBA",()
   assert.ok(serviceWorker.includes("sba-scores.js?v="+tag));
   assert.ok(index.includes("sba-scores.css?v="+tag));
   assert.ok(serviceWorker.includes("sba-scores.css?v="+tag));
-  assert.match(serviceWorker,/edusentia-neon-v59-universal-sba-fivecolumn-source-v1/);
+  assert.match(serviceWorker,/edusentia-neon-v58-short-student-aliases-v1/);
   assert.doesNotThrow(()=>new Function(serviceWorker));
 });
 
