@@ -1,0 +1,62 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+const read=path=>readFileSync(new URL("../"+path,import.meta.url),"utf8");
+const flow=read(".github/workflows/nis-sba-owner-protected-worker-release.yml");
+const agent=read("scripts/nis-sba-owner-version-attestation.mjs");
+const [review,rest]=flow.split("\n  production:");
+test("Production never runs on push or PR, only owner manual main with exact phrase",()=>{
+  assert.match(flow,/workflow_dispatch:/);
+  assert.doesNotMatch(flow,/push:\s*\n/);
+  assert.match(rest,/github\.event_name == 'workflow_dispatch'/);
+  assert.match(rest,/github\.ref == 'refs\/heads\/main'/);
+  assert.match(rest,/github\.actor == 'owusuduahephraim1'/);
+  assert.match(rest,/inputs\.confirmation == 'AUTHORIZE_NIS_SBA_CODE_ONLY_RELEASE'/);
+  assert.match(rest,/environment:\s*\n\s+name: paystack-live-verification/);
+  assert.match(rest,/ORIGINAL_VERSION: 928cbcd4-84e3-417d-ba52-7d4e65586712/);
+  assert.match(flow,/group: cloudflare-worker-production/);
+  assert.match(flow,/cancel-in-progress: false/);
+  assert.doesNotMatch(review,/CLOUDFLARE_API_TOKEN:|PAYSTACK_LIVE_PILOT_WEBHOOK_SECRET:/);
+});
+test("Pinned effective payment source, exact four-file Worker allowlist and no aliases",()=>{
+  assert.match(rest,/ref: 1a8601922e5f58e7a23ae60ae9bd8895d695c65b/);
+  assert.match(rest,/ref: d45e8f4b0d6e153cd41e9d85f630d2fe6325df76/);
+  assert.match(rest,/cmp "source\/\$file" "payment-source\/\$file"/);
+  assert.match(rest,/cmp candidate\/worker\/src\/routes\.ts payment-source\/worker\/src\/routes\.ts/);
+  assert.match(rest,/cp source\/worker\/src\/sba-scores\.ts candidate\/worker\/src\/sba-scores\.ts/);
+  assert.match(rest,/git -C source hash-object worker\/src\/sba-scores\.ts/);
+  assert.match(rest,/f8428ceaf24658cb13b94c1f152410e446c1fc25/);
+  assert.match(rest,/git -C candidate diff --name-only -- worker/);
+  assert.match(rest,/grep -R -Fq student_public_aliases candidate\/worker\/src/);
+  assert.match(rest,/test ! -f "candidate\/database\/reference-compat\/\$name\.sql"/);
+  assert.doesNotMatch(rest,/student-alias.*approved=true|STUDENT_ALIAS_PRODUCTION_RELEASE_APPROVED/);
+});
+test("Live worker upload checks active pinned version, billing secrets and identical bindings",()=>{
+  assert.match(rest,/nis-sba-owner-version-attestation\.mjs prepare/);
+  assert.match(rest,/--strict --keep-vars --experimental-provision=false --experimental-auto-create=false/);
+  assert.match(rest,/versions upload/);
+  assert.match(rest,/versions list --json/);
+  assert.match(rest,/cmp "\$RUNNER_TEMP\/nis-sba-serving-before-upload.json" "\$RUNNER_TEMP\/nis-sba-serving-now.json"/);
+  assert.match(rest,/nis-sba-owner-version-attestation\.mjs verify/);
+  assert.match(agent,/GET/);
+  assert.match(agent,/const PIN="928cbcd4-84e3-417d-ba52-7d4e65586712"/);
+  assert.match(agent,/b\.type==="plain_text"/);
+  assert.match(agent,/PAYSTACK_SECRET_KEY/);
+  assert.match(agent,/PAYSTACK_WEBHOOK_SECRET/);
+  assert.match(agent,/LICENSE_RENEWAL_DATABASE_URL/);
+  assert.match(agent,/v_saved_results|check\(actual\.bindings\)/);
+  assert.match(agent,/original.*Worker version|serving Worker changed/i);
+  assert.doesNotMatch(agent,/console\.log\([^)]*b\.text|console\.log\([^)]*process\.env\.CLOUDFLARE_API_TOKEN/);
+});
+test("100% promotion is after verified 0% upload, has rollback and no-charge serving probes",()=>{
+  const upload=rest.indexOf("versions upload"),verify=rest.indexOf("mjs verify"),
+    deploy=rest.indexOf('versions deploy "$newId@100%"');
+  assert(upload>0&&verify>upload&&deploy>verify);
+  assert.match(rest,/versions deploy "\$ORIGINAL_VERSION@100%"/);
+  assert.match(rest,/trap rollback ERR/);
+  assert.match(rest,/signed no-charge Paystack webhook|signed no-charge/i);
+  assert.match(rest,/sba\.status!==401/);
+  assert.match(rest,/legacy\.status!==405/);
+  assert.match(rest,/p\.ignored!==true/);
+  assert.doesNotMatch(rest,/charge\.success|api\.paystack\.co|wrangler secret put|INSERT INTO public\.assessment_score_entries/);
+});
