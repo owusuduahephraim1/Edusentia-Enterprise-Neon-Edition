@@ -123,7 +123,7 @@ test("Cloudflare Pages clean-URL canonicalization is exact-origin and preserves 
     assert.equal(u.origin,ORIGIN);
     if(["/applicant-setup.html","/applicant-status.html"].includes(u.pathname))
       return new Response(null,{status:308,headers:{location:u.pathname.slice(0,-5)+u.search}});
-    const filename=u.pathname.replace(/^\\//,"")+
+    const filename=u.pathname.slice(1)+
       (["/applicant-setup","/applicant-status"].includes(u.pathname)?".html":"");
     return new Response(fs.readFileSync("frontend/"+filename),{status:200});
   };
