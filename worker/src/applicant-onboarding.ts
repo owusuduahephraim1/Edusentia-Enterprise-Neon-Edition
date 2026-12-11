@@ -136,26 +136,64 @@ export async function handleApplicantOnboarding(
   if(method==="POST"&&path==="/api/public/applicant/resend"){
     const b=await readJson<any>(request);
     await verifyTurnstile(env,String(b.turnstileToken||""),request,"applicant_resend");
-    const email=normalizedEmail(b.email);
-    if(!validEmail(email))return json(ACCEPTED,202);
-    const found=await sql`select a.registration_id,r.school_name from platform.registration_applicant_accounts a
+    const email=normalizedEmail(b.email),reference=String(b.registrationId||"").trim();
+    if(!validEmail(email)||(reference&&!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(reference)))
+      return json(ACCEPTED,202);
+    // Never disclose whether an application exists. Reject missing provider
+    // configuration before querying registrations, regardless of email.
+    if(!env.RESEND_API_KEY||!env.EMAIL_FROM)
+      return error("applicant_email_unavailable","Applicant verification email is not configured",503,requestId);
+    linkFor(env,randomToken(32));
+    // Existing pending applicants: a five-send limit and 90s cooldown, with
+    // recovery after 24h instead of permanent resend lockout.
+    const found=await sql`select a.registration_id,r.school_name
+       from platform.registration_applicant_accounts a
        join platform.school_registrations r on r.id=a.registration_id
        where a.email_normalized=${email} and a.verified_at is null and r.status='pending'
-         and a.verification_send_count<5
+         and (${reference}='' or a.registration_id::text=${reference})
+         and (a.verification_send_count<5 or a.verification_sent_at<now()-interval '24 hours')
          and (a.verification_sent_at is null or a.verification_sent_at<now()-interval '90 seconds')
-       order by a.created_at desc limit 1`;
-    if(found[0]){
+       order by a.created_at desc limit 2`;
+    if(found.length===1){
       const row=found[0] as any,token=randomToken(32),hash=await verificationHash(env,token);
       const updated=await sql`update platform.registration_applicant_accounts
          set verification_token_hash=${hash},verification_expires_at=now()+interval '30 minutes',
-             verification_sent_at=now(),verification_send_count=verification_send_count+1,updated_at=now()
+             verification_sent_at=now(),
+             verification_send_count=case when verification_sent_at<now()-interval '24 hours'
+               then 1 else verification_send_count+1 end,updated_at=now()
          where registration_id=${row.registration_id}::uuid and verified_at is null
-           and verification_send_count<5
-           and verification_sent_at<now()-interval '90 seconds'
+           and (verification_send_count<5 or verification_sent_at<now()-interval '24 hours')
+           and (verification_sent_at is null or verification_sent_at<now()-interval '90 seconds')
          returning registration_id`;
       if(updated[0]){
         try{await sendVerification(env,email,String(row.school_name),token,String(row.registration_id));}
-        catch(e){console.warn(JSON.stringify({event:"applicant.verification_send_failed"}));}
+        catch{console.warn(JSON.stringify({event:"applicant.verification_send_failed"}));}
+      }
+    }else if(found.length===0){
+      // Exactly one existing PENDING legacy registration can start email setup.
+      // It cannot approve, provision, or access the school. Send ONLY to its
+      // stored contact email and never return a verification token publicly.
+      const legacy=await sql`select r.id as registration_id,r.school_name
+        from platform.school_registrations r
+        where r.status='pending' and lower(btrim(r.contact_email))=${email}
+          and (${reference}='' or r.id::text=${reference})
+          and not exists(select 1 from platform.registration_applicant_accounts a where a.registration_id=r.id)
+        order by r.created_at desc limit 2`;
+      if(legacy.length===1){
+        const row=legacy[0] as any,token=randomToken(32),hash=await verificationHash(env,token);
+        // Atomic INSERT..SELECT prevents approval/denial and claim races.
+        const inserted=await sql`insert into platform.registration_applicant_accounts
+          (registration_id,email_normalized,verification_token_hash,verification_expires_at,
+           verification_sent_at,verification_send_count)
+          select r.id,lower(btrim(r.contact_email)),${hash},now()+interval '30 minutes',now(),1
+          from platform.school_registrations r
+          where r.id=${row.registration_id}::uuid and r.status='pending'
+            and lower(btrim(r.contact_email))=${email}
+          on conflict (registration_id) do nothing returning registration_id`;
+        if(inserted[0]){
+          try{await sendVerification(env,email,String(row.school_name),token,String(row.registration_id));}
+          catch{console.warn(JSON.stringify({event:"applicant.verification_send_failed"}));}
+        }
       }
     }
     return json(ACCEPTED,202);
