@@ -96,3 +96,44 @@ jobs:
         if: always()
         run: |
           echo "NIS SBA: pinned frozen Worker plus original live-payment files and one new SBA handler; no student aliases, no production secret, no Cloudflare, Paystack or Neon write; no serving traffic change." >> "$GITHUB_STEP_SUMMARY"
+
+  audit-serving-worker-readonly:
+    # Cloudflare credentials are NEVER available to pull-request jobs.
+    # This job performs GET/list commands only, AFTER merging and passing
+    # the isolated four-file Worker build. It does not upload or deploy.
+    needs: isolated-build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Read actual serving Cloudflare Worker traffic allocation only
+        working-directory: worker
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN"
+          test -n "$CLOUDFLARE_ACCOUNT_ID"
+          npx --yes wrangler@4.151.3 deployments list --json > "$RUNNER_TEMP/nis-sba-serving-versions.json"
+          node --input-type=module <<'NODE'
+          import {readFileSync} from 'node:fs';
+          const input=JSON.parse(readFileSync(process.env.RUNNER_TEMP+'/nis-sba-serving-versions.json','utf8'));
+          const deployments=Array.isArray(input)?input:Array.isArray(input.deployments)?input.deployments:[];
+          if(!deployments.length)throw Error('Active Worker deployment evidence unavailable');
+          const latest=deployments[0];
+          const versions=Array.isArray(latest.versions)?latest.versions:[];
+          if(versions.length!==1||Number(versions[0].percentage)!==100||
+             !/^[0-9a-f-]{36}$/i.test(String(versions[0].version_id||'')))
+            throw Error('Active Worker not pinned to a single 100% version');
+          const id=versions[0].version_id;
+          console.log('Read-only current Cloudflare Worker serving version: '+id+' at 100% traffic.');
+          process.stdout.write('No Cloudflare changes made; billing and student-alias releases unchanged.\n');
+          NODE
+          rm -f "$RUNNER_TEMP/nis-sba-serving-versions.json"
+          echo "Cloudflare deployment audited read-only. No Worker upload/deploy or credential changes." >> "$GITHUB_STEP_SUMMARY"
