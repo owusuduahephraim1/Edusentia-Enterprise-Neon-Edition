@@ -108,7 +108,7 @@ jobs:
         working-directory: candidate/worker
         run: |
           set -euo pipefail
-          cleanup(){ rm -f wrangler-nis-sba-owner-upload.jsonc "$RUNNER_TEMP/nis-sba-baseline-bindings.json" "$RUNNER_TEMP/nis-sba-uploaded-version-id.txt" "$RUNNER_TEMP/nis-sba-payment-before.json" "$RUNNER_TEMP/nis-sba-payment-state.json"; }
+          cleanup(){ rm -f wrangler-nis-sba-owner-upload.jsonc "$RUNNER_TEMP/nis-sba-baseline-bindings.json" "$RUNNER_TEMP/nis-sba-uploaded-version-id.txt" "$RUNNER_TEMP/nis-sba-payment-before.json" "$RUNNER_TEMP/nis-sba-payment-state.json" "$RUNNER_TEMP/nis-sba-baseline-secret-names.json"; }
           trap cleanup EXIT
           tag="nis-sba-$(git rev-parse --short HEAD)-$GITHUB_RUN_ID"
           npx --yes wrangler@4.151.3 versions upload \
