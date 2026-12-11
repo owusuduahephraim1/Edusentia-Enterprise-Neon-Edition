@@ -155,15 +155,24 @@ async function httpJson(path,options={}){
   return {status:response.status,body:data};
 }
 export async function verifyStagingPages(){
+  const digest=data=>createHash("sha256").update(data).digest("hex");
   for(const page of ["config.js","applicant-setup.html","applicant-status.html","applicant-onboarding.js"]){
-    const file=fs.readFileSync("frontend/"+page);
-    const remote=await fetch(ORIGIN+"/"+page+"?qa="+encodeURIComponent(process.env.GITHUB_SHA),{
-      redirect:"error",signal:AbortSignal.timeout(15000),headers:{"Cache-Control":"no-cache"}
-    }).catch(()=>null);
-    if(!remote?.ok)refuse("QA_PAGES_NOT_PUBLISHED");
-    const content=Buffer.from(await remote.arrayBuffer());
-    const hash=d=>createHash("sha256").update(d).digest("hex");
-    if(hash(file)!==hash(content))refuse("QA_PAGES_SOURCE_MISMATCH");
+    const expected=digest(fs.readFileSync("frontend/"+page));
+    let matched=false;
+    // CDN publication may propagate after Wrangler reports successful Pages upload.
+    // Retry before ANY paid-provider call. Never weaken the exact SHA-256 check.
+    for(let attempt=0;attempt<15;attempt++){
+      const remote=await fetch(ORIGIN+"/"+page+"?qa="+
+        encodeURIComponent(process.env.GITHUB_SHA+"-"+attempt),{
+        redirect:"error",signal:AbortSignal.timeout(15000),
+        headers:{"Cache-Control":"no-cache"}
+      }).catch(()=>null);
+      if(remote?.ok&&digest(Buffer.from(await remote.arrayBuffer()))===expected){
+        matched=true;break;
+      }
+      await new Promise(resolve=>setTimeout(resolve,2000));
+    }
+    if(!matched)refuse("QA_PAGES_SOURCE_MISMATCH");
   }
   return true;
 }
