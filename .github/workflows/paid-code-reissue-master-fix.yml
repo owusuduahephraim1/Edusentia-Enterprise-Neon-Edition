@@ -1,0 +1,122 @@
+name: Apply paid licence reissue privilege repair (OWNER-APPROVED ONLY)
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: Type APPLY_NIPE_PAID_CODE_REISSUE_ACL_FIX
+        type: string
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: paid-license-reissue-owner-migration
+  cancel-in-progress: false
+jobs:
+  guarded-master-fix:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: paystack-live-verification
+    env:
+      OWNER_DATABASE_URL: ${{ secrets.EDUSENTIA_PRODUCTION_OWNER_DATABASE_URL }}
+      EXPECTED_PRIMARY_HOST: ep-green-night-b5ctawee.c-7.us-east-2.aws.neon.tech
+    steps:
+      - name: Require approved owner, main, exact repository, and confirmation
+        shell: bash
+        env:
+          CONFIRMATION: ${{ inputs.confirmation }}
+          OWNER: ${{ github.actor }}
+          REF: ${{ github.ref }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          test "$OWNER" = 'owusuduahephraim1'
+          test "$REPO" = 'owusuduahephraim1/Edusentia-Enterprise-Neon-Edition'
+          test "$REF" = 'refs/heads/main'
+          test "$CONFIRMATION" = 'APPLY_NIPE_PAID_CODE_REISSUE_ACL_FIX'
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify isolated test contract before production change
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s database/migrations/0025o_paid_license_reissue_runtime_privilege_fix.sql
+          node --test tests/paid-license-reissue-safeguards.test.mjs
+          if grep -Eiq 'grant[[:space:]]+update[[:space:]]+on[[:space:]]+platform[.]plan_authorizations' database/migrations/0025o_paid_license_reissue_runtime_privilege_fix.sql; then
+            echo '::error::Direct licensing-table UPDATE is forbidden.'
+            exit 1
+          fi
+      - name: Require exact existing production Neon owner identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$OWNER_DATABASE_URL" || {
+            echo '::error::Configure EDUSENTIA_PRODUCTION_OWNER_DATABASE_URL in the existing protected paystack-live-verification environment.'
+            exit 1
+          }
+          echo "::add-mask::$OWNER_DATABASE_URL"
+          node --input-type=module <<'NODE'
+          let u;try{u=new URL(process.env.OWNER_DATABASE_URL);}catch{throw Error("Invalid protected production owner connection");}
+          if(!["postgres:","postgresql:"].includes(u.protocol) ||
+             u.username!=="edusentia_owner" || !u.password ||
+             u.pathname!=="/edusentia" ||
+             u.hostname.replace("-pooler.",".")!==process.env.EXPECTED_PRIMARY_HOST ||
+             !["require","verify-full"].includes(u.searchParams.get("sslmode")||""))
+            throw Error("Connection must use the exact production owner, master database, host and SSL.");
+          console.log("Target approved without printing credentials.");
+          NODE
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client
+      - name: Read-only preflight and financial record count baseline
+        id: before
+        shell: bash
+        run: |
+          set -euo pipefail
+          role_db="$(psql "$OWNER_DATABASE_URL" -XAt -v ON_ERROR_STOP=1 -c 'select current_user||chr(124)||current_database()')"
+          test "$role_db" = 'edusentia_owner|edusentia'
+          permitted="$(psql "$OWNER_DATABASE_URL" -XAt -v ON_ERROR_STOP=1 -c "
+            select
+              exists(select 1 from app.schema_migrations where version='0025g_platform_subscription_billing')
+              and to_regprocedure('platform.reissue_paid_order_authorization(uuid,uuid,text,text,text)') is not null
+              and has_table_privilege('edusentia_worker_runtime','platform.plan_authorizations','SELECT')
+              and not has_table_privilege('edusentia_worker_runtime','platform.plan_authorizations','UPDATE')
+              and has_table_privilege('edusentia_runtime','platform.plan_authorizations','SELECT')
+              and not has_table_privilege('edusentia_runtime','platform.plan_authorizations','UPDATE')
+              and not (select prosecdef from pg_proc where oid='platform.reissue_paid_order_authorization(uuid,uuid,text,text,text)'::regprocedure)
+          ")"
+          test "$permitted" = t || {
+            echo '::error::Database rights or installed migration differ from the reviewed baseline.'
+            exit 1
+          }
+          counts="$(psql "$OWNER_DATABASE_URL" -XAt -v ON_ERROR_STOP=1 -c "select (select count(*) from platform.billing_orders)||'|'||(select count(*) from platform.plan_authorizations)||'|'||(select count(*) from platform.billing_events)")"
+          echo "counts=$counts" >> "$GITHUB_OUTPUT"
+      - name: Apply the sole reviewed master function migration
+        shell: bash
+        run: |
+          set -euo pipefail
+          psql "$OWNER_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f database/migrations/0025o_paid_license_reissue_runtime_privilege_fix.sql
+      - name: Verify privileges and unchanged financial records
+        shell: bash
+        env:
+          BASELINE_COUNTS: ${{ steps.before.outputs.counts }}
+        run: |
+          set -euo pipefail
+          verified="$(psql "$OWNER_DATABASE_URL" -XAt -v ON_ERROR_STOP=1 -c "
+            select exists(select 1 from app.schema_migrations where version='0025o_paid_license_reissue_runtime_privilege_fix')
+              and not (select prosecdef from pg_proc where oid='platform.reissue_paid_order_authorization(uuid,uuid,text,text,text)'::regprocedure)
+              and has_function_privilege('edusentia_worker_runtime','platform.reissue_paid_order_authorization(uuid,uuid,text,text,text)','EXECUTE')
+              and has_function_privilege('edusentia_runtime','platform.reissue_paid_order_authorization(uuid,uuid,text,text,text)','EXECUTE')
+              and not has_table_privilege('edusentia_worker_runtime','platform.plan_authorizations','UPDATE')
+              and not has_table_privilege('edusentia_runtime','platform.plan_authorizations','UPDATE')
+          ")"
+          test "$verified" = t
+          after="$(psql "$OWNER_DATABASE_URL" -XAt -v ON_ERROR_STOP=1 -c "select (select count(*) from platform.billing_orders)||'|'||(select count(*) from platform.plan_authorizations)||'|'||(select count(*) from platform.billing_events)")"
+          test "$after" = "$BASELINE_COUNTS"
+          {
+            echo '### Nipe paid-code reissue database repair: PASS'
+            echo 'Master-only function repaired with owner approval. Financial rows unchanged; no licence code issued or activated.'
+            echo 'No direct licensing-table UPDATE privileges granted. All school/payment dates and existing codes preserved.'
+            echo 'Deploy approved Pages asset next; issue a new unused code near the authorized coverage start.'
+          } >> "$GITHUB_STEP_SUMMARY"
