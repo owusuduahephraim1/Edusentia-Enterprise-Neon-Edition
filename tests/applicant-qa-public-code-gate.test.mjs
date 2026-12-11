@@ -98,8 +98,8 @@ test("synthetic Basic and SHS approval and denial run in a rollback-only QA tran
   assert.match(query,/^begin;$/m);
   assert.match(query,/^rollback;$/m);
   assert.doesNotMatch(query,/^commit;$/m);
-  assert.match(query,/platform\\.approve_registration/);
-  assert.match(query,/platform\\.deny_registration/);
+  assert.match(query,/platform\.approve_registration/);
+  assert.match(query,/platform\.deny_registration/);
   assert.match(query,/basic_jhs/);
   assert.match(query,/senior_high/);
   assert.match(query,/requires_paid_activation/);
@@ -134,7 +134,7 @@ test("release workflow never runs database schema installation on PR, schedule o
   assert.match(yaml,/environment: qa-template-maintenance/);
   assert.match(yaml,/INSTALL_QA_PUBLIC_CODES/);
   assert.match(yaml,/REHEARSE_QA_APPROVAL_ROLLBACK/);
-  assert.match(yaml,/applicant-qa-public-code-gate\\.mjs rehearse/);
+  assert.match(yaml,/applicant-qa-public-code-gate\.mjs rehearse/);
   assert.match(yaml,/I_APPROVE_QA_ONLY_PUBLIC_CODE_MIGRATION/);
   assert.match(yaml,/github.actor == 'owusuduahephraim1'/);
   assert.match(yaml,/github.ref == 'refs\/heads\/main'/);
