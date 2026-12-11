@@ -250,10 +250,11 @@ test("installed PWA checks for a fresh service worker without browser cache reus
   assert.match(sw,/liveCodeAsset/);
 });
 
-test("Pages deployment follows every main commit and verifies the live release identity",()=>{
+test("Pages deployment publishes frontend changes or verified Worker releases, never unrelated main commits",()=>{
   const workflow=read(".github/workflows/deploy-pages.yml");
-  assert.match(workflow,/push: \{branches: \[main\]\}/);
-  assert.doesNotMatch(workflow,/push: \{branches: \[main\], paths:/);
+  assert.match(workflow,/push: \{branches: \[main\], paths: \["frontend\/\*\*"\]\}/);
+  assert.match(workflow,/workflow_run:/);
+  assert.match(workflow,/workflows: \["Deploy Cloudflare Worker"\]/);
   assert.match(workflow,/deployment-meta\.json/);
   assert.match(workflow,/GITHUB_SHA/);
   assert.match(workflow,/Verify live deployment consistency/);
