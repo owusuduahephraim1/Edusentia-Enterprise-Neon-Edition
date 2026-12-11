@@ -5,7 +5,7 @@ import vm from "node:vm";
 import {stripTypeScriptTypes} from "node:module";
 import {
  ACTION,ORIGIN,QA_EMAIL,WORKER_URL,prepareConfig,verifyBindings,normalizeQaVersionBindings,
- BEFORE_SQL,AFTER_SQL,guard
+ BEFORE_SQL,AFTER_SQL,guard,trustedQaPagesRedirect,verifyStagingPages
 } from "../scripts/applicant-staging-real-email.mjs";
 
 const source=fs.readFileSync("worker/src/applicant-onboarding.ts","utf8");
@@ -104,6 +104,39 @@ test("protected real staging deployment validates secret names, R2, exact flags 
   assert.throws(()=>verifyBindings(bindings.filter(b=>b.name!=="RESEND_API_KEY")) ,/QA_REQUIRED_SECRET_MISSING/);
   assert.throws(()=>verifyBindings(bindings.filter(b=>b.name!=="TURNSTILE_SECRET")) ,/QA_REQUIRED_SECRET_MISSING/);
 });
+test("Cloudflare Pages clean-URL canonicalization is exact-origin and preserves SHA-256 validation",async()=>{
+  const request=ORIGIN+"/applicant-setup.html?qa=known-sha-1";
+  assert.equal(trustedQaPagesRedirect("applicant-setup.html",request,"/applicant-setup"),
+    ORIGIN+"/applicant-setup?qa=known-sha-1");
+  assert.equal(trustedQaPagesRedirect("applicant-setup.html",request,
+    ORIGIN+"/applicant-setup?qa=known-sha-1"),ORIGIN+"/applicant-setup?qa=known-sha-1");
+  for(const location of ["https://app.edusentia.com/applicant-setup",
+    "//attacker.example/applicant-setup","/applicant-setup/","/applicant-setup?qa=changed",
+    "/applicant-status","/applicant-setup#fragment"]){
+    assert.equal(trustedQaPagesRedirect("applicant-setup.html",request,location),null);
+  }
+  assert.equal(trustedQaPagesRedirect("config.js",ORIGIN+"/config.js?qa=test","/config"),null);
+  const priorFetch=globalThis.fetch,oldSha=process.env.GITHUB_SHA,requests=[];
+  process.env.GITHUB_SHA="qa-test-commit";
+  globalThis.fetch=async(url,options)=>{
+    const u=new URL(url);requests.push({pathname:u.pathname,redirect:options.redirect});
+    assert.equal(u.origin,ORIGIN);
+    if(["/applicant-setup.html","/applicant-status.html"].includes(u.pathname))
+      return new Response(null,{status:308,headers:{location:u.pathname.slice(0,-5)+u.search}});
+    const filename=u.pathname.replace(/^\\//,"")+
+      (["/applicant-setup","/applicant-status"].includes(u.pathname)?".html":"");
+    return new Response(fs.readFileSync("frontend/"+filename),{status:200});
+  };
+  try{
+    assert.equal(await verifyStagingPages(),true);
+    assert.equal(requests.filter(r=>r.redirect==="error").length,2);
+    assert.equal(requests.filter(r=>r.redirect==="manual").length,4);
+  }finally{
+    globalThis.fetch=priorFetch;
+    if(oldSha===undefined)delete process.env.GITHUB_SHA;else process.env.GITHUB_SHA=oldSha;
+  }
+});
+
 test("read-only QA master before and after verifies exact synthetic identity without exposing token",()=>{
   assert.match(BEFORE_SQL,/neon.branch_id/);
   assert.match(AFTER_SQL,/QA Applicant Verified Email Pilot/);
