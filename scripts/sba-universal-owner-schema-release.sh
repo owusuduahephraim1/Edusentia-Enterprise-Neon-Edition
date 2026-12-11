@@ -16,7 +16,7 @@ export MASTER NIS_DB TEMPLATE_DB
 db_url() {
   DB_NAME="$1" node --input-type=module -e '
     const u=new URL(process.env.MASTER);
-    if(!u.hostname.endsWith(".neon.tech")||u.hostname.includes("-pooler.")||
+    if(u.hostname!=="ep-green-night-b5ctawee.c-7.us-east-2.aws.neon.tech"||
        u.pathname!=="/edusentia")throw Error("Only direct production Neon master endpoint is supported");
     u.pathname="/"+process.env.DB_NAME;
     process.stdout.write(u.toString());
