@@ -45,8 +45,11 @@ test("Live worker upload checks active pinned version, billing secrets and ident
   assert.match(policy,/PAYSTACK_SECRET_KEY/);
   assert.match(policy,/PAYSTACK_WEBHOOK_SECRET/);
   assert.match(policy,/LICENSE_RENEWAL_DATABASE_URL/);
-  assert.match(agent,/validateServingPaymentBindings\(actual\.bindings\)/);
-  assert.match(agent,/validateServingPaymentBindings\(uploaded\.bindings\)/);
+  assert.match(agent,/listSecretNames\(\)/);
+  assert.match(agent,/workers\/scripts\/.*\/secrets/);
+  assert.match(agent,/validateServingPaymentBindings\(actual\.bindings,Date\.now\(\),verifiedSecretNames\)/);
+  assert.match(agent,/validateServingPaymentBindings\(uploaded\.bindings,Date\.now\(\),confirmedSecrets\)/);
+  assert.match(agent,/JSON\.stringify\(confirmedSecrets\)!==JSON\.stringify\(baselineSecrets\)/);
   assert.match(agent,/original.*Worker version|serving Worker changed/i);
   assert.doesNotMatch(agent,/console\.log\([^)]*b\.text|console\.log\([^)]*process\.env\.CLOUDFLARE_API_TOKEN/);
 });

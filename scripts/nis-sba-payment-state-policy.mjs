@@ -1,7 +1,7 @@
 // Accept only recognized, fail-closed states from the PINNED, currently
 // serving Worker. Payment may have been disabled after the owner completed
 // the GH2 pilot. Never switch a disabled checkout on to release SBA code.
-export function validateServingPaymentBindings(bindings,now=Date.now()){
+export function validateServingPaymentBindings(bindings,now=Date.now(),verifiedSecretNames=null){
   if(!Array.isArray(bindings)||bindings.length<5)
     throw Error("Cloudflare Worker binding inventory unavailable");
   const map=new Map();
@@ -60,10 +60,36 @@ export function validateServingPaymentBindings(bindings,now=Date.now()){
     if(!Number.isFinite(timestamp)||timestamp>now)
       throw Error("Unreviewed or unexpired inactive pilot window");
   }
+  // Cloudflare Worker version metadata can omit protected secret bindings.
+  // An absence is NOT evidence that the secret is missing or preserved.
+  // Require an independent, read-only script secret-inventory GET (names and
+  // types ONLY) to support missing metadata. Any conflicting type still fails.
+  // Do not substitute an invented secret or payment credential.
+  const inventory=new Map();
+  if(verifiedSecretNames!==null){
+    if(!Array.isArray(verifiedSecretNames)||verifiedSecretNames.length<4)
+      throw Error("Independent Cloudflare secret-name inventory unavailable");
+    for(const entry of verifiedSecretNames){
+      if(typeof entry?.name!=="string"||typeof entry?.type!=="string"||
+         inventory.has(entry.name))
+        throw Error("Independent Cloudflare secret-name inventory malformed");
+      inventory.set(entry.name,entry.type);
+    }
+  }
   for(const name of ["PAYSTACK_SECRET_KEY","PAYSTACK_WEBHOOK_SECRET","DATABASE_URL",
                       "LICENSE_RENEWAL_DATABASE_URL"]){
-    if(!["secret_text","secret_key"].includes(map.get(name)?.type))
-      throw Error("Protected Worker secret binding missing or changed type: "+name);
+    const versionType=map.get(name)?.type;
+    if(versionType!==undefined&&!["secret_text","secret_key"].includes(versionType))
+      throw Error("Protected Worker secret binding has unexpected version type: "+name);
+    const confirmedType=inventory.get(name);
+    if(verifiedSecretNames!==null){
+      if(confirmedType!=="secret_text"&&confirmedType!=="secret_key")
+        throw Error("Protected Worker secret absent from independent names-only API: "+name);
+      if(versionType!==undefined&&versionType!==confirmedType)
+        throw Error("Worker version and script secret inventory disagree: "+name);
+    }else if(versionType===undefined){
+      throw Error("Protected Worker secret cannot be verified from version metadata alone: "+name);
+    }
   }
   if(!bindings.some(x=>x.type==="r2_bucket"&&
       x.bucket_name==="edusentia-enterprise-neon"))
