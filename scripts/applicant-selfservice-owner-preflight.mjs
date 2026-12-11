@@ -3,6 +3,7 @@
 // print API exceptions, or persist raw content in CI artifacts.
 import fs from "node:fs";
 import {assertServingDeployment} from "./nis-sba-serving-deployment.mjs";
+import {validateServingPaymentBindings} from "./nis-sba-payment-state-policy.mjs";
 
 export const WORKER="edusentia-enterprise-neon-api";
 export const PINNED_SERVING_VERSION="2f127bd8-90e9-431a-a857-2030fdbd902d";
@@ -10,7 +11,7 @@ const REQUIRED_SECRETS=["DATABASE_URL","PROVISIONER_DATABASE_URL",
   "SESSION_PEPPER","TURNSTILE_SECRET","RESEND_API_KEY","EMAIL_FROM"];
 
 function fail(label){throw Error("Applicant activation readiness: "+label);}
-export function inspectBindings(bindings,secretNames){
+export function inspectBindings(bindings,secretNames,now=Date.now()){
   if(!Array.isArray(bindings)||!Array.isArray(secretNames))fail("binding evidence missing");
   const seen=new Map();
   for(const binding of bindings){
@@ -23,8 +24,12 @@ export function inspectBindings(bindings,secretNames){
     names.set(secret.name,secret.type);
   }
   for(const name of REQUIRED_SECRETS){
-    if(seen.get(name)?.type!=="secret_text"||names.get(name)!=="secret_text")
-      fail("required protected secret binding absent: "+name);
+    // Cloudflare version metadata may omit secret descriptors. Independent
+    // script secret inventory (names/types only) is the authoritative proof.
+    const inventoryType=names.get(name),versionType=seen.get(name)?.type;
+    if(inventoryType!=="secret_text"||
+       (versionType!==undefined&&versionType!==inventoryType))
+      fail("required protected secret binding absent or mismatched: "+name);
   }
   const plain=name=>{
     const item=seen.get(name);
@@ -37,8 +42,6 @@ export function inspectBindings(bindings,secretNames){
     fail("applicant flag has unreviewed value");
   if(plain("SCHOOL_ACCESS_GATE_ENABLED")!=="false")
     fail("paid school access guard has changed; Nipe parity must be reverified");
-  if(plain("BILLING_CHECKOUT_ENABLED")!=="false")
-    fail("unapproved public checkout is enabled");
   if(plain("APPLICANT_SETUP_URL")!=="https://app.edusentia.com/applicant-setup.html")
     fail("applicant email URL is not the trusted canonical HTTPS path");
   const allowed=[plain("APP_ORIGIN"),...(plain("ADDITIONAL_APP_ORIGINS")||"").split(",")].filter(Boolean);
@@ -47,16 +50,21 @@ export function inspectBindings(bindings,secretNames){
   const obj=seen.get("OBJECTS");
   if(obj?.type!=="r2_bucket"||obj?.bucket_name!=="edusentia-enterprise-neon")
     fail("production storage binding identity mismatch");
-  // Preserve exactly the active payment/checkout/webhook settings at release.
-  // A source config value is not authoritative over currently serving bindings.
-  for(const name of ["PAYSTACK_MODE","PAYSTACK_LIVE_APPROVED","PAYSTACK_WEBHOOK_SIGNING_MODE"]){
-    if(!plain(name))fail("serving payment policy binding absent or empty: "+name);
-  }
+  // Reuse the SAME reviewed payment-state validator as the successful
+  // universal SBA production release. At that release, the Worker preserved
+  // a LIVE Nipe-only GHS2 pilot whose checkout flag remains true, but whose
+  // authorization window had expired. Forcing checkout=false here would
+  // falsely reject the serving Worker or tempt an unsafe binding change.
+  // This validates the expiration, precise Nipe-only scope, payment signing,
+  // independent payment secret inventory and private R2 identity.
+  const payment=validateServingPaymentBindings(bindings,now,secretNames);
   return Object.freeze({
     applicantLoginDisabled:true,schoolAccessGateDisabled:true,
-    billingCheckoutDisabled:true,verifiedSenderPair:true,
-    canonicalApplicantSetup:true,paymentBindingsPresent:true,
-    storageIdentityVerified:true
+    verifiedSenderPair:true,canonicalApplicantSetup:true,
+    storageIdentityVerified:true,
+    paymentState:payment.state,
+    paymentPilotExpiredOrDisabled:true,
+    noNewPaymentAuthorization:true
   });
 }
 export function assertContext(env){
