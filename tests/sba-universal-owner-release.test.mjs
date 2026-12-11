@@ -30,9 +30,11 @@ test("Universal SBA source and serving Worker version are explicitly pinned",()=
   assert.doesNotMatch(attestation,/student_public_aliases/);
 });
 test("School migration is additive and identity-gated, marks are hash-checked",()=>{
-  const productionHost="ep-green-night-b5ctawee.c-7.us-east-2.aws.neon.tech";
-  assert.ok(schema.includes(productionHost));
-  assert.ok(flow.includes(productionHost));
+  const productionBranch="br-billowing-sun-b5jctvmk";
+  assert.ok(schema.includes(productionBranch));
+  assert.ok(flow.includes(productionBranch));
+  assert.match(schema,/attest_production_branch/);
+  assert.match(flow,/sba-universal-neon-target\.mjs/);
   assert.match(schema,/edusentia_nis_000001/);
   assert.match(schema,/NIS-000001/);
   assert.match(schema,/edusentia_tenant_template/);
