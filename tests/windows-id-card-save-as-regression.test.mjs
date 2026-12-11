@@ -12,7 +12,7 @@ function desktop(windowOverrides={}) {
   const window={__EDUSENTIA_WINDOWS_DESKTOP__:true,...windowOverrides};
   class Anchor {click(){}}
   const context={
-    window,location:{origin:"https://owusuduahephraim1.github.io",pathname:"/Edusentia-Enterprise-Neon-Edition/"},
+    window,location:{origin:"https://app.edusentia.com",pathname:"/"},
     Blob,Uint8Array,Promise,Map,Date,JSON,String,URL:{
       createObjectURL:()=> "blob:document",revokeObjectURL(){}},
     HTMLAnchorElement:Anchor,
@@ -97,9 +97,9 @@ test("Windows native shell parents dialogs, injects Windows marker, and retains 
   for (const cfg of [dev,release]){
     assert.equal(cfg.app.windows[0].label,"main");
     assert.equal(cfg.app.withGlobalTauri,true);
-    assert.deepEqual(cfg.app.security.capabilities[0].permissions,["allow-save-document","allow-open-messaging-link"]);
+    assert.deepEqual(cfg.app.security.capabilities[0].permissions,["allow-save-document","allow-open-messaging-link","allow-open-secure-browser-workspace"]);
     assert.deepEqual(cfg.app.security.capabilities[0].remote.urls,
-      ["https://owusuduahephraim1.github.io/Edusentia-Enterprise-Neon-Edition/*"]);
+      ["https://app.edusentia.com/*"]);
   }
   assert.match(winSource,/window: tauri::WebviewWindow/);
   assert.match(winSource,/\.set_parent\(&window\)/);
