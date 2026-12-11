@@ -359,6 +359,27 @@
   function pageError(error){return `<div class="panel pad"><div class="verify-state invalid">${escapeHtml(friendly(error))}</div><p class="muted">Use Refresh to retry. If the problem continues, contact the platform administrator.</p></div>`; }
 
   function resetTurnstile(){turnstileToken="";if(window.turnstile&&turnstileWidgetId!=null){try{window.turnstile.reset(turnstileWidgetId);}catch{}}}
+  // In Windows WebView2 and restored browser pages, Turnstile can display
+  // "Success!" even when its success callback did not update our JS variable.
+  // Read the live response from the SAME widget immediately before login.
+  // Never infer success from the appearance of the iframe; the Worker must
+  // still validate this one-time token with Cloudflare Siteverify.
+  function currentLoginTurnstileToken(){
+    if(!turnstileSiteKey)return "";
+    const widget=window.turnstile;
+    if(!widget||turnstileWidgetId==null)return "";
+    try{
+      if(typeof widget.isExpired==="function"&&widget.isExpired(turnstileWidgetId)){
+        turnstileToken="";
+        return "";
+      }
+      if(typeof widget.getResponse==="function"){
+        const live=String(widget.getResponse(turnstileWidgetId)||"").trim();
+        turnstileToken=live.length<=2048?live:"";
+      }
+    }catch{turnstileToken="";}
+    return turnstileToken;
+  }
   function renderTurnstile(){
     if(!turnstileSiteKey||!window.turnstile||turnstileWidgetId!=null||!byId("turnstileWidget"))return;
     turnstileWidgetId=window.turnstile.render("#turnstileWidget",{sitekey:turnstileSiteKey,action:platformMode?"platform_login":"login",theme:"auto",size:"flexible",callback:token=>{turnstileToken=String(token||"");message("");},"expired-callback":()=>{turnstileToken="";message("Verification expired. Please verify again.","error");},"error-callback":()=>{turnstileToken="";message("Human verification could not be completed. Please try again.","error");}});
@@ -1119,7 +1140,14 @@
 
   byId("loginForm")?.addEventListener("submit",async event=>{
     event.preventDefault();message("");const fd=new FormData(event.currentTarget),button=event.currentTarget.querySelector('button[type="submit"]');
-    if(turnstileSiteKey&&!turnstileToken){message("Complete the human verification before signing in.","error");renderTurnstile();return;}
+    if(turnstileSiteKey&&!currentLoginTurnstileToken()){
+      // Reset a green-but-unusable or expired challenge instead of trapping
+      // a Windows EXE user behind a stale visual success state.
+      if(turnstileWidgetId==null)renderTurnstile();
+      else resetTurnstile();
+      message("The security check did not provide a valid response. Complete the refreshed verification and try signing in again.","error");
+      return;
+    }
     const tenantCode=String(fd.get("tenantCode")||byId("tenantCodeFallback")?.value||"").trim().toUpperCase();
     button.disabled=true;
     try{
