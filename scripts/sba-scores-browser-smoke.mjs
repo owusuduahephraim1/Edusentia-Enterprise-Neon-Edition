@@ -76,6 +76,20 @@ async function makePage(browser,role,enabled,viewport){
           conflicting_results:0,locked_reports:0
         }};
         if(path.startsWith("/api/sba/roster?"))return {ok:true,result:scoreRoster};
+        if(path==="/api/sba/school-standardize"){
+          const scopes=Array.from({length:31},(_,i)=>({
+            class_id:String(ids.clazz)+"-"+i,subject_id:String(ids.subject)+"-"+i,
+            class_name:"Basic "+(3+i%6),
+            subject_name:i%3===0?"Religious & Moral Education (RME) with extended subject label":
+              i%3===1?"Computing (ICT)":"Mathematics",
+            status:i===0?"already_standard":i%7===0?"blocked_saved_results":"eligible"
+          }));
+          if(payload.action==="preview")return {ok:true,result:{
+            term_name:"Term 1",academic_year:"2026/2027",scopes,components,
+            fingerprint:"a".repeat(32)
+          }};
+          throw new Error("No score change is permitted in visual-only QA");
+        }
         if(path==="/api/sba/configure"){
           context.enabled=Boolean(payload.enabled);
           if(payload.enabled){
@@ -212,7 +226,67 @@ try{
     "Pilot preview must request selected new subject, not the prior approved one");
   assert.deepEqual(admin.errors,[]);
   await admin.page.close();
-  console.log("SBA real Chromium synthetic UI: desktop row-save, mobile learner cards, admin scope preview/approval PASS");
+  // Approval modal regression: application-wide input{width:100%} previously
+  // stretched each checkbox across its row, forcing subject names offscreen.
+  // Use 31 synthetic scopes, including marked/disabled rows, on real Chromium
+  // desktop and mobile. No school records, credentials or writes involved.
+  for(const viewport of [{width:1320,height:900},{width:390,height:844}]){
+    const layout=await makePage(browser,"system_admin",true,viewport);
+    await layout.page.addStyleTag({content:
+      'dialog{box-sizing:border-box;width:min(920px,calc(100vw - 20px));max-width:calc(100vw - 20px);padding:12px;border:1px solid #dbe4ef;border-radius:16px}'+
+      '#modalBody{max-height:75vh;overflow:auto;padding:10px}'+
+      'dialog input{box-sizing:border-box;width:100%;padding:10px;border:1px solid #ccc}'+
+      'dialog .button-row{display:flex;flex-wrap:wrap;gap:10px}'
+    });
+    await layout.page.locator("#sbaStandardize").click();
+    await layout.page.locator(".sba-standardize-list .sba-standardize-row").first().waitFor();
+    const result=await layout.page.evaluate(()=>{
+      const list=document.querySelector(".sba-standardize-list");
+      const row=list.querySelector(".sba-standardize-row:not(.is-protected)");
+      const check=row.querySelector('input[type="checkbox"]');
+      const info=row.querySelector("span");
+      const box=list.getBoundingClientRect(),rowBox=row.getBoundingClientRect();
+      const checkBox=check.getBoundingClientRect(),infoBox=info.getBoundingClientRect();
+      return {
+        rows:list.querySelectorAll(".sba-standardize-row").length,
+        checkboxWidth:checkBox.width,
+        listClientWidth:list.clientWidth,listScrollWidth:list.scrollWidth,
+        listClientHeight:list.clientHeight,listScrollHeight:list.scrollHeight,
+        rowLeft:rowBox.left,rowRight:rowBox.right,
+        boxLeft:box.left,boxRight:box.right,
+        infoLeft:infoBox.left,infoRight:infoBox.right,
+        checkboxRight:checkBox.right,
+        horizontalOverflow:getComputedStyle(list).overflowX
+      };
+    });
+    assert.equal(result.rows,31);
+    assert(result.checkboxWidth>=18&&result.checkboxWidth<=24,
+      "Standardization checkbox must be a legible fixed-size target: "+JSON.stringify(result));
+    assert(result.listScrollWidth<=result.listClientWidth+2,
+      "Approval rows must not require horizontal scrolling: "+JSON.stringify(result));
+    assert(result.rowLeft>=result.boxLeft-2&&result.rowRight<=result.boxRight+2,
+      "Each selection card must stay inside the list");
+    assert(result.infoLeft>=result.checkboxRight+4&&result.infoRight<=result.boxRight+1,
+      "Subject names and status must remain visible beside their checkbox");
+    assert(result.listScrollHeight>result.listClientHeight,
+      "Long school subject inventories should scroll vertically");
+    assert.equal(result.horizontalOverflow,"hidden");
+    const selectable=layout.page.locator(".sba-standardize-row:not(.is-protected)").first();
+    const box=selectable.locator('input[type="checkbox"]');
+    assert.equal(await box.isChecked(),false);
+    await selectable.click();
+    assert.equal(await box.isChecked(),true,"Entire subject row should be selectable");
+    assert(await layout.page.locator(".sba-standardize-row.is-protected input").first().isDisabled(),
+      "Historical scores remain protected");
+    await layout.page.locator("#sbaClearEligible").click();
+    assert.equal(await layout.page.locator("[data-sba-standard-scope]:checked").count(),0);
+    await layout.page.locator("#sbaSelectEligible").click();
+    assert.equal(await layout.page.locator("[data-sba-standard-scope]:checked").count(),26,
+      "Select all must include only eligible school subjects");
+    assert.deepEqual(layout.errors,[]);
+    await layout.page.close();
+  }
+  console.log("SBA real Chromium synthetic UI: desktop row-save, mobile learner cards, admin scope preview/approval and compact 31-scope schoolwide approval modal PASS");
 }finally{
   await browser.close();
 }
