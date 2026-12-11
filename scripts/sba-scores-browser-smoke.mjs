@@ -62,7 +62,7 @@ async function makePage(browser,role,enabled,viewport){
     if(typeof window.crypto.randomUUID!=="function")
       Object.defineProperty(window.crypto,"randomUUID",{configurable:true,value:()=>ids.year.replace(/0070$/,"0501")});
     window.EdusentiaShell={state:{
-      session:{membership:{tenantCode:"NIS-000001"}},
+      session:{membership:{tenantCode:"NIS-000001",tenantName:"QA School"}},
       boot:{tenant:{code:"NIS-000001"},sba_entry_enabled:enabled,sba_entry_scopes:context.scopes}
     }};
     const esc=v=>String(v??"").replaceAll("&","&amp;").replaceAll("<","&lt;")
@@ -161,6 +161,7 @@ try{
   // Desktop teacher route: rendered components, missing state, canonical single-row save.
   const desk=await makePage(browser,"subject_teacher",true,{width:1320,height:900});
   await desk.page.getByRole("heading",{name:"SBA Scores Entry"}).waitFor();
+  assert.equal(await desk.page.locator(".sba-scope-caption").innerText(),"QA School · QA Basic 3 · QA Mathematics · 2026/2027 · Term 1");
   assert.equal(await desk.page.locator("#sbaGrid tbody tr").count(),2);
   assert.equal(await desk.page.locator("#sbaGrid thead th").count(),10);
   assert.equal(await desk.page.locator("#sbaGrid input[data-sba-component]").count(),10);
@@ -241,6 +242,7 @@ try{
   const previewCall=await admin.page.evaluate(()=>
     window.TEST_CALLS.filter(x=>x.path.startsWith("/api/sba/preview-scope?")).at(-1).path);
   const previewUrl=new URL(previewCall,"https://staging.invalid");
+  assert.equal(await admin.page.locator(".sba-scope-caption").innerText(),"QA School · QA Basic 4 · QA Computing · 2026/2027 · Term 1");
   assert.equal(previewUrl.searchParams.get("class_id"),ids.alternateClass);
   assert.equal(previewUrl.searchParams.get("subject_id"),ids.alternateSubject,
     "Pilot preview must request selected new subject, not the prior approved one");
