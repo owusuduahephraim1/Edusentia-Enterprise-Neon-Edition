@@ -136,7 +136,6 @@ jobs:
           console.log('Read-only current Cloudflare Worker serving version: '+id+' at 100% traffic.');
           process.stdout.write('No Cloudflare changes made; billing and student-alias releases unchanged.\n');
           NODE
-          rm -f "$RUNNER_TEMP/nis-sba-serving-versions.json"
           echo "Cloudflare deployment audited read-only. No Worker upload/deploy or credential changes." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Audit actual pinned Paystack binding state only (no secrets, no writes)
@@ -170,5 +169,6 @@ jobs:
           console.log('Optional pilot-only binding names absent: '+(absent.join(', ')||'none'));
           console.log('No binding values or secrets printed. No Cloudflare or database changes.');
           NODE
+          rm -f "$RUNNER_TEMP/nis-sba-serving-versions.json"
           echo "Live Worker payment metadata safely classified, without any Worker upload or payment transaction." >> "$GITHUB_STEP_SUMMARY"
 
