@@ -256,6 +256,12 @@ try{
   await schoolwide.page.locator("#sbaStandardize").click();
   await schoolwide.page.locator("#modalTitle").getByText("Standardize school SBA subjects").waitFor();
   assert.equal(await schoolwide.page.locator("[data-sba-standard-scope]").count(),3);
+  await schoolwide.page.locator("#sbaSelectEligible").click();
+  assert.equal(await schoolwide.page.locator("[data-sba-standard-scope]:checked").count(),2,
+    "Select eligible must not select an already standardized or locked scope");
+  await schoolwide.page.locator("#sbaClearEligible").click();
+  assert.equal(await schoolwide.page.locator("[data-sba-standard-scope]:checked").count(),0,
+    "Clear selection must reset every review checkbox");
   await schoolwide.page.locator("[data-sba-standard-scope='2']").check();
   await schoolwide.page.locator("#sbaStandardizeNote").fill(
     "Synthetic NIS school administrator approved five-column Basic 4 Computing");
