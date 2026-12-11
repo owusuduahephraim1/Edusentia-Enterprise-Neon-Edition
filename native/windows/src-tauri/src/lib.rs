@@ -76,18 +76,21 @@ pub fn launch_supported_windows_client() -> bool {
     // Never search PATH, evaluate shell strings or accept a dynamic URL.
     for env_name in ["ProgramFiles", "ProgramFiles(x86)"] {
         if let Some(root) = env::var_os(env_name) {
-            let root = PathBuf::from(root);
-            browser_paths.push(root.join("Google").join("Chrome")
+            browser_paths.push(PathBuf::from(root).join("Google").join("Chrome")
                 .join("Application").join("chrome.exe"));
-            browser_paths.push(root.join("Microsoft").join("Edge")
-                .join("Application").join("msedge.exe"));
         }
     }
-    // Google Chrome also supports per-user installations. Opening a browser
-    // already installed by the current user does not grant it elevated rights.
+    // Chrome can be installed under the current user profile. Check it
+    // before falling back to Edge, since Chrome was the actually tested path.
     if let Some(local_app_data) = env::var_os("LOCALAPPDATA") {
         browser_paths.push(PathBuf::from(local_app_data).join("Google")
             .join("Chrome").join("Application").join("chrome.exe"));
+    }
+    for env_name in ["ProgramFiles", "ProgramFiles(x86)"] {
+        if let Some(root) = env::var_os(env_name) {
+            browser_paths.push(PathBuf::from(root).join("Microsoft").join("Edge")
+                .join("Application").join("msedge.exe"));
+        }
     }
     for browser in browser_paths {
         if !browser.is_file() { continue; }
