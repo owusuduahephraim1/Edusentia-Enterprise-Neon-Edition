@@ -42,6 +42,7 @@ export function prepareConfig(cfg){
   Object.assign(safe.env.staging.vars,{
     SCHOOL_APPLICANT_LOGIN_ENABLED:"true",
     APPLICANT_QA_OWNER_INBOX:QA_EMAIL,
+    EMAIL_FROM:"Edusentia <no-reply@notify.edusentia.com>",
     PAYSTACK_WEBHOOK_SIGNING_MODE:"disabled",
     PAYSTACK_WEBHOOK_DIAGNOSTIC_ENABLED:"false"
   });
