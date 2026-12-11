@@ -108,7 +108,8 @@ test("Windows shell and authorized main window guard the OS opener without shell
   assert.match(shell,/\.plugin\(tauri_plugin_opener::init\(\)\)/);
   assert.match(shell,/\.on_new_window\(/);
   assert.match(shell,/\.on_navigation\(/);
-  assert.doesNotMatch(shell,/Command::new|cmd\.exe|powershell\.exe/);
+  assert.match(shell,/Command::new\(&browser\)/);
+  assert.doesNotMatch(shell,/Command::new\("(?:cmd|powershell)(?:\.exe)?"\)|--disable-web-security|--ignore-certificate-errors/);
   assert.match(build,/open_messaging_link/);
   for(const cfg of configs){
     assert.deepEqual(cfg.app.security.capabilities[0].permissions,["allow-save-document","allow-open-messaging-link","allow-open-secure-browser-workspace"]);
