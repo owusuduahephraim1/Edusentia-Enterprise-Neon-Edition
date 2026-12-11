@@ -98,6 +98,13 @@
       '<div><span class="sba-eyebrow">EDUSENTIA • ACADEMIC ASSESSMENT</span><h3>SBA Scores Entry</h3><p>'+esc(subtitle)+'</p></div>'+
       '<span class="sba-banner-tag">Secure school workspace</span></section>';
   }
+  function selectedScopeCaption(className,subjectName,yearName,termName){
+    const shell=window.EdusentiaShell?.state;
+    const school=shell?.session?.membership?.tenantName||shell?.boot?.tenant?.name||
+      shell?.boot?.tenant?.school_name||shell?.session?.membership?.tenantCode||shell?.boot?.tenant?.code;
+    return '<span class="sba-scope-caption">'+esc([school,className,subjectName,yearName,termName]
+      .filter(Boolean).join(" · "))+'</span>';
+  }
   function renderDisabled(){
     const admin=role()==="system_admin";
     const managing=Boolean(state.context?.enabled&&state.manageScopes);
@@ -124,7 +131,7 @@
       [schoolCode,className,subjectName,"SBA 50:50 Pilot -",termName,yearName].filter(Boolean).join(" "):
       preview?.scheme_name;
     const previewPanel=preview?'<div class="sba-policy"><strong>'+esc(resolvedLabel||"Assessment scheme")+
-      '</strong><span>'+esc(text(preview.enrolled_learners))+' enrolled learners · '+arr(preview.components).length+
+      '</strong>'+selectedScopeCaption(className,subjectName,yearName,termName)+'<span>'+esc(text(preview.enrolled_learners))+' enrolled learners · '+arr(preview.components).length+
       ' assessment components · '+esc(text(preview.conflicting_results))+' historical scheme conflicts · '+esc(text(preview.locked_reports||0))+' locked reports</span></div>'+
       '<div class="sba-components">'+arr(preview.components).map(c=>
         '<div class="sba-component"><span>'+esc(c.name)+'</span><strong>Out of '+esc(fmt(c.maximum_score))+
@@ -387,7 +394,7 @@
       '<label class="field"><span>Term</span><select id="sbaTerm">'+options(terms,"id","name",state.term)+'</select></label>'+
       '<label class="field"><span>Assigned class</span><select id="sbaClass">'+options(classes,"id","name",state.classId)+'</select></label>'+
       '<label class="field"><span>Subject</span><select id="sbaSubject">'+options(subjects,"id","name",state.subject)+'</select></label></div>'+
-      '<div class="sba-policy"><strong>'+esc(displaySchemeName)+'</strong>'+
+      '<div class="sba-policy"><strong>'+esc(displaySchemeName)+'</strong>'+selectedScopeCaption(className,subjectName,yearName,termName)+
       '<span>All marks use the school-approved component maximums and weights. Blank is missing, not zero.</span></div></section>';
     headerContent+='<div class="sba-metrics">'+cards.map(([label,value,detail])=>
       '<section class="sba-metric"><span>'+esc(text(label))+'</span><strong>'+esc(text(value))+'</strong><small>'+esc(detail)+'</small></section>'
