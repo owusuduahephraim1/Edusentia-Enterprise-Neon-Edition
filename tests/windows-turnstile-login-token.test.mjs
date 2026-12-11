@@ -64,6 +64,7 @@ test("Login guard requires a real token, offers explicit native recovery, and re
   assert.match(app,/action:platformMode\?"platform_login":"login"/);
   const routes=fs.readFileSync("worker/src/routes.ts","utf8");
   assert.match(routes,/await verifyTurnstile\(env,String\(body\.turnstileToken\|\|""\),request\)/);
-  assert.match(html,/app\.js\?v=20261203-mobile-nav-v6-native-turnstile-20261211-v2/);
-  assert.match(sw,/app\.js\?v=20261203-mobile-nav-v6-native-turnstile-20261211-v2/);
+  assert.match(html,/app\.js\?v=20261203-mobile-nav-v6-native-turnstile-20261211-v3-desktop/);
+  assert.match(sw,/app\.js\?v=20261203-mobile-nav-v6-native-turnstile-20261211-v3-desktop/);
+  assert.match(app,/nativeTurnstileOpenBrowser/);
 });

@@ -112,7 +112,7 @@ test("Native hosts use OS save dialogs with restricted permissions and avoid fal
   assert.match(windows,/on_download/);
   assert.equal(config.app.withGlobalTauri,true);
   assert.equal(config.app.windows[0].create,false);
-  assert.deepEqual(config.app.security.capabilities[0].permissions,["allow-save-document","allow-open-messaging-link"]);
+  assert.deepEqual(config.app.security.capabilities[0].permissions,["allow-save-document","allow-open-messaging-link","allow-open-secure-browser-workspace"]);
   assert.match(html,/native-document-downloads\.js/);
   assert.match(parity,/EdusentiaNativeDownloads\.saveBlob/);
   assert.match(attendance,/const result=await P\.downloadBlob\(filename,pdf\)/);

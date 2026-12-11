@@ -2,7 +2,7 @@
 
 This Tauri 2 desktop shell packages the live Neon Edition at:
 
-https://owusuduahephraim1.github.io/Edusentia-Enterprise-Neon-Edition/
+https://app.edusentia.com/
 
 It is intentionally a separate native identity from the Supabase edition.
 
@@ -31,3 +31,7 @@ Unsigned MSI/EXE packages are suitable for internal installation/testing but Win
 Production-signed Windows releases use the Tauri v2 updater. A release build checks the repository's latest `latest.json`, verifies the downloaded installer with the permanent Tauri updater public key, downloads the update, and installs it in passive mode. The private updater key never belongs in the repository.
 
 The first updater-enabled build must be installed once. After that, later signed native Windows releases can update the installed application automatically.
+
+## Windows browser verification fallback
+
+Cloudflare Turnstile has limited compatibility with some embedded WebView2 contexts. The native shell now opens the official `app.edusentia.com` origin with the regular production API and provides an explicit *Open secure browser workspace* command if WebView2 cannot deliver a genuine Turnstile token. This opens the system's normal browser. It does **not** transfer an authenticated session into the EXE, bypass Turnstile, or expose credentials in a URL. A user can also install `app.edusentia.com` as an Edge browser application for a standalone desktop-style window.

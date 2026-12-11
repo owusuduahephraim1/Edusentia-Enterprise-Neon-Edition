@@ -81,10 +81,12 @@ test("Windows failure provides a safe browser sign-in link, without copying pass
   assert.match(html,/id="nativeTurnstileBrowserUrl"/);
   assert.match(app,/nativeTurnstileCopyNotice/);
   assert.match(app,/widget\.remove\(turnstileWidgetId\)/);
+  assert.match(app,/open_secure_browser_workspace/);
+  assert.match(html,/id="nativeTurnstileOpenBrowser"/);
 });
 
 test("Live PWA and HTML reference the same versioned login repair",()=>{
-  const revision="app.js?v=20261203-mobile-nav-v6-native-turnstile-20261211-v2";
+  const revision="app.js?v=20261203-mobile-nav-v6-native-turnstile-20261211-v3-desktop";
   assert.ok(html.includes('src="'+revision+'"'));
   assert.ok(sw.includes('"./'+revision+'"'));
 });

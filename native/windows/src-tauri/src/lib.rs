@@ -48,13 +48,28 @@ fn trusted_messaging_source(window: &tauri::WebviewWindow) -> bool {
     if window.label() != "main" { return false; }
     let Ok(url) = window.url() else { return false; };
     url.scheme() == "https"
-        && url.host_str() == Some("owusuduahephraim1.github.io")
-        && url.path().starts_with("/Edusentia-Enterprise-Neon-Edition/")
+        && url.host_str() == Some("app.edusentia.com")
+        && url.path().starts_with("/")
 }
 
 /// This command runs only from the approved remotely hosted Edusentia window.
 /// The operating system, not the embedded WebView2 instance, opens the draft.
 /// No message is sent automatically; WhatsApp/SMS may need a desktop handler.
+const OFFICIAL_BROWSER_WORKSPACE: &str = "https://app.edusentia.com/";
+
+/// This is NOT a session transfer. The user authenticates normally in their
+/// own browser when WebView2 cannot obtain a real Cloudflare Turnstile token.
+/// No credentials or one-time codes are included in the URL.
+#[tauri::command]
+async fn open_secure_browser_workspace(window: tauri::WebviewWindow) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    if !trusted_messaging_source(&window) {
+        return Err("The Edusentia application origin is not permitted.".into());
+    }
+    window.opener().open_url(OFFICIAL_BROWSER_WORKSPACE, None::<&str>)
+        .map_err(|_| "Windows could not open the browser. Copy https://app.edusentia.com/ into Microsoft Edge or Chrome.".into())
+}
+
 #[tauri::command]
 async fn open_messaging_link(window: tauri::WebviewWindow, url: String) -> Result<(), String> {
     use tauri_plugin_opener::OpenerExt;
@@ -223,6 +238,13 @@ mod tests {
     use super::*;
 
     #[test]
+    fn official_browser_fallback_is_fixed_and_contains_no_credentials() {
+        assert_eq!(OFFICIAL_BROWSER_WORKSPACE, "https://app.edusentia.com/");
+        assert!(!OFFICIAL_BROWSER_WORKSPACE.contains('?'));
+        assert!(!OFFICIAL_BROWSER_WORKSPACE.contains('#'));
+    }
+
+    #[test]
     fn native_whatsapp_sms_drafts_accept_only_trusted_destinations() {
         assert!(valid_messaging_target("https://wa.me/233208282330?text=Please%20review"));
         assert!(valid_messaging_target("sms:+233208282330?body=Please%20review"));
@@ -307,7 +329,7 @@ fn configure_native_updater(app: &tauri::App) -> tauri::Result<()> {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![save_document, open_messaging_link])
+        .invoke_handler(tauri::generate_handler![save_document, open_messaging_link, open_secure_browser_workspace])
         .setup(|app| {
             configure_native_updater(app)?;
             // create:false in the configuration lets us install the WebView2
@@ -321,8 +343,8 @@ pub fn run() {
                 // command authorization remains origin-scoped by Tauri ACL.
                 .initialization_script(r#"
                   if (window.top === window &&
-                      location.origin === 'https://owusuduahephraim1.github.io' &&
-                      location.pathname.startsWith('/Edusentia-Enterprise-Neon-Edition/')) {
+                      location.origin === 'https://app.edusentia.com' &&
+                      location.pathname.startsWith('/')) {
                     Object.defineProperty(window, '__EDUSENTIA_WINDOWS_DESKTOP__',
                       {value: true, configurable: false});
                   }
