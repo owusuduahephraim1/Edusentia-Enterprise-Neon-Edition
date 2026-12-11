@@ -99,18 +99,18 @@ jobs:
             sudo apt-get update -qq
             sudo apt-get install -y -qq postgresql-client
           fi
+      - name: Restore verified QA-only Worker baseline if prior run stopped mid-release
+        run: |
+          set -euo pipefail
+          node scripts/applicant-staging-safe-baseline.mjs ensure
       - name: Require separate protected staging transactional-email secret
         shell: bash
         run: |
           set -euo pipefail
           if [[ ! "$TEACHER_STAGING_RESEND_API_KEY" =~ ^re_[A-Za-z0-9_-]{16,}$ ]]; then
-            echo "::error::The teacher-library-staging environment requires TEACHER_STAGING_RESEND_API_KEY (a dedicated Resend key). No Worker was modified."
+            echo "::error::The teacher-library-staging environment requires TEACHER_STAGING_RESEND_API_KEY (a dedicated Resend key). Staging remains at its verified safe baseline."
             exit 1
           fi
-      - name: Restore verified QA-only Worker baseline if prior run stopped mid-release
-        run: |
-          set -euo pipefail
-          node scripts/applicant-staging-safe-baseline.mjs ensure
       - name: Verify currently deployed staging Worker, synthetic Neon and no real school data
         run: |
           set -euo pipefail
