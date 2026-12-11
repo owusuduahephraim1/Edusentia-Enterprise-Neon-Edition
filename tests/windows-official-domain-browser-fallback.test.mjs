@@ -37,7 +37,8 @@ test("Windows browser fallback uses an origin-scoped, argument-free native actio
   assert.match(code,/location\.origin === 'https:\/\/app\.edusentia\.com'/);
   assert.match(build,/open_secure_browser_workspace/);
   assert.match(code,/tauri::generate_handler!\[save_document, open_messaging_link, open_secure_browser_workspace\]/);
-  assert.doesNotMatch(code,/Command::new|cmd\.exe|powershell\.exe/);
+  assert.match(code,/Command::new\(&browser\)/);
+  assert.doesNotMatch(code,/Command::new\("(?:cmd|powershell)(?:\.exe)?"\)|--disable-web-security|--ignore-certificate-errors/);
   assert.match(login,/await invoke\("open_secure_browser_workspace"\)/);
   assert.match(login,/does not sign the Windows EXE in/);
   assert.match(html,/id="nativeTurnstileOpenBrowser"/);
