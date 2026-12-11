@@ -165,7 +165,22 @@ jobs:
           const body=await res.json();
           if(body?.success!==true||body.result?.id!==pinned||!Array.isArray(body.result.bindings))
             throw Error('Pinned Worker binding metadata incomplete');
-          const state=validateServingPaymentBindings(body.result.bindings);
+          // Cloudflare version GET may mask secrets even when the configured
+          // script's names-only inventory proves each protected binding exists.
+          // Read metadata ONLY; never request or log secret values.
+          const namesUri='https://api.cloudflare.com/client/v4/accounts/'+process.env.CLOUDFLARE_ACCOUNT_ID+
+            '/workers/scripts/edusentia-enterprise-neon-api/secrets';
+          const namesResponse=await fetch(namesUri,{method:'GET',redirect:'error',
+            headers:{Authorization:'Bearer '+process.env.CLOUDFLARE_API_TOKEN},
+            signal:AbortSignal.timeout(15000)});
+          if(!namesResponse.ok)throw Error('Read-only Cloudflare secret inventory refused (HTTP '+namesResponse.status+')');
+          const secretBody=await namesResponse.json();
+          if(secretBody?.success!==true||!Array.isArray(secretBody.result))
+            throw Error('Independent script secret-name inventory unavailable');
+          // Strip the response to name and type BEFORE validation or further use.
+          // Duplicate, missing, malformed or conflicting names must fail closed.
+          const verifiedSecretNames=secretBody.result.map(item=>({name:item?.name,type:item?.type}));
+          const state=validateServingPaymentBindings(body.result.bindings,Date.now(),verifiedSecretNames);
           const present=new Set(body.result.bindings.map(b=>b.name));
           const optional=['PAYSTACK_LIVE_PILOT_SCOPE','PAYSTACK_LIVE_PILOT_EXPIRES_AT'];
           const absent=optional.filter(n=>!present.has(n));
