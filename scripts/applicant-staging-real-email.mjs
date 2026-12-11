@@ -139,8 +139,9 @@ async function cloudflareGet(path,env,fetcher=fetch){
   if(data?.success!==true)refuse("QA_CLOUDFLARE_INVALID");
   return data;
 }
-export async function confirmServing(env=process.env){
-  guard(env);
+// Caller must validate its own protected workflow scope before invoking this
+// read-only attestation. Does not send email, mutate data or deploy a Worker.
+export async function attestServingApplicantWorker(env){
   const before=currentDeploymentSnapshot(await cloudflareGet("/deployments",env));
   if(before.versions.length!==1)refuse("QA_SERVING_SPLIT");
   const id=before.versions[0].version_id;
@@ -149,7 +150,12 @@ export async function confirmServing(env=process.env){
   verifyBindings(normalizeQaVersionBindings(version.resources?.bindings));
   const after=currentDeploymentSnapshot(await cloudflareGet("/deployments",env));
   if(JSON.stringify(after)!==JSON.stringify(before))refuse("QA_DEPLOYMENT_MOVED");
-  return {ok:true,stagingOnly:true,oneServingVersion:true,qaSecretAndSenderPresent:true};
+  return {ok:true,stagingOnly:true,oneServingVersion:true,
+    qaSecretAndSenderPresent:true,versionId:id};
+}
+export async function confirmServing(env=process.env){
+  guard(env);
+  return attestServingApplicantWorker(env);
 }
 export function readQaSql(query,env=process.env){
   const db=new URL(env.TEACHER_STAGING_ADMIN_NEON_URL);
