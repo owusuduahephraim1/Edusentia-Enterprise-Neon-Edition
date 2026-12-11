@@ -57,3 +57,20 @@ test("Worker remains pinned to current payment, requires signed probes and rollb
   assert.match(flow,/if \[ "\$status" != 401 \] && \[ "\$status" != 403 \]/);
   assert.doesNotMatch(flow,/PAYSTACK_MODE=live|BILLING_CHECKOUT_ENABLED=true|PAYSTACK_LIVE_APPROVED=true/);
 });
+
+test("Review-only Pages overlay runs after Worker, never before payment and tenant gates",()=>{
+  assert.match(flow,/publish-approved-sba-frontend:/);
+  assert.match(flow,/needs: \[release-qa, production\]/);
+  assert.match(flow,/name: github-pages/);
+  assert.match(flow,/pages: write/);
+  assert.match(flow,/id-token: write/);
+  assert.match(flow,/for file in sba-scores\.js index\.html service-worker\.js/);
+  assert.match(flow,/ref: 58a00548c5144a51ec7d781d0202f3c011b35258/);
+  assert.match(flow,/has_function_privilege\('edusentia_worker_runtime','public\.sba_standardize_school_scopes\(jsonb\)','execute'\)/);
+  assert.match(flow,/sba_feature_sha:feature/);
+  assert.match(flow,/sha256sum source\/frontend\/sba-scores\.js/);
+  assert.match(flow,/sha256sum source\/frontend\/index\.html/);
+  assert.match(flow,/sha256sum source\/frontend\/service-worker\.js/);
+  assert.match(flow,/actions\/deploy-pages@v4/);
+  assert.match(flow,/PASS: Reviewed five-column SBA UI published/);
+});
