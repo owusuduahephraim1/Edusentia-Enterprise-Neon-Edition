@@ -227,7 +227,7 @@ BEGIN
     END IF;
     INSERT INTO public.assessment_schemes(
       name,academic_year_id,term_id,class_id,subject_id,active,created_by)
-    VALUES('NIS '||v_row->>'class_name'||' '||v_row->>'subject_name'||
+    VALUES('NIS '||(v_row->>'class_name')||' '||(v_row->>'subject_name')||
       ' SBA 50:50 - Term 1 2026/2027',v_year,v_term,
       (v_row->>'class_id')::uuid,(v_row->>'subject_id')::uuid,true,v_actor)
     RETURNING id INTO v_new;
