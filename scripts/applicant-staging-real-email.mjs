@@ -55,17 +55,50 @@ export function makeFiles(env){
   const key=randomBytes(32).toString("hex");
   const secretPath=env.RUNNER_TEMP+"/applicant-staging-secrets.json";
   fs.writeFileSync(CFG_FILE,JSON.stringify(cfg,null,2)+"\n",{mode:0o600});
-  fs.writeFileSync(secretPath,JSON.stringify({
+  // Set the public Cloudflare test secret explicitly so every version passes
+  // the protected binding inventory. It is never a production site secret.
+  const secrets={
     DATABASE_URL:env.TEACHER_STAGING_WORKER_NEON_URL,
     SESSION_PEPPER:env.TEACHER_STAGING_SESSION_PEPPER,
+    TURNSTILE_SECRET:"1x0000000000000000000000000000000AA",
     APPLICANT_QA_REGISTRATION_SECRET:key
-  }),{mode:0o600});
+  };
+  // Optional dedicated provider credential from the SAME protected staging
+  // environment. If absent, Wrangler must retain the baseline version's
+  // existing staging RESEND_API_KEY. A post-deploy check refuses lost secrets.
+  const provider=String(env.TEACHER_STAGING_RESEND_API_KEY||"");
+  if(provider){
+    if(!/^re_[A-Za-z0-9_-]{16,}$/.test(provider))refuse("QA_STAGING_RESEND_KEY_INVALID");
+    secrets.RESEND_API_KEY=provider;
+  }
+  fs.writeFileSync(secretPath,JSON.stringify(secrets),{mode:0o600});
   return {config:CFG_FILE,secrets:secretPath};
+}
+// The general-purpose normalizer intentionally returns only name/type/text.
+// Applicant QA also needs the R2 bucket's immutable name to attest isolation.
+// Preserve ONLY safe binding metadata here; never capture or log secret values.
+export function normalizeQaVersionBindings(raw){
+  const items=Array.isArray(raw)?raw:
+    raw&&typeof raw==="object"
+      ?Object.entries(raw).map(([name,item])=>({name,...item}))
+      :null;
+  if(!items?.length)refuse("QA_BINDING_METADATA_UNAVAILABLE");
+  return items.map(item=>{
+    if(!item||typeof item.name!=="string"||!item.name||
+       typeof item.type!=="string")refuse("QA_BINDING_METADATA_INVALID");
+    if(item.type==="r2_bucket"){
+      if(typeof item.bucket_name!=="string"||!item.bucket_name)
+        refuse("QA_R2_BUCKET_METADATA_UNAVAILABLE");
+      return {name:item.name,type:item.type,bucket_name:item.bucket_name};
+    }
+    return {name:item.name,type:item.type,
+      text:item.type==="plain_text"?item.text:undefined};
+  });
 }
 export function verifyBindings(bindings){
   const b=new Map(bindings.map(x=>[x.name,x]));
   if(b.size!==bindings.length)refuse("QA_DUPLICATE_BINDINGS");
-  for(const name of ["DATABASE_URL","SESSION_PEPPER","RESEND_API_KEY","APPLICANT_QA_REGISTRATION_SECRET"]){
+  for(const name of ["DATABASE_URL","SESSION_PEPPER","RESEND_API_KEY","TURNSTILE_SECRET","APPLICANT_QA_REGISTRATION_SECRET"]){
     if(b.get(name)?.type!=="secret_text")refuse("QA_REQUIRED_SECRET_MISSING");
   }
   const approvedSender=b.get("EMAIL_FROM");
@@ -108,7 +141,7 @@ export async function confirmServing(env=process.env){
   const id=before.versions[0].version_id;
   const version=(await cloudflareGet("/versions/"+encodeURIComponent(id),env)).result;
   if(version?.id!==id)refuse("QA_VERSION_MISMATCH");
-  verifyBindings(normalizeBindings(version.resources?.bindings));
+  verifyBindings(normalizeQaVersionBindings(version.resources?.bindings));
   const after=currentDeploymentSnapshot(await cloudflareGet("/deployments",env));
   if(JSON.stringify(after)!==JSON.stringify(before))refuse("QA_DEPLOYMENT_MOVED");
   return {ok:true,stagingOnly:true,oneServingVersion:true,qaSecretAndSenderPresent:true};
@@ -226,5 +259,12 @@ if(process.argv[1]&&fileURLToPath(import.meta.url)===process.argv[1]){
     else if(stage==="verify"){await confirmServing();console.log("Serving staging version, sender binding and access gates verified.");}
     else if(stage==="send"){await sendOne();}
     else refuse("QA_INVALID_ACTION");
-  })().catch(()=>{console.error("Protected staging applicant gate failed, no production changes.");process.exitCode=1;});
+  })().catch(err=>{
+    // Only stable, pre-declared QA refusal codes can reach logs. Never output
+    // Cloudflare response bodies, URLs, environment variables or tokens.
+    const message=String(err?.message||"");
+    const code=/^QA_[A-Z0-9_]+$/.test(message)?message:"QA_STAGING_VERIFY_FAILED";
+    console.error("Protected staging applicant gate: "+code+". No production changes.");
+    process.exitCode=1;
+  });
 }
