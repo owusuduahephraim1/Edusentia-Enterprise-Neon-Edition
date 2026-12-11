@@ -36,9 +36,11 @@ test("Windows messaging bridge opens WhatsApp and encoded SMS with Tauri rather 
   const e=environment();
   const whatsapp="https://wa.me/233208282330?text=One%20time%20code";
   const sms="sms:%2B233208282330?body=One%20time%20code";
+  const localSms="sms:0241397124?body=School%20reminder";
   assert.equal((await e.bridge.open(whatsapp)).opened,true);
   assert.equal((await e.bridge.open(sms)).opened,true);
-  assert.deepEqual(e.calls.map(c=>c.name),["open_messaging_link","open_messaging_link"]);
+  assert.equal((await e.bridge.open(localSms)).opened,true);
+  assert.deepEqual(e.calls.map(c=>c.name),["open_messaging_link","open_messaging_link","open_messaging_link"]);
   assert.equal(e.calls[0].args.url,whatsapp);
   assert.equal(e.calls[1].args.url,sms);
   assert.equal(e.alerts.length,0);
