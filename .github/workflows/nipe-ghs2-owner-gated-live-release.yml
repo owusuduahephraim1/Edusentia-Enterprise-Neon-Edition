@@ -84,6 +84,9 @@ jobs:
           cp ../source/tests/nipe-live-ghs2-checkout-behavior.test.mjs tests/nipe-live-ghs2-checkout-behavior.test.mjs
           cp ../source/tests/nipe-paystack-signed-ping-only.test.mjs tests/nipe-paystack-signed-ping-only.test.mjs
           cp ../source/tests/nipe-ghs2-owner-live-release-policy.test.mjs tests/nipe-ghs2-owner-live-release-policy.test.mjs
+          cp ../source/tests/subscription-billing-mode.test.mjs tests/subscription-billing-mode.test.mjs
+          mkdir -p .github/workflows
+          cp ../source/.github/workflows/nipe-ghs2-owner-gated-live-release.yml .github/workflows/nipe-ghs2-owner-gated-live-release.yml
           npm install --ignore-scripts --no-audit --no-fund
           npm run check:worker
           node --test \
