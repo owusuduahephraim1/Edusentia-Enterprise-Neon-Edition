@@ -4,8 +4,9 @@
 import fs from "node:fs";
 import {createHash} from "node:crypto";
 import {validateServingPaymentBindings} from "./nis-sba-payment-state-policy.mjs";
+import {assertServingDeployment} from "./nis-sba-serving-deployment.mjs";
 const WORKER="edusentia-enterprise-neon-api";
-const PIN="928cbcd4-84e3-417d-ba52-7d4e65586712";
+const PIN="e11d9d60-fee8-45c3-901c-7b82bcf1a943";
 const mode=process.argv[2];
 const root=process.env.RUNNER_TEMP;
 if(!["prepare","verify"].includes(mode)||!root||!process.env.CLOUDFLARE_API_TOKEN||
@@ -56,11 +57,7 @@ const descriptors=bindings=>bindings.map(b=>{
 }).sort((a,b)=>a.name.localeCompare(b.name));
 const assertServing=async()=>{
   const data=JSON.parse(fs.readFileSync(root+"/nis-sba-serving-now.json","utf8"));
-  const deployments=Array.isArray(data)?data:Array.isArray(data?.deployments)?data.deployments:[];
-  if(!deployments.length||deployments[0]?.versions?.length!==1||
-     deployments[0].versions[0].version_id!==PIN||
-     Number(deployments[0].versions[0].percentage)!==100)
-    throw Error("The actual 100% serving Worker changed; owner release requires new review");
+  assertServingDeployment(data,PIN);
 };
 if(mode==="prepare"){
   await assertServing();
