@@ -55,7 +55,7 @@ test("School-admin UI displays individual protected scopes and never auto-select
   assert.match(ui,/launchStandardization/);
   assert.match(ui,/blocked_saved_results:"Recorded marks/);
   assert.match(ui,/data-sba-standard-scope/);
-  assert.match(ui,/approved Computing standard/i);
+  assert.match(ui,/Five-column 50:50 standard .*Computing blueprint/i);
   assert.match(ui,/expected_fingerprint:data\.fingerprint/);
   assert.match(ui,/confirm:"APPROVE FIVE-COMPONENT SBA"/);
   assert.match(ui,/if\(!selected\.length\)/);
@@ -66,7 +66,7 @@ test("School-admin UI displays individual protected scopes and never auto-select
 
 test("Host HTML and PWA cache use exact updated five-component SBA assets",()=>{
   for(const content of [html,sw]){
-    assert.match(content,/sba-scores\.js\?v=20261211-five-component-pilot-v3/);
-    assert.match(content,/sba-scores\.css\?v=20261211-five-component-pilot-v3/);
+    assert.match(content,/sba-scores\.js\?v=20261211-schoolwide-fivecolumn-v1/);
+    assert.match(content,/sba-scores\.css\?v=20261211-schoolwide-fivecolumn-v1/);
   }
 });
