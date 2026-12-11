@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {guardChecks,assertSyntheticStaging,verifyStagingData,EMPTY_INHERITED_DB_SQL,QA_AUDITOR_ROLE_SQL}
+import {guardChecks,assertSyntheticStaging,verifyStagingData,EMPTY_INHERITED_DB_SQL,QA_AUDITOR_ROLE_SQL,LOCKED_TEMPLATE_CATALOG_SQL,LOCKED_TEMPLATE_DATABASE}
   from "../scripts/verify-teacher-staging-data.mjs";
 
 const adminUrl="postgresql://edusentia_runtime:synthetic-test-only@ep-tiny-firefly-b5oqym1l.c-7.us-east-2.aws.neon.tech/edusentia";
@@ -21,7 +21,7 @@ test("Staging data gate checks the master and QA tenant without reading personal
   assert.ok(queries.some(q=>q.sql.includes("public.students")));
   assert.ok(queries.every(q=>!q.sql.includes("select *")));
 });
-test("Schema-only Neon branches may retain original school database names only when every inherited database is empty",()=>{
+test("Schema-only branches scan every inherited tenant while independently attesting the locked template",()=>{
   const seen=[];
   const databases=["edusentia_nis_000001","edusentia_wwm_000003","edusentia_tenant_template"];
   const result=verifyStagingData({
@@ -31,9 +31,20 @@ test("Schema-only Neon branches may retain original school database names only w
   assert.equal(result.safe,true);
   assert.equal(result.inherited_databases_checked,3);
   assert.equal(seen.length,11);
+  assert.equal(result.inherited_databases_scanned,2);
+  assert.equal(result.locked_template_attested,true);
   const inspected=seen.filter(x=>x.sql===EMPTY_INHERITED_DB_SQL);
-  assert.equal(inspected.length,3);
-  assert.deepEqual(inspected.map(x=>new URL(x.url).pathname),databases.map(x=>"/"+x));
+  assert.equal(inspected.length,2);
+  assert.deepEqual(inspected.map(x=>new URL(x.url).pathname),
+    databases.slice(0,2).map(x=>"/"+x));
+  const locked=seen.filter(x=>x.sql===LOCKED_TEMPLATE_CATALOG_SQL);
+  assert.equal(locked.length,1);
+  assert.equal(new URL(locked[0].url).pathname,"/edusentia");
+  assert.match(LOCKED_TEMPLATE_CATALOG_SQL,/datallowconn=false/);
+  assert.match(LOCKED_TEMPLATE_CATALOG_SQL,/datistemplate=false/);
+  assert.match(LOCKED_TEMPLATE_CATALOG_SQL,/edusentia_provisioner/);
+  assert.match(LOCKED_TEMPLATE_CATALOG_SQL,/has_database_privilege/);
+  assert.match(LOCKED_TEMPLATE_CATALOG_SQL,/platform\.tenant_control/);
   assert.match(EMPTY_INHERITED_DB_SQL,/pg_catalog\.pg_class/);
   assert.match(EMPTY_INHERITED_DB_SQL,/relkind IN \('r','p','m','f'\)/);
   assert.match(EMPTY_INHERITED_DB_SQL,/Foreign data access is forbidden/);
@@ -41,6 +52,41 @@ test("Schema-only Neon branches may retain original school database names only w
   assert.match(EMPTY_INHERITED_DB_SQL,/SELECT EXISTS\(SELECT 1 FROM %I\.%I LIMIT 1\)/);
 });
 
+test("only the exact globally connection-disabled, provisioner-owned template can bypass a direct row scan",()=>{
+  assert.equal(LOCKED_TEMPLATE_DATABASE,"edusentia_tenant_template");
+  const result=verifyStagingData({
+    adminUrl,tenantDatabase:tenant,listDatabases:()=>[LOCKED_TEMPLATE_DATABASE],
+    run:(url,sql)=>{
+      if(new URL(url).pathname==="/"+LOCKED_TEMPLATE_DATABASE)
+        throw Error("Locked template must never be connected to");
+      return 0;
+    }
+  });
+  assert.equal(result.locked_template_attested,true);
+  assert.equal(result.inherited_databases_scanned,0);
+  assert.equal(result.inherited_databases_checked,1);
+  for(const mismatch of [
+    ()=>1,
+    ()=>{throw Error("No catalog permission");}
+  ]){
+    assert.throws(()=>verifyStagingData({
+      adminUrl,tenantDatabase:tenant,
+      listDatabases:()=>[LOCKED_TEMPLATE_DATABASE],
+      run:(_url,sql)=>sql===LOCKED_TEMPLATE_CATALOG_SQL?mismatch():0
+    }),/Locked tenant template catalog attestation failed/);
+  }
+  // A similarly named locked or non-connectable school database is NEVER
+  // whitelisted and must remain subject to the full inherited row scan.
+  for(const name of ["edusentia_tenant_template_copy","edusentia_nis_000001"]){
+    assert.throws(()=>verifyStagingData({
+      adminUrl,tenantDatabase:tenant,listDatabases:()=>[name],
+      run:(url,sql)=>{
+        if(sql===EMPTY_INHERITED_DB_SQL)throw Error("Not connectable");
+        return 0;
+      }
+    }),/not provably empty/);
+  }
+});
 test("Staging data gate refuses a copied branch when an inherited tenant has any user rows",()=>{
   const databases=["edusentia_nis_000001"];
   assert.throws(()=>verifyStagingData({
@@ -95,6 +141,8 @@ test("Schema-only staging inspects every inherited database in a real-sized Edus
       return 0;
     }});
   assert.equal(result.inherited_databases_checked,46);
+  assert.equal(result.inherited_databases_scanned,46);
+  assert.equal(result.locked_template_attested,false);
   assert.equal(inspected.length,46);
   assert.throws(()=>verifyStagingData({adminUrl,tenantDatabase:tenant,
     listDatabases:()=>Array.from({length:101},(_,i)=>"edusentia_qa_extra_"+i),
