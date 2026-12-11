@@ -4,6 +4,8 @@ on:
     paths:
       - '.github/workflows/nis-sba-owner-protected-worker-release.yml'
       - 'scripts/nis-sba-owner-version-attestation.mjs'
+      - 'scripts/nis-sba-payment-state-policy.mjs'
+      - 'scripts/nis-sba-payment-probe.mjs'
       - 'tests/nis-sba-owner-release-contract.test.mjs'
   workflow_dispatch:
     inputs:
@@ -24,8 +26,8 @@ jobs:
         with: {persist-credentials: false}
       - uses: actions/setup-node@v4
         with: {node-version: '22'}
-      - run: node --check scripts/nis-sba-owner-version-attestation.mjs
-      - run: node --test tests/nis-sba-owner-release-contract.test.mjs tests/nis-sba-isolated-worker-candidate.test.mjs
+      - run: node --check scripts/nis-sba-owner-version-attestation.mjs && node --check scripts/nis-sba-payment-probe.mjs && node --check scripts/nis-sba-payment-state-policy.mjs
+      - run: node --test tests/nis-sba-owner-release-contract.test.mjs tests/nis-sba-isolated-worker-candidate.test.mjs tests/nis-sba-payment-state-policy.test.mjs
   production:
     needs: release-qa
     if: >-
@@ -101,11 +103,12 @@ jobs:
           node ../../source/scripts/nis-sba-owner-version-attestation.mjs prepare
           npx --yes wrangler@4.151.3 deployments list --json > "$RUNNER_TEMP/nis-sba-serving-before-upload.json"
           cmp "$RUNNER_TEMP/nis-sba-serving-now.json" "$RUNNER_TEMP/nis-sba-serving-before-upload.json"
+          node ../../source/scripts/nis-sba-payment-probe.mjs before
       - name: Upload exact SBA hotfix, compare all bindings, promote with automatic rollback
         working-directory: candidate/worker
         run: |
           set -euo pipefail
-          cleanup(){ rm -f wrangler-nis-sba-owner-upload.jsonc "$RUNNER_TEMP/nis-sba-baseline-bindings.json" "$RUNNER_TEMP/nis-sba-uploaded-version-id.txt"; }
+          cleanup(){ rm -f wrangler-nis-sba-owner-upload.jsonc "$RUNNER_TEMP/nis-sba-baseline-bindings.json" "$RUNNER_TEMP/nis-sba-uploaded-version-id.txt" "$RUNNER_TEMP/nis-sba-payment-before.json" "$RUNNER_TEMP/nis-sba-payment-state.json"; }
           trap cleanup EXIT
           tag="nis-sba-$(git rev-parse --short HEAD)-$GITHUB_RUN_ID"
           npx --yes wrangler@4.151.3 versions upload \
@@ -143,31 +146,7 @@ jobs:
           attempted=true
           npx --yes wrangler@4.151.3 versions deploy "$newId@100%" \
             --name edusentia-enterprise-neon-api --yes --message "NIS SBA code-only protected release"
-          node --input-type=module <<'NODE'
-          import {createHmac} from 'node:crypto';
-          const root='https://api.edusentia.com';
-          const health=await fetch(root+'/api/health',{signal:AbortSignal.timeout(12000)});
-          const h=await health.json();
-          if(health.status!==200||h.ok!==true||!h.database||!h.storage)throw Error('Serving Worker health failed');
-          const sba=await fetch(root+'/api/sba/standardize',{
-            method:'POST',headers:{'Content-Type':'application/json'},
-            body:'{"action":"preview"}',signal:AbortSignal.timeout(12000)});
-          if(sba.status!==401)throw Error('SBA anonymous access must return 401');
-          const legacy=await fetch(root+'/api/billing/paystack/webhook',{signal:AbortSignal.timeout(12000)});
-          if(legacy.status!==405)throw Error('Webhook method restriction changed');
-          const body=JSON.stringify({event:'ping',data:{syntheticMarker:'nis-sba-no-charge'}});
-          const ts=Math.floor(Date.now()/1000);
-          const digest=createHmac('sha512',process.env.PAYSTACK_LIVE_PILOT_WEBHOOK_SECRET)
-            .update(String(ts)+'.'+body).digest('hex');
-          const ping=await fetch(root+'/api/billing/paystack/webhook',{
-            method:'POST',headers:{'Content-Type':'application/json',
-              'Paystack-Signature':'t='+ts+',v1=whk_nipe_safe_probe:'+digest},
-            body,signal:AbortSignal.timeout(12000)});
-          const p=await ping.json();
-          if(ping.status!==200||p.ok!==true||p.ignored!==true)
-            throw Error('Serving webhook signing changed; release must rollback');
-          console.log('SBA anonymous denial, Worker health and signed no-charge Paystack webhook: PASS');
-          NODE
+          node ../../source/scripts/nis-sba-payment-probe.mjs after
           npx --yes wrangler@4.151.3 deployments list --json > "$RUNNER_TEMP/nis-sba-final-deployment.json"
           EXPECTED="$newId" node --input-type=module <<'NODE'
           import fs from 'node:fs';
@@ -178,4 +157,4 @@ jobs:
             throw Error('Serving SBA Worker final traffic not attested');
           NODE
           trap - ERR
-          echo 'PASS: only SBA route released; Paystack still signs and processes nonpayment events; original Worker rollback pinned; no learner data changed.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'PASS: NIS SBA route released; original Live/disabled Paystack webhook behavior unchanged, Worker 100% attested, rollback pinned; no learner data changed.' >> "$GITHUB_STEP_SUMMARY"
