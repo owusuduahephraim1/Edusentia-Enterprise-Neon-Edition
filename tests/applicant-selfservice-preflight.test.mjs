@@ -1,47 +1,76 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {inspectBindings,assertContext,PINNED_SERVING_VERSION} from "../scripts/applicant-selfservice-owner-preflight.mjs";
+
+const now=Date.parse("2026-12-11T20:30:00.000Z");
 const secretNames=["DATABASE_URL","PROVISIONER_DATABASE_URL","SESSION_PEPPER","TURNSTILE_SECRET",
-  "RESEND_API_KEY","EMAIL_FROM"];
+  "RESEND_API_KEY","EMAIL_FROM","PAYSTACK_SECRET_KEY","PAYSTACK_WEBHOOK_SECRET",
+  "LICENSE_RENEWAL_DATABASE_URL"];
 const secrets=()=>secretNames.map(name=>({name,type:"secret_text"}));
-const bindings=()=>[
-  ...secrets(),
-  {name:"SCHOOL_ACCESS_GATE_ENABLED",type:"plain_text",text:"false"},
-  {name:"BILLING_CHECKOUT_ENABLED",type:"plain_text",text:"false"},
-  {name:"APPLICANT_SETUP_URL",type:"plain_text",text:"https://app.edusentia.com/applicant-setup.html"},
-  {name:"APP_ORIGIN",type:"plain_text",text:"https://owusuduahephraim1.github.io"},
-  {name:"ADDITIONAL_APP_ORIGINS",type:"plain_text",text:"https://app.edusentia.com,https://edusentia-app.pages.dev"},
-  {name:"PAYSTACK_MODE",type:"plain_text",text:"disabled"},
-  {name:"PAYSTACK_LIVE_APPROVED",type:"plain_text",text:"false"},
-  {name:"PAYSTACK_WEBHOOK_SIGNING_MODE",type:"plain_text",text:"disabled"},
-  {name:"OBJECTS",type:"r2_bucket",bucket_name:"edusentia-enterprise-neon"}
-];
-test("preflight checks only exact serving Worker, approved domain, protected mail keys and paid gate",()=>{
+function livePilot(){
+  return [
+    ...secrets(),
+    {name:"SCHOOL_ACCESS_GATE_ENABLED",type:"plain_text",text:"false"},
+    {name:"SCHOOL_APPLICANT_LOGIN_ENABLED",type:"plain_text",text:"false"},
+    {name:"BILLING_CHECKOUT_ENABLED",type:"plain_text",text:"true"},
+    {name:"APPLICANT_SETUP_URL",type:"plain_text",text:"https://app.edusentia.com/applicant-setup.html"},
+    {name:"APP_ORIGIN",type:"plain_text",text:"https://owusuduahephraim1.github.io"},
+    {name:"ADDITIONAL_APP_ORIGINS",type:"plain_text",text:"https://app.edusentia.com,https://edusentia-app.pages.dev"},
+    {name:"PAYSTACK_MODE",type:"plain_text",text:"live"},
+    {name:"PAYSTACK_LIVE_APPROVED",type:"plain_text",text:"true"},
+    {name:"PAYSTACK_WEBHOOK_SIGNING_MODE",type:"plain_text",text:"modern"},
+    {name:"PAYSTACK_LIVE_PILOT_SCOPE",type:"plain_text",text:"nis-enterprise-term-ghs2-v1"},
+    {name:"PAYSTACK_LIVE_PILOT_EXPIRES_AT",type:"plain_text",text:"2026-12-11T09:49:03.459Z"},
+    {name:"OBJECTS",type:"r2_bucket",bucket_name:"edusentia-enterprise-neon"}
+  ];
+}
+function mutate(fields){
+  return livePilot().map(b=>Object.hasOwn(fields,b.name)?{...b,text:fields[b.name]}:b);
+}
+test("preflight accepts the EXACT expired Nipe-only Live pilot actually preserved by universal SBA",()=>{
   assert.equal(PINNED_SERVING_VERSION,"2f127bd8-90e9-431a-a857-2030fdbd902d");
-  const flags=inspectBindings(bindings(),secrets());
+  const flags=inspectBindings(livePilot(),secrets(),now);
   assert.equal(flags.verifiedSenderPair,true);
   assert.equal(flags.applicantLoginDisabled,true);
   assert.equal(flags.schoolAccessGateDisabled,true);
   assert.equal(flags.canonicalApplicantSetup,true);
+  assert.equal(flags.paymentState,"expired-live-pilot");
+  assert.equal(flags.noNewPaymentAuthorization,true);
 });
-test("any missing provider key, unsafe sender type or binding mutation blocks go-live",()=>{
-  for(const index of [0,1,2,3,4,5]){
-    const s=secrets().filter((_,i)=>i!==index);
-    assert.throws(()=>inspectBindings(bindings(),s));
-  }
-  for(const [name,text] of [
-    ["SCHOOL_ACCESS_GATE_ENABLED","true"],
-    ["BILLING_CHECKOUT_ENABLED","true"],
-    ["APPLICANT_SETUP_URL","https://evil.example/claim"],
-    ["PAYSTACK_MODE",""]
-  ]){
-    const b=bindings().map(x=>x.name===name?{...x,text}:x);
-    assert.throws(()=>inspectBindings(b,secrets()));
-  }
-  assert.throws(()=>inspectBindings([...bindings(),bindings()[0]],secrets()));
-  assert.throws(()=>inspectBindings(bindings().map(x=>x.name==="EMAIL_FROM"?{...x,type:"plain_text"}:x),secrets()));
+test("preflight accepts the fully disabled post-pilot configuration too",()=>{
+  const b=mutate({
+    BILLING_CHECKOUT_ENABLED:"false",PAYSTACK_MODE:"disabled",
+    PAYSTACK_LIVE_APPROVED:"false",PAYSTACK_WEBHOOK_SIGNING_MODE:"disabled",
+    PAYSTACK_LIVE_PILOT_SCOPE:"disabled",PAYSTACK_LIVE_PILOT_EXPIRES_AT:""
+  });
+  assert.equal(inspectBindings(b,secrets(),now).paymentState,"disabled-after-pilot");
 });
-test("read-only audit is owner, branch, workflow and explicit intent locked",()=>{
+test("Cloudflare version metadata may omit secrets, but independent secret inventory must prove them",()=>{
+  const b=livePilot().filter(x=>x.type!=="secret_text");
+  assert.equal(inspectBindings(b,secrets(),now).verifiedSenderPair,true);
+  assert.throws(()=>inspectBindings(b,secrets().filter(x=>x.name!=="RESEND_API_KEY"),now));
+  assert.throws(()=>inspectBindings(b,secrets().filter(x=>x.name!=="PAYSTACK_SECRET_KEY"),now));
+  assert.throws(()=>inspectBindings(b,secrets().filter(x=>x.name!=="LICENSE_RENEWAL_DATABASE_URL"),now));
+  assert.throws(()=>inspectBindings(livePilot().map(x=>x.name==="EMAIL_FROM"?{...x,type:"plain_text"}:x),secrets(),now));
+});
+test("unexpired pilot, changed payment scope, unexpected billing or domain fail closed",()=>{
+  const invalid=[
+    {PAYSTACK_LIVE_PILOT_EXPIRES_AT:"2027-01-01T00:00:00Z"},
+    {PAYSTACK_LIVE_PILOT_SCOPE:"another-school"},
+    {PAYSTACK_WEBHOOK_SIGNING_MODE:"disabled"},
+    {PAYSTACK_MODE:"disabled"},
+    {PAYSTACK_LIVE_APPROVED:"false"},
+    {SCHOOL_ACCESS_GATE_ENABLED:"true"},
+    {SCHOOL_APPLICANT_LOGIN_ENABLED:"true"},
+    {APPLICANT_SETUP_URL:"https://untrusted.invalid/applicant-setup.html"},
+    {BILLING_CHECKOUT_ENABLED:"unexpected"}
+  ];
+  for(const mutation of invalid){
+    assert.throws(()=>inspectBindings(mutate(mutation),secrets(),now),JSON.stringify(mutation));
+  }
+  assert.throws(()=>inspectBindings([...livePilot(),livePilot()[0]],secrets(),now));
+});
+test("read-only audit remains owner, branch, workflow and explicit intent locked",()=>{
   const env={
     GITHUB_REPOSITORY:"owusuduahephraim1/Edusentia-Enterprise-Neon-Edition",
     GITHUB_REF:"refs/heads/main",
