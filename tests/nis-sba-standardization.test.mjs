@@ -39,7 +39,7 @@ test("Scheme uses Computing's exact canonical 20,20,40,20,100 and 10,10,20,10,50
 });
 
 test("Backend scope transition requires school administrator with MFA and selection limits",()=>{
-  assert.match(worker,/action==="standardize"&&ctx\.role!=="system_admin"/);
+  assert.match(worker,/action==="school_standardize"\)\&\&ctx\.role!=="system_admin"/);
   assert.match(worker,/payload\.action==="apply"&&ctx\.assuranceLevel<2/);
   assert.match(worker,/selected_scopes\.length>50/);
   assert.match(worker,/public\.sba_standardize_nis_approved_scopes/);
@@ -55,7 +55,7 @@ test("School-admin UI displays individual protected scopes and never auto-select
   assert.match(ui,/launchStandardization/);
   assert.match(ui,/blocked_saved_results:"Recorded marks/);
   assert.match(ui,/data-sba-standard-scope/);
-  assert.match(ui,/approved Computing standard/i);
+  assert.match(ui,/Five-column 50:50 standard .*Computing blueprint/i);
   assert.match(ui,/expected_fingerprint:data\.fingerprint/);
   assert.match(ui,/confirm:"APPROVE FIVE-COMPONENT SBA"/);
   assert.match(ui,/if\(!selected\.length\)/);
@@ -66,7 +66,7 @@ test("School-admin UI displays individual protected scopes and never auto-select
 
 test("Host HTML and PWA cache use exact updated five-component SBA assets",()=>{
   for(const content of [html,sw]){
-    assert.match(content,/sba-scores\.js\?v=20261211-five-component-pilot-v3/);
-    assert.match(content,/sba-scores\.css\?v=20261211-five-component-pilot-v3/);
+    assert.match(content,/sba-scores\.js\?v=20261211-schoolwide-fivecolumn-v1/);
+    assert.match(content,/sba-scores\.css\?v=20261211-schoolwide-fivecolumn-v1/);
   }
 });
