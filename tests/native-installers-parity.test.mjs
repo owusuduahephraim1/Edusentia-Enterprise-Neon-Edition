@@ -4,6 +4,7 @@ import fs from "node:fs";
 
 const read=p=>fs.readFileSync(p,"utf8");
 const URL="https://owusuduahephraim1.github.io/Edusentia-Enterprise-Neon-Edition/";
+const WINDOWS_URL="https://app.edusentia.com/";
 
 test("Neon Windows package stays separate from the Supabase native identity",()=>{
   const cargo=read("native/windows/src-tauri/Cargo.toml");
@@ -11,8 +12,8 @@ test("Neon Windows package stays separate from the Supabase native identity",()=
   const shell=read("native/windows/shell/index.html");
   assert.match(cargo,/name = "edusentia-enterprise-neon"/);
   assert.match(conf,/"identifier": "app\.edusentia\.enterprise\.neon"/);
-  assert.ok(conf.includes(URL));
-  assert.ok(shell.includes(URL));
+  assert.ok(conf.includes(WINDOWS_URL));
+  assert.ok(shell.includes(WINDOWS_URL));
   assert.match(conf,/"targets": \[\s*"msi",\s*"nsis"/);
 });
 
