@@ -5,12 +5,18 @@
   "use strict";
   if (window.EdusentiaNativeDownloads) return;
 
-  const TRUSTED_ORIGIN = "https://owusuduahephraim1.github.io";
-  const TRUSTED_PATH = "/Edusentia-Enterprise-Neon-Edition/";
+  // Android's existing GitHub origin and the Windows app's official Cloudflare
+  // origin remain separate. A Tauri native capability is never granted to an
+  // arbitrary third-party origin.
+  const LEGACY_ANDROID_ORIGIN = "https://owusuduahephraim1.github.io";
+  const LEGACY_ANDROID_PATH = "/Edusentia-Enterprise-Neon-Edition/";
+  const OFFICIAL_WINDOWS_ORIGIN = "https://app.edusentia.com";
   const MAX_DOCUMENT_BYTES = 64 * 1024 * 1024;
   const CHUNK_BYTES = 24 * 1024;
-  const trusted = location.origin === TRUSTED_ORIGIN && location.pathname.startsWith(TRUSTED_PATH);
-  const android = trusted && typeof window.EdusentiaAndroidDownloads?.postMessage === "function"
+  const legacy = location.origin === LEGACY_ANDROID_ORIGIN && location.pathname.startsWith(LEGACY_ANDROID_PATH);
+  const official = location.origin === OFFICIAL_WINDOWS_ORIGIN && location.pathname.startsWith("/");
+  const trusted = legacy || official;
+  const android = legacy && typeof window.EdusentiaAndroidDownloads?.postMessage === "function"
     ? window.EdusentiaAndroidDownloads : null;
   // WebView2 can load a remote service-worker-controlled page without exposing
   // the optional public Tauri global. Detect the native Windows host separately.
