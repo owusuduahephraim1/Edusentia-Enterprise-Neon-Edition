@@ -2,6 +2,12 @@
 
 **Owner instruction:** December 9, 2026. This is the current release workstream scope, superseding the *priority and launch gate sequencing* in earlier multi-school readiness trackers. It does not erase their historical evidence or relax unrelated security, privacy, contract or financial obligations.
 
+## December 11, 2026 accepted milestone
+
+**Applicant identity subgate PASSED in isolated synthetic staging.** Actual controlled email #21, protected staging Worker login patch #2 and final independently read-only session confirmation #8 all passed. The final audit returned `VERIFIED_SIGNED_IN` with a consumed verification token and zero tenant provisioning; see [final QA identity acceptance](APPLICANT_QA_IDENTITY_FINAL_ACCEPTANCE_20261211.md).
+
+**Gate A remains OPEN** for separate synthetic Basic/JHS and SHS Super Administrator review, denial, provisioning, one-time school-admin credential handoff and mandatory MFA. **Gate B remains NO-GO** for public checkout pending commercial, Paystack signed webhook and paid-access acceptance. No production flags were changed by this documentation checkpoint. Historical December 9 evidence below is preserved as dated information.
+
 ## Active launch workstreams
 
 ### A. Applicant email delivery and school onboarding
