@@ -24,6 +24,8 @@ test("Pinned effective payment source, exact four-file Worker allowlist and no a
   assert.match(rest,/cmp "source\/\$file" "payment-source\/\$file"/);
   assert.match(rest,/cmp candidate\/worker\/src\/routes\.ts payment-source\/worker\/src\/routes\.ts/);
   assert.match(rest,/cp source\/worker\/src\/sba-scores\.ts candidate\/worker\/src\/sba-scores\.ts/);
+  assert.match(rest,/git -C source hash-object worker\/src\/sba-scores\.ts/);
+  assert.match(rest,/f8428ceaf24658cb13b94c1f152410e446c1fc25/);
   assert.match(rest,/git -C candidate diff --name-only -- worker/);
   assert.match(rest,/grep -R -Fq student_public_aliases candidate\/worker\/src/);
   assert.match(rest,/test ! -f "candidate\/database\/reference-compat\/\$name\.sql"/);
