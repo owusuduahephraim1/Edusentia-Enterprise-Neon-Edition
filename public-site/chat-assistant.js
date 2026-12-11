@@ -3,6 +3,9 @@
 // in-browser. No chat messages are transmitted, logged or persisted by this code.
 (() => {
   const topics=[
+    {pattern:/\b(email|e-mail|mailbox|email address|business inbox|write to)\b/i,
+      answer:"For Edusentia business enquiries, email info@edusentia.com. Do not include passwords, security codes or private student records.",
+      url:"mailto:info@edusentia.com",link:"Email Edusentia"},
     {pattern:/\b(human|person|representative|agent|support team|contact|whatsapp|phone|talk to|speak to|call)\b/i,
       answer:"To speak with the Edusentia team, use the WhatsApp contact below. This chat is automated and cannot connect you to a live agent inside this window.",
       url:"https://wa.me/233240240898?text=Hello%2C%20I%20would%20like%20to%20speak%20to%20the%20Edusentia%20team.",link:"Speak to the team"},
