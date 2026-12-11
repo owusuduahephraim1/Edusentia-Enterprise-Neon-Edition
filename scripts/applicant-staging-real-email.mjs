@@ -48,10 +48,15 @@ export function prepareConfig(cfg){
   });
   return safe;
 }
-export function makeFiles(env){
+export function makeFiles(env,{applicantLoginEnabled=true}={}){
   guard(env);
+  if(typeof applicantLoginEnabled!=="boolean")refuse("QA_CONFIG_MODE_INVALID");
   if(!/^[0-9a-f]{40}$/.test(String(env.GITHUB_SHA||"")))refuse("QA_COMMIT_UNKNOWN");
   const cfg=prepareConfig(JSON.parse(fs.readFileSync("worker/wrangler.jsonc","utf8")));
+  // Rebuild the safe staging baseline using the SAME protected, current
+  // credentials as the QA candidate, but with applicant login explicitly off.
+  // Do not reactivate historical versions with superseded secrets.
+  if(!applicantLoginEnabled)cfg.env.staging.vars.SCHOOL_APPLICANT_LOGIN_ENABLED="false";
   const key=randomBytes(32).toString("hex");
   const secretPath=env.RUNNER_TEMP+"/applicant-staging-secrets.json";
   fs.writeFileSync(CFG_FILE,JSON.stringify(cfg,null,2)+"\n",{mode:0o600});
