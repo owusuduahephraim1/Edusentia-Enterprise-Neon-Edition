@@ -105,3 +105,16 @@ test("Administrator preview is read-only in Worker and forwarded to exact SQL ga
   assert.equal(trace.queries.length,1);
   assert.equal(trace.payloads[0].action,"preview");
 });
+
+test("Main-only read-only audit confirms masked protected bindings independently",()=>{
+  const audit=workflow.split("\n  audit-serving-worker-readonly:")[1];
+  assert.ok(audit,"Main-only serving audit job must exist");
+  assert.match(audit,/github\.event_name == 'push' && github\.ref == 'refs\/heads\/main'/);
+  assert.match(audit,/workers\/scripts\/edusentia-enterprise-neon-api\/secrets/);
+  assert.match(audit,/method:'GET'/);
+  assert.match(audit,/const verifiedSecretNames=secretBody\.result\.map/);
+  assert.match(audit,/validateServingPaymentBindings\(body\.result\.bindings,Date\.now\(\),verifiedSecretNames\)/);
+  assert.doesNotMatch(audit,/validateServingPaymentBindings\(body\.result\.bindings\)/);
+  assert.doesNotMatch(audit,/wrangler versions upload|wrangler versions deploy|wrangler secret put|api\.paystack\.co/);
+  assert.doesNotMatch(audit,/console\.log\([^\n]*secretBody|JSON\.stringify\(secretBody\)/);
+});
