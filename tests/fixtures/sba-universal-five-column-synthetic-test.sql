@@ -5,6 +5,13 @@ SELECT set_config('test.tenant','00000000-0000-4000-8000-000000000010',false);
 SELECT set_config('test.actor','00000000-0000-4000-8000-000000000020',false);
 SELECT set_config('test.role','system_admin',false);
 SELECT set_config('test.assurance','2',false);
+-- A sixth synthetic class assignment proves Basic 4 Mathematics uses the same
+-- scheme as Basic 3 Computing and Basic 5 RME.
+INSERT INTO public.subjects(id,name,active,deleted_at)
+VALUES('00000000-0000-4000-8000-000000000093','Mathematics',true,NULL);
+INSERT INTO public.class_subjects(class_id,subject_id,active)
+VALUES('00000000-0000-4000-8000-000000000084',
+       '00000000-0000-4000-8000-000000000093',true);
 DO $test$
 DECLARE v_pre jsonb;v_after jsonb;v_apply jsonb;v_blocked boolean:=false;
   v_before_marks int;v_before_results int;v_before_reports int;
@@ -14,12 +21,12 @@ BEGIN
  SELECT count(*) INTO v_before_reports FROM public.student_reports;
  v_pre:=public.sba_standardize_school_scopes(jsonb_build_object('action','preview',
    'term_id','76b04d5e-175d-40ef-90b3-9f55c8c4d0e6'));
- IF jsonb_array_length(v_pre->'scopes')<>5 THEN
-   RAISE EXCEPTION 'Preview must cover all five subject assignments';
+ IF jsonb_array_length(v_pre->'scopes')<>6 THEN
+   RAISE EXCEPTION 'Preview must cover all six subject assignments';
  END IF;
  IF (SELECT count(*) FROM jsonb_array_elements(v_pre->'scopes') r
-     WHERE r->>'status'='eligible')<>2 THEN
-   RAISE EXCEPTION 'Expected two eligible unmarked synthetic class-subject scopes';
+     WHERE r->>'status'='eligible')<>3 THEN
+   RAISE EXCEPTION 'Expected three eligible unmarked synthetic class-subject scopes';
  END IF;
  IF (SELECT count(*) FROM jsonb_array_elements(v_pre->'scopes') r
      WHERE r->>'status'='already_standard')<>1 THEN
@@ -56,11 +63,13 @@ BEGIN
      jsonb_build_object('class_id','00000000-0000-4000-8000-000000000084',
        'subject_id','76951cf8-63d6-4b05-93d5-8d4746d6ca19'),
      jsonb_build_object('class_id','00000000-0000-4000-8000-000000000085',
-       'subject_id','00000000-0000-4000-8000-000000000092'))));
- IF (v_apply->>'changed_scopes')::integer<>2 THEN
-   RAISE EXCEPTION 'Exactly two synthetic subjects must be standardized';
+       'subject_id','00000000-0000-4000-8000-000000000092'),
+     jsonb_build_object('class_id','00000000-0000-4000-8000-000000000084',
+       'subject_id','00000000-0000-4000-8000-000000000093'))));
+ IF (v_apply->>'changed_scopes')::integer<>3 THEN
+   RAISE EXCEPTION 'Exactly three synthetic subjects must be standardized';
  END IF;
- IF (SELECT count(*) FROM public.sba_universal_standard_audit)<>2 THEN
+ IF (SELECT count(*) FROM public.sba_universal_standard_audit)<>3 THEN
    RAISE EXCEPTION 'Missing scope audit entries';
  END IF;
  IF EXISTS(
@@ -76,7 +85,7 @@ BEGIN
  v_after:=public.sba_standardize_school_scopes(jsonb_build_object(
    'action','preview','term_id',v_pre->>'term_id'));
  IF (SELECT count(*) FROM jsonb_array_elements(v_after->'scopes') r
-     WHERE r->>'status'='already_standard')<>3 THEN
+     WHERE r->>'status'='already_standard')<>4 THEN
    RAISE EXCEPTION 'New scopes do not resolve to the reviewed five-component policy';
  END IF;
  v_blocked:=false;
