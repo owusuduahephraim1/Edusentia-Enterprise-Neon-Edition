@@ -24,13 +24,14 @@ test("Windows executable launches a supported browser BEFORE constructing the fa
   assert.doesNotMatch(lib,/--ignore-certificate-errors|--disable-web-security|--no-sandbox|--disable-features=Turnstile/);
 });
 
-test("Windows release retains a real checksum-verified NSIS installer and states it is browser-backed",()=>{
+test("Windows release retains a genuine checksum-verified installer while download cards stay concise",()=>{
   assert.match(pub,/Compile Windows EXE installer/);
   assert.match(pub,/Stage and checksum Windows EXE/);
   assert.match(staging,/sha256sum --check/);
-  assert.match(site,/Windows EXE · Browser-backed desktop setup/);
+  assert.doesNotMatch(site,/Windows EXE · Browser-backed desktop setup/);
   assert.match(site,/Chrome or Edge app mode/);
-  assert.match(site,/Windows SmartScreen may display an unverified publisher warning/);
+  assert.doesNotMatch(site,/Windows SmartScreen may display an unverified publisher warning/);
+  assert.doesNotMatch(site,/Signed with Edusentia's permanent Android release certificate/);
   assert.match(docs,/browser-backed/);
 });
 
