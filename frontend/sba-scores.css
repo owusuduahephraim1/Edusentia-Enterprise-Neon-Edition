@@ -136,12 +136,23 @@
   font-variant-numeric:tabular-nums;
 }
 
-/* NIS-only approval preview. Protected rows are visible but never selectable. */
-.sba-standardize-review{display:grid;gap:12px;min-width:0}
-.sba-standardize-list{max-height:min(45vh,440px);overflow-y:auto;display:grid;gap:7px;border:1px solid #d9e4f2;border-radius:10px;padding:10px}
-.sba-standardize-row{display:flex;align-items:flex-start;gap:11px;padding:10px;border-radius:8px;background:#f4f8ff;color:#16365b;cursor:pointer}
-.sba-standardize-row input{margin-top:4px;flex-shrink:0}
-.sba-standardize-row span{display:grid;gap:4px;min-width:0}
-.sba-standardize-row small{font-size:12px;color:#4d6279;line-height:1.35}
-.sba-standardize-row.is-protected{background:#f6f6f6;cursor:not-allowed;color:#606a73}
+/* Tenant-wide SBA approval: compact, accessible full-row choices.
+   The application-wide input{width:100%} MUST NOT stretch checkboxes. */
+.sba-standardize-review{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-width:0;max-width:100%}
+.sba-standardize-list{display:grid;grid-template-columns:minmax(0,1fr);gap:7px;min-width:0;max-width:100%;max-height:min(45vh,440px);overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;box-sizing:border-box;border:1px solid #d9e4f2;border-radius:10px;padding:9px}
+.sba-standardize-row{display:grid;grid-template-columns:22px minmax(0,1fr);align-items:center;gap:11px;min-width:0;width:100%;box-sizing:border-box;min-height:56px;padding:10px 12px;border:1px solid #dde8f6;border-radius:9px;background:#f4f8ff;color:#16365b;cursor:pointer;overflow-wrap:anywhere}
+.sba-standardize-row>input[type="checkbox"]{appearance:auto;display:block;width:20px;height:20px;min-width:20px;max-width:20px;margin:0;padding:0;flex:none;justify-self:start;align-self:center;accent-color:#1658a5;cursor:pointer}
+.sba-standardize-row>span{display:grid;grid-template-columns:minmax(0,1fr);gap:3px;min-width:0;max-width:100%;overflow-wrap:anywhere}
+.sba-standardize-row strong{display:block;line-height:1.35;font-size:.91rem;font-weight:750}
+.sba-standardize-row small{display:block;font-size:12px;color:#4d6279;line-height:1.35}
+.sba-standardize-row:not(.is-protected):hover{background:#edf5ff;border-color:#b9d3f4}
+.sba-standardize-row:has(>input:checked){background:#e4f1ff;border-color:#8cb7e5}
+.sba-standardize-row:focus-within{outline:2px solid #276cc0;outline-offset:1px}
+.sba-standardize-row.is-protected{background:#f6f7f9;border-color:#eaedf2;cursor:not-allowed;color:#606a73}
+.sba-standardize-row.is-protected>input{cursor:not-allowed;opacity:.65}
 .sba-standardize-row.is-protected small{color:#68737f}
+@media(max-width:600px){
+  .sba-standardize-list{padding:6px;gap:6px;max-height:min(42vh,350px)}
+  .sba-standardize-row{grid-template-columns:20px minmax(0,1fr);gap:10px;min-height:54px;padding:9px}
+  .sba-standardize-row strong{font-size:.88rem}
+}
