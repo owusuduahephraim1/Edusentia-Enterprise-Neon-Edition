@@ -2,8 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import {
-  PREFLIGHT,INSTALL,APPROVAL,assertScope,INVENTORY_SQL,classifyInventory,
-  comparePreserved,preflight,install
+  PREFLIGHT,INSTALL,APPROVAL,REHEARSE,REHEARSE_APPROVAL,
+  assertScope,INVENTORY_SQL,classifyInventory,
+  comparePreserved,preflight,install,rehearse
 } from "../scripts/applicant-qa-public-code-gate.mjs";
 const HOST="ep-dark-band-bebb71rp.c-9.us-east-2.aws.neon.tech";
 const env={
@@ -92,6 +93,36 @@ test("QA-only install checks migration state and exact preservation of all exist
   assert.throws(()=>install(installEnv,{exec,inventory:()=>({...inventory,foreign_tenants:1})}),
     /QA_PUBLIC_CODE_INVENTORY_REFUSED/);
 });
+test("synthetic Basic and SHS approval and denial run in a rollback-only QA transaction",()=>{
+  const query=fs.readFileSync("tests/fixtures/applicant-qa-approval-rollback.sql","utf8");
+  assert.match(query,/^begin;$/m);
+  assert.match(query,/^rollback;$/m);
+  assert.doesNotMatch(query,/^commit;$/m);
+  assert.match(query,/platform\\.approve_registration/);
+  assert.match(query,/platform\\.deny_registration/);
+  assert.match(query,/basic_jhs/);
+  assert.match(query,/senior_high/);
+  assert.match(query,/requires_paid_activation/);
+  assert.match(query,/license_status='pending_activation'/);
+  assert.match(query,/QA_REVIEW_SQL_CONTRACTS_PASS_BASIC_SHS_DENIED_WITH_ROLLBACK/);
+  const e={...env,APPLICANT_QA_SCHEMA_ACTION:REHEARSE,
+    APPLICANT_QA_SCHEMA_APPROVAL:REHEARSE_APPROVAL};
+  const calls=[];
+  const out=rehearse(e,{inventory:()=>installed,exec:(args,pgEnv)=>{
+    calls.push({args,pgEnv});
+    return "";
+  }});
+  assert.equal(out.result,"QA_REVIEW_DATABASE_ROLLBACK_PASSED");
+  assert.equal(out.zeroNewTenants,true);
+  assert.equal(out.mfaHttpAcceptanceNotClaimed,true);
+  assert.equal(calls.length,1);
+  assert.equal(calls[0].args.at(-1),"tests/fixtures/applicant-qa-approval-rollback.sql");
+  assert.equal(calls[0].pgEnv.PGHOST,HOST);
+  assert.throws(()=>rehearse({...e,APPLICANT_QA_SCHEMA_APPROVAL:""},
+    {inventory:()=>installed,exec:()=>""}));
+  assert.throws(()=>rehearse(e,{inventory:()=>inventory,exec:()=>""}),
+    /QA_PUBLIC_CODE_MIGRATION_REQUIRED/);
+});
 test("preflight does not mutate or install when only readiness was requested",()=>{
   const status=preflight(env,{inventory:()=>inventory});
   assert.equal(status.result,"QA_SCHEMA_INSTALL_REQUIRED");
@@ -102,6 +133,8 @@ test("release workflow never runs database schema installation on PR, schedule o
   const yaml=fs.readFileSync(".github/workflows/applicant-qa-public-codes.yml","utf8");
   assert.match(yaml,/environment: qa-template-maintenance/);
   assert.match(yaml,/INSTALL_QA_PUBLIC_CODES/);
+  assert.match(yaml,/REHEARSE_QA_APPROVAL_ROLLBACK/);
+  assert.match(yaml,/applicant-qa-public-code-gate\\.mjs rehearse/);
   assert.match(yaml,/I_APPROVE_QA_ONLY_PUBLIC_CODE_MIGRATION/);
   assert.match(yaml,/github.actor == 'owusuduahephraim1'/);
   assert.match(yaml,/github.ref == 'refs\/heads\/main'/);
