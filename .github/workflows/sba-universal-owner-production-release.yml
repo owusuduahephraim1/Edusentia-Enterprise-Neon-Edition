@@ -203,3 +203,156 @@ jobs:
           NODE
           trap - ERR
           echo 'PASS: Universal SBA Worker handler released to 100%; reviewed school and template schema migrated; Paystack parity and rollback verified; no learner marks modified.' >> "$GITHUB_STEP_SUMMARY"
+
+  publish-approved-sba-frontend:
+    # This uses the same protected GitHub Pages environment as the normal
+    # site release, but only after the owner-approved Neon+Worker promotion.
+    needs: [release-qa, production]
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor == 'owusuduahephraim1' &&
+      inputs.confirmation == 'AUTHORIZE_UNIVERSAL_FIVE_COLUMN_SBA_RELEASE'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: source
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: universal
+          persist-credentials: false
+          ref: 58a00548c5144a51ec7d781d0202f3c011b35258
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Verify owner-pinned SBA-only frontend overlay
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C source ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
+          test "$(git -C universal rev-parse HEAD)" = 58a00548c5144a51ec7d781d0202f3c011b35258
+          for file in sba-scores.js index.html service-worker.js; do
+            test -s "universal/frontend/$file"
+            cp "universal/frontend/$file" "source/frontend/$file"
+          done
+          grep -Fq "20261211-schoolwide-fivecolumn-v1" source/frontend/index.html
+          grep -Fq "20261211-schoolwide-fivecolumn-v1" source/frontend/service-worker.js
+          grep -Fq '"/api/sba/school-standardize"' source/worker/src/sba-scores.ts && {
+            echo "::error::Universal SBA backend must be served from the pinned code-only Worker, not source/main"; exit 1;
+          } || true
+          grep -Fq 'school-standardize' source/frontend/sba-scores.js
+          node --check source/frontend/sba-scores.js
+      - name: Verify serving backend and production tenant migration, no secret reads
+        shell: bash
+        env:
+          BOOTSTRAP_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL || secrets.DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          test -n "$BOOTSTRAP_DATABASE_URL"
+          if ! command -v psql >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq postgresql-client
+          fi
+          NIS_URL="$(node --input-type=module -e '
+            const u=new URL(process.env.BOOTSTRAP_DATABASE_URL);
+            if(!u.hostname.endsWith(".neon.tech")||u.hostname.includes("-pooler.")||
+               u.pathname!=="/edusentia")throw Error("Production Neon identity mismatch");
+            u.pathname="/edusentia_nis_000001";
+            process.stdout.write(u.toString());')"
+          echo "::add-mask::$NIS_URL"
+          test "$(psql "$NIS_URL" -XAt -v ON_ERROR_STOP=1 -c "select count(*) from app.schema_migrations where version='0105_universal_five_component_sba'")" = "1"
+          test "$(psql "$NIS_URL" -XAt -v ON_ERROR_STOP=1 -c "select has_function_privilege('edusentia_worker_runtime','public.sba_standardize_school_scopes(jsonb)','execute')")" = "t"
+          for attempt in 1 2 3 4 5; do
+            status="$(curl -sS --max-time 12 -o /dev/null -w '%{http_code}' \
+              -X POST -H 'Content-Type: application/json' --data '{"action":"preview"}' \
+              https://api.edusentia.com/api/sba/school-standardize)"
+            if [ "$status" = "401" ] || [ "$status" = "403" ]; then break; fi
+            if [ "$attempt" = 5 ]; then
+              echo "::error::Serving SBA endpoint missing or does not enforce authentication: HTTP $status"; exit 1
+            fi
+            sleep 3
+          done
+      - name: Install frontend tooling and validate Pages
+        working-directory: source
+        run: |
+          set -euo pipefail
+          npm install --ignore-scripts --no-audit --no-fund
+          npm run verify:no-supabase
+          npm run verify:pages
+          node scripts/stage-teacher-pdfjs.mjs --with-worker
+          test -s frontend/assets/vendor/pdfjs-3.11.174.min.js
+          test -s frontend/assets/vendor/pdfjs-3.11.174.worker.min.js
+      - name: Stamp cache and verified dual-source deployment identity
+        shell: bash
+        working-directory: source
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const sha=process.env.GITHUB_SHA,feature='58a00548c5144a51ec7d781d0202f3c011b35258';
+          const file='frontend/service-worker.js';
+          const original=fs.readFileSync(file,'utf8');
+          const match=original.match(/const CACHE = "([^"]+)";/);
+          if(!match)throw Error('Service Worker cache not declared');
+          const base=match[1].replace(/-[0-9a-f]{12}$/i,'');
+          const cache=base+'-universal-'+sha.slice(0,12);
+          fs.writeFileSync(file,'// Universal SBA overlay: '+feature+'; release: '+sha+'\n'+
+            original.replace(match[0],'const CACHE = "'+cache+'";'));
+          fs.writeFileSync('frontend/deployment-meta.json',JSON.stringify({
+            commit_sha:sha,short_sha:sha.slice(0,12),sba_feature_sha:feature,
+            cache_name:cache,deployed_at:new Date().toISOString()
+          },null,2)+'\n');
+          NODE
+          grep -Fq 'schoolwide-fivecolumn-v1' frontend/service-worker.js
+          grep -Fq 'schoolwide-fivecolumn-v1' frontend/index.html
+      - uses: actions/configure-pages@v5
+        with: {enablement: true}
+      - uses: actions/upload-pages-artifact@v3
+        with: {path: source/frontend}
+      - name: Allow Pages artifact propagation
+        run: sleep 12
+      - id: deployment
+        uses: actions/deploy-pages@v4
+      - name: Prove live SBA script, preview and cache are exact deployed bytes
+        env:
+          PAGE_URL: ${{ steps.deployment.outputs.page_url }}
+        run: |
+          set -euo pipefail
+          case "$PAGE_URL" in */) ;; *) PAGE_URL="$PAGE_URL/" ;; esac
+          expected_js="$(sha256sum source/frontend/sba-scores.js | cut -d' ' -f1)"
+          expected_index="$(sha256sum source/frontend/index.html | cut -d' ' -f1)"
+          expected_sw="$(sha256sum source/frontend/service-worker.js | cut -d' ' -f1)"
+          verified=false
+          for attempt in $(seq 1 30); do
+            nonce="$GITHUB_SHA-$attempt"
+            if curl -fsS -H 'Cache-Control: no-cache' \
+                 "$PAGE_URL"'sba-scores.js?verify='"$nonce" -o "$RUNNER_TEMP/live-sba.js" &&
+               curl -fsS -H 'Cache-Control: no-cache' \
+                 "$PAGE_URL"'index.html?verify='"$nonce" -o "$RUNNER_TEMP/live-index.html" &&
+               curl -fsS -H 'Cache-Control: no-cache' \
+                 "$PAGE_URL"'service-worker.js?verify='"$nonce" -o "$RUNNER_TEMP/live-sw.js"; then
+              actual_js="$(sha256sum "$RUNNER_TEMP/live-sba.js" | cut -d' ' -f1)"
+              actual_index="$(sha256sum "$RUNNER_TEMP/live-index.html" | cut -d' ' -f1)"
+              actual_sw="$(sha256sum "$RUNNER_TEMP/live-sw.js" | cut -d' ' -f1)"
+              if [ "$actual_js" = "$expected_js" ] &&
+                 [ "$actual_index" = "$expected_index" ] &&
+                 [ "$actual_sw" = "$expected_sw" ]; then
+                verified=true
+                break
+              fi
+            fi
+            sleep 4
+          done
+          test "$verified" = true || {
+            echo "::error::Live GitHub Pages SBA assets failed exact content attestation"; exit 1;
+          }
+          echo 'PASS: Reviewed five-column SBA UI published with Worker and Neon readiness attested.' >> "$GITHUB_STEP_SUMMARY"
