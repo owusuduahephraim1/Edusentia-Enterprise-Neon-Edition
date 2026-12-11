@@ -1,0 +1,44 @@
+name: Nipe GH2 Live checkout execution contract (SYNTHETIC ONLY)
+on:
+  pull_request:
+    paths:
+      - "worker/src/subscription-billing.ts"
+      - "tests/nipe-live-ghs2-checkout-behavior.test.mjs"
+      - ".github/workflows/nipe-ghs2-runtime-checkout.yml"
+  push:
+    branches: [main]
+    paths:
+      - "worker/src/subscription-billing.ts"
+      - "tests/nipe-live-ghs2-checkout-behavior.test.mjs"
+      - ".github/workflows/nipe-ghs2-runtime-checkout.yml"
+permissions:
+  contents: read
+jobs:
+  no-charge-pilot-checkout-contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Verify checkout handler, tenant isolation and signing guards
+        run: |
+          set -euo pipefail
+          node --test \
+            tests/nipe-live-ghs2-checkout-behavior.test.mjs \
+            tests/paystack-live-nipe-single-pilot.test.mjs \
+            tests/subscription-billing-mode.test.mjs \
+            tests/paystack-webhook-signature.test.mjs \
+            tests/paystack-webhook-payload-acceptance.test.mjs
+      - name: Declare non-payment testing boundary
+        if: always()
+        run: |
+          {
+            echo "### Nipe GH2 pilot: actual checkout handler with synthetic inputs"
+            echo "- Other schools, wrong amount, missing MFA, repeats and expired flags denied."
+            echo "- Real Paystack API, master database writes, merchant payments: NONE."
+            echo "- No Live checkout, webhook delivery or licence change activated."
+          } >> "$GITHUB_STEP_SUMMARY"
