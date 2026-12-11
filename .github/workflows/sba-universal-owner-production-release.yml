@@ -30,6 +30,8 @@ jobs:
         with: {persist-credentials: false}
       - uses: actions/setup-node@v4
         with: {node-version: '22'}
+      - run: node --check scripts/sba-universal-owner-version-attestation.mjs && bash -n scripts/sba-universal-owner-schema-release.sh
+      - run: node --test tests/sba-universal-owner-release.test.mjs
       - run: node --check scripts/nis-sba-owner-version-attestation.mjs && node --check scripts/nis-sba-payment-probe.mjs && node --check scripts/nis-sba-payment-state-policy.mjs
       - run: node --test tests/nis-sba-owner-release-contract.test.mjs tests/nis-sba-isolated-worker-candidate.test.mjs tests/nis-sba-payment-state-policy.test.mjs
       - uses: actions/checkout@v4
