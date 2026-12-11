@@ -34,7 +34,7 @@ test("Strict credential/host/TLS handling with no credential values in errors",(
   fixture(direct).replace("edusentia_runtime:","edusentia_owner:"),
   fixture(direct).replace(":synthetic_secret",":"),
   fixture(direct).replace("sslmode=require","sslmode=disable"),
-  fixture(direct).replace("/edusentia","/edusentia/../public"),
+  fixture(direct).replace("/edusentia","/edusentia/extra"),
   "",
  ];
  for(const raw of bad){
