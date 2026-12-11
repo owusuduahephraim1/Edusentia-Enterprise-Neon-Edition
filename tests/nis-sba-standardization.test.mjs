@@ -16,7 +16,7 @@ test("NIS-only migration is available for existing approved pilot subjects, not 
   assert.match(sql,/v_term constant uuid:='76b04d5e-175d-40ef-90b3-9f55c8c4d0e6'/);
   assert.match(sql,/sc\.tenant_id=v_tenant AND sc\.term_id=v_term/);
   assert.match(sql,/v_source constant uuid:='4609e4b5-fdfa-4e52-a04b-b421cf7059c9'/);
-  assert.match(sql,/sc\.scheme_id=v_new,component_signature=v_new_sig/);
+  assert.match(sql,/scheme_id=v_new,component_signature=v_new_sig/);
   assert.match(sql,/approved_by=v_actor,approved_at=now\(\)/);
   assert.match(sql,/public\.sba_five_component_rollout_audit/);
   assert.doesNotMatch(sql,/\bdelete from public\.(assessment_score_entries|subject_results|student_reports)\b/i);
