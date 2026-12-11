@@ -7,6 +7,7 @@ import {stripTypeScriptTypes} from "node:module";
 const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
 const worker=read("worker/src/sba-scores.ts");
 const workflow=read(".github/workflows/nis-sba-isolated-worker-candidate.yml");
+const offline=workflow.split("\n  audit-serving-worker-readonly:")[0];
 const db=read("database/pilots/nis-000001-five-component-approved-scopes-workflow-20261211.sql");
 
 function handle(){
@@ -63,7 +64,10 @@ test("Isolated source is one SBA file plus original payment code; no release byp
   assert.match(workflow,/cmp candidate\/worker\/src\/routes\.ts payment-source\/worker\/src\/routes\.ts/);
   assert.match(workflow,/grep -R -Fq 'student_public_aliases' candidate\/worker\/src/);
   assert.match(workflow,/npx wrangler deploy --dry-run/);
-  assert.doesNotMatch(workflow,/npx wrangler versions deploy|npx wrangler secret put|npx wrangler versions upload|CLOUDFLARE_API_TOKEN|PAYSTACK_LIVE_PILOT_SECRET_KEY/);
+  assert.doesNotMatch(offline,/npx wrangler versions deploy|npx wrangler secret put|npx wrangler versions upload|CLOUDFLARE_API_TOKEN|PAYSTACK_LIVE_PILOT_SECRET_KEY/);
+  assert.match(workflow,/audit-serving-worker-readonly:/);
+  assert.match(workflow,/if: github.event_name == 'push' && github.ref == 'refs\/heads\/main'/);
+  assert.doesNotMatch(workflow,/npx --yes wrangler@4\.151\.3 versions deploy|npx --yes wrangler@4\.151\.3 versions upload/);
 });
 
 test("Runtime denies scope changes to all non-admin roles, even with MFA",async()=>{
