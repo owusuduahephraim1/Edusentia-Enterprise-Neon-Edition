@@ -1,0 +1,121 @@
+name: Applicant Self-Service Owner Read-only Production Preflight
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/applicant-selfservice-owner-preflight.yml'
+      - 'scripts/applicant-selfservice-owner-preflight.mjs'
+      - 'tests/applicant-selfservice-preflight.test.mjs'
+      - 'worker/src/applicant-onboarding.ts'
+      - 'tests/applicant-legacy-pending-claim.test.mjs'
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: 'READ_ONLY_APPLICANT_PREFLIGHT (no deployment or email)'
+        required: true
+        type: choice
+        options: [READ_ONLY_APPLICANT_PREFLIGHT]
+
+permissions:
+  contents: read
+concurrency:
+  group: edusentia-applicant-readonly-preflight
+  cancel-in-progress: false
+
+jobs:
+  synthetic-checks:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Assert zero-secret owner release and legacy-claim safety contracts
+        run: |
+          set -euo pipefail
+          node --check scripts/applicant-selfservice-owner-preflight.mjs
+          node --test tests/applicant-selfservice-preflight.test.mjs tests/applicant-legacy-pending-claim.test.mjs
+      - name: Declare no external effects
+        run: echo 'Synthetic tests only; no Cloudflare, Neon, payment, email, school registration or tenant change.' >> "$GITHUB_STEP_SUMMARY"
+
+  production-read-only-audit:
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' &&
+      github.repository == 'owusuduahephraim1/Edusentia-Enterprise-Neon-Edition' &&
+      github.actor == 'owusuduahephraim1' &&
+      inputs.confirmation == 'READ_ONLY_APPLICANT_PREFLIGHT'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
+    environment:
+      name: paystack-live-verification
+    env:
+      APPLICANT_RELEASE_READ_ONLY: ${{ inputs.confirmation }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      BOOTSTRAP_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL || secrets.DATABASE_URL }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Recheck owner-only read-only source contracts
+        run: |
+          set -euo pipefail
+          node --test tests/applicant-selfservice-preflight.test.mjs tests/applicant-legacy-pending-claim.test.mjs
+          test -n "$CLOUDFLARE_ACCOUNT_ID"
+          test -n "$CLOUDFLARE_API_TOKEN"
+          test -n "$BOOTSTRAP_DATABASE_URL"
+      - name: Collect deployment IDs without printing any Cloudflare response or secrets
+        working-directory: worker
+        run: |
+          set -euo pipefail
+          npx --yes wrangler@4.151.3 deployments list --json > "$RUNNER_TEMP/applicant-serving-deployments.json"
+          chmod 600 "$RUNNER_TEMP/applicant-serving-deployments.json"
+      - name: Verify currently serving Worker and protected Resend/Turnstile bindings
+        run: node scripts/applicant-selfservice-owner-preflight.mjs
+      - name: Read-only Neon school and applicant-state attestation
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v psql >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq postgresql-client
+          fi
+          MASTER_URL="$(node scripts/sba-universal-neon-target.mjs edusentia)"
+          echo "::add-mask::$MASTER_URL"
+          identity="$(psql "$MASTER_URL" -XAt -v ON_ERROR_STOP=1 -c \
+            "select concat_ws('|',current_setting('neon.branch_id',true),current_setting('neon.compute_mode',true),current_database(),current_user)")"
+          if [ "$identity" != 'br-billowing-sun-b5jctvmk|primary|edusentia|edusentia_runtime' ]; then
+            echo "::error::Production Neon branch/role/database mismatch; no activation performed."; exit 1
+          fi
+          safe="$(psql "$MASTER_URL" -XAt -v ON_ERROR_STOP=1 -c "
+            select case when
+              (select count(*) from app.schema_migrations
+                where version in ('0025h_registration_contact_email','0025j_registration_applicant_identity'))=2
+              and (select count(*) from platform.tenant_control
+                where tenant_code='NIS-000001' and status='active' and database_state='isolated_ready'
+                and license_status='active' and license_expires_at>now()
+                and requires_paid_activation=false)=1
+              and (select count(*) from platform.school_registrations r
+                where lower(r.school_name)='frihands educational complex'
+                  and r.status='pending' and r.tenant_id is null)=1
+              and (select count(*) from platform.school_registrations r
+                join platform.registration_applicant_accounts a on a.registration_id=r.id
+                where lower(r.school_name)='frihands educational complex')=0
+              and (select count(*) from pg_database
+                where datname='edusentia_tenant_template' and datallowconn=false)=1
+            then 'READY' else 'BLOCKED' end")"
+          if [ "$safe" != READY ]; then
+            echo "::error::Production applicant baseline, Nipe licence, or locked template differs; review before activation."; exit 1
+          fi
+          echo 'PASS: Production master identity and registration state attested read-only.' >> "$GITHUB_STEP_SUMMARY"
+      - name: Declare scope and next security gate
+        run: |
+          {
+            echo '## Applicant self-service activation preflight: PASS (read-only)'
+            echo 'Existing Worker, Resend sender binding names, Nipe paid access, locked template and Frihands pending registration verified.'
+            echo 'No applicant credential, email token, platform approval, tenant, Worker version, Paystack mode or production setting was changed.'
+            echo 'This is NOT production activation. Real isolated staging email verification and owner-protected 0%-upload/rollback code release are still required.'
+          } >> "$GITHUB_STEP_SUMMARY"
