@@ -78,6 +78,7 @@ jobs:
       TEACHER_STAGING_WORKER_NEON_URL: ${{ secrets.TEACHER_STAGING_WORKER_NEON_URL }}
       TEACHER_STAGING_ADMIN_NEON_URL: ${{ secrets.TEACHER_STAGING_ADMIN_NEON_URL }}
       TEACHER_STAGING_SESSION_PEPPER: ${{ secrets.TEACHER_STAGING_SESSION_PEPPER }}
+      TEACHER_STAGING_RESEND_API_KEY: ${{ secrets.TEACHER_STAGING_RESEND_API_KEY }}
       TEACHER_STAGING_TENANT: edusentia_qa_000001
     steps:
       - uses: actions/checkout@v4
@@ -97,6 +98,18 @@ jobs:
           if ! command -v psql >/dev/null 2>&1; then
             sudo apt-get update -qq
             sudo apt-get install -y -qq postgresql-client
+          fi
+      - name: Restore verified QA-only Worker baseline if prior run stopped mid-release
+        run: |
+          set -euo pipefail
+          node scripts/applicant-staging-safe-baseline.mjs ensure
+      - name: Require separate protected staging transactional-email secret
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! "$TEACHER_STAGING_RESEND_API_KEY" =~ ^re_[A-Za-z0-9_-]{16,}$ ]]; then
+            echo "::error::The teacher-library-staging environment requires TEACHER_STAGING_RESEND_API_KEY (a dedicated Resend key). Staging remains at its verified safe baseline."
+            exit 1
           fi
       - name: Verify currently deployed staging Worker, synthetic Neon and no real school data
         run: |
@@ -118,16 +131,23 @@ jobs:
           set -euo pipefail
           node scripts/applicant-staging-real-email.mjs prepare
       - name: Deploy only the existing isolated QA Worker
+        id: qa_deploy
         shell: bash
         run: |
           set -euo pipefail
           (cd worker && npx wrangler deploy --env staging --config .wrangler.applicant-qa.jsonc \
-            --secrets-file "$RUNNER_TEMP/applicant-staging-secrets.json" \
+            --secrets-file "$RUNNER_TEMP/applicant-staging-secrets.json" --keep-vars \
             --experimental-provision=false --experimental-auto-create=false)
       - name: Prove serving QA Worker has guarded registration, fixed recipient and no billing
+        id: qa_verify
         run: |
           set -euo pipefail
           node scripts/applicant-staging-real-email.mjs verify
+      - name: Restore certified staging baseline if upload or bindings failed
+        if: ${{ failure() && (steps.qa_deploy.outcome == 'failure' || steps.qa_verify.outcome == 'failure') }}
+        run: |
+          set -euo pipefail
+          node scripts/applicant-staging-safe-baseline.mjs restore
       - name: Update ONLY the pre-existing dedicated staging Pages project
         run: |
           set -euo pipefail
@@ -152,4 +172,4 @@ jobs:
       - name: Erase ephemeral QA secret and config files from runner
         if: always()
         run: |
-          rm -f worker/.wrangler.applicant-qa.jsonc "$RUNNER_TEMP/applicant-staging-secrets.json"
+          rm -f worker/.wrangler.applicant-qa.jsonc "$RUNNER_TEMP/applicant-staging-secrets.json" "$RUNNER_TEMP/applicant-staging-safe-baseline.json"
