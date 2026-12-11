@@ -2,13 +2,10 @@ name: Owner-approved universal five-column SBA production release
 on:
   pull_request:
     paths:
-      - '.github/workflows/nis-sba-owner-protected-worker-release.yml'
-      - 'scripts/nis-sba-owner-version-attestation.mjs'
-      - 'scripts/nis-sba-serving-deployment.mjs'
-      - 'scripts/nis-sba-payment-state-policy.mjs'
-      - 'scripts/nis-sba-payment-probe.mjs'
-      - 'scripts/nis-sba-access-probe.mjs'
-      - 'tests/nis-sba-owner-release-contract.test.mjs'
+      - '.github/workflows/sba-universal-owner-production-release.yml'
+      - 'scripts/sba-universal-owner-version-attestation.mjs'
+      - 'scripts/sba-universal-owner-schema-release.sh'
+      - 'tests/sba-universal-owner-release.test.mjs'
   workflow_dispatch:
     inputs:
       confirmation:
