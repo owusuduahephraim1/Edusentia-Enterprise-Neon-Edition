@@ -41,3 +41,11 @@ If the provider times out or returns an ambiguous response, **do not rerun the w
 ## Production release is separate
 
 The generic Worker deployment gate blocking unrelated student public aliases must never be bypassed by staging QA. Any future applicant production rollout requires a separate owner-protected exact-commit release with paid-access parity, Nipe SBA and licence verification, issuer-only production email recipient restrictions removed, rollback readiness, and live tenant identity attestation. Public checkout remains blocked until commercial finance/security acceptance; the owner-deferred enhanced recovery project stays outside this task and existing backup safeguards remain unchanged.
+
+## Owner-only verification after completing the email link
+
+After receiving the QA email, completing the one-use staging link and successfully signing into the staging applicant status page, select **Applicant Self-Service QA Redemption Read-only Confirmation** in GitHub Actions. On `main`, use the explicit `CHECK_QA_REDEMPTION_READ_ONLY` action and approve `teacher-library-staging` if prompted.
+
+That workflow reads only the existing QA master through the restricted `edusentia_qa_auditor` and reports one of three safe states: `EMAIL_VERIFICATION_PENDING`, `PASSWORD_CREATED_LOGIN_PENDING` or `VERIFIED_SIGNED_IN`. It confirms hashed password presence and consumed verification token, an actual unexpired applicant login session, and no provisioned school tenant. No token, password, personal information, secret connection or school records are returned. Failure is deliberate if the actual user journey is incomplete or the QA source identity has changed.
+
+The 30-minute one-time verification link may expire before the user completes it. In that situation the QA test is incomplete; do **not** rerun the entire one-email workflow or create another school registration automatically. First reconcile the existing QA registration and provider delivery, then use a separately authorized controlled resend.
