@@ -90,3 +90,9 @@ test("owner workflow has no user-controlled URL or external state-changing comma
  assert.doesNotMatch(yaml,/(wrangler (deploy|secret put|versions deploy)|curl .*--request POST|api\.resend\.com\/emails)/i);
  assert.doesNotMatch(yaml,/PAYSTACK_SECRET_KEY|NEON_PRODUCTION_MASTER_URL|PRODUCTION_DATABASE_URL/);
 });
+test("unrelated staging workflow source changes cannot trigger a GitHub Pages publication",()=>{
+ const y=fs.readFileSync(".github/workflows/deploy-pages.yml","utf8");
+ assert.match(y,/push:\s*\{branches:\s*\[main\],\s*paths:\s*\["frontend\/\*\*"\]\}/);
+ const cloud=fs.readFileSync(".github/workflows/deploy-cloudflare-app.yml","utf8");
+ assert.match(cloud,/push:\s*\n\s*branches:\s*\[main\]\s*\n\s*paths:/);
+});
