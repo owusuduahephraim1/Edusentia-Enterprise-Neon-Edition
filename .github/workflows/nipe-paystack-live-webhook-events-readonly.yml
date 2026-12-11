@@ -1,0 +1,71 @@
+name: Nipe Paystack Live webhook delivery evidence (GET-only, NO CHARGE)
+on:
+  pull_request:
+    paths:
+      - "scripts/nipe-paystack-live-webhook-events-readonly.mjs"
+      - "tests/nipe-paystack-live-webhook-events-readonly.test.mjs"
+      - ".github/workflows/nipe-paystack-live-webhook-events-readonly.yml"
+  push:
+    branches: [main]
+    paths:
+      - "scripts/nipe-paystack-live-webhook-events-readonly.mjs"
+      - "tests/nipe-paystack-live-webhook-events-readonly.test.mjs"
+      - ".github/workflows/nipe-paystack-live-webhook-events-readonly.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: nipe-paystack-events-get-only-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  synthetic-event-evidence-contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Test strict GET-only Paystack event records without customer data
+        run: |
+          set -euo pipefail
+          node --check scripts/nipe-paystack-live-webhook-events-readonly.mjs
+          node --test tests/nipe-paystack-live-webhook-events-readonly.test.mjs
+      - name: Declare limited synthetic test scope
+        if: always()
+        run: |
+          echo 'Synthetic GET-only evidence contract. No Live merchant access, charge, webhook resend, Cloudflare, database or R2 access.' >> "$GITHUB_STEP_SUMMARY"
+  protected-live-events-get-only:
+    needs: synthetic-event-evidence-contract
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' &&
+      github.repository == 'owusuduahephraim1/Edusentia-Enterprise-Neon-Edition'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    environment:
+      name: paystack-live-verification
+    env:
+      PAYSTACK_LIVE_PILOT_SECRET_KEY: ${{ secrets.PAYSTACK_LIVE_PILOT_SECRET_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Fetch Paystack Live webhook events and ping delivery details, GET only
+        run: |
+          set -euo pipefail
+          test -n "$PAYSTACK_LIVE_PILOT_SECRET_KEY"
+          node scripts/nipe-paystack-live-webhook-events-readonly.mjs
+      - name: Declare strict no-charge outcome
+        if: always()
+        run: |
+          {
+            echo '- Only documented Paystack GET webhook Events API calls permitted.'
+            echo '- Actual provider-delivered ping cannot be certified without correlated serving Worker evidence.'
+            echo '- No transaction, event resend, POST, Worker deployment or Live checkout.'
+          } >> "$GITHUB_STEP_SUMMARY"
