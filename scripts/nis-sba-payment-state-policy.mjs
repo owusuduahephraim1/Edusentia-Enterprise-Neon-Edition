@@ -1,0 +1,62 @@
+// Accept only recognized, fail-closed states from the PINNED, currently
+// serving Worker. Payment may have been disabled after the owner completed
+// the GH2 pilot. Never switch a disabled checkout on to release SBA code.
+export function validateServingPaymentBindings(bindings,now=Date.now()){
+  if(!Array.isArray(bindings)||bindings.length<5)
+    throw Error("Cloudflare Worker binding inventory unavailable");
+  const map=new Map();
+  for(const item of bindings){
+    if(typeof item?.name!=="string"||typeof item?.type!=="string"||
+       map.has(item.name))throw Error("Missing or duplicate serving Worker binding");
+    map.set(item.name,item);
+  }
+  const plain=name=>{
+    const b=map.get(name);
+    if(b?.type!=="plain_text"||typeof b.text!=="string")
+      throw Error("Serving Worker plain-text binding missing or type changed: "+name);
+    return b.text;
+  };
+  const mode=plain("PAYSTACK_MODE");
+  const checkout=plain("BILLING_CHECKOUT_ENABLED");
+  const live=plain("PAYSTACK_LIVE_APPROVED");
+  const signing=plain("PAYSTACK_WEBHOOK_SIGNING_MODE");
+  const scope=plain("PAYSTACK_LIVE_PILOT_SCOPE");
+  const expiry=plain("PAYSTACK_LIVE_PILOT_EXPIRES_AT");
+  const known=(value,options)=>options.includes(value);
+  if(!known(mode,["live","disabled"])||
+    !known(checkout,["true","false"])||
+    !known(live,["true","false"])||
+    !known(signing,["modern","disabled"])||
+    !known(scope,["nis-enterprise-term-ghs2-v1","disabled"]))
+    throw Error("Serving Worker has an unreviewed payment state; no release");
+  if(mode==="live"){
+    if(live!=="true"||signing!=="modern"||
+       scope!=="nis-enterprise-term-ghs2-v1")
+      throw Error("Serving live payment configuration is internally inconsistent");
+  }else if(checkout!=="false"||live!=="false"){
+    throw Error("Disabled Paystack mode cannot have enabled checkout/approval");
+  }
+  if(checkout==="true"&&mode!=="live")
+    throw Error("Checkout enabled outside the approved Live pilot");
+  if(mode==="live"||scope==="nis-enterprise-term-ghs2-v1"){
+    const timestamp=Date.parse(expiry);
+    if(!Number.isFinite(timestamp)||timestamp>now)
+      throw Error("SBA release requires the owner pilot checkout window to have expired");
+  }else if(expiry!==""){
+    const timestamp=Date.parse(expiry);
+    if(!Number.isFinite(timestamp)||timestamp>now)
+      throw Error("Unreviewed or unexpired inactive pilot window");
+  }
+  for(const name of ["PAYSTACK_SECRET_KEY","PAYSTACK_WEBHOOK_SECRET","DATABASE_URL",
+                      "LICENSE_RENEWAL_DATABASE_URL"]){
+    if(!["secret_text","secret_key"].includes(map.get(name)?.type))
+      throw Error("Protected Worker secret binding missing or changed type: "+name);
+  }
+  if(!bindings.some(x=>x.type==="r2_bucket"&&
+      x.bucket_name==="edusentia-enterprise-neon"))
+    throw Error("Production R2 bucket binding changed");
+  // Return only safe status labels. Never return env text, tokens or secrets.
+  return Object.freeze({mode,checkout,signing,
+    state:mode==="disabled"?"disabled-after-pilot":checkout==="true"?
+      "expired-live-pilot":"paused-live-pilot"});
+}

@@ -3,6 +3,7 @@
 // Never log binding text, credentials or the raw API response.
 import fs from "node:fs";
 import {createHash} from "node:crypto";
+import {validateServingPaymentBindings} from "./nis-sba-payment-state-policy.mjs";
 const WORKER="edusentia-enterprise-neon-api";
 const PIN="928cbcd4-84e3-417d-ba52-7d4e65586712";
 const mode=process.argv[2];
@@ -37,31 +38,6 @@ const descriptors=bindings=>bindings.map(b=>{
       b.type==="r2_bucket"?b.bucket_name??null:b.type==="secret_text"?"PRESERVED":
       b.type==="secret_key"?"PRESERVED":b.id??b.namespace_id??null)};
 }).sort((a,b)=>a.name.localeCompare(b.name));
-const mapOf=bindings=>new Map(bindings.map(b=>[b.name,b]));
-const mandatory={
-  PAYSTACK_MODE:"live",
-  BILLING_CHECKOUT_ENABLED:"true",
-  PAYSTACK_LIVE_APPROVED:"true",
-  PAYSTACK_WEBHOOK_SIGNING_MODE:"modern",
-  PAYSTACK_LIVE_PILOT_SCOPE:"nis-enterprise-term-ghs2-v1"
-};
-const check=bindings=>{
-  const items=mapOf(bindings);
-  for(const [name,value] of Object.entries(mandatory)){
-    if(items.get(name)?.type!=="plain_text"||items.get(name).text!==value)
-      throw Error("The serving Worker payment binding state is no longer the owner-approved live-release baseline: "+name);
-  }
-  const expiry=items.get("PAYSTACK_LIVE_PILOT_EXPIRES_AT");
-  if(expiry?.type!=="plain_text"||!Number.isFinite(Date.parse(expiry.text))||
-     Date.parse(expiry.text)>Date.now())
-    throw Error("The single-payment checkout must already have expired before SBA release");
-  for(const name of ["PAYSTACK_SECRET_KEY","PAYSTACK_WEBHOOK_SECRET","DATABASE_URL","LICENSE_RENEWAL_DATABASE_URL"]){
-    if(!["secret_text","secret_key"].includes(items.get(name)?.type))
-      throw Error("Existing protected Worker secret binding is missing: "+name);
-  }
-  if(!bindings.some(x=>x.type==="r2_bucket"&&x.bucket_name==="edusentia-enterprise-neon"))
-    throw Error("Production R2 bucket binding changed");
-};
 const assertServing=async()=>{
   const data=JSON.parse(fs.readFileSync(root+"/nis-sba-serving-now.json","utf8"));
   const deployments=Array.isArray(data)?data:Array.isArray(data?.deployments)?data.deployments:[];
@@ -72,7 +48,9 @@ const assertServing=async()=>{
 };
 if(mode==="prepare"){
   await assertServing();
-  const actual=await view(PIN);check(actual.bindings);
+  const actual=await view(PIN);
+  const payment=validateServingPaymentBindings(actual.bindings);
+  fs.writeFileSync(root+"/nis-sba-payment-state.json",JSON.stringify(payment),{mode:0o600});
   const baseline=descriptors(actual.bindings);
   fs.writeFileSync(root+"/nis-sba-baseline-bindings.json",JSON.stringify(baseline),{mode:0o600});
   const cfg=JSON.parse(fs.readFileSync("wrangler.jsonc","utf8"));
@@ -87,13 +65,17 @@ if(mode==="prepare"){
   cfg.workers_dev=true;cfg.preview_urls=true;
   cfg.triggers.crons=["0 2 * * *","*/5 * * * *"];
   fs.writeFileSync("wrangler-nis-sba-owner-upload.jsonc",JSON.stringify(cfg,null,2)+"\n",{mode:0o600});
-  console.log("Verified pinned active Paystack Worker, R2 and all binding descriptors. Temporary config mirrors serving version; no binding values logged.");
+  console.log("Verified pinned Worker payment state "+payment.state+"; R2 and all binding descriptors preserved. No payment or secret values logged.");
 }else{
   await assertServing();
   const approved=JSON.parse(fs.readFileSync(root+"/nis-sba-baseline-bindings.json","utf8"));
   const newId=fs.readFileSync(root+"/nis-sba-uploaded-version-id.txt","utf8").trim();
   if(newId===PIN)throw Error("SBA candidate cannot be the existing production version");
   const uploaded=await view(newId);
+  const currentState=validateServingPaymentBindings(uploaded.bindings);
+  const reviewedState=JSON.parse(fs.readFileSync(root+"/nis-sba-payment-state.json","utf8"));
+  if(JSON.stringify(currentState)!==JSON.stringify(reviewedState))
+    throw Error("Uploaded Worker changed serving Paystack mode/checkout/signing; release refused");
   const desc=descriptors(uploaded.bindings);
   if(JSON.stringify(desc)!==JSON.stringify(approved))
     throw Error("Uploaded SBA candidate changed existing Worker bindings; do not promote");
