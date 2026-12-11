@@ -39,7 +39,7 @@ test("Apply is school-scoped, MFA protected, atomic and does not rewrite results
 });
 test("Universal API applies to all schools, retains NIS legacy endpoint and requires MFA",()=>{
  assert.match(worker,/\["\/api\/sba\/school-standardize","school_standardize"\]/);
- assert.match(worker,/action==="school_standardize"&&ctx\.role/);
+ assert.match(worker,/action==="school_standardize"\)\&\&ctx\.role/);
  assert.match(worker,/ctx\.assuranceLevel<2/);
  assert.match(worker,/selected_scopes\.length>50/);
  assert.match(worker,/public\.sba_standardize_school_scopes/);
