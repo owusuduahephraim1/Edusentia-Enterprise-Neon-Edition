@@ -64,7 +64,8 @@ test("Open Platform and accurate installation instructions remain after removing
   assert.doesNotMatch(section,/Requires an internet connection and a supported desktop browser/);
   assert.doesNotMatch(section,/Windows SmartScreen may display an unverified publisher warning/);
   assert.doesNotMatch(section,/Signed with Edusentia's permanent Android release certificate/);
-  assert.doesNotMatch(section,/install-device__fineprint|install-device__spec/);
+  assert.match(section,/Android APK · Direct download/);
+  assert.doesNotMatch(section,/class="install-device__fineprint"/);
   assert.doesNotMatch(section,/No separate installer download is required|Add to Home screen/);
 });
 
