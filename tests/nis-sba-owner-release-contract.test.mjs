@@ -41,9 +41,10 @@ test("Live worker upload checks active pinned version, billing secrets and ident
   assert.match(agent,/GET/);
   assert.match(agent,/const PIN="928cbcd4-84e3-417d-ba52-7d4e65586712"/);
   assert.match(agent,/b\.type==="plain_text"/);
-  assert.match(agent,/PAYSTACK_SECRET_KEY/);
-  assert.match(agent,/PAYSTACK_WEBHOOK_SECRET/);
-  assert.match(agent,/LICENSE_RENEWAL_DATABASE_URL/);
+  const policy=read("scripts/nis-sba-payment-state-policy.mjs");
+  assert.match(policy,/PAYSTACK_SECRET_KEY/);
+  assert.match(policy,/PAYSTACK_WEBHOOK_SECRET/);
+  assert.match(policy,/LICENSE_RENEWAL_DATABASE_URL/);
   assert.match(agent,/validateServingPaymentBindings\(actual\.bindings\)/);
   assert.match(agent,/validateServingPaymentBindings\(uploaded\.bindings\)/);
   assert.match(agent,/original.*Worker version|serving Worker changed/i);
