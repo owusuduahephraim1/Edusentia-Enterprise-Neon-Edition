@@ -2,7 +2,7 @@
   "use strict";
   const P=window.EdusentiaParity;if(!P)return;
   const {registerView,api,role,esc,byId,loading,pageError,downloadBlob}=P;
-  const state={context:null,roster:null,year:"",term:"",classId:"",subject:"",statusFilter:"all",search:"",busy:false,activationPreview:null,policyNote:"",manageScopes:false};
+  const state={context:null,roster:null,year:"",term:"",classId:"",subject:"",statusFilter:"all",search:"",busy:false,activationPreview:null,policyNote:"",manageScopes:false,standardizationPreview:null};
   const arr=value=>Array.isArray(value)?value:[];
   const text=value=>String(value??"");
   const scope=()=>({term_id:state.term,class_id:state.classId,subject_id:state.subject});
@@ -123,10 +123,12 @@
       '<div id="sbaPilotPreviewDetail">'+previewPanel+'</div>'+
       '<label class="field"><span>Recorded school approval and assessment policy</span><textarea id="sbaPolicyNote" rows="3" maxlength="600" placeholder="State the authorised term, class, subject, assessment structure and approving school leader.">'+esc(state.policyNote)+'</textarea></label>'+
       '<button class="button primary" id="sbaEnable" type="button"'+(ready?'':' disabled')+'>Approve selected pilot scope</button>'+ 
-      (managing?'<button class="button ghost" id="sbaCancelScope" type="button">Back to score register</button>':''):
+      (managing?'<button class="button ghost" id="sbaCancelScope" type="button">Back to score register</button>':'')+
+      (managing?'<button class="button secondary" id="sbaStandardize" type="button">Use Computing five-column standard for approved subjects</button>':''):
       '<p class="muted">Please contact your School System Administrator to request an approved SBA pilot.</p>')+
       '</div></section><p id="sbaMessage" class="form-message hidden" role="status"></p>');
     if(!admin)return;
+    byId("sbaStandardize")?.addEventListener("click",launchStandardization);
     const rerender=(changes)=>{
       state.policyNote=byId("sbaPolicyNote")?.value||"";
       state.activationPreview=null;
@@ -180,6 +182,83 @@
       }catch(e){notify(P.friendly(e),"error");}
       finally{if(button.isConnected)button.disabled=false;}
     });
+  }
+
+
+  // NIS Term 1 five-component rollout. The backend lists already-approved
+  // scopes and blocks any subject with existing marks or locked reports.
+  // The school administrator must individually check each eligible scope,
+  // record the approved policy, and pass verified MFA. No raw marks are sent.
+  async function launchStandardization(){
+    if(role()!=="system_admin")return;
+    if(state.roster&&unsaved()&&!await confirmChange("Save your unsaved scores before reviewing school assessment schemes?"))return;
+    try{
+      const data=await call("standardize",{action:"preview"});
+      state.standardizationPreview=data;
+      const rows=arr(data.scopes),eligible=rows.filter(s=>s.status==="eligible");
+      const current=rows.filter(s=>s.status==="already_standard");
+      const blocked=rows.filter(s=>s.status.startsWith("blocked_"));
+      const reason={
+        blocked_saved_results:"Recorded marks or historical subject results. Preserved; separate reconciliation required.",
+        blocked_locked_reports:"Submitted, approved or published report. Cannot change scheme.",
+        blocked_submitted_scores:"Submitted SBA entries. Await authorized review.",
+        blocked_scheme_changed:"Assessment scheme or previous approval changed. Review separately.",
+        blocked_existing_scoped_scheme:"Another scoped assessment scheme exists. Review separately."
+      };
+      const list=rows.map((s,index)=>{
+        const ready=s.status==="eligible";
+        return '<label class="sba-standardize-row'+(ready?'':' is-protected')+'">'+
+          '<input type="checkbox" data-sba-standard-scope="'+index+'"'+(ready?'':' disabled')+
+          ' aria-label="'+esc(s.class_name+" "+s.subject_name+(ready?" approval":" protected"))+'">'+
+          '<span><strong>'+esc(s.class_name)+' · '+esc(s.subject_name)+'</strong>'+
+          '<small>'+esc(ready?"Ready: no recorded subject marks":s.status==="already_standard"?
+            "Already uses the approved five-component standard":reason[s.status]||"Protected assessment")+
+          '</small></span></label>';
+      }).join("");
+      const components=arr(data.components).map(c=>
+        esc(c.name)+" ("+esc(fmt(c.maximum_score))+" marks, "+esc(fmt(c.weight))+"%)").join(" · ");
+      P.openModal("Standardize approved SBA subjects",
+        "Term 1, 2026/2027 · Nipe International School. Only individually selected, conflict-free pilot scopes can be updated.",
+        '<div class="sba-standardize-review">'+
+          '<p><strong>'+eligible.length+' eligible</strong>, '+current.length+' already standard, '+
+          blocked.length+' protected by existing results or policy.</p>'+
+          '<p class="muted"><strong>Approved Computing standard:</strong> '+components+'</p>'+
+          '<div class="sba-standardize-list" role="group" aria-label="Review each school SBA scope">'+list+'</div>'+
+          '<label class="field"><span>School-approved assessment policy and approver</span>'+
+          '<textarea id="sbaStandardizeNote" maxlength="600" rows="3" placeholder="Record the approving school leader, year, term, five-component structure and selected classes and subjects."></textarea></label>'+
+          '<p class="muted">Existing student scores, report cards, and two-column schemes are never overwritten. Protected subjects stay unchanged until separately reconciled.</p>'+
+          '<p id="sbaStandardizeMessage" class="form-message hidden" role="status"></p>'+
+          '</div>',
+        '<button class="button ghost" id="sbaStandardizeCancel" type="button">Cancel</button>'+
+        '<button class="button primary" id="sbaStandardizeApply" type="button"'+(eligible.length?'':' disabled')+
+        '>Approve selected eligible subjects</button>');
+      byId("sbaStandardizeCancel").onclick=P.closeModal;
+      byId("sbaStandardizeApply").onclick=async()=>{
+        const selected=Array.from(document.querySelectorAll("[data-sba-standard-scope]:checked")).map(input=>{
+          const s=rows[Number(input.dataset.sbaStandardScope)];
+          return {class_id:s.class_id,subject_id:s.subject_id};
+        });
+        const note=(byId("sbaStandardizeNote")?.value||"").trim();
+        if(!selected.length)return P.showMessage("sbaStandardizeMessage","Select at least one eligible class and subject.");
+        if(note.length<30)return P.showMessage("sbaStandardizeMessage","Record the actual school policy and approving leader (at least 30 characters).");
+        if(!await confirmChange("Apply the approved Computing five-component scheme to "+selected.length+
+          " selected class-subject scopes? Existing saved marks are strictly preserved."))return;
+        const apply=byId("sbaStandardizeApply");apply.disabled=true;
+        try{
+          const result=await call("standardize",{action:"apply",selected_scopes:selected,
+            expected_fingerprint:data.fingerprint,policy_note:note,confirm:"APPROVE FIVE-COMPONENT SBA"});
+          if(!result.changes_applied||Number(result.changed_scopes)!==selected.length)
+            throw new Error("The school database did not confirm the complete approved transition.");
+          P.closeModal();
+          state.standardizationPreview=null;
+          await renderSba();
+          notify(result.changed_scopes+" approved subjects now use Computing's five-column SBA register. Existing saved marks remain unchanged.","success");
+        }catch(e){
+          P.showMessage("sbaStandardizeMessage",P.friendly(e)+
+            " No partial marks or policy transition should be assumed. Refresh the preview before retrying.");
+        }finally{if(apply.isConnected)apply.disabled=false;}
+      };
+    }catch(e){notify(P.friendly(e),"error");}
   }
 
   async function loadRoster(){
@@ -301,7 +380,7 @@
       '<div class="sba-footer-actions"><button id="sbaSaveAll" class="button primary" '+(!writable?"disabled":"")+'>Save changed rows</button>'+
       (writable?'<button id="sbaSubmit" class="button secondary" '+(!allReady?"disabled":"")+'>Submit for review</button>':"")+
       (isLeader()&&submission.status==="submitted"?'<button id="sbaReturn" class="button secondary">Request changes</button><button id="sbaApprove" class="button primary">Approve scores</button>':"")+
-      (role()==="system_admin"?'<button id="sbaAddScope" class="button secondary">Add pilot scope</button><button id="sbaDisable" class="button ghost">Disable SBA Entry</button>':"")+
+      (role()==="system_admin"?'<button id="sbaAddScope" class="button secondary">Add pilot scope</button><button id="sbaStandardize" class="button secondary">Use Computing five-column standard</button><button id="sbaDisable" class="button ghost">Disable SBA Entry</button>':"")+
       '</div></div></section><p id="sbaMessage" class="form-message hidden" role="status"></p>';
     setContent(headerContent);
     byId("sbaYear").onchange=e=>changeScope({year:e.target.value});
@@ -320,6 +399,7 @@
     byId("sbaApprove")?.addEventListener("click",()=>review("approved"));
     byId("sbaReturn")?.addEventListener("click",()=>review("changes_requested"));
     byId("sbaDisable")?.addEventListener("click",disable);
+    byId("sbaStandardize")?.addEventListener("click",launchStandardization);
     byId("sbaAddScope")?.addEventListener("click",async()=>{
       if(unsaved()&&!await confirmChange("Unsaved marks will be discarded when opening pilot management. Continue?"))return;
       state.manageScopes=true;state.activationPreview=null;state.policyNote="";

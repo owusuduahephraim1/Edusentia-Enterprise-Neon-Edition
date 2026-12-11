@@ -12,6 +12,7 @@ const ACTIONS=new Map([
   ["/api/sba/submit","submit"],
   ["/api/sba/review","review"],
   ["/api/sba/configure","configure"],
+  ["/api/sba/standardize","standardize"],
   ["/api/sba/import/validate","import_validate"],
   ["/api/sba/import/commit","import_commit"]
 ]);
@@ -56,6 +57,8 @@ export async function handleSbaScores(request:Request,sql:Sql,ctx:SessionContext
   if(!ROLES.has(ctx.role))return error("forbidden","SBA Scores Entry is limited to academic school staff",403,requestId);
   if((action==="configure"||action==="review")&&!["system_admin","principal"].includes(ctx.role))
     return error("forbidden","School leadership is required",403,requestId);
+  if(action==="standardize"&&ctx.role!=="system_admin")
+    return error("forbidden","Only the NIS School System Administrator may standardize approved SBA scopes",403,requestId);
   if(action==="configure"&&(ctx.role!=="system_admin"||ctx.assuranceLevel<2))
     return error("mfa_required","School System Administrator MFA is required to configure SBA Entry",403,requestId);
   if((action==="save"||action==="submit")&&!["class_teacher","subject_teacher"].includes(ctx.role))
@@ -95,6 +98,25 @@ export async function handleSbaScores(request:Request,sql:Sql,ctx:SessionContext
     return error("invalid_scheme","Select the reviewed and approved assessment scheme",422,requestId);
   if(action==="configure"&&payload.enabled===true&&!/^[0-9a-f]{32}$/.test(String(payload.expected_signature||"")))
     return error("invalid_scheme","Review the exact current component weights before enabling",422,requestId);
+  if(action==="standardize"){
+    if(payload.action!=="preview"&&payload.action!=="apply")
+      return error("invalid_action","Choose an SBA standardization preview or apply",422,requestId);
+    if(payload.action==="apply"&&ctx.assuranceLevel<2)
+      return error("mfa_required","Verified School System Administrator MFA is required to approve new assessment schemes",403,requestId);
+    if(payload.action==="apply"){
+      if(!Array.isArray(payload.selected_scopes)||payload.selected_scopes.length<1||payload.selected_scopes.length>50)
+        return error("invalid_scopes","Select one to fifty individually reviewed class-subject scopes",422,requestId);
+      if(typeof payload.expected_fingerprint!=="string"||!/^[0-9a-f]{32}$/.test(payload.expected_fingerprint))
+        return error("stale_review","Refresh the reviewed assessment schemes before applying",422,requestId);
+      if(typeof payload.policy_note!=="string"||payload.policy_note.trim().length<30||
+         payload.policy_note.length>600||payload.confirm!=="APPROVE FIVE-COMPONENT SBA")
+        return error("approval_required","Record the school-approved policy and confirm the exact five-component configuration",422,requestId);
+    }
+    const [standard]=await tenantTx<any[]>(sql,ctx,txn=>[
+      txn`select public.sba_standardize_nis_approved_scopes(${JSON.stringify(payload)}::jsonb) result`
+    ]);
+    return json({ok:true,result:(standard[0] as any)?.result||{}});
+  }
   if(action==="save"){
     if(!ID.test(String(payload.enrollment_id||""))||!ID.test(String(payload.request_id||"")))
       return error("invalid_scope","Choose a learner and unique request identifier",422,requestId);

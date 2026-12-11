@@ -135,3 +135,13 @@
   font-weight:800;
   font-variant-numeric:tabular-nums;
 }
+
+/* NIS-only approval preview. Protected rows are visible but never selectable. */
+.sba-standardize-review{display:grid;gap:12px;min-width:0}
+.sba-standardize-list{max-height:min(45vh,440px);overflow-y:auto;display:grid;gap:7px;border:1px solid #d9e4f2;border-radius:10px;padding:10px}
+.sba-standardize-row{display:flex;align-items:flex-start;gap:11px;padding:10px;border-radius:8px;background:#f4f8ff;color:#16365b;cursor:pointer}
+.sba-standardize-row input{margin-top:4px;flex-shrink:0}
+.sba-standardize-row span{display:grid;gap:4px;min-width:0}
+.sba-standardize-row small{font-size:12px;color:#4d6279;line-height:1.35}
+.sba-standardize-row.is-protected{background:#f6f6f6;cursor:not-allowed;color:#606a73}
+.sba-standardize-row.is-protected small{color:#68737f}
