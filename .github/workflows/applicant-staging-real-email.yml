@@ -1,0 +1,155 @@
+name: Applicant Self-Service Protected Real Staging Email Acceptance
+
+# A deliberate owner-only workflow. NEVER triggered by code pushes.
+# Test-site Turnstile only, synthetic Neon, fixed owner inbox, no Paystack.
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/applicant-staging-real-email.yml'
+      - 'scripts/applicant-staging-real-email.mjs'
+      - 'tests/applicant-staging-real-email.test.mjs'
+      - 'worker/src/applicant-onboarding.ts'
+      - 'worker/src/types.ts'
+  workflow_dispatch:
+    inputs:
+      action:
+        description: 'Approve isolated QA Worker/Pages deployment and exactly one email to the owner inbox'
+        required: true
+        type: choice
+        options: [SEND_ONE_QA_VERIFICATION]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: edusentia-applicant-real-qa-staging-only
+  cancel-in-progress: false
+
+jobs:
+  synthetic-contracts:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Unit-check staging-only QA and owner email restrictions
+        run: |
+          set -euo pipefail
+          node --check scripts/applicant-staging-real-email.mjs
+          node --test tests/applicant-staging-real-email.test.mjs
+
+  owner-intent:
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.repository == 'owusuduahephraim1/Edusentia-Enterprise-Neon-Edition' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor == 'owusuduahephraim1' &&
+      inputs.action == 'SEND_ONE_QA_VERIFICATION'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Require explicitly authorized main-only single QA email
+        env:
+          REQUESTED: ${{ inputs.action }}
+          ACTOR: ${{ github.actor }}
+          BRANCH: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          test "$REQUESTED" = 'SEND_ONE_QA_VERIFICATION'
+          test "$ACTOR" = 'owusuduahephraim1'
+          test "$BRANCH" = 'refs/heads/main'
+          echo 'Only one synthetic QA applicant verification email to the approved owner inbox was authorized.'
+          echo 'Production Worker, Paystack, Nipe and commercial billing are outside this action.'
+
+  staging-only-one-email:
+    needs: owner-intent
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    environment: teacher-library-staging
+    env:
+      REAL_APPLICANT_QA_ACTION: ${{ inputs.action }}
+      APPLICANT_QA_ACTION: READ_ONLY_APPLICANT_STAGING
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.TEACHER_STAGING_CF_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.TEACHER_STAGING_CF_API_TOKEN }}
+      TEACHER_STAGING_EXPECTED_HOST: ${{ vars.TEACHER_STAGING_NEON_HOST }}
+      TEACHER_STAGING_WORKER_NEON_URL: ${{ secrets.TEACHER_STAGING_WORKER_NEON_URL }}
+      TEACHER_STAGING_ADMIN_NEON_URL: ${{ secrets.TEACHER_STAGING_ADMIN_NEON_URL }}
+      TEACHER_STAGING_SESSION_PEPPER: ${{ secrets.TEACHER_STAGING_SESSION_PEPPER }}
+      TEACHER_STAGING_TENANT: edusentia_qa_000001
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Check reviewed staging source and synthetic protections
+        run: |
+          set -euo pipefail
+          npm install --ignore-scripts
+          node --test tests/applicant-staging-real-email.test.mjs
+          npm run check:worker
+          (cd worker && npx wrangler deploy --env staging --dry-run --experimental-provision=false --experimental-auto-create=false) >/dev/null
+      - name: Install PostgreSQL client for READ-ONLY attestation only
+        run: |
+          set -euo pipefail
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq postgresql-client
+          fi
+      - name: Verify currently deployed staging Worker, synthetic Neon and no real school data
+        run: |
+          set -euo pipefail
+          node scripts/applicant-staging-owner-readiness.mjs
+          node scripts/verify-teacher-staging-data.mjs
+          npx wrangler r2 bucket info edusentia-teacher-library-staging --json >/dev/null
+      - name: Confirm pre-existing staging Pages identity, without creating paid resources
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --max-time 20 \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/edusentia-library-staging" \
+            -o "$RUNNER_TEMP/qa-pages-project.json"
+          node scripts/verify-teacher-staging-pages.mjs "$RUNNER_TEMP/qa-pages-project.json"
+      - name: Prepare temporary staging-only config and rotated QA request key
+        run: |
+          set -euo pipefail
+          node scripts/applicant-staging-real-email.mjs prepare
+      - name: Deploy only the existing isolated QA Worker
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd worker && npx wrangler deploy --env staging --config .wrangler.applicant-qa.jsonc \
+            --secrets-file "$RUNNER_TEMP/applicant-staging-secrets.json" \
+            --experimental-provision=false --experimental-auto-create=false)
+      - name: Prove serving QA Worker has guarded registration, fixed recipient and no billing
+        run: |
+          set -euo pipefail
+          node scripts/applicant-staging-real-email.mjs verify
+      - name: Update ONLY the pre-existing dedicated staging Pages project
+        run: |
+          set -euo pipefail
+          node scripts/stage-teacher-pdfjs.mjs --with-worker
+          npx wrangler pages deploy frontend --project-name edusentia-library-staging --branch teacher-library-staging
+      - name: Make one real provider verification send and verify synthetic QA database state
+        run: |
+          set -euo pipefail
+          node scripts/applicant-staging-real-email.mjs send
+      - name: Record inbox redemption instruction without exposing verification token
+        if: success()
+        run: |
+          {
+            echo '## Real applicant staging acceptance: provider HTTP accepted'
+            echo 'ONE QA application created and one verification message accepted by the serving staging Worker for info@edusentia.com.'
+            echo 'Open the actual verification message in Zoho, check the canonical staging link and create a new **QA-only** password within 30 minutes.'
+            echo 'Then sign in at https://edusentia-library-staging.pages.dev/applicant-status.html and report only whether verification/sign-in succeeded.'
+            echo 'Receipt, link redemption, login and tenant provisioning are not certified by provider HTTP acceptance.'
+            echo 'Public QA registration/resend require the private ephemeral workflow key, not the test CAPTCHA alone.'
+            echo 'No production Worker, Nipe data, Live Paystack charge, school licence or production payment configuration was changed.'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Erase ephemeral QA secret and config files from runner
+        if: always()
+        run: |
+          rm -f worker/.wrangler.applicant-qa.jsonc "$RUNNER_TEMP/applicant-staging-secrets.json"
