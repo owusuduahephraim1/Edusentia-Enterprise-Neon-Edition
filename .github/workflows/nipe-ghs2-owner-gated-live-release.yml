@@ -1,0 +1,336 @@
+name: Nipe single GH2 Live payment release (OWNER-APPROVED ONLY)
+# PR: no secrets, no writes, full behavioral/HMAC tests + frozen Worker dry-run.
+# Main: only a MANUAL owner run with explicit confirmation and a REQUIRED
+# paystack-live-verification environment approval can promote billing.
+# It cannot run automatically on push, and cannot charge a payment itself.
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/nipe-ghs2-owner-gated-live-release.yml"
+      - "tests/nipe-ghs2-owner-live-release-policy.test.mjs"
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: "Type exactly AUTHORIZE_NIPE_GHS2_ONE_CHARGE to release one short-lived Nipe-only checkout"
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: cloudflare-worker-production
+  cancel-in-progress: false
+jobs:
+  isolated-billing-release-dry-run:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
+    steps:
+      - name: Checkout reviewed source
+        uses: actions/checkout@v4
+        with:
+          path: source
+          persist-credentials: false
+      - name: Checkout frozen last-published Worker
+        uses: actions/checkout@v4
+        with:
+          path: candidate
+          ref: 1a8601922e5f58e7a23ae60ae9bd8895d695c65b
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Enforce exact Worker overlay and no unreleased student alias
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C source rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C candidate rev-parse HEAD)" = 1a8601922e5f58e7a23ae60ae9bd8895d695c65b
+          for migration in 0102_permanent_student_public_aliases 0103_student_public_alias_backup_restore 0104_student_public_alias_release_integrity; do
+            test ! -f "candidate/database/reference-compat/$migration.sql"
+          done
+          cp source/worker/src/subscription-billing.ts candidate/worker/src/subscription-billing.ts
+          cp source/worker/src/types.ts candidate/worker/src/types.ts
+          cp source/worker/wrangler.jsonc candidate/worker/wrangler.jsonc
+          changed="$(git -C candidate diff --name-only -- worker | LC_ALL=C sort)"
+          expected="$(printf '%s\n' worker/src/subscription-billing.ts worker/src/types.ts worker/wrangler.jsonc | LC_ALL=C sort)"
+          test "$changed" = "$expected" || { echo "::error::Unexpected Worker changes"; exit 1; }
+          if grep -R -Fq student_public_aliases candidate/worker/src ||
+             grep -R -Fq student_public_alias_sequences candidate/worker/src; then
+            echo "::error::Unreleased student alias code present"; exit 1
+          fi
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          const c=JSON.parse(fs.readFileSync("candidate/worker/wrangler.jsonc","utf8"));
+          const disabled={
+            PAYSTACK_MODE:"disabled",BILLING_CHECKOUT_ENABLED:"false",
+            PAYSTACK_LIVE_APPROVED:"false",PAYSTACK_WEBHOOK_SIGNING_MODE:"disabled",
+            PAYSTACK_WEBHOOK_DIAGNOSTIC_ENABLED:"false",PAYSTACK_WEBHOOK_DIAGNOSTIC_EXPIRES_AT:"",
+            PAYSTACK_LIVE_PILOT_SCOPE:"disabled",PAYSTACK_LIVE_PILOT_EXPIRES_AT:""
+          };
+          for(const [k,v] of Object.entries(disabled))if(c.vars?.[k]!==v)
+            throw Error("Source config already exposes billing: "+k);
+          if(c.name!=="edusentia-enterprise-neon-api"||
+             c.r2_buckets?.[0]?.bucket_name!=="edusentia-enterprise-neon")
+            throw Error("Wrong Worker or R2 target");
+          if(JSON.stringify(c.triggers?.crons)!==
+            JSON.stringify(["*/5 * * * *","0 2 * * *"]))
+            throw Error("Unexpected production trigger configuration");
+          console.log("Only 3 reviewed billing Worker files; all original payment switches OFF");
+          NODE
+      - name: Exercise real checkout handler and webhook with synthetic provider only
+        working-directory: candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp ../source/tests/nipe-live-ghs2-checkout-behavior.test.mjs tests/nipe-live-ghs2-checkout-behavior.test.mjs
+          cp ../source/tests/nipe-paystack-signed-ping-only.test.mjs tests/nipe-paystack-signed-ping-only.test.mjs
+          cp ../source/tests/nipe-ghs2-owner-live-release-policy.test.mjs tests/nipe-ghs2-owner-live-release-policy.test.mjs
+          cp ../source/tests/subscription-billing-mode.test.mjs tests/subscription-billing-mode.test.mjs
+          mkdir -p .github/workflows
+          cp ../source/.github/workflows/nipe-ghs2-owner-gated-live-release.yml .github/workflows/nipe-ghs2-owner-gated-live-release.yml
+          npm install --ignore-scripts --no-audit --no-fund
+          npm run check:worker
+          node --test \
+             tests/nipe-live-ghs2-checkout-behavior.test.mjs \
+             tests/nipe-paystack-signed-ping-only.test.mjs \
+             tests/paystack-live-nipe-single-pilot.test.mjs \
+             tests/subscription-billing-mode.test.mjs \
+             tests/paystack-webhook-signature.test.mjs \
+             tests/paystack-webhook-payload-acceptance.test.mjs \
+             tests/nipe-ghs2-owner-live-release-policy.test.mjs
+      - name: Cloudflare bundle dry-run, NO upload/deploy
+        working-directory: candidate/worker
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/nipe-ghs2-owner-dry-run"
+          test -d "$RUNNER_TEMP/nipe-ghs2-owner-dry-run"
+      - name: Record pre-release limits
+        if: always()
+        run: |
+          {
+            echo "### Nipe one GH2 Live pilot: synthetic-only dry-run"
+            echo "- Base: frozen last-published Worker; only three payment files overlaid"
+            echo "- Other tenants, duplicate orders, expired mode and no MFA refused in runtime tests"
+            echo "- No secrets, transaction, provider request, live checkout, Neon or Cloudflare write"
+            echo "- Actual payment and licence authorization are owner-operated later"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  owner-approved-live-checkout:
+    needs: isolated-billing-release-dry-run
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' &&
+      github.repository == 'owusuduahephraim1/Edusentia-Enterprise-Neon-Edition' &&
+      github.actor == 'owusuduahephraim1' &&
+      inputs.confirmation == 'AUTHORIZE_NIPE_GHS2_ONE_CHARGE'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 19
+    environment:
+      name: paystack-live-verification
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      PAYSTACK_LIVE_PILOT_SECRET_KEY: ${{ secrets.PAYSTACK_LIVE_PILOT_SECRET_KEY }}
+      PAYSTACK_LIVE_PILOT_WEBHOOK_SECRET: ${{ secrets.PAYSTACK_LIVE_PILOT_WEBHOOK_SECRET }}
+      RELEASE_ORIGINAL_VERSION: 429af7c9-7a9a-4d89-ab2f-ddf6e0d491f8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: source
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: candidate
+          ref: 1a8601922e5f58e7a23ae60ae9bd8895d695c65b
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Re-attest original live Worker and actual Live merchant, GET only
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN" && test -n "$CLOUDFLARE_ACCOUNT_ID"
+          test -n "$PAYSTACK_LIVE_PILOT_SECRET_KEY"
+          test -n "$PAYSTACK_LIVE_PILOT_WEBHOOK_SECRET"
+          test "$(git -C source rev-parse HEAD)" = "$GITHUB_SHA"
+          main_head="$(git -C source ls-remote origin refs/heads/main | cut -f 1)"
+          test "$main_head" = "$GITHUB_SHA" || {
+            echo "::error::Main changed after owner requested release; refuse stale deployment.";exit 1;
+          }
+          node source/scripts/nipe-paystack-live-readonly-preflight.mjs
+          node source/scripts/audit-production-paystack-worker-bindings.mjs
+          node source/scripts/nipe-paystack-serving-webhook-readonly-audit.mjs
+          node --input-type=module <<'NODE'
+          import {auditRollbackBaseline} from "./source/scripts/audit-nipe-worker-rollback-baseline.mjs";
+          const b=await auditRollbackBaseline({
+            accountId:process.env.CLOUDFLARE_ACCOUNT_ID,
+            token:process.env.CLOUDFLARE_API_TOKEN
+          });
+          if(b.activeVersionId!=="429af7c9-7a9a-4d89-ab2f-ddf6e0d491f8"||
+             b.activeTrafficPercentage!==100)throw Error("Live Worker not at pinned frozen baseline");
+          console.log("Exact original production Worker is the only serving version.");
+          NODE
+      - name: Rebuild exact reviewed billing Worker, no unrelated alias features
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C candidate rev-parse HEAD)" = 1a8601922e5f58e7a23ae60ae9bd8895d695c65b
+          for migration in 0102_permanent_student_public_aliases 0103_student_public_alias_backup_restore 0104_student_public_alias_release_integrity; do
+            test ! -f "candidate/database/reference-compat/$migration.sql"
+          done
+          cp source/worker/src/subscription-billing.ts candidate/worker/src/subscription-billing.ts
+          cp source/worker/src/types.ts candidate/worker/src/types.ts
+          cp source/worker/wrangler.jsonc candidate/worker/wrangler.jsonc
+          cp source/tests/nipe-live-ghs2-checkout-behavior.test.mjs candidate/tests/nipe-live-ghs2-checkout-behavior.test.mjs
+          cp source/tests/nipe-paystack-signed-ping-only.test.mjs candidate/tests/nipe-paystack-signed-ping-only.test.mjs
+          changed="$(git -C candidate diff --name-only -- worker | LC_ALL=C sort)"
+          expected="$(printf '%s\n' worker/src/subscription-billing.ts worker/src/types.ts worker/wrangler.jsonc | LC_ALL=C sort)"
+          test "$changed" = "$expected"
+          if grep -R -Fq student_public_aliases candidate/worker/src ||
+             grep -R -Fq student_public_alias_sequences candidate/worker/src; then
+            echo "::error::Student alias logic would be included";exit 1
+          fi
+      - name: Release one-hour Nipe-only version with strict Cloudflare safeguards
+        working-directory: candidate/worker
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --ignore-scripts --no-audit --no-fund
+          npm run check
+          (cd .. && node --test tests/nipe-live-ghs2-checkout-behavior.test.mjs tests/nipe-paystack-signed-ping-only.test.mjs)
+          secret_file="$RUNNER_TEMP/nipe-ghs2-live-secrets.json"
+          version_file="$RUNNER_TEMP/nipe-ghs2-version-id.txt"
+          chmod 700 "$RUNNER_TEMP"
+          cleanup(){ rm -f "$secret_file"; }
+          trap cleanup EXIT
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          const c=JSON.parse(fs.readFileSync("wrangler.jsonc","utf8"));
+          const required={
+            BILLING_CHECKOUT_ENABLED:"false",PAYSTACK_MODE:"disabled",
+            PAYSTACK_LIVE_APPROVED:"false",PAYSTACK_WEBHOOK_SIGNING_MODE:"disabled",
+            PAYSTACK_WEBHOOK_DIAGNOSTIC_ENABLED:"false",
+            PAYSTACK_WEBHOOK_DIAGNOSTIC_EXPIRES_AT:"",
+            PAYSTACK_LIVE_PILOT_SCOPE:"disabled",PAYSTACK_LIVE_PILOT_EXPIRES_AT:""
+          };
+          for(const [k,v] of Object.entries(required))
+            if(c.vars?.[k]!==v)throw Error("Unexpected source checkout enabled: "+k);
+          if(c.name!=="edusentia-enterprise-neon-api"||
+             c.r2_buckets?.[0]?.bucket_name!=="edusentia-enterprise-neon"||
+             JSON.stringify(c.triggers?.crons)!==JSON.stringify(["*/5 * * * *","0 2 * * *"]))
+            throw Error("Unexpected Cloudflare Worker resources, crons or R2");
+          if(!/^sk_live_[A-Za-z0-9_-]{8,}$/.test(process.env.PAYSTACK_LIVE_PILOT_SECRET_KEY||"")||
+             !/^whsec_[A-Za-z0-9_-]{8,}$/.test(process.env.PAYSTACK_LIVE_PILOT_WEBHOOK_SECRET||""))
+            throw Error("Protected Live merchant or signing credential missing");
+          const upload=structuredClone(c);
+          upload.routes=[{pattern:"api.edusentia.com",zone_name:"edusentia.com",
+            custom_domain:true,enabled:true,previews_enabled:false}];
+          upload.workers_dev=true;upload.preview_urls=true;
+          upload.triggers.crons=["0 2 * * *","*/5 * * * *"];
+          upload.vars.BILLING_CHECKOUT_ENABLED="true";
+          upload.vars.PAYSTACK_MODE="live";
+          upload.vars.PAYSTACK_LIVE_APPROVED="true";
+          upload.vars.PAYSTACK_WEBHOOK_SIGNING_MODE="modern";
+          upload.vars.PAYSTACK_LIVE_PILOT_SCOPE="nis-enterprise-term-ghs2-v1";
+          upload.vars.PAYSTACK_LIVE_PILOT_EXPIRES_AT=
+            new Date(Date.now()+60*60*1000).toISOString();
+          upload.vars.PAYSTACK_WEBHOOK_DIAGNOSTIC_ENABLED="false";
+          upload.vars.PAYSTACK_WEBHOOK_DIAGNOSTIC_EXPIRES_AT="";
+          fs.writeFileSync("wrangler-nipe-one-hour-upload.jsonc",JSON.stringify(upload,null,2)+"\n");
+          fs.writeFileSync(process.env.RUNNER_TEMP+"/nipe-ghs2-live-secrets.json",
+            JSON.stringify({
+              PAYSTACK_SECRET_KEY:process.env.PAYSTACK_LIVE_PILOT_SECRET_KEY,
+              PAYSTACK_WEBHOOK_SECRET:process.env.PAYSTACK_LIVE_PILOT_WEBHOOK_SECRET
+            }),{mode:0o600});
+          console.log("Live merchant/whsec format verified privately; Nipe-only checkout expires in one hour.");
+          NODE
+          npx --yes wrangler@4.151.3 deployments list --json > "$RUNNER_TEMP/nipe-deploy-before.json"
+          tag="nipe-single-ghs2-$(printf '%s' "$GITHUB_SHA" | cut -c 1-12)-${GITHUB_RUN_ID}"
+          npx --yes wrangler@4.151.3 versions upload \
+            --config wrangler-nipe-one-hour-upload.jsonc --env="" \
+            --strict --keep-vars --secrets-file "$secret_file" \
+            --experimental-provision=false --experimental-auto-create=false \
+            --tag "$tag" \
+            --message "OWNER-APPROVED Nipe-only 1h single GH2 Live checkout; pinned rollback"
+          npx --yes wrangler@4.151.3 deployments list --json > "$RUNNER_TEMP/nipe-deploy-after-upload.json"
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          const root=process.env.RUNNER_TEMP;
+          const a=JSON.parse(fs.readFileSync(root+"/nipe-deploy-before.json","utf8"));
+          const b=JSON.parse(fs.readFileSync(root+"/nipe-deploy-after-upload.json","utf8"));
+          if(JSON.stringify(a)!==JSON.stringify(b))
+            throw Error("STOP: upload unexpectedly altered serving deployment");
+          console.log("Uploaded owner-scoped Live version at 0% traffic; no serving change.");
+          NODE
+          # All irreversible Cloudflare traffic decisions are from here. On
+          # any failure AFTER promotion attempt, try to restore original 100%.
+          promotion_attempted=false
+          rollback(){
+            rc=$?
+            trap - ERR
+            if [ "$promotion_attempted" = true ]; then
+              echo "::error::Nipe Live smoke failed; restoring original 100% Worker"
+              npx --yes wrangler@4.151.3 versions deploy \
+                "$RELEASE_ORIGINAL_VERSION@100%" \
+                --name edusentia-enterprise-neon-api --yes \
+                --message "Automatic Nipe pilot safety rollback" || echo "::error::ROLLBACK_FAILED: operator attention required"
+            fi
+            exit "$rc"
+          }
+          trap rollback ERR
+          promotion_attempted=true
+          npx --yes wrangler@4.151.3 versions deploy \
+            --name edusentia-enterprise-neon-api \
+            --version-tag "$tag@100%" --yes \
+            --message "Single Nipe Enterprise Academic Term GH2 Live owner pilot, autoexpires 1h"
+          # This is a CI-CREATED cryptographic probe, NOT a provider event.
+          # A real Paystack-signed charge.success must be correlated later.
+          node --input-type=module <<'NODE'
+          import {createHmac} from "node:crypto";
+          const body=JSON.stringify({event:"ping",data:{diagnostic:"synthetic-ci-no-payment"}});
+          const now=Math.floor(Date.now()/1000);
+          const digest=createHmac("sha512",process.env.PAYSTACK_LIVE_PILOT_WEBHOOK_SECRET)
+            .update(String(now)+"."+body).digest("hex");
+          let checked=false;
+          for(let i=0;i<4&&!checked;i++){
+            let res;
+            try{res=await fetch("https://api.edusentia.com/api/billing/paystack/webhook",{
+              method:"POST",redirect:"error",
+              headers:{"Content-Type":"application/json",
+                "Paystack-Signature":"t="+now+",v1=whk_nipe_safe_probe:"+digest},
+              body,signal:AbortSignal.timeout(12000)
+            });}catch{}
+            if(res?.status===200){
+              let data;try{data=await res.json()}catch{}
+              if(data?.ok===true&&data?.ignored===true)checked=true;
+            }
+            if(!checked)await new Promise(r=>setTimeout(r,2000));
+          }
+          if(!checked)throw Error("Serving Worker did not accept a modern signed synthetic nonpayment ping");
+          console.log("Modern HMAC signing matched serving Worker: PASS (synthetic non-payment, NOT Paystack-origin).");
+          NODE
+          npx --yes wrangler@4.151.3 deployments list --json > "$RUNNER_TEMP/nipe-live-deploy.json"
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          const x=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+"/nipe-live-deploy.json","utf8"));
+          const deployments=Array.isArray(x)?x:Array.isArray(x.deployments)?x.deployments:[];
+          if(deployments.length===0||deployments[0].versions?.length!==1||
+             Number(deployments[0].versions[0].percentage)!==100||
+             deployments[0].versions[0].version_id===process.env.RELEASE_ORIGINAL_VERSION)
+            throw Error("Live Worker version/100% traffic not independently attested");
+          console.log("Single new live Worker version confirmed at 100% traffic.");
+          NODE
+          trap - ERR
+          cleanup
+          {
+            echo "### Nipe GH2 Live checkout owner-only: ONE-HOUR WINDOW"
+            echo "- Protected Live merchant GET and Worker signing HMAC: **PASS**"
+            echo "- Pilot scope: **NIS-000001 Enterprise Academic Term only, GH2, at most one order**"
+            echo "- Checkout auto-expires one hour after version upload"
+            echo "- Serving Worker: 100% on protected, newly uploaded Live version"
+            echo "- Synthetic nonpayment ping: **PASS**, NOT proof of provider delivery"
+            echo "- Original Worker rollback version: \`$RELEASE_ORIGINAL_VERSION\`"
+            echo "- **User must now sign in with MFA and initiate one GH2 Paystack checkout**"
+            echo "- Provider signed charge event and ledger reconciliation remain unverified until user pays."
+          } >> "$GITHUB_STEP_SUMMARY"
