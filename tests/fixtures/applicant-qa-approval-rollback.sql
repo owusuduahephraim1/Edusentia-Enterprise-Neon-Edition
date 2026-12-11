@@ -38,7 +38,7 @@ begin
     (registration_id,email_normalized,verified_at,password_hash,password_salt)
     values(basic_id,'approval-basic@synthetic.invalid',now(),repeat('a',64),repeat('b',32));
   perform platform.configure_initial_license(basic_id,actor,
-    'academic_year','QA-2026-2027',now(),now()+interval '180 days',14);
+    'academic_year','2026/2027',now(),now()+interval '180 days',14);
   select platform.approve_registration(basic_id,actor) into basic_result;
   if basic_result->>'status'<>'provisioning' then
     raise exception 'QA_BASIC_APPROVAL_NOT_QUEUED';
@@ -54,7 +54,7 @@ begin
     (registration_id,email_normalized,verified_at,password_hash,password_salt)
     values(shs_id,'approval-shs@synthetic.invalid',now(),repeat('c',64),repeat('d',32));
   perform platform.configure_initial_license(shs_id,actor,
-    'academic_year','QA-2026-2027',now(),now()+interval '180 days',14);
+    'academic_year','2026/2027',now(),now()+interval '180 days',14);
   select platform.approve_registration(shs_id,actor) into shs_result;
   if shs_result->>'status'<>'provisioning' then
     raise exception 'QA_SHS_APPROVAL_NOT_QUEUED';
