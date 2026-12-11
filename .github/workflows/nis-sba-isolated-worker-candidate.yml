@@ -11,6 +11,7 @@ on:
       - '.github/workflows/nis-sba-isolated-worker-candidate.yml'
       - 'tests/nis-sba-isolated-worker-candidate.test.mjs'
       - 'scripts/nis-sba-payment-state-policy.mjs'
+      - 'scripts/nis-sba-readonly-secret-name-inventory.mjs'
   workflow_dispatch:
 permissions:
   contents: read
@@ -88,6 +89,9 @@ jobs:
       - name: Test SBA admin MFA and scope selection runtime
         working-directory: source
         run: node --test tests/nis-sba-isolated-worker-candidate.test.mjs
+      - name: Check diagnostic scripts are syntactically safe before merge
+        working-directory: source
+        run: node --check scripts/nis-sba-readonly-secret-name-inventory.mjs
       - name: Offline bundle, NO Cloudflare credentials or deployment
         working-directory: candidate/worker
         run: |
@@ -171,4 +175,14 @@ jobs:
           NODE
           rm -f "$RUNNER_TEMP/nis-sba-serving-versions.json"
           echo "Live Worker payment metadata safely classified, without any Worker upload or payment transaction." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Inspect configured Worker secret NAMES only, even when version metadata is incomplete
+        if: always()
+        working-directory: worker
+        shell: bash
+        run: |
+          set -euo pipefail
+          node ../scripts/nis-sba-readonly-secret-name-inventory.mjs
+          echo "Cloudflare Worker secret-name inventory checked without revealing values, deployment or payment." >> "$GITHUB_STEP_SUMMARY"
+
 
