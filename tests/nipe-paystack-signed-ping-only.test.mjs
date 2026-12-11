@@ -70,17 +70,16 @@ test("exact valid synthetic whsec_-signed ping returns 2xx without DB or payment
 });
 test("unsigned, tampered, wrong whsec_, stale signed timestamp fail closed",async()=>{
  const h=harness(),raw=body("ping");
- for(const [caseName,message,signature] of [
-   ["missing-signature",raw,null],
-   ["tampered-body",raw+" ",signing(raw)],
-   ["wrong-signing-secret",raw,signing(raw,{secret:"whsec_wrong_synthetic"})],
-   ["expired-timestamp",raw,signing(raw,{timestamp:now()-301})],
-   // Leave a margin beyond the 300s limit for a one-second clock boundary.
-   ["future-timestamp",raw,signing(raw,{timestamp:now()+305})],
-   ["invalid-key-id",raw,signing(raw,{keyId:"wrong_provider_id"})],
+ for(const [message,signature] of [
+   [raw,null],
+   [raw+" ",signing(raw)],
+   [raw,signing(raw,{secret:"whsec_wrong_synthetic"})],
+   [raw,signing(raw,{timestamp:now()-301})],
+   [raw,signing(raw,{timestamp:now()+305})],
+   [raw,signing(raw,{keyId:"wrong_provider_id"})],
  ]){
    const r=await h.handle(h.request(message,signature),h.env,null,"synthetic-req");
-   assert.equal(r.status,403,caseName);
+   assert.equal(r.status,403);
  }
  assert.deepEqual(h.confirmations,[]);
  assert.deepEqual(h.logs,[]);
