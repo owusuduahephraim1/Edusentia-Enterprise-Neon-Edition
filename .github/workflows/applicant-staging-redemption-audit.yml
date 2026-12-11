@@ -1,0 +1,72 @@
+name: Applicant Self-Service QA Redemption Read-only Confirmation
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/applicant-staging-redemption-audit.yml'
+      - 'scripts/applicant-staging-redemption-audit.mjs'
+      - 'tests/applicant-staging-redemption-audit.test.mjs'
+  workflow_dispatch:
+    inputs:
+      action:
+        required: true
+        type: choice
+        description: 'Read only the synthetic QA applicant verification and login state'
+        options: [CHECK_QA_REDEMPTION_READ_ONLY]
+
+permissions:
+  contents: read
+
+jobs:
+  contract-tests:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - run: node --test tests/applicant-staging-redemption-audit.test.mjs
+
+  owner-read-only-qa:
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.repository == 'owusuduahephraim1/Edusentia-Enterprise-Neon-Edition' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor == 'owusuduahephraim1' &&
+      inputs.action == 'CHECK_QA_REDEMPTION_READ_ONLY'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    environment: teacher-library-staging
+    env:
+      APPLICANT_REDEMPTION_ACTION: ${{ inputs.action }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.TEACHER_STAGING_CF_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.TEACHER_STAGING_CF_API_TOKEN }}
+      TEACHER_STAGING_EXPECTED_HOST: ${{ vars.TEACHER_STAGING_NEON_HOST }}
+      TEACHER_STAGING_WORKER_NEON_URL: ${{ secrets.TEACHER_STAGING_WORKER_NEON_URL }}
+      TEACHER_STAGING_ADMIN_NEON_URL: ${{ secrets.TEACHER_STAGING_ADMIN_NEON_URL }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Install PostgreSQL client for synthetic QA read-only audit
+        run: |
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq postgresql-client
+          fi
+      - name: Verify the single verified QA applicant and private session
+        run: |
+          set -euo pipefail
+          node scripts/applicant-staging-redemption-audit.mjs
+      - name: Confirm separate release boundary
+        if: success()
+        run: |
+          {
+            echo 'Staging-only applicant verified email, password creation and session: PASS.'
+            echo 'Single-use verification secret consumed; no school tenant or licence was created.'
+            echo 'The production Worker, Nipe data, pending Frihands registration and Paystack have not been changed by this audit.'
+            echo 'This is not an authorization to activate production public registration or checkout.'
+          } >> "$GITHUB_STEP_SUMMARY"
