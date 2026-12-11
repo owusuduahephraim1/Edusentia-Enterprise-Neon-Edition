@@ -29,11 +29,11 @@ fn valid_messaging_target(candidate: &str) -> bool {
     let phone_is_valid = |value: &str| {
         let digits = value.strip_prefix('+').unwrap_or(value);
         (8..=15).contains(&digits.len())
-            && !digits.starts_with('0')
             && digits.bytes().all(|digit| digit.is_ascii_digit())
     };
     match url.scheme() {
         "https" => url.host_str() == Some("wa.me")
+            && !url.path().trim_start_matches('/').starts_with('0')
             && phone_is_valid(url.path().trim_start_matches('/'))
             && url.path().matches('/').count() == 1
             && only_message_query("text"),
@@ -227,6 +227,7 @@ mod tests {
         assert!(valid_messaging_target("https://wa.me/233208282330?text=Please%20review"));
         assert!(valid_messaging_target("sms:+233208282330?body=Please%20review"));
         assert!(valid_messaging_target("sms:%2B233208282330?body=Please%20review"));
+        assert!(valid_messaging_target("sms:0241397124?body=Local%20reminder"));
         for blocked in [
             "https://wa.me.evil.example/233208282330?text=x",
             "https://wa.me@evil.example/233208282330?text=x",
