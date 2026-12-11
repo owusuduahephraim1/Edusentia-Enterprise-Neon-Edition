@@ -42,7 +42,8 @@
             "windows"
           ],
           "permissions": [
-            "allow-save-document"
+            "allow-save-document",
+            "allow-open-messaging-link"
           ]
         }
       ]
