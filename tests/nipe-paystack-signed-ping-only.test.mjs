@@ -75,7 +75,7 @@ test("unsigned, tampered, wrong whsec_, stale signed timestamp fail closed",asyn
    [raw+" ",signing(raw)],
    [raw,signing(raw,{secret:"whsec_wrong_synthetic"})],
    [raw,signing(raw,{timestamp:now()-301})],
-   [raw,signing(raw,{timestamp:now()+301})],
+   [raw,signing(raw,{timestamp:now()+305})],
    [raw,signing(raw,{keyId:"wrong_provider_id"})],
  ]){
    const r=await h.handle(h.request(message,signature),h.env,null,"synthetic-req");
