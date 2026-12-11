@@ -187,19 +187,40 @@ async function httpJson(path,options={}){
   try{data=await response.json();}catch{data=null;}
   return {status:response.status,body:data};
 }
+// Cloudflare Pages uses clean HTML URLs. Only the two approved same-origin
+// redirects are permitted; the resulting bytes must still match Git exactly.
+export function trustedQaPagesRedirect(page,requestUrl,location){
+  if(!["applicant-setup.html","applicant-status.html"].includes(page)||!location)return null;
+  let requested,target;
+  try{requested=new URL(requestUrl);target=new URL(location,requested);}
+  catch{return null;}
+  if(requested.origin!==ORIGIN||requested.pathname!=="/"+page||
+     requested.username||requested.password||requested.hash||
+     requested.searchParams.size!==1||!requested.searchParams.has("qa"))return null;
+  if(target.origin!==ORIGIN||target.pathname!=="/"+page.slice(0,-5)||
+     target.username||target.password||target.hash||
+     (target.search&&target.search!==requested.search))return null;
+  target.search=requested.search;
+  return target.href;
+}
 export async function verifyStagingPages(){
   const digest=data=>createHash("sha256").update(data).digest("hex");
   for(const page of ["config.js","applicant-setup.html","applicant-status.html","applicant-onboarding.js"]){
     const expected=digest(fs.readFileSync("frontend/"+page));
     let matched=false;
-    // CDN publication may propagate after Wrangler reports successful Pages upload.
-    // Retry before ANY paid-provider call. Never weaken the exact SHA-256 check.
+    // Pages canonicalizes .html to a clean URL. Validate the exact redirect
+    // path and origin before following, then keep strict byte-for-byte SHA-256.
+    // Publication may propagate after Wrangler finishes, so retry before send.
     for(let attempt=0;attempt<15;attempt++){
-      const remote=await fetch(ORIGIN+"/"+page+"?qa="+
-        encodeURIComponent(process.env.GITHUB_SHA+"-"+attempt),{
-        redirect:"error",signal:AbortSignal.timeout(15000),
-        headers:{"Cache-Control":"no-cache"}
-      }).catch(()=>null);
+      const requestUrl=ORIGIN+"/"+page+"?qa="+
+        encodeURIComponent(process.env.GITHUB_SHA+"-"+attempt);
+      const options={redirect:"manual",signal:AbortSignal.timeout(15000),
+        headers:{"Cache-Control":"no-cache"}};
+      let remote=await fetch(requestUrl,options).catch(()=>null);
+      if(remote&&[301,302,307,308].includes(remote.status)){
+        const canonical=trustedQaPagesRedirect(page,requestUrl,remote.headers.get("location"));
+        remote=canonical?await fetch(canonical,{...options,redirect:"error"}).catch(()=>null):null;
+      }
       if(remote?.ok&&digest(Buffer.from(await remote.arrayBuffer()))===expected){
         matched=true;break;
       }
