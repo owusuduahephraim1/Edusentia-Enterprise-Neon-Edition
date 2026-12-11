@@ -45,7 +45,9 @@ test("staging-only gate applies to both registration and verification resend, ne
   assert.match(source,/path==="\/api\/public\/school-registration"\)\{\n\s*if\(!qaMutationAuthorized/);
   assert.match(source,/path==="\/api\/public\/applicant\/resend"\)\{\n\s*if\(!qaMutationAuthorized/);
   assert.match(source,/if\(!qaRecipientAuthorized\(env,email\)\)/);
-  assert.doesNotMatch(source,/qaMutationAuthorized\(env,request\)[\s\S]*?path==="\/api\/public\/applicant\/login"/);
+  const loginSection=source.split('if(method==="POST"&&path==="/api/public/applicant/login"){')[1] || '';
+  assert.ok(loginSection.length > 0);
+  assert.doesNotMatch(loginSection.split('if(method==="GET"&&path==="/api/public/applicant/session"){')[0], /qaMutationAuthorized/);
 });
 test("temporary Wrangler config is staging-only and forces every commercial switch off",()=>{
   const config=JSON.parse(fs.readFileSync("worker/wrangler.jsonc","utf8"));
