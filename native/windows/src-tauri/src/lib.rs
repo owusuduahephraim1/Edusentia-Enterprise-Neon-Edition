@@ -60,6 +60,44 @@ const OFFICIAL_BROWSER_WORKSPACE: &str = "https://app.edusentia.com/";
 /// This is NOT a session transfer. The user authenticates normally in their
 /// own browser when WebView2 cannot obtain a real Cloudflare Turnstile token.
 /// No credentials or one-time codes are included in the URL.
+
+/// Windows release entry point. The old embedded WebView2 login can visually
+/// pass Turnstile while failing to deliver the token. Never ship that path as
+/// the first choice for public desktop users. Open the exact official HTTPS
+/// application in a supported Microsoft Edge standalone app window instead.
+/// This is a native NSIS-installed launcher, not an authentication bridge.
+#[cfg(target_os = "windows")]
+pub fn launch_supported_windows_client() -> bool {
+    use std::{env, path::PathBuf, process::Command};
+
+    let mut edge_paths: Vec<PathBuf> = Vec::new();
+    // Protected Windows Program Files locations. No search via PATH, no
+    // cmd.exe, no PowerShell and no user-controlled URL or command line.
+    for env_name in ["ProgramFiles(x86)", "ProgramFiles"] {
+        if let Some(root) = env::var_os(env_name) {
+            edge_paths.push(PathBuf::from(root).join("Microsoft").join("Edge")
+                .join("Application").join("msedge.exe"));
+        }
+    }
+    for edge in edge_paths {
+        if !edge.is_file() { continue; }
+        let launched = Command::new(&edge)
+            .arg(format!("--app={OFFICIAL_BROWSER_WORKSPACE}"))
+            .spawn();
+        if launched.is_ok() {
+            return true;
+        }
+    }
+    // Older/managed Windows machines may not have Edge in the standard
+    // location. Open their normal browser rather than entering the failing
+    // embedded Turnstile login. No session, password, email, code or cookie
+    // crosses the boundary; all login and MFA run in the real browser.
+    tauri_plugin_opener::open_url(OFFICIAL_BROWSER_WORKSPACE, None::<&str>).is_ok()
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn launch_supported_windows_client() -> bool { false }
+
 #[tauri::command]
 async fn open_secure_browser_workspace(window: tauri::WebviewWindow) -> Result<(), String> {
     use tauri_plugin_opener::OpenerExt;
@@ -236,6 +274,13 @@ fn configure_responsive_window(window: &tauri::WebviewWindow) -> tauri::Result<(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn browser_backed_windows_launcher_requires_no_authentication_bridge() {
+        assert_eq!(OFFICIAL_BROWSER_WORKSPACE, "https://app.edusentia.com/");
+        assert!(!OFFICIAL_BROWSER_WORKSPACE.contains('?'));
+        assert!(!OFFICIAL_BROWSER_WORKSPACE.contains('#'));
+    }
 
     #[test]
     fn official_browser_fallback_is_fixed_and_contains_no_credentials() {
