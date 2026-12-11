@@ -10,6 +10,7 @@ on:
     paths:
       - '.github/workflows/nis-sba-isolated-worker-candidate.yml'
       - 'tests/nis-sba-isolated-worker-candidate.test.mjs'
+      - 'scripts/nis-sba-payment-state-policy.mjs'
   workflow_dispatch:
 permissions:
   contents: read
@@ -135,5 +136,39 @@ jobs:
           console.log('Read-only current Cloudflare Worker serving version: '+id+' at 100% traffic.');
           process.stdout.write('No Cloudflare changes made; billing and student-alias releases unchanged.\n');
           NODE
-          rm -f "$RUNNER_TEMP/nis-sba-serving-versions.json"
           echo "Cloudflare deployment audited read-only. No Worker upload/deploy or credential changes." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Audit actual pinned Paystack binding state only (no secrets, no writes)
+        working-directory: worker
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import {readFileSync} from 'node:fs';
+          import {validateServingPaymentBindings} from '../scripts/nis-sba-payment-state-policy.mjs';
+          const dep=JSON.parse(readFileSync(process.env.RUNNER_TEMP+'/nis-sba-serving-versions.json','utf8'));
+          const list=Array.isArray(dep)?dep:dep.deployments||[];
+          const current=list[0]?.versions;
+          const pinned='928cbcd4-84e3-417d-ba52-7d4e65586712';
+          if(current?.length!==1||current[0].version_id!==pinned||Number(current[0].percentage)!==100)
+            throw Error('The SBA release version pin has changed: separate owner review needed');
+          const uri='https://api.cloudflare.com/client/v4/accounts/'+process.env.CLOUDFLARE_ACCOUNT_ID+
+            '/workers/workers/edusentia-enterprise-neon-api/versions/'+pinned;
+          const res=await fetch(uri,{method:'GET',redirect:'error',
+            headers:{Authorization:'Bearer '+process.env.CLOUDFLARE_API_TOKEN},
+            signal:AbortSignal.timeout(15000)});
+          if(!res.ok)throw Error('Cloudflare metadata read refused (HTTP '+res.status+')');
+          const body=await res.json();
+          if(body?.success!==true||body.result?.id!==pinned||!Array.isArray(body.result.bindings))
+            throw Error('Pinned Worker binding metadata incomplete');
+          const state=validateServingPaymentBindings(body.result.bindings);
+          const present=new Set(body.result.bindings.map(b=>b.name));
+          const optional=['PAYSTACK_LIVE_PILOT_SCOPE','PAYSTACK_LIVE_PILOT_EXPIRES_AT'];
+          const absent=optional.filter(n=>!present.has(n));
+          console.log('Read-only serving payment state: '+state.state+'; checkout='+state.checkout);
+          console.log('Optional pilot-only binding names absent: '+(absent.join(', ')||'none'));
+          console.log('No binding values or secrets printed. No Cloudflare or database changes.');
+          NODE
+          rm -f "$RUNNER_TEMP/nis-sba-serving-versions.json"
+          echo "Live Worker payment metadata safely classified, without any Worker upload or payment transaction." >> "$GITHUB_STEP_SUMMARY"
+

@@ -20,14 +20,27 @@ export function validateServingPaymentBindings(bindings,now=Date.now()){
   const checkout=plain("BILLING_CHECKOUT_ENABLED");
   const live=plain("PAYSTACK_LIVE_APPROVED");
   const signing=plain("PAYSTACK_WEBHOOK_SIGNING_MODE");
-  const scope=plain("PAYSTACK_LIVE_PILOT_SCOPE");
-  const expiry=plain("PAYSTACK_LIVE_PILOT_EXPIRES_AT");
+  // Older, safely disabled post-pilot Workers may never have had these
+  // optional pilot-only fields. Their ABSENCE is permitted only when all
+  // three payment-activation controls are explicitly OFF. A present field
+  // with an unexpected type is NEVER treated as absent. Do not create
+  // missing variables in the candidate upload config or enable payments.
+  const safelyInactive=mode==="disabled"&&checkout==="false"&&live==="false";
+  const pilotField=name=>{
+    if(!map.has(name)){
+      if(safelyInactive)return "";
+      throw Error("Required live-pilot binding is absent: "+name);
+    }
+    return plain(name);
+  };
+  const scope=pilotField("PAYSTACK_LIVE_PILOT_SCOPE");
+  const expiry=pilotField("PAYSTACK_LIVE_PILOT_EXPIRES_AT");
   const known=(value,options)=>options.includes(value);
   if(!known(mode,["live","disabled"])||
     !known(checkout,["true","false"])||
     !known(live,["true","false"])||
     !known(signing,["modern","disabled"])||
-    !known(scope,["nis-enterprise-term-ghs2-v1","disabled"]))
+    !known(scope,["nis-enterprise-term-ghs2-v1","disabled",""]))
     throw Error("Serving Worker has an unreviewed payment state; no release");
   if(mode==="live"){
     if(live!=="true"||signing!=="modern"||

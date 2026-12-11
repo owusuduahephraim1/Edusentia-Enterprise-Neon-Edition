@@ -64,3 +64,42 @@ test("Payment probes are synthetic and require matching pre/post statuses, not c
   assert.doesNotMatch(workflow,/STUDENT_ALIAS_PRODUCTION_RELEASE_APPROVED|wrangler secret put/);
   assert.doesNotMatch(script,/charge\.success|api\.paystack\.co|payment\/initialize/);
 });
+
+test("Run #7: missing pilot-scope field is permitted only with explicitly disabled payment controls",()=>{
+  const off=bindings({mode:"disabled",checkout:"false",approved:"false",signing:"disabled",scope:"disabled",expiry:""});
+  const withoutScope=off.filter(b=>b.name!=="PAYSTACK_LIVE_PILOT_SCOPE");
+  const withoutBoth=off.filter(b=>!["PAYSTACK_LIVE_PILOT_SCOPE","PAYSTACK_LIVE_PILOT_EXPIRES_AT"].includes(b.name));
+  for(const sample of [withoutScope,withoutBoth]){
+    const decision=validateServingPaymentBindings(sample,now);
+    assert.equal(decision.state,"disabled-after-pilot");
+    assert.equal(decision.checkout,"false");
+    assert.equal(decision.mode,"disabled");
+  }
+  // Never synthesize a missing binding in the original inventory.
+  assert.equal(withoutBoth.some(b=>b.name==="PAYSTACK_LIVE_PILOT_SCOPE"),false);
+});
+test("Missing pilot fields still block Live, active checkout, or approved collection",()=>{
+  for(const vars of [
+    {mode:"live",checkout:"true",approved:"true"},
+    {mode:"live",checkout:"false",approved:"true"},
+    {mode:"disabled",checkout:"true",approved:"false"},
+    {mode:"disabled",checkout:"false",approved:"true"}
+  ]){
+    const current=bindings({...vars,signing:"modern"});
+    for(const missing of ["PAYSTACK_LIVE_PILOT_SCOPE","PAYSTACK_LIVE_PILOT_EXPIRES_AT"]){
+      assert.throws(()=>validateServingPaymentBindings(current.filter(b=>b.name!==missing),now),
+        /Required live-pilot binding is absent/);
+    }
+  }
+});
+test("Malformed optional field remains forbidden, as do stale active pilot values",()=>{
+  const off=bindings({mode:"disabled",checkout:"false",approved:"false",signing:"disabled",scope:"disabled",expiry:""});
+  for(const name of ["PAYSTACK_LIVE_PILOT_SCOPE","PAYSTACK_LIVE_PILOT_EXPIRES_AT"]){
+    const wrongType=off.map(b=>b.name===name?{name,type:"secret_text"}:b);
+    assert.throws(()=>validateServingPaymentBindings(wrongType,now),/type changed/);
+  }
+  const future=bindings({mode:"disabled",checkout:"false",approved:"false",signing:"disabled",
+    scope:"nis-enterprise-term-ghs2-v1",expiry:"2026-12-12T15:00:00Z"});
+  assert.throws(()=>validateServingPaymentBindings(future,now),/expired/);
+  assert.throws(()=>validateServingPaymentBindings(future.filter(b=>b.name!=="PAYSTACK_LIVE_PILOT_EXPIRES_AT"),now),/expired/);
+});
