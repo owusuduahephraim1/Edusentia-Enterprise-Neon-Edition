@@ -194,9 +194,9 @@
       const target = new URL(candidate);
       const params = [...target.searchParams.keys()];
       if (target.hash || target.username || target.password || target.port || params.length !== 1) return false;
-      const phoneValid = phone => /^\+?[1-9]\d{7,14}$/.test(phone);
+      const phoneValid = phone => /^\+?\d{8,15}$/.test(phone);
       if (target.protocol === "https:" && target.hostname === "wa.me")
-        return phoneValid(target.pathname.slice(1)) && params[0] === "text" &&
+        return /^[1-9]\d{7,14}$/.test(target.pathname.slice(1)) && params[0] === "text" &&
           !!target.searchParams.get("text");
       if (target.protocol === "sms:") {
         const phone = decodeURIComponent(target.pathname);
