@@ -264,7 +264,7 @@ jobs:
           fi
           NIS_URL="$(node --input-type=module -e '
             const u=new URL(process.env.BOOTSTRAP_DATABASE_URL);
-            if(!u.hostname.endsWith(".neon.tech")||u.hostname.includes("-pooler.")||
+            if(u.hostname!=="ep-green-night-b5ctawee.c-7.us-east-2.aws.neon.tech"||
                u.pathname!=="/edusentia")throw Error("Production Neon identity mismatch");
             u.pathname="/edusentia_nis_000001";
             process.stdout.write(u.toString());')"
