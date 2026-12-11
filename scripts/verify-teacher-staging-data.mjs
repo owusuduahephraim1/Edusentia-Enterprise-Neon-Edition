@@ -38,6 +38,28 @@ END
 $teacher_qa_empty$;
 SELECT 0;`;
 
+// The certified QA tenant template is deliberately connection-disabled and
+// provisioner-owned. PostgreSQL refuses every direct connection to it, so a
+// failed direct row scan is EXPECTED, not proof of copied learner data.
+// Never skip a school DB or even a template merely because it is unreadable:
+// attest this ONE exact locked template from the separately readable QA master.
+// If it becomes connectable, changes ownership, or becomes a tenant target,
+// fail closed before exposing the public staging Worker.
+export const LOCKED_TEMPLATE_DATABASE="edusentia_tenant_template";
+export const LOCKED_TEMPLATE_CATALOG_SQL=`
+SELECT CASE WHEN EXISTS(
+  SELECT 1 FROM pg_catalog.pg_database d
+  WHERE d.datname='edusentia_tenant_template'
+    AND d.datallowconn=false
+    AND d.datistemplate=false
+    AND pg_catalog.pg_get_userbyid(d.datdba)='edusentia_provisioner'
+    AND NOT has_database_privilege(current_user,d.oid,'CONNECT')
+    AND NOT EXISTS(
+      SELECT 1 FROM platform.tenant_control t
+      WHERE t.database_name=d.datname
+    )
+) THEN 0 ELSE 1 END;`;
+
 // Only synthetic QA school databases can ever be attached to public staging.
 const validTenant=/^edusentia_qa_[0-9]{6}$/;
 // A copied-data scan must use a DBA audit connection that can see every row.
@@ -92,13 +114,29 @@ export function verifyStagingData({adminUrl,tenantDatabase,run=query,
   // Unreadable, nonempty or foreign-data databases still fail closed.
   if(!Array.isArray(extra)||extra.length>100||new Set(extra).size!==extra.length)
     throw Error("Staging could not verify all inherited database names");
-  let nonemptyInherited=0;
+  let nonemptyInherited=0,lockedTemplateVerified=false,scannedDatabases=0;
   for(const database of extra){
     if(!/^edusentia_[a-z0-9_]{3,55}$/.test(database)||database===name)
       throw Error("Unrecognized inherited database in staging; refusing deployment");
+    if(database===LOCKED_TEMPLATE_DATABASE){
+      // One narrowly scoped catalog-based exemption: this template is
+      // globally non-connectable, not a school, and never used as a public
+      // tenant. Do not attempt to connect or weaken its connection lock.
+      try{
+        if(Number(run(adminUrl,LOCKED_TEMPLATE_CATALOG_SQL))!==0)
+          throw Error("Unsafe or accessible tenant template");
+      }catch{
+        throw Error("Locked tenant template catalog attestation failed; refusing deployment");
+      }
+      lockedTemplateVerified=true;
+      continue;
+    }
+    // EVERY other inherited database is inspected for rows and foreign tables.
+    // Even a second locked database must fail, never become an exemption.
     const inherited=new URL(adminUrl);inherited.pathname="/"+database;
     try{
       if(Number(run(inherited.toString(),EMPTY_INHERITED_DB_SQL))!==0)nonemptyInherited++;
+      scannedDatabases++;
     }catch{
       throw Error("Inherited staging database was not provably empty; refusing deployment");
     }
@@ -118,7 +156,10 @@ export function verifyStagingData({adminUrl,tenantDatabase,run=query,
   for(const [key,sql] of master)results[key]=run(adminUrl,sql);
   for(const [key,sql] of tenant)results[key]=run(tenantUrl.toString(),sql);
   assertSyntheticStaging(results);
-  return {safe:true,checks:guardChecks.length,inherited_databases_checked:extra.length};
+  return {safe:true,checks:guardChecks.length,
+    inherited_databases_checked:extra.length,
+    inherited_databases_scanned:scannedDatabases,
+    locked_template_attested:lockedTemplateVerified};
 }
 if(process.argv[1]&&fileURLToPath(import.meta.url)===process.argv[1]){
   const result=verifyStagingData({
