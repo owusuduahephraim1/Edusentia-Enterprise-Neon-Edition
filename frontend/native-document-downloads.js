@@ -184,6 +184,73 @@
     };
   }
 
+
+  // Hosted HTML also runs inside the installed Windows WebView2 shell.
+  // Browser pop-ups and sms: navigations may fail there even after a click.
+  // Use the narrowly authorized Tauri command, never a generic shell opener.
+  function validMessagingLink(candidate) {
+    if (typeof candidate !== "string" || candidate.length > 12000) return false;
+    try {
+      const target = new URL(candidate);
+      const params = [...target.searchParams.keys()];
+      if (target.hash || target.username || target.password || target.port || params.length !== 1) return false;
+      const phoneValid = phone => /^\+?[1-9]\d{7,14}$/.test(phone);
+      if (target.protocol === "https:" && target.hostname === "wa.me")
+        return phoneValid(target.pathname.slice(1)) && params[0] === "text" &&
+          !!target.searchParams.get("text");
+      if (target.protocol === "sms:") {
+        const phone = decodeURIComponent(target.pathname);
+        return phoneValid(phone) && params[0] === "body" && !!target.searchParams.get("body");
+      }
+    } catch {}
+    return false;
+  }
+
+  function failedMessagingOpen(message) {
+    if (typeof window.alert === "function") window.alert(message);
+    return {opened:false, message};
+  }
+
+  async function openMessagingLink(url, browserAction) {
+    if (!validMessagingLink(url))
+      return {opened:false, message:"Unrecognized messaging destination."};
+    if (!windowsHost) {
+      // This path is synchronous before the first await, retaining the browser
+      // user gesture required to open a normal web tab or OS SMS protocol.
+      try {
+        if (typeof browserAction === "function") browserAction();
+        else if (url.startsWith("sms:")) window.location.href = url;
+        else window.open(url, "_blank", "noopener,noreferrer");
+        return {opened:true, method:"browser"};
+      } catch {
+        return failedMessagingOpen("Could not open the messaging app. Use Copy message instead.");
+      }
+    }
+    if (!tauriInvoke)
+      return failedMessagingOpen("This Edusentia Windows application does not support opening external messaging apps yet. Install the updated Windows EXE, or use Copy message.");
+    try {
+      await tauriInvoke("open_messaging_link", {url});
+      return {opened:true, method:"windows-native"};
+    } catch {
+      return failedMessagingOpen("Windows could not open the messaging draft. For SMS, configure a compatible default SMS app, or use Copy message. WhatsApp drafts can also be opened in your normal browser.");
+    }
+  }
+
+  // Covers dynamic anchors from Super Admin licence issuance, applicant
+  // registration and other message links without changing browser behavior.
+  if (windowsHost && typeof document.addEventListener === "function") {
+    document.addEventListener("click", event => {
+      const anchor = event.target?.closest?.("a[href]");
+      if (!anchor || !validMessagingLink(anchor.href)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      void openMessagingLink(anchor.href);
+    }, true);
+  }
+  window.EdusentiaExternalMessaging = Object.freeze({
+    windowsHost, validMessagingLink, open:openMessagingLink
+  });
+
   window.EdusentiaNativeDownloads = Object.freeze({
     supported, windowsHost, windowsPickerAvailable, prepareSave, saveBlob, cleanName
   });
