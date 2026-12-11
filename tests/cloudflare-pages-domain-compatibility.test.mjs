@@ -37,14 +37,14 @@ test("Cloudflare Pages and official application host use custom API and root pat
   }
 });
 
-test("Original GitHub Pages and native shell API destinations are preserved",()=>{
+test("Original GitHub Pages compatibility is preserved while native Windows targets the official site",()=>{
   for(const host of ["owusuduahephraim1.github.io","unknown.example","e0da9f3a.edusentia-app.pages.dev"]){
     const c=configFor(host);
     assert.equal(c.apiBaseUrl,legacyApi);
     assert.equal(c.repositoryBasePath,"/Edusentia-Enterprise-Neon-Edition/");
   }
   const windows=JSON.parse(fs.readFileSync("native/windows/src-tauri/tauri.conf.json","utf8"));
-  assert.equal(windows.app.windows[0].url,legacyOrigin+"/Edusentia-Enterprise-Neon-Edition/");
+  assert.equal(windows.app.windows[0].url,appOrigin+"/");
 });
 
 test("Only explicitly authorized HTTPS application origins pass Worker CORS and origin check",()=>{
