@@ -41,6 +41,11 @@ test("only owner-controlled real inbox may receive test-mode applicant email",()
   assert.equal(policy.qaMutationAuthorized(prod,request("")),true);
   assert.equal(policy.qaRecipientAuthorized(prod,"applicant@school.example"),true);
 });
+test("legacy test-Turnstile staging registration is fail-closed before applicant opt-in",()=>{
+  assert.match(source,/if\(env\.TURNSTILE_TEST_MODE==="true"&&path==="\\/api\\/public\\/school-registration"\)/);
+  assert.match(source,/applicant_qa_disabled/);
+  assert.match(source,/if\(!enabled\(env\)\)/);
+});
 test("staging-only gate applies to both registration and verification resend, never prod login",()=>{
   assert.match(source,/path==="\/api\/public\/school-registration"\)\{\n\s*if\(!qaMutationAuthorized/);
   assert.match(source,/path==="\/api\/public\/applicant\/resend"\)\{\n\s*if\(!qaMutationAuthorized/);
