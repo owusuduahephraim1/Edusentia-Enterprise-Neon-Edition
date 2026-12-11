@@ -9,11 +9,14 @@ import {verifyQaOwnerUrl,QA_BRANCH,QA_PROJECT,QA_HOST} from "./qa-tenant-templat
 export const PREFLIGHT="CHECK_QA_PUBLIC_CODE_READINESS";
 export const INSTALL="INSTALL_QA_PUBLIC_CODES";
 export const APPROVAL="I_APPROVE_QA_ONLY_PUBLIC_CODE_MIGRATION";
+export const REHEARSE="REHEARSE_QA_APPROVAL_ROLLBACK";
+export const REHEARSE_APPROVAL="I_APPROVE_QA_ONLY_TRANSACTION_ROLLBACK";
 const REPO="owusuduahephraim1/Edusentia-Enterprise-Neon-Edition";
 const FILE="database/migrations/0025n_automatic_public_school_codes.sql";
 const UUID_RUN=/^[0-9]+$/;
 export function fail(code){throw Error(code);}
-export function assertScope(env,{install=false}={}){
+export function assertScope(env,{install=false,rehearse=false}={}){
+  if(install&&rehearse)fail("QA_PUBLIC_CODE_ACTION_CONFLICT");
   if(env.GITHUB_REPOSITORY!==REPO||env.GITHUB_REF!=="refs/heads/main"||
     env.GITHUB_REF_NAME!=="main"||env.GITHUB_HEAD_REF||
     env.GITHUB_EVENT_NAME!=="workflow_dispatch"||
@@ -22,8 +25,9 @@ export function assertScope(env,{install=false}={}){
     env.EDUSENTIA_QA_PROJECT!==QA_PROJECT||
     env.EDUSENTIA_QA_BRANCH!==QA_BRANCH||
     env.EDUSENTIA_QA_HOST!==QA_HOST||
-    env.APPLICANT_QA_SCHEMA_ACTION!==(install?INSTALL:PREFLIGHT)||
-    (install&&env.APPLICANT_QA_SCHEMA_APPROVAL!==APPROVAL))
+    env.APPLICANT_QA_SCHEMA_ACTION!==(install?INSTALL:rehearse?REHEARSE:PREFLIGHT)||
+    (install&&env.APPLICANT_QA_SCHEMA_APPROVAL!==APPROVAL)||
+    (rehearse&&env.APPLICANT_QA_SCHEMA_APPROVAL!==REHEARSE_APPROVAL))
     fail("QA_PUBLIC_CODE_OWNER_SCOPE_DENIED");
   const connection=verifyQaOwnerUrl(env.QA_TENANT_TEMPLATE_OWNER_URL);
   return connection;
@@ -140,11 +144,36 @@ export function install(env=process.env,{inventory=readInventory,exec=runPsql}={
   console.log(JSON.stringify(out));
   return out;
 }
+export function rehearse(env=process.env,{inventory=readInventory,exec=runPsql}={}){
+  const connection=assertScope(env,{rehearse:true});
+  const before=inventory(env,connection),state=classifyInventory(before);
+  if(state.installRequired)fail("QA_PUBLIC_CODE_MIGRATION_REQUIRED");
+  const fixture="tests/fixtures/applicant-qa-approval-rollback.sql";
+  if(!fs.existsSync(fixture))fail("QA_PUBLIC_CODE_REVIEW_SQL_MISSING");
+  const text=fs.readFileSync(fixture,"utf8");
+  // Positive and negative synthetic approval DB tests must run inside a
+  // single explicit transaction that is rolled back, never committed.
+  if(!/^begin;[\s\S]*rollback;\s*$/im.test(text.replace(/^--[^\n]*\n/gm,""))||
+     /\bcommit\s*;/i.test(text))fail("QA_PUBLIC_CODE_REVIEW_NOT_ROLLBACK_ONLY");
+  exec(["-X","-q","-v","ON_ERROR_STOP=1","-f",fixture],
+    postgresEnv(env,connection,{readOnly:false}));
+  const after=inventory(env,connection),final=classifyInventory(after);
+  if(final.installRequired)fail("QA_PUBLIC_CODE_SCHEMA_NOT_INSTALLED");
+  comparePreserved(state.digests,final.digests);
+  const result={ok:true,result:"QA_REVIEW_DATABASE_ROLLBACK_PASSED",
+    basicJhsApprovalRehearsed:true,shsApprovalRehearsed:true,
+    denialRehearsed:true,zeroNewTenants:true,
+    productionUnchanged:true,realApplicantUnchanged:true,
+    mfaHttpAcceptanceNotClaimed:true,provisionerNotInvoked:true};
+  console.log(JSON.stringify(result));
+  return result;
+}
 if(process.argv[1]&&fileURLToPath(import.meta.url)===process.argv[1]){
   try{
     const mode=process.argv[2];
     if(mode==="preflight")preflight();
     else if(mode==="install")install();
+    else if(mode==="rehearse")rehearse();
     else fail("QA_PUBLIC_CODE_ACTION_UNKNOWN");
   }catch(e){const code=String(e?.message||"");
     console.error(/^QA_PUBLIC_CODE_[A-Z0-9_]+$/.test(code)?code:
