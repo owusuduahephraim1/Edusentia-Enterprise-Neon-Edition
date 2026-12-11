@@ -256,7 +256,7 @@
         }catch(e){
           P.showMessage("sbaStandardizeMessage",P.friendly(e)+
             " No partial marks or policy transition should be assumed. Refresh the preview before retrying.");
-        }finally{if(app.isConnected)apply.disabled=false;}
+        }finally{if(apply.isConnected)apply.disabled=false;}
       };
     }catch(e){notify(P.friendly(e),"error");}
   }
