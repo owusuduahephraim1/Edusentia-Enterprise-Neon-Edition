@@ -173,6 +173,14 @@ try{
   const saved=await desk.page.evaluate(()=>window.TEST_CALLS.find(c=>c.path==="/api/sba/save"));
   assert.equal(saved.payload.components.length,1,"Only one edited component should be submitted");
   assert.equal(saved.payload.components[0].raw_score,16);
+  await desk.page.evaluate(async()=>{
+    window.TEST_ROSTER.scheme.name="Edusentia SBA 50:50 Five-Component Default";
+    await window.TEST_VIEW.render();
+  });
+  await desk.page.locator(".sba-policy strong").getByText(
+    "NIS QA Basic 3 QA Mathematics SBA 50:50 Pilot - Term 1 2026/2027").waitFor();
+  assert.equal(await desk.page.locator("#sbaGrid thead th").count(),10,
+    "Shared default must still have TEST1, TEST2, GROUP, PROJECT and EXAM");
   assert.deepEqual(desk.errors,[]);
   await desk.page.close();
 
