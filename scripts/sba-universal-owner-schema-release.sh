@@ -7,28 +7,34 @@ test -f universal/database/reference-compat/0105_universal_five_component_sba.sq
 command -v psql >/dev/null
 command -v node >/dev/null
 
-MASTER="$BOOTSTRAP_DATABASE_URL"
 NIS_DB="edusentia_nis_000001"
 TEMPLATE_DB="edusentia_tenant_template"
 SCHEMA_FILE="universal/database/reference-compat/0105_universal_five_component_sba.sql"
 MIGRATION="0105_universal_five_component_sba"
-export MASTER NIS_DB TEMPLATE_DB
-db_url() {
-  DB_NAME="$1" node --input-type=module -e '
-    const u=new URL(process.env.MASTER);
-    if(u.hostname!=="ep-green-night-b5ctawee.c-7.us-east-2.aws.neon.tech"||
-       u.pathname!=="/edusentia")throw Error("Only direct production Neon master endpoint is supported");
-    u.pathname="/"+process.env.DB_NAME;
-    process.stdout.write(u.toString());
-  '
-}
-NIS_URL="$(db_url "$NIS_DB")"
-TEMPLATE_URL="$(db_url "$TEMPLATE_DB")"
+NEON_PRODUCTION_BRANCH="br-billowing-sun-b5jctvmk"
+# GitHub's protected secret may use a Neon pooled endpoint or a hostname
+# rotated by Neon. Normalize to a direct URL without changing the credentials.
+# Verify the actual branch/primary/database/runtime role using server metadata
+# before accessing the tenant registry or doing any writes.
+MASTER="$(node source/scripts/sba-universal-neon-target.mjs edusentia)"
+NIS_URL="$(node source/scripts/sba-universal-neon-target.mjs "$NIS_DB")"
+TEMPLATE_URL="$(node source/scripts/sba-universal-neon-target.mjs "$TEMPLATE_DB")"
 echo "::add-mask::$MASTER"
 echo "::add-mask::$NIS_URL"
 echo "::add-mask::$TEMPLATE_URL"
-
-test "$(psql "$MASTER" -XAt -v ON_ERROR_STOP=1 -c "select current_database()||'|'||current_user")" = "edusentia|edusentia_runtime"
+attest_production_branch() {
+  local actual expected
+  expected="$NEON_PRODUCTION_BRANCH|primary|$2|edusentia_runtime"
+  actual="$(psql "$1" -XAt -v ON_ERROR_STOP=1 -c \
+    "select concat_ws('|',current_setting('neon.branch_id',true),\
+      current_setting('neon.compute_mode',true),current_database(),current_user)")"
+  if [ "$actual" != "$expected" ]; then
+    echo "::error::Protected Neon secret is not the reviewed production main branch, primary compute, database and runtime role. No migration executed."
+    return 1
+  fi
+}
+attest_production_branch "$MASTER" edusentia
+attest_production_branch "$NIS_URL" "$NIS_DB"
 test "$(psql "$MASTER" -XAt -v ON_ERROR_STOP=1 -c "select count(*) from platform.tenant_control where tenant_code='NIS-000001' and database_name='edusentia_nis_000001' and status='active' and database_state='isolated_ready'")" = "1"
 test "$(psql "$MASTER" -XAt -v ON_ERROR_STOP=1 -c "select count(*) from platform.tenant_control where status='active' and database_state='isolated_ready'")" = "1" || {
   echo "::error::Tenant inventory changed; owner must review each school before applying"; exit 1;
@@ -110,6 +116,7 @@ TEMPLATE_UNLOCKED=true
 psql "$MASTER" -X -v ON_ERROR_STOP=1 \
   -c "set role edusentia_provisioner" \
   -c "alter database edusentia_tenant_template with allow_connections true" >/dev/null
+attest_production_branch "$TEMPLATE_URL" "$TEMPLATE_DB"
 test "$(psql "$TEMPLATE_URL" -XAt -v ON_ERROR_STOP=1 -c "select current_database()")" = "$TEMPLATE_DB"
 test "$(psql "$TEMPLATE_URL" -XAt -v ON_ERROR_STOP=1 -c "select count(*) from app.tenants")" = "0"
 test "$(psql "$TEMPLATE_URL" -XAt -v ON_ERROR_STOP=1 -c "select count(*) from public.students")" = "0"

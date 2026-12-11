@@ -5,6 +5,8 @@ on:
       - '.github/workflows/sba-universal-owner-production-release.yml'
       - 'scripts/sba-universal-owner-version-attestation.mjs'
       - 'scripts/sba-universal-owner-schema-release.sh'
+      - 'scripts/sba-universal-neon-target.mjs'
+      - 'tests/sba-universal-neon-target.test.mjs'
       - 'tests/sba-universal-owner-release.test.mjs'
   workflow_dispatch:
     inputs:
@@ -28,6 +30,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: {node-version: '22'}
       - run: node --check scripts/sba-universal-owner-version-attestation.mjs && bash -n scripts/sba-universal-owner-schema-release.sh
+      - run: node --test tests/sba-universal-neon-target.test.mjs
       - run: node --test tests/sba-universal-owner-release.test.mjs
       - run: node --check scripts/nis-sba-owner-version-attestation.mjs && node --check scripts/nis-sba-payment-probe.mjs && node --check scripts/nis-sba-payment-state-policy.mjs
       - run: node --test tests/nis-sba-owner-release-contract.test.mjs tests/nis-sba-isolated-worker-candidate.test.mjs tests/nis-sba-payment-state-policy.test.mjs
@@ -262,13 +265,14 @@ jobs:
             sudo apt-get update -qq
             sudo apt-get install -y -qq postgresql-client
           fi
-          NIS_URL="$(node --input-type=module -e '
-            const u=new URL(process.env.BOOTSTRAP_DATABASE_URL);
-            if(u.hostname!=="ep-green-night-b5ctawee.c-7.us-east-2.aws.neon.tech"||
-               u.pathname!=="/edusentia")throw Error("Production Neon identity mismatch");
-            u.pathname="/edusentia_nis_000001";
-            process.stdout.write(u.toString());')"
+          NIS_URL="$(node source/scripts/sba-universal-neon-target.mjs edusentia_nis_000001)"
           echo "::add-mask::$NIS_URL"
+          identity="$(psql "$NIS_URL" -XAt -v ON_ERROR_STOP=1 -c \
+            "select concat_ws('|',current_setting('neon.branch_id',true),\
+             current_setting('neon.compute_mode',true),current_database(),current_user)")"
+          test "$identity" = "br-billowing-sun-b5jctvmk|primary|edusentia_nis_000001|edusentia_runtime" || {
+            echo "::error::Pages release stopped: Neon connection not on certified production branch."; exit 1;
+          }
           test "$(psql "$NIS_URL" -XAt -v ON_ERROR_STOP=1 -c "select count(*) from app.schema_migrations where version='0105_universal_five_component_sba'")" = "1"
           test "$(psql "$NIS_URL" -XAt -v ON_ERROR_STOP=1 -c "select has_function_privilege('edusentia_worker_runtime','public.sba_standardize_school_scopes(jsonb)','execute')")" = "t"
           for attempt in 1 2 3 4 5; do
