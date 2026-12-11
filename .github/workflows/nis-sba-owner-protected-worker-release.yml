@@ -4,6 +4,7 @@ on:
     paths:
       - '.github/workflows/nis-sba-owner-protected-worker-release.yml'
       - 'scripts/nis-sba-owner-version-attestation.mjs'
+      - 'scripts/nis-sba-serving-deployment.mjs'
       - 'scripts/nis-sba-payment-state-policy.mjs'
       - 'scripts/nis-sba-payment-probe.mjs'
       - 'tests/nis-sba-owner-release-contract.test.mjs'
@@ -44,7 +45,7 @@ jobs:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       PAYSTACK_LIVE_PILOT_WEBHOOK_SECRET: ${{ secrets.PAYSTACK_LIVE_PILOT_WEBHOOK_SECRET }}
-      ORIGINAL_VERSION: 928cbcd4-84e3-417d-ba52-7d4e65586712
+      ORIGINAL_VERSION: e11d9d60-fee8-45c3-901c-7b82bcf1a943
     steps:
       - uses: actions/checkout@v4
         with: {path: source, persist-credentials: false}
@@ -156,10 +157,8 @@ jobs:
           EXPECTED="$newId" node --input-type=module <<'NODE'
           import fs from 'node:fs';
           const x=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+'/nis-sba-final-deployment.json','utf8'));
-          const a=Array.isArray(x)?x:Array.isArray(x.deployments)?x.deployments:[];
-          if(a[0]?.versions?.length!==1||a[0].versions[0].version_id!==process.env.EXPECTED||
-             Number(a[0].versions[0].percentage)!==100)
-            throw Error('Serving SBA Worker final traffic not attested');
+          const {assertServingDeployment}=await import("../../source/scripts/nis-sba-serving-deployment.mjs");
+          assertServingDeployment(x,process.env.EXPECTED);
           NODE
           trap - ERR
           echo 'PASS: NIS SBA route released; original Live/disabled Paystack webhook behavior unchanged, Worker 100% attested, rollback pinned; no learner data changed.' >> "$GITHUB_STEP_SUMMARY"
