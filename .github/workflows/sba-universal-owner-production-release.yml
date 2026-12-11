@@ -5,6 +5,8 @@ on:
       - '.github/workflows/sba-universal-owner-production-release.yml'
       - 'scripts/sba-universal-owner-version-attestation.mjs'
       - 'scripts/sba-universal-owner-schema-release.sh'
+      - 'scripts/sba-universal-neon-target.mjs'
+      - 'tests/sba-universal-neon-target.test.mjs'
       - 'tests/sba-universal-owner-release.test.mjs'
   workflow_dispatch:
     inputs:
