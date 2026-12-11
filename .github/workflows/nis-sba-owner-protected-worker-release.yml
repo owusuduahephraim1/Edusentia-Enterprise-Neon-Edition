@@ -70,6 +70,9 @@ jobs:
             cp "payment-source/$file" "candidate/$file"
           done
           cmp candidate/worker/src/routes.ts payment-source/worker/src/routes.ts
+          test "$(git -C source hash-object worker/src/sba-scores.ts)" = f8428ceaf24658cb13b94c1f152410e446c1fc25 || {
+            echo "::error::Reviewed SBA handler changed since PR #220"; exit 1
+          }
           cp source/worker/src/sba-scores.ts candidate/worker/src/sba-scores.ts
           for name in 0102_permanent_student_public_aliases 0103_student_public_alias_backup_restore 0104_student_public_alias_release_integrity; do
             test ! -f "candidate/database/reference-compat/$name.sql"
