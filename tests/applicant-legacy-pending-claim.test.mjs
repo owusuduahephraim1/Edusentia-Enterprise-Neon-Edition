@@ -7,7 +7,7 @@ import {stripTypeScriptTypes} from "node:module";
 const source=fs.readFileSync("worker/src/applicant-onboarding.ts","utf8");
 const js=stripTypeScriptTypes(source,{mode:"transform"})
   .replace(/^import .*?;$/gm,"").replace(/^export /gm,"");
-const registrationId="86857f8a-f3d4-4335-9d0c-efd45111ae21"; // ID-shaped synthetic fixture only; no production SQL.
+const registrationId="22222222-2222-4222-8222-222222222222"; // Entirely synthetic; no production registrations.
 const verifiedEmail="contact@example.test";
 const token="bc".repeat(32);
 const env=Object.freeze({
@@ -127,7 +127,7 @@ test("email resend cannot select another recipient and invalid reference remains
   assert.equal(h.sent.length,0);
   assert.equal(h.queryCount(),0);
 });
-test("verification email failure does not return secret or claim success of delivery",async()=>{
+test("new applicant claim response never exposes a verification token or privileged mutation",async()=>{
   const h=harness([
     {contains:"from platform.registration_applicant_accounts a",rows:[]},
     {contains:"from platform.school_registrations r",rows:[{registration_id:registrationId,school_name:"Synthetic School"}]},
