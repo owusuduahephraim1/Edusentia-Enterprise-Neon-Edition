@@ -1288,6 +1288,30 @@
     }
   });
   byId("nativeTurnstileRetry")?.addEventListener("click",()=>rebuildLoginTurnstile());
+  byId("nativeTurnstileOpenBrowser")?.addEventListener("click",async()=>{
+    showWindowsTurnstileRecovery();
+    const note=byId("nativeTurnstileCopyNotice");
+    if(window.__EDUSENTIA_WINDOWS_DESKTOP__!==true){
+      if(note)note.textContent="Copy the official link below and open it in your browser.";
+      return;
+    }
+    const invoke=typeof window.__TAURI__?.core?.invoke==="function"
+      ?window.__TAURI__.core.invoke
+      :typeof window.__TAURI_INTERNALS__?.invoke==="function"
+        ?window.__TAURI_INTERNALS__.invoke:null;
+    if(!invoke){
+      if(note)note.textContent="Install the updated Windows EXE to open your secure browser automatically, or copy the address below.";
+      return;
+    }
+    try{
+      // Fixed native command with zero arguments, never forwards credentials,
+      // a CAPTCHA token, or the current page's session.
+      await invoke("open_secure_browser_workspace");
+      if(note)note.textContent="Official Edusentia opened in your browser. Sign in there normally; this does not sign the Windows EXE in.";
+    }catch{
+      if(note)note.textContent="Windows could not open your browser. Copy the official address below into Edge or Chrome.";
+    }
+  });
   byId("nativeTurnstileCopy")?.addEventListener("click",async()=>{
     showWindowsTurnstileRecovery();
     const value=String(byId("nativeTurnstileBrowserUrl")?.value||"");
