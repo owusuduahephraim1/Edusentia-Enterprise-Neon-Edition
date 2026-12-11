@@ -1,4 +1,10 @@
 -- Disposable synthetic tests only, never run against a school database.
+-- The base fixture ran in a separate psql connection. Authenticated
+-- synthetic test identity is transaction-local and must be set again.
+SELECT set_config('test.tenant','00000000-0000-4000-8000-000000000010',false);
+SELECT set_config('test.actor','00000000-0000-4000-8000-000000000020',false);
+SELECT set_config('test.role','system_admin',false);
+SELECT set_config('test.assurance','2',false);
 DO $test$
 DECLARE v_pre jsonb;v_after jsonb;v_apply jsonb;v_blocked boolean:=false;
   v_before_marks int;v_before_results int;v_before_reports int;
