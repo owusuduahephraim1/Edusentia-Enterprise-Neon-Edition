@@ -7,7 +7,9 @@ on:
     paths:
       - '.github/workflows/applicant-staging-real-email.yml'
       - 'scripts/applicant-staging-real-email.mjs'
+      - 'scripts/applicant-staging-safe-baseline.mjs'
       - 'tests/applicant-staging-real-email.test.mjs'
+      - 'tests/applicant-staging-safe-baseline.test.mjs'
       - 'worker/src/applicant-onboarding.ts'
       - 'worker/src/types.ts'
   workflow_dispatch:
@@ -39,7 +41,8 @@ jobs:
         run: |
           set -euo pipefail
           node --check scripts/applicant-staging-real-email.mjs
-          node --test tests/applicant-staging-real-email.test.mjs
+          node --check scripts/applicant-staging-safe-baseline.mjs
+          node --test tests/applicant-staging-real-email.test.mjs tests/applicant-staging-safe-baseline.test.mjs
 
   owner-intent:
     if: >-
@@ -89,7 +92,7 @@ jobs:
         run: |
           set -euo pipefail
           npm install --ignore-scripts
-          node --test tests/applicant-staging-real-email.test.mjs
+          node --test tests/applicant-staging-real-email.test.mjs tests/applicant-staging-safe-baseline.test.mjs
           npm run check:worker
           (cd worker && npx wrangler deploy --env staging --dry-run --experimental-provision=false --experimental-auto-create=false) >/dev/null
       - name: Install PostgreSQL client for READ-ONLY attestation only
@@ -99,18 +102,18 @@ jobs:
             sudo apt-get update -qq
             sudo apt-get install -y -qq postgresql-client
           fi
-      - name: Restore verified QA-only Worker baseline if prior run stopped mid-release
-        run: |
-          set -euo pipefail
-          node scripts/applicant-staging-safe-baseline.mjs ensure
       - name: Require separate protected staging transactional-email secret
         shell: bash
         run: |
           set -euo pipefail
           if [[ ! "$TEACHER_STAGING_RESEND_API_KEY" =~ ^re_[A-Za-z0-9_-]{16,}$ ]]; then
-            echo "::error::The teacher-library-staging environment requires TEACHER_STAGING_RESEND_API_KEY (a dedicated Resend key). Staging remains at its verified safe baseline."
+            echo "::error::The teacher-library-staging environment requires TEACHER_STAGING_RESEND_API_KEY (a dedicated Resend key). No Worker deployment was attempted."
             exit 1
           fi
+      - name: Rebuild and attest fresh locked-down QA Worker baseline if prior run stopped mid-release
+        run: |
+          set -euo pipefail
+          node scripts/applicant-staging-safe-baseline.mjs ensure
       - name: Verify currently deployed staging Worker, synthetic Neon and no real school data
         run: |
           set -euo pipefail
@@ -143,7 +146,7 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/applicant-staging-real-email.mjs verify
-      - name: Restore certified staging baseline if upload or bindings failed
+      - name: Rebuild certified safe staging baseline if upload or bindings failed
         if: ${{ failure() && (steps.qa_deploy.outcome == 'failure' || steps.qa_verify.outcome == 'failure') }}
         run: |
           set -euo pipefail
