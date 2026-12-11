@@ -59,5 +59,15 @@ test("Open Platform remains available with truthful security notes",()=>{
   assert.match(section,/Android 6\.0 or newer/);
   assert.match(section,/SmartScreen may display an unverified publisher warning/);
   assert.match(section,/internet connection is required/);
+  assert.match(section,/browser-backed launcher/i);
+  assert.match(section,/Chrome or Edge app mode/);
+  assert.match(section,/normal browser security verification and MFA/);
+  assert.match(section,/Authenti?code publisher signing is not yet configured/);
   assert.doesNotMatch(section,/No separate installer download is required|Add to Home screen/);
+});
+
+test("Unverified info mailbox is not misrepresented as a working email channel",()=>{
+  assert.match(page,/Business email setup is in progress/);
+  assert.match(page,/Please use WhatsApp for enquiries/);
+  assert.doesNotMatch(page,/mailto:info@edusentia.com/);
 });

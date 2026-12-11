@@ -1,0 +1,26 @@
+name: Edusentia Business Email DNS Audit (READ ONLY)
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'public-site/**'
+      - 'scripts/audit-edusentia-mail-dns.mjs'
+      - '.github/workflows/audit-business-mail.yml'
+permissions:
+  contents: read
+jobs:
+  inspect-mail:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test DNS audit without any provider write access
+        run: node --test tests/audit-edusentia-mail-dns.test.mjs
+      - name: Check live public MX SPF and DMARC without credentials
+        run: node scripts/audit-edusentia-mail-dns.mjs
