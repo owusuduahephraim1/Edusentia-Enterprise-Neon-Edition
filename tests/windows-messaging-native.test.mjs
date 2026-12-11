@@ -11,7 +11,7 @@ const configs = [
   JSON.parse(fs.readFileSync("native/windows/src-tauri/tauri.release.template.json","utf8"))
 ];
 
-function environment({windows=true,invoke=async()=>undefined,origin="https://owusuduahephraim1.github.io"}={}){
+function environment({windows=true,invoke=async()=>undefined,origin="https://app.edusentia.com"}={}){
   const calls=[],alerts=[],handlers={};
   const window={
     __EDUSENTIA_WINDOWS_DESKTOP__:windows,
@@ -26,7 +26,7 @@ function environment({windows=true,invoke=async()=>undefined,origin="https://owu
     addEventListener:(name,cb,capture)=>{handlers[name]={cb,capture};}
   };
   vm.runInNewContext(native,{window,document,
-    location:{origin,pathname:"/Edusentia-Enterprise-Neon-Edition/"},
+    location:{origin,pathname:"/"},
     Blob,Uint8Array,Promise,JSON,String,Date,Map,URL,HTMLAnchorElement:Anchor,
     setTimeout:()=>0,btoa:value=>Buffer.from(value,"binary").toString("base64")});
   return {bridge:window.EdusentiaExternalMessaging,window,calls,alerts,handlers};
@@ -111,14 +111,14 @@ test("Windows shell and authorized main window guard the OS opener without shell
   assert.doesNotMatch(shell,/Command::new|cmd\.exe|powershell\.exe/);
   assert.match(build,/open_messaging_link/);
   for(const cfg of configs){
-    assert.deepEqual(cfg.app.security.capabilities[0].permissions,["allow-save-document","allow-open-messaging-link"]);
+    assert.deepEqual(cfg.app.security.capabilities[0].permissions,["allow-save-document","allow-open-messaging-link","allow-open-secure-browser-workspace"]);
     assert.deepEqual(cfg.app.security.capabilities[0].remote.urls,
-      ["https://owusuduahephraim1.github.io/Edusentia-Enterprise-Neon-Edition/*"]);
+      ["https://app.edusentia.com/*"]);
   }
   const index=fs.readFileSync("frontend/index.html","utf8");
   const admin=fs.readFileSync("frontend/platform-saas-admin.html","utf8");
-  assert.match(index,/native-document-downloads\.js\?v=windows-messaging-v1/);
-  assert.match(admin,/native-document-downloads\.js\?v=windows-messaging-v1/);
+  assert.match(index,/native-document-downloads\.js\?v=windows-messaging-v2-official-origin/);
+  assert.match(admin,/native-document-downloads\.js\?v=windows-messaging-v2-official-origin/);
   for(const file of [
     "frontend/tenant-user-credential-actions-v3.js",
     "frontend/tenant-accountant-student-roles-v2.js",
