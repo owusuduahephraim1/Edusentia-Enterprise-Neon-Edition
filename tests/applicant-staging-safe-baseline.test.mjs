@@ -177,7 +177,7 @@ test("workflow restores baseline before preflight and always binds provider secr
     yaml.indexOf("applicant-staging-owner-readiness.mjs"));
   assert.match(yaml,/applicant-staging-safe-baseline.mjs restore/);
   const baselineScript=fs.readFileSync("scripts/applicant-staging-safe-baseline.mjs","utf8");
-  assert.match(baselineScript,/makeFiles\\(env,\\{applicantLoginEnabled:false\\}\\)/);
+  assert.ok(baselineScript.includes('makeFiles(env,{applicantLoginEnabled:false})'));
   assert.doesNotMatch(baselineScript,/versions.*deploy|force=true|--force/);
   assert.match(yaml,/--secrets-file .* --keep-vars/);
   assert.match(script,/QA_PROTECTED_STAGING_RESEND_KEY_REQUIRED/);
