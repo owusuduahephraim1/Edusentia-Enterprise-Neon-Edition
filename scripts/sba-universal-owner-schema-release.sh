@@ -104,10 +104,12 @@ test "$BEFORE" = "$AFTER" || {
 echo "NIS additive migration and exact canonical score/report digest parity verified."
 
 # New-school provisioning: update only the *locked* template, never the master.
+# Arm the recovery trap before the privilege-changing statement, so even
+# a partial connection-policy operation is followed by a relock attempt.
+TEMPLATE_UNLOCKED=true
 psql "$MASTER" -X -v ON_ERROR_STOP=1 \
   -c "set role edusentia_provisioner" \
   -c "alter database edusentia_tenant_template with allow_connections true" >/dev/null
-TEMPLATE_UNLOCKED=true
 test "$(psql "$TEMPLATE_URL" -XAt -v ON_ERROR_STOP=1 -c "select current_database()")" = "$TEMPLATE_DB"
 test "$(psql "$TEMPLATE_URL" -XAt -v ON_ERROR_STOP=1 -c "select count(*) from app.tenants")" = "0"
 test "$(psql "$TEMPLATE_URL" -XAt -v ON_ERROR_STOP=1 -c "select count(*) from public.students")" = "0"
@@ -136,7 +138,7 @@ echo "Certified new-school template now has the five-component 50:50 standard."
 psql "$MASTER" -X -v ON_ERROR_STOP=1 \
   -c "set role edusentia_provisioner" \
   -c "alter database edusentia_tenant_template with allow_connections false" >/dev/null
-TEMPLATE_UNLOCKED=false
 test "$(psql "$MASTER" -XAt -v ON_ERROR_STOP=1 \
   -c "select datallowconn::text from pg_database where datname='edusentia_tenant_template'")" = "false"
+TEMPLATE_UNLOCKED=false
 echo "PASS: NIS canonical marks unchanged, template relocked, universal SBA schema present."
