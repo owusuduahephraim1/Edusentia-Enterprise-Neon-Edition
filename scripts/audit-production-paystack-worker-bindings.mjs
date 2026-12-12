@@ -64,6 +64,17 @@ export async function auditDeployedPaystackBindings({
  const attested=attestMetadata(first,version,secrets);
  if(attested.versionId!==current.versionId||!attested.paymentDisabled)
    fail("VERSION_PAYMENT_OFF_ATTESTATION_FAILED");
+ // Old baseline attestation accepts absent diagnostics; explicitly reject
+ // an orphan expiry even if the diagnostic switch is absent/false.
+ const byName=new Map(version.bindings.map(b=>[b.name,b]));
+ const diagnostic=byName.get("PAYSTACK_WEBHOOK_DIAGNOSTIC_ENABLED");
+ if(diagnostic&&(diagnostic.type!=="plain_text"||diagnostic.text!=="false"))
+   fail("ACTIVE_DIAGNOSTIC_UNSAFE");
+ const expiry=byName.get("PAYSTACK_WEBHOOK_DIAGNOSTIC_EXPIRES_AT");
+ if(expiry&&(expiry.type!=="plain_text"||expiry.text!==""))
+   fail("STALE_DIAGNOSTIC_EXPIRY_UNSAFE");
+ if(byName.has("PAYSTACK_COMMERCIAL_PRICE_SHA256"))
+   fail("UNEXPECTED_PUBLIC_COMMERCE_PRICE_PIN_ON_PAYMENT_OFF_BASELINE");
  const second=serving(await get(deploymentPath));
  if(second.versionId!==current.versionId||second.deploymentId!==current.deploymentId)
    fail("DEPLOYMENT_MOVED_DURING_READ");
