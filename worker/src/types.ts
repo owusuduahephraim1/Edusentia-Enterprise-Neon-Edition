@@ -43,6 +43,8 @@ export interface Env {
   PAYSTACK_COMMERCIAL_RELEASE?: string;
   PAYSTACK_COMMERCIAL_TENANT?: string;
   PAYSTACK_COMMERCIAL_PILOT_ACCEPTED?: string;
+  /** Exact SHA-256 of six owner-approved public GHS prices, in canonical plan/period order. */
+  PAYSTACK_COMMERCIAL_PRICE_SHA256?: string;
   /** Owner-controlled, one-school GH₵2.00 live checkout scope, never a general release. */
   PAYSTACK_LIVE_PILOT_SCOPE?: string;
   /** UTC expiration less than 24 hours after first activation. */
