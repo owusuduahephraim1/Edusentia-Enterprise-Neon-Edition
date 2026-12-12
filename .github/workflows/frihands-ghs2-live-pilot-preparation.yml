@@ -1,0 +1,140 @@
+name: Frihands GH2 Live Paystack pilot preparation (NO CHARGE)
+
+on:
+  pull_request:
+    paths:
+      - 'worker/src/subscription-billing.ts'
+      - 'worker/src/types.ts'
+      - 'tests/frihands-live-ghs2-checkout-behavior.test.mjs'
+      - 'tests/nipe-live-ghs2-checkout-behavior.test.mjs'
+      - 'tests/frihands-ghs2-live-readonly-preflight.test.mjs'
+      - 'scripts/frihands-ghs2-live-readonly-preflight.mjs'
+      - '.github/workflows/frihands-ghs2-live-pilot-preparation.yml'
+  workflow_dispatch:
+    inputs:
+      action:
+        description: 'GET-only protected readiness. Does not enable checkout, send email or charge Paystack.'
+        required: true
+        type: choice
+        options:
+          - CHECK_FRIHANDS_GH2_PREPARATION
+
+permissions:
+  contents: read
+
+concurrency:
+  group: frihands-gh2-live-preparation-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  synthetic-payment-contracts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Require production source checkout to remain disabled by default
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const c=JSON.parse(fs.readFileSync('worker/wrangler.jsonc','utf8'));
+          const required={
+            BILLING_CHECKOUT_ENABLED:'false',PAYSTACK_MODE:'disabled',
+            PAYSTACK_LIVE_APPROVED:'false',
+            PAYSTACK_WEBHOOK_SIGNING_MODE:'disabled',
+            PAYSTACK_LIVE_PILOT_SCOPE:'disabled',
+            PAYSTACK_LIVE_PILOT_EXPIRES_AT:''
+          };
+          for(const [name,value] of Object.entries(required))
+            if(c.vars?.[name]!==value)throw Error('Checkout source must remain disabled: '+name);
+          if(c.name!=='edusentia-enterprise-neon-api'||
+             c.r2_buckets?.[0]?.bucket_name!=='edusentia-enterprise-neon')
+             throw Error('Wrong Worker or R2 deployment target');
+          if(JSON.stringify(c.triggers?.crons)!==
+             JSON.stringify(['*/5 * * * *','0 2 * * *']))
+             throw Error('Unexpected production Worker schedule');
+          console.log('Production Worker checkout source remains DISABLED.');
+          NODE
+      - name: Install dependencies and run Worker TypeScript checks
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run check:worker
+      - name: Run actual billing handler and signed webhook contracts with synthetic provider only
+        run: |
+          set -euo pipefail
+          node --test \
+            tests/frihands-live-ghs2-checkout-behavior.test.mjs \
+            tests/frihands-ghs2-live-readonly-preflight.test.mjs \
+            tests/nipe-live-ghs2-checkout-behavior.test.mjs \
+            tests/paystack-live-nipe-single-pilot.test.mjs \
+            tests/subscription-billing-mode.test.mjs \
+            tests/paystack-webhook-signature.test.mjs \
+            tests/paystack-webhook-payload-acceptance.test.mjs
+      - name: Build Worker candidate locally only, never upload or deploy
+        run: |
+          set -euo pipefail
+          (cd worker && npx wrangler deploy --dry-run --outdir "${RUNNER_TEMP}/fec-gh2-never-deployed")
+          test -d "${RUNNER_TEMP}/fec-gh2-never-deployed"
+      - name: Record no-charge preparation boundary
+        if: always()
+        run: |
+          {
+            echo '### Frihands GH₵2 pilot: synthetic CI only'
+            echo '- FEC26 Starter Term, 200 pesewas, one existing tenant ID and one idempotency key.'
+            echo '- Nipe, all other schools, wrong plan/period/MFA, stale window: rejected.'
+            echo '- Separate signed webhook and server verification contracts exercised synthetically.'
+            echo '- No Cloudflare upload, production database change or Paystack transaction.'
+            echo '- LIVE payment authorisation must be obtained separately after the read-only preflight.'
+          } >> "${GITHUB_STEP_SUMMARY}"
+
+  owner-protected-live-get-only:
+    needs: synthetic-payment-contracts
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.repository == 'owusuduahephraim1/Edusentia-Enterprise-Neon-Edition' &&
+      github.actor == 'owusuduahephraim1' &&
+      github.triggering_actor == github.actor &&
+      github.ref == 'refs/heads/main' &&
+      inputs.action == 'CHECK_FRIHANDS_GH2_PREPARATION'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment:
+      name: paystack-live-verification
+    env:
+      FRIHANDS_PILOT_ACTION: ${{ inputs.action }}
+      OWNER_DATABASE_URL: ${{ secrets.EDUSENTIA_PRODUCTION_OWNER_DATABASE_URL }}
+      PAYSTACK_LIVE_PILOT_SECRET_KEY: ${{ secrets.PAYSTACK_LIVE_PILOT_SECRET_KEY }}
+      PAYSTACK_LIVE_PILOT_WEBHOOK_SECRET: ${{ secrets.PAYSTACK_LIVE_PILOT_WEBHOOK_SECRET }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install read-only PostgreSQL client
+        run: |
+          set -euo pipefail
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq postgresql-client
+          fi
+      - name: Verify exact FEC, Nipe and pricing in Neon, authenticate Paystack Live with GET only
+        run: |
+          set -euo pipefail
+          node scripts/frihands-ghs2-live-readonly-preflight.mjs
+      - name: Explicitly prohibit a release or charge in this workflow
+        run: |
+          {
+            echo 'No real transaction was initiated. No checkout switch, provider write,'
+            echo 'Cloudflare deployment, licence activation or school data was changed.'
+            echo 'Do not start a GH₵2 Live payment until separate explicit owner authorization.'
+          } >> "${GITHUB_STEP_SUMMARY}"
