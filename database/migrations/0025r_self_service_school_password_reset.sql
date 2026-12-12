@@ -27,11 +27,11 @@ begin
    and (upper(tc.tenant_code)=v_identifier
      or upper(coalesce(tc.public_school_code,''))=v_identifier
      or lower(tc.admin_email)=lower(v_identifier))
-   and lower(btrim(tc.admin_email))=v_email
    and lower(btrim(sr.contact_email))=v_email
    and exists(
      select 1 from platform.login_directory d where d.tenant_id=tc.tenant_id
-       and d.email_normalized=v_email and d.role_hint='system_admin' and d.active
+       and d.email_normalized=lower(btrim(tc.admin_email))
+       and d.role_hint='system_admin' and d.active
    );
  -- An email shared by more than one school must be disambiguated.
  if v_count<>1 then return null; end if;
@@ -43,11 +43,11 @@ begin
    and (upper(tc.tenant_code)=v_identifier
      or upper(coalesce(tc.public_school_code,''))=v_identifier
      or lower(tc.admin_email)=lower(v_identifier))
-   and lower(btrim(tc.admin_email))=v_email
    and lower(btrim(sr.contact_email))=v_email
    and exists(
      select 1 from platform.login_directory d where d.tenant_id=tc.tenant_id
-       and d.email_normalized=v_email and d.role_hint='system_admin' and d.active
+       and d.email_normalized=lower(btrim(tc.admin_email))
+       and d.role_hint='system_admin' and d.active
    )
  limit 1 for update of tc;
  if not found then return null; end if;
@@ -73,10 +73,10 @@ begin
    and h.created_by is null and h.used_at is null;
  insert into platform.tenant_admin_handoff_tokens(
    tenant_id,token_hash,purpose,admin_email,created_by,expires_at
- ) values(t.tenant_id,p_token_hash,'password_recovery',v_email,null,
+ ) values(t.tenant_id,p_token_hash,'password_recovery',lower(btrim(t.admin_email)),null,
    now()+interval '30 minutes');
  return jsonb_build_object('school_name',t.school_name,
-  'admin_email',v_email,'tenant_code',t.tenant_code);
+  'admin_email',lower(btrim(t.admin_email)),'tenant_code',t.tenant_code);
 end $$;
 revoke all on function platform.issue_self_service_admin_password_reset(
  text,text,text) from public;
