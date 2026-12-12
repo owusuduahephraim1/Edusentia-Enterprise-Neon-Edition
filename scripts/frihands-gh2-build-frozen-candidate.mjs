@@ -14,7 +14,6 @@ export const BASELINE_VERSION="80d5bb58-0f65-4818-8832-0a0c962b24ca";
 export const EXPECTED_FILES=[
   "worker/src/applicant-onboarding.ts",
   "worker/src/subscription-billing.ts",
-  "worker/src/types.ts",
   "worker/wrangler.jsonc"
 ].sort();
 
