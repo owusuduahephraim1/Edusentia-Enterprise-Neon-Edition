@@ -68,6 +68,15 @@ jobs:
         with: {persist-credentials: false}
       - uses: actions/setup-node@v4
         with: {node-version: '22'}
+      - name: Require QA-only Neon database owner secret before any migration
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "${QA_TENANT_TEMPLATE_OWNER_URL:-}" ]]; then
+            echo "::error title=Missing QA owner database connection::Add the environment secret QA_TENANT_TEMPLATE_OWNER_URL to qa-template-maintenance. Obtain the direct non-pooled connection for synthetic Neon QA branch qa-main, database edusentia, role edusentia_owner. No migration was attempted."
+            exit 1
+          fi
+          echo 'Protected QA owner connection is present (value never displayed).'
       - name: Verify reviewed QA guard tests and source
         run: |
           set -euo pipefail
