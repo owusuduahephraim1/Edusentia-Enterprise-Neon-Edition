@@ -38,14 +38,14 @@ Cloudflare's generic `/workers/scripts/<name>/settings` can show settings for th
 ## Owner-protected release
 
 Workflow: `.github/workflows/public-ghs-owner-live-release.yml`.
-Use branch `main` and exact `AUTHORIZE_PERMANENT_PUBLIC_GHS_LIVE_RELEASE` on an owner-dispatched run. Protected environment: `paystack-live-verification`.
+Use branch `main`, the exact confirmation `AUTHORIZE_PERMANENT_PUBLIC_GHS_LIVE_RELEASE` and a **checked** `payout_pending_acknowledged` confirmation on an owner-dispatched run. Protected environment: `paystack-live-verification`. This confirmation acknowledges that a verified customer payment may remain a merchant receivable pending payout; it does **not** claim settlement or prove bank receipt.
 
 The release must automatically fail closed unless:
 1. Independent synthetic tests and Wrangler candidate dry run pass, including full public applicant email-verification code and six-price SHA lock.
 2. Current owner branch HEAD is exact main, Cloudflare serving Worker is the pinned original 100% and public checkout is disabled.
 3. Production Neon is the exact owner connection on `br-billowing-sun-b5jctvmk`, and all six master GHS prices match the owner-approved hash. FEC's genuine live order and used authorization, Nipe's licence, and the paid activation invariant are intact.
 4. GET-only Paystack transaction verification matches the FEC reference, provider transaction ID, GHS 200, success status and live merchant. The Paystack Webhook Events API shows a genuine `charge.success`, delivered 2xx to exactly `https://api.edusentia.com/api/billing/paystack/webhook` with matching transaction ID and reference. Synthetic HMAC probes and email receipts alone are not substitutes.
-5. GET-only Paystack Settlements API identifies the FEC transaction in a successful provider settlement. A pending payout must not be called settled. Bank-account credit remains a separate real-world accounting attestation.
+5. GET-only Paystack Settlements API reports the FEC payout truthfully as `provider_settled`, `provider_pending`, or `not_yet_batched`. A **failed or unrecognized** provider payout stops the release. A verified paid transaction with a genuine delivered Paystack-origin webhook may proceed while its merchant payout remains pending **only** after the owner expressly checks the pending-payout acknowledgment in the protected release. This is a financial policy decision, not proof of bank settlement. Bank-account credit remains a separate accounting attestation. Paystack Ghana bank payouts have a GH₵50 minimum, while mobile-money payouts have no minimum. The GH₵2 pilot may therefore never settle alone to a bank account. Official source: https://paystack.com/gh/pricing
 6. The original compiled JavaScript bytes match the serving Cloudflare module SHA-256. An exact three-file overlay (billing, Env types, payment-OFF Wrangler source) compiles in the frozen production base, while its original full public applicant handler is preserved unmodified. No student-alias changes are included.
 7. Version upload occurs at **zero traffic**, with secret descriptors, production R2, routes, cron, applicant/session policy, signing mode and approved price hash rechecked. Original must still serve 100% before promotion.
 8. One protected 100% promotion occurs. API health, anonymous-access rejection, secure webhook GET restriction, and serving version are rechecked. Any post-promotion failure must restore the pinned original at 100% or report a critical rollback incident.
@@ -58,7 +58,7 @@ The release must automatically fail closed unless:
 
 **Webhook delivery:** Monitor Paystack's live Dashboard > Developers > Webhooks, filter to `charge.success`, verify 2xx deliveries. For failed events, inspect endpoint signing mode, payload and response before an owner-authorized resend. Paystack may retry delivery automatically. Logging should contain only minimal opaque IDs/status, never full payment instrument details, secrets, or payload dumps.
 
-**Settlement:** Daily, reconcile Paystack GET `/settlement` and `/settlement/:id/transactions` with paid internal orders and merchant net fees; identify pending vs successful Paystack payout. Independently match the bank statement before marking bank receipt certified. Record any net-fee difference and investigate missing settlement. A fresh late-night card payment may be paid but not yet bank-settled; this is not a failed school licence.
+**Settlement:** Daily, reconcile Paystack GET `/settlement` and `/settlement/:id/transactions` with paid internal orders and merchant net fees; identify not-yet-batched vs pending vs successful Paystack payout. Independently match the bank statement before marking bank receipt certified. Record any net-fee difference and investigate missing settlement. A fresh late-night card payment may be paid but not yet bank-settled; this is not a failed school licence.
 
 **Receipts and invoices:** The verified Paystack receipt is transaction evidence. The Platform Finance operator should issue a corresponding Edusentia business receipt with plan, academic period, school, reference, date, amount and tax treatment approved by the business accountant. Do not present a basic payment callback as a statutory tax invoice. Keep sensitive personal details out of shared reports.
 
@@ -74,6 +74,6 @@ Select `main`, enter `RESTORE_PUBLIC_GHS_ORIGINAL_PAYMENT_OFF_WORKER`, and appro
 ## Evidence versus claims
 
 - PR CI success certifies source/tests only. It is not live deployment.
-- A protected audit may fail because real Paystack-origin webhook events are unavailable or because the pilot settlement has not completed. These are **release blockers**, not reasons to fabricate success or retry the customer payment.
+- The real Paystack-origin webhook is a hard release gate. A provider payout may be pending because Paystack's Ghana bank minimum is GH₵50. That is not proof of a failed GH₵2 customer payment. It requires an explicit owner acknowledgment and continued reconciliation, and must **never** be called settled or bank-received. Failed/unrecognized payout records remain a blocker. Do not make another GH₵2 payment to force settlement.
 - The production state must be verified from Cloudflare after a successful owner-protected promotion. Do not claim public billing active from a merged PR or a green synthetic test.
 - Full bank settlement, statutory invoicing, and live refunds/disputes require ongoing merchant accounting and operator oversight. No automation can prove bank statement receipt without that evidence.
