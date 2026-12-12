@@ -13,7 +13,8 @@ const extract=(a,b)=>{
  assert.ok(i>=0&&j>i,"Missing live Worker logic "+a);
  return stripTypeScriptTypes(source.slice(i,j).replace(/^export /,""),{mode:"transform"});
 };
-const code=[extract("const isReady=","function paymentCallbackUrl("),
+const code=[extract("const FEC_PILOT_SCOPE=","const fail=("),
+ extract("const isReady=","function paymentCallbackUrl("),
  extract("function requireSchoolMfa(","async function paystack("),
  extract("export async function handleSchoolBilling(","function authorizationCode(")].join("\n");
 const FEC_ID="58778ba5-2de6-4c03-83ac-53eff96e2f8a";
