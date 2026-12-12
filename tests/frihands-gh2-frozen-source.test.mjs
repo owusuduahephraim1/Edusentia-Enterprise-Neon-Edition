@@ -13,7 +13,7 @@ test("candidate is reconstructed from the frozen successful applicant release, n
  assert.equal(FEC_REGISTRATION,"86857f8a-f3d4-4335-9d0c-efd45111ae21");
  assert.deepEqual(EXPECTED_FILES,[
   "worker/src/applicant-onboarding.ts","worker/src/subscription-billing.ts",
-  "worker/src/types.ts","worker/wrangler.jsonc"
+  "worker/wrangler.jsonc"
  ]);
 });
 test("source of truth remains disabled and production R2/crons stay fixed",()=>{
