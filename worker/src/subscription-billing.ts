@@ -50,13 +50,50 @@ const isReady=(env:Env)=>{
       /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(env.PAYSTACK_COMMERCIAL_TENANT||"")&&
       livePilotExpiry>now&&livePilotExpiry<=now+24*60*60*1000)||
     (env.PAYSTACK_COMMERCIAL_RELEASE==="public-ghs-v1"&&
-      env.PAYSTACK_COMMERCIAL_PILOT_ACCEPTED==="true"&&!env.PAYSTACK_COMMERCIAL_TENANT&&!env.PAYSTACK_LIVE_PILOT_EXPIRES_AT)
+      env.PAYSTACK_COMMERCIAL_PILOT_ACCEPTED==="true"&&!env.PAYSTACK_COMMERCIAL_TENANT&&!env.PAYSTACK_LIVE_PILOT_EXPIRES_AT&&
+      /^[a-f0-9]{64}$/i.test(String(env.PAYSTACK_COMMERCIAL_PRICE_SHA256||"")))
   );
   const modeReady=(mode==="test"&&key.startsWith("sk_test_")&&testWindow)||
     (mode==="live"&&key.startsWith("sk_live_")&&env.PAYSTACK_LIVE_APPROVED==="true"&&livePilotWindow&&!env.PAYSTACK_COMMERCIAL_RELEASE)||
     (mode==="live"&&key.startsWith("sk_live_")&&env.PAYSTACK_LIVE_APPROVED==="true"&&commercial);
   return env.BILLING_CHECKOUT_ENABLED==="true"&&signingReady&&modeReady;
 };
+
+// A public commercial release is approved for EXACTLY the six plan/period
+// prices whose canonical SHA-256 was approved at protected owner dispatch.
+// An editable database "enabled" bit or the successful GH2 pilot cannot
+// authorize public collections by itself. Changing one GHS amount safely
+// disables all public checkout until the owner re-approves the schedule.
+const COMMERCIAL_PRICE_KEYS=[
+  "starter:academic_term","starter:academic_year",
+  "professional:academic_term","professional:academic_year",
+  "enterprise:academic_term","enterprise:academic_year"
+];
+async function approvedCommercialPrices(env:Env,sql:any){
+  const expected=String(env.PAYSTACK_COMMERCIAL_PRICE_SHA256||"").toLowerCase();
+  if(!/^[a-f0-9]{64}$/.test(expected))return false;
+  const rows=await sql`select p.plan_code,p.period_type,p.amount_minor,p.currency,p.enabled
+    from platform.billing_prices p join platform.license_plans lp on lp.code=p.plan_code
+    where lp.active=true`;
+  if(!Array.isArray(rows)||rows.length!==6)return false;
+  const found=new Map<string,any>();
+  for(const p of rows as any[]){
+    const key=String(p.plan_code)+":"+String(p.period_type);
+    if(!COMMERCIAL_PRICE_KEYS.includes(key)||found.has(key)||
+       p.enabled!==true||p.currency!=="GHS"||
+       !Number.isSafeInteger(Number(p.amount_minor))||
+       Number(p.amount_minor)<100||Number(p.amount_minor)>100000000)
+      return false;
+    found.set(key,p);
+  }
+  if(found.size!==6)return false;
+  const canonical=COMMERCIAL_PRICE_KEYS.map(key=>{
+    const [plan,period]=key.split(":");
+    return [plan,period,Number(found.get(key).amount_minor)];
+  });
+  return (await sha256Hex(JSON.stringify(canonical)))===expected;
+}
+
 function paymentCallbackUrl(env:Env,request:Request){
   // Redirect destinations must be exact approved application origins, never
   // user-supplied URLs or Paystack metadata.
@@ -334,8 +371,17 @@ export async function handleSchoolBilling(request:Request,env:Env,sql:any,ctx:Se
       current?.license_status==="pending_activation";
     const nipeAuthorized=env.PAYSTACK_LIVE_PILOT_SCOPE==="nis-enterprise-term-ghs2-v1"&&
       current?.tenant_code==="NIS-000001";
-    const checkoutReady=isReady(env)&&allowedSchool&&(commercial||
+    const approvedPublicPrices=!commercial||
+      env.PAYSTACK_COMMERCIAL_RELEASE!=="public-ghs-v1"||
+      await approvedCommercialPrices(env,sql);
+    const checkoutReady=isReady(env)&&approvedPublicPrices&&allowedSchool&&(commercial||
       env.PAYSTACK_MODE!=="live"||nipeAuthorized||fecAuthorized);
+    if(!approvedPublicPrices){
+      for(const quote of prices as any[]){
+        quote.enabled=false;
+        quote.amount_minor=null;
+      }
+    }
     // Do not advertise the other five plan/period quotes during one Starter
     // term pilot. The server independently enforces the same selection.
     if(fecPilot){
@@ -402,6 +448,16 @@ export async function handleSchoolBilling(request:Request,env:Env,sql:any,ctx:Se
           return error("live_pilot_scope_denied","Live checkout is restricted to the approved school",403,requestId);
       }
     }
+    if(commercial){
+      const tenant=await sql`select status,database_state from platform.tenant_control
+        where tenant_id=${ctx.tenantId}::uuid limit 1`;
+      if(tenant.length!==1||(tenant[0] as any).status!=="active"||
+         (tenant[0] as any).database_state!=="isolated_ready")
+        return error("commercial_tenant_not_ready","School must complete protected onboarding before checkout",403,requestId);
+      if(env.PAYSTACK_COMMERCIAL_RELEASE==="public-ghs-v1"&&
+         !await approvedCommercialPrices(env,sql))
+        return error("commercial_price_schedule_unapproved","Public prices require owner re-approval before checkout",409,requestId);
+    }
     const quoted=await sql`select p.amount_minor,p.currency from platform.billing_prices p
       join platform.license_plans lp on lp.code=p.plan_code
       where p.plan_code=${planCode} and p.period_type=${periodType}
@@ -415,11 +471,9 @@ export async function handleSchoolBilling(request:Request,env:Env,sql:any,ctx:Se
     const amount=Number((quoted[0] as any).amount_minor),currency=String((quoted[0] as any).currency||"");
     if(pilot&&(amount!==200||currency!=="GHS"))
       return error("live_pilot_price_mismatch","The live pilot requires exactly GH₵2.00",409,requestId);
-    if(commercial){
-      const annual=planCode==="starter"?500:planCode==="professional"?1000:2000;
-      if(currency!=="GHS"||amount!==(periodType==="academic_term"?200:annual))
-        return error("commercial_price_mismatch","This price requires a new release approval",409,requestId);
-    }
+    if(commercial&&(currency!=="GHS"||!Number.isSafeInteger(amount)||
+        amount<100||amount>100000000))
+      return error("commercial_price_mismatch","This price requires a new release approval",409,requestId);
     const contact=emailFor(ctx,env);
     const old=await sql`select * from platform.billing_orders
       where tenant_id=${ctx.tenantId}::uuid and request_key=${orderKey}::uuid limit 1`;
