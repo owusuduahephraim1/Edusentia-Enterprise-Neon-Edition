@@ -61,6 +61,20 @@ jobs:
           STUDENT_ALIAS_PRODUCTION_RELEASE_APPROVED: ${{ vars.STUDENT_ALIAS_PRODUCTION_RELEASE_APPROVED }}
         run: |
           set -euo pipefail
+          # The checked-in Worker intentionally contains payment-disabled
+          # defaults, while the serving approved public commercial version
+          # has real all-school Paystack Live checkout. A generic main push
+          # MUST NEVER replace that protected Live deployment.
+          if test -f database/migrations/0025q_platform_system_email_outbox.sql; then
+            echo 'ready=false' >> "$GITHUB_OUTPUT"
+            {
+              echo '### Permanent GHS Live Worker: generic production deploy DENIED'
+              echo 'The checked-in source is payment-disabled. Use only the reviewed owner-protected version upload/promotion workflow for email updates.'
+              echo 'No tenant, billing order, licence, Cloudflare Worker or frontend changed by this blocked job.'
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::Protected permanent Paystack Live Worker cannot be replaced by the generic checkout-disabled deploy. Use Platform Email Production Release (OWNER-PROTECTED)."
+            exit 1
+          fi
           if test -f database/reference-compat/0102_permanent_student_public_aliases.sql &&
              test -f database/reference-compat/0103_student_public_alias_backup_restore.sql &&
              test "$STUDENT_ALIAS_PRODUCTION_RELEASE_APPROVED" != true; then
