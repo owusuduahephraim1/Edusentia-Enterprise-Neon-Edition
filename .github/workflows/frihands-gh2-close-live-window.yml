@@ -16,10 +16,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: cloudflare-worker-production
-  cancel-in-progress: false
-
 jobs:
   synthetic-closure-contract:
     runs-on: ubuntu-24.04
@@ -35,6 +31,9 @@ jobs:
           set -euo pipefail
           node --test tests/fec-gh2-owner-release.test.mjs
   owner-close-one-hour-window:
+    concurrency:
+      group: cloudflare-worker-production
+      cancel-in-progress: false
     needs: synthetic-closure-contract
     if: >-
       github.event_name == 'workflow_dispatch' &&
