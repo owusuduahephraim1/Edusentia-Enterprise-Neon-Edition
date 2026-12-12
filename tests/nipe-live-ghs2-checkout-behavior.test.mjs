@@ -140,3 +140,36 @@ test("Exactly one synthetic new order uses fixed UUID and 200 pesewas",async()=>
  assert.ok(ins);
  assert.ok(ins.args.includes(fixedKey),"Unique tenant request ID must be fixed for one Live payment");
 });
+
+const publicRelease={PAYSTACK_LIVE_PILOT_SCOPE:"disabled",PAYSTACK_LIVE_PILOT_EXPIRES_AT:"",
+ PAYSTACK_COMMERCIAL_RELEASE:"public-ghs-v1",PAYSTACK_COMMERCIAL_PILOT_ACCEPTED:"true"};
+test("Commercial release uses six approved server quotes and rejects price drift",async()=>{
+ for(const [planCode,annual] of [["starter",500],["professional",1000],["enterprise",2000]]){
+  for(const [periodType,price] of [["academic_term",200],["academic_year",annual]]){
+   const h=harness({school:"OTHER",price,overrides:publicRelease});
+   assert.equal((await h.call({planCode,periodType,amount:1})).status,201);
+   assert.equal(h.providerCalls[0].amount,price);
+   const drift=harness({school:"OTHER",price:price+1,overrides:publicRelease});
+   assert.equal((await drift.call({planCode,periodType})).status,409);
+   assert.equal(drift.providerCalls.length,0);
+  }
+ }
+});
+test("Public release needs pilot acceptance and rejects mixed or unapproved settings",async()=>{
+ for(const change of [{PAYSTACK_COMMERCIAL_PILOT_ACCEPTED:"false"},{PAYSTACK_LIVE_APPROVED:"false"},
+  {PAYSTACK_LIVE_PILOT_SCOPE:"nis-enterprise-term-ghs2-v1"},{PAYSTACK_COMMERCIAL_TENANT:tenant},
+  {PAYSTACK_SECRET_KEY:"sk_test_synthetic"},{PAYSTACK_WEBHOOK_SIGNING_MODE:"disabled"}]){
+  const h=harness({overrides:{...publicRelease,...change}});
+  assert.equal((await h.call()).status,503);
+  assert.equal(h.providerCalls.length,0);
+ }
+});
+test("Commercial pilot is single-tenant, time-limited and uses one stable order key",async()=>{
+ const pilot={PAYSTACK_LIVE_PILOT_SCOPE:"disabled",PAYSTACK_COMMERCIAL_RELEASE:"single-school-ghs-v1",PAYSTACK_COMMERCIAL_TENANT:tenant};
+ const h=harness({school:"OTHER",overrides:pilot});
+ assert.equal((await h.call()).status,201);
+ assert.ok(h.queries.find(x=>x.q.startsWith("insert into platform.billing_orders")).args.includes("00000000-0000-4000-8000-000000000027"));
+ assert.equal((await h.call({},{tenantId:requestKey})).status,403);
+ assert.equal(h.providerCalls.length,1);
+ assert.equal((await harness({overrides:{...pilot,PAYSTACK_LIVE_PILOT_EXPIRES_AT:new Date(0).toISOString()}}).call()).status,503);
+});

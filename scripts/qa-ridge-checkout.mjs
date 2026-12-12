@@ -14,9 +14,9 @@ export function scopedSource(src){
   check(src.split(from).length===2,"SOURCE_DRIFT");
   src=src.replace(from,to);
  };
- change('const checkoutReady=isReady(env)&&(', 'const checkoutReady=ctx.tenantId==="'+tenant+'"&&isReady(env)&&(');
- change('const pilot=env.PAYSTACK_MODE==="live";',
-  'if(String(env.PAYSTACK_MODE)!=="test"||ctx.tenantId!=="'+tenant+'"||String(planCode)!=="starter"||periodType!=="academic_term")return error("qa_scope","Ridge TEST only",403,requestId);\n    const pilot=env.PAYSTACK_MODE==="live";');
+ change('const checkoutReady=isReady(env)&&allowedSchool&&(', 'const checkoutReady=ctx.tenantId==="'+tenant+'"&&isReady(env)&&allowedSchool&&(');
+ change('const pilot=env.PAYSTACK_MODE==="live"&&!commercial;',
+  'if(String(env.PAYSTACK_MODE)!=="test"||ctx.tenantId!=="'+tenant+'"||String(planCode)!=="starter"||periodType!=="academic_term")return error("qa_scope","Ridge TEST only",403,requestId);\n    const pilot=env.PAYSTACK_MODE==="live"&&!commercial;');
  change(':submittedKey;',':"00000000-0000-4000-8000-000000000004";');
  change('const contact=emailFor(ctx,env);','if(amount!==100||currency!=="GHS")return error("qa_price","TEST price changed",409,requestId);\n    const contact=emailFor(ctx,env);');
  change('if(env.PAYSTACK_MODE==="live"&&verification?.domain!=="live")','if(env.PAYSTACK_MODE!=="test"||verification?.domain!=="test")');
