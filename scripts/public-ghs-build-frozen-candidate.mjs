@@ -8,7 +8,6 @@ import {fileURLToPath} from "node:url";
 import {FROZEN_SOURCE,FROZEN_WORKER_TREE,BASELINE_VERSION,
   candidateSourceInvariant} from "./frihands-gh2-build-frozen-candidate.mjs";
 export const EXPECTED_PUBLIC_FILES=[
-  "worker/src/applicant-onboarding.ts",
   "worker/src/subscription-billing.ts",
   "worker/src/types.ts",
   "worker/wrangler.jsonc"
@@ -82,7 +81,7 @@ if(process.argv[1]&&fileURLToPath(import.meta.url)===process.argv[1]){
   const r=preparePublic({sourceDir:process.argv[2]||"source",
     candidateDir:process.argv[3]||"candidate"});
   console.log("PUBLIC_GHS_FROZEN_CANDIDATE_READY_NO_CHARGE");
-  console.log("Original protected production base and exact four-file overlay: PASS");
+  console.log("Original protected production base and exact three-file overlay, unchanged full applicant source: PASS");
   console.log("Public verified school registration, access gate, commercial pricing guards: PASS");
   console.log("Checkout stays DISABLED until protected inactive-version upload + promotion.");
  }catch(e){console.error("::error::"+String(e?.message||"FAILED").slice(0,145));process.exitCode=1;}
