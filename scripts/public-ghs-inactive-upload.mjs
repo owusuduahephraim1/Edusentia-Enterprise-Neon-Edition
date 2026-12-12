@@ -59,9 +59,9 @@ export function requireOwnerUpload(env){
     env.GITHUB_EVENT_NAME!=="workflow_dispatch"||
     env.PUBLIC_GHS_ACTION!=="AUTHORIZE_PERMANENT_PUBLIC_GHS_LIVE_RELEASE"||
     env.PUBLIC_GHS_PROVIDER_AUDIT_PASS!=="true"||
-    env.PUBLIC_GHS_FINAL_FINANCE_ACCEPTANCE!=="true"||
+    env.PUBLIC_GHS_PAYOUT_ACKNOWLEDGED!=="true"||
     !/^[0-9]+$/.test(String(env.GITHUB_RUN_ID||"")))
-   stop("OWNER_AND_FINANCE_PREFLIGHT_REQUIRED");
+   stop("OWNER_PROVIDER_AND_PAYOUT_ACK_REQUIRED");
  return true;
 }
 export function uploadInactive(env=process.env,{run=execFileSync}={}){
