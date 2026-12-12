@@ -223,7 +223,7 @@ jobs:
           const versions=Array.isArray(o)?o:o.versions;
           const tag="fec-gh2-"+process.env.GITHUB_RUN_ID+"-"+process.env.GITHUB_RUN_ATTEMPT;
           const matching=versions?.filter(v=>Object.values(v.annotations||{}).includes(tag))||[];
-          if(matching.length!==1||!/^([0-9a-f]{8}-){4}[0-9a-f]{12}$/i.test(matching[0].id))
+          if(matching.length!==1||!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(matching[0].id))
             throw Error("FEC_PILOT_INACTIVE_CANDIDATE_ID_AMBIGUOUS");
           if(matching[0].id===ORIGINAL)throw Error("FEC_PILOT_CANDIDATE_IS_ORIGINAL");
           fs.appendFileSync(process.env.GITHUB_ENV,"FEC_CANDIDATE_VERSION="+matching[0].id+"\n");
