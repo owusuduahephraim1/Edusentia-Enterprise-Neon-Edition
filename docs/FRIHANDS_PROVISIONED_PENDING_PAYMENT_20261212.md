@@ -17,15 +17,18 @@ The additive migration `database/migrations/0025p_paid_license_provisioning_inva
 
 The administration Tenants table now distinguishes **Isolated Ready** from **Awaiting paid activation**.
 
-## Protected production maintenance
+## Protected production maintenance: universal policy
 
-Workflow: `.github/workflows/controlled-frihands-unpaid-license-repair.yml`.
+The original **Frihands-only** GitHub repair action #1 failed because
+`EDUSENTIA_PRODUCTION_OWNER_DATABASE_URL` was missing from the protected
+`paystack-live-verification` environment. No SQL mutation occurred.
 
-1. First require reviewed PR approval, required CI, and verify the serving live Worker still has `SCHOOL_ACCESS_GATE_ENABLED=true` and checkout disabled.
-2. Owner dispatches a *new* workflow on `main`, typing `REPAIR_FRIHANDS_PENDING_PAID_LICENSE`; separately approves the existing protected `paystack-live-verification` environment if GitHub requests it.
-3. The workflow refuses wrong repository/owner/ref, missing or pooled URL, wrong host/database/branch, unexpected additional tenants, any existing Frihands order, missing prerequisite migrations, or changed Nipe identity. It records payment table counts and hashes the Nipe control row.
-4. The reviewed migration runs through direct production owner connection and reads back Frihands `pending_activation` in both master tables, Nipe unchanged, and unchanged financial counts. If postconditions fail, treat as **NO-GO**; no automatic retry or live commercial release.
-5. Verify actual School Administrator first login with mandatory MFA, no unauthorized academic/R2 actions, and only controlled licence/billing surfaces available. Do not claim those checks from SQL or screenshots alone.
+That workflow has been removed. Its replacement is **system-wide** and covers
+all current and future tenants, not just Frihands. Follow
+[Global paid-licence production invariant](GLOBAL_PAID_LICENSE_PRODUCTION_INVARIANT_20261212.md)
+for the new owner-protected manual readiness check, exact secret setup,
+universal migration installation, verified Nipe/payer preservation, and
+re-run-safe state readback.
 
 **Upcoming licence coverage:** Frihands' configured Starter coverage ends 2026-12-17 23:59:59 UTC. The administrator must review appropriate commercial coverage dates before any paid upgrade. This migration changes neither dates nor plan pricing.
 
