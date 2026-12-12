@@ -235,7 +235,7 @@ revoke all on function platform.finish_system_email_job(uuid,uuid,boolean,text) 
 -- event or issues a payment/authorization; provider key remains unchanged.
 create or replace function platform.retry_system_email_job(p_id uuid,p_actor uuid)
 returns boolean language plpgsql security definer
-set search_path=pg_catalog,platform,authn as $
+set search_path=pg_catalog,platform,authn as $$
 declare updated integer;
 begin
  if not exists(select 1 from platform.admins
@@ -253,7 +253,7 @@ begin
    jsonb_build_object('job_id',p_id::text));
  end if;
  return updated=1;
-end; $;
+end; $$;
 revoke all on function platform.retry_system_email_job(uuid,uuid) from public;
 
 -- Grant only execute on two queue functions to serving and restricted runtime;
