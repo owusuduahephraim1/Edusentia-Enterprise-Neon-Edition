@@ -10,7 +10,7 @@ on:
       - 'tests/enterprise-ui-release-assets.test.mjs'
       - '.github/workflows/deploy-cloudflare-app.yml'
   workflow_run:
-    workflows: ["Deploy Cloudflare Worker"]
+    workflows: ["Deploy Cloudflare Worker", "Platform Email Production Release (OWNER-PROTECTED)"]
     types: [completed]
     branches: [main]
   workflow_dispatch:

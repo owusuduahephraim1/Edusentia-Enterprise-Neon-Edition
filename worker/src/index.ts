@@ -2,6 +2,7 @@ import type { Env } from "./types";
 import { route } from "./routes";
 import { corsHeaders, error, isAllowedAppOrigin, withHeaders } from "./http";
 import { dispatchScheduledNotifications } from "./notification-dispatcher";
+import { dispatchPlatformEmails } from "./platform-email-notifications";
 import { dispatchScheduledBackups } from "./backup-service";
 import { platformPackageMaintenance } from "./platform-package-service";
 import { db } from "./db";
@@ -29,6 +30,9 @@ export default { async fetch(request:Request,env:Env):Promise<Response>{
 },
   async scheduled(controller:ScheduledController,env:Env,ctx:ExecutionContext):Promise<void>{
     ctx.waitUntil(dispatchScheduledNotifications(env));
+    if(env.PLATFORM_EMAIL_NOTIFICATIONS_ENABLED==="true"){
+      ctx.waitUntil(dispatchPlatformEmails(env));
+    }
     if(controller.cron==="0 2 * * *"){
       ctx.waitUntil(dispatchScheduledBackups(env));
       ctx.waitUntil(platformPackageMaintenance(env,db(env)));

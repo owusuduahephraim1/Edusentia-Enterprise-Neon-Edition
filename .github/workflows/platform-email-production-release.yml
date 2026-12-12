@@ -1,0 +1,194 @@
+name: Platform Email Production Release (OWNER-PROTECTED)
+
+on:
+  pull_request:
+    paths:
+      - 'scripts/platform-email-*.mjs'
+      - 'worker/src/platform-email-notifications.ts'
+      - 'worker/src/index.ts'
+      - 'worker/src/types.ts'
+      - 'worker/src/platform-routes.ts'
+      - 'database/migrations/0025q_platform_system_email_outbox.sql'
+      - '.github/workflows/platform-email-production-release.yml'
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: 'Type AUTHORIZE_PLATFORM_EMAIL_PRODUCTION_RELEASE'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  frozen-contracts:
+    if: >-
+      github.event_name == 'pull_request' ||
+      (github.event_name == 'workflow_dispatch' &&
+       github.repository == 'owusuduahephraim1/Edusentia-Enterprise-Neon-Edition' &&
+       github.actor == 'owusuduahephraim1' &&
+       github.triggering_actor == github.actor &&
+       github.ref == 'refs/heads/main' &&
+       inputs.confirmation == 'AUTHORIZE_PLATFORM_EMAIL_PRODUCTION_RELEASE')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: synthetic-email-only
+          POSTGRES_DB: email_qa
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d email_qa"
+          --health-interval 3s --health-timeout 3s --health-retries 20
+    env:
+      PGHOST: localhost
+      PGPORT: '5432'
+      PGDATABASE: email_qa
+      PGUSER: postgres
+      PGPASSWORD: synthetic-email-only
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: source
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/checkout@v4
+        with:
+          path: candidate
+          ref: a99447274d9ddabd3a925049c6926878c095fe02
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test email templates, protections and Worker typing
+        run: |
+          set -euo pipefail
+          cd source
+          npm install --ignore-scripts --no-audit --no-fund
+          npm run check:worker
+          node --test tests/platform-email-notifications.test.mjs
+      - name: Test outbox on synthetic PostgreSQL 17 only
+        run: |
+          set -euo pipefail
+          if ! command -v psql >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client; fi
+          psql -X -v ON_ERROR_STOP=1 -f source/tests/fixtures/platform-email-postgres-base.sql
+          psql -X -v ON_ERROR_STOP=1 -f source/database/migrations/0025q_platform_system_email_outbox.sql
+          psql -X -v ON_ERROR_STOP=1 -f source/tests/fixtures/platform-email-postgres-acceptance.sql
+      - name: Freeze exact Live commercial source, overlay email only, dry-run with no charge
+        run: |
+          set -euo pipefail
+          node source/scripts/platform-email-build-live-candidate.mjs source candidate
+          cd candidate
+          npm install --ignore-scripts --no-audit --no-fund
+          npm run check:worker
+          cd worker
+          npx --yes wrangler@4.151.3 deploy --dry-run --outdir "$RUNNER_TEMP/email-dryrun"
+      - name: Prove PR never sends customer mail or deploys
+        run: echo 'Synthetic tests only, no live email, payment, database write or deployment.' >> "$GITHUB_STEP_SUMMARY"
+
+  owner-protected-release:
+    needs: [frozen-contracts]
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.repository == 'owusuduahephraim1/Edusentia-Enterprise-Neon-Edition' &&
+      github.actor == 'owusuduahephraim1' &&
+      github.triggering_actor == github.actor &&
+      github.ref == 'refs/heads/main' &&
+      inputs.confirmation == 'AUTHORIZE_PLATFORM_EMAIL_PRODUCTION_RELEASE'
+    environment:
+      name: paystack-live-verification
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    concurrency:
+      group: edusentia-platform-email-release
+      cancel-in-progress: false
+    env:
+      PLATFORM_EMAIL_RELEASE_ACTION: ${{ inputs.confirmation }}
+      OWNER_DATABASE_URL: ${{ secrets.EDUSENTIA_PRODUCTION_OWNER_DATABASE_URL }}
+      PAYSTACK_LIVE_PILOT_SECRET_KEY: ${{ secrets.PAYSTACK_LIVE_PILOT_SECRET_KEY }}
+      PAYSTACK_LIVE_PILOT_WEBHOOK_SECRET: ${{ secrets.PAYSTACK_LIVE_PILOT_WEBHOOK_SECRET }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      PUBLIC_GHS_POSTRELEASE_ACTION: AUDIT_PUBLIC_GHS_POSTRELEASE_READONLY
+      GHS_STARTER_TERM_MINOR: '200'
+      GHS_STARTER_YEAR_MINOR: '500'
+      GHS_PROFESSIONAL_TERM_MINOR: '200'
+      GHS_PROFESSIONAL_YEAR_MINOR: '1000'
+      GHS_ENTERPRISE_TERM_MINOR: '200'
+      GHS_ENTERPRISE_YEAR_MINOR: '2000'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: source
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: candidate
+          ref: a99447274d9ddabd3a925049c6926878c095fe02
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Require exact owner main revision
+        run: |
+          set -euo pipefail
+          test "$(git -C source rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C source ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
+          test "$GITHUB_ACTOR" = owusuduahephraim1
+          test "$GITHUB_TRIGGERING_ACTOR" = "$GITHUB_ACTOR"
+      - name: PostgreSQL client
+        run: |
+          if ! command -v psql >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client; fi
+      - name: Reverify original Paystack Live 100% Worker, genuine signed webhook and tariff SHA
+        run: |
+          set -euo pipefail
+          node source/scripts/public-ghs-postrelease-audit.mjs
+          echo 'PLATFORM_EMAIL_COMMERCIAL_PREFLIGHT_PASSED=true' >> "$GITHUB_ENV"
+      - name: Install additive master-only outbox after digest-preservation attestation
+        run: |
+          set -euo pipefail
+          test -n "$OWNER_DATABASE_URL"
+          query="select md5(coalesce((select string_agg(md5(to_jsonb(t)::text),'|' order by t.tenant_id::text) from platform.tenant_control t),''))||':'||md5(coalesce((select string_agg(md5(to_jsonb(r)::text),'|' order by r.id::text) from platform.school_registrations r),''))||':'||md5(coalesce((select string_agg(md5(to_jsonb(o)::text),'|' order by o.id::text) from platform.billing_orders o),''));"
+          before=$(PGOPTIONS='-c default_transaction_read_only=on' psql -X -q -A -t -v ON_ERROR_STOP=1 "$OWNER_DATABASE_URL" -c "$query")
+          test -n "$before"
+          count=$(PGOPTIONS='-c default_transaction_read_only=on' psql -X -q -A -t -v ON_ERROR_STOP=1 "$OWNER_DATABASE_URL" -c "select count(*) from app.schema_migrations where version='0025q_platform_system_email_outbox';")
+          if [ "$count" = 0 ]; then
+            psql -X -q -v ON_ERROR_STOP=1 "$OWNER_DATABASE_URL" -f source/database/migrations/0025q_platform_system_email_outbox.sql
+          else
+            test "$count" = 1
+          fi
+          proof=$(PGOPTIONS='-c default_transaction_read_only=on' psql -X -q -A -t -v ON_ERROR_STOP=1 "$OWNER_DATABASE_URL" -c "select count(*) from app.schema_migrations where version='0025q_platform_system_email_outbox' and to_regclass('platform.system_email_outbox') is not null and to_regprocedure('platform.claim_system_email_jobs(uuid,integer)') is not null and to_regprocedure('platform.finish_system_email_job(uuid,uuid,boolean,text)') is not null;")
+          test "$proof" = 1
+          after=$(PGOPTIONS='-c default_transaction_read_only=on' psql -X -q -A -t -v ON_ERROR_STOP=1 "$OWNER_DATABASE_URL" -c "$query")
+          test "$before" = "$after"
+          echo 'PLATFORM_EMAIL_DB_MIGRATION_PASSED=true' >> "$GITHUB_ENV"
+      - name: Build verified frozen current billing Worker with email-only overlay
+        run: |
+          set -euo pipefail
+          node source/scripts/platform-email-build-live-candidate.mjs source candidate
+          cd candidate
+          npm install --ignore-scripts --no-audit --no-fund
+          npm run check:worker
+          cd worker
+          npx --yes wrangler@4.151.3 deploy --dry-run --outdir "$RUNNER_TEMP/email-prod-dryrun"
+      - name: Upload candidate with zero traffic and unchanged protected Live merchant secrets
+        run: |
+          set -euo pipefail
+          node source/scripts/platform-email-upload-live.mjs
+      - name: Attest exact inactive candidate payment, secret and R2 parity against existing Live Worker
+        run: |
+          set -euo pipefail
+          node source/scripts/platform-email-live-metadata.mjs
+      - name: Promote email-only 100 percent, verify health and roll back to Live checkout if needed
+        run: |
+          set -euo pipefail
+          node source/scripts/platform-email-promote-rollback.mjs
+      - name: Record evidence
+        if: success()
+        run: |
+          echo 'Protected Edusentia platform transactional emails released. Paystack Live and licence state preserved; no new customer payment.' >> "$GITHUB_STEP_SUMMARY"
