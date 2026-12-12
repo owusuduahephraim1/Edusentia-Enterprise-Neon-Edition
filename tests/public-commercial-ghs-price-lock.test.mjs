@@ -22,7 +22,11 @@ const source=readFileSync("worker/src/subscription-billing.ts","utf8");
 const start=source.indexOf("const isReady=");
 const end=source.indexOf("function paymentCallbackUrl(",start);
 assert.ok(start>=0&&end>start,"Actual payment guard missing");
-const js=stripTypeScriptTypes(source.slice(start,end),{mode:"transform"});
+const helperStart=source.indexOf("const COMMERCIAL_PRICE_KEYS=");
+const helperEnd=source.indexOf("function emailFor(",helperStart);
+assert.ok(helperStart>=0&&helperEnd>helperStart,"Commercial price gate missing");
+const js=stripTypeScriptTypes(source.slice(start,end),{mode:"transform"})+"\n"+
+ stripTypeScriptTypes(source.slice(helperStart,helperEnd),{mode:"transform"});
 const ctx=vm.createContext({
  Date,Number,String,Array,Map,JSON,Set,
  sha256Hex:async text=>createHash("sha256").update(text).digest("hex")
