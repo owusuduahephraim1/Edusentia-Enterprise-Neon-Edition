@@ -17,6 +17,10 @@ test("candidate is reconstructed from the frozen successful applicant release, n
  ]);
 });
 test("source of truth remains disabled and production R2/crons stay fixed",()=>{
+ assert.equal(cfg.name,"edusentia-enterprise-neon-api","Worker name mismatch");
+ assert.equal(cfg.r2_buckets?.[0]?.binding,"OBJECTS","Worker R2 binding mismatch");
+ assert.equal(cfg.r2_buckets?.[0]?.bucket_name,"edusentia-enterprise-neon","Worker R2 bucket mismatch");
+ assert.deepEqual(cfg.triggers?.crons,["*/5 * * * *","0 2 * * *"],"Production cron mismatch");
  assert.equal(candidateSourceInvariant(cfg),true);
  const patch={...cfg,vars:{...cfg.vars,PAYSTACK_MODE:"live"}};
  assert.throws(()=>candidateSourceInvariant(patch),/UNEXPECTED_PAYMENT_FLAG/);
