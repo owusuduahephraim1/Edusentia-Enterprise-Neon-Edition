@@ -25,7 +25,7 @@ test("Live approval must expire and scope to exact Nipe pilot regardless of glob
 });
 
 test("Other schools never see a ready LIVE checkout or create pilot orders",()=>{
-  assert.match(code,/env\.PAYSTACK_MODE!=="live"\|\|String\(\(currentRows\[0\] as any\)\?\.tenant_code\|\|""\)==="NIS-000001"/);
+  assert.match(code,/nipeAuthorized=env\.PAYSTACK_LIVE_PILOT_SCOPE===/);
   assert.match(code,/select tenant_code from platform\.tenant_control/);
   assert.match(code,/\(tenant\[0\] as any\)\?\.tenant_code\|\|""\)!=="NIS-000001"/);
   assert.match(code,/live_pilot_scope_denied/);
@@ -35,7 +35,7 @@ test("Other schools never see a ready LIVE checkout or create pilot orders",()=>
 test("Only one GH₵2 Enterprise Term order can exist, even under concurrent clicks",()=>{
   assert.match(code,/planCode!=="enterprise"\|\|periodType!=="academic_term"/);
   assert.match(code,/amount!==200\|\|currency!=="GHS"/);
-  assert.match(code,/requestKey=pilot\?"00000000-0000-4000-8000-000000000026":submittedKey/);
+  assert.match(code,/const requestKey=pilot\?\(fecPilot\?FEC_PILOT_ORDER_KEY:/);
   assert.match(code,/on conflict \(tenant_id,request_key\) do nothing returning id/);
   assert.match(code,/where tenant_id=\$\{ctx\.tenantId\}::uuid\s*`;/);
   assert.match(code,/live_pilot_already_attempted/);
