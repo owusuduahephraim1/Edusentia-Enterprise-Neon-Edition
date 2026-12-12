@@ -47,12 +47,12 @@ jobs:
             tests/frihands-live-ghs2-checkout-behavior.test.mjs \
             tests/nipe-live-ghs2-checkout-behavior.test.mjs \
             tests/subscription-billing-mode.test.mjs
-      - name: Build original pinned Worker plus exactly four reviewed public overlays
+      - name: Build original pinned Worker plus exactly three reviewed public overlays
         run: |
           set -euo pipefail
           node source/scripts/public-ghs-build-frozen-candidate.mjs source candidate
           changed="$(git -C candidate diff --name-only -- worker | LC_ALL=C sort)"
-          expected="$(printf '%s\n' worker/src/applicant-onboarding.ts worker/src/subscription-billing.ts worker/src/types.ts worker/wrangler.jsonc | LC_ALL=C sort)"
+          expected="$(printf '%s\n' worker/src/subscription-billing.ts worker/src/types.ts worker/wrangler.jsonc | LC_ALL=C sort)"
           test "$changed" = "$expected"
       - name: Verify frozen Worker compilation and Wrangler dry-run with checkout disabled
         working-directory: candidate
