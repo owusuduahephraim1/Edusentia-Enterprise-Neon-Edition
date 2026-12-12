@@ -29,8 +29,17 @@ export function assertScope(env,{install=false,rehearse=false}={}){
     (install&&env.APPLICANT_QA_SCHEMA_APPROVAL!==APPROVAL)||
     (rehearse&&env.APPLICANT_QA_SCHEMA_APPROVAL!==REHEARSE_APPROVAL))
     fail("QA_PUBLIC_CODE_OWNER_SCOPE_DENIED");
-  const connection=verifyQaOwnerUrl(env.QA_TENANT_TEMPLATE_OWNER_URL);
-  return connection;
+  // GitHub resolves an undefined environment secret to an empty string.
+  // Emit only a safe machine-readable failure code, never the connection URL.
+  if(!String(env.QA_TENANT_TEMPLATE_OWNER_URL||"").trim())
+    fail("QA_PUBLIC_CODE_QA_OWNER_SECRET_MISSING");
+  try{
+    return verifyQaOwnerUrl(env.QA_TENANT_TEMPLATE_OWNER_URL);
+  }catch{
+    // The value might identify the wrong project, branch, owner or pooled
+    // endpoint. Refuse without revealing host credentials in Actions logs.
+    fail("QA_PUBLIC_CODE_QA_OWNER_SECRET_INVALID");
+  }
 }
 
 export const INVENTORY_SQL=[
