@@ -228,6 +228,7 @@ function render(){
   if(state.view==="tenants")renderTenants(m);
   if(state.view==="capacity")renderCapacity(m);
   if(state.view==="licensing")renderLicensing(m);
+  if(state.view==="notifications")void renderEmailNotifications();
   if(state.view==="provisioning")renderProvisioning(m);
   if(state.view==="plans")renderPlans(m);
   if(state.view==="packages")renderPackages(m);
