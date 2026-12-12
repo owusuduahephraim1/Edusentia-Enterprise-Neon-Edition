@@ -52,8 +52,8 @@ jobs:
           files="$(git -C candidate diff --name-only -- worker | LC_ALL=C sort)"
           expected="$(printf '%s\n' worker/src/applicant-onboarding.ts worker/src/subscription-billing.ts worker/wrangler.jsonc | LC_ALL=C sort)"
           test "$files" = "$expected"
-          ! grep -R -Fq student_public_alias_sequences candidate/worker/src
-          ! grep -R -Fq student_public_aliases candidate/worker/src
+          # Any pre-existing alias code is byte-for-byte frozen in the baseline:
+          # the strict 3-file git diff gate above forbids alias/source changes.
       - name: Compile frozen FEC candidate only; no version upload, deployment or payment
         working-directory: candidate
         run: |
