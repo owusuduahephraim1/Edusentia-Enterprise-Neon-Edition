@@ -973,6 +973,12 @@
     const symbols={history:"↻",automatic:"◷",next:"→",retention:"▣"},tones={history:"blue",automatic:"green",next:"purple",retention:"gold"};
     return '<span class="stat-icon '+(tones[kind]||"blue")+'" aria-hidden="true">'+(symbols[kind]||symbols.history)+'</span>';
   }
+  function recoveryHistoryPanels(recovery,restoreJobs){
+    const imports=restoreJobs.length
+      ? '<h4>ZIP restores</h4>'+recordTable(restoreJobs,["created_at","source_filename","status","completed_at"])
+      : "";
+    return '<h4>Recovery checks</h4>'+objectPanels(recovery)+imports;
+  }
   async function backupNow(){
     const button=byId("backupNow");if(!button)return;button.disabled=true;const previous=button.textContent;button.textContent="Creating backup…";
     try{
@@ -1099,7 +1105,7 @@
           '<article class="panel pad"><div class="section-title"><div><h4>Restore backup</h4><p>Select a downloaded Edusentia ZIP. The system checks the school identity and creates a safety backup before restoring.</p></div></div><label class="field"><span>Backup ZIP</span><input id="restoreZipFile" type="file" accept=".zip,application/zip,application/x-zip-compressed"></label><div class="button-row" style="margin-top:18px"><button class="button danger" id="restoreZipOpen" type="button">Restore backup</button></div></article>'+
         '</section>'+
         '<details class="panel pad" style="margin-top:18px"><summary><strong>Automatic backup & advanced tools</strong><span class="muted"> Schedule, history, verification and recovery tests</span></summary><div style="margin-top:16px">'+scheduleNotice+'<div class="grid three" style="margin-top:14px">'+scheduleOption("off","Off","Only create backups manually.")+scheduleOption("weekly","Weekly","Create a verified backup every 7 days.",!scheduledAvailable)+scheduleOption("monthly","Monthly","Create a verified backup every month.",!scheduledAvailable)+'</div><div class="table-wrap" style="margin-top:18px"><table><thead><tr><th>Backup</th><th>Type</th><th>Status</th><th>Verification</th><th></th></tr></thead><tbody>'+rows+'</tbody></table></div></div></details>'+
-        '<details class="panel pad" style="margin-top:18px"><summary><strong>Recovery history</strong></summary><div style="margin-top:16px">'+(restoreJobs.length?recordTable(restoreJobs,["created_at","source_filename","status","completed_at"]):objectPanels(recovery))+'</div></details>';
+        '<details class="panel pad" style="margin-top:18px"><summary><strong>Recovery history</strong></summary><div style="margin-top:16px">'+recoveryHistoryPanels(recovery,restoreJobs)+'</div></details>';
       byId("backupNow").onclick=backupNow;
       byId("content").querySelectorAll('input[name="backup_schedule_mode"]').forEach(input=>input.addEventListener("change",()=>changeBackupSchedule(input.value,input)));
       byId("content").querySelectorAll("[data-backup-verify]").forEach(button=>button.onclick=()=>verifyBackupAction(button.dataset.backupVerify,button));

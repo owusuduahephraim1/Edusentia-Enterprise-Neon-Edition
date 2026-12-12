@@ -57,3 +57,16 @@ test("local-only SQL workflow tests production SQL without opening Neon or Cloud
   assert.match(deploy,/student_alias_activation_gate/);
   assert.match(deploy,/exit 1[\s\S]*?deploy:/);
 });
+
+test("Nipe admissions are compared before and after all migrations without exposing rows",()=>{
+  const start=deploy.indexOf('nipe_before="$(nipe_admissions_digest)"');
+  const install=deploy.indexOf('bash database/install-master.sh',start);
+  const tenants=deploy.indexOf('bash scripts/update-isolated-operational-tenants.sh',install);
+  const end=deploy.indexOf('nipe_after="$(nipe_admissions_digest)"',tenants);
+  const compare=deploy.indexOf('"$nipe_before" != "$nipe_after"',end);
+  assert.ok(start>0 && install>start && tenants>install && end>tenants && compare>end);
+  assert.match(deploy,/row_security=off -c default_transaction_read_only=on/);
+  assert.match(deploy,/jsonb_build_array\(id,admission_no,deleted_at is null\) order by id/);
+  assert.match(deploy,/having count\(\*\)>0 and current_database\(\)='edusentia_nis_000001'/);
+  assert.doesNotMatch(deploy,/echo .*\$nipe_(before|after)/);
+});

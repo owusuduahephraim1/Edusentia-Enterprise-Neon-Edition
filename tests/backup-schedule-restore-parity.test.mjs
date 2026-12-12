@@ -177,3 +177,17 @@ test("recovery interface verifies server result and distinguishes interrupted re
   assert.match(ui,/Recovery status unknown/);
   assert.match(ui,/Refresh Backup & Restore and check Recovery history/);
 });
+
+test("Recovery checks stay visible alongside cancelled and completed ZIP restores",()=>{
+  const ui=read("frontend/parity-enterprise-workspaces.js");
+  const source=ui.slice(ui.indexOf("function recoveryHistoryPanels("),ui.indexOf("async function backupNow("));
+  const render=new Function("objectPanels","recordTable",source+";return recoveryHistoryPanels")(
+    data=>data.result,rows=>rows.map(row=>row.status).join(",")
+  );
+  for(const state of ["cancelled","completed","failed"]){
+    const html=render({result:"checksum passed"},[{status:state}]);
+    assert.ok(html.includes("checksum passed") && html.includes(state));
+  }
+  assert.doesNotMatch(render({result:"pending"},[]),/ZIP restores/);
+  assert.ok(ui.includes("+recoveryHistoryPanels(recovery,restoreJobs)+"));
+});

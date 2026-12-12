@@ -472,20 +472,31 @@ function showPaidAuthorizationCode(result,o){
 
 }
 
+function paidCoverageDefaults(o,t,today){
+  // A new school already has provisional dates but no paid term to extend.
+  if(o.initial_paid_coverage===true && t?.license_period_type===o.period_type &&
+     t.license_started_at && new Date(t.license_expires_at)>today &&
+     new Date(t.license_started_at)<new Date(t.license_expires_at)){
+    return {start:dateValue(t.license_started_at),end:dateValue(t.license_expires_at),
+      label:t.license_period_label,grace:Number(t.license_grace_days??14)};
+  }
+  const extend=o.initial_paid_coverage!==true && t?.license_expires_at && new Date(t.license_expires_at)>today;
+  const start=dateValue(extend?plusDays(t.license_expires_at,1):today);
+  return {start,end:dateValue(plusDays(start,o.period_type==="academic_year"?365:120)),label:"",grace:14};
+}
 function openBillingApproval(orderId){
   const o=state.billing?.orders?.find(o=>String(o.id)===String(orderId));
   if(!o||o.status!=="paid_awaiting_approval")return status("This order is not available for approval.","error");
   const t=tenantById(o.tenant_id),today=new Date();
-  const start=dateValue(t?.license_expires_at&&new Date(t.license_expires_at)>today?plusDays(t.license_expires_at,1):today);
-  const end=dateValue(plusDays(start,o.period_type==="academic_year"?365:120));
+  const {start,end,label,grace}=paidCoverageDefaults(o,t,today);
   openModal("Approve verified school purchase",`<div class="pa-modal-summary"><strong>${esc(o.school_name||t?.school_name||"School")} · ${esc(o.plan_code)}</strong>
     <span>${esc(o.reference)} · ${esc(billingGhs(o.amount_minor))} · Verified ${fmt(o.verified_at)}</span></div>
     <form class="pa-form" id="paPaidLicenseForm">
       <div class="pa-info success"><strong>Provider payment verified</strong><span>Authorize only the purchased ${esc(o.plan_code)} plan for an ${o.period_type==="academic_term"?"Academic Term":"Academic Year"} licence. Confirm the institution's actual calendar dates.</span></div>
-      <label class="pa-field"><span>Academic period</span><select name="periodLabel">${periodLabelOptions(o.period_type)}</select></label>
+      <label class="pa-field"><span>Academic period</span><select name="periodLabel">${periodLabelOptions(o.period_type,label)}</select></label>
       <div class="pa-form-grid"><label class="pa-field"><span>Coverage starts</span><input name="startsAt" type="date" value="${start}" required></label>
         <label class="pa-field"><span>Coverage ends</span><input name="expiresAt" type="date" value="${end}" required></label></div>
-      <label class="pa-field"><span>Grace period</span><select name="graceDays"><option>0</option><option>7</option><option selected>14</option><option>30</option></select></label>
+      <label class="pa-field"><span>Grace period</span><select name="graceDays">${[...new Set([0,7,14,30,60,grace])].filter(n=>Number.isInteger(n)&&n>=0&&n<=90).map(n=>`<option ${n===grace?"selected":""}>${n}</option>`).join("")}</select></label>
       <label class="pa-field"><span>Authorization reason</span><textarea name="reason" minlength="5" maxlength="500" required>Verified school subscription payment ${esc(o.reference)}</textarea></label>
       <div class="pa-info warning"><strong>One-time code delivery</strong><span>After approval, copy the displayed code and deliver it to the school's verified administrator. Automated WhatsApp/SMS requires separate provider activation.</span></div>
       <div class="pa-modal-actions"><button type="button" class="pa-btn ghost" data-modal-close>Cancel</button><button class="pa-primary" type="submit">Approve and issue activation code</button></div>

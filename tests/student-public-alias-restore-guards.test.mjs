@@ -1,3 +1,4 @@
+import {stripTypeScriptTypes} from "node:module";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
@@ -82,4 +83,28 @@ test("restore checks identity, sequence and alias inventory before reconciliatio
   assert(validation>0&&reconcile>validation&&backup>reconcile&&clear>backup);
   assert.match(source,/restore_public_admissions_integrity_failed/);
   assert.match(source,/if\(archivedPublicCode!==currentPublicCode\)/);
+});
+
+test("restricted restore reads only authenticated school identity and rejects missing or conflicting metadata",async()=>{
+  const source=readFileSync(new URL("../worker/src/restore-service.ts",import.meta.url),"utf8");
+  const block=source.slice(source.indexOf("    const [schoolRows]"),source.indexOf("    if(currentPublicCode){"));
+  assert.doesNotMatch(source,/from\s+public\.school_settings/i);
+  const run=new Function("tenantTx","fail","ctx","prepared","sql",
+    "return (async()=>{"+stripTypeScriptTypes(block)+";return currentPublicCode})()");
+  const tenant_code="SRS-000004";
+  const check=(rows,settings=[{public_school_code:"SRS26"}])=>run(
+    async(_,ctx,build)=>build(parts=>{
+      assert.match(parts[0],/public\.get_bootstrap_data\(\)->'school'/);
+      assert.match(parts[0],/jsonb_typeof/);
+      return rows;
+    }),
+    (_,code)=>{throw Error(code)}, {tenantCode:tenant_code},{payload:{tables:{school_settings:settings}}},null
+  );
+  const ridge={tenant_code,public_school_code:"SRS26"};
+  assert.equal(await check([ridge]),"SRS26");
+  assert.equal(await check([{tenant_code,public_school_code:null}],[{}]),"");
+  for(const rows of [[],[ridge,ridge],[{tenant_code}],[{...ridge,tenant_code:"SCB-000003"}],[{tenant_code,public_school_code:""}]])
+    await assert.rejects(check(rows),/restore_school_identity_unavailable/);
+  for(const settings of [[],[ridge,ridge],[{}],[{public_school_code:"SCB26"}]])
+    await assert.rejects(check([ridge],settings),/restore_school_public_identity_mismatch/);
 });
