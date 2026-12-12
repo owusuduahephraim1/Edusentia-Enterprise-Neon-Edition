@@ -29,6 +29,7 @@ const js=stripTypeScriptTypes(source.slice(start,end),{mode:"transform"})+"\n"+
  stripTypeScriptTypes(source.slice(helperStart,helperEnd),{mode:"transform"});
 const ctx=vm.createContext({
  Date,Number,String,Array,Map,JSON,Set,
+ FEC_PILOT_SCOPE:"fec-starter-term-ghs2-v1",
  sha256Hex:async text=>createHash("sha256").update(text).digest("hex")
 });
 const {isReady,approvedCommercialPrices}=vm.runInContext(js+
