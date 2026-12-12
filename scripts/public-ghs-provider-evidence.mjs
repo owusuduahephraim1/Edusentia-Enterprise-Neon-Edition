@@ -27,9 +27,10 @@ export function validateScope(env){
  if(env.GITHUB_REPOSITORY!=="owusuduahephraim1/Edusentia-Enterprise-Neon-Edition"||
     env.GITHUB_ACTOR!=="owusuduahephraim1"||
     env.GITHUB_TRIGGERING_ACTOR!==env.GITHUB_ACTOR||
-    env.GITHUB_EVENT_NAME!=="workflow_dispatch"||
     env.GITHUB_REF!=="refs/heads/main"||
-    ![AUTHORIZE,"AUTHORIZE_PERMANENT_PUBLIC_GHS_LIVE_RELEASE"].includes(env.PUBLIC_GHS_ACTION))
+    !(env.GITHUB_EVENT_NAME==="workflow_dispatch"&&
+      [AUTHORIZE,"AUTHORIZE_PERMANENT_PUBLIC_GHS_LIVE_RELEASE"].includes(env.PUBLIC_GHS_ACTION))&&
+    !(env.GITHUB_EVENT_NAME==="push"&&env.PUBLIC_GHS_ACTION===AUTHORIZE))
    stop("OWNER_MAIN_PROTECTION_REQUIRED");
  if(!LIVE.test(String(env.PAYSTACK_LIVE_PILOT_SECRET_KEY||"")))
    stop("LIVE_PROVIDER_CREDENTIAL_REQUIRED");
