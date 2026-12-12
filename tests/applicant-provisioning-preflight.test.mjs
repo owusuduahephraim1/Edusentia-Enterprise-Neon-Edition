@@ -27,7 +27,7 @@ function harness({verified=true,emailMatches=true,alreadyReady=false,loginEnable
     password_hash:"synthetic-scrypt-hash",password_salt:"synthetic-salt",
     credential_transferred_at:state.transferred?"2026-12-11T00:00:00Z":null};
   const master=async(strings,...values)=>{
-    const query=strings.join("?").replace(/\s+/g," ").toLowerCase();
+    const query=strings.join("?").replace(/\s+/g," ").trim().toLowerCase();
     events.push({kind:"master",query,values:values.map(v=>String(v))});
     if(query.includes("from platform.tenant_control"))return [tenant];
     if(query.includes("from platform.registration_applicant_accounts"))return verified?[{...credential,
@@ -38,7 +38,7 @@ function harness({verified=true,emailMatches=true,alreadyReady=false,loginEnable
     throw Error("Unexpected synthetic master query: "+query);
   };
   const tenantSql=async(strings,...values)=>{
-    const query=strings.join("?").replace(/\s+/g," ").toLowerCase();
+    const query=strings.join("?").replace(/\s+/g," ").trim().toLowerCase();
     events.push({kind:"tenant",query});
     if(query.includes("app.platform_health_snapshot"))return [{result:{ok:true}}];
     if(query.includes("app.configure_student_public_school_code"))return [{result:{ok:true}}];
