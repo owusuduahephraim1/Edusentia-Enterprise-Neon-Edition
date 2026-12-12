@@ -222,10 +222,25 @@ export async function executeRestore(env:Env,sql:TenantSql,ctx:SessionContext,bo
     // Older packages cannot prove immutable short-ID history for a school
     // that has already issued public student aliases. Reject before any
     // destructive restore-clear step, never silently reconstruct/reuse IDs.
+    // Keep school_settings private. Project only identity fields from the
+    // authenticated bootstrap RPC. Missing metadata is not a legacy null.
     const [schoolRows]=await tenantTx<any[]>(sql,ctx,txn=>[
-      txn`select public_school_code from public.school_settings limit 1`
+      txn`with identity_source as materialized (
+        select public.get_bootstrap_data()->'school' as school
+      )
+      select school->>'tenant_code' as tenant_code,
+             school->>'public_school_code' as public_school_code
+      from identity_source
+      where jsonb_typeof(school->'public_school_code') in ('string','null')`
     ]);
-    const currentPublicCode=String((schoolRows[0] as any)?.public_school_code||"");
+    const currentSchool=schoolRows[0];
+    if(schoolRows.length!==1||!ctx.tenantCode||currentSchool?.tenant_code!==ctx.tenantCode||
+       (currentSchool.public_school_code!==null&&
+        (typeof currentSchool.public_school_code!=="string"||!currentSchool.public_school_code)))
+      fail("Could not verify the current school identity","restore_school_identity_unavailable",409);
+    const currentPublicCode=String(currentSchool.public_school_code??"");
+    if(!Array.isArray(prepared.payload.tables?.school_settings)||prepared.payload.tables.school_settings.length!==1)
+      fail("Restore requires one school settings record","restore_school_public_identity_mismatch",409);
     const archivedSchool=(prepared.payload.tables?.school_settings as any[])?.[0]||{};
     const archivedPublicCode=String(archivedSchool.public_school_code||"");
     // This identity never changes in either direction: a historical legacy
