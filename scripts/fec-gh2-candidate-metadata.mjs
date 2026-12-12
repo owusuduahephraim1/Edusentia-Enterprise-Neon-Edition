@@ -5,7 +5,7 @@ import {BASELINE_VERSION} from "./frihands-gh2-build-frozen-candidate.mjs";
 const UUID=/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
 const FEC_SCOPE="fec-starter-term-ghs2-v1";
 function stop(code){throw Error("FEC_CANDIDATE_"+code);}
-export function validateLiveBindings(version,{candidate,now=Date.now()}={}){
+export function validateLiveBindings(version,{candidate,secretInventory,now=Date.now()}={}){
  if(!UUID.test(candidate)||candidate===BASELINE_VERSION||version?.id!==candidate||
    !Array.isArray(version.bindings))stop("IDENTITY_UNSAFE");
  const map=new Map();
@@ -38,12 +38,16 @@ export function validateLiveBindings(version,{candidate,now=Date.now()}={}){
  const r2=map.get("OBJECTS");
  if(r2?.type!=="r2_bucket"||r2.bucket_name!=="edusentia-enterprise-neon")
    stop("R2_IDENTITY_DRIFT");
- const values=new Set(["DATABASE_URL","PROVISIONER_DATABASE_URL","SESSION_PEPPER",
-   "RESEND_API_KEY","TURNSTILE_SECRET","PAYSTACK_SECRET_KEY","PAYSTACK_WEBHOOK_SECRET"]);
- for(const key of values){
-   const v=map.get(key);
-   if(v?.type!=="secret_text"&&v?.type!=="inherit")
-     stop("REQUIRED_SECRET_MISSING_"+key);
+ const secrets=new Set();
+ if(!Array.isArray(secretInventory))stop("SECRET_INVENTORY_UNAVAILABLE");
+ for(const item of secretInventory){
+   if(item?.type!=="secret_text"||typeof item.name!=="string"||secrets.has(item.name))
+     stop("SECRET_INVENTORY_INVALID");
+   secrets.add(item.name);
+ }
+ for(const name of ["DATABASE_URL","PROVISIONER_DATABASE_URL","SESSION_PEPPER",
+   "RESEND_API_KEY","TURNSTILE_SECRET","PAYSTACK_SECRET_KEY","PAYSTACK_WEBHOOK_SECRET"]){
+   if(!secrets.has(name))stop("REQUIRED_SECRET_MISSING_"+name);
  }
  return {ok:true,candidate,expires,scope:FEC_SCOPE};
 }
@@ -51,18 +55,22 @@ export async function inspectCandidate(env=process.env,{fetcher=fetch}={}){
  const candidate=env.FEC_CANDIDATE_VERSION;
  if(!UUID.test(candidate)||!env.CLOUDFLARE_ACCOUNT_ID||!env.CLOUDFLARE_API_TOKEN)
     stop("PROTECTED_READ_CREDENTIALS_MISSING");
- let r;
- try{r=await fetcher("https://api.cloudflare.com/client/v4/accounts/"+
-  env.CLOUDFLARE_ACCOUNT_ID+
-  "/workers/workers/edusentia-enterprise-neon-api/versions/"+candidate,{
-    method:"GET",redirect:"error",
-    headers:{Authorization:"Bearer "+env.CLOUDFLARE_API_TOKEN,Accept:"application/json"},
-    signal:AbortSignal.timeout(15000)
- });}catch{stop("PROTECTED_METADATA_FETCH_FAILED");}
- if(r?.status!==200)stop("PROTECTED_METADATA_HTTP_FAILED");
- const payload=await r.json().catch(()=>null);
- if(payload?.success!==true)stop("PROTECTED_METADATA_RESPONSE_INVALID");
- return validateLiveBindings(payload.result,{candidate});
+ const root="https://api.cloudflare.com/client/v4/accounts/"+env.CLOUDFLARE_ACCOUNT_ID;
+ const get=async suffix=>{
+   let r;
+   try{r=await fetcher(root+suffix,{method:"GET",redirect:"error",
+      headers:{Authorization:"Bearer "+env.CLOUDFLARE_API_TOKEN,Accept:"application/json"},
+      signal:AbortSignal.timeout(15000)});}
+   catch{stop("PROTECTED_METADATA_FETCH_FAILED");}
+   if(r?.status!==200)stop("PROTECTED_METADATA_HTTP_FAILED");
+   const payload=await r.json().catch(()=>null);
+   if(payload?.success!==true||!payload.result)stop("PROTECTED_METADATA_RESPONSE_INVALID");
+   return payload.result;
+ };
+ const [version,secretInventory]=await Promise.all([
+    get("/workers/workers/edusentia-enterprise-neon-api/versions/"+candidate),
+    get("/workers/scripts/edusentia-enterprise-neon-api/secrets")]);
+ return validateLiveBindings(version,{candidate,secretInventory});
 }
 if(process.argv[1]&&fileURLToPath(import.meta.url)===process.argv[1]){
  try{
