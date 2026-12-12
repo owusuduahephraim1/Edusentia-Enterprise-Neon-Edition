@@ -16,6 +16,7 @@ create table if not exists platform.system_email_outbox (
  next_attempt_at timestamptz not null default now(),
  locked_by uuid,
  locked_at timestamptz,
+ manual_retries integer not null default 0 check(manual_retries between 0 and 3),
  accepted_at timestamptz,
  last_error_code text not null default '',
  created_at timestamptz not null default now(),
@@ -229,6 +230,32 @@ begin
 end; $$;
 revoke all on function platform.finish_system_email_job(uuid,uuid,boolean,text) from public;
 
+-- Manual retry is for exhausted deliveries only and requires an active,
+-- MFA-registered Platform Super Administrator. It never replays a business
+-- event or issues a payment/authorization; provider key remains unchanged.
+create or replace function platform.retry_system_email_job(p_id uuid,p_actor uuid)
+returns boolean language plpgsql security definer
+set search_path=pg_catalog,platform,authn as $
+declare updated integer;
+begin
+ if not exists(select 1 from platform.admins
+   where user_id=p_actor and active=true and
+     role='platform_super_admin' and mfa_required=true)
+ then raise exception 'system_email_admin_required' using errcode='42501'; end if;
+ update platform.system_email_outbox
+ set status='pending',attempts=0,manual_retries=manual_retries+1,
+     next_attempt_at=now(),last_error_code='',updated_at=now()
+ where id=p_id and status='dead' and manual_retries<3;
+ get diagnostics updated=row_count;
+ if updated=1 then
+  insert into platform.admin_audit_events(actor_user_id,action,target_type,target_id,details)
+   values(p_actor,'platform.system_email.retry','email_job',p_id::text,
+   jsonb_build_object('job_id',p_id::text));
+ end if;
+ return updated=1;
+end; $;
+revoke all on function platform.retry_system_email_job(uuid,uuid) from public;
+
 -- Grant only execute on two queue functions to serving and restricted runtime;
 -- do NOT grant blanket INSERT/UPDATE on the durable outbox table.
 do $$
@@ -238,6 +265,8 @@ begin
   if to_regrole(role_name) is not null then
     execute format('grant execute on function platform.claim_system_email_jobs(uuid,integer) to %I',role_name);
     execute format('grant execute on function platform.finish_system_email_job(uuid,uuid,boolean,text) to %I',role_name);
+    execute format('grant execute on function platform.retry_system_email_job(uuid,uuid) to %I',role_name);
+    execute format('grant select on platform.system_email_outbox to %I',role_name);
   end if;
  end loop;
 end $$;
