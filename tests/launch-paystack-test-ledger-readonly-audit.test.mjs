@@ -52,7 +52,10 @@ test("Paystack TEST verifies exact reference, domain and GHS 1 test amount only"
  const ref=refs[0],response={status:200,ok:true};
  const payload={status:true,data:{reference:ref,domain:"test",currency:"GHS",amount:100,status:"success"}};
  assert.equal(classifyPaystackTestVerify(response,payload,ref),"success");
- assert.equal(classifyPaystackTestVerify({status:400,ok:false},{status:false},ref),"not_found");
+ for(const message of [undefined,"Invalid request","Invalid authorization"]){
+  assert.throws(()=>classifyPaystackTestVerify({status:400,ok:false},{status:false,message},ref),/QA_PROVIDER_VERIFY_READ_FAILED/);
+ }
+ assert.equal(classifyPaystackTestVerify({status:404,ok:false},{status:false,message:"Transaction reference not found"},ref),"not_found");
  for(const bad of [
   {reference:"wrong"}, {domain:"live"}, {amount:200},{currency:"NGN"}
  ])assert.throws(()=>classifyPaystackTestVerify(response,{
@@ -63,7 +66,7 @@ test("four provider GET requests return counts only and never change financial s
  const result=await auditTestLedgerReadOnly({env,db:d,fetcher:async(url,options)=>{
   req.push({url,options});
   assert.equal(options.method,"GET");
-  return {status:400,ok:false,json:async()=>({status:false,message:"irrelevant private data"})};
+  return {status:400,ok:false,json:async()=>({status:false,message:"Transaction not found"})};
  }});
  assert.equal(result.inspected,4);
  assert.equal(result.providerStatuses.not_found,4);

@@ -78,3 +78,19 @@ test("Cloudflare API failure remains closed without exposing private provider pa
   ok:false,status:403,json:async()=>({message:"private-account-secret"})
  })}),/STAGING_CLOUDFLARE_HTTP_403/);
 });
+
+test("only combined audit accepts fully restricted owner QA login",async()=>{
+ const bindings=settings().concat(
+   ["SESSION_PEPPER","APPLICANT_QA_REGISTRATION_SECRET"].map(name=>({name,type:"secret_text"})),
+   Object.entries({SCHOOL_APPLICANT_LOGIN_ENABLED:"true",TURNSTILE_TEST_MODE:"true",
+     APPLICANT_QA_OWNER_INBOX:"info@edusentia.com",PAYSTACK_WEBHOOK_SIGNING_MODE:"disabled"})
+     .map(([name,text])=>({name,type:"plain_text",text})),
+   {name:"OBJECTS",type:"r2_bucket",bucket_name:"edusentia-teacher-library-staging"});
+ const fetcher=async url=>({ok:true,json:async()=>url.endsWith("/deployments")?
+   deployment():{success:true,result:version(bindings)}});
+ await assert.rejects(auditStagingReadOnly({env,fetcher}),/ACTIVATION_NOT_AUTHORIZED/);
+ const audit=()=>auditStagingReadOnly({env,fetcher,allowProtectedLogin:true});
+ assert.equal((await audit()).applicantActivationDisabled,false);
+ bindings.find(x=>x.name==="APPLICANT_QA_OWNER_INBOX").text="other@example.test";
+ await assert.rejects(audit(),/QA_BINDING_MISMATCH/);
+});

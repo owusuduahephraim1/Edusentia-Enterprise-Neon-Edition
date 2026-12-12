@@ -63,7 +63,7 @@ export function inspectStagingVersion(version,id){
     stagingUrlMatches:true
   });
 }
-export async function auditStagingReadOnly({env=process.env,fetcher=fetch}={}){
+export async function auditStagingReadOnly({env=process.env,fetcher=fetch,allowProtectedLogin=false}={}){
   assertStagingAuditScope(env);
   const root="https://api.cloudflare.com/client/v4/accounts/"+
     env.CLOUDFLARE_ACCOUNT_ID+"/workers/scripts/"+WORKER;
@@ -84,9 +84,20 @@ export async function auditStagingReadOnly({env=process.env,fetcher=fetch}={}){
   try{before=currentDeploymentSnapshot(await get("/deployments"));}
   catch(e){if(e instanceof StagingRefusal)throw e;refuse("STAGING_DEPLOYMENT_UNVERIFIABLE");}
   if(before.versions.length<1)refuse("STAGING_NO_SERVING_VERSIONS");
+  let protectedLogin=false;
   for(const {version_id} of before.versions){
     const version=await get("/versions/"+encodeURIComponent(version_id));
-    inspectStagingVersion(version.result,version_id);
+    try{
+      inspectStagingVersion(version.result,version_id);
+    }catch(error){
+      // Keep pre-activation callers strict. Only the combined metadata audit
+      // may attest a single fully serving, owner-inbox-only QA login.
+      if(!allowProtectedLogin || error.code!=="STAGING_APPLICANT_ACTIVATION_NOT_AUTHORIZED" ||
+         before.versions.length!==1 || before.versions[0].percentage!==100)throw error;
+      const {normalizeQaVersionBindings,verifyBindings}=await import("./applicant-staging-real-email.mjs");
+      verifyBindings(normalizeQaVersionBindings(version.result.resources.bindings));
+      protectedLogin=true;
+    }
   }
   let after;
   try{after=currentDeploymentSnapshot(await get("/deployments"));}
@@ -100,7 +111,7 @@ export async function auditStagingReadOnly({env=process.env,fetcher=fetch}={}){
     senderBindingPresent:true,
     turnstileSecretPresent:true,
     productionPaymentDisabled:true,
-    applicantActivationDisabled:true,
+    applicantActivationDisabled:!protectedLogin,
     databaseSecretTargetIndependentlyAttested:false,
     realEmailDeliveryVerified:false,
     applicantRedemptionVerified:false,
@@ -109,7 +120,7 @@ export async function auditStagingReadOnly({env=process.env,fetcher=fetch}={}){
   });
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
- auditStagingReadOnly().then(x=>process.stdout.write(JSON.stringify(x)+"\n"))
+ auditStagingReadOnly({allowProtectedLogin:true}).then(x=>process.stdout.write(JSON.stringify(x)+"\n"))
  .catch(e=>{
    process.stderr.write((e instanceof StagingRefusal?e.code:"STAGING_AUDIT_FAILED")+"\n");
    process.exitCode=1;
