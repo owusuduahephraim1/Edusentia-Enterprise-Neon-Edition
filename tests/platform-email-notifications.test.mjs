@@ -9,7 +9,7 @@ const stripped=stripTypeScriptTypes(src,{mode:"transform"})
 const jobId="11111111-2222-4333-8444-555555555555";
 function subject(provider){
  const ctx={console:{log:()=>{}},AbortSignal,crypto,
-   fetch:provider||async()=>({status:200}),Number,JSON,String,Boolean,Error};
+   fetch:provider||(async()=>({status:200})),Number,JSON,String,Boolean,Error};
  return vm.runInNewContext(stripped+"\n({renderSystemEmail,dispatchPlatformEmails,enabled})",ctx);
 }
 const root={PLATFORM_EMAIL_NOTIFICATIONS_ENABLED:"true",
