@@ -50,7 +50,7 @@ jobs:
           set -euo pipefail
           node source/scripts/frihands-gh2-build-frozen-candidate.mjs source candidate
           files="$(git -C candidate diff --name-only -- worker | LC_ALL=C sort)"
-          expected="$(printf '%s\n' worker/src/applicant-onboarding.ts worker/src/subscription-billing.ts worker/src/types.ts worker/wrangler.jsonc | LC_ALL=C sort)"
+          expected="$(printf '%s\n' worker/src/applicant-onboarding.ts worker/src/subscription-billing.ts worker/wrangler.jsonc | LC_ALL=C sort)"
           test "$files" = "$expected"
           ! grep -R -Fq student_public_alias_sequences candidate/worker/src
           ! grep -R -Fq student_public_aliases candidate/worker/src
