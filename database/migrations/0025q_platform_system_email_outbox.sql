@@ -140,44 +140,46 @@ create trigger system_verified_payment_email
  after update of status on platform.billing_orders
  for each row execute function platform.queue_paid_order_email();
 
--- No email on a free/legacy licence or on a paid-but-unredeemed code.
--- Only a matching, used, server-authorized paid order warrants confirmation.
+-- Activation is completed by the school route in this order:
+-- tenant licence apply -> master authorization marked used -> billing order
+-- status 'active'. Therefore observe the LAST committed billing transition,
+-- not a potentially earlier tenant_control change.
 create or replace function platform.queue_paid_activation_email()
 returns trigger language plpgsql security definer
 set search_path=pg_catalog,platform as $$
-declare v_order uuid;
+declare t record;
 begin
- if new.license_status<>'active' or not new.requires_paid_activation or
-    (old.license_status is not distinct from new.license_status
-     and old.plan_code is not distinct from new.plan_code
-     and old.license_started_at is not distinct from new.license_started_at
-     and old.license_expires_at is not distinct from new.license_expires_at) then
-    return new;
- end if;
- select o.id into v_order from platform.billing_orders o
- join platform.plan_authorizations a on a.id=o.authorization_id
- where o.tenant_id=new.tenant_id and o.status='active'
-   and a.tenant_id=new.tenant_id and a.status='used'
-   and a.to_plan_code=new.plan_code
-   and a.license_starts_at=new.license_started_at
-   and a.license_expires_at=new.license_expires_at
-   and o.plan_code=new.plan_code and o.period_type=new.license_period_type
- order by o.authorized_at desc limit 1;
- if v_order is not null then
-  perform platform.enqueue_system_email(
-    'order:'||v_order||':activation:school',
-    'license_activated','school_admin',new.admin_email,
-    new.school_name,jsonb_build_object('tenantCode',new.tenant_code,
-    'plan',new.plan_code,'period',new.license_period_label,
-    'expiresAt',to_char(new.license_expires_at at time zone 'UTC','YYYY-MM-DD')));
+ if new.status<>'active' or old.status is not distinct from new.status or
+    new.verified_at is null or new.authorization_id is null
+ then return new; end if;
+ select tc.tenant_code,tc.school_name,tc.admin_email,
+   tc.plan_code,tc.license_period_label,tc.license_expires_at
+ into t
+ from platform.tenant_control tc
+ join platform.plan_authorizations a on a.id=new.authorization_id
+ where tc.tenant_id=new.tenant_id and tc.requires_paid_activation=true
+   and tc.license_status='active'
+   and a.tenant_id=tc.tenant_id and a.status='used'
+   and a.to_plan_code=tc.plan_code
+   and a.license_starts_at=tc.license_started_at
+   and a.license_expires_at=tc.license_expires_at
+   and new.plan_code=tc.plan_code
+   and new.period_type=tc.license_period_type
+ limit 1;
+ if found then
+   perform platform.enqueue_system_email(
+    'order:'||new.id||':activation:school',
+    'license_activated','school_admin',t.admin_email,t.school_name,
+    jsonb_build_object('tenantCode',t.tenant_code,
+      'plan',t.plan_code,'period',t.license_period_label,
+      'expiresAt',to_char(t.license_expires_at at time zone 'UTC','YYYY-MM-DD')));
  end if;
  return new;
 end; $$;
 revoke all on function platform.queue_paid_activation_email() from public;
-drop trigger if exists system_paid_activation_email on platform.tenant_control;
+drop trigger if exists system_paid_activation_email on platform.billing_orders;
 create trigger system_paid_activation_email
- after update of license_status,plan_code,license_started_at,license_expires_at
- on platform.tenant_control
+ after update of status on platform.billing_orders
  for each row execute function platform.queue_paid_activation_email();
 
 -- Concurrent cron invocations claim distinct rows. Timed-out in-flight rows
