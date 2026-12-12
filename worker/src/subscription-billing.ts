@@ -420,6 +420,16 @@ function authorizationCode(){
   return "EDU-"+[s.slice(0,4),s.slice(4,8),s.slice(8,12),s.slice(12,16)].join("-");
 }
 
+// Both paid SQL routines issue a 72-hour code. Redemption requires active
+// coverage. Keep expired or disjoint windows out of the issuance RPCs.
+function paidWindowError(start:number,end:number,now=Date.now()){
+  if(!Number.isFinite(start)||!Number.isFinite(end)||end<=start||end<=now)
+    return "The approved coverage period is invalid or has ended. Review it before issuing a code.";
+  if(start>=now+72*60*60*1000)
+    return "This code would expire before it can be redeemed. Issue it on "+new Date(start).toISOString().slice(0,10)+" UTC or within 72 hours before coverage starts. No further payment is needed.";
+  return null;
+}
+
 export async function handlePlatformBilling(request:Request,env:Env,sql:any,ctx:PlatformSessionContext,requestId:string):Promise<Response|null>{
   const path=new URL(request.url).pathname,method=request.method;
   if(!path.startsWith("/api/platform/billing/"))return null;
@@ -487,6 +497,8 @@ export async function handlePlatformBilling(request:Request,env:Env,sql:any,ctx:
     const label=clean(b.periodLabel,100),reason=clean(b.reason,500),start=new Date(String(b.startsAt||"")),end=new Date(String(b.expiresAt||"")),grace=Number(b.graceDays??14);
     if(!label||!Number.isFinite(start.getTime())||!Number.isFinite(end.getTime())||end<=start||!Number.isInteger(grace)||grace<0||grace>90||reason.length<5)
       return error("invalid_licence_period","Enter an authorized academic period, dates and reason",422,requestId);
+    const windowError=paidWindowError(start.getTime(),end.getTime());
+    if(windowError)return error("unredeemable_licence_window",windowError,409,requestId);
     await assertPaidOrderStillSettled(env,sql,orderId);
     const code=authorizationCode(),hash=await sha256Hex("edusentia:licence-authorization:v1:"+code+":"+env.SESSION_PEPPER);
     const rows=await sql`select platform.issue_paid_order_authorization(
@@ -508,6 +520,15 @@ export async function handlePlatformBilling(request:Request,env:Env,sql:any,ctx:
   if(method==="POST"&&replacement){
     const b=await readJson<any>(request),reason=clean(b.reason,300);
     if(reason.length<10)return error("reissue_reason_required","Explain why this paid licence code needs replacing (minimum 10 characters)",422,requestId);
+    const coverage=await sql`select a.license_starts_at,a.license_expires_at
+      from platform.billing_orders o join platform.plan_authorizations a
+        on a.id=o.authorization_id and a.tenant_id=o.tenant_id
+      where o.id=${replacement[1]}::uuid and o.status='activation_issued'
+        and a.status in ('issued','expired')`;
+    if(coverage.length!==1)return error("order_not_reissuable","No unused paid authorization was found.",409,requestId);
+    const period=coverage[0] as any;
+    const windowError=paidWindowError(Date.parse(String(period.license_starts_at)),Date.parse(String(period.license_expires_at)));
+    if(windowError)return error("unredeemable_licence_window",windowError,409,requestId);
     await assertPaidOrderStillSettled(env,sql,replacement[1]);
     const code=authorizationCode();
     const hash=await sha256Hex("edusentia:licence-authorization:v1:"+code+":"+env.SESSION_PEPPER);
