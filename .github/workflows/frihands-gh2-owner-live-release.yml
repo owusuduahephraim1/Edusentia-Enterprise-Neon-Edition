@@ -18,10 +18,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: cloudflare-worker-production
-  cancel-in-progress: false
-
 jobs:
   frozen-candidate-contracts:
     runs-on: ubuntu-24.04
@@ -79,6 +75,9 @@ jobs:
           } >> "${GITHUB_STEP_SUMMARY}"
 
   owner-protected-one-hour-window:
+    concurrency:
+      group: cloudflare-worker-production
+      cancel-in-progress: false
     needs: frozen-candidate-contracts
     if: >-
       github.event_name == 'workflow_dispatch' &&
