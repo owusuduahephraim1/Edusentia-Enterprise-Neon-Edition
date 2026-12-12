@@ -5,24 +5,22 @@ const token="synthetic-no-real-secret-token",accountId="a".repeat(32);
 function harness({
  methodCode=405,errorCode="method_not_allowed",
  activeVersionId=FROZEN_VERSION,checkoutDisabled=true,
- whsecBinding=true,traffic=100,broken=false
+ whsecBinding=true,traffic=100,broken=false,pinned=true,readOnly=true
 }={}){
  const calls=[];
  const bindingAudit=async ({token:passed})=>{
   assert.equal(passed,token);
   return {allPaymentSwitchesDisabled:checkoutDisabled,
-   webhookSigningSecretBindingPresent:whsecBinding,worker:"edusentia-enterprise-neon-api"};
- };
- const deploymentAudit=async({accountId:passed})=>{
-  assert.equal(passed,accountId);
-  return {activeVersionId,activeTrafficPercentage:traffic,stagedVersionNotDeployed:true};
+   webhookSigningSecretBindingPresent:whsecBinding,worker:"edusentia-enterprise-neon-api",
+   versionId:activeVersionId,pinnedServingVersionVerified:pinned,
+   servingTrafficPercentage:traffic,readOnly};
  };
  const fetcher=async(url,opts)=>{
   calls.push({url,opts});
   if(broken)throw Error("synthetic network error with secret should not leak");
   return {status:methodCode,json:async()=>({error:{code:errorCode}})};
  };
- return {calls,bindingAudit,deploymentAudit,fetcher};
+ return {calls,bindingAudit,fetcher};
 }
 async function run(h){
  return auditServingWebhook({token,accountId,...h});
@@ -43,7 +41,8 @@ test("attests exact 405 webhook GET and 100-percent frozen Worker with disabled 
 });
 test("rejects moved traffic, unknown version, enabled payment controls, or absent binding BEFORE route call",async()=>{
  for(const options of [{activeVersionId:"123"},{traffic:99},
-  {checkoutDisabled:false},{whsecBinding:false}]){
+  {checkoutDisabled:false},{whsecBinding:false},
+  {pinned:false},{readOnly:false}]){
   const h=harness(options);
   await assert.rejects(run(h),/NIPE_WEBHOOK_AUDIT_/);
   assert.equal(h.calls.length,0);

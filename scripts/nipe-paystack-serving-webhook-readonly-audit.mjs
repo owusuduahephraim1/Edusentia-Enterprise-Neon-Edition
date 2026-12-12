@@ -1,18 +1,17 @@
 /**
  * Read-only Paystack SERVING webhook route/Worker attestation.
- * Cloudflare API GET settings and deployments, then anonymous GET to the
+ * Cloudflare API GET 100%-serving version metadata, then anonymous GET to the
  * exact production webhook path. No POST, no Paystack API and no DB reads.
  */
 import {fileURLToPath} from "node:url";
 import {appendFileSync} from "node:fs";
 import {auditDeployedPaystackBindings} from "./audit-production-paystack-worker-bindings.mjs";
-import {auditRollbackBaseline} from "./audit-nipe-worker-rollback-baseline.mjs";
 export const LIVE_ROUTE="https://api.edusentia.com/api/billing/paystack/webhook";
-export const FROZEN_VERSION="429af7c9-7a9a-4d89-ab2f-ddf6e0d491f8";
+// Original payment-disabled Worker restored by the completed Frihands closure.
+export const FROZEN_VERSION="80d5bb58-0f65-4818-8832-0a0c962b24ca";
 export async function auditServingWebhook({
  accountId,token,fetcher=fetch,
- bindingAudit=auditDeployedPaystackBindings,
- deploymentAudit=auditRollbackBaseline
+ bindingAudit=auditDeployedPaystackBindings
 }={}){
  const args={accountId,token,fetcher};
  // Read-only Cloudflare binding metadata; secret values never returned.
@@ -21,10 +20,12 @@ export async function auditServingWebhook({
   throw Error("NIPE_WEBHOOK_AUDIT_PAYMENTS_NOT_DISABLED");
  if(bindings.webhookSigningSecretBindingPresent!==true)
   throw Error("NIPE_WEBHOOK_AUDIT_WHSEC_BINDING_MISSING");
- const deployments=await deploymentAudit(args);
- if(deployments.activeVersionId!==FROZEN_VERSION||
-    deployments.activeTrafficPercentage!==100||
-    deployments.stagedVersionNotDeployed!==true)
+ // The shared metadata audit already compares deployment timestamps, requires
+ // exact 100% traffic, pins the restored payment-OFF version, checks every
+ // payment/secret/R2 binding and re-reads deployment identity for drift.
+ if(bindings.versionId!==FROZEN_VERSION||
+    bindings.pinnedServingVersionVerified!==true||
+    bindings.servingTrafficPercentage!==100||bindings.readOnly!==true)
    throw Error("NIPE_WEBHOOK_AUDIT_SERVING_VERSION_CHANGED");
  // GET cannot carry a charge, signature or webhook JSON event.
  // Require the handler's exact method refusal, not a generic 404/403.
@@ -43,7 +44,7 @@ export async function auditServingWebhook({
   throw Error("NIPE_WEBHOOK_AUDIT_ROUTE_NOT_CERTIFIED");
  return Object.freeze({
   worker:bindings.worker,route:LIVE_ROUTE,
-  activeVersionId:deployments.activeVersionId,
+  activeVersionId:bindings.versionId,
   servingTrafficPercent:100,
   activeDiagnosticDisabled:true,checkoutDisabled:true,
   livePaymentsDisabled:true,
