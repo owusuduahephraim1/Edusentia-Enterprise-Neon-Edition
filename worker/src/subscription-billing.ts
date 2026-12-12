@@ -72,42 +72,6 @@ function paymentCallbackUrl(env:Env,request:Request){
 }
 
 
-// A public commercial release is approved for EXACTLY the six plan/period
-// prices whose canonical SHA-256 was approved at protected owner dispatch.
-// An editable database "enabled" bit or the successful GH2 pilot cannot
-// authorize public collections by itself. Changing one GHS amount safely
-// disables all public checkout until the owner re-approves the schedule.
-const COMMERCIAL_PRICE_KEYS=[
-  "starter:academic_term","starter:academic_year",
-  "professional:academic_term","professional:academic_year",
-  "enterprise:academic_term","enterprise:academic_year"
-];
-async function approvedCommercialPrices(env:Env,sql:any){
-  const expected=String(env.PAYSTACK_COMMERCIAL_PRICE_SHA256||"").toLowerCase();
-  if(!/^[a-f0-9]{64}$/.test(expected))return false;
-  const rows=await sql`select p.plan_code,p.period_type,p.amount_minor,p.currency,p.enabled
-    from platform.billing_prices p join platform.license_plans lp on lp.code=p.plan_code
-    where lp.active=true`;
-  if(!Array.isArray(rows)||rows.length!==6)return false;
-  const found=new Map<string,any>();
-  for(const p of rows as any[]){
-    const key=String(p.plan_code)+":"+String(p.period_type);
-    if(!COMMERCIAL_PRICE_KEYS.includes(key)||found.has(key)||
-       p.enabled!==true||p.currency!=="GHS"||
-       !Number.isSafeInteger(Number(p.amount_minor))||
-       Number(p.amount_minor)<100||Number(p.amount_minor)>100000000)
-      return false;
-    found.set(key,p);
-  }
-  if(found.size!==6)return false;
-  const canonical=COMMERCIAL_PRICE_KEYS.map(key=>{
-    const [plan,period]=key.split(":");
-    return [plan,period,Number(found.get(key).amount_minor)];
-  });
-  return (await sha256Hex(JSON.stringify(canonical)))===expected;
-}
-
-
 function emailFor(ctx:SessionContext,env:Env){
   const email=clean(ctx.email,254).toLowerCase();
   if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
@@ -674,3 +638,39 @@ export async function handlePlatformBilling(request:Request,env:Env,sql:any,ctx:
   }
   return error("not_found","Billing administration endpoint was not found",404,requestId);
 }
+
+// A public commercial release is approved for EXACTLY the six plan/period
+// prices whose canonical SHA-256 was approved at protected owner dispatch.
+// An editable database "enabled" bit or the successful GH2 pilot cannot
+// authorize public collections by itself. Changing one GHS amount safely
+// disables all public checkout until the owner re-approves the schedule.
+const COMMERCIAL_PRICE_KEYS=[
+  "starter:academic_term","starter:academic_year",
+  "professional:academic_term","professional:academic_year",
+  "enterprise:academic_term","enterprise:academic_year"
+];
+async function approvedCommercialPrices(env:Env,sql:any){
+  const expected=String(env.PAYSTACK_COMMERCIAL_PRICE_SHA256||"").toLowerCase();
+  if(!/^[a-f0-9]{64}$/.test(expected))return false;
+  const rows=await sql`select p.plan_code,p.period_type,p.amount_minor,p.currency,p.enabled
+    from platform.billing_prices p join platform.license_plans lp on lp.code=p.plan_code
+    where lp.active=true`;
+  if(!Array.isArray(rows)||rows.length!==6)return false;
+  const found=new Map<string,any>();
+  for(const p of rows as any[]){
+    const key=String(p.plan_code)+":"+String(p.period_type);
+    if(!COMMERCIAL_PRICE_KEYS.includes(key)||found.has(key)||
+       p.enabled!==true||p.currency!=="GHS"||
+       !Number.isSafeInteger(Number(p.amount_minor))||
+       Number(p.amount_minor)<100||Number(p.amount_minor)>100000000)
+      return false;
+    found.set(key,p);
+  }
+  if(found.size!==6)return false;
+  const canonical=COMMERCIAL_PRICE_KEYS.map(key=>{
+    const [plan,period]=key.split(":");
+    return [plan,period,Number(found.get(key).amount_minor)];
+  });
+  return (await sha256Hex(JSON.stringify(canonical)))===expected;
+}
+// END_PUBLIC_COMMERCIAL_PRICE_GATE
