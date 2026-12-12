@@ -162,7 +162,6 @@ test("closed, expired, wrong-key, unapproved and mixed release flags are refused
  for(const overrides of [
   {PAYSTACK_MODE:"disabled"},{BILLING_CHECKOUT_ENABLED:"false"},
   {PAYSTACK_LIVE_APPROVED:"false"},
-  {PAYSTACK_LIVE_PILOT_SCOPE:"nis-enterprise-term-ghs2-v1"},
   {PAYSTACK_LIVE_PILOT_SCOPE:"all-schools"},
   {PAYSTACK_LIVE_PILOT_EXPIRES_AT:new Date(Date.now()-60000).toISOString()},
   {PAYSTACK_LIVE_PILOT_EXPIRES_AT:new Date(Date.now()+25*3600000).toISOString()},
@@ -176,6 +175,13 @@ test("closed, expired, wrong-key, unapproved and mixed release flags are refused
   assert.equal(h.queries.length,0);
   assert.equal(h.providerCalls.length,0);
  }
+});
+test("Nipe-only scope remains recognized but rejects FEC payment with no provider call",async()=>{
+ const h=harness({overrides:{PAYSTACK_LIVE_PILOT_SCOPE:"nis-enterprise-term-ghs2-v1"}});
+ const res=await h.call();
+ assert.equal(res.status,403);
+ assert.equal(h.providerCalls.length,0);
+ assert.equal(h.queries.some(q=>q.q.startsWith("insert into platform.billing_orders")),false);
 });
 test("prior order prevents a second real reference and returns fixed-key checkout idempotently",async()=>{
  const prev={id:"33333333-3333-4333-8333-333333333333",
