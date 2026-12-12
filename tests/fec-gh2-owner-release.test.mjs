@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import {sourceMatchesServing,verifyServingSource,EXPECTED_ACCOUNT_WORKER} from "../scripts/fec-gh2-serving-module-parity.mjs";
+import {sourceMatchesServing,decodeCloudflareModule,verifyServingSource,EXPECTED_ACCOUNT_WORKER} from "../scripts/fec-gh2-serving-module-parity.mjs";
 import {validateDispatch,latestServingVersion,promoteWithRollback,ORIGINAL,CONFIRM}
   from "../scripts/fec-gh2-promote-rollback.mjs";
 import {validateLiveBindings,inspectCandidate} from "../scripts/fec-gh2-candidate-metadata.mjs";
@@ -63,14 +63,40 @@ test("serving version chosen by newest deployment timestamp, exactly one 100% al
   {deployments:[{...a.deployments[0],created_on:"bad-date"}]}
  ])assert.throws(()=>latestServingVersion(broken));
 });
-test("verified serving module bytes must match exact locally reconstructed bundle, never metadata alone",()=>{
+test("Cloudflare actual version module schema uses content_base64, and decoded bytes must match exactly",()=>{
  assert.equal(EXPECTED_ACCOUNT_WORKER,"edusentia-enterprise-neon-api");
+ const valid=Buffer.from(code,"utf8").toString("base64");
+ assert.deepEqual(decodeCloudflareModule({name:"index.js",content_type:"application/javascript+module",content_base64:valid}),Buffer.from(code));
  assert.equal(sourceMatchesServing({localCode:code,
-  modules:[{name:"index.js",content_type:"application/javascript",content:code}]}).match,true);
+  modules:[{name:"index.js",content_type:"application/javascript+module",content_base64:valid}]}).match,true);
+ assert.equal(sourceMatchesServing({localCode:code,
+  modules:[{name:"_headers",content_type:"text/plain",content_base64:Buffer.from("cache-control: no-cache").toString("base64")},
+    {name:"index.js",content_type:"application/javascript+module",content_base64:valid}]}).match,true);
  assert.throws(()=>sourceMatchesServing({localCode:code,
-  modules:[{name:"index.js",content_type:"application/javascript",content:code+"x"}]}),/FEC_SOURCE_PARITY_FROZEN_BUNDLE_DIFFERS_FROM_SERVING/);
- assert.throws(()=>sourceMatchesServing({localCode:code,modules:[]}));
- assert.throws(()=>sourceMatchesServing({localCode:"tiny",modules:[{name:"index.js",content:code}]}));
+  modules:[{name:"index.js",content_type:"application/javascript+module",content_base64:Buffer.from(code+"x").toString("base64")}]}),
+   /FEC_SOURCE_PARITY_FROZEN_BUNDLE_DIFFERS_FROM_SERVING/);
+ assert.throws(()=>sourceMatchesServing({localCode:code,
+  modules:[{name:"index.js",content_type:"application/javascript+module",content:code}]}),
+  /FEC_SOURCE_PARITY_CLOUDFLARE_MODULE_BYTES_MISSING/,
+  "Old test fixture using content must NOT falsely pass production Cloudflare version parity");
+ assert.throws(()=>sourceMatchesServing({localCode:code,modules:[
+  {name:"index.js",content_type:"application/javascript+module",content_base64:valid},
+  {name:"duplicate.js",content_type:"application/javascript+module",content_base64:valid}
+ ]}),/FEC_SOURCE_PARITY_FROZEN_BUNDLE_DIFFERS_FROM_SERVING/);
+ assert.throws(()=>sourceMatchesServing({localCode:code,modules:[]}),/FEC_SOURCE_PARITY_SOURCE_MODULES_NOT_RETRIEVED/);
+ assert.throws(()=>sourceMatchesServing({localCode:"tiny",modules:[
+  {name:"index.js",content_type:"application/javascript+module",content_base64:valid}
+ ]}),/FEC_SOURCE_PARITY_SOURCE_MODULES_NOT_RETRIEVED/);
+});
+test("reject missing, malformed or noncanonical Cloudflare base64 bytes without weakening parity",()=>{
+ for(const bad of ["","not/base64??","===="," YWJj", "YWJj ", "YQ=", "YQ===","YQ==\n",true,null]){
+   assert.throws(()=>decodeCloudflareModule({
+     name:"index.js",content_type:"application/javascript+module",content_base64:bad
+   }),/FEC_SOURCE_PARITY_CLOUDFLARE_MODULE_/);
+ }
+ assert.equal(decodeCloudflareModule({
+   name:"_headers",content_type:"text/plain",content_base64:Buffer.from("ok").toString("base64")
+ }),null);
 });
 test("live Cloudflare version module read is GET only; identity and source byte hash mandatory",async()=>{
  const urlEnv={CLOUDFLARE_ACCOUNT_ID:"a".repeat(32),CLOUDFLARE_API_TOKEN:"synthetic-api-token-only-test-token"};
@@ -78,7 +104,7 @@ test("live Cloudflare version module read is GET only; identity and source byte 
  const z=await verifyServingSource(urlEnv,{localCode:code,fetcher:async(url,opts)=>{
   log.push({url,method:opts.method});
   return new Response(JSON.stringify({success:true,result:{id:ORIGINAL,modules:[
-   {name:"index.js",content_type:"application/javascript",content:code}
+   {name:"index.js",content_type:"application/javascript+module",content_base64:Buffer.from(code,"utf8").toString("base64")}
   ]}}),{status:200});
  }});
  assert.equal(z.verified,true);

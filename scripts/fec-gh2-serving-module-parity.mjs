@@ -34,23 +34,40 @@ export function inspectSourceReconstruction({srcDir="frozen-baseline"}={}){
    fail("UNEXPECTED_BASELINE_OVERLAY");
  return true;
 }
+// The documented Cloudflare Get Worker Version API returns module bytes in
+// `content_base64`, not in `content` or `code`. Decode and verify the
+// bytes exactly. Missing or malformed bytes must not pass source attestation.
+export function decodeCloudflareModule(module){
+ const name=String(module?.name||"");
+ const type=String(module?.content_type||"").toLowerCase();
+ if(!(type.includes("javascript")||type.includes("esmodule")||name.endsWith(".js")))
+   return null;
+ const encoded=module?.content_base64;
+ if(typeof encoded!=="string"||encoded.length===0)
+   fail("CLOUDFLARE_MODULE_BYTES_MISSING");
+ if(encoded.length>48*1024*1024||encoded.length%4!==0||
+    !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(encoded))
+   fail("CLOUDFLARE_MODULE_BASE64_INVALID");
+ const bytes=Buffer.from(encoded,"base64");
+ if(bytes.length===0||bytes.toString("base64")!==encoded)
+   fail("CLOUDFLARE_MODULE_BASE64_INVALID");
+ return bytes;
+}
 export function sourceMatchesServing({localCode,modules}){
  if(typeof localCode!=="string"||localCode.length<10000||
    !Array.isArray(modules)||modules.length===0)
    fail("SOURCE_MODULES_NOT_RETRIEVED");
  const localHash=sha(Buffer.from(localCode,"utf8"));
- const matches=modules.filter(m=>{
-   const kind=String(m.content_type||m.type||"").toLowerCase();
-   const name=String(m.name||"");
-   if(!(kind.includes("javascript")||kind.includes("esmodule")||name.endsWith(".js")))return false;
-   const code=m.content??m.code;
-   if(typeof code!=="string")return false;
-   // Cloudflare can represent module bytes as raw UTF-8 or base64.
-   const decoded=m.encoding==="base64"?
-      Buffer.from(code,"base64"):Buffer.from(code,"utf8");
-   return sha(decoded)===localHash;
- });
- if(matches.length!==1)fail("FROZEN_BUNDLE_DIFFERS_FROM_SERVING");
+ let matches=0;
+ let inspected=0;
+ for(const module of modules){
+   const bytes=decodeCloudflareModule(module);
+   if(bytes===null)continue;
+   inspected++;
+   if(sha(bytes)===localHash)matches++;
+ }
+ if(inspected===0)fail("CLOUDFLARE_JAVASCRIPT_MODULE_MISSING");
+ if(matches!==1)fail("FROZEN_BUNDLE_DIFFERS_FROM_SERVING");
  return {match:true,moduleCount:modules.length};
 }
 export async function verifyServingSource(env=process.env,{fetcher=fetch,localCode}={}){
