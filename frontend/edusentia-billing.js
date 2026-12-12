@@ -11,11 +11,14 @@
     const rank={starter:1,professional:2,enterprise:3},current=String(data.currentPlanCode||"starter").toLowerCase();
     if((rank[state.plan]||0)<(rank[current]||0))state.plan=rank[current]?current:"starter";
     const selected=prices.find(p=>p.plan_code===state.plan&&p.period_type===state.period);
-    const available=Boolean(selected?.enabled&&data.checkoutReady),price=selected?currency(selected.amount_minor):"Price pending";
+    // Never advertise pilot/disabled GHS amounts to an approved-but-unpaid
+    // school while commercial checkout is disabled for the platform.
+    const available=Boolean(selected?.enabled&&data.checkoutReady),
+      price=available?currency(selected.amount_minor):"Price pending approval";
     const options=Object.entries(labels).map(([code,name])=>{
       const quoted=prices.find(p=>p.plan_code===code&&p.period_type===state.period),blocked=(rank[code]||0)<(rank[current]||0);
       return `<label class="eds-plan-pick ${state.plan===code?"is-selected":""}"><input type="radio" name="edsBillingPlan" value="${code}" ${state.plan===code?"checked":""} ${blocked?"disabled":""}>
-        <span class="eds-plan-pick-title"><strong>${name}</strong><small>${blocked?"Not available below your current plan":quoted?currency(quoted.amount_minor):"Price not configured"}</small></span>
+        <span class="eds-plan-pick-title"><strong>${name}</strong><small>${blocked?"Not available below your current plan":data.checkoutReady&&quoted?.enabled?currency(quoted.amount_minor):"Price pending approval"}</small></span>
         <span class="eds-plan-radio" aria-hidden="true"></span></label>`;
     }).join("");
     const orderRows=orders.slice(0,8).map(o=>{
