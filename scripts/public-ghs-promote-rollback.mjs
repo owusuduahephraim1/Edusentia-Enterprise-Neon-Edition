@@ -50,7 +50,8 @@ export async function promotePublic(env=process.env,{
  serving=()=>cfGet(env),
  deploy=deployVersion,
  smoke=()=>verifyControlledPilotPublicApi(),
- candidateAttest=()=>attestProviderCandidate(env)
+ candidateAttest=()=>attestProviderCandidate(env),
+ webhookGet=fetch
 }={}){
  validateRelease(env);
  if(!/^[a-f0-9]{32}$/i.test(String(env.CLOUDFLARE_ACCOUNT_ID||""))||
@@ -69,7 +70,7 @@ export async function promotePublic(env=process.env,{
    smoke,
    afterPromotion:async()=>{
      await candidateAttest();
-     const r=await fetch("https://api.edusentia.com/api/billing/paystack/webhook",{
+     const r=await webhookGet("https://api.edusentia.com/api/billing/paystack/webhook",{
        method:"GET",redirect:"error",signal:AbortSignal.timeout(12000)
      });
      if(r.status!==405)fail("PUBLIC_WEBHOOK_ROUTE_NOT_RESTRICTED");
