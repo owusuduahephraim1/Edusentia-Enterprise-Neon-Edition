@@ -3,7 +3,7 @@
 insert into platform.school_registrations values
 ('11111111-1111-4111-8111-111111111111','admin@alpha.example.test'),
 ('22222222-2222-4222-8222-222222222222','admin@beta.example.test'),
-('33333333-3333-4333-8333-333333333333','admin@gamma.example.test');
+('33333333-3333-4333-8333-333333333333','primary@gamma.example.test');
 insert into platform.tenant_control values
 ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','11111111-1111-4111-8111-111111111111',
  'ABC-000001','ABC26-000001','School Alpha','admin@alpha.example.test','isolated_ready','active'),
@@ -61,8 +61,12 @@ end $test$;
 -- A different tenant remains independent.
 do $test$ begin
  if platform.issue_self_service_admin_password_reset(
-   'GAM-000003','admin@gamma.example.test',repeat('5',64)) is null then
+   'GAM-000003','primary@gamma.example.test',repeat('5',64)) is null then
   raise exception 'OTHER_TENANT_CANNOT_RESET';end if;
+ if not exists(select 1 from platform.tenant_admin_handoff_tokens where
+    tenant_id='cccccccc-cccc-4ccc-8ccc-cccccccccccc' and
+    admin_email='admin@gamma.example.test') then
+   raise exception 'PASSWORD_RESET_REDIRECTED_TO_CONTACT';end if;
  if has_function_privilege('public',
    'platform.issue_self_service_admin_password_reset(text,text,text)','EXECUTE') then
    raise exception 'PASSWORD_RESET_FUNCTION_PUBLIC';end if;
