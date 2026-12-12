@@ -1,0 +1,69 @@
+diff --git a/tests/student-public-alias-restore-guards.test.mjs b/tests/student-public-alias-restore-guards.test.mjs
+index 43b3b0a..f75835e 100644
+--- a/tests/student-public-alias-restore-guards.test.mjs
++++ b/tests/student-public-alias-restore-guards.test.mjs
+@@ -1,3 +1,4 @@
++import {stripTypeScriptTypes} from "node:module";
+ import test from "node:test";
+ import assert from "node:assert/strict";
+ import {readFileSync} from "node:fs";
+@@ -83,3 +84,27 @@ test("restore checks identity, sequence and alias inventory before reconciliatio
+   assert.match(source,/restore_public_admissions_integrity_failed/);
+   assert.match(source,/if\(archivedPublicCode!==currentPublicCode\)/);
+ });
++
++test("restricted restore reads only authenticated school identity and rejects missing or conflicting metadata",async()=>{
++  const source=readFileSync(new URL("../worker/src/restore-service.ts",import.meta.url),"utf8");
++  const block=source.slice(source.indexOf("    const [schoolRows]"),source.indexOf("    if(currentPublicCode){"));
++  assert.doesNotMatch(source,/from\s+public\.school_settings/i);
++  const run=new Function("tenantTx","fail","ctx","prepared","sql",
++    "return (async()=>{"+stripTypeScriptTypes(block)+";return currentPublicCode})()");
++  const tenant_code="SRS-000004";
++  const check=(rows,settings=[{public_school_code:"SRS26"}])=>run(
++    async(_,ctx,build)=>build(parts=>{
++      assert.match(parts[0],/public\.get_bootstrap_data\(\)->'school'/);
++      assert.match(parts[0],/jsonb_typeof/);
++      return rows;
++    }),
++    (_,code)=>{throw Error(code)}, {tenantCode:tenant_code},{payload:{tables:{school_settings:settings}}},null
++  );
++  const ridge={tenant_code,public_school_code:"SRS26"};
++  assert.equal(await check([ridge]),"SRS26");
++  assert.equal(await check([{tenant_code,public_school_code:null}],[{}]),"");
++  for(const rows of [[],[ridge,ridge],[{tenant_code}],[{...ridge,tenant_code:"SCB-000003"}],[{tenant_code,public_school_code:""}]])
++    await assert.rejects(check(rows),/restore_school_identity_unavailable/);
++  for(const settings of [[],[ridge,ridge],[{}],[{public_school_code:"SCB26"}]])
++    await assert.rejects(check([ridge],settings),/restore_school_public_identity_mismatch/);
++});
+diff --git a/worker/src/restore-service.ts b/worker/src/restore-service.ts
+index a22133e..0f6e58f 100644
+--- a/worker/src/restore-service.ts
++++ b/worker/src/restore-service.ts
+@@ -222,10 +222,25 @@ export async function executeRestore(env:Env,sql:TenantSql,ctx:SessionContext,bo
+     // Older packages cannot prove immutable short-ID history for a school
+     // that has already issued public student aliases. Reject before any
+     // destructive restore-clear step, never silently reconstruct/reuse IDs.
++    // Keep school_settings private. Project only identity fields from the
++    // authenticated bootstrap RPC. Missing metadata is not a legacy null.
+     const [schoolRows]=await tenantTx<any[]>(sql,ctx,txn=>[
+-      txn`select public_school_code from public.school_settings limit 1`
++      txn`with identity_source as materialized (
++        select public.get_bootstrap_data()->'school' as school
++      )
++      select school->>'tenant_code' as tenant_code,
++             school->>'public_school_code' as public_school_code
++      from identity_source
++      where jsonb_typeof(school->'public_school_code') in ('string','null')`
+     ]);
+-    const currentPublicCode=String((schoolRows[0] as any)?.public_school_code||"");
++    const currentSchool=schoolRows[0];
++    if(schoolRows.length!==1||!ctx.tenantCode||currentSchool?.tenant_code!==ctx.tenantCode||
++       (currentSchool.public_school_code!==null&&
++        (typeof currentSchool.public_school_code!=="string"||!currentSchool.public_school_code)))
++      fail("Could not verify the current school identity","restore_school_identity_unavailable",409);
++    const currentPublicCode=String(currentSchool.public_school_code??"");
++    if(!Array.isArray(prepared.payload.tables?.school_settings)||prepared.payload.tables.school_settings.length!==1)
++      fail("Restore requires one school settings record","restore_school_public_identity_mismatch",409);
+     const archivedSchool=(prepared.payload.tables?.school_settings as any[])?.[0]||{};
+     const archivedPublicCode=String(archivedSchool.public_school_code||"");
+     // This identity never changes in either direction: a historical legacy

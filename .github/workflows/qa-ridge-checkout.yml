@@ -4,6 +4,7 @@ on:
     paths:
       - '.github/workflows/qa-ridge-checkout.yml'
       - 'scripts/qa-ridge-checkout.mjs'
+      - 'scripts/ridge-restore-identity.patch'
       - 'tests/qa-ridge-checkout.test.mjs'
       - 'scripts/applicant-staging-real-email.mjs'
   workflow_dispatch:
@@ -11,8 +12,8 @@ on:
       action:
         type: choice
         required: true
-        description: Isolated QA only, one GHS 1 Starter term TEST order, 45 minutes
-        options: [CLOSE_RIDGE_TEST, OPEN_RIDGE_TEST]
+        description: Isolated QA. Restore patch keeps checkout off. OPEN permits one GHS 1 TEST order for 45 minutes.
+        options: [CLOSE_RIDGE_TEST, PATCH_RIDGE_RESTORE_CHECKOUT_OFF, OPEN_RIDGE_TEST]
 permissions:
   contents: read
 concurrency:
@@ -26,8 +27,21 @@ jobs:
         with: {persist-credentials: false}
       - uses: actions/setup-node@v4
         with: {node-version: '22'}
+      - run: npm install --ignore-scripts
+      - name: Validate pinned restore identity fix for isolated staging
+        if: github.event_name == 'pull_request' || inputs.action == 'PATCH_RIDGE_RESTORE_CHECKOUT_OFF'
+        run: |
+          set -euo pipefail
+          source=worker/src/restore-service.ts
+          if test "$(git hash-object "$source")" = a22133eaec25fff706c0eb28924585e2319b2b2b; then
+            git apply --check scripts/ridge-restore-identity.patch
+            git apply scripts/ridge-restore-identity.patch
+          fi
+          test "$(git hash-object "$source")" = 0f6e58fac8160bd3dea17ebfa20320470f845d17
+          test "$(git hash-object tests/student-public-alias-restore-guards.test.mjs)" = f75835e1ddf5114fa8d20732e774c42f8b40b826
+          node --test tests/student-public-alias-restore-guards.test.mjs
+          npm run check:worker
       - run: |
-          npm install --ignore-scripts
           node --test tests/qa-ridge-checkout.test.mjs tests/applicant-staging-real-email.test.mjs tests/subscription-billing-*.test.mjs
           node --input-type=module <<'JS'
           import fs from 'node:fs';
@@ -48,14 +62,27 @@ jobs:
       - uses: actions/setup-node@v4
         with: {node-version: '22'}
       - run: npm install --ignore-scripts
+      - name: Validate pinned restore identity fix for isolated staging
+        if: inputs.action == 'PATCH_RIDGE_RESTORE_CHECKOUT_OFF'
+        run: |
+          set -euo pipefail
+          source=worker/src/restore-service.ts
+          if test "$(git hash-object "$source")" = a22133eaec25fff706c0eb28924585e2319b2b2b; then
+            git apply --check scripts/ridge-restore-identity.patch
+            git apply scripts/ridge-restore-identity.patch
+          fi
+          test "$(git hash-object "$source")" = 0f6e58fac8160bd3dea17ebfa20320470f845d17
+          test "$(git hash-object tests/student-public-alias-restore-guards.test.mjs)" = f75835e1ddf5114fa8d20732e774c42f8b40b826
+          node --test tests/student-public-alias-restore-guards.test.mjs
+          npm run check:worker
       - name: Attest restricted QA and verify exact serving version
         env:
-          RIDGE_ACTION: ${{ inputs.action }}
+          RIDGE_ACTION: ${{ inputs.action == 'PATCH_RIDGE_RESTORE_CHECKOUT_OFF' && 'CLOSE_RIDGE_TEST' || inputs.action }}
           APPLICANT_LOGIN_FIX_ACTION: DEPLOY_STAGING_APPLICANT_LOGIN_FIX
           EDUSENTIA_QA_CREDENTIAL_ACTION: ATTEST_ONLY_NO_WRITES
           TEACHER_STAGING_PROVISIONER_NEON_URL: ${{ secrets.TEACHER_STAGING_PROVISIONER_NEON_URL }}
           LICENSE_RENEWAL_STAGING_NEON_URL: ${{ secrets.LICENSE_RENEWAL_STAGING_NEON_URL }}
-          PAYSTACK_QA_TEST_SECRET_KEY: ${{ secrets.PAYSTACK_QA_TEST_SECRET_KEY }}
+          PAYSTACK_QA_TEST_SECRET_KEY: ${{ inputs.action == 'OPEN_RIDGE_TEST' && secrets.PAYSTACK_QA_TEST_SECRET_KEY || '' }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.TEACHER_STAGING_CF_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.TEACHER_STAGING_CF_API_TOKEN }}
           TEACHER_STAGING_EXPECTED_HOST: ${{ vars.TEACHER_STAGING_NEON_HOST }}
