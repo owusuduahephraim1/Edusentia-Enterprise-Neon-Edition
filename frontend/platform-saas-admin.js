@@ -29,6 +29,7 @@ const titles={
   tenants:["Tenants","Isolated school databases, access and lifecycle controls"],
   capacity:["Student Capacity","Licensed active-student allowances and enforcement"],
   licensing:["Licensing","Academic-period licence authorization and activation"],
+  notifications:["Email Notifications","Registration, payment and licence notification delivery history"],
   provisioning:["Provisioning","Dedicated Neon database provisioning jobs"],
   plans:["Plans","Commercial plans and feature entitlements"],
   packages:["Package Distribution","Signed Neon tenant packages and Cloudflare R2 lifecycle"],
