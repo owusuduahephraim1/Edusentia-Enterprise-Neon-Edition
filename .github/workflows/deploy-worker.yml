@@ -375,6 +375,29 @@ jobs:
           test "$(psql "$ADMIN_DATABASE_URL" -Atc "select current_database()")" = "edusentia"
           test "$(psql "$ADMIN_DATABASE_URL" -Atc "select current_user")" = "edusentia_runtime"
 
+          # Compare the complete canonical ID mapping without exporting any student row.
+          # With row_security off, PostgreSQL must refuse filtered reads.
+          nipe_admissions_digest() {
+            local nipe_url
+            nipe_url="$(BOOTSTRAP_DATABASE_URL="$ADMIN_DATABASE_URL" node -e '
+              const u=new URL(process.env.BOOTSTRAP_DATABASE_URL);
+              u.pathname="/edusentia_nis_000001";
+              process.stdout.write(u.toString());
+            ')"
+            PGOPTIONS="-c row_security=off -c default_transaction_read_only=on -c statement_timeout=30000" \
+              psql "$nipe_url" -XqAt -v ON_ERROR_STOP=1 -c "
+                select encode(sha256(convert_to(jsonb_agg(
+                  jsonb_build_array(id,admission_no,deleted_at is null) order by id
+                )::text,'UTF8')),'hex')
+                from public.students
+                having count(*)>0 and current_database()='edusentia_nis_000001'
+                  and current_user='edusentia_runtime'
+                  and (select count(*)=1 and bool_and(tenant_code='NIS-000001')
+                       from public.school_settings)"
+          }
+          nipe_before="$(nipe_admissions_digest)"
+          [[ "$nipe_before" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::Nipe admissions baseline unavailable"; exit 1; }
+
           BOOTSTRAP_DATABASE_URL="$ADMIN_DATABASE_URL" bash database/install-master.sh
 
           # Owner-only role grants are established once by production-owner-bootstrap.sh.
@@ -398,6 +421,13 @@ jobs:
           if test -f database/reference-compat/0102_permanent_student_public_aliases.sql; then
             NEON_PRODUCTION_MASTER_URL="$ADMIN_DATABASE_URL" node scripts/verify-student-public-alias-release-readiness.mjs
           fi
+
+          nipe_after="$(nipe_admissions_digest)"
+          if [[ "$nipe_before" != "$nipe_after" ]]; then
+            echo "::error::Nipe admission identities changed during migration. Stop publication and review before retrying."
+            exit 1
+          fi
+          unset nipe_before nipe_after
 
           # Wrapper roles are created or revalidated by the controlled production bootstrap.
           # Runtime has ADMIN only on these password-bearing wrappers, never on the fixed service roles.
