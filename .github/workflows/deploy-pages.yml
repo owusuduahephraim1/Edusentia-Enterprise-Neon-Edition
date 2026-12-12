@@ -8,7 +8,7 @@ on:
   # This avoids exposing the new frontend while tenant schema or Worker routes
   # are still being upgraded.
   workflow_run:
-    workflows: ["Deploy Cloudflare Worker"]
+    workflows: ["Deploy Cloudflare Worker", "Platform Email Production Release (OWNER-PROTECTED)"]
     types: [completed]
     branches: [main]
   workflow_dispatch:
