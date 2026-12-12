@@ -11,6 +11,8 @@ on:
       - 'scripts/applicant-staging-login-hotfix.mjs'
       - 'tests/applicant-login-schema-compat.test.mjs'
       - 'tests/applicant-staging-login-hotfix.test.mjs'
+      - 'tests/applicant-provisioning-preflight.test.mjs'
+      - 'worker/src/provisioning.ts'
   workflow_dispatch:
     inputs:
       action:
@@ -103,13 +105,11 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/applicant-staging-login-hotfix.mjs prepare
-      - name: Deploy ONLY existing staging Worker, preserving synthetic account
+      - name: Deploy ONLY existing staging Worker and securely capture Wrangler version ID
         id: qa_deploy
         run: |
           set -euo pipefail
-          (cd worker && npx wrangler deploy --env staging --config .wrangler.applicant-login-hotfix.jsonc \
-            --secrets-file "$RUNNER_TEMP/applicant-login-hotfix-secrets.json" --keep-vars \
-            --experimental-provision=false --experimental-auto-create=false)
+          node scripts/applicant-staging-login-hotfix.mjs deploy
       - name: Attest new serving Worker, existing QA account and healthy staging API
         id: qa_verify
         run: |
@@ -135,4 +135,6 @@ jobs:
         run: |
           rm -f worker/.wrangler.applicant-login-hotfix.jsonc \
             "$RUNNER_TEMP/applicant-login-hotfix-secrets.json" \
-            "$RUNNER_TEMP/applicant-login-hotfix-before.json"
+            "$RUNNER_TEMP/applicant-login-hotfix-before.json" \
+            "$RUNNER_TEMP/applicant-login-hotfix-deployed.json" \
+            "$RUNNER_TEMP/applicant-login-hotfix-rollback.json"
