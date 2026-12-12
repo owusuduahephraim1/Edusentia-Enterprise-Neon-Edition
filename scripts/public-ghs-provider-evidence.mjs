@@ -147,6 +147,9 @@ export async function runOwnerReadOnly(env=process.env,{query=runPsql,get=paysta
  if(!audit.allPaymentSwitchesDisabled||audit.productionMode!=="disabled")
    stop("PAYMENT_OFF_BASELINE_NOT_VERIFIED");
  const provider=await checkProviderEvidence(order,env.PAYSTACK_LIVE_PILOT_SECRET_KEY,get);
+ if(env.PUBLIC_GHS_ACTION==="AUTHORIZE_PERMANENT_PUBLIC_GHS_LIVE_RELEASE"&&
+    provider.settlement!=="provider_settled")
+   stop("PROVIDER_PAYOUT_UNRECONCILED");
  return {ok:true,digest,provider};
 }
 if(process.argv[1]&&fileURLToPath(import.meta.url)===process.argv[1]){
