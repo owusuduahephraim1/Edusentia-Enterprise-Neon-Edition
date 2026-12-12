@@ -98,6 +98,8 @@ test("Protected provider evidence refuses unapproved actor and non-main release"
   PAYSTACK_LIVE_PILOT_SECRET_KEY:"sk_live_synthetic",
   PAYSTACK_LIVE_PILOT_WEBHOOK_SECRET:"whsec_synthetic"};
  assert.equal(validateScope(good),true);
+ assert.equal(validateScope({...good,GITHUB_EVENT_NAME:"push"}),true);
+ assert.throws(()=>validateScope({...good,GITHUB_EVENT_NAME:"push",PUBLIC_GHS_ACTION:"AUTHORIZE_PERMANENT_PUBLIC_GHS_LIVE_RELEASE"}),/PUBLIC_GHS_EVIDENCE_/);
  for(const patch of [{GITHUB_REF:"refs/heads/other"},
   {GITHUB_ACTOR:"another"},{GITHUB_EVENT_NAME:"pull_request"},
   {PAYSTACK_LIVE_PILOT_SECRET_KEY:"sk_test_mock"}])
