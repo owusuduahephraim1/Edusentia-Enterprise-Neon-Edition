@@ -1,19 +1,18 @@
-name: Public GHS Paystack Live provider evidence (READ ONLY)
+name: Permanent public GHS post-release billing audit (READ ONLY)
 
 on:
   push:
     branches: [main]
     paths:
       - '.github/workflows/public-ghs-provider-readonly-audit.yml'
-      - 'scripts/public-ghs-provider-evidence.mjs'
-      - 'scripts/audit-production-paystack-worker-bindings.mjs'
-      - 'scripts/frihands-gh2-live-serving-baseline.mjs'
-      - 'tests/audit-production-paystack-worker-bindings.test.mjs'
+      - 'scripts/public-ghs-postrelease-audit.mjs'
+      - 'scripts/public-ghs-candidate-metadata.mjs'
+      - 'tests/public-ghs-postrelease-audit.test.mjs'
       - 'docs/PUBLIC_GHS_OWNER_PROTECTED_GO_LIVE_AND_FINANCE_OPS_20261212.md'
   workflow_dispatch:
     inputs:
       confirmation:
-        description: 'Type AUTHORIZE_PUBLIC_GHS_NO_CHARGE_PROVIDER_EVIDENCE'
+        description: 'Type AUDIT_PUBLIC_GHS_POSTRELEASE_READONLY. Does not charge customers or change licences.'
         required: true
         type: string
 
@@ -29,16 +28,16 @@ jobs:
       (github.event_name == 'push' ||
        (github.event_name == 'workflow_dispatch' &&
         github.triggering_actor == github.actor &&
-        inputs.confirmation == 'AUTHORIZE_PUBLIC_GHS_NO_CHARGE_PROVIDER_EVIDENCE'))
+        inputs.confirmation == 'AUDIT_PUBLIC_GHS_POSTRELEASE_READONLY'))
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     environment:
       name: paystack-live-verification
     concurrency:
-      group: public-ghs-readonly-provider-audit
+      group: public-ghs-postrelease-readonly-audit
       cancel-in-progress: false
     env:
-      PUBLIC_GHS_ACTION: AUTHORIZE_PUBLIC_GHS_NO_CHARGE_PROVIDER_EVIDENCE
+      PUBLIC_GHS_POSTRELEASE_ACTION: AUDIT_PUBLIC_GHS_POSTRELEASE_READONLY
       GHS_STARTER_TERM_MINOR: '200'
       GHS_STARTER_YEAR_MINOR: '500'
       GHS_PROFESSIONAL_TERM_MINOR: '200'
@@ -69,11 +68,15 @@ jobs:
             sudo apt-get update -qq
             sudo apt-get install -y -qq postgresql-client
           fi
-      - name: Check genuine Paystack-origin charge.success, payout, FEC, Nipe and six approved prices with GET only
+      - name: Test current 100 percent Live Worker and fail-closed source metadata
         run: |
           set -euo pipefail
-          node scripts/public-ghs-provider-evidence.mjs
-      - name: Assert no real payment, database mutation or Worker deployment occurred
+          node --test tests/public-ghs-postrelease-audit.test.mjs
+      - name: Verify actual live Worker, genuine Paystack transaction/webhook, payout state and due licences with GET only
+        run: |
+          set -euo pipefail
+          node scripts/public-ghs-postrelease-audit.mjs
+      - name: Assert no payment, licence mutation, secret rotation or Worker deployment occurred
         if: always()
         run: |
-          echo 'Read-only Paystack GET, owner Neon SELECT and Cloudflare GET only. No charge, email, applicant action, price update or deployment.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Post-release read-only Paystack GET, owner Neon SELECT, and exact Cloudflare Live serving-version GET. No charge, emails, school data updates, licence renewals, secret changes, or deployment.' >> "$GITHUB_STEP_SUMMARY"
