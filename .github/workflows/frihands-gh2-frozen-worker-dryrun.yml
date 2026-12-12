@@ -1,0 +1,90 @@
+name: Frihands GH2 frozen Worker candidate (DRY RUN, NO CHARGE)
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/frihands-gh2-frozen-worker-dryrun.yml'
+      - 'scripts/frihands-gh2-build-frozen-candidate.mjs'
+      - 'tests/frihands-gh2-frozen-source.test.mjs'
+  workflow_dispatch:
+    inputs:
+      action:
+        description: 'Build only a candidate from frozen applicant release; NO Cloudflare upload or charge'
+        required: true
+        type: choice
+        options:
+          - BUILD_FEC_GH2_FROZEN_NO_CHARGE
+
+permissions:
+  contents: read
+
+concurrency:
+  group: frihands-gh2-frozen-candidate-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  frozen-worker-candidate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: source
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: candidate
+          ref: a99447274d9ddabd3a925049c6926878c095fe02
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test source contract, frozen tree, payment-disabled scope and release boundaries
+        working-directory: source
+        run: |
+          set -euo pipefail
+          node --test tests/frihands-gh2-frozen-source.test.mjs \
+            tests/frihands-gh2-live-readonly-preflight.test.mjs
+      - name: Reconstruct exact approved applicant baseline and overlay only reviewed payment code
+        run: |
+          set -euo pipefail
+          node source/scripts/frihands-gh2-build-frozen-candidate.mjs source candidate
+          files="$(git -C candidate diff --name-only -- worker | LC_ALL=C sort)"
+          expected="$(printf '%s\n' worker/src/applicant-onboarding.ts worker/src/subscription-billing.ts worker/src/types.ts worker/wrangler.jsonc | LC_ALL=C sort)"
+          test "$files" = "$expected"
+          ! grep -R -Fq student_public_alias_sequences candidate/worker/src
+          ! grep -R -Fq student_public_aliases candidate/worker/src
+      - name: Compile frozen FEC candidate only; no version upload, deployment or payment
+        working-directory: candidate
+        run: |
+          set -euo pipefail
+          npm install --ignore-scripts --no-audit --no-fund
+          npm run check:worker
+          mkdir -p tests
+          cp ../source/tests/frihands-live-ghs2-checkout-behavior.test.mjs tests/
+          cp ../source/tests/nipe-live-ghs2-checkout-behavior.test.mjs tests/
+          cp ../source/tests/subscription-billing-mode.test.mjs tests/
+          cp ../source/tests/paystack-live-nipe-single-pilot.test.mjs tests/
+          cp ../source/tests/paystack-webhook-signature.test.mjs tests/
+          cp ../source/tests/paystack-webhook-payload-acceptance.test.mjs tests/
+          node --test \
+            tests/frihands-live-ghs2-checkout-behavior.test.mjs \
+            tests/nipe-live-ghs2-checkout-behavior.test.mjs \
+            tests/subscription-billing-mode.test.mjs \
+            tests/paystack-live-nipe-single-pilot.test.mjs \
+            tests/paystack-webhook-signature.test.mjs \
+            tests/paystack-webhook-payload-acceptance.test.mjs
+          (cd worker && npx wrangler deploy --dry-run --outdir "${RUNNER_TEMP}/fec-gh2-frozen-dryrun")
+          test -d "${RUNNER_TEMP}/fec-gh2-frozen-dryrun"
+      - name: No-charge result and remaining explicit release gates
+        if: success()
+        run: |
+          {
+            echo '### Frihands GH₵2 frozen Worker candidate: DRY RUN'
+            echo '- Candidate reconstructed from frozen source commit a99447274...'
+            echo '- Only 4 explicitly reviewed Worker paths changed; applicant and access gates preserved.'
+            echo '- Paystack, tenant data, Nipe, Cloudflare, R2 and live payment untouched.'
+            echo '- Worker and webhook behavior tested synthetically; no Cloudflare upload or deployment.'
+            echo '- Actual serving module parity and rollback exercise remain outstanding.'
+            echo '- Explicit approval required before any real GH₵2 transaction or live checkout rollout.'
+          } >> "${GITHUB_STEP_SUMMARY}"
