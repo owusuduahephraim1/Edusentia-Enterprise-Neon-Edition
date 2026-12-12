@@ -126,3 +126,23 @@ test("end-to-end audit uses only Cloudflare GET and SQL SELECT and never claims 
  assert.equal(result.serving.provisionerBindingPresent,false);
  assert.doesNotMatch(JSON.stringify(result),/synthetic-only-not-a-secret/);
 });
+test("credential audit accepts only the protected owner login with isolated storage and payments off",async()=>{
+ const {checkServingBindings}=await import("../scripts/qa-restricted-credential-readonly-audit.mjs");
+ const id="db2b86f2-659b-4879-b847-6081bce38cd5";
+ const list=bindings().concat(
+   ["SESSION_PEPPER","APPLICANT_QA_REGISTRATION_SECRET"].map(name=>({name,type:"secret_text"})),
+   Object.entries({SCHOOL_APPLICANT_LOGIN_ENABLED:"true",TURNSTILE_TEST_MODE:"true",
+     APPLICANT_QA_OWNER_INBOX:"info@edusentia.com",PAYSTACK_WEBHOOK_SIGNING_MODE:"disabled"})
+     .map(([name,text])=>({name,type:"plain_text",text})));
+ const check=()=>checkServingBindings({env,fetcher:async url=>({ok:true,json:async()=>({
+   success:true,result:url.endsWith("/deployments")?{deployments:[{id:"single",versions:[{version_id:id,percentage:100}]}]}:
+     {id,resources:{bindings:list}}
+ })})});
+ assert.equal((await check()).servingVersionId,id);
+ for(const [name,value] of [["APPLICANT_QA_OWNER_INBOX","outside@example.test"],["PAYSTACK_MODE","live"],["OBJECTS","other"]]){
+   const item=list.find(x=>x.name===name),field=name==="OBJECTS"?"bucket_name":"text",old=item[field];
+   item[field]=value;
+   await assert.rejects(check(),QaCredentialRefusal);
+   item[field]=old;
+ }
+});

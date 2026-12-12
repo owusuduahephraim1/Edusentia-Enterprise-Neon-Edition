@@ -148,7 +148,17 @@ export async function checkServingBindings({env=process.env,fetcher=fetch}={}){
     deny("QA_STAGING_DEPLOYMENT_NOT_STABLE");
   const versionId=before.versions[0].version_id;
   const version=await get("/versions/"+encodeURIComponent(versionId));
-  inspectStagingVersion(version.result,versionId);
+  try{
+    inspectStagingVersion(version.result,versionId);
+  }catch(error){
+    // The original baseline validator intentionally rejects enabled login.
+    // Require the complete protected intake contract for that state only.
+    if(error.code!=="STAGING_APPLICANT_ACTIVATION_NOT_AUTHORIZED")
+      deny("QA_STAGING_VERSION_REJECTED");
+    const {normalizeQaVersionBindings,verifyBindings}=await import("./applicant-staging-real-email.mjs");
+    try{verifyBindings(normalizeQaVersionBindings(version.result.resources.bindings));}
+    catch{deny("QA_STAGING_PROTECTED_LOGIN_REJECTED");}
+  }
   const evidence=assessWorkerBindings(version.result);
   const after=currentDeploymentSnapshot(await get("/deployments"));
   if(JSON.stringify(before)!==JSON.stringify(after))deny("QA_STAGING_DEPLOYMENT_CHANGED_DURING_AUDIT");
