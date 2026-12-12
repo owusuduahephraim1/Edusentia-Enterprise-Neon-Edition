@@ -28,7 +28,9 @@ export function buildConfig(config,env){
  const c=structuredClone(config);
  c.routes=[{pattern:"api.edusentia.com",zone_name:"edusentia.com",
    custom_domain:true,enabled:true,previews_enabled:false}];
- c.workers_dev=true;c.preview_urls=true;
+ // A zero-traffic public commercial candidate must NOT be exposed at any
+ // Workers.dev or preview URL before the owner-approved 100% cutover.
+ c.workers_dev=false;c.preview_urls=false;
  Object.assign(c.vars,{
    BILLING_CHECKOUT_ENABLED:"true",PAYSTACK_MODE:"live",PAYSTACK_LIVE_APPROVED:"true",
    PAYSTACK_LIVE_PILOT_SCOPE:"disabled",PAYSTACK_LIVE_PILOT_EXPIRES_AT:"",
