@@ -54,3 +54,19 @@ test("platform tenant list distinguishes provisioned school status from paid lic
   assert.match(ui,/t\.license_status/);
   assert.match(ui,/esc\(t\.plan_code\)/);
 });
+
+test("owner-only repair cannot use a pooled URL, wrong branch or unapproved payment environment",()=>{
+  const y=fs.readFileSync(".github/workflows/controlled-frihands-unpaid-license-repair.yml","utf8");
+  assert.match(y,/environment: paystack-live-verification/);
+  assert.match(y,/REPAIR_FRIHANDS_PENDING_PAID_LICENSE/);
+  assert.match(y,/GITHUB_ACTOR.*owusuduahephraim1/);
+  assert.match(y,/GITHUB_REF.*refs\/heads\/main/);
+  assert.match(y,/GITHUB_EVENT_NAME.*workflow_dispatch/);
+  assert.match(y,/EXPECTED_PRODUCTION_BRANCH: br-billowing-sun-b5jctvmk/);
+  assert.match(y,/EDUSENTIA_PRODUCTION_OWNER_DATABASE_URL/);
+  assert.match(y,/u\.hostname!==process\.env\.EXPECTED_PRIMARY_HOST/);
+  assert.match(y,/app\.schema_migrations/);
+  assert.match(y,/BEFORE_FINANCIAL_COUNTS/);
+  assert.match(y,/BEFORE_NIPE_FINGERPRINT/);
+  assert.doesNotMatch(y,/PAYSTACK_SECRET_KEY|--env production|create database|api\/billing\/checkout/);
+});
