@@ -22,6 +22,8 @@
     completeMfa:async(challengeToken,code)=>{const result=await request("/api/platform/auth/mfa/complete",{method:"POST",body:{challengeToken,code}});if(result?.sessionToken)savePlatformSessionToken(result.sessionToken);return result;},
     logout:async()=>{try{return await request("/api/platform/auth/logout",{method:"POST",body:{}});}finally{clearPlatformSessionToken();}},
     overview:()=>request("/api/platform/overview"),
+    emailNotifications:()=>request("/api/platform/notifications/email"),
+    retryEmailNotification:id=>request("/api/platform/notifications/email/"+encodeURIComponent(id)+"/retry",{method:"POST",body:{}}),
     billingOverview:()=>request("/api/platform/billing/overview"),
     setBillingPrice:(payload)=>request("/api/platform/billing/prices",{method:"POST",body:payload}),
     authorizeBillingOrder:(orderId,payload)=>request("/api/platform/billing/orders/"+encodeURIComponent(orderId)+"/authorize",{method:"POST",body:payload}),
