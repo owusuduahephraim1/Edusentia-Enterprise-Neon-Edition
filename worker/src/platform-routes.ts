@@ -14,6 +14,7 @@ import { inspectTenantRelease } from "./tenant-release";
 import { handlePlatformPackageAction, handlePlatformPackageTransfer } from "./platform-package-service";
 import { handleBillingWebhook, handlePlatformBilling } from "./subscription-billing";
 import { handleApplicantOnboarding } from "./applicant-onboarding";
+import { passwordResetEnabled, requestSchoolPasswordReset } from "./school-password-reset";
 
 async function authed(request:Request,env:Env){
   const ctx=await authenticatePlatform(request,env);
@@ -107,6 +108,8 @@ export async function platformRoute(request:Request,env:Env,requestId:string):Pr
     await verifyTurnstile(env,String(b.turnstileToken||""),request,"access_recovery");
     const identifier=String(b.identifier||"").trim(),contactEmail=String(b.contactEmail||"").trim().toLowerCase(),recoveryType=String(b.recoveryType||"mfa").trim();
     if(identifier.length<3||!/^\S+@\S+\.\S+$/.test(contactEmail)||!["password","mfa","both"].includes(recoveryType))return error("invalid_recovery_request","Enter the school code or administrator email and the registered primary contact email",422,requestId);
+    if(recoveryType==="password"&&passwordResetEnabled(env))
+      return json(await requestSchoolPasswordReset(env,sql,identifier,contactEmail),202);
     await sql`select platform.submit_access_recovery(${identifier},${contactEmail},${recoveryType})`;
     return json({ok:true,accepted:true,message:"If the submitted details match the registered school record, the protected request is now awaiting Platform Administrator review."},202);
   }
@@ -127,9 +130,18 @@ export async function platformRoute(request:Request,env:Env,requestId:string):Pr
     const hash=await adminSetupHash(env,token),rows=await sql`select * from platform.inspect_tenant_admin_handoff(${hash})`,handoff=rows[0] as any;
     if(!handoff)return error("setup_token_invalid_or_expired","This administrator setup link is invalid or has expired",410,requestId);
     const credential=await passwordHash(password),tenantSql=tenantDb(env,String(handoff.database_name));
-    await tenantSql`select authn.platform_set_initial_password_by_email(${handoff.tenant_id}::uuid,${String(handoff.admin_email)},${credential.hash},${credential.salt})`;
+    // Consume first, atomically in the master DB. A parallel replay can NEVER
+    // overwrite the password after the first successful token consumption.
     const consumed=await sql`select platform.consume_tenant_admin_handoff(${hash}) result`;
-    return json((consumed[0] as any)?.result||{ok:true});
+    const result=(consumed[0] as any)?.result;
+    if(!result||String(result.tenant_id)!==String(handoff.tenant_id)||
+      String(result.admin_email).toLowerCase()!==String(handoff.admin_email).toLowerCase())
+      throw Object.assign(new Error("Password setup token is no longer valid"),{code:"setup_token_invalid_or_expired",status:410});
+    await tenantSql`select authn.platform_set_initial_password_by_email(${handoff.tenant_id}::uuid,${String(handoff.admin_email)},${credential.hash},${credential.salt})`;
+    await tenantSql`update authn.login_challenges set used_at=coalesce(used_at,now())
+      where tenant_id=${handoff.tenant_id}::uuid and used_at is null
+      and user_id in (select u.id from authn.users u where lower(u.email)=lower(${String(handoff.admin_email)}))`;
+    return json(result);
   }
 
   if(method==="POST"&&p==="/api/platform/bootstrap/initialize"){
