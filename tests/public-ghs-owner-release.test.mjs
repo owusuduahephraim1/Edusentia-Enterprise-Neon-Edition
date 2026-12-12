@@ -94,6 +94,8 @@ test("Cloudflare configuration is never committed with live billing toggles enab
  assert.equal(uploaded.vars.PAYSTACK_COMMERCIAL_PRICE_SHA256,HASH);
  assert.equal(uploaded.vars.BILLING_CHECKOUT_ENABLED,"true");
  assert.equal(uploaded.vars.PAYSTACK_COMMERCIAL_RELEASE,"public-ghs-v1");
+ assert.equal(uploaded.workers_dev,false);
+ assert.equal(uploaded.preview_urls,false);
  assert.equal(prepared.vars.BILLING_CHECKOUT_ENABLED,"false");
  assert.equal(cfg.vars.BILLING_CHECKOUT_ENABLED,"false");
  assert.throws(()=>buildConfig(prepared,{
