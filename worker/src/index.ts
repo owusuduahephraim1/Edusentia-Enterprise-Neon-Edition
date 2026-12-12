@@ -2,6 +2,7 @@ import type { Env } from "./types";
 import { route } from "./routes";
 import { corsHeaders, error, isAllowedAppOrigin, withHeaders } from "./http";
 import { dispatchScheduledNotifications } from "./notification-dispatcher";
+import { dispatchPlatformEmails } from "./platform-email-notifications";
 import { dispatchScheduledBackups } from "./backup-service";
 import { platformPackageMaintenance } from "./platform-package-service";
 import { db } from "./db";
