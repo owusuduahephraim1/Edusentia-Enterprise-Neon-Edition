@@ -19,10 +19,10 @@ export function validateRelease(env){
     env.GITHUB_REF!=="refs/heads/main"||
     env.PUBLIC_GHS_ACTION!==ACTION||
     env.PUBLIC_GHS_PROVIDER_AUDIT_PASS!=="true"||
-    env.PUBLIC_GHS_FINAL_FINANCE_ACCEPTANCE!=="true"||
+    env.PUBLIC_GHS_PAYOUT_ACKNOWLEDGED!=="true"||
     !ID.test(String(env.PUBLIC_GHS_CANDIDATE_VERSION||""))||
     env.PUBLIC_GHS_CANDIDATE_VERSION===ORIGINAL)
-    fail("PROTECTED_OWNER_AND_PROVIDER_AUDIT_REQUIRED");
+    fail("PROTECTED_OWNER_PROVIDER_AND_PAYOUT_ACK_REQUIRED");
  return true;
 }
 async function cfGet(env){

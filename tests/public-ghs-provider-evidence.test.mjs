@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {checkProviderEvidence,confirmWebhook,confirmTransaction,
-  validateOrder,paystackGet,validateScope} from "../scripts/public-ghs-provider-evidence.mjs";
+  validateOrder,paystackGet,validateScope,authorizeVerifiedPaymentBeforePayout} from "../scripts/public-ghs-provider-evidence.mjs";
 const order={
  reference:"EDS-11111111-2222-4333-8444-555555555555",
  providerId:"1234567890",amount:200,currency:"GHS",status:"active",
@@ -72,6 +72,43 @@ test("Pending merchant payout does not masquerade as completed settlement",async
  const result=await checkProviderEvidence(order,"sk_live_synthetic",get);
  assert.equal(result.settlement,"provider_pending");
  assert.equal(result.bankDepositIndependentlyVerified,false);
+});
+test("Ghana bank payout minimum does not convert a verified GHS2 payment into a failure",async()=>{
+ const ready={PUBLIC_GHS_ACTION:"AUTHORIZE_PERMANENT_PUBLIC_GHS_LIVE_RELEASE",
+  PUBLIC_GHS_PAYOUT_ACKNOWLEDGED:"true"};
+ for(const status of ["provider_pending","not_yet_batched"]){
+  const accepted=authorizeVerifiedPaymentBeforePayout(ready,{
+   payment:true,webhookDelivered:true,settlement:status});
+  assert.equal(accepted.ok,true);
+  assert.equal(accepted.financeRelease,true);
+  assert.equal(accepted.unreconciledMerchantPayout,true);
+  assert.equal(accepted.bankDepositCertified,false);
+ }
+ for(const patch of [
+  {PUBLIC_GHS_PAYOUT_ACKNOWLEDGED:"false"},
+  {PUBLIC_GHS_PAYOUT_ACKNOWLEDGED:undefined}
+ ])assert.throws(()=>authorizeVerifiedPaymentBeforePayout({...ready,...patch},{
+  payment:true,webhookDelivered:true,settlement:"provider_pending"
+ }),/EXPLICIT_PENDING_PAYOUT_ACKNOWLEDGMENT_REQUIRED/);
+ for(const patch of [
+  {payment:false},{webhookDelivered:false},
+  {settlement:"provider_failed"},{settlement:"unverified"},
+  {settlement:undefined}
+ ])assert.throws(()=>authorizeVerifiedPaymentBeforePayout(ready,{
+  payment:true,webhookDelivered:true,settlement:"provider_pending",...patch
+ }),/PUBLIC_GHS_EVIDENCE_/);
+ const paid=authorizeVerifiedPaymentBeforePayout(ready,{
+  payment:true,webhookDelivered:true,settlement:"provider_settled"});
+ assert.equal(paid.unreconciledMerchantPayout,false);
+});
+test("A failed payout is reported honestly and cannot authorize a production release",async()=>{
+ const {get}=fakeGet("failed");
+ const result=await checkProviderEvidence(order,"sk_live_synthetic",get);
+ assert.equal(result.settlement,"provider_failed");
+ assert.throws(()=>authorizeVerifiedPaymentBeforePayout({
+  PUBLIC_GHS_ACTION:"AUTHORIZE_PERMANENT_PUBLIC_GHS_LIVE_RELEASE",
+  PUBLIC_GHS_PAYOUT_ACKNOWLEDGED:"true"
+ },result),/PROVIDER_PAYOUT_FAILURE_OR_UNKNOWN_STATUS/);
 });
 test("Missing or failed Paystack-origin webhook fails the entire readiness gate",async()=>{
  const {get}=fakeGet("success",{...event,status:"Failed",response_code:500});

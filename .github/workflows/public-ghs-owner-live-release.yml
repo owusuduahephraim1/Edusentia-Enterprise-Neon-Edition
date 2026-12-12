@@ -15,6 +15,10 @@ on:
         description: 'Type AUTHORIZE_PERMANENT_PUBLIC_GHS_LIVE_RELEASE. No customer payment is initiated.'
         required: true
         type: string
+      payout_pending_acknowledged:
+        description: 'I acknowledge verified customer payments can await merchant payout (Ghana bank minimum GHS 50); I will reconcile payouts separately.'
+        required: true
+        type: boolean
 
 permissions:
   contents: read
@@ -71,7 +75,8 @@ jobs:
       github.actor == 'owusuduahephraim1' &&
       github.triggering_actor == github.actor &&
       github.ref == 'refs/heads/main' &&
-      inputs.confirmation == 'AUTHORIZE_PERMANENT_PUBLIC_GHS_LIVE_RELEASE'
+      inputs.confirmation == 'AUTHORIZE_PERMANENT_PUBLIC_GHS_LIVE_RELEASE' &&
+      inputs.payout_pending_acknowledged == true
     concurrency:
       group: cloudflare-worker-production
       cancel-in-progress: false
@@ -81,6 +86,7 @@ jobs:
       name: paystack-live-verification
     env:
       PUBLIC_GHS_ACTION: ${{ inputs.confirmation }}
+      PUBLIC_GHS_PAYOUT_ACKNOWLEDGED: ${{ inputs.payout_pending_acknowledged }}
       FEC_ROLLBACK_AUDIT_ACTION: ATTEST_FEC_GH2_SERVING_ROLLBACK_READONLY
       GHS_STARTER_TERM_MINOR: '200'
       GHS_STARTER_YEAR_MINOR: '500'
@@ -124,12 +130,12 @@ jobs:
             sudo apt-get update -qq
             sudo apt-get install -y -qq postgresql-client
           fi
-      - name: Check approved prices, Paystack-origin webhook, genuine Live payment and settled payout via GET ONLY
+      - name: Check approved prices, verified Paystack Live payment, genuine webhook and payout state via GET ONLY
         run: |
           set -euo pipefail
           node source/scripts/public-ghs-provider-evidence.mjs
           echo 'PUBLIC_GHS_PROVIDER_AUDIT_PASS=true' >> "$GITHUB_ENV"
-          echo 'PUBLIC_GHS_FINAL_FINANCE_ACCEPTANCE=true' >> "$GITHUB_ENV"
+          echo 'PUBLIC_GHS_PAYOUT_ACKNOWLEDGED=true' >> "$GITHUB_ENV"
       - name: Reconstruct immutable original baseline and prove serving JavaScript module SHA-256
         run: |
           set -euo pipefail
@@ -162,7 +168,9 @@ jobs:
             echo '### Permanent public GHS subscription release'
             echo '- Public registration uses verified applicant accounts and protected school access.'
             echo '- Six approved price amounts bound to SHA-256, never the browser.'
-            echo '- Genuine Paystack webhook and payout evidence passed before releasing.'
+            echo '- Genuine Paystack transaction and provider-origin webhook passed before releasing.'
+            echo '- Merchant payout may remain pending; explicit owner acknowledgment and ongoing reconciliation required.'
+            echo '- Bank deposit has NOT been independently certified by this workflow.'
             echo '- Original checkout-off Worker pinned for emergency rollback.'
             echo '- No customer payment, school record or licence created by deployment.'
           } >> "$GITHUB_STEP_SUMMARY"

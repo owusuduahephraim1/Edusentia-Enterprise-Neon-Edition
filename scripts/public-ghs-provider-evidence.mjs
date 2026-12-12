@@ -100,7 +100,7 @@ export async function checkProviderEvidence(order,secret,get=paystackGet){
  const settlements=await get("/settlement?perPage=50&from=2026-12-11T00%3A00%3A00.000Z",secret);
  if(!Array.isArray(settlements.data)||settlements.meta?.pageCount>1)
    stop("SETTLEMENT_INVENTORY_INCOMPLETE");
- let outcome="pending";
+ let outcome="not_yet_batched";
  let seen=0;
  for(const s of settlements.data){
    if(!INT.test(String(s?.id||""))||s?.domain!=="live"||s?.currency!=="GHS")
@@ -114,7 +114,10 @@ export async function checkProviderEvidence(order,secret,get=paystackGet){
          if(String(t.id)!==String(order.providerId)||Number(t.amount)!==200||
            t.currency!=="GHS"||t.status!=="success")stop("SETTLEMENT_TRANSACTION_MISMATCH");
          seen++;
-         outcome=s.status==="success"?"provider_settled":"provider_pending";
+         if(s.status==="success")outcome="provider_settled";
+         else if(s.status==="pending"||s.status==="processing")outcome="provider_pending";
+         else if(s.status==="failed")outcome="provider_failed";
+         else stop("UNRECOGNIZED_PAYOUT_STATUS");
        }
      }
      if(seen>1)stop("DUPLICATE_SETTLEMENT_MATCH");
@@ -129,6 +132,23 @@ export async function checkProviderEvidence(order,secret,get=paystackGet){
  }
  return {payment:true,webhookDelivered:true,settlement:outcome,
    bankDepositIndependentlyVerified:false};
+}
+// Bank/MoMo payout is a separate merchant receivable. Ghana bank payouts
+// may have a GHS 50 minimum, which a verified GHS 2 pilot cannot meet alone.
+// Never falsely call it settled. Require per-release owner acknowledgment,
+// and reject failed/unknown provider payouts. Customer transaction success,
+// webhook delivery, six-price SHA and tenant protections remain hard gates.
+export function authorizeVerifiedPaymentBeforePayout(env,provider){
+ if(env.PUBLIC_GHS_ACTION!=="AUTHORIZE_PERMANENT_PUBLIC_GHS_LIVE_RELEASE")
+   return {ok:true,financeRelease:false,payoutStatus:provider?.settlement};
+ if(env.PUBLIC_GHS_PAYOUT_ACKNOWLEDGED!=="true")
+   stop("EXPLICIT_PENDING_PAYOUT_ACKNOWLEDGMENT_REQUIRED");
+ if(provider?.payment!==true||provider?.webhookDelivered!==true)
+   stop("VERIFIED_LIVE_PAYMENT_OR_WEBHOOK_REQUIRED");
+ if(!["provider_settled","provider_pending","not_yet_batched"].includes(provider?.settlement))
+   stop("PROVIDER_PAYOUT_FAILURE_OR_UNKNOWN_STATUS");
+ return {ok:true,financeRelease:true,payoutStatus:provider.settlement,
+   bankDepositCertified:false,unreconciledMerchantPayout:provider.settlement!=="provider_settled"};
 }
 export async function runOwnerReadOnly(env=process.env,{query=runPsql,get=paystackGet,
   workerAudit=auditDeployedPaystackBindings}={}){
@@ -148,10 +168,8 @@ export async function runOwnerReadOnly(env=process.env,{query=runPsql,get=paysta
  if(!audit.allPaymentSwitchesDisabled||audit.productionMode!=="disabled")
    stop("PAYMENT_OFF_BASELINE_NOT_VERIFIED");
  const provider=await checkProviderEvidence(order,env.PAYSTACK_LIVE_PILOT_SECRET_KEY,get);
- if(env.PUBLIC_GHS_ACTION==="AUTHORIZE_PERMANENT_PUBLIC_GHS_LIVE_RELEASE"&&
-    provider.settlement!=="provider_settled")
-   stop("PROVIDER_PAYOUT_UNRECONCILED");
- return {ok:true,digest,provider};
+ const finance=authorizeVerifiedPaymentBeforePayout(env,provider);
+ return {ok:true,digest,provider,finance};
 }
 if(process.argv[1]&&fileURLToPath(import.meta.url)===process.argv[1]){
  try{
@@ -160,7 +178,10 @@ if(process.argv[1]&&fileURLToPath(import.meta.url)===process.argv[1]){
   console.log("Six owner-approved prices SHA256: "+r.digest);
   console.log("One existing FEC live payment and Paystack-origin charge.success 2xx delivery: PASS");
   console.log("Provider settlement status: "+r.provider.settlement);
-  console.log("Bank statement not independently verified by Paystack APIs.");
+  console.log("Bank receipt not independently verified by Paystack APIs.");
+  if(r.finance.unreconciledMerchantPayout){
+   console.log("OWNER_ACKNOWLEDGED_PAYOUT_PENDING_FINANCIAL_RECONCILIATION_OPEN");
+  }
   console.log("No transaction initialized; no Paystack POST; no Neon/Cloudflare write.");
   if(process.env.GITHUB_STEP_SUMMARY){
    const {appendFileSync}=await import("node:fs");
@@ -170,6 +191,7 @@ if(process.argv[1]&&fileURLToPath(import.meta.url)===process.argv[1]){
     "- Genuine provider-origin charge.success to exact production Worker, 2xx: **PASS**\n"+
     "- Provider settlement status: **"+r.provider.settlement+"**\n"+
     "- Bank deposit independently attested: **NO** (requires bank evidence)\n"+
+    "- Unreconciled merchant payout: **"+(r.finance.unreconciledMerchantPayout?"YES (owner acknowledged)":"NO/unknown")+"**\n"+
     "- Approved six tariff digest: \`"+r.digest+"\`\n"+
     "- No charge, live configuration change, tenant or billing ledger write.\n");
   }

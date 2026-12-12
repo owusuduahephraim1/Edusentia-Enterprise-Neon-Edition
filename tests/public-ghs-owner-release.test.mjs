@@ -54,7 +54,7 @@ const safeOwner={
  GITHUB_EVENT_NAME:"workflow_dispatch",
  PUBLIC_GHS_ACTION:"AUTHORIZE_PERMANENT_PUBLIC_GHS_LIVE_RELEASE",
  PUBLIC_GHS_PROVIDER_AUDIT_PASS:"true",
- PUBLIC_GHS_FINAL_FINANCE_ACCEPTANCE:"true",
+ PUBLIC_GHS_PAYOUT_ACKNOWLEDGED:"true",
  PUBLIC_GHS_CANDIDATE_VERSION:CANDIDATE,
  CLOUDFLARE_ACCOUNT_ID:"a".repeat(32),
  CLOUDFLARE_API_TOKEN:"synthetic-not-real-cloudflare-token"
@@ -113,7 +113,7 @@ test("Owner release denied without provider, finance, main branch and owner iden
  assert.equal(validateRelease(safeOwner),true);
  for(const patch of [
   {PUBLIC_GHS_PROVIDER_AUDIT_PASS:"false"},
-  {PUBLIC_GHS_FINAL_FINANCE_ACCEPTANCE:"false"},
+  {PUBLIC_GHS_PAYOUT_ACKNOWLEDGED:"false"},
   {GITHUB_REF:"refs/heads/feature"},
   {GITHUB_ACTOR:"other"},
   {PUBLIC_GHS_CANDIDATE_VERSION:ORIGINAL}
