@@ -103,6 +103,9 @@ export async function platformRoute(request:Request,env:Env,requestId:string):Pr
     return json({ok:true,school:{...rows[0],public_school_code:schoolCode===canonicalCode?null:schoolCode}});
   }
 
+  if(method==="GET"&&p==="/api/public/password-reset-capability")
+    return json({ok:true,passwordResetEmailEnabled:passwordResetEnabled(env)});
+
   if(method==="POST"&&p==="/api/public/access-recovery"){
     const b=await readJson<any>(request);
     await verifyTurnstile(env,String(b.turnstileToken||""),request,"access_recovery");
