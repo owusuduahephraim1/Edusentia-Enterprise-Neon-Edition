@@ -23,7 +23,7 @@ const start=source.indexOf("const isReady=");
 const end=source.indexOf("function paymentCallbackUrl(",start);
 assert.ok(start>=0&&end>start,"Actual payment guard missing");
 const helperStart=source.indexOf("const COMMERCIAL_PRICE_KEYS=");
-const helperEnd=source.indexOf("function emailFor(",helperStart);
+const helperEnd=source.indexOf("// END_PUBLIC_COMMERCIAL_PRICE_GATE",helperStart);
 assert.ok(helperStart>=0&&helperEnd>helperStart,"Commercial price gate missing");
 const js=stripTypeScriptTypes(source.slice(start,end),{mode:"transform"})+"\n"+
  stripTypeScriptTypes(source.slice(helperStart,helperEnd),{mode:"transform"});
