@@ -439,7 +439,11 @@ export async function handlePlatformBilling(request:Request,env:Env,sql:any,ctx:
         join platform.license_plans lp on lp.code=p.plan_code order by lp.sort_order,p.period_type`,
       sql`select o.id,o.tenant_id,t.school_name,t.tenant_code,o.reference,o.plan_code,o.period_type,
         o.amount_minor,o.currency,o.status,o.created_at,o.verified_at,o.authorized_at,
-        a.status as activation_status from platform.billing_orders o
+        a.status as activation_status,
+        (t.requires_paid_activation is true and not exists (
+          select 1 from platform.billing_orders prior
+          where prior.tenant_id=o.tenant_id and prior.status='active'
+        )) as initial_paid_coverage from platform.billing_orders o
         left join platform.tenant_control t on t.tenant_id=o.tenant_id
         left join platform.plan_authorizations a on a.id=o.authorization_id
         order by o.created_at desc limit 200`,

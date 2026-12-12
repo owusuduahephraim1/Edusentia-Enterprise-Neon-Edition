@@ -21,3 +21,18 @@ test("authorization and replacement both guard before provider and SQL issuance"
    assert.ok(guard<section.lastIndexOf("await assertPaidOrderStillSettled("));
  }
 });
+test("first payment keeps approved dates and zero grace, renewal preserves paid coverage",()=>{
+ const ui=fs.readFileSync("frontend/platform-saas-admin.js","utf8");
+ const read=name=>ui.split("\n").find(line=>line.startsWith("function "+name+"("));
+ const defaults=new Function([read("dateValue"),read("plusDays"),
+   ui.slice(ui.indexOf("function paidCoverageDefaults"),ui.indexOf("function openBillingApproval")),
+   "return paidCoverageDefaults"].join("\n"))();
+ const school={license_period_type:"academic_term",license_started_at:"2026-12-12T00:00:00Z",
+   license_expires_at:"2027-04-11T23:59:59.999Z",license_grace_days:0,license_period_label:"Term 1"};
+ const order={period_type:"academic_term",initial_paid_coverage:true};
+ const today=new Date("2026-12-12T12:00:00Z");
+ assert.deepEqual(defaults(order,school,today),{start:"2026-12-12",end:"2027-04-11",grace:0,label:"Term 1"});
+ assert.equal(defaults({...order,initial_paid_coverage:false},school,today).start,"2027-04-12");
+ assert.equal(defaults({...order,period_type:"academic_year"},school,today).start,"2026-12-12");
+ assert.match(source,/prior\.tenant_id=o\.tenant_id and prior\.status='active'/);
+});
