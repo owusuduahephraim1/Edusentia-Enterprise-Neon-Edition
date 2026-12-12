@@ -27,6 +27,10 @@ Do not silently replace with market-rate estimates. A future price change requir
 - Future schools need verified self-service registration, approved provisioning to `isolated_ready`, their own MFA-verified School System Administrator, and a valid approved price. Public checkout cannot activate a tenant; Platform Super Administrator must reverify payment and issue a single-use code.
 - The original protected payment-disabled serving Worker `80d5bb58-0f65-4818-8832-0a0c962b24ca` is the exact rollback target. Do not redeploy full current `main` Worker, which contains independently unreleased work.
 
+## Automatic owner-protected read-only Paystack evidence
+
+A second workflow, `.github/workflows/public-ghs-provider-readonly-audit.yml`, triggers on an owner merge to `main` affecting the audit files. It uses the protected `paystack-live-verification` environment to check real Paystack-origin delivery, current payout status, all six approved price rows and preserved school licences using GET/SELECT only. It may await a GitHub environment reviewer. A successful read-only audit is not permission for live traffic promotion.
+
 ## Owner-protected release
 
 Workflow: `.github/workflows/public-ghs-owner-live-release.yml`.
