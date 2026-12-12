@@ -1,0 +1,65 @@
+name: Permanent public GHS emergency close (OWNER-PROTECTED)
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/public-ghs-owner-emergency-close.yml'
+      - 'scripts/public-ghs-emergency-close.mjs'
+      - 'scripts/public-ghs-candidate-metadata.mjs'
+      - 'tests/public-ghs-owner-release.test.mjs'
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: 'Type RESTORE_PUBLIC_GHS_ORIGINAL_PAYMENT_OFF_WORKER'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  rollback-contracts:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify guarded emergency rollback using only synthetic Worker metadata
+        run: |
+          set -euo pipefail
+          node --test tests/public-ghs-owner-release.test.mjs
+
+  owner-close-live:
+    needs: rollback-contracts
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.repository == 'owusuduahephraim1/Edusentia-Enterprise-Neon-Edition' &&
+      github.actor == 'owusuduahephraim1' &&
+      github.triggering_actor == github.actor &&
+      github.ref == 'refs/heads/main' &&
+      inputs.confirmation == 'RESTORE_PUBLIC_GHS_ORIGINAL_PAYMENT_OFF_WORKER'
+    concurrency:
+      group: cloudflare-worker-production
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    environment:
+      name: paystack-live-verification
+    env:
+      PUBLIC_GHS_CLOSE_ACTION: ${{ inputs.confirmation }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Restore immutable original payment-disabled Worker at 100 percent and verify public health
+        run: |
+          set -euo pipefail
+          node scripts/public-ghs-emergency-close.mjs
