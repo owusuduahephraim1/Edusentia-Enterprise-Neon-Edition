@@ -55,18 +55,16 @@ test("platform tenant list distinguishes provisioned school status from paid lic
   assert.match(ui,/esc\(t\.plan_code\)/);
 });
 
-test("owner-only repair cannot use a pooled URL, wrong branch or unapproved payment environment",()=>{
-  const y=fs.readFileSync(".github/workflows/controlled-frihands-unpaid-license-repair.yml","utf8");
-  assert.match(y,/environment: paystack-live-verification/);
-  assert.match(y,/REPAIR_FRIHANDS_PENDING_PAID_LICENSE/);
-  assert.match(y,/GITHUB_ACTOR.*owusuduahephraim1/);
-  assert.match(y,/GITHUB_REF.*refs\/heads\/main/);
-  assert.match(y,/GITHUB_EVENT_NAME.*workflow_dispatch/);
-  assert.match(y,/EXPECTED_PRODUCTION_BRANCH: br-billowing-sun-b5jctvmk/);
-  assert.match(y,/EDUSENTIA_PRODUCTION_OWNER_DATABASE_URL/);
-  assert.match(y,/u\.hostname!==process\.env\.EXPECTED_PRIMARY_HOST/);
-  assert.match(y,/app\.schema_migrations/);
-  assert.match(y,/BEFORE_FINANCIAL_COUNTS/);
-  assert.match(y,/BEFORE_NIPE_FINGERPRINT/);
-  assert.doesNotMatch(y,/PAYSTACK_SECRET_KEY|--env production|create database|api\/billing\/checkout/);
+test("reviewed production migration and generalized owner gate remain separate",()=>{
+ const migration=fs.readFileSync("database/migrations/0025p_paid_license_provisioning_invariant.sql","utf8");
+ const workflow=fs.readFileSync(".github/workflows/global-paid-license-invariant.yml","utf8");
+ assert.match(migration,/DO \$scope\$/);
+ assert.match(migration,/current_database\(\)<>'edusentia'/);
+ assert.match(workflow,/environment: paystack-live-verification/);
+ assert.match(workflow,/EDUSENTIA_PRODUCTION_OWNER_DATABASE_URL/);
+ assert.match(workflow,/CHECK_GLOBAL_PAID_LICENSE_READINESS/);
+ assert.match(workflow,/APPLY_GLOBAL_PAID_LICENSE_INVARIANT/);
+ assert.match(workflow,/github.actor == 'owusuduahephraim1'/);
+ assert.match(workflow,/node --test tests\/paid-provisioning-license-invariant.test.mjs/);
+ assert.doesNotMatch(workflow,/REPAIR_FRIHANDS|FEC-000004|PAYSTACK_SECRET_KEY/);
 });
