@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {inspectBindings,assertContext,PINNED_SERVING_VERSION} from "../scripts/applicant-selfservice-owner-preflight.mjs";
+import {inspectReleaseBaseline,inspectBindings,assertContext,PINNED_SERVING_VERSION} from "../scripts/applicant-selfservice-owner-preflight.mjs";
 
 const now=Date.parse("2026-12-11T20:30:00.000Z");
 const secretNames=["DATABASE_URL","PROVISIONER_DATABASE_URL","SESSION_PEPPER","TURNSTILE_SECRET",
@@ -28,7 +28,7 @@ function mutate(fields){
   return livePilot().map(b=>Object.hasOwn(fields,b.name)?{...b,text:fields[b.name]}:b);
 }
 test("preflight accepts the EXACT expired Nipe-only Live pilot actually preserved by universal SBA",()=>{
-  assert.equal(PINNED_SERVING_VERSION,"2f127bd8-90e9-431a-a857-2030fdbd902d");
+  assert.equal(PINNED_SERVING_VERSION,"dc010de6-4c78-4624-9d10-7dc84e69f5d3");
   const flags=inspectBindings(livePilot(),secrets(),now);
   assert.equal(flags.verifiedSenderPair,true);
   assert.equal(flags.applicantLoginDisabled,true);
@@ -85,5 +85,18 @@ test("read-only audit remains owner, branch, workflow and explicit intent locked
   for(const field of ["GITHUB_REF","GITHUB_ACTOR","GITHUB_EVENT_NAME",
     "APPLICANT_RELEASE_READ_ONLY","CLOUDFLARE_API_TOKEN"]){
     assert.throws(()=>assertContext({...env,[field]:"invalid"}));
+  }
+});
+
+test("the pinned post-migration Worker rejects old pilots and staging or commercial flags",()=>{
+  const disabled=mutate({BILLING_CHECKOUT_ENABLED:"false",PAYSTACK_MODE:"disabled",
+    PAYSTACK_LIVE_APPROVED:"false",PAYSTACK_WEBHOOK_SIGNING_MODE:"disabled",
+    PAYSTACK_LIVE_PILOT_SCOPE:"disabled",PAYSTACK_LIVE_PILOT_EXPIRES_AT:""});
+  assert.equal(inspectReleaseBaseline(disabled,secrets()).noNewPaymentAuthorization,true);
+  assert.throws(()=>inspectReleaseBaseline(livePilot(),secrets()));
+  for(const name of ["TURNSTILE_TEST_MODE","PAYSTACK_COMMERCIAL_RELEASE","PAYSTACK_COMMERCIAL_TENANT",
+    "PAYSTACK_COMMERCIAL_PILOT_ACCEPTED","APPLICANT_QA_REGISTRATION_SECRET"]){
+    assert.throws(()=>inspectReleaseBaseline([...disabled,{name,type:"plain_text",text:"true"}],secrets()));
+    assert.throws(()=>inspectReleaseBaseline(disabled,[...secrets(),{name,type:"secret_text"}]));
   }
 });
