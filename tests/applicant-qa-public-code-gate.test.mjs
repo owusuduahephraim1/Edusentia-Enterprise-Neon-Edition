@@ -44,6 +44,13 @@ test("preflight allows only owner, default branch and exact independent Neon QA 
     {GITHUB_RUN_ID:"invalid-id"},
     {QA_TENANT_TEMPLATE_OWNER_URL:"postgresql://edusentia_owner:synthetic@production.example.test/edusentia?sslmode=require"}
   ])assert.throws(()=>assertScope({...env,...patch}));
+  assert.throws(()=>assertScope({...env,QA_TENANT_TEMPLATE_OWNER_URL:""}),
+    /QA_PUBLIC_CODE_QA_OWNER_SECRET_MISSING/);
+  assert.throws(()=>assertScope({...env,QA_TENANT_TEMPLATE_OWNER_URL:"   "}),
+    /QA_PUBLIC_CODE_QA_OWNER_SECRET_MISSING/);
+  assert.throws(()=>assertScope({...env,
+    QA_TENANT_TEMPLATE_OWNER_URL:"postgresql://someone:fake@production.example.com/edusentia?sslmode=require"}),
+    /QA_PUBLIC_CODE_QA_OWNER_SECRET_INVALID/);
   assert.throws(()=>assertScope({...env,APPLICANT_QA_SCHEMA_ACTION:INSTALL},{install:true}));
   assert.equal(assertScope({...env,APPLICANT_QA_SCHEMA_ACTION:INSTALL,
     APPLICANT_QA_SCHEMA_APPROVAL:APPROVAL},{install:true}).database,"edusentia");
@@ -139,6 +146,10 @@ test("release workflow never runs database schema installation on PR, schedule o
   assert.match(yaml,/github.actor == 'owusuduahephraim1'/);
   assert.match(yaml,/github.ref == 'refs\/heads\/main'/);
   assert.match(yaml,/secrets.QA_TENANT_TEMPLATE_OWNER_URL/);
+  assert.match(yaml,/QA_TENANT_TEMPLATE_OWNER_URL:-/);
+  assert.match(yaml,/::error title=Missing QA owner database connection/);
+  assert.ok(yaml.indexOf("Require QA-only Neon database owner secret")<
+    yaml.indexOf("Execute exactly approved QA-only additive 0025n"));
   assert.match(yaml,/applicant-qa-public-code-gate\.mjs preflight/);
   assert.match(yaml,/applicant-qa-public-code-gate\.mjs install/);
   assert.doesNotMatch(yaml,/PAYSTACK_SECRET_KEY|PROVISIONER_DATABASE_URL|create database|--env production|schedule:/);
