@@ -163,6 +163,29 @@ export async function platformRoute(request:Request,env:Env,requestId:string):Pr
 
   if(!p.startsWith("/api/platform/"))return null;
   const ctx=await authed(request,env);
+  // AAL2 Platform Super Administrator only. The source-of-truth email audit
+  // never grants payment, registration or licence mutation privileges.
+  if(p==="/api/platform/notifications/email"&&method==="GET"){
+    if(env.PLATFORM_EMAIL_NOTIFICATIONS_ENABLED!=="true")
+      return error("notification_service_disabled","System emails are not enabled",503,requestId);
+    const jobs=await sql`select id,event_type,recipient_role,recipient_email,
+      school_name,status,attempts,manual_retries,next_attempt_at,
+      accepted_at,last_error_code,created_at
+      from platform.system_email_outbox
+      order by created_at desc limit 100`;
+    return json({ok:true,jobs});
+  }
+  const retryJob=p.match(/^\/api\/platform\/notifications\/email\/([0-9a-f-]{36})\/retry$/i);
+  if(method==="POST"&&retryJob){
+    if(env.PLATFORM_EMAIL_NOTIFICATIONS_ENABLED!=="true")
+      return error("notification_service_disabled","System emails are not enabled",503,requestId);
+    const rows=await sql`select platform.retry_system_email_job(
+      ${retryJob[1]}::uuid,${ctx.userId}::uuid) retried`;
+    if((rows[0] as any)?.retried!==true)
+      return error("email_not_retryable","Only exhausted email deliveries can be retried",409,requestId);
+    return json({ok:true,retried:true});
+  }
+
   const billingAdmin=await handlePlatformBilling(request,env,sql,ctx,requestId);
   if(billingAdmin)return billingAdmin;
 
