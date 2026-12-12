@@ -1,0 +1,168 @@
+name: Permanent public GHS Paystack release (OWNER-PROTECTED)
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/public-ghs-owner-live-release.yml'
+      - 'scripts/public-ghs-*'
+      - 'tests/public-ghs-*'
+      - 'worker/src/subscription-billing.ts'
+      - 'worker/src/applicant-onboarding.ts'
+      - 'worker/src/types.ts'
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: 'Type AUTHORIZE_PERMANENT_PUBLIC_GHS_LIVE_RELEASE. No customer payment is initiated.'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  no-charge-contracts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: source
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: candidate
+          ref: a99447274d9ddabd3a925049c6926878c095fe02
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test provider evidence, public pricing, existing pilots and exact rollback
+        working-directory: source
+        run: |
+          set -euo pipefail
+          node --test \
+            tests/public-ghs-provider-evidence.test.mjs \
+            tests/public-ghs-owner-release.test.mjs \
+            tests/public-commercial-ghs-price-lock.test.mjs \
+            tests/frihands-live-ghs2-checkout-behavior.test.mjs \
+            tests/nipe-live-ghs2-checkout-behavior.test.mjs \
+            tests/subscription-billing-mode.test.mjs
+      - name: Build original pinned Worker plus exactly four reviewed public overlays
+        run: |
+          set -euo pipefail
+          node source/scripts/public-ghs-build-frozen-candidate.mjs source candidate
+          changed="$(git -C candidate diff --name-only -- worker | LC_ALL=C sort)"
+          expected="$(printf '%s\n' worker/src/applicant-onboarding.ts worker/src/subscription-billing.ts worker/src/types.ts worker/wrangler.jsonc | LC_ALL=C sort)"
+          test "$changed" = "$expected"
+      - name: Verify frozen Worker compilation and Wrangler dry-run with checkout disabled
+        working-directory: candidate
+        run: |
+          set -euo pipefail
+          npm install --ignore-scripts --no-audit --no-fund
+          npm run check:worker
+          (cd worker && npx --yes wrangler@4.151.3 deploy --dry-run --outdir "$RUNNER_TEMP/public-ghs-candidate")
+          test -d "$RUNNER_TEMP/public-ghs-candidate"
+
+  owner-protected-live:
+    needs: no-charge-contracts
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.repository == 'owusuduahephraim1/Edusentia-Enterprise-Neon-Edition' &&
+      github.actor == 'owusuduahephraim1' &&
+      github.triggering_actor == github.actor &&
+      github.ref == 'refs/heads/main' &&
+      inputs.confirmation == 'AUTHORIZE_PERMANENT_PUBLIC_GHS_LIVE_RELEASE'
+    concurrency:
+      group: cloudflare-worker-production
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    environment:
+      name: paystack-live-verification
+    env:
+      PUBLIC_GHS_ACTION: ${{ inputs.confirmation }}
+      FEC_ROLLBACK_AUDIT_ACTION: ATTEST_FEC_GH2_SERVING_ROLLBACK_READONLY
+      GHS_STARTER_TERM_MINOR: '200'
+      GHS_STARTER_YEAR_MINOR: '500'
+      GHS_PROFESSIONAL_TERM_MINOR: '200'
+      GHS_PROFESSIONAL_YEAR_MINOR: '1000'
+      GHS_ENTERPRISE_TERM_MINOR: '200'
+      GHS_ENTERPRISE_YEAR_MINOR: '2000'
+      OWNER_DATABASE_URL: ${{ secrets.EDUSENTIA_PRODUCTION_OWNER_DATABASE_URL }}
+      PAYSTACK_LIVE_PILOT_SECRET_KEY: ${{ secrets.PAYSTACK_LIVE_PILOT_SECRET_KEY }}
+      PAYSTACK_LIVE_PILOT_WEBHOOK_SECRET: ${{ secrets.PAYSTACK_LIVE_PILOT_WEBHOOK_SECRET }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: source
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: candidate
+          ref: a99447274d9ddabd3a925049c6926878c095fe02
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: frozen-baseline
+          ref: a99447274d9ddabd3a925049c6926878c095fe02
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Require exact unmodified owner main and original checkout-disabled 100 percent Worker
+        run: |
+          set -euo pipefail
+          test "$(git -C source rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C source ls-remote origin refs/heads/main | cut -f 1)" = "$GITHUB_SHA"
+          node source/scripts/frihands-gh2-live-serving-baseline.mjs
+      - name: Install PostgreSQL client for master read-only payment evidence
+        run: |
+          set -euo pipefail
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq postgresql-client
+          fi
+      - name: Check approved prices, Paystack-origin webhook, genuine Live payment and settled payout via GET ONLY
+        run: |
+          set -euo pipefail
+          node source/scripts/public-ghs-provider-evidence.mjs
+          echo 'PUBLIC_GHS_PROVIDER_AUDIT_PASS=true' >> "$GITHUB_ENV"
+          echo 'PUBLIC_GHS_FINAL_FINANCE_ACCEPTANCE=true' >> "$GITHUB_ENV"
+      - name: Reconstruct immutable original baseline and prove serving JavaScript module SHA-256
+        run: |
+          set -euo pipefail
+          node --input-type=module -e 'import {inspectSourceReconstruction} from "./source/scripts/fec-gh2-serving-module-parity.mjs"; inspectSourceReconstruction({srcDir:"frozen-baseline"});'
+          (cd frozen-baseline && npm install --ignore-scripts --no-audit --no-fund)
+          (cd frozen-baseline/worker && npx --yes wrangler@4.151.3 deploy --dry-run --outdir "$RUNNER_TEMP/public-ghs-original")
+          FEC_FROZEN_BASELINE_DIR="$RUNNER_TEMP/public-ghs-original" node source/scripts/fec-gh2-serving-module-parity.mjs
+      - name: Build verified public registration plus billing only on the frozen production source
+        run: |
+          set -euo pipefail
+          node source/scripts/public-ghs-build-frozen-candidate.mjs source candidate
+          (cd candidate && npm install --ignore-scripts --no-audit --no-fund && npm run check:worker)
+      - name: Upload inactive public Live version with protected merchant credentials, no traffic change
+        run: |
+          set -euo pipefail
+          node source/scripts/public-ghs-inactive-upload.mjs
+          node source/scripts/frihands-gh2-live-serving-baseline.mjs
+      - name: Recheck every inactive version flag, approved price SHA and original secret descriptor
+        working-directory: source
+        run: |
+          set -euo pipefail
+          node scripts/public-ghs-candidate-metadata.mjs
+      - name: Owner-protected 100 percent promotion with mandatory health checks and rollback
+        run: |
+          set -euo pipefail
+          node source/scripts/public-ghs-promote-rollback.mjs
+      - name: Record release result
+        run: |
+          {
+            echo '### Permanent public GHS subscription release'
+            echo '- Public registration uses verified applicant accounts and protected school access.'
+            echo '- Six approved price amounts bound to SHA-256, never the browser.'
+            echo '- Genuine Paystack webhook and payout evidence passed before releasing.'
+            echo '- Original checkout-off Worker pinned for emergency rollback.'
+            echo '- No customer payment, school record or licence created by deployment.'
+          } >> "$GITHUB_STEP_SUMMARY"
