@@ -53,6 +53,8 @@ export interface Env {
   PAYSTACK_WEBHOOK_SECRET?: string;
   RESEND_API_KEY?: string;
   EMAIL_FROM?: string;
+  /** Opt-in platform transactional emails. Never enables payments, licences or applicant approvals. */
+  PLATFORM_EMAIL_NOTIFICATIONS_ENABLED?: string;
   BACKUP_ENCRYPTION_KEY?: string;
   BACKUP_SIGNING_SECRET?: string;
   RESTORE_IMPORT_KEY?: string;
