@@ -34,6 +34,11 @@ export function buildEmailCandidate({sourceDir="source",candidateDir="candidate"
  const service="worker/src/platform-email-notifications.ts";
  if(fs.existsSync(path.join(dst,service)))fail("EMAIL_MODULE_ALREADY_IN_FROZEN_TREE");
  fs.copyFileSync(path.join(src,service),path.join(dst,service));
+ // The email-bearing Worker now also imports the guarded school-admin reset
+ // module. Keep its opt-in off in frozen candidates and never alter billing.
+ const resetModule="worker/src/school-password-reset.ts";
+ if(fs.existsSync(path.join(dst,resetModule)))fail("RESET_MODULE_ALREADY_IN_FROZEN_TREE");
+ fs.copyFileSync(path.join(src,resetModule),path.join(dst,resetModule));
  const index=fs.readFileSync(path.join(dst,"worker/src/index.ts"),"utf8");
  const platform=fs.readFileSync(path.join(dst,"worker/src/platform-routes.ts"),"utf8");
  const module=fs.readFileSync(path.join(dst,service),"utf8");
@@ -55,7 +60,7 @@ export function buildEmailCandidate({sourceDir="source",candidateDir="candidate"
  const untracked=git(dst,"ls-files","--others","--exclude-standard","--","worker").split("\n")
   .filter(Boolean).sort();
  if(JSON.stringify(changed)!==JSON.stringify(REQUIRED)||
-    JSON.stringify(untracked)!==JSON.stringify([service]))
+    JSON.stringify(untracked)!==JSON.stringify([service,resetModule].sort()))
   fail("UNRELATED_FROZEN_WORKER_SOURCE_DETECTED");
  return {ok:true,changed,untracked,source:BASE_COMMERCIAL_SOURCE,
   approvedTariffsPreserved:true,existingPublicCheckoutUnchanged:true,
