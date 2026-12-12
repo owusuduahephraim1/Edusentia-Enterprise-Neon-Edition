@@ -9,6 +9,13 @@ const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const REF=/^EDS-[0-9a-f-]{36}$/i;
 const PERIODS=new Set(["academic_term","academic_year"]);
 const PLANS=new Set(["starter","professional","enterprise"]);
+// Only the exact, already-verified FEC tenant is eligible in the Frihands
+// pilot. Do not derive this identity from an untrusted school code in a URL.
+const FEC_PILOT_SCOPE="fec-starter-term-ghs2-v1";
+const FEC_PILOT_TENANT="58778ba5-2de6-4c03-83ac-53eff96e2f8a";
+const FEC_PILOT_CODE="FEC-000004";
+const FEC_PILOT_PUBLIC_CODE="FEC26";
+const FEC_PILOT_ORDER_KEY="00000000-0000-4000-8000-000000000028";
 const fail=(message:string,code="billing_validation_error",status=422)=>Object.assign(new Error(message),{code,status});
 const clean=(value:unknown,max=300)=>String(value??"").trim().slice(0,max);
 // All collection modes fail closed. Live payment acceptance additionally needs
@@ -34,7 +41,8 @@ const isReady=(env:Env)=>{
   const livePilotExpiry=Date.parse(String(env.PAYSTACK_LIVE_PILOT_EXPIRES_AT||""));
   const livePilotWindow=Number.isFinite(livePilotExpiry)&&
     livePilotExpiry>now&&livePilotExpiry<=now+24*60*60*1000&&
-    env.PAYSTACK_LIVE_PILOT_SCOPE==="nis-enterprise-term-ghs2-v1";
+    (env.PAYSTACK_LIVE_PILOT_SCOPE==="nis-enterprise-term-ghs2-v1"||
+      env.PAYSTACK_LIVE_PILOT_SCOPE===FEC_PILOT_SCOPE);
   // Commercial checkout requires a separately deployed release decision.
   // The protected single-school run expires and cannot double as public approval.
   const commercial=env.PAYSTACK_LIVE_PILOT_SCOPE==="disabled"&&(
@@ -307,14 +315,38 @@ export async function handleSchoolBilling(request:Request,env:Env,sql:any,ctx:Se
   const commercial=env.PAYSTACK_MODE==="live"&&!!env.PAYSTACK_COMMERCIAL_RELEASE;
   const single= commercial&&env.PAYSTACK_COMMERCIAL_RELEASE==="single-school-ghs-v1";
   const allowedSchool=!single||env.PAYSTACK_COMMERCIAL_TENANT===ctx.tenantId;
+  const fecPilot=env.PAYSTACK_MODE==="live"&&!commercial&&
+    env.PAYSTACK_LIVE_PILOT_SCOPE===FEC_PILOT_SCOPE;
   if(method==="GET"&&p==="/api/billing/catalog"){
     const prices=await sql`select p.plan_code,lp.name as plan_name,p.period_type,p.amount_minor,p.currency,p.enabled
       from platform.billing_prices p join platform.license_plans lp on lp.code=p.plan_code
       where lp.active=true order by lp.sort_order,p.period_type`;
-    const currentRows=await sql`select plan_code,tenant_code from platform.tenant_control where tenant_id=${ctx.tenantId}::uuid limit 1`;
+    const currentRows=await sql`select plan_code,tenant_code,public_school_code,
+       status,database_state,license_status,requires_paid_activation
+       from platform.tenant_control where tenant_id=${ctx.tenantId}::uuid limit 1`;
+    const current=currentRows[0] as any;
+    const fecAuthorized=fecPilot&&ctx.tenantId===FEC_PILOT_TENANT&&
+      current?.tenant_code===FEC_PILOT_CODE&&
+      current?.public_school_code===FEC_PILOT_PUBLIC_CODE&&
+      current?.plan_code==="starter"&&
+      current?.status==="active"&&current?.database_state==="isolated_ready"&&
+      current?.requires_paid_activation===true&&
+      current?.license_status==="pending_activation";
+    const nipeAuthorized=env.PAYSTACK_LIVE_PILOT_SCOPE==="nis-enterprise-term-ghs2-v1"&&
+      current?.tenant_code==="NIS-000001";
     const checkoutReady=isReady(env)&&allowedSchool&&(commercial||
-      env.PAYSTACK_MODE!=="live"||String((currentRows[0] as any)?.tenant_code||"")==="NIS-000001"
-    );
+      env.PAYSTACK_MODE!=="live"||nipeAuthorized||fecAuthorized);
+    // Do not advertise the other five plan/period quotes during one Starter
+    // term pilot. The server independently enforces the same selection.
+    if(fecPilot){
+      for(const quote of prices as any[]){
+        if(!fecAuthorized||quote.plan_code!=="starter"||
+           quote.period_type!=="academic_term"){
+          quote.enabled=false;
+          quote.amount_minor=null;
+        }
+      }
+    }
     const addOns=await sql`select code,name,description,amount_minor,currency,enabled,fulfilment_ready
       from platform.billing_addon_prices order by code`;
     const orders=await sql`select o.id,o.reference,o.plan_code,o.period_type,o.amount_minor,o.currency,o.status,
@@ -335,18 +367,40 @@ export async function handleSchoolBilling(request:Request,env:Env,sql:any,ctx:Se
       return error("invalid_purchase_selection","Choose a valid plan, period and purchase request",422,requestId);
     if(!allowedSchool)return error("commercial_scope_denied","This school is outside the approved rollout",403,requestId);
     const pilot=env.PAYSTACK_MODE==="live"&&!commercial;
+    // Reject cross-tenant FEC requests BEFORE any database writes or Paystack
+    // network calls. Tenant code and payment entitlement are rechecked below.
+    if(fecPilot&&ctx.tenantId!==FEC_PILOT_TENANT)
+      return error("live_pilot_scope_denied","This school is outside the approved live pilot",403,requestId);
     // The fixed per-tenant idempotency key enforces AT MOST ONE persisted
     // payment request under the master database's unique(tenant_id,request_key).
     // Concurrent browser requests cannot create two different pilot orders.
-    const requestKey=pilot?"00000000-0000-4000-8000-000000000026":submittedKey;
+    const requestKey=pilot?(fecPilot?FEC_PILOT_ORDER_KEY:
+      "00000000-0000-4000-8000-000000000026"):submittedKey;
     const orderKey=single?"00000000-0000-4000-8000-000000000027":requestKey;
     if(pilot){
-      if(planCode!=="enterprise"||periodType!=="academic_term")
-        return error("live_pilot_scope_denied","The live pilot is limited to Enterprise Academic Term",403,requestId);
-      const tenant=await sql`select tenant_code from platform.tenant_control
-        where tenant_id=${ctx.tenantId}::uuid and status='active' limit 1`;
-      if(String((tenant[0] as any)?.tenant_code||"")!=="NIS-000001")
-        return error("live_pilot_scope_denied","Live checkout is restricted to the approved school",403,requestId);
+      if(fecPilot){
+        if(planCode!=="starter"||periodType!=="academic_term")
+          return error("live_pilot_scope_denied","The Frihands live pilot permits Starter Academic Term only",403,requestId);
+        const tenant=await sql`select tenant_code,public_school_code,plan_code,
+          license_status,requires_paid_activation,database_state
+          from platform.tenant_control where tenant_id=${ctx.tenantId}::uuid
+            and status='active' limit 1`;
+        const state=tenant[0] as any;
+        if(state?.tenant_code!==FEC_PILOT_CODE||
+           state?.public_school_code!==FEC_PILOT_PUBLIC_CODE||
+           state?.plan_code!=="starter"||
+           state?.license_status!=="pending_activation"||
+           state?.requires_paid_activation!==true||
+           state?.database_state!=="isolated_ready")
+          return error("live_pilot_scope_denied","Frihands tenant or unpaid licence state did not match the approved pilot",403,requestId);
+      }else{
+        if(planCode!=="enterprise"||periodType!=="academic_term")
+          return error("live_pilot_scope_denied","The live pilot is limited to Enterprise Academic Term",403,requestId);
+        const tenant=await sql`select tenant_code from platform.tenant_control
+          where tenant_id=${ctx.tenantId}::uuid and status='active' limit 1`;
+        if(String((tenant[0] as any)?.tenant_code||"")!=="NIS-000001")
+          return error("live_pilot_scope_denied","Live checkout is restricted to the approved school",403,requestId);
+      }
     }
     const quoted=await sql`select p.amount_minor,p.currency from platform.billing_prices p
       join platform.license_plans lp on lp.code=p.plan_code
@@ -385,7 +439,7 @@ export async function handleSchoolBilling(request:Request,env:Env,sql:any,ctx:Se
       const anyPrior=await sql`select count(*)::integer as n from platform.billing_orders
         where tenant_id=${ctx.tenantId}::uuid`;
       if(Number((anyPrior[0] as any)?.n||0)!==0)
-        return error("live_pilot_already_attempted","Only one live Nipe pilot checkout is authorized. Reconcile the existing order.",409,requestId);
+        return error("live_pilot_already_attempted","Only one live pilot checkout is authorized for this school. Reconcile the existing order.",409,requestId);
     }
     if(Number((count[0] as any)?.n||0)>=6)return error("checkout_limit","Too many checkout requests. Try again later.",429,requestId);
     const reference="EDS-"+crypto.randomUUID();

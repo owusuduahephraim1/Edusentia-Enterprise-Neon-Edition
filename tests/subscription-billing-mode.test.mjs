@@ -6,7 +6,8 @@ const wrangler=JSON.parse(fs.readFileSync("worker/wrangler.jsonc","utf8"));
 const start=source.indexOf("const isReady=");
 const end=source.indexOf("function paymentCallbackUrl(",start);
 assert.ok(start>=0&&end>start);
-const text=source.slice(start,end).replace("(env:Env)","(env)");
+const constants=source.slice(source.indexOf("const FEC_PILOT_SCOPE="),source.indexOf("const fail=("));
+const text=constants+"\n"+source.slice(start,end).replace("(env:Env)","(env)");
 const isReady=new Function(text+"\nreturn isReady;")();
 const valid={
  BILLING_CHECKOUT_ENABLED:"true",

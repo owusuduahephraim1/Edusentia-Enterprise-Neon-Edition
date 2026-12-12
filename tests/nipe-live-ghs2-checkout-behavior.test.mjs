@@ -10,7 +10,8 @@ const source=readFileSync("worker/src/subscription-billing.ts","utf8");
 const extract=(a,b)=>{const i=source.indexOf(a),j=source.indexOf(b,i);
  assert.ok(i>=0&&j>i,"Missing actual Worker logic: "+a);
  return stripTypeScriptTypes(source.slice(i,j).replace(/^export /,""),{mode:"transform"});};
-const code=[extract("const isReady=","function paymentCallbackUrl("),
+const code=[extract("const FEC_PILOT_SCOPE=","const fail=("),
+ extract("const isReady=","function paymentCallbackUrl("),
  extract("function requireSchoolMfa(","async function paystack("),
  extract("export async function handleSchoolBilling(","function authorizationCode(")].join("\n");
 const tenant="9830da5f-6b7c-4dc4-8920-1a57bc8df242";
