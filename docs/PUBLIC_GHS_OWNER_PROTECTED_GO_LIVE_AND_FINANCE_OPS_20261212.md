@@ -31,6 +31,10 @@ Do not silently replace with market-rate estimates. A future price change requir
 
 A second workflow, `.github/workflows/public-ghs-provider-readonly-audit.yml`, triggers on an owner merge to `main` affecting the audit files. It uses the protected `paystack-live-verification` environment to check real Paystack-origin delivery, current payout status, all six approved price rows and preserved school licences using GET/SELECT only. It may await a GitHub environment reviewer. A successful read-only audit is not permission for live traffic promotion.
 
+## Production Worker configuration attestation after FEC pilot closure
+
+Cloudflare's generic `/workers/scripts/<name>/settings` can show settings for the latest uploaded **inactive** Worker version. It is not trustworthy evidence that the version actually handling traffic has billing on or off. The protected Paystack readiness audit must perform Cloudflare GET-only deployment discovery, resolve the one version serving exactly 100%, read that exact version's bindings and protected secret-name inventory, and verify the same deployment ID is still serving after the read. At the end of the Frihands pilot, the approved payment-off rollback version is `80d5bb58-0f65-4818-8832-0a0c962b24ca`. An unexpected serving version, split traffic, missing secret descriptors, active diagnostic, or altered payment flag blocks release. Do not rewrite Cloudflare settings or disable customer payments in response to a misleading nonserving configuration report.
+
 ## Owner-protected release
 
 Workflow: `.github/workflows/public-ghs-owner-live-release.yml`.

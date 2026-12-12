@@ -6,6 +6,9 @@ on:
     paths:
       - '.github/workflows/public-ghs-provider-readonly-audit.yml'
       - 'scripts/public-ghs-provider-evidence.mjs'
+      - 'scripts/audit-production-paystack-worker-bindings.mjs'
+      - 'scripts/frihands-gh2-live-serving-baseline.mjs'
+      - 'tests/audit-production-paystack-worker-bindings.test.mjs'
       - 'docs/PUBLIC_GHS_OWNER_PROTECTED_GO_LIVE_AND_FINANCE_OPS_20261212.md'
   workflow_dispatch:
     inputs:
