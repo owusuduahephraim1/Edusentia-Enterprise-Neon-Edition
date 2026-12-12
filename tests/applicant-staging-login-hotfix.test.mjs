@@ -65,10 +65,13 @@ function fakeCloudflare(id,mode,{split=false,wrongMode=false}={}){
         ]:[{version_id:id,percentage:100}]
       }]}),{status:200});
     }
-    if(url.includes("/versions/"))
+    if(url.includes("/versions/")){
+      const bindings=buildBindings(mode);
+      if(wrongMode)bindings.find(x=>x.name==="SCHOOL_APPLICANT_LOGIN_ENABLED").text="unsafe";
       return new Response(JSON.stringify({success:true,result:{
-        id,resources:{bindings:buildBindings(wrongMode?"other":mode)}
+        id,resources:{bindings}
       }}),{status:200});
+    }
     throw Error("unexpected Cloudflare url");
   };
 }
