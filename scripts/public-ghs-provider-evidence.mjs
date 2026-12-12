@@ -118,8 +118,11 @@ export async function checkProviderEvidence(order,secret,get=paystackGet){
      }
      if(seen>1)stop("DUPLICATE_SETTLEMENT_MATCH");
      if(Number(txs.meta?.pageCount||1)>4)stop("SETTLEMENT_TRANSACTIONS_PAGE_CAP");
+     const last=Number(txs.meta?.pageCount||1);
+     if(!Number.isSafeInteger(last)||last<1)stop("SETTLEMENT_PAGE_METADATA_INVALID");
+     if(page>=last)break;
      page++;
-   }while(page<=Number((settlements.data.length&&1)?1:1));
+   }while(page<=4);
    // Payment can be awaiting payout within Paystack: absence is explicitly
    // recorded as pending. Do not infer settlement from the paid receipt.
  }
