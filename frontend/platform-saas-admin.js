@@ -570,6 +570,52 @@ function renderPlans(m){
   const cards=(m.plans||[]).map(p=>`<article class="pa-plan"><h4>${esc(p.name)}</h4><p>${esc(p.description||"")}</p><div class="pa-plan-meta"><div><span>Code</span><strong>${esc(p.code)}</strong></div><div><span>Billing</span><strong>${esc(p.billing_cycle)}</strong></div><div><span>Price</span><strong>${esc(money(p.price_amount,p.currency))}</strong></div><div><span>Students</span><strong>${p.limits?.max_students??"Unlimited"}</strong></div><div><span>Status</span><strong>${p.active?"Active":"Inactive"}</strong></div></div></article>`);
   $("#paContent").innerHTML=`${pageHead("Plans","Reference plan entitlements used for isolated tenant licences")}<section class="pa-plan-grid">${cards.join("")||empty("No plans are configured.")}</section>`;
 }
+async function renderEmailNotifications(){
+  const root=$("#paContent");
+  if(!root||state.view!=="notifications")return;
+  root.innerHTML=pageHead("Email Notifications","Protected platform registration, payment and licence email delivery",
+    '<button class="pa-btn secondary" data-action="email-refresh" type="button">Refresh deliveries</button>')+
+    '<section class="pa-panel" aria-label="Notification history"><div class="pa-panel-body">Loading the protected email delivery register…</div></section>';
+  try{
+    const response=await packageApi().emailNotifications();
+    if(state.view!=="notifications"||!$("#paContent"))return;
+    const jobs=Array.isArray(response.jobs)?response.jobs:[];
+    const accepted=jobs.filter(j=>j.status==="accepted").length;
+    const queued=jobs.filter(j=>j.status==="pending"||j.status==="sending").length;
+    const dead=jobs.filter(j=>j.status==="dead").length;
+    const rows=jobs.map(j=>{
+      const retry=j.status==="dead"
+        ?'<button type="button" class="pa-btn warning small" data-action="email-retry" data-id="'+esc(j.id)+'">Retry delivery</button>'
+        :'<span class="muted">—</span>';
+      return '<tr><td><strong>'+esc(j.school_name)+'</strong><br><small>'+esc(j.event_type.replaceAll("_"," "))+'</small></td>'+
+        '<td>'+esc(j.recipient_role.replaceAll("_"," "))+'<br><small>'+esc(j.recipient_email)+'</small></td>'+
+        '<td>'+badge(j.status)+'</td><td>'+Number(j.attempts||0)+'</td>'+
+        '<td>'+fmt(j.created_at)+'<br><small>'+esc(j.last_error_code||"")+'</small></td>'+
+        '<td>'+retry+'</td></tr>';
+    });
+    $("#paContent").innerHTML=pageHead("Email Notifications",
+      "Resend acceptance is not proof of inbox delivery. Provider delivery/bounces require Resend review.",
+      '<button class="pa-btn secondary" type="button" data-action="email-refresh">Refresh deliveries</button>')+
+      '<section class="pa-stat-grid">'+
+      '<article class="pa-stat"><div><span>Provider accepted</span><strong>'+accepted+'</strong></div></article>'+
+      '<article class="pa-stat"><div><span>Awaiting dispatch</span><strong>'+queued+'</strong></div></article>'+
+      '<article class="pa-stat"><div><span>Needs attention</span><strong>'+dead+'</strong></div></article>'+
+      '</section><section class="pa-panel" aria-label="Email notification history"><div class="pa-panel-body pa-health-scroll">'+
+      (rows.length?table(["School and event","Recipient","State","Attempts","Created and error","Action"],rows)
+        :empty("No platform transactional emails have been queued. New verified events will appear here."))+
+      '</div></section>';
+  }catch(err){
+    if(state.view!=="notifications"||!$("#paContent"))return;
+    const disabled=err?.code==="notification_service_disabled";
+    $("#paContent").innerHTML=pageHead("Email Notifications",
+      "Protected system-wide registration, payment and licence communication")+
+      '<section class="pa-panel"><div class="pa-panel-body">'+
+      (disabled?empty("Notifications are awaiting owner-protected production activation. No emails have been sent by this page.")
+        :empty("Unable to retrieve email delivery history. Check the protected platform connection."))+
+      '</div></section>';
+    if(!disabled)status(err?.message||"Could not load email notifications.","error");
+  }
+}
 function renderHealth(m){
   const g=m.releaseGate||{},checks=g.checks||{},jobs=m.deletionJobs||[];
   const hRows=(m.tenantHealth||[]).slice(0,80).map(h=>`<tr><td><code>${esc(String(h.tenant_id).slice(0,8))}…</code></td><td>${h.healthy?badge("healthy"):badge("degraded")}</td><td>${esc(JSON.stringify(h.services||[]).slice(0,220))}</td><td>${fmt(h.checked_at)}</td></tr>`);
@@ -700,6 +746,22 @@ async function action(event){
   const jump=event.target.closest("[data-view-jump]");if(jump){setView(jump.dataset.viewJump);return;}
   const b=event.target.closest("[data-action]");if(!b)return;
   const id=b.dataset.id,action=b.dataset.action,t=tenantById(id),r=registrationById(id);
+  if(action==="email-refresh"){
+    await renderEmailNotifications();
+    return;
+  }
+  if(action==="email-retry"){
+    b.disabled=true;
+    try{
+      await packageApi().retryEmailNotification(id);
+      status("The exhausted email has been queued for another bounded delivery attempt.","success");
+      await renderEmailNotifications();
+    }catch(err){
+      status(err?.message||"This email cannot be retried.","error");
+      b.disabled=false;
+    }
+    return;
+  }
   if(action==="approve"&&r){openApproval(r);return;}
   if(action==="capacity"&&t){openCapacity(t);return;}
   if(action==="license"&&t){openLicense(t);return;}
