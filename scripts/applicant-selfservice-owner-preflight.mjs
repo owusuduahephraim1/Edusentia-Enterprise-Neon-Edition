@@ -6,7 +6,7 @@ import {assertServingDeployment} from "./nis-sba-serving-deployment.mjs";
 import {validateServingPaymentBindings} from "./nis-sba-payment-state-policy.mjs";
 
 export const WORKER="edusentia-enterprise-neon-api";
-export const PINNED_SERVING_VERSION="2f127bd8-90e9-431a-a857-2030fdbd902d";
+export const PINNED_SERVING_VERSION="dc010de6-4c78-4624-9d10-7dc84e69f5d3";
 const REQUIRED_SECRETS=["DATABASE_URL","PROVISIONER_DATABASE_URL",
   "SESSION_PEPPER","TURNSTILE_SECRET","RESEND_API_KEY","EMAIL_FROM"];
 
@@ -67,6 +67,25 @@ export function inspectBindings(bindings,secretNames,now=Date.now()){
     noNewPaymentAuthorization:true
   });
 }
+// The post-migration Worker is deliberately stricter than historical
+// payment configurations. An expired live pilot is not this release.
+export function inspectReleaseBaseline(bindings,secretNames){
+  const checked=inspectBindings(bindings,secretNames);
+  const byName=new Map(bindings.map(b=>[b.name,b]));
+  for(const [name,expected] of Object.entries({
+    BILLING_CHECKOUT_ENABLED:"false",PAYSTACK_MODE:"disabled",
+    PAYSTACK_WEBHOOK_SIGNING_MODE:"disabled",PAYSTACK_LIVE_APPROVED:"false",
+    PAYSTACK_LIVE_PILOT_SCOPE:"disabled",PAYSTACK_LIVE_PILOT_EXPIRES_AT:""
+  })){
+    const binding=byName.get(name);
+    if(binding?.type!=="plain_text"||binding.text!==expected)fail("payment baseline drift");
+  }
+  for(const name of ["PAYSTACK_COMMERCIAL_RELEASE","PAYSTACK_COMMERCIAL_TENANT",
+    "PAYSTACK_COMMERCIAL_PILOT_ACCEPTED","TURNSTILE_TEST_MODE","APPLICANT_QA_REGISTRATION_SECRET"]){
+    if(byName.has(name)||secretNames.some(s=>s.name===name))fail("unexpected rollout or QA binding");
+  }
+  return checked;
+}
 export function assertContext(env){
   if(env.GITHUB_REPOSITORY!=="owusuduahephraim1/Edusentia-Enterprise-Neon-Edition"||
      env.GITHUB_REF!=="refs/heads/main"||
@@ -95,7 +114,7 @@ export async function run(env=process.env){
   const v=await cloudflareGet(env,"/workers/workers/"+WORKER+"/versions/"+PINNED_SERVING_VERSION);
   if(v.id!==PINNED_SERVING_VERSION)fail("Cloudflare version identity mismatch");
   const secrets=await cloudflareGet(env,"/workers/scripts/"+WORKER+"/secrets");
-  const checked=inspectBindings(v.bindings,secrets);
+  const checked=inspectReleaseBaseline(v.bindings,secrets);
   // Never write v/secrets/bindings to logs or any file. No secret values printed.
   const safe={servingWorker:WORKER,version:PINNED_SERVING_VERSION,...checked,
     noProductionMutation:true,noEmailSent:true,noCredentialsExposed:true};
