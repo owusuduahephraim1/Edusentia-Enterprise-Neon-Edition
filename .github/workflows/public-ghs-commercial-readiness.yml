@@ -1,0 +1,118 @@
+name: Public GHS commercial pricing owner attestation (READ ONLY)
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/public-ghs-commercial-readiness.yml'
+      - 'worker/src/subscription-billing.ts'
+      - 'worker/src/types.ts'
+      - 'scripts/public-ghs-price-schedule.mjs'
+      - 'scripts/public-ghs-commercial-readiness.mjs'
+      - 'tests/public-commercial-ghs-price-lock.test.mjs'
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: 'Type AUTHORIZE_PUBLIC_GHS_PRICE_ATTESTATION_ONLY. No checkout deployment or charge.'
+        required: true
+        type: string
+      starter_term_minor:
+        description: 'Approved Starter academic term price in pesewas (e.g., 12000 means GHS 120)'
+        required: true
+        type: string
+      starter_year_minor:
+        description: 'Approved Starter academic year price in pesewas'
+        required: true
+        type: string
+      professional_term_minor:
+        description: 'Approved Professional academic term price in pesewas'
+        required: true
+        type: string
+      professional_year_minor:
+        description: 'Approved Professional academic year price in pesewas'
+        required: true
+        type: string
+      enterprise_term_minor:
+        description: 'Approved Enterprise academic term price in pesewas'
+        required: true
+        type: string
+      enterprise_year_minor:
+        description: 'Approved Enterprise academic year price in pesewas'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  commercial-contracts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test public price-hash guard, pilot isolation and no-charge price attestation
+        run: |
+          set -euo pipefail
+          node --test tests/public-commercial-ghs-price-lock.test.mjs tests/frihands-live-ghs2-checkout-behavior.test.mjs tests/nipe-live-ghs2-checkout-behavior.test.mjs
+          node --check scripts/public-ghs-commercial-readiness.mjs
+      - name: No production changes on pull request
+        if: always()
+        run: |
+          echo 'This job never deploys a Worker, updates a price, initializes Paystack or modifies Neon.' >> "$GITHUB_STEP_SUMMARY"
+
+  protected-owner-price-attestation:
+    needs: commercial-contracts
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.repository == 'owusuduahephraim1/Edusentia-Enterprise-Neon-Edition' &&
+      github.actor == 'owusuduahephraim1' &&
+      github.triggering_actor == github.actor &&
+      github.ref == 'refs/heads/main' &&
+      inputs.confirmation == 'AUTHORIZE_PUBLIC_GHS_PRICE_ATTESTATION_ONLY'
+    concurrency:
+      group: cloudflare-worker-production
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment:
+      name: paystack-live-verification
+    env:
+      COMMERCIAL_GHS_CONFIRMATION: ${{ inputs.confirmation }}
+      GHS_STARTER_TERM_MINOR: ${{ inputs.starter_term_minor }}
+      GHS_STARTER_YEAR_MINOR: ${{ inputs.starter_year_minor }}
+      GHS_PROFESSIONAL_TERM_MINOR: ${{ inputs.professional_term_minor }}
+      GHS_PROFESSIONAL_YEAR_MINOR: ${{ inputs.professional_year_minor }}
+      GHS_ENTERPRISE_TERM_MINOR: ${{ inputs.enterprise_term_minor }}
+      GHS_ENTERPRISE_YEAR_MINOR: ${{ inputs.enterprise_year_minor }}
+      OWNER_DATABASE_URL: ${{ secrets.EDUSENTIA_PRODUCTION_OWNER_DATABASE_URL }}
+      PAYSTACK_LIVE_PILOT_SECRET_KEY: ${{ secrets.PAYSTACK_LIVE_PILOT_SECRET_KEY }}
+      PAYSTACK_LIVE_PILOT_WEBHOOK_SECRET: ${{ secrets.PAYSTACK_LIVE_PILOT_WEBHOOK_SECRET }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Require fresh exact main, protected identity and unchanged source
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git ls-remote origin refs/heads/main | cut -f 1)" = "$GITHUB_SHA"
+      - name: Install read-only PostgreSQL client
+        run: |
+          set -euo pipefail
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -qq -y postgresql-client
+          fi
+      - name: Verify six explicit owner prices, FEC/Nipe, Paystack GET and payment-off serving baseline
+        run: |
+          set -euo pipefail
+          node scripts/public-ghs-commercial-readiness.mjs
