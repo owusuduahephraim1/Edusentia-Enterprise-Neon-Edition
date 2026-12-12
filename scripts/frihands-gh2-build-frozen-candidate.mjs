@@ -77,7 +77,7 @@ export function prepare({sourceDir=".",candidateDir="."}={}){
  if(JSON.stringify(files)!==JSON.stringify(EXPECTED_FILES))
    fail("UNREVIEWED_WORKER_FILES_CHANGED");
  console.log("FEC_FROZEN_NO_CHARGE_CANDIDATE_READY");
- console.log("Frozen source commit, Applicant scoped patch, production R2/crons and 4-file diff: PASS");
+ console.log("Frozen source commit, applicant scoped patch, production R2/crons and exact 3-file diff: PASS");
  console.log("Payment remains disabled; candidate is NOT live; source-bundle parity still requires protected attestation.");
  return {ok:true,files,base:FROZEN_SOURCE,servingVersion:BASELINE_VERSION,
    checkoutDisabled:true,cloudflareUpload:false,paymentInitiated:false};
