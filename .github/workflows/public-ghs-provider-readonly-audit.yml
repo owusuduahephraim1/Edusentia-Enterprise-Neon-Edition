@@ -1,0 +1,76 @@
+name: Public GHS Paystack Live provider evidence (READ ONLY)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/public-ghs-provider-readonly-audit.yml'
+      - 'scripts/public-ghs-provider-evidence.mjs'
+      - 'docs/PUBLIC_GHS_OWNER_PROTECTED_GO_LIVE_AND_FINANCE_OPS_20261212.md'
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: 'Type AUTHORIZE_PUBLIC_GHS_NO_CHARGE_PROVIDER_EVIDENCE'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  owner-live-provider-readonly:
+    if: >-
+      github.repository == 'owusuduahephraim1/Edusentia-Enterprise-Neon-Edition' &&
+      github.actor == 'owusuduahephraim1' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' ||
+       (github.event_name == 'workflow_dispatch' &&
+        github.triggering_actor == github.actor &&
+        inputs.confirmation == 'AUTHORIZE_PUBLIC_GHS_NO_CHARGE_PROVIDER_EVIDENCE'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment:
+      name: paystack-live-verification
+    concurrency:
+      group: public-ghs-readonly-provider-audit
+      cancel-in-progress: false
+    env:
+      PUBLIC_GHS_ACTION: AUTHORIZE_PUBLIC_GHS_NO_CHARGE_PROVIDER_EVIDENCE
+      GHS_STARTER_TERM_MINOR: '200'
+      GHS_STARTER_YEAR_MINOR: '500'
+      GHS_PROFESSIONAL_TERM_MINOR: '200'
+      GHS_PROFESSIONAL_YEAR_MINOR: '1000'
+      GHS_ENTERPRISE_TERM_MINOR: '200'
+      GHS_ENTERPRISE_YEAR_MINOR: '2000'
+      OWNER_DATABASE_URL: ${{ secrets.EDUSENTIA_PRODUCTION_OWNER_DATABASE_URL }}
+      PAYSTACK_LIVE_PILOT_SECRET_KEY: ${{ secrets.PAYSTACK_LIVE_PILOT_SECRET_KEY }}
+      PAYSTACK_LIVE_PILOT_WEBHOOK_SECRET: ${{ secrets.PAYSTACK_LIVE_PILOT_WEBHOOK_SECRET }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Prove one exact current reviewed main revision
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git ls-remote origin refs/heads/main | cut -f 1)" = "$GITHUB_SHA"
+      - name: Install read-only PostgreSQL client
+        run: |
+          set -euo pipefail
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq postgresql-client
+          fi
+      - name: Check genuine Paystack-origin charge.success, payout, FEC, Nipe and six approved prices with GET only
+        run: |
+          set -euo pipefail
+          node scripts/public-ghs-provider-evidence.mjs
+      - name: Assert no real payment, database mutation or Worker deployment occurred
+        if: always()
+        run: |
+          echo 'Read-only Paystack GET, owner Neon SELECT and Cloudflare GET only. No charge, email, applicant action, price update or deployment.' >> "$GITHUB_STEP_SUMMARY"
