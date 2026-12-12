@@ -27,7 +27,7 @@ export function candidateSourceInvariant(c){
  if(c?.name!=="edusentia-enterprise-neon-api"||
     c?.r2_buckets?.[0]?.binding!=="OBJECTS"||
     c?.r2_buckets?.[0]?.bucket_name!=="edusentia-enterprise-neon"||
-    JSON.stringify(c?.triggers?.crons)!==JSON.stringify(["*/5 * * * *","0 2 * * * *"]))
+    JSON.stringify(c?.triggers?.crons)!==JSON.stringify(["*/5 * * * *","0 2 * * *"]))
      fail("ORIGINAL_RESOURCES_DRIFT");
  for(const [name,expected] of Object.entries({
    PAYSTACK_MODE:"disabled",BILLING_CHECKOUT_ENABLED:"false",
