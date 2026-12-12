@@ -1,0 +1,68 @@
+name: Ridge isolated Paystack TEST checkout
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/qa-ridge-checkout.yml'
+      - 'scripts/qa-ridge-checkout.mjs'
+      - 'tests/qa-ridge-checkout.test.mjs'
+      - 'scripts/applicant-staging-real-email.mjs'
+  workflow_dispatch:
+    inputs:
+      action:
+        type: choice
+        required: true
+        description: Isolated QA only, one GHS 1 Starter term TEST order, 45 minutes
+        options: [CLOSE_RIDGE_TEST, OPEN_RIDGE_TEST]
+permissions:
+  contents: read
+concurrency:
+  group: edusentia-applicant-real-qa-staging-only
+  cancel-in-progress: false
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - run: |
+          npm install --ignore-scripts
+          node --test tests/qa-ridge-checkout.test.mjs tests/applicant-staging-real-email.test.mjs tests/subscription-billing-*.test.mjs
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          import {scopedSource} from './scripts/qa-ridge-checkout.mjs';
+          const p='worker/src/subscription-billing.ts';
+          fs.writeFileSync(p,scopedSource(fs.readFileSync(p,'utf8')));
+          JS
+          npm run check:worker
+  test-window:
+    needs: tests
+    if: github.event_name == 'workflow_dispatch' && github.actor == 'owusuduahephraim1' && github.ref == 'refs/heads/main' && github.repository == 'owusuduahephraim1/Edusentia-Enterprise-Neon-Edition'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: teacher-library-staging
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - run: npm install --ignore-scripts
+      - name: Attest restricted QA and verify exact serving version
+        env:
+          RIDGE_ACTION: ${{ inputs.action }}
+          APPLICANT_LOGIN_FIX_ACTION: DEPLOY_STAGING_APPLICANT_LOGIN_FIX
+          EDUSENTIA_QA_CREDENTIAL_ACTION: ATTEST_ONLY_NO_WRITES
+          TEACHER_STAGING_PROVISIONER_NEON_URL: ${{ secrets.TEACHER_STAGING_PROVISIONER_NEON_URL }}
+          LICENSE_RENEWAL_STAGING_NEON_URL: ${{ secrets.LICENSE_RENEWAL_STAGING_NEON_URL }}
+          PAYSTACK_QA_TEST_SECRET_KEY: ${{ secrets.PAYSTACK_QA_TEST_SECRET_KEY }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.TEACHER_STAGING_CF_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.TEACHER_STAGING_CF_API_TOKEN }}
+          TEACHER_STAGING_EXPECTED_HOST: ${{ vars.TEACHER_STAGING_NEON_HOST }}
+          TEACHER_STAGING_WORKER_NEON_URL: ${{ secrets.TEACHER_STAGING_WORKER_NEON_URL }}
+          TEACHER_STAGING_ADMIN_NEON_URL: ${{ secrets.TEACHER_STAGING_ADMIN_NEON_URL }}
+          TEACHER_STAGING_SESSION_PEPPER: ${{ secrets.TEACHER_STAGING_SESSION_PEPPER }}
+          TEACHER_STAGING_RESEND_API_KEY: ${{ secrets.TEACHER_STAGING_RESEND_API_KEY }}
+        run: node scripts/qa-ridge-checkout.mjs
+      - if: always()
+        run: rm -f worker/.wrangler.applicant-login-hotfix.jsonc "$RUNNER_TEMP"/applicant-login-hotfix-*.json

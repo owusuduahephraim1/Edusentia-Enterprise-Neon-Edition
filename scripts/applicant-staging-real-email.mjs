@@ -100,7 +100,7 @@ export function normalizeQaVersionBindings(raw){
       text:item.type==="plain_text"?item.text:undefined};
   });
 }
-export function verifyBindings(bindings){
+export function verifyBindings(bindings,checkout=null){
   const b=new Map(bindings.map(x=>[x.name,x]));
   if(b.size!==bindings.length)refuse("QA_DUPLICATE_BINDINGS");
   for(const name of ["DATABASE_URL","SESSION_PEPPER","RESEND_API_KEY","TURNSTILE_SECRET","APPLICANT_QA_REGISTRATION_SECRET"]){
@@ -119,6 +119,14 @@ export function verifyBindings(bindings){
     PAYSTACK_MODE:"disabled",BILLING_CHECKOUT_ENABLED:"false",
     PAYSTACK_LIVE_APPROVED:"false",PAYSTACK_WEBHOOK_SIGNING_MODE:"disabled"
   };
+  if(checkout){
+    if(checkout.PAYSTACK_MODE!=="test"||checkout.BILLING_CHECKOUT_ENABLED!=="true"||
+       checkout.PAYSTACK_LIVE_APPROVED!=="false"||checkout.PAYSTACK_WEBHOOK_SIGNING_MODE!=="legacy"||
+       !(Date.parse(checkout.PAYSTACK_QA_TEST_CHECKOUT_EXPIRES_AT)>Date.now()&&
+         Date.parse(checkout.PAYSTACK_QA_TEST_CHECKOUT_EXPIRES_AT)<=Date.now()+3600000))refuse("QA_TEST_WINDOW_INVALID");
+    Object.assign(expected,{PAYSTACK_MODE:"test",BILLING_CHECKOUT_ENABLED:"true",
+      PAYSTACK_WEBHOOK_SIGNING_MODE:"legacy",PAYSTACK_QA_TEST_CHECKOUT_EXPIRES_AT:checkout.PAYSTACK_QA_TEST_CHECKOUT_EXPIRES_AT});
+  }
   for(const [key,value] of Object.entries(expected)){
     if(b.get(key)?.type!=="plain_text"||b.get(key)?.text!==value)refuse("QA_BINDING_MISMATCH");
   }

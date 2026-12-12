@@ -1,0 +1,44 @@
+name: QA template and Cedar public code maintenance
+on:
+  pull_request:
+    paths: ['scripts/qa-alias-maintenance.py', '.github/workflows/qa-alias-maintenance.yml']
+  workflow_dispatch:
+    inputs:
+      action:
+        description: Apply 0102 to 0104 to the synthetic QA template and failed Cedar database only
+        type: choice
+        required: true
+        options: [REPAIR_QA_ALIAS_SCHEMA]
+permissions:
+  contents: read
+concurrency:
+  group: synthetic-qa-template-maintenance
+  cancel-in-progress: false
+jobs:
+  contract:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - run: python3 scripts/qa-alias-maintenance.py --test
+  repair:
+    needs: contract
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.actor == 'owusuduahephraim1' && inputs.action == 'REPAIR_QA_ALIAS_SCHEMA'
+    runs-on: ubuntu-24.04
+    environment: qa-template-maintenance
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq python3-psycopg2
+      - name: Verify QA owner and locked template
+        env:
+          BOOTSTRAP_DATABASE_URL: ${{ secrets.QA_TENANT_TEMPLATE_OWNER_URL }}
+          EDUSENTIA_QA_PROJECT: damp-bird-25634962
+          EDUSENTIA_QA_BRANCH: br-cool-sun-be6i7z3v
+        run: node scripts/qa-tenant-template-preflight.mjs --post
+      - name: Apply scoped migrations and verify permissions
+        env:
+          BOOTSTRAP_DATABASE_URL: ${{ secrets.QA_TENANT_TEMPLATE_OWNER_URL }}
+          QA_ACTION: ${{ inputs.action }}
+        run: /usr/bin/python3 scripts/qa-alias-maintenance.py

@@ -35,8 +35,18 @@ const isReady=(env:Env)=>{
   const livePilotWindow=Number.isFinite(livePilotExpiry)&&
     livePilotExpiry>now&&livePilotExpiry<=now+24*60*60*1000&&
     env.PAYSTACK_LIVE_PILOT_SCOPE==="nis-enterprise-term-ghs2-v1";
+  // Commercial checkout requires a separately deployed release decision.
+  // The protected single-school run expires and cannot double as public approval.
+  const commercial=env.PAYSTACK_LIVE_PILOT_SCOPE==="disabled"&&(
+    (env.PAYSTACK_COMMERCIAL_RELEASE==="single-school-ghs-v1"&&
+      /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(env.PAYSTACK_COMMERCIAL_TENANT||"")&&
+      livePilotExpiry>now&&livePilotExpiry<=now+24*60*60*1000)||
+    (env.PAYSTACK_COMMERCIAL_RELEASE==="public-ghs-v1"&&
+      env.PAYSTACK_COMMERCIAL_PILOT_ACCEPTED==="true"&&!env.PAYSTACK_COMMERCIAL_TENANT&&!env.PAYSTACK_LIVE_PILOT_EXPIRES_AT)
+  );
   const modeReady=(mode==="test"&&key.startsWith("sk_test_")&&testWindow)||
-    (mode==="live"&&key.startsWith("sk_live_")&&env.PAYSTACK_LIVE_APPROVED==="true"&&livePilotWindow);
+    (mode==="live"&&key.startsWith("sk_live_")&&env.PAYSTACK_LIVE_APPROVED==="true"&&livePilotWindow&&!env.PAYSTACK_COMMERCIAL_RELEASE)||
+    (mode==="live"&&key.startsWith("sk_live_")&&env.PAYSTACK_LIVE_APPROVED==="true"&&commercial);
   return env.BILLING_CHECKOUT_ENABLED==="true"&&signingReady&&modeReady;
 };
 function paymentCallbackUrl(env:Env,request:Request){
@@ -294,12 +304,15 @@ export async function handleSchoolBilling(request:Request,env:Env,sql:any,ctx:Se
   if(!p.startsWith("/api/billing/")||p==="/api/billing/paystack/webhook")return null;
   if(ctx.role!=="system_admin")return error("forbidden","School administrator access is required",403,requestId);
 
+  const commercial=env.PAYSTACK_MODE==="live"&&!!env.PAYSTACK_COMMERCIAL_RELEASE;
+  const single= commercial&&env.PAYSTACK_COMMERCIAL_RELEASE==="single-school-ghs-v1";
+  const allowedSchool=!single||env.PAYSTACK_COMMERCIAL_TENANT===ctx.tenantId;
   if(method==="GET"&&p==="/api/billing/catalog"){
     const prices=await sql`select p.plan_code,lp.name as plan_name,p.period_type,p.amount_minor,p.currency,p.enabled
       from platform.billing_prices p join platform.license_plans lp on lp.code=p.plan_code
       where lp.active=true order by lp.sort_order,p.period_type`;
     const currentRows=await sql`select plan_code,tenant_code from platform.tenant_control where tenant_id=${ctx.tenantId}::uuid limit 1`;
-    const checkoutReady=isReady(env)&&(
+    const checkoutReady=isReady(env)&&allowedSchool&&(commercial||
       env.PAYSTACK_MODE!=="live"||String((currentRows[0] as any)?.tenant_code||"")==="NIS-000001"
     );
     const addOns=await sql`select code,name,description,amount_minor,currency,enabled,fulfilment_ready
@@ -320,11 +333,13 @@ export async function handleSchoolBilling(request:Request,env:Env,sql:any,ctx:Se
     const submittedKey=clean(b.requestKey,64);
     if(!PLANS.has(planCode)||!PERIODS.has(periodType)||!UUID.test(submittedKey))
       return error("invalid_purchase_selection","Choose a valid plan, period and purchase request",422,requestId);
-    const pilot=env.PAYSTACK_MODE==="live";
+    if(!allowedSchool)return error("commercial_scope_denied","This school is outside the approved rollout",403,requestId);
+    const pilot=env.PAYSTACK_MODE==="live"&&!commercial;
     // The fixed per-tenant idempotency key enforces AT MOST ONE persisted
     // payment request under the master database's unique(tenant_id,request_key).
     // Concurrent browser requests cannot create two different pilot orders.
     const requestKey=pilot?"00000000-0000-4000-8000-000000000026":submittedKey;
+    const orderKey=single?"00000000-0000-4000-8000-000000000027":requestKey;
     if(pilot){
       if(planCode!=="enterprise"||periodType!=="academic_term")
         return error("live_pilot_scope_denied","The live pilot is limited to Enterprise Academic Term",403,requestId);
@@ -346,11 +361,18 @@ export async function handleSchoolBilling(request:Request,env:Env,sql:any,ctx:Se
     const amount=Number((quoted[0] as any).amount_minor),currency=String((quoted[0] as any).currency||"");
     if(pilot&&(amount!==200||currency!=="GHS"))
       return error("live_pilot_price_mismatch","The live pilot requires exactly GH₵2.00",409,requestId);
+    if(commercial){
+      const annual=planCode==="starter"?500:planCode==="professional"?1000:2000;
+      if(currency!=="GHS"||amount!==(periodType==="academic_term"?200:annual))
+        return error("commercial_price_mismatch","This price requires a new release approval",409,requestId);
+    }
     const contact=emailFor(ctx,env);
     const old=await sql`select * from platform.billing_orders
-      where tenant_id=${ctx.tenantId}::uuid and request_key=${requestKey}::uuid limit 1`;
+      where tenant_id=${ctx.tenantId}::uuid and request_key=${orderKey}::uuid limit 1`;
     if(old[0]){
       const o=old[0] as any;
+      if(commercial&&(Number(o.amount_minor)!==amount||o.currency!==currency))
+        return error("idempotency_conflict","This purchase request belongs to a different price",409,requestId);
       if(o.plan_code!==planCode||o.period_type!==periodType)
         return error("idempotency_conflict","This purchase request already belongs to a different plan",409,requestId);
       return json({ok:true,orderId:o.id,reference:o.reference,status:o.status,
@@ -369,7 +391,7 @@ export async function handleSchoolBilling(request:Request,env:Env,sql:any,ctx:Se
     const reference="EDS-"+crypto.randomUUID();
     const inserted=await sql`insert into platform.billing_orders
       (tenant_id,requested_by,request_key,reference,plan_code,period_type,amount_minor,currency,contact_email)
-      values (${ctx.tenantId}::uuid,${ctx.userId}::uuid,${requestKey}::uuid,
+      values (${ctx.tenantId}::uuid,${ctx.userId}::uuid,${orderKey}::uuid,
         ${reference},${planCode},${periodType},${amount},'GHS',${contact})
       on conflict (tenant_id,request_key) do nothing returning id`;
     if(!inserted[0])return error("checkout_conflict","This checkout request is already being prepared. Refresh your purchase status.",409,requestId);
