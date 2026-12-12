@@ -61,7 +61,7 @@ function fakeCloudflare(id,mode,{split=false,wrongMode=false}={}){
         created_on:"2026-12-12T10:00:00Z",
         versions:split?[
           {version_id:id,percentage:90},
-          {version_id:OLD,percentage:10}
+          {version_id:id===OLD?NEW:OLD,percentage:10}
         ]:[{version_id:id,percentage:100}]
       }]}),{status:200});
     }
