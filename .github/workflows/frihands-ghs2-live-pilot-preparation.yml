@@ -63,7 +63,7 @@ jobs:
       - name: Install dependencies and run Worker TypeScript checks
         run: |
           set -euo pipefail
-          npm ci --ignore-scripts --no-audit --no-fund
+          npm install --ignore-scripts --no-audit --no-fund
           npm run check:worker
       - name: Run actual billing handler and signed webhook contracts with synthetic provider only
         run: |
