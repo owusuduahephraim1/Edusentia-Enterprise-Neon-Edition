@@ -1,0 +1,75 @@
+name: Production global paid-license invariant (owner-protected)
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: 'Check readiness or install the universal paid-license invariant'
+        type: choice
+        required: true
+        options:
+          - CHECK_GLOBAL_PAID_LICENSE_READINESS
+          - APPLY_GLOBAL_PAID_LICENSE_INVARIANT
+      confirmation:
+        description: 'For APPLY, type I_APPROVE_PRODUCTION_GLOBAL_PAID_LICENSE_REPAIR exactly'
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: edusentia-production-owner-master-maintenance
+  cancel-in-progress: false
+
+jobs:
+  global-paid-license-guard:
+    if: github.actor == 'owusuduahephraim1' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: paystack-live-verification
+    env:
+      OWNER_DATABASE_URL: ${{ secrets.EDUSENTIA_PRODUCTION_OWNER_DATABASE_URL }}
+      PAID_LICENSE_ACTION: ${{ inputs.action }}
+      PAID_LICENSE_CONFIRMATION: ${{ inputs.confirmation }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Review universal paid-licence policy and contract tests
+        run: |
+          set -euo pipefail
+          node --test tests/paid-provisioning-license-invariant.test.mjs tests/global-paid-license-invariant.test.mjs
+      - name: Require production owner connection in the approved environment
+        run: |
+          set -euo pipefail
+          if [[ -z "${OWNER_DATABASE_URL:-}" ]]; then
+            echo '::error title=Missing protected production owner connection::Add EDUSENTIA_PRODUCTION_OWNER_DATABASE_URL under GitHub Settings > Environments > paystack-live-verification > Environment secrets. Use ONLY the direct TLS URL for production Neon project calm-grass-25059501, primary branch br-billowing-sun-b5jctvmk, database edusentia, role edusentia_owner. No migration attempted.'
+            exit 1
+          fi
+          echo 'Protected database credential present. Value withheld.'
+      - name: Install PostgreSQL client for direct owner-only master query
+        run: |
+          set -euo pipefail
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq postgresql-client
+          fi
+      - name: Validate all current school licences and optionally apply reviewed universal migration
+        run: |
+          set -euo pipefail
+          node scripts/global-paid-license-invariant-gate.mjs
+      - name: Record commercial limitations, no checkout or autonomous charge
+        if: success()
+        run: |
+          {
+            echo '### Global paid-licence protection'
+            echo 'All current paid-gated schools reviewed against exact paid-order evidence.'
+            echo 'The protected schema function enforces correct initial pending activation for every future school.'
+            echo 'Grandfathered Nipe and all valid paid school records preserved.'
+            echo 'No Paystack charge, email, new tenant, production Worker deployment, or checkout change.'
+            echo 'Payment/activation is a separate owner-controlled release gate.'
+          } >> "$GITHUB_STEP_SUMMARY"
