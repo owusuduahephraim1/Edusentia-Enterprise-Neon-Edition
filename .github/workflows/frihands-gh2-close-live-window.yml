@@ -1,0 +1,63 @@
+name: Frihands FEC26 GH2 close Live window (OWNER-PROTECTED)
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/frihands-gh2-close-live-window.yml'
+      - 'scripts/fec-gh2-close-payment-window.mjs'
+      - 'tests/fec-gh2-owner-release.test.mjs'
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: 'Exact phrase RESTORE_FEC26_ORIGINAL_PAYMENT_OFF_WORKER'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  synthetic-closure-contract:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test emergency and normal closure, reject non-Frihands version
+        run: |
+          set -euo pipefail
+          node --test tests/fec-gh2-owner-release.test.mjs
+  owner-close-one-hour-window:
+    concurrency:
+      group: cloudflare-worker-production
+      cancel-in-progress: false
+    needs: synthetic-closure-contract
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.repository == 'owusuduahephraim1/Edusentia-Enterprise-Neon-Edition' &&
+      github.actor == 'owusuduahephraim1' &&
+      github.triggering_actor == github.actor &&
+      github.ref == 'refs/heads/main' &&
+      inputs.confirmation == 'RESTORE_FEC26_ORIGINAL_PAYMENT_OFF_WORKER'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment:
+      name: paystack-live-verification
+    env:
+      FEC_CLOSE_CONFIRMATION: ${{ inputs.confirmation }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Restore exactly the original payment-off Worker, verify 100 percent traffic and public API
+        run: |
+          set -euo pipefail
+          node scripts/fec-gh2-close-payment-window.mjs

@@ -1,0 +1,253 @@
+name: Frihands FEC26 GH2 single Live checkout (OWNER-PROTECTED)
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/frihands-gh2-owner-live-release.yml'
+      - 'scripts/fec-gh2-serving-module-parity.mjs'
+      - 'scripts/fec-gh2-promote-rollback.mjs'
+      - 'scripts/fec-gh2-candidate-metadata.mjs'
+      - 'tests/fec-gh2-owner-release.test.mjs'
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: 'Type AUTHORIZE_FEC26_GH2_ONE_PAYMENT_WINDOW; no Paystack transaction is initiated by this workflow'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  frozen-candidate-contracts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: source
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: candidate
+          ref: a99447274d9ddabd3a925049c6926878c095fe02
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Prove protected scope and synthetic failure-path rollback
+        working-directory: source
+        run: |
+          set -euo pipefail
+          node --test \
+            tests/fec-gh2-owner-release.test.mjs \
+            tests/frihands-gh2-frozen-source.test.mjs \
+            tests/frihands-live-ghs2-checkout-behavior.test.mjs \
+            tests/nipe-live-ghs2-checkout-behavior.test.mjs
+      - name: Reconstruct frozen applicant Worker; checkout OFF and 3-file diff only
+        run: |
+          set -euo pipefail
+          node source/scripts/frihands-gh2-build-frozen-candidate.mjs source candidate
+          changed="$(git -C candidate diff --name-only -- worker | LC_ALL=C sort)"
+          expected="$(printf '%s\n' worker/src/applicant-onboarding.ts worker/src/subscription-billing.ts worker/wrangler.jsonc | LC_ALL=C sort)"
+          test "$changed" = "$expected"
+      - name: Compile and dry-run candidate; no secrets and no provider call
+        working-directory: candidate
+        run: |
+          set -euo pipefail
+          npm install --ignore-scripts --no-audit --no-fund
+          npm run check:worker
+          mkdir -p tests
+          cp ../source/tests/frihands-live-ghs2-checkout-behavior.test.mjs tests/
+          cp ../source/tests/nipe-live-ghs2-checkout-behavior.test.mjs tests/
+          cp ../source/tests/paystack-webhook-signature.test.mjs tests/
+          cp ../source/tests/paystack-webhook-payload-acceptance.test.mjs tests/
+          node --test tests/frihands-live-ghs2-checkout-behavior.test.mjs tests/nipe-live-ghs2-checkout-behavior.test.mjs tests/paystack-webhook-signature.test.mjs tests/paystack-webhook-payload-acceptance.test.mjs
+          (cd worker && npx wrangler deploy --dry-run --outdir "${RUNNER_TEMP}/fec-gh2-candidate")
+          test -d "${RUNNER_TEMP}/fec-gh2-candidate"
+      - name: Confirm no production deployment from PR or failed contract
+        if: always()
+        run: |
+          {
+            echo '### FEC26 Live rollout CI: dry-run only'
+            echo 'No GitHub PR event may deploy, upload, charge, or change production databases.'
+            echo 'One-hour window still requires an exact OWNER main dispatch and protected environment approval.'
+          } >> "${GITHUB_STEP_SUMMARY}"
+
+  owner-protected-one-hour-window:
+    concurrency:
+      group: cloudflare-worker-production
+      cancel-in-progress: false
+    needs: frozen-candidate-contracts
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.repository == 'owusuduahephraim1/Edusentia-Enterprise-Neon-Edition' &&
+      github.actor == 'owusuduahephraim1' &&
+      github.triggering_actor == github.actor &&
+      github.ref == 'refs/heads/main' &&
+      inputs.confirmation == 'AUTHORIZE_FEC26_GH2_ONE_PAYMENT_WINDOW'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    environment:
+      name: paystack-live-verification
+    env:
+      FEC_GH2_CONFIRMATION: ${{ inputs.confirmation }}
+      FRIHANDS_PILOT_ACTION: CHECK_FRIHANDS_GH2_PREPARATION
+      FEC_ROLLBACK_AUDIT_ACTION: ATTEST_FEC_GH2_SERVING_ROLLBACK_READONLY
+      OWNER_DATABASE_URL: ${{ secrets.EDUSENTIA_PRODUCTION_OWNER_DATABASE_URL }}
+      PAYSTACK_LIVE_PILOT_SECRET_KEY: ${{ secrets.PAYSTACK_LIVE_PILOT_SECRET_KEY }}
+      PAYSTACK_LIVE_PILOT_WEBHOOK_SECRET: ${{ secrets.PAYSTACK_LIVE_PILOT_WEBHOOK_SECRET }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: source
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: candidate
+          ref: a99447274d9ddabd3a925049c6926878c095fe02
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: frozen-baseline
+          ref: a99447274d9ddabd3a925049c6926878c095fe02
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Refuse changed source, unsafe owner/ref or wrong original Worker
+        run: |
+          set -euo pipefail
+          test "$(git -C source rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C source ls-remote origin refs/heads/main | cut -f 1)" = "$GITHUB_SHA"
+          node --input-type=module <<'NODE'
+          import {validateDispatch,ORIGINAL} from "./source/scripts/fec-gh2-promote-rollback.mjs";
+          const env={...process.env,FEC_CANDIDATE_VERSION:"11111111-2222-4333-8444-555555555555"};
+          validateDispatch(env);
+          if(ORIGINAL!=="80d5bb58-0f65-4818-8832-0a0c962b24ca")
+            throw Error("PINNED_BASELINE_CHANGED");
+          NODE
+          node source/scripts/frihands-gh2-live-serving-baseline.mjs
+      - name: Install PostgreSQL client for read-only tenant, payment ledger and Nipe preflight
+        run: |
+          set -euo pipefail
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq postgresql-client
+          fi
+      - name: Reverify FEC-only 200 pesewas, zero orders, Nipe, GET-only merchant authentication
+        run: |
+          set -euo pipefail
+          node source/scripts/frihands-ghs2-live-readonly-preflight.mjs
+      - name: Build reconstructed frozen baseline with checkout OFF and compare exact deployed module content
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import {inspectSourceReconstruction} from "./source/scripts/fec-gh2-serving-module-parity.mjs";
+          inspectSourceReconstruction({srcDir:"frozen-baseline"});
+          NODE
+          (cd frozen-baseline && npm install --ignore-scripts --no-audit --no-fund)
+          (cd frozen-baseline/worker && npx --yes wrangler@4.151.3 deploy --dry-run --outdir "${RUNNER_TEMP}/fec-original-bundle")
+          FEC_FROZEN_BASELINE_DIR="${RUNNER_TEMP}/fec-original-bundle" node source/scripts/fec-gh2-serving-module-parity.mjs
+      - name: Build payment overlay on exact frozen baseline, inspect only 3 allowed Worker paths
+        run: |
+          set -euo pipefail
+          node source/scripts/frihands-gh2-build-frozen-candidate.mjs source candidate
+          changed="$(git -C candidate diff --name-only -- worker | LC_ALL=C sort)"
+          expected="$(printf '%s\n' worker/src/applicant-onboarding.ts worker/src/subscription-billing.ts worker/wrangler.jsonc | LC_ALL=C sort)"
+          test "$changed" = "$expected"
+          (cd candidate && npm install --ignore-scripts --no-audit --no-fund && npm run check:worker)
+          mkdir -p candidate/tests
+          cp source/tests/frihands-live-ghs2-checkout-behavior.test.mjs candidate/tests/
+          cp source/tests/nipe-live-ghs2-checkout-behavior.test.mjs candidate/tests/
+          cp source/tests/paystack-webhook-signature.test.mjs candidate/tests/
+          cp source/tests/paystack-webhook-payload-acceptance.test.mjs candidate/tests/
+          (cd candidate && node --test tests/frihands-live-ghs2-checkout-behavior.test.mjs tests/nipe-live-ghs2-checkout-behavior.test.mjs tests/paystack-webhook-signature.test.mjs tests/paystack-webhook-payload-acceptance.test.mjs)
+      - name: Prepare one-hour FEC ONLY Live version and short-lived protected secret file
+        working-directory: candidate/worker
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const config=JSON.parse(fs.readFileSync("wrangler.jsonc","utf8"));
+          for(const [k,v] of Object.entries({
+            PAYSTACK_MODE:"disabled",BILLING_CHECKOUT_ENABLED:"false",
+            PAYSTACK_LIVE_APPROVED:"false",PAYSTACK_LIVE_PILOT_SCOPE:"disabled",
+            PAYSTACK_LIVE_PILOT_EXPIRES_AT:"",PAYSTACK_WEBHOOK_SIGNING_MODE:"disabled"
+          }))if(config.vars[k]!==v)throw Error("Unexpected pre-release payment variable: "+k);
+          if(config.name!=="edusentia-enterprise-neon-api"||
+            config.r2_buckets?.[0]?.bucket_name!=="edusentia-enterprise-neon"||
+            JSON.stringify(config.triggers?.crons)!==JSON.stringify(["*/5 * * * *","0 2 * * *"]))
+            throw Error("Wrong Worker target, R2 or cron configuration");
+          if(!/^sk_live_[A-Za-z0-9_-]{8,}$/.test(process.env.PAYSTACK_LIVE_PILOT_SECRET_KEY||"")||
+             !/^whsec_[A-Za-z0-9_-]{8,}$/.test(process.env.PAYSTACK_LIVE_PILOT_WEBHOOK_SECRET||""))
+            throw Error("Wrong protected Paystack merchant/webhook credentials");
+          const upload=structuredClone(config);
+          upload.routes=[{pattern:"api.edusentia.com",zone_name:"edusentia.com",
+            custom_domain:true,enabled:true,previews_enabled:false}];
+          upload.workers_dev=true;upload.preview_urls=true;
+          upload.vars.PAYSTACK_MODE="live";
+          upload.vars.BILLING_CHECKOUT_ENABLED="true";
+          upload.vars.PAYSTACK_LIVE_APPROVED="true";
+          upload.vars.PAYSTACK_LIVE_PILOT_SCOPE="fec-starter-term-ghs2-v1";
+          upload.vars.PAYSTACK_WEBHOOK_SIGNING_MODE="modern";
+          upload.vars.PAYSTACK_LIVE_PILOT_EXPIRES_AT=new Date(Date.now()+60*60*1000).toISOString();
+          upload.vars.PAYSTACK_WEBHOOK_DIAGNOSTIC_ENABLED="false";
+          upload.vars.PAYSTACK_WEBHOOK_DIAGNOSTIC_EXPIRES_AT="";
+          fs.writeFileSync("wrangler-fec-one-hour-upload.jsonc",JSON.stringify(upload,null,2)+"\n");
+          fs.writeFileSync(process.env.RUNNER_TEMP+"/fec-gh2-live-secrets.json",JSON.stringify({
+            PAYSTACK_SECRET_KEY:process.env.PAYSTACK_LIVE_PILOT_SECRET_KEY,
+            PAYSTACK_WEBHOOK_SECRET:process.env.PAYSTACK_LIVE_PILOT_WEBHOOK_SECRET
+          }),{mode:0o600});
+          console.log("FEC ONLY GH2 one-hour prospective version: config approved (NOT YET SERVING).");
+          NODE
+      - name: Upload inactive version and independently require original 100 percent serving
+        working-directory: candidate/worker
+        run: |
+          set -euo pipefail
+          trap 'rm -f "${RUNNER_TEMP}/fec-gh2-live-secrets.json"' EXIT
+          npx --yes wrangler@4.151.3 versions upload \
+            --config wrangler-fec-one-hour-upload.jsonc --env="" \
+            --strict --keep-vars --secrets-file "${RUNNER_TEMP}/fec-gh2-live-secrets.json" \
+            --experimental-provision=false --experimental-auto-create=false \
+            --tag "fec-gh2-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" \
+            --message "FEC26 GH2 single live window; zero traffic upload and pinned rollback"
+          npx --yes wrangler@4.151.3 versions list --json > "${RUNNER_TEMP}/fec-gh2-versions.json"
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          import {latestServingVersion,ORIGINAL} from "../../source/scripts/fec-gh2-promote-rollback.mjs";
+          const o=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+"/fec-gh2-versions.json","utf8"));
+          const versions=Array.isArray(o)?o:o.versions;
+          const tag="fec-gh2-"+process.env.GITHUB_RUN_ID+"-"+process.env.GITHUB_RUN_ATTEMPT;
+          const matching=versions?.filter(v=>Object.values(v.annotations||{}).includes(tag))||[];
+          if(matching.length!==1||!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(matching[0].id))
+            throw Error("FEC_PILOT_INACTIVE_CANDIDATE_ID_AMBIGUOUS");
+          if(matching[0].id===ORIGINAL)throw Error("FEC_PILOT_CANDIDATE_IS_ORIGINAL");
+          fs.appendFileSync(process.env.GITHUB_ENV,"FEC_CANDIDATE_VERSION="+matching[0].id+"\n");
+          console.log("Candidate version identified from unique temporary upload tag; still inactive.");
+          NODE
+          node ../../source/scripts/frihands-gh2-live-serving-baseline.mjs
+      - name: Independently inspect inactive version bindings and protected secret inventory
+        working-directory: source
+        run: |
+          set -euo pipefail
+          node scripts/fec-gh2-candidate-metadata.mjs
+      - name: Promote only FEC26, verify healthy API and signed NONPAYMENT diagnostic, rollback on any failure
+        run: |
+          set -euo pipefail
+          node source/scripts/fec-gh2-promote-rollback.mjs
+      - name: State owner-controlled real payment requirements, not automatic charge
+        run: |
+          {
+            echo '### FEC26 GH₵2 one-hour owner-approved production checkout'
+            echo '- FEC-only Starter Academic Term 200-pesewa payment window: **released**'
+            echo '- Exactly one tenant ID; no Nipe or any other school billing access.'
+            echo '- Original 100% payment-off Worker version: `80d5bb58-0f65-4818-8832-0a0c962b24ca`'
+            echo '- Original-to-live bundle parity and emergency rollback guard checked.'
+            echo '- **No Paystack transaction initiated by the workflow**.'
+            echo '- User must sign in as Frihands admin with MFA and intentionally complete GH₵2 Paystack checkout.'
+            echo '- Provider-origin signed charge and settlement, one-time licence issuance/redeem, and any later return to payment-off still require acceptance.'
+            echo '- Auto-expiry of FEC checkout window does not automatically revert Worker code; use protected rollback for closure.'
+          } >> "${GITHUB_STEP_SUMMARY}"
