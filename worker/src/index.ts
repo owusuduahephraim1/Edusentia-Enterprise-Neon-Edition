@@ -30,6 +30,9 @@ export default { async fetch(request:Request,env:Env):Promise<Response>{
 },
   async scheduled(controller:ScheduledController,env:Env,ctx:ExecutionContext):Promise<void>{
     ctx.waitUntil(dispatchScheduledNotifications(env));
+    if(env.PLATFORM_EMAIL_NOTIFICATIONS_ENABLED==="true"){
+      ctx.waitUntil(dispatchPlatformEmails(env));
+    }
     if(controller.cron==="0 2 * * *"){
       ctx.waitUntil(dispatchScheduledBackups(env));
       ctx.waitUntil(platformPackageMaintenance(env,db(env)));
