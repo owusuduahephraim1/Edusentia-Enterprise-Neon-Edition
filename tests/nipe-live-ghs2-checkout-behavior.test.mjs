@@ -5,18 +5,29 @@ import assert from "node:assert/strict";
 import vm from "node:vm";
 import {readFileSync} from "node:fs";
 import {stripTypeScriptTypes} from "node:module";
-import {webcrypto} from "node:crypto";
+import {webcrypto,createHash} from "node:crypto";
+import {scheduleFingerprint} from "../scripts/public-ghs-price-schedule.mjs";
 const source=readFileSync("worker/src/subscription-billing.ts","utf8");
 const extract=(a,b)=>{const i=source.indexOf(a),j=source.indexOf(b,i);
  assert.ok(i>=0&&j>i,"Missing actual Worker logic: "+a);
  return stripTypeScriptTypes(source.slice(i,j).replace(/^export /,""),{mode:"transform"});};
 const code=[extract("const FEC_PILOT_SCOPE=","const fail=("),
  extract("const isReady=","function paymentCallbackUrl("),
+ extract("const COMMERCIAL_PRICE_KEYS=","// END_PUBLIC_COMMERCIAL_PRICE_GATE"),
  extract("function requireSchoolMfa(","async function paystack("),
  extract("export async function handleSchoolBilling(","function authorizationCode(")].join("\n");
 const tenant="9830da5f-6b7c-4dc4-8920-1a57bc8df242";
 const requestKey="22222222-2222-4222-8222-222222222222";
 const fixedKey="00000000-0000-4000-8000-000000000026";
+// Synthetic-only commercial tariff fixtures, never production price approvals.
+const demoSchedule=[
+ ["starter","academic_term",12000],["starter","academic_year",45000],
+ ["professional","academic_term",23000],["professional","academic_year",85000],
+ ["enterprise","academic_term",41000],["enterprise","academic_year",155000]
+];
+const demoPrices=demoSchedule.map(([plan_code,period_type,amount_minor])=>({
+ plan_code,period_type,amount_minor,currency:"GHS",enabled:true
+}));
 const goodEnv=()=>({
  PAYSTACK_MODE:"live",PAYSTACK_SECRET_KEY:["sk","live","synthetic"].join("_"),
  PAYSTACK_WEBHOOK_SIGNING_MODE:"modern",
@@ -25,12 +36,15 @@ const goodEnv=()=>({
  PAYSTACK_LIVE_PILOT_SCOPE:"nis-enterprise-term-ghs2-v1",
  PAYSTACK_LIVE_PILOT_EXPIRES_AT:new Date(Date.now()+2*3600000).toISOString()
 });
-function harness({school="NIS-000001",price=200,prior=null,n=0,overrides={}}={}){
+function harness({school="NIS-000001",price=200,prior=null,n=0,overrides={},commercialRows=demoPrices}={}){
  const queries=[],providerCalls=[];
  const sql=async(strings,...args)=>{
   const q=strings.join("?").replace(/\s+/g," ").trim().toLowerCase();
   queries.push({q,args});
   if(q.startsWith("select tenant_code from platform.tenant_control"))return [{tenant_code:school}];
+  if(q.startsWith("select p.plan_code,p.period_type,p.amount_minor"))return commercialRows;
+  if(q.startsWith("select status,database_state from platform.tenant_control"))
+    return [{status:"active",database_state:"isolated_ready"}];
   if(q.startsWith("select p.amount_minor,p.currency"))return [{amount_minor:price,currency:"GHS"}];
   if(q.startsWith("select * from platform.billing_orders"))return prior?[prior]:[];
   if(q.includes("count(*)::integer as n"))return [{n:q.includes("created_at>now()")?0:n}];
@@ -42,8 +56,9 @@ function harness({school="NIS-000001",price=200,prior=null,n=0,overrides={}}={})
  const error=(code,message,status=400)=>json({error:{code,message}},status);
  const fail=(message,code="billing_validation_error",status=422)=>Object.assign(new Error(message),{code,status});
  const sandbox=vm.createContext({
-  Request,Response,URL,Headers,Date,Math,Number,Array,JSON,String,
+  Request,Response,URL,Headers,Date,Math,Number,Array,JSON,String,Map,
   crypto:webcrypto,fail,json,error,
+  sha256Hex:async value=>createHash("sha256").update(value).digest("hex"),
   readJson:async r=>r.json(),
   paymentCallbackUrl:()=>"https://app.edusentia.com/payment-return.html",
   emailFor:()=>"admin@nipe.edu.gh",
@@ -143,17 +158,19 @@ test("Exactly one synthetic new order uses fixed UUID and 200 pesewas",async()=>
 });
 
 const publicRelease={PAYSTACK_LIVE_PILOT_SCOPE:"disabled",PAYSTACK_LIVE_PILOT_EXPIRES_AT:"",
- PAYSTACK_COMMERCIAL_RELEASE:"public-ghs-v1",PAYSTACK_COMMERCIAL_PILOT_ACCEPTED:"true"};
-test("Commercial release uses six approved server quotes and rejects price drift",async()=>{
- for(const [planCode,annual] of [["starter",500],["professional",1000],["enterprise",2000]]){
-  for(const [periodType,price] of [["academic_term",200],["academic_year",annual]]){
-   const h=harness({school:"OTHER",price,overrides:publicRelease});
-   assert.equal((await h.call({planCode,periodType,amount:1})).status,201);
-   assert.equal(h.providerCalls[0].amount,price);
-   const drift=harness({school:"OTHER",price:price+1,overrides:publicRelease});
-   assert.equal((await drift.call({planCode,periodType})).status,409);
-   assert.equal(drift.providerCalls.length,0);
-  }
+ PAYSTACK_COMMERCIAL_RELEASE:"public-ghs-v1",PAYSTACK_COMMERCIAL_PILOT_ACCEPTED:"true",
+ PAYSTACK_COMMERCIAL_PRICE_SHA256:scheduleFingerprint(demoSchedule)};
+test("Commercial release uses exact owner-approved server quotes and rejects price drift",async()=>{
+ for(const [planCode,periodType,price] of demoSchedule){
+  const h=harness({school:"OTHER",price,overrides:publicRelease});
+  assert.equal((await h.call({planCode,periodType,amount:1})).status,201);
+  assert.equal(h.providerCalls[0].amount,price);
+  const altered=demoPrices.map(r=>r.plan_code===planCode&&r.period_type===periodType?
+   {...r,amount_minor:r.amount_minor+1}:r);
+  const drift=harness({school:"OTHER",price:price+1,
+    overrides:publicRelease,commercialRows:altered});
+  assert.equal((await drift.call({planCode,periodType})).status,409);
+  assert.equal(drift.providerCalls.length,0);
  }
 });
 test("Public release needs pilot acceptance and rejects mixed or unapproved settings",async()=>{

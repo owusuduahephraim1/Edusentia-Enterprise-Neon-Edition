@@ -14,7 +14,7 @@ export function scopedSource(src){
   check(src.split(from).length===2,"SOURCE_DRIFT");
   src=src.replace(from,to);
  };
- change('const checkoutReady=isReady(env)&&allowedSchool&&(', 'const checkoutReady=ctx.tenantId==="'+tenant+'"&&isReady(env)&&allowedSchool&&(');
+ change('const checkoutReady=isReady(env)&&approvedPublicPrices&&allowedSchool&&(', 'const checkoutReady=ctx.tenantId==="'+tenant+'"&&isReady(env)&&approvedPublicPrices&&allowedSchool&&(');
  change('const pilot=env.PAYSTACK_MODE==="live"&&!commercial;',
   'if(String(env.PAYSTACK_MODE)!=="test"||ctx.tenantId!=="'+tenant+'"||String(planCode)!=="starter"||periodType!=="academic_term")return error("qa_scope","Ridge TEST only",403,requestId);\n    const pilot=env.PAYSTACK_MODE==="live"&&!commercial;');
  change(':submittedKey;',':"00000000-0000-4000-8000-000000000004";');
