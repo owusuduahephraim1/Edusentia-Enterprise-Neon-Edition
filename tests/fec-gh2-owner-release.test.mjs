@@ -5,6 +5,8 @@ import {sourceMatchesServing,verifyServingSource,EXPECTED_ACCOUNT_WORKER} from "
 import {validateDispatch,latestServingVersion,promoteWithRollback,ORIGINAL,CONFIRM}
   from "../scripts/fec-gh2-promote-rollback.mjs";
 import {validateLiveBindings,inspectCandidate} from "../scripts/fec-gh2-candidate-metadata.mjs";
+import {CLOSE_CONFIRM,validateCloseOwner,validateCurrentFecPilot,closePaymentWindow}
+  from "../scripts/fec-gh2-close-payment-window.mjs";
 
 const NEW="11111111-2222-4333-8444-555555555555";
 const DEP="aaaaaaa1-bbbb-4ccc-8ddd-eeeeeeeeeeee";
@@ -173,4 +175,51 @@ test("no branch CI or push can enable a real-money checkout",()=>{
  assert.match(workflow,/FEC_GH2_CONFIRMATION:/);
  assert.match(workflow,/PAYSTACK_LIVE_PILOT_SCOPE="fec-starter-term-ghs2-v1"/);
  assert.doesNotMatch(workflow,/curl -X POST.*api\.paystack\.co|transaction\/initialize.*node|APPROVE_PUBLIC_COMMERCIAL/);
+});
+
+test("protected close action never substitutes an unrelated live Worker for the FEC26 candidate",()=>{
+ const env={...requestEnv,FEC_CLOSE_CONFIRMATION:CLOSE_CONFIRM};
+ assert.equal(validateCloseOwner(env),true);
+ for(const patch of [
+  {GITHUB_REF:"refs/heads/dev"},{GITHUB_ACTOR:"another"},
+  {GITHUB_EVENT_NAME:"push"},{FEC_CLOSE_CONFIRMATION:"CLOSE_ALL_PAYMENTS"}
+ ])assert.throws(()=>validateCloseOwner({...env,...patch}));
+ assert.equal(validateCurrentFecPilot(metadata()),true);
+ assert.throws(()=>validateCurrentFecPilot(metadata({PAYSTACK_LIVE_PILOT_SCOPE:"nis-enterprise-term-ghs2-v1"})));
+ assert.throws(()=>validateCurrentFecPilot(metadata({PAYSTACK_MODE:"disabled"})));
+});
+test("owner may close FEC-only checkout immediately or after real settlement without touching payments",async()=>{
+ let current=NEW,restores=0,health=0;
+ const result=await closePaymentWindow({
+  current:async()=>current,version:async()=>metadata(),
+  restore:async id=>{assert.equal(id,ORIGINAL);restores++;current=id;},
+  health:async()=>{health++;}
+ });
+ assert.deepEqual(result,{ok:true,original:true,changed:true,transactionInitiated:false});
+ assert.equal(current,ORIGINAL);assert.equal(restores,1);assert.equal(health,1);
+ const noop=await closePaymentWindow({
+  current:async()=>ORIGINAL,
+  version:async()=>{throw Error("should not inspect pilot");},
+  restore:async()=>{throw Error("should not change traffic");},
+  health:async()=>{}
+ });
+ assert.equal(noop.changed,false);
+});
+test("postpayment closure refuses unrelated Worker and fails if rollback is not 100% verified",async()=>{
+ await assert.rejects(closePaymentWindow({
+  current:async()=>NEW,
+  version:async()=>metadata({PAYSTACK_LIVE_PILOT_SCOPE:"all-schools"}),
+  restore:async()=>{throw Error("should not run");},health:async()=>{}
+ }),/FEC_CLOSE_UNAUTHORIZED_OR_WRONG_ACTIVE_SCOPE/);
+ await assert.rejects(closePaymentWindow({
+  current:async()=>NEW,
+  version:async()=>metadata(),
+  restore:async()=>{},
+  health:async()=>{}
+ }),/FEC_CLOSE_RESTORE_NOT_SERVING_CRITICAL/);
+ const workflow=fs.readFileSync(".github/workflows/frihands-gh2-close-live-window.yml","utf8");
+ assert.match(workflow,/environment:\s*\n\s+name: paystack-live-verification/);
+ assert.match(workflow,/RESTORE_FEC26_ORIGINAL_PAYMENT_OFF_WORKER/);
+ assert.match(workflow,/github.triggering_actor == github.actor/);
+ assert.doesNotMatch(workflow,/PAYSTACK_SECRET_KEY|transaction\/initialize|PAYSTACK_MODE=live|--env production/);
 });
