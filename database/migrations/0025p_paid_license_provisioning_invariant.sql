@@ -4,6 +4,23 @@
 -- Apply only through the approved, direct-connection production migration gate.
 BEGIN;
 
+-- Apply to ANY eligible existing or future school, on an independently
+-- verified master, never a tenant database. The protected workflow separately
+-- pins the exact Neon project host and production branch before this SQL.
+DO $scope$
+BEGIN
+  IF current_database()<>'edusentia'
+     OR current_user NOT IN ('edusentia_owner','postgres')
+     OR (SELECT count(*) FROM app.schema_migrations
+       WHERE version IN ('0021_isolated_tenant_handoffs',
+         '0025g_platform_subscription_billing','0025h_registration_contact_email'))<>3
+  THEN
+    RAISE EXCEPTION 'global_paid_invariant_master_prerequisites_required'
+      USING ERRCODE='42501';
+  END IF;
+END
+$scope$;
+
 create or replace function platform.mark_isolated_tenant_ready(p_tenant_id uuid,p_actor uuid,p_database_name text,p_release_code text,p_release_manifest text)
 returns jsonb language plpgsql security definer set search_path=platform,app,pg_catalog as $$
 declare t platform.tenant_control%rowtype; v_next_license_status text;
