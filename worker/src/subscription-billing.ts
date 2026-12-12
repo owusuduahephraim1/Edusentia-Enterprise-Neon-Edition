@@ -59,6 +59,19 @@ const isReady=(env:Env)=>{
   return env.BILLING_CHECKOUT_ENABLED==="true"&&signingReady&&modeReady;
 };
 
+function paymentCallbackUrl(env:Env,request:Request){
+  // Redirect destinations must be exact approved application origins, never
+  // user-supplied URLs or Paystack metadata.
+  const origin=String(request.headers.get("origin")||"");
+  if(!isAllowedAppOrigin(env,origin))throw fail("Unrecognized checkout origin","origin_denied",403);
+  const legacy=origin===String(env.APP_ORIGIN||"").trim();
+  const base=legacy?String(env.APP_BASE_PATH||"").trim().replace(/\/+$/,""):"";
+  if(base && (!base.startsWith("/")||base.includes("..")||base.includes("?")||base.includes("#")||base.startsWith("//")))
+    throw fail("Payment callback configuration is invalid","billing_not_configured",503);
+  return origin+base+"/payment-return.html";
+}
+
+
 // A public commercial release is approved for EXACTLY the six plan/period
 // prices whose canonical SHA-256 was approved at protected owner dispatch.
 // An editable database "enabled" bit or the successful GH2 pilot cannot
@@ -92,18 +105,6 @@ async function approvedCommercialPrices(env:Env,sql:any){
     return [plan,period,Number(found.get(key).amount_minor)];
   });
   return (await sha256Hex(JSON.stringify(canonical)))===expected;
-}
-
-function paymentCallbackUrl(env:Env,request:Request){
-  // Redirect destinations must be exact approved application origins, never
-  // user-supplied URLs or Paystack metadata.
-  const origin=String(request.headers.get("origin")||"");
-  if(!isAllowedAppOrigin(env,origin))throw fail("Unrecognized checkout origin","origin_denied",403);
-  const legacy=origin===String(env.APP_ORIGIN||"").trim();
-  const base=legacy?String(env.APP_BASE_PATH||"").trim().replace(/\/+$/,""):"";
-  if(base && (!base.startsWith("/")||base.includes("..")||base.includes("?")||base.includes("#")||base.startsWith("//")))
-    throw fail("Payment callback configuration is invalid","billing_not_configured",503);
-  return origin+base+"/payment-return.html";
 }
 
 
