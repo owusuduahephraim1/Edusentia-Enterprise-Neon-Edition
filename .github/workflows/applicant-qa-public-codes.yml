@@ -1,0 +1,107 @@
+name: Applicant QA Public School Code Readiness and Controlled Install
+
+# Separate nonproduction schema prerequisite for protected Super Admin approval.
+# Never invoked by a push or a production Worker deploy.
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/applicant-qa-public-codes.yml'
+      - 'scripts/applicant-qa-public-code-gate.mjs'
+      - 'tests/applicant-qa-public-code-gate.test.mjs'
+      - 'tests/fixtures/applicant-qa-approval-rollback.sql'
+      - 'docs/APPLICANT_QA_PUBLIC_CODE_HANDOFF_20261211.md'
+  workflow_dispatch:
+    inputs:
+      action:
+        required: true
+        type: choice
+        description: 'Read-only readiness, or install public code schema into ONLY verified synthetic Neon QA'
+        options: [CHECK_QA_PUBLIC_CODE_READINESS, INSTALL_QA_PUBLIC_CODES, REHEARSE_QA_APPROVAL_ROLLBACK]
+      approval:
+        required: false
+        type: string
+        description: 'Install: I_APPROVE_QA_ONLY_PUBLIC_CODE_MIGRATION; rehearsal: I_APPROVE_QA_ONLY_TRANSACTION_ROLLBACK'
+
+permissions:
+  contents: read
+concurrency:
+  group: applicant-qa-public-code-schema-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  contract-tests:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Verify synthetic-only QA schema gate contracts
+        run: |
+          set -euo pipefail
+          node --check scripts/applicant-qa-public-code-gate.mjs
+          node --test tests/applicant-qa-public-code-gate.test.mjs
+
+  owner-qa-master:
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.repository == 'owusuduahephraim1/Edusentia-Enterprise-Neon-Edition' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor == 'owusuduahephraim1' &&
+      (inputs.action == 'CHECK_QA_PUBLIC_CODE_READINESS' ||
+       inputs.action == 'INSTALL_QA_PUBLIC_CODES' ||
+       inputs.action == 'REHEARSE_QA_APPROVAL_ROLLBACK')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    environment: qa-template-maintenance
+    env:
+      EDUSENTIA_QA_PROJECT: damp-bird-25634962
+      EDUSENTIA_QA_BRANCH: br-cool-sun-be6i7z3v
+      EDUSENTIA_QA_HOST: ep-dark-band-bebb71rp.c-9.us-east-2.aws.neon.tech
+      APPLICANT_QA_SCHEMA_ACTION: ${{ inputs.action }}
+      APPLICANT_QA_SCHEMA_APPROVAL: ${{ inputs.approval }}
+      QA_TENANT_TEMPLATE_OWNER_URL: ${{ secrets.QA_TENANT_TEMPLATE_OWNER_URL }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Verify reviewed QA guard tests and source
+        run: |
+          set -euo pipefail
+          node --check scripts/applicant-qa-public-code-gate.mjs
+          node --test tests/applicant-qa-public-code-gate.test.mjs
+      - name: Install read-only PostgreSQL client
+        run: |
+          set -euo pipefail
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq postgresql-client
+          fi
+      - name: Read-only original QA master, existing account, template and schema preflight
+        if: inputs.action == 'CHECK_QA_PUBLIC_CODE_READINESS'
+        run: |
+          set -euo pipefail
+          node scripts/applicant-qa-public-code-gate.mjs preflight
+      - name: Execute exactly approved QA-only additive 0025n schema and attest preserved data
+        if: inputs.action == 'INSTALL_QA_PUBLIC_CODES'
+        run: |
+          set -euo pipefail
+          node scripts/applicant-qa-public-code-gate.mjs install
+      - name: Transaction-rolled-back protected Basic/JHS SHS and denied approval database rehearsal
+        if: inputs.action == 'REHEARSE_QA_APPROVAL_ROLLBACK'
+        run: |
+          set -euo pipefail
+          node scripts/applicant-qa-public-code-gate.mjs rehearse
+      - name: Record truthful QA-only decision, no production release
+        if: success()
+        run: |
+          {
+            echo '### Applicant synthetic QA public-school-code prerequisite'
+            echo 'Independent synthetic QA master and locked tenant template verified.'
+            echo 'When install was selected, additive 0025n schema verified with unchanged applicant, registration and existing QA tenant fingerprints.'
+            echo 'No committed applicant approval, new tenant, password transfer, Paystack payment or production migration was executed.'
+            echo 'Next: separately attest a QA-only provisioner connection, real MFA-protected API approval and restricted tenant provisioning.'
+          } >> "$GITHUB_STEP_SUMMARY"
