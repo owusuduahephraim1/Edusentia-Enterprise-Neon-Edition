@@ -18,21 +18,37 @@ async function raw(sql:any,text:string){return sql.query(text,[]);}
 
 // Transfer only a verified applicant's existing scrypt hash. Never disclose,
 // re-send, or rehash their plaintext password. MFA still runs on first tenant login.
-async function transferApplicantPassword(env:Env,master:any,tenantSql:any,t:any){
-  if(env.SCHOOL_APPLICANT_LOGIN_ENABLED!=="true")return false;
-  if(!t.registration_id)throw Object.assign(new Error("Verified applicant registration is required"),{code:"applicant_not_verified",status:409});
+// Reject missing/unverified applicant credentials BEFORE changing the master
+// provisioning job or invoking CREATE DATABASE. This is read-only in the
+// master, and deliberately does not grant any school access.
+async function verifiedApplicantBeforeProvisioning(master:any,t:any){
+  if(!t.registration_id)throw Object.assign(
+    new Error("Verified applicant registration is required"),
+    {code:"applicant_not_verified",status:409});
   const rows=await master`select a.email_normalized,a.password_hash,a.password_salt,a.credential_transferred_at
     from platform.registration_applicant_accounts a
     where a.registration_id=${String(t.registration_id)}::uuid
       and a.verified_at is not null and a.password_hash is not null and a.password_salt is not null limit 1`;
   const a=rows[0] as any;
   if(!a||String(a.email_normalized)!==String(t.admin_email||"").toLowerCase())
-    throw Object.assign(new Error("Verified applicant credentials are required before school activation"),{code:"applicant_not_verified",status:409});
+    throw Object.assign(
+      new Error("Verified applicant credentials are required before school activation"),
+      {code:"applicant_not_verified",status:409});
+  return a;
+}
+
+// Transfer only a verified applicant's existing scrypt hash. Never disclose,
+// re-send, or rehash their plaintext password. MFA still runs on first tenant
+// login. The verified account snapshot is read before any database creation.
+async function transferApplicantPassword(env:Env,master:any,tenantSql:any,t:any,applicant:any){
+  if(env.SCHOOL_APPLICANT_LOGIN_ENABLED!=="true")return false;
+  if(!applicant)throw Object.assign(new Error("Verified applicant is required"),
+    {code:"applicant_not_verified",status:409});
   // Re-running a health check must NEVER reset an administrator password.
-  if(a.credential_transferred_at)return false;
+  if(applicant.credential_transferred_at)return false;
   await tenantSql`select authn.platform_set_initial_password_by_email(
-    ${String(t.tenant_id)}::uuid,${String(a.email_normalized)},
-    ${String(a.password_hash)},${String(a.password_salt)}
+    ${String(t.tenant_id)}::uuid,${String(applicant.email_normalized)},
+    ${String(applicant.password_hash)},${String(applicant.password_salt)}
   ) result`;
   await master`update platform.registration_applicant_accounts
     set credential_transferred_at=now(),updated_at=now()
@@ -55,6 +71,10 @@ export async function provisionIsolatedTenant(env:Env,tenantId:string,actorId:st
   const t=rows[0] as any;
   if(!t)throw Object.assign(new Error("Tenant was not found"),{code:"tenant_not_found",status:404});
   if(t.status==="denied")throw Object.assign(new Error("Denied schools cannot be provisioned"),{code:"tenant_denied",status:409});
+  // Fail closed before provisioning_job/database_state mutations or Neon
+  // CREATE DATABASE, not after a partial school has already been created.
+  const applicant=env.SCHOOL_APPLICANT_LOGIN_ENABLED==="true"
+    ?await verifiedApplicantBeforeProvisioning(master,t):null;
   // The master-approved short school code is the only source of truth.
   // This is a no-op for legacy schools such as Nipe, which have no alias.
   const configurePublicStudentCode=async(tenantSql:any)=>{
@@ -71,7 +91,7 @@ export async function provisionIsolatedTenant(env:Env,tenantId:string,actorId:st
     ]);
     if(!release.ready)throw Object.assign(new Error("Tenant certified release verification failed"),{code:"tenant_release_invalid",status:503});
     await configurePublicStudentCode(tenantSql);
-    await transferApplicantPassword(env,master,tenantSql,t);
+    await transferApplicantPassword(env,master,tenantSql,t,applicant);
     return {ok:true,alreadyReady:true,databaseName:t.database_name,health:(healthRows[0] as any)?.result,release};
   }
 
@@ -96,7 +116,7 @@ export async function provisionIsolatedTenant(env:Env,tenantId:string,actorId:st
       ${t.license_started_at}::timestamptz,${t.license_expires_at}::timestamptz
     ) result`;
     await configurePublicStudentCode(tenantSql);
-    await transferApplicantPassword(env,master,tenantSql,t);
+    await transferApplicantPassword(env,master,tenantSql,t,applicant);
     const [healthRows,release]=await Promise.all([
       tenantSql`select app.platform_health_snapshot(${tenantId}::uuid) result`,
       inspectTenantRelease(tenantSql)
