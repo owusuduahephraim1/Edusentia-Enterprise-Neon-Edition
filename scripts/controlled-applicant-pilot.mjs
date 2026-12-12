@@ -36,6 +36,51 @@ export function verifyCandidate(bindings,secrets){
   }
   inspectReleaseBaseline(bindings.map(x=>["SCHOOL_ACCESS_GATE_ENABLED","SCHOOL_APPLICANT_LOGIN_ENABLED"].includes(x.name)?{...x,text:"false"}:x),secrets);
 }
+// Poll a *live* API after the Cloudflare deployment record points to the
+// candidate. A successful metadata switch can precede edge propagation.
+// Nothing here sends email, changes user state or enables checkout.
+export async function verifyControlledPilotPublicApi(request=fetch,{sleep=ms=>new Promise(r=>setTimeout(r,ms)),attempts=8}={}){
+  requireSafe(Number.isInteger(attempts)&&attempts>=1&&attempts<=12,"PILOT_POLL_CONFIGURATION_REFUSED");
+  let last="PILOT_PUBLIC_API_UNVERIFIED";
+  const base="https://api.edusentia.com/api/";
+  for(let n=0;n<attempts;n++){
+    try{
+      const options={method:"GET",redirect:"error",signal:AbortSignal.timeout(12000),
+        headers:{"Cache-Control":"no-cache"}};
+      const health=await request(base+"health",options);
+      if(health.status!==200){
+        last="PILOT_HEALTH_HTTP_"+String(health.status);
+      }else{
+        const payload=await health.json().catch(()=>null);
+        if(payload?.ok!==true||payload.database!==true||payload.storage!==true){
+          last="PILOT_HEALTH_BODY_UNREADY";
+        }else{
+          const anonymous=await request(base+"public/applicant/session",options);
+          // Fail immediately if the anonymous endpoint grants any session.
+          if(anonymous.status===200)throw Error("PILOT_ANONYMOUS_ACCESS_UNSAFE");
+          if(anonymous.status===401)return {ok:true,healthy:true,anonymousDenied:true};
+          last="PILOT_ANONYMOUS_HTTP_"+String(anonymous.status);
+        }
+      }
+    }catch(e){
+      if(String(e?.message)==="PILOT_ANONYMOUS_ACCESS_UNSAFE")throw e;
+      last="PILOT_PUBLIC_API_REQUEST_FAILED";
+    }
+    if(n<attempts-1)await sleep(2500);
+  }
+  throw Error(last);
+}
+function safePilotCode(error,phase){
+  const raw=String(error?.message||"");
+  if(/^PILOT_[A-Z0-9_]{3,80}$/.test(raw))return raw;
+  const phases={
+    promotion:"PILOT_PROMOTION_COMMAND_OR_TRAFFIC_FAILED",
+    health:"PILOT_PUBLIC_HEALTH_UNVERIFIED",
+    attestation:"PILOT_FINAL_CANDIDATE_ATTESTATION_FAILED",
+    rollback:"PILOT_ROLLBACK_UNVERIFIED"
+  };
+  return phases[phase]||"PILOT_UNCLASSIFIED_FAILURE";
+}
 function registration(env){
   const url=productionNeonDatabaseUrl(env.BOOTSTRAP_DATABASE_URL,"edusentia");
   const sql=q=>execFileSync("psql",[url,"-XqAt","-v","ON_ERROR_STOP=1","-c",q],{encoding:"utf8",stdio:["ignore","pipe","pipe"],timeout:20000}).trim();
@@ -100,16 +145,28 @@ async function main(env){
     try{
       traffic(candidate,"Controlled applicant access, payments off");await wait(candidate);
       phase="health";
-      const get=p=>fetch("https://api.edusentia.com/api/"+p,{redirect:"error",signal:AbortSignal.timeout(12000)});
-      const h=await (await get("health")).json();
-      requireSafe(h.ok&&h.database&&h.storage,"health");
-      requireSafe((await get("public/applicant/session")).status===401,"anonymous");
+      await verifyControlledPilotPublicApi();
+      phase="attestation";
       await attest(candidate,verifyCandidate);await serving(candidate);
-      console.log("Verified 100% controlled applicant Worker",candidate,"checkout off. No email sent by workflow.");
-    }catch{
+      console.log("Verified 100% controlled applicant Worker",candidate,
+        "checkout off. No email sent by workflow.");
+    }catch(e){
+      // Preserve a safe, enumerated failure reason. The previous script
+      // discarded the cause and every failed run only reported "rolled back".
+      const reason=safePilotCode(e,phase);
+      console.error("Controlled applicant pilot verification:",reason);
       phase="rollback";
-      traffic(original,"Restore verified pre-pilot Worker");await wait(original);
-      phase="rolled back";throw Error("reverted");
+      try{
+        traffic(original,"Restore verified pre-pilot Worker");
+        await wait(original);
+        await attest(original,inspectReleaseBaseline);
+        phase="rolled back";
+        console.error("PILOT_ROLLBACK_VERIFIED_PINNED_BASELINE");
+      }catch(rollbackError){
+        console.error("PILOT_ROLLBACK_UNVERIFIED");
+        throw Error("PILOT_ROLLBACK_UNVERIFIED");
+      }
+      throw Error(reason);
     }
   }catch{console.error("Pilot stopped at",phase);process.exitCode=1}
 }

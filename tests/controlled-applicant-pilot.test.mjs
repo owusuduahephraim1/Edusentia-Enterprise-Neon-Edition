@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {stripTypeScriptTypes} from 'node:module';
-import {scopedApplicant,verifyCandidate} from '../scripts/controlled-applicant-pilot.mjs';
+import {scopedApplicant,verifyCandidate,verifyControlledPilotPublicApi} from '../scripts/controlled-applicant-pilot.mjs';
 const id="11111111-1111-4111-8111-111111111111";
 const src=readFileSync("worker/src/applicant-onboarding.ts","utf8");
 test("controlled pilot requires a canonical target, Turnstile and atomic single claim",()=>{
@@ -37,4 +37,51 @@ test("commercial or unguarded configurations fail closed",()=>{
  assert.throws(()=>verifyCandidate([],[]));
  const flags=["SCHOOL_ACCESS_GATE_ENABLED","SCHOOL_APPLICANT_LOGIN_ENABLED"].map(name=>({name,type:"plain_text",text:"true"}));
  assert.throws(()=>verifyCandidate(flags,[]));
+});
+
+test("controlled pilot retries transient edge health failures without weakening anonymous gate",async()=>{
+  let calls=0,sleeps=0;
+  const request=async url=>{
+    calls++;
+    if(url.endsWith("/health")){
+      if(calls===1)return new Response(JSON.stringify({ok:false,database:false,storage:true}),{status:503});
+      return new Response(JSON.stringify({ok:true,database:true,storage:true}),{status:200});
+    }
+    if(url.endsWith("/public/applicant/session"))return new Response(null,{status:401});
+    throw Error("unexpected endpoint");
+  };
+  const result=await verifyControlledPilotPublicApi(request,{
+    attempts:3,sleep:async delay=>{assert.equal(delay,2500);sleeps++;}
+  });
+  assert.equal(result.ok,true);
+  assert.equal(result.anonymousDenied,true);
+  assert.equal(sleeps,1);
+  assert.equal(calls,3);
+});
+test("controlled pilot refuses anonymous session 200 immediately, including during propagation",async()=>{
+  let calls=0;
+  await assert.rejects(verifyControlledPilotPublicApi(async url=>{
+    calls++;
+    return new Response(JSON.stringify({ok:true,database:true,storage:true}),{status:200});
+  },{attempts:3,sleep:async()=>{throw Error("must never retry an unsafe session");}}),
+  /PILOT_ANONYMOUS_ACCESS_UNSAFE/);
+  assert.equal(calls,2);
+});
+test("persistently unhealthy Worker is rejected with safe diagnostic after bounded retries",async()=>{
+  let attempts=0;
+  await assert.rejects(verifyControlledPilotPublicApi(async url=>{
+    attempts++;
+    return new Response(JSON.stringify({ok:false,database:false,storage:true}),{status:503});
+  },{attempts:2,sleep:async()=>{}}),/PILOT_HEALTH_HTTP_503/);
+  assert.equal(attempts,2);
+});
+test("pilot preserves rollback baseline verification and refuses checkout activation",()=>{
+  const s=readFileSync("scripts/controlled-applicant-pilot.mjs","utf8");
+  assert.match(s,/await attest\(original,inspectReleaseBaseline\);/);
+  assert.match(s,/PILOT_ROLLBACK_VERIFIED_PINNED_BASELINE/);
+  assert.match(s,/PILOT_ROLLBACK_UNVERIFIED/);
+  assert.match(s,/await verifyControlledPilotPublicApi\(\)/);
+  assert.match(s,/BILLING_CHECKOUT_ENABLED==="false"/);
+  assert.match(s,/PAYSTACK_MODE==="disabled"/);
+  assert.doesNotMatch(s,/PAYSTACK_MODE:"live"|PAYSTACK_LIVE_APPROVED:"true"/);
 });
