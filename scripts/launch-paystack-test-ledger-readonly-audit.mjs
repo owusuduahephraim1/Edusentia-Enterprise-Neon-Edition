@@ -50,7 +50,8 @@ export function assertUncertainQaOrders(orders){
  return true;
 }
 export function classifyPaystackTestVerify(response,payload,reference){
- if([400,404].includes(response?.status)&&payload?.status===false)
+ if([400,404].includes(response?.status)&&payload?.status===false &&
+    /^transaction (?:reference )?not found[.]?$/i.test(String(payload.message||"").trim()))
    return "not_found";
  if(response?.status!==200||!response?.ok||payload?.status!==true||
     !payload.data||typeof payload.data!=="object")
