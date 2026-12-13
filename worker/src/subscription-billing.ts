@@ -594,8 +594,8 @@ export async function handlePlatformBilling(request:Request,env:Env,sql:any,ctx:
       reason=clean(b.reason,510),expectedDigest=clean(b.expectedDigest,64);
     const expectedRevision=Number(b.expectedRevision);
     if(b.confirm!=="APPROVE LIVE GHS PRICES"||
-      !/^\\d{6}$/.test(code)||!Number.isSafeInteger(expectedRevision)||
-      expectedRevision<0||! /^[a-f0-9]{64}$/.test(expectedDigest)||
+      !/^\d{6}$/.test(code)||!Number.isSafeInteger(expectedRevision)||
+      expectedRevision<0||!/^[a-f0-9]{64}$/.test(expectedDigest)||
       reason.length<30||reason.length>500)
       return error("price_approval_invalid","Review the current schedule, supply a 30-character reason and confirm with a fresh 6-digit MFA code",422,requestId);
     const factors=await sql`select secret_ciphertext from authn.mfa_totp_factors
