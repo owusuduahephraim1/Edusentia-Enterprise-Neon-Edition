@@ -28,6 +28,12 @@ test("Phase 8 release verifier checks the actual Cloudflare custom domain, rejec
  assert(script.includes('"onboarding-access-ui.css"'));
  assert(script.includes('"admin-setup.js"'));
  assert(script.includes('"admin-setup.html"'));
+ assert(script.includes('"register.html"'));
+ assert(script.includes('"applicant-setup.html"'));
+ assert(script.includes('"assets/edusentia-onboarding-waves.webp"'));
+ assert(script.includes("User-supplied Waves artwork changed unexpectedly"));
+ assert(script.includes("Live School Registration HTML lacks source revision"));
+ assert(script.includes("Live Applicant Email Setup HTML lacks source revision"));
  assert(script.includes("Live School Administrator Setup HTML lacks source revision"));
  assert(script.includes('Live Applicant Status HTML lacks source revision'));
  assert(script.includes('Pending applicant portal must include plan preview'));
