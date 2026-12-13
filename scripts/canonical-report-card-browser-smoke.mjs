@@ -75,7 +75,9 @@ try{
       const pdf=await window.EdusentiaReportTemplate.generate(editor,deps);
       if(!pdf||pdf.type!=="application/pdf"||pdf.size<2000)throw Error("No valid report PDF was created");
       const bytes=new Uint8Array(await pdf.arrayBuffer());
-      const task=window.pdfjsLib.getDocument({data:bytes}),doc=await task.promise;
+      // PDF.js transfers the provided ArrayBuffer to its worker. Always pass
+      // a copy so the original issued PDF bytes remain intact for saving.
+      const task=window.pdfjsLib.getDocument({data:new Uint8Array(bytes)}),doc=await task.promise;
       const results=[],output=document.querySelector("#render");
       for(let i=1;i<=doc.numPages;i++){
         const pg=await doc.getPage(i),viewport=pg.getViewport({scale:1.5});
@@ -97,7 +99,10 @@ try{
       return {pdfBase64:btoa(blocks.join("")),pageCount:results.length,colors:results,size:pdf.size};
     },{tenant,studentPhoto,count,status});
     const name=tenant.replace(/[^a-z0-9]+/gi,"-").toLowerCase()+(studentPhoto?"-photo":"-no-photo")+(count>10?"-multipage":"");
-    writeFileSync(path.join(artifactDir,name+".pdf"),Buffer.from(result.pdfBase64,"base64"));
+    const preserved=Buffer.from(result.pdfBase64,"base64");
+    assert(preserved.length>15000,"Saved visual acceptance PDF must not be empty after PDF.js inspection");
+    assert(preserved.subarray(0,5).toString("utf8")==="%PDF-","Saved visual PDF must have a valid PDF header");
+    writeFileSync(path.join(artifactDir,name+".pdf"),preserved);
     await page.locator("#render").screenshot({path:path.join(artifactDir,name+".png")});
     const rgb=(r,g,b,c)=>Math.hypot(r-c[0],g-c[1],b-c[2]);
     assert(result.size>15000,"Expected fully rendered A4 PDF");
