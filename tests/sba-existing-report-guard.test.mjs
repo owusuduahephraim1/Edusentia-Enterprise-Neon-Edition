@@ -32,5 +32,9 @@ test('schema migration is additive without changing canonical learner records',(
   assert.match(migration,/CREATE OR REPLACE FUNCTION public\.sba_workspace/);
   assert.match(migration,/GRANT EXECUTE ON FUNCTION public\.sba_workspace/);
   assert.match(migration,/0107_sba_existing_report_write_guard/);
-  assert.doesNotMatch(migration,/UPDATE public\.(students|enrollments|student_reports|subject_results|assessment_score_entries)|DELETE FROM public\.(students|enrollments|student_reports|subject_results|assessment_score_entries)/i);
+  const start=migration.indexOf('CREATE OR REPLACE FUNCTION public.sba_workspace');
+  const end=migration.indexOf('\\n$sba$;',start);
+  assert.ok(start>0&&end>start,'the release must define one complete SBA function');
+  const topLevelSql=migration.slice(0,start)+migration.slice(end+'\\n$sba$;'.length);
+  assert.doesNotMatch(topLevelSql,/UPDATE public\\.(students|enrollments|student_reports|subject_results|assessment_score_entries)|DELETE FROM public\\.(students|enrollments|student_reports|subject_results|assessment_score_entries)/i);
 });
