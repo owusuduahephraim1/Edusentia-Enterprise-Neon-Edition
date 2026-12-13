@@ -10,6 +10,7 @@ on:
       - 'tests/canonical-report-card-v1.test.mjs'
       - 'tests/report-student-photo-parity.test.mjs'
       - 'tests/report-template-non-destructive-upgrade.test.mjs'
+      - 'tests/report-template-upgrade-routing-runtime.test.mjs'
       - 'scripts/canonical-report-card-browser-smoke.mjs'
       - '.github/workflows/canonical-a4-report-card-visual-qa.yml'
   workflow_dispatch:
@@ -33,7 +34,7 @@ jobs:
         run: |
           set -euo pipefail
           node --check frontend/canonical-report-card-v1.js
-          node --test tests/canonical-report-card-v1.test.mjs tests/report-student-photo-parity.test.mjs tests/official-report-card-template.test.mjs tests/report-template-non-destructive-upgrade.test.mjs
+          node --test tests/canonical-report-card-v1.test.mjs tests/report-student-photo-parity.test.mjs tests/official-report-card-template.test.mjs tests/report-template-non-destructive-upgrade.test.mjs tests/report-template-upgrade-routing-runtime.test.mjs
       - name: Render actual PDFs from two synthetic tenants in Chromium
         run: node scripts/canonical-report-card-browser-smoke.mjs
       - name: Preserve synthetic visual evidence
