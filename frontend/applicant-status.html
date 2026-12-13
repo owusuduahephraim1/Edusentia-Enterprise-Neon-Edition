@@ -6,14 +6,14 @@
 <link rel="icon" href="assets/edusentia-mark.svg">
 <link rel="stylesheet" href="platform-saas-admin.css">
 <link rel="stylesheet" href="applicant-status.css?v=onboarding-four-stage-v1">
-</head><body class="pa-page">
-<main class="pa-auth-view">
-<img class="pa-auth-scene" src="assets/edusentia-workspace-canvas.svg" alt="" aria-hidden="true">
+<link rel="stylesheet" href="onboarding-access-ui.css?v=20261213-access-v1">
+</head><body class="pa-page eds-access-page">
+<main class="pa-auth-view" id="applicantAccessMain">
 <div class="pa-auth-panel">
 <div class="pa-brand"><img src="assets/edusentia-mark.svg" alt="Edusentia">
-<span class="eyebrow">Private application workspace</span><h1>School registration status</h1>
-<p>Sign in using the verified email and password you created. Applicant access is separate from the school management system.</p></div>
-<section id="applicantStatusLogin">
+<span class="eyebrow">Secure application portal</span><h1>School registration status</h1>
+<p>Track your school application securely using the email and password you verified during registration.</p></div>
+<section id="applicantStatusLogin" aria-label="Application sign in">
 <form id="applicantStatusForm" class="pa-form">
 <label class="pa-field"><span>Registered email</span><input id="applicantLoginEmail" type="email" autocomplete="username" required></label>
 <label class="pa-field"><span>Password</span><input id="applicantLoginPassword" type="password" autocomplete="current-password" required></label>
@@ -51,18 +51,33 @@
 <button id="applicantLogout" type="button" class="pa-btn secondary">Sign out</button>
 </div>
 </section>
-<details id="applicantResendPanel">
-<summary>Didn't receive your verification email?</summary>
-<form id="applicantResendForm" class="pa-form">
-<label class="pa-field"><span>Registered email</span><input id="applicantResendEmail" type="email" autocomplete="email" required></label>
-<label class="pa-field"><span>Application reference (optional)</span><input id="applicantResendReference" type="text" autocomplete="off" placeholder="Registration ID, if needed"></label>
-<p>Applications submitted before email verification was introduced can also request a secure setup link here, without registering again.</p>
-<div id="applicantResendTurnstile" class="pa-turnstile"></div>
-<button class="pa-btn secondary" type="submit">Request a new verification link</button>
-</form></details>
-<p id="applicantMessage" class="pa-message" role="alert" aria-live="polite"></p>
-<nav id="applicantPublicLinks" class="pa-public-links"><a href="register.html">Register school</a><a href="index.html">School sign in</a></nav>
+<div id="applicantResendPanel" class="eds-resend-entry">
+<span>Need help verifying your application?</span>
+<button id="applicantResendTrigger" class="eds-text-action" type="button" aria-haspopup="dialog" aria-controls="applicantResendDialog">Didn't receive your verification email?</button>
+</div>
+<p id="applicantMessage" class="pa-message" role="status" aria-live="polite"></p>
+<nav id="applicantPublicLinks" class="pa-public-links" aria-label="Other access options"><a href="register.html">Register a school</a><a href="index.html">School sign in</a></nav>
 </div></main>
-<script src="config.js"></script><script src="applicant-onboarding.js?v=onboarding-verified-resend-v2"></script>
+<dialog id="applicantResendDialog" class="eds-resend-dialog" aria-labelledby="applicantResendTitle" aria-describedby="applicantResendDescription">
+  <div class="eds-dialog-header">
+    <div><span class="eyebrow">Account verification</span><h2 id="applicantResendTitle">Request a new verification link</h2></div>
+    <button id="applicantResendClose" type="button" class="eds-dialog-close" aria-label="Close verification request">&times;</button>
+  </div>
+  <div class="eds-dialog-content">
+    <p id="applicantResendDescription">Enter the email used to register your school. If an eligible application matches, we'll send a new single-use verification link.</p>
+    <form id="applicantResendForm" class="pa-form">
+      <label class="pa-field"><span>Registered email</span><input id="applicantResendEmail" type="email" autocomplete="email" placeholder="name@example.com" required></label>
+      <label class="pa-field"><span>Application reference <small>(optional)</small></span><input id="applicantResendReference" type="text" autocomplete="off" placeholder="Application ID, if needed"></label>
+      <p class="eds-dialog-note">If you registered before email verification was introduced, you can request a secure setup link here. You do not need to register again.</p>
+      <div id="applicantResendTurnstile" class="pa-turnstile"></div>
+      <p id="applicantResendMessage" class="pa-message" role="status" aria-live="polite"></p>
+      <div class="eds-dialog-actions">
+        <button id="applicantResendCancel" class="pa-btn ghost" type="button">Cancel</button>
+        <button class="pa-primary" type="submit">Send verification link</button>
+      </div>
+    </form>
+  </div>
+</dialog>
+<script src="config.js"></script><script src="applicant-onboarding.js?v=20261213-resend-dialog-v1"></script>
 <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?onload=onApplicantTurnstileLoad&render=explicit" async defer></script>
 </body></html>
