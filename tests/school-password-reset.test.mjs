@@ -16,8 +16,8 @@ const env={
  EMAIL_FROM:"Edusentia <no-reply@notify.edusentia.com>",
  SCHOOL_ADMIN_SELF_SERVICE_RESET_ENABLED:"true"
 };
-function load(){
- const fake={console,AbortSignal,URL,Error,String,JSON,
+function load(logSink=console){
+ const fake={console:logSink,AbortSignal,URL,Error,String,JSON,
   randomToken:()=>"ab".repeat(32),sha256Hex:async()=>"cd".repeat(32)};
  return vm.runInNewContext(code+
    "\n({passwordResetEnabled,adminPasswordResetLink,requestSchoolPasswordReset})",fake);
@@ -82,13 +82,43 @@ test("Known tenant uses registered recipient, single link and idempotent provide
  assert.equal(s.calls.length,1);
  assert(!JSON.stringify(response).includes("School Alpha"));
 });
-test("Provider failures never expose addresses and invalidate unsafe token",async()=>{
- const s=sqlFixture({school_name:"School Alpha",admin_email:"admin@alpha.example.test"});
- const {requestSchoolPasswordReset}=load();
+test("Resend HTTP failures create redacted operator evidence and invalidate the token",async()=>{
+ for(const status of [401,403,422,429,503]){
+  const s=sqlFixture({school_name:"Sensitive School",admin_email:"admin@alpha.example.test"});
+  const events=[],sink={log:x=>events.push(x),error:x=>events.push(x)};
+  const {requestSchoolPasswordReset}=load(sink);
+  const r=await requestSchoolPasswordReset(env,s.sql,"ABC-000001",
+   "admin@alpha.example.test",async()=>({status}));
+  assert.equal(r.accepted,true);
+  assert.equal(s.calls.length,2);
+  assert.match(s.calls[1].query,/update platform\.tenant_admin_handoff_tokens/);
+  assert.equal(events.length,1);
+  assert.equal(JSON.parse(events[0]).code,"provider_http_"+status);
+  assert.equal(JSON.parse(events[0]).outcome,"provider_failed");
+  assert.doesNotMatch(events[0],/Sensitive School|admin@|example|token|secret|ABC-000001/i);
+ }
+});
+test("Transport failure logs a safe code with no provider body or token",async()=>{
+ const events=[],sink={log:x=>events.push(x),error:x=>events.push(x)};
+ const s=sqlFixture({school_name:"Secret School",admin_email:"admin@alpha.example.test"});
+ const {requestSchoolPasswordReset}=load(sink);
  const r=await requestSchoolPasswordReset(env,s.sql,"ABC-000001",
-  "admin@alpha.example.test",async()=>({status:429}));
+  "admin@alpha.example.test",async()=>{throw Error("secret token in private error");});
  assert.equal(r.accepted,true);assert.equal(s.calls.length,2);
- assert.match(s.calls[1].query,/update platform\.tenant_admin_handoff_tokens/);
+ assert.equal(events.length,1);
+ assert.equal(JSON.parse(events[0]).code,"provider_transport_uncertain");
+ assert.doesNotMatch(events[0],/admin@|private error|Secret School|token|password link/i);
+});
+test("Provider acceptance is logged without sender, recipient or reset URL",async()=>{
+ const events=[],sink={log:x=>events.push(x),error:x=>events.push(x)};
+ const s=sqlFixture({school_name:"School Alpha",admin_email:"admin@alpha.example.test"});
+ const {requestSchoolPasswordReset}=load(sink);
+ await requestSchoolPasswordReset(env,s.sql,"ABC-000001",
+  "admin@alpha.example.test",async()=>({status:200}));
+ assert.equal(s.calls.length,1);assert.equal(events.length,1);
+ assert.equal(JSON.parse(events[0]).code,"provider_http_200");
+ assert.equal(JSON.parse(events[0]).outcome,"provider_accepted");
+ assert.doesNotMatch(events[0],/@|School Alpha|token|admin-setup/i);
 });
 test("Admin setup always consumes token BEFORE writing tenant credential",()=>{
  const consumed=routes.indexOf("const consumed=await sql"+String.fromCharCode(96)+
