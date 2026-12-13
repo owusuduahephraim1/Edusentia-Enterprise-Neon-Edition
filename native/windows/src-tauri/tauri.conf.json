@@ -20,7 +20,8 @@
         "center": true,
         "visible": false,
         "create": false,
-        "label": "main"
+        "label": "main",
+        "dataDirectory": "NativeWebView2Session"
       }
     ],
     "security": {
