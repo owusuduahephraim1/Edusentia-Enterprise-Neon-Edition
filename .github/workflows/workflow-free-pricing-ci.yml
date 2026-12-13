@@ -2,7 +2,7 @@ name: Workflow-free GHS tariff approvals (synthetic PG17)
 on:
   pull_request:
     paths:
-      - 'database/migrations/0025r_workflow_free_billing_price_approvals.sql'
+      - 'database/migrations/0025t_workflow_free_billing_price_approvals.sql'
       - 'tests/fixtures/workflow-free-pricing-postgres-*.sql'
       - 'tests/workflow-free-pricing.test.mjs'
       - 'tests/public-commercial-ghs-price-lock.test.mjs'
@@ -58,9 +58,9 @@ jobs:
           set -euo pipefail
           psql -X -v ON_ERROR_STOP=1 \
             -f tests/fixtures/workflow-free-pricing-postgres-base.sql \
-            -f database/migrations/0025r_workflow_free_billing_price_approvals.sql \
+            -f database/migrations/0025t_workflow_free_billing_price_approvals.sql \
             -f tests/fixtures/workflow-free-pricing-postgres-acceptance.sql
-          test "$(psql -XAt -c "select count(*) from app.schema_migrations where version='0025r_workflow_free_billing_price_approvals'")" = 1
+          test "$(psql -XAt -c "select count(*) from app.schema_migrations where version='0025t_workflow_free_billing_price_approvals'")" = 1
       - name: Report no-charge, isolated acceptance
         run: |
           echo "### Synthetic-only GHS tariff approval passed" >> "$GITHUB_STEP_SUMMARY"
