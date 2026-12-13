@@ -426,6 +426,11 @@
     const report=editor.report||{},student=editor.student,school=deps.school||{};
     if(!safe(school.name))throw new Error("The authenticated school identity is unavailable for this report.");
     const subjects=sortSubjects(editor.subjects,school);
+    const status=safe(report.status).toLowerCase(),finalized=["approved","published"].includes(status);
+    const publication=(editor.publications||[]).find(p=>!p.revoked_at)||null;
+    const direct=status==="published"&&(publication?.approval_method==="teacher_direct"||!report.approved_at);
+    if(status==="published"&&!publication?.verification_token)
+      throw new Error("A published report requires a valid verification token.");
     // get_report_grading_guide() enforces report viewing permissions and
     // honors its immutable published grading_scale_snapshot when available.
     // Drafts use the authenticated enrollment+term scope. No academic
@@ -446,10 +451,7 @@
       if(sub.result_id&&safe(sub.grade)&&!gradeLegend.some(g=>g.grade===safe(sub.grade)))
         throw new Error("This school report uses a grading scheme that is not represented by its approved grading guide. Obtain a report-scoped grading configuration before printing.");
     }
-    const status=safe(report.status).toLowerCase(),finalized=["approved","published"].includes(status);
-    const publication=(editor.publications||[]).find(p=>!p.revoked_at)||null;
-    const direct=status==="published"&&(publication?.approval_method==="teacher_direct"||!report.approved_at);
-    if(status==="published"&&!publication?.verification_token)throw new Error("A published report requires a valid verification token.");
+
     const [subjectPositions,overall,promotion,principal]=await Promise.all([
       report.id?deps.certified("report_subject_positions",{target_report_id:report.id}).catch(()=>[]):[],
       report.id?deps.certified("report_position",{target_report_id:report.id}).catch(()=>({})):({}),
