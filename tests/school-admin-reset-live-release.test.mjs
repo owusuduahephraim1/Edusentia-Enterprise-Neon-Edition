@@ -75,7 +75,7 @@ test("New production release cannot silently disable the existing commerce/email
    SCHOOL_ADMIN_SELF_SERVICE_RESET_ENABLED:"false"
   },
   r2_buckets:[{binding:"OBJECTS",bucket_name:"edusentia-enterprise-neon"}],
-  triggers:{crons:["*/5 * * * *","0 2 * * * *"]}
+  triggers:{crons:["*/5 * * * *","0 2 * * *"]}
  };
  const candidate=buildCandidateConfig(cfg,owner);
  for(const key of ["BILLING_CHECKOUT_ENABLED","PAYSTACK_LIVE_APPROVED",
