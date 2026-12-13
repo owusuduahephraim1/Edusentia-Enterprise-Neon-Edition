@@ -72,6 +72,8 @@ declare
   ts timestamptz:=now();
   direct_publication boolean:=false;
   publication_reason text;
+  principal_recipient uuid;
+  published_report_number text;
 begin
   select status,version into current_status,current_version
   from public.student_reports
@@ -170,6 +172,24 @@ begin
   end if;
 
   perform public.create_workflow_notifications(target_report_id,target_status);
+  if direct_publication then
+    select coalesce(r.report_number,'') into published_report_number
+    from public.student_reports r where r.id=target_report_id;
+    for principal_recipient in
+      select p.id from public.profiles p
+      where p.active and public.current_app_role_for(p.role)='principal'
+    loop
+      if principal_recipient<>auth.uid() then
+        perform public.create_notification(
+          principal_recipient,
+          'Report published directly by Class Teacher',
+          'A completed report was published under the optional approval policy'
+            ||case when coalesce(published_report_number,'')<>'' then ': '||published_report_number else '' end,
+          'report_workflow','report',target_report_id,true
+        );
+      end if;
+    end loop;
+  end if;
   return public.get_report_editor(target_report_id,null,null);
 end
 $function$
