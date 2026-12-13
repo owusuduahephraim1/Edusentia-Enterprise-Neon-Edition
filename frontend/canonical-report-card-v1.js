@@ -88,7 +88,7 @@
     ctx.restore();
   }
   async function loadBlob(blob){
-    if(!blob||!/^image\/(png|jpeg|webp)$/i.test(String(blob.type)))throw new Error("Unsupported school image format");
+    if(!blob||!blob.size||!(/^(image\/(png|jpeg|webp|avif)|application\/octet-stream)$/i.test(String(blob.type||""))))throw new Error("Unsupported school image format");
     const url=URL.createObjectURL(blob);
     try{
       const img=new Image();img.src=url;
