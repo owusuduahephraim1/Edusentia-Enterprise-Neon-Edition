@@ -24,10 +24,27 @@
   const safe=x=>String(x??"").replace(/\s+/g," ").trim();
   const num=x=>x!==null&&x!==undefined&&x!==""&&Number.isFinite(Number(x));
   const score=x=>num(x)?Number(x).toFixed(1).replace(/\.0$/,""):"";
-  function palette(grade,remark){
-    const n=safe(grade).match(/^[1-9]$/),text=safe(remark).toLowerCase();
-    const record=(n?FIXED_GRADES.find(v=>v.grade===n[0]):null)||
-      FIXED_GRADES.find(v=>v.remark.toLowerCase()===text);
+  // A report-specific grading legend must be selected by the authorized
+  // report RPC. Never fetch manager-only get_academic_configuration as a teacher.
+  function gradeLegendFor(input){
+    if(input==null)return FIXED_GRADES;
+    if(!Array.isArray(input)||input.length<1||input.length>9)
+      throw new Error("The report grading policy has an unsupported number of categories.");
+    const ordered=input.slice().sort((a,b)=>Number(b?.max_mark)-Number(a?.max_mark));
+    const seen=new Set();
+    return ordered.map((row,i)=>{
+      const grade=safe(row.grade),remark=safe(row.remark),meaning=safe(row.interpretation);
+      const min=Number(row.min_mark),max=Number(row.max_mark);
+      if(!grade||!remark||!Number.isFinite(min)||!Number.isFinite(max)||min<0||max>100||min>max||seen.has(grade))
+        throw new Error("The authorized report grading policy is invalid or ambiguous.");
+      seen.add(grade);
+      return {grade,from:min.toFixed(2)+" - "+max.toFixed(2),remark,
+        info:meaning,color:FIXED_GRADES[i].color};
+    });
+  }
+  function palette(grade,remark,legend=FIXED_GRADES){
+    const key=safe(grade),text=safe(remark).toLowerCase();
+    const record=legend.find(v=>v.grade===key)||legend.find(v=>v.remark.toLowerCase()===text);
     return record?record.color:DARK;
   }
   function ordinal(value){
@@ -164,7 +181,7 @@
     put(ctx,"Term:",466.5,150,35,10.8,{bold:true});
     put(ctx,student.term_name,501,150,75,10.2);
   }
-  function grid(ctx,records,positions,logo,finalized){
+  function grid(ctx,records,positions,logo,finalized,legend){
     rect(ctx,18.5,161.1,558.5,27.6,HEADCELL);
     if(logo){ctx.save();ctx.globalAlpha=.065;imageContain(ctx,logo,212,209,170,174);ctx.restore();}
     const headers=[["SUBJECT",86],["CLASS SCORE",196.5],["EXAMS SCORE",283],["TOTAL",350.3],["GRADE",396.8],["POSITION",450.8],["REMARKS",529.5]];
@@ -191,7 +208,7 @@
       if(!sub.result_id){cells[1][2]="";cells[2][2]="";cells[3][2]="";cells[4][2]="";cells[5][2]="";cells[6][2]="";}
       cells.forEach((cell,j)=>put(ctx,cell[2],cell[0],mid,cell[1],j===0?10.8:j===6?9:10.5,{
         align:j===0?"left":"center",min:j===0?6.7:6.5,bold:j>0,
-        color:j===1||j===2||j===4?BLUE:j===3||j===5?RED:j===6?palette(sub.grade,sub.remark):DARK
+        color:j===1||j===2||j===4?BLUE:j===3||j===5?RED:j===6?palette(sub.grade,sub.remark,legend):DARK
       }));
     }
   }
@@ -256,15 +273,15 @@
     const text=safe(value).slice(0,10),m=text.match(/^(\d{4})-(\d{2})-(\d{2})$/);
     return m?m[3]+"/"+m[2]+"/"+m[1]:"";
   }
-  function gradeGuide(ctx){
+  function gradeGuide(ctx,legend=FIXED_GRADES){
     rect(ctx,18.7,625.2,399.1,20.7,"#123d79");
     put(ctx,"GRADING SCALE [Interpretation Guide]",218,636,370,10.6,{align:"center",bold:true,color:"#fff"});
     rect(ctx,18.7,645.9,399.1,17.5,HEADCELL);
     const xs=[18.7,67,154,251,417.8],ys=[645.9,663.4,680.1,696.9,713.5,730.2,746.9,763.7,780.4,797.1,813.8];
     [["GRADE",42.8],["RANGE (%)",110.5],["REMARK",202.5],["INTERPRETATION",334]].forEach(([h,x])=>
       put(ctx,h,x,655,162,7.0,{bold:true,align:"center"}));
-    for(let i=0;i<FIXED_GRADES.length;i++){
-      const g=FIXED_GRADES[i],y=ys[i+1],mid=(ys[i+1]+ys[i+2])/2;
+    for(let i=0;i<legend.length;i++){
+      const g=legend[i],y=ys[i+1],mid=(ys[i+1]+ys[i+2])/2;
       rect(ctx,18.7,y,48.3,ys[i+2]-y,g.color);
       put(ctx,g.grade,42.8,mid,43,7.7,{color:"#fff",bold:true,align:"center"});
       put(ctx,g.from,110.5,mid,84,7.0,{align:"center"});
@@ -330,10 +347,10 @@
   }
   function sheet(ctx,editor,school,extra,group,index,last){
     drawHeader(ctx,school,editor.student||{},extra.assets);
-    grid(ctx,group,extra.positions,extra.assets.logo,["approved","published"].includes(safe(editor.report?.status).toLowerCase()));
+    grid(ctx,group,extra.positions,extra.assets.logo,["approved","published"].includes(safe(editor.report?.status).toLowerCase()),extra.gradeLegend);
     summary(ctx,editor,extra,last);
     drawComments(ctx,editor,extra,last);
-    gradeGuide(ctx);
+    gradeGuide(ctx,extra.gradeLegend);
     readingGuide(ctx);
     footer(ctx);
     if(index>0)put(ctx,"Page "+(index+1)+" of "+extra.pageCount,556,155,80,7.8,{align:"right",color:"#536884"});
@@ -376,6 +393,11 @@
     const report=editor.report||{},student=editor.student,school=deps.school||{};
     if(!safe(school.name))throw new Error("The authenticated school identity is unavailable for this report.");
     const subjects=sortSubjects(editor.subjects,school);
+    const gradeLegend=gradeLegendFor(editor.report_grading_scales);
+    for(const sub of subjects){
+      if(sub.result_id&&safe(sub.grade)&&!gradeLegend.some(g=>g.grade===safe(sub.grade)))
+        throw new Error("This school report uses a grading scheme that is not represented by its approved grading guide. Obtain a report-scoped grading configuration before printing.");
+    }
     const status=safe(report.status).toLowerCase(),finalized=["approved","published"].includes(status);
     const publication=(editor.publications||[]).find(p=>!p.revoked_at)||null;
     const direct=status==="published"&&(publication?.approval_method==="teacher_direct"||!report.approved_at);
@@ -390,7 +412,7 @@
     const qr=status==="published"?await verifiedQr(publication.verification_token,school):null;
     const pageCount=Math.max(1,Math.ceil(subjects.length/PER_PAGE));
     const extra={assets:loaded,positions:new Map((Array.isArray(subjectPositions)?subjectPositions:[]).map(x=>[String(x.subject_id),x])),
-      overall,promotion,principal,qr,pageCount};
+      overall,promotion,principal,qr,pageCount,gradeLegend};
     const pages=[];
     for(let i=0;i<pageCount;i++){
       const canvas=document.createElement("canvas");canvas.width=Math.round(W*SCALE);canvas.height=Math.round(H*SCALE);
@@ -401,6 +423,6 @@
     }
     return await pdfFromCanvases(pages);
   }
-  window.EdusentiaCanonicalA4=Object.freeze({generate,palette,ordinal,sortSubjects,
+  window.EdusentiaCanonicalA4=Object.freeze({generate,palette,gradeLegendFor,ordinal,sortSubjects,
     grades:FIXED_GRADES.map(x=>({...x})),page:{width:W,height:H,columns:COLS.slice(),rows:ROWS.slice()}});
 })();
