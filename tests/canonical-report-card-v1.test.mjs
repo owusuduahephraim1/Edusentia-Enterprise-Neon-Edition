@@ -49,7 +49,7 @@ function engine(withRealPhoto=false,photoType="image/png"){
         report:{id:"report-synthetic",status:"draft",teacher_comment:Object.hasOwn(options,"teacherComment")?options.teacherComment:"Good work",head_comment:Object.hasOwn(options,"headComment")?options.headComment:"Keep it up",
           days_present:53,days_school_opened:63,attitude:"Good",conduct:"Good",interest:"Creative Arts"},
         subjects,publications:[]};
-      const deps={school,api:{downloadStudentPhoto:async()=>withRealPhoto?
+      const deps={school,verifiedReferenceFooter:options.referenceFooter||null,api:{downloadStudentPhoto:async()=>withRealPhoto?
         new Blob([Uint8Array.from([137,80,78,71])],{type:photoType}):new Blob([],{type:photoType}),
         downloadFile:async()=>new Blob([],{type:"image/png"})},
         certified:async operation=>operation==="report_subject_positions"?[]:{}};
@@ -167,11 +167,31 @@ test("report production refuses to invent a school identity",async()=>{
   const e=engine();
   await assert.rejects(()=>e.generate({},[subject(1)],{}),/school identity is unavailable/);
 });
+test("private A4 source reproduces only the generic footer below point 625",async()=>{
+  const e=engine(),reference={width:1876,height:2652};
+  await e.generate({},[subject(1)],{name:"Synthetic School Alpha",code:"SYN-000001"},{referenceFooter:reference});
+  const crops=e.calls.filter(x=>x[0]==="image"&&x[1]===reference);
+  assert.equal(crops.length,1,"The generic footer is copied once per A4 page");
+  assert.equal(crops[0].at(-4),0);
+  assert.equal(crops[0].at(-3),625);
+  assert.equal(crops[0].at(-1),842.04-625);
+  assert(!e.calls.some(x=>x[0]==="image"&&x[1]===reference&&x.at(-3)<625));
+});
+test("Nipe private template is SHA-attested and never stored in source assets",()=>{
+  const implementation=read("frontend/official-report-card-template.js");
+  assert.match(implementation,/OWNER_NIPE_BASIC_A4_SHA="ea2f872c368fdec4322d67cbc3a773945ebaa6663ab12e9753eecea903bd02ec"/);
+  assert.match(implementation,/crypto\.subtle\.digest\("SHA-256",bytes\)/);
+  assert.match(implementation,/verifiedNipeReferenceFooter/);
+  assert.match(implementation,/list_report_card_templates/);
+  assert.match(implementation,/basic_1_6/);
+  assert.doesNotMatch(source,/Nipe Terminal Report Card Tamplate for all Basic\.pdf/);
+});
 test("all Basic ranges use canonical master in the protected report print flow",()=>{
   const old=read("frontend/official-report-card-template.js");
   const html=read("frontend/index.html"),sw=read("frontend/service-worker.js");
   const asset="canonical-report-card-v1.js?v=20261213-owner-a4-v1";
-  assert.match(old,/window\.EdusentiaCanonicalA4\.generate\(editor,deps\)/);
+  assert.match(old,/window\.EdusentiaCanonicalA4\.generate\(editor,\{/);
+  assert.match(old,/verifiedReferenceFooter:footer/);
   assert(html.includes('src="'+asset+'"'));
   assert(sw.includes('"./'+asset+'"'));
   assert(read("frontend/parity-reports.js").includes('assigned.generate(current,{api:api(),certified,school:'));
