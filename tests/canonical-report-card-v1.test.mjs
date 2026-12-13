@@ -123,6 +123,18 @@ test("published reports require a genuine registered verification token and neve
     assert(!source.includes(forbidden));
 });
 
+test("draft reports do not disclose unapproved subject positions or claim Principal approval",async()=>{
+  const e=engine();
+  await e.generate({},[subject(1)]);
+  const drawn=e.calls.filter(x=>x[0]==="text").map(x=>x[1]);
+  assert(!drawn.includes("1st"),"unapproved draft rank must be suppressed");
+  assert(!drawn.includes("Digitally signed by the Principal"),"draft cannot claim an authentic Principal signature");
+  assert.match(source,/cells\[5\]\[2\]=finalized\?ordinal\(pos\?\.position\):""/);
+});
+test("report production refuses to invent a school identity",async()=>{
+  const e=engine();
+  await assert.rejects(()=>e.generate({},[subject(1)],{}),/school identity is unavailable/);
+});
 test("all Basic ranges use canonical master in the protected report print flow",()=>{
   const old=read("frontend/official-report-card-template.js");
   const html=read("frontend/index.html"),sw=read("frontend/service-worker.js");
