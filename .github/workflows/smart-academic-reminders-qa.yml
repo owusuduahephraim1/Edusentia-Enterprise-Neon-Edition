@@ -7,6 +7,7 @@ on:
       - 'tests/fixtures/smart-reminders-*.sql'
       - 'worker/src/smart-reminders.ts'
       - 'tests/smart-reminders-source.test.mjs'
+      - 'scripts/smart-reminders-qa-clock.mjs'
       - '.github/workflows/smart-academic-reminders-qa.yml'
   workflow_dispatch:
 permissions:
@@ -54,8 +55,14 @@ jobs:
           test "$(psql -XAt -c "select has_function_privilege('edusentia_worker_runtime','public.smart_reminder_preview()','EXECUTE')")" = "t"
           test "$(psql -XAt -c "select has_table_privilege('edusentia_worker_runtime','public.assessment_score_entries','SELECT')")" = "f"
           test "$(psql -XAt -c "select count(*) from app.schema_migrations where version='0110_smart_reminder_preview'")" = "1"
-      - name: Verify tenant, role, weekday/closure, partial and submitted SBA invariants
+      - name: Generate temporary fixed-clock SQL variants (QA database only)
         run: |
           set -euo pipefail
+          node scripts/smart-reminders-qa-clock.mjs /tmp/edusentia-smart-reminder-synthetic-clock.sql
+          psql -X -v ON_ERROR_STOP=1 -f /tmp/edusentia-smart-reminder-synthetic-clock.sql
+      - name: Verify real and deterministic reminder SQL, role, calendar and completeness
+        run: |
+          set -euo pipefail
+          psql -XAt -v ON_ERROR_STOP=1 -c 'SELECT jsonb_typeof(public.smart_reminder_preview())' | grep -qx 'array'
           psql -X -v ON_ERROR_STOP=1 -f tests/fixtures/smart-reminders-acceptance.sql
           node --test tests/smart-reminders-source.test.mjs
