@@ -355,11 +355,32 @@
     // remains available as a fail-safe until visual owner acceptance.
     if((range==="basic_1_6"||range==="basic_7_9") &&
        typeof window.EdusentiaCanonicalA4?.generate==="function"){
-      const footer=/nipe international school/i.test(clean(school.name))&&range==="basic_1_6"
-        ?await verifiedNipeReferenceFooter(deps):null;
-      return await window.EdusentiaCanonicalA4.generate(editor,{
-        ...deps,verifiedReferenceFooter:footer
-      });
+      const nipeBasic=/nipe international school/i.test(clean(school.name))&&range==="basic_1_6";
+      let legacyAssigned=false,footer=null;
+      if(nipeBasic){
+        // Read-only metadata preflight. Preserve the school's previously
+        // approved, versioned PDF until the replacement is deliberately
+        // assigned through School Settings. Never delete or alter the file.
+        const listResult=await deps.certified("list_report_card_templates",{});
+        const list=Array.isArray(listResult)?listResult:listResult?.rows||[];
+        const assigned=list.find(row=>row?.active!==false&&row.range_key==="basic_1_6");
+        const storedHash=clean(assigned?.checksum).toLowerCase().replace(/^sha256:/,"");
+        if(assigned&&storedHash&&storedHash!==OWNER_NIPE_BASIC_A4_SHA){
+          legacyAssigned=true;
+        }else{
+          // If the registered checksum claims to match, independently verify
+          // the actual protected bytes. Never fall back on integrity failure.
+          footer=await verifiedNipeReferenceFooter(deps);
+        }
+      }
+      if(!legacyAssigned){
+        return await window.EdusentiaCanonicalA4.generate(editor,{
+          ...deps,verifiedReferenceFooter:footer
+        });
+      }
+      // The older approved design remains printable via the existing
+      // audited renderer until the owner chooses "Replace uploaded design".
+      // This deliberately does not claim that the new exact layout is live.
     }
     const active=await deps.certified("list_report_card_templates",{});
     const list=Array.isArray(active)?active:active?.rows||[];
