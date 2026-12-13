@@ -8,10 +8,11 @@ const site=fs.readFileSync("public-site/index.html","utf8");
 const pub=fs.readFileSync(".github/workflows/publish-public-installers.yml","utf8");
 const staging=fs.readFileSync("scripts/stage-native-downloads.sh","utf8");
 
-test("Windows executable launches a supported browser BEFORE constructing the failing embedded login",()=>{
-  const open=main.indexOf("launch_supported_windows_client()");
+test("new Windows native preview starts WebView2 directly, with Chrome/Edge available only as isolated recovery",()=>{
   const embed=main.indexOf("edusentia_enterprise_neon_lib::run()");
-  assert.ok(open>0&&embed>open);
+  assert.ok(embed>0);
+  assert.doesNotMatch(main,/if edusentia_enterprise_neon_lib::launch_supported_windows_client\(\)/);
+  assert.match(lib,/if launch_supported_windows_client\(\) \{ return Ok\(\(\)\); \}/);
   assert.match(lib,/pub fn launch_supported_windows_client\(\) -> bool/);
   assert.match(lib,/OFFICIAL_BROWSER_WORKSPACE: &str = "https:\/\/app\.edusentia\.com\/"/);
   assert.match(lib,/\.arg\(format!\("--app=\{OFFICIAL_BROWSER_WORKSPACE\}"\)\)/);
@@ -37,7 +38,12 @@ test("Windows release retains a genuine checksum-verified installer while downlo
   assert.match(site,/Chrome or Edge app mode/);
   assert.doesNotMatch(site,/Windows SmartScreen may display an unverified publisher warning/);
   assert.doesNotMatch(site,/Signed with Edusentia's permanent Android release certificate/);
-  assert.match(docs,/browser-backed/);
+  assert.match(docs,/Native WebView2 preview/);
+  assert.match(lib,/fn refresh_native_zoom\(window: &tauri::WebviewWindow\)/);
+  assert.match(lib,/WindowEvent::Resized/);
+  assert.match(lib,/WindowEvent::ScaleFactorChanged/);
+  assert.match(lib,/edusentia_native_download_failed/);
+  assert.doesNotMatch(lib,/webview_download_failed url=/);
 });
 
 test("Owner-confirmed mailbox is published without claiming independent delivery verification",()=>{
