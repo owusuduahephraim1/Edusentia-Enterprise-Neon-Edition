@@ -94,11 +94,11 @@ apply_one(){
         }
     fi
   }
-  trap cleanup RETURN
+  trap cleanup EXIT
   psql -Xq -v ON_ERROR_STOP=1 "$url" -f source/database/reference-compat/0105_optional_principal_report_approval.sql
   cleanup
   schema_granted=false
-  trap - RETURN
+  trap - EXIT
   verify_migrated "$url"
   after="$(read_sql "$url" "select
     (select count(*) from public.student_reports)||':'||
@@ -122,7 +122,7 @@ for row in "${TENANTS[@]}"; do
   echo "::add-mask::$url"
   verify_schema "$url" "$database_name" "$code"
   if [ "$mode" = apply ]; then
-    apply_one "$url"
+    (apply_one "$url")
   else
     echo "AUDITED: $code isolated academic report functions; no tenant write."
   fi
@@ -155,7 +155,7 @@ if [ "$mode" = apply ]; then
   url="$(make_url "$template")"
   echo "::add-mask::$url"
   verify_schema "$url" "$template" ""
-  apply_one "$url"
+  (apply_one "$url")
   relock
   trap - EXIT
   test "$(read_sql "$BOOTSTRAP_DATABASE_URL" "select datallowconn::text from pg_database where datname='edusentia_tenant_template'")" = false
