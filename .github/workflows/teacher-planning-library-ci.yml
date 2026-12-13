@@ -11,6 +11,7 @@ on:
       - 'scripts/subscription-billing-browser-smoke.mjs'
       - 'scripts/license-renewal-browser-smoke.mjs'
       - 'scripts/enterprise-design-system-browser-smoke.mjs'
+      - 'scripts/authenticated-workspace-sky-browser-smoke.mjs'
       - 'scripts/enterprise-admin-detail-browser-smoke.mjs'
       - 'scripts/enterprise-finance-family-student-browser-smoke.mjs'
       - 'scripts/enterprise-accessibility-browser-smoke.mjs'
@@ -95,6 +96,8 @@ jobs:
           retention-days: 7
       - name: Verify unified Super Admin, school admin and all school-role UI surfaces in Chromium
         run: node scripts/enterprise-design-system-browser-smoke.mjs
+      - name: Verify signed-in blue workspace theme, semantic KPIs, mobile, public login exclusion and print
+        run: node scripts/authenticated-workspace-sky-browser-smoke.mjs
       - name: Verify administrator record filtering and academic configuration forms in Chromium
         run: node scripts/enterprise-admin-detail-browser-smoke.mjs
       - name: Verify Accounts Office, Guardian and Student desktop/mobile usability in Chromium

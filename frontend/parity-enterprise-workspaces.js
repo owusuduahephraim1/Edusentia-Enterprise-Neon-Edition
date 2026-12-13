@@ -20,7 +20,15 @@
   function metrics(data){
     const entries=Object.entries(obj(data)).filter(([,v])=>simple(v)).slice(0,8);
     if(!entries.length)return "";
-    return '<section class="stat-grid">'+entries.map(([k,v])=>'<article class="stat-card"><span class="stat-icon blue" aria-hidden="true">•</span><div><span>'+esc(title(k))+'</span><strong>'+esc(text(v))+'</strong></div></article>').join("")+'</section>';
+    const metricTone=key=>{
+      const k=String(key||"").toLowerCase();
+      if(/students?|children|learners?|classes/.test(k))return "blue";
+      if(/teachers?|staff|attendance|published|completed/.test(k))return "green";
+      if(/principals?|users?|subjects?|average|governance/.test(k))return "purple";
+      if(/reports?|review|pending|draft|returned|alerts?/.test(k))return "gold";
+      return "blue";
+    };
+    return '<section class="stat-grid">'+entries.map(([k,v])=>'<article class="stat-card"><span class="stat-icon '+metricTone(k)+'" aria-hidden="true">•</span><div><span>'+esc(title(k))+'</span><strong>'+esc(text(v))+'</strong></div></article>').join("")+'</section>';
   }
   function recordTable(rows,preferred=[]){
     rows=arr(rows);

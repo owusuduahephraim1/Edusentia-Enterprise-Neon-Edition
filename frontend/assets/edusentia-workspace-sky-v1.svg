@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice" role="img" aria-labelledby="title desc">
+  <title id="title">Edusentia authenticated workspace sky</title>
+  <desc id="desc">Light white-to-blue educational workspace background with subtle sweeping blue curves at the right edge.</desc>
+  <defs>
+    <linearGradient id="canvas" x1="0" y1="0" x2="1" y2=".34">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset=".45" stop-color="#f9fbff"/>
+      <stop offset=".72" stop-color="#eff5ff"/>
+      <stop offset="1" stop-color="#dceafe"/>
+    </linearGradient>
+    <linearGradient id="rightGlow" x1="0" y1="0" x2="1" y2=".86">
+      <stop offset="0" stop-color="#e1e7ff" stop-opacity=".18"/>
+      <stop offset=".46" stop-color="#afd3ff" stop-opacity=".40"/>
+      <stop offset="1" stop-color="#75b5ed" stop-opacity=".56"/>
+    </linearGradient>
+    <linearGradient id="arc" x1="1" y1=".15" x2=".1" y2="1">
+      <stop offset="0" stop-color="#b9d7ff" stop-opacity=".68"/>
+      <stop offset=".6" stop-color="#82bafa" stop-opacity=".27"/>
+      <stop offset="1" stop-color="#d7e9ff" stop-opacity=".12"/>
+    </linearGradient>
+    <radialGradient id="mist" cx=".75" cy=".35" r=".70">
+      <stop stop-color="#adbbfa" stop-opacity=".28"/>
+      <stop offset=".55" stop-color="#b9ddff" stop-opacity=".13"/>
+      <stop offset="1" stop-color="#b9ddff" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1600" height="1000" fill="url(#canvas)"/>
+  <ellipse cx="1370" cy="260" rx="640" ry="560" fill="url(#mist)"/>
+  <path d="M1348-90c-28 130-38 232 47 307 55 49 118 51 205 51v732h-363c123-129 164-257 96-400-59-123-122-157-116-307 5-155 57-241 131-383z"
+    fill="url(#rightGlow)"/>
+  <path d="M1588-72c-78 130-109 233-81 338 13 50 42 81 93 100v634h-252c173-155 218-274 140-416-68-124-93-261-42-415 25-77 75-151 142-241z"
+    fill="url(#arc)"/>
+  <path d="M1600 306c-89-32-186-49-250-19-100 48-99 167-25 268 80 109 111 193 44 325-22 45-52 85-95 120h326z" fill="#9bc8f8" opacity=".12"/>
+  <path d="M0 768c264-19 425-22 642 58 206 76 351 60 537-22 147-65 261-65 421 2v194H0z" fill="#a7d8ff" opacity=".075"/>
+  <path d="M0 868c194 9 376-40 591 13 228 58 415 15 590-41 168-54 287-53 419 4v156H0z" fill="#dce6ff" opacity=".10"/>
+</svg>
