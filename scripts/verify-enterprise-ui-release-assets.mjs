@@ -7,7 +7,7 @@ import {readFileSync,statSync} from "node:fs";
 import {createHash} from "node:crypto";
 
 const origin="https://app.edusentia.com/";
-const schoolPage="index.html",platformPage="platform-saas-admin.html",applicantPage="applicant-status.html";
+const schoolPage="index.html",platformPage="platform-saas-admin.html",applicantPage="applicant-status.html",adminSetupPage="admin-setup.html";
 const schoolAssets=[
   "app.js",
   "enterprise-design-system.css",
@@ -40,7 +40,8 @@ const platformAssets=[
   "enterprise-sticky-headers-v7.css",
   "enterprise-sticky-headers-v7.js"
 ];
-const applicantAssets=["applicant-onboarding.js","applicant-status.css"];
+const applicantAssets=["applicant-onboarding.js","applicant-status.css","onboarding-access-ui.css"];
+const adminSetupAssets=["admin-setup.js","onboarding-access-ui.css"];
 const independentAssets=["assets/vendor/pdfjs-3.11.174.worker.min.js"];
 const file=path=>readFileSync("frontend/"+path);
 const hash=bytes=>createHash("sha256").update(bytes).digest("hex");
@@ -55,6 +56,7 @@ function manifest(){
   const school=file(schoolPage).toString("utf8"),
     platform=file(platformPage).toString("utf8"),
     applicant=file(applicantPage).toString("utf8"),
+    adminSetup=file(adminSetupPage).toString("utf8"),
     worker=file("service-worker.js").toString("utf8");
   const selected=new Map();
   for(const [page,names,html] of [[schoolPage,schoolAssets,school],[platformPage,platformAssets,platform]]){
@@ -77,6 +79,18 @@ function manifest(){
     assert(bytes.length>100,"Missing applicant portal asset: "+name);
     selected.set(name,{name,ref,sha256:hash(bytes),size:bytes.length});
   }
+  for(const name of adminSetupAssets){
+    const ref=locate(adminSetup,name);
+    const bytes=file(name);
+    assert(bytes.length>100,"Missing administrator setup asset: "+name);
+    if(selected.has(name))assert.equal(selected.get(name).ref,ref,
+      "Both secure onboarding pages must use the exact same shared stylesheet revision: "+name);
+    selected.set(name,{name,ref,sha256:hash(bytes),size:bytes.length});
+  }
+  assert(applicant.includes('id="applicantResendDialog"'),
+    "School application status requires a secure verification resend modal");
+  assert(adminSetup.includes('id="setupForm"'),
+    "Administrator setup must retain its protected password form");
   assert(applicant.includes('id="applicantPlanPreview"'),"Pending applicant portal must include plan preview");
   assert(applicant.includes('id="applicantLogout"'),"Pending applicant portal must retain logout");
   for(const name of independentAssets){
@@ -98,7 +112,7 @@ function manifest(){
   assert(worker.includes('"./student-directory-viewport-scroll-v1.css?v=20261210-short-alias-v1"'),"Offline PWA missing student directory full-height styles");
   assert(worker.includes('"./parity-students.js?v=20261210-short-alias-v1"'),"Offline PWA missing current student directory");
   assert(school.includes("20261203-pdfjs-recovery-v3"),"Missing pinned report PDF renderer");
-  return {school,platform,applicant,assets:[...selected.values()]};
+  return {school,platform,applicant,adminSetup,assets:[...selected.values()]};
 }
 function classify(bytes,expected){
   if(bytes.length===0)return "empty response";
@@ -135,6 +149,9 @@ async function verifyLive(data,group,attempt){
     const liveApplicant=(await fetchBytes(applicantPage,attempt)).toString("utf8");
     for(const name of applicantAssets)
       assert(refs(liveApplicant).has(locate(data.applicant,name)),"Live Applicant Status HTML lacks source revision "+name);
+    const liveAdminSetup=(await fetchBytes(adminSetupPage,attempt)).toString("utf8");
+    for(const name of adminSetupAssets)
+      assert(refs(liveAdminSetup).has(locate(data.adminSetup,name)),"Live School Administrator Setup HTML lacks source revision "+name);
   }
   const failures=[];
   await Promise.all(wanted.map(async entry=>{
