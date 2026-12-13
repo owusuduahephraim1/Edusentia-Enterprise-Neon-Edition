@@ -43,6 +43,17 @@ jobs:
       PGDATABASE: report_approval_protected_qa
       PGPASSWORD: synthetic-report-only
     steps:
+      - name: Require the exact owner and explicit confirmation for ANY manual dispatch
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          APPROVAL: ${{ inputs.confirmation }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = owusuduahephraim1/Edusentia-Enterprise-Neon-Edition
+          test "$GITHUB_ACTOR" = owusuduahephraim1
+          test "$GITHUB_TRIGGERING_ACTOR" = "$GITHUB_ACTOR"
+          test "$GITHUB_REF" = refs/heads/main
+          test "$APPROVAL" = AUTHORIZE_OPTIONAL_REPORT_APPROVAL_RELEASE
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with: {node-version: '22'}
@@ -225,3 +236,96 @@ jobs:
           done
           test "$verified" = true || { echo "::error::Published Pages revision not verified"; exit 1; }
           echo 'Protected report publication user interface successfully published after Worker and tenant schemas.' >> "$GITHUB_STEP_SUMMARY"
+
+  cloudflare-app-release:
+    needs: owner-release
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      needs.owner-release.result == 'success' &&
+      github.repository == 'owusuduahephraim1/Edusentia-Enterprise-Neon-Edition' &&
+      github.actor == 'owusuduahephraim1' &&
+      github.triggering_actor == github.actor &&
+      github.ref == 'refs/heads/main' &&
+      inputs.confirmation == 'AUTHORIZE_OPTIONAL_REPORT_APPROVAL_RELEASE'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment:
+      name: edusentia-app-production
+      url: https://app.edusentia.com/platform-saas-admin.html
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      APP_PAGES_PROJECT: edusentia-app
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with: {node-version: '22'}
+      - name: Refuse anything except the successful protected Worker release's exact main commit
+        run: |
+          set -euo pipefail
+          git fetch origin main --depth=1
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse origin/main)" = "$GITHUB_SHA"
+          test "$GITHUB_ACTOR" = owusuduahephraim1
+      - name: Verify source, login/report interface and deployed Worker health
+        run: |
+          set -euo pipefail
+          npm install --ignore-scripts --no-audit --no-fund
+          npm run verify:pages
+          npm run verify:no-supabase
+          node --test tests/enterprise-ui-release-assets.test.mjs tests/optional-principal-report-approval.test.mjs
+          node scripts/stage-teacher-pdfjs.mjs --with-worker
+          test -s frontend/assets/vendor/pdfjs-3.11.174.min.js
+          test -s frontend/assets/vendor/pdfjs-3.11.174.worker.min.js
+          node scripts/verify-enterprise-ui-release-assets.mjs --source
+          curl --fail --silent --show-error --max-time 15 'https://api.edusentia.com/api/health' |
+            node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const x=JSON.parse(s);if(!x.ok||!x.database||!x.storage)process.exit(1)})'
+          code="$(curl --silent --show-error --max-time 15 -o /dev/null -w '%{http_code}' 'https://api.edusentia.com/api/platform/license-renewals')"
+          test "$code" = 401
+      - name: Check the existing Cloudflare application Pages project and production branch
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN" && test -n "$CLOUDFLARE_ACCOUNT_ID"
+          response="$(curl -sS --max-time 20 -o "$RUNNER_TEMP/report-app-project.json" -w '%{http_code}' \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/$APP_PAGES_PROJECT")"
+          test "$response" = 200
+          jq -e --arg name "$APP_PAGES_PROJECT" \
+            '.success == true and .result.name == $name and .result.production_branch == "main"' \
+            "$RUNNER_TEMP/report-app-project.json" >/dev/null
+      - name: Stamp protected app frontend source identity
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const sha=process.env.GITHUB_SHA;
+          fs.writeFileSync('frontend/cloudflare-app-release.json',JSON.stringify({
+            commit_sha:sha,release_kind:'frontend-only',deployed_at:new Date().toISOString()
+          },null,2)+'\n');
+          NODE
+      - id: publish
+        name: Publish only to the existing production app.edusentia.com Pages project
+        run: |
+          set -euo pipefail
+          npx --yes wrangler@4 pages deploy frontend --project-name="$APP_PAGES_PROJECT" --branch=main \
+            | tee "$RUNNER_TEMP/report-approval-cloudflare-pages.log"
+          preview="$(grep -Eo 'https://[a-z0-9-]+\.edusentia-app\.pages\.dev' "$RUNNER_TEMP/report-approval-cloudflare-pages.log" | tail -n 1)"
+          [[ "$preview" =~ ^https://[a-z0-9-]+\.edusentia-app\.pages\.dev$ ]]
+          echo "preview_url=$preview" >> "$GITHUB_OUTPUT"
+      - name: Verify live app.edusentia.com assets and immutable Pages release identity
+        env:
+          PREVIEW_URL: ${{ steps.publish.outputs.preview_url }}
+        run: |
+          set -euo pipefail
+          node scripts/verify-enterprise-ui-release-assets.mjs --live --attempts=18
+          [[ "$PREVIEW_URL" =~ ^https://[a-z0-9-]+\.edusentia-app\.pages\.dev$ ]]
+          response="$(curl --fail --silent --show-error --max-time 20 \
+            -H 'Cache-Control: no-cache' "$PREVIEW_URL/cloudflare-app-release.json?verify=$GITHUB_SHA")"
+          RELEASE_METADATA="$response" node --input-type=module <<'NODE'
+          const x=JSON.parse(process.env.RELEASE_METADATA||"{}");
+          if(x.commit_sha!==process.env.GITHUB_SHA||x.release_kind!=="frontend-only")
+            throw Error("Protected Cloudflare application release did not match the approved commit");
+          NODE
+          echo 'PASS: app.edusentia.com published only after owner-protected tenant migrations and Live Worker.' >> "$GITHUB_STEP_SUMMARY"
