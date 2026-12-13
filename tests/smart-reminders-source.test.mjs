@@ -13,6 +13,10 @@ test("class teacher only, weekday and closure-aware reminders do not convert unm
   assert.match(sql,/public\.school_closures/);
   assert.match(sql,/attendance_date=v_day/);
   assert.match(sql,/student_attendance_entries a/);
+  assert.match(sql,/tally\.expected_count>0 AND tally\.marked_count<tally\.expected_count/);
+  assert.match(sql,/st\.status='active'/);
+  assert.match(sql,/Incomplete attendance register/);
+  assert.match(sql,/missingCount/);
   assert.doesNotMatch(sql,/INSERT INTO public\.student_attendance_entries/i);
 });
 test("SBA tasks require saved scores and genuinely missing components",()=>{
