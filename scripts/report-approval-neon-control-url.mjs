@@ -11,6 +11,8 @@ function refuse(reason){throw Error("REPORT_APPROVAL_DATABASE_URL_"+reason);}
 export function normalizeControlDatabaseUrl(connectionString){
   if(typeof connectionString!=="string"||!connectionString.trim())refuse("MISSING");
   try{
+    // Explicitly reject URL fragments instead of silently dropping them.
+    if(new URL(connectionString.trim()).hash)refuse("UNEXPECTED_URL_FRAGMENT");
     return productionNeonDatabaseUrl(connectionString,"edusentia");
   }catch{
     // The authoritative helper rejects other projects, malformed URLs, bad
