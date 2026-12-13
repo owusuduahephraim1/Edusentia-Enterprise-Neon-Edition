@@ -47,8 +47,10 @@ BEGIN
   INSERT INTO public.subject_results(report_id,subject_id,scheme_id)
     VALUES(rid,subjectid,'00000000-0000-4000-8000-000000000110')
     RETURNING id INTO srid;
+  PERFORM set_config('app.sba_canonical_write','on',true);
   INSERT INTO public.assessment_score_entries(subject_result_id,component_id,raw_score)
     VALUES(srid,'00000000-0000-4000-8000-000000000111',8);
+  PERFORM set_config('app.sba_canonical_write','off',true);
   items:=public.smart_reminder_preview();
   IF NOT EXISTS(SELECT 1 FROM jsonb_array_elements(items) q
       WHERE q->>'kind'='sba' AND q->>'view'='sba_scores') THEN
