@@ -207,10 +207,21 @@ jobs:
           set -euo pipefail
           test -n "$PAGE_URL"
           case "$PAGE_URL" in */) ;; *) PAGE_URL="$PAGE_URL/" ;; esac
-          curl --fail --show-error --silent --max-time 20 "${PAGE_URL}deployment-meta.json?sha=$GITHUB_SHA" > "$RUNNER_TEMP/report-pages-live.json"
-          EXPECTED_SHA="$GITHUB_SHA" node --input-type=module <<'NODE'
+          verified=false
+          for attempt in $(seq 1 30); do
+            if curl --fail --show-error --silent --max-time 20 -H 'Cache-Control: no-cache' \
+              "${PAGE_URL}deployment-meta.json?release=$GITHUB_SHA-$attempt" > "$RUNNER_TEMP/report-pages-live.json"; then
+              if EXPECTED_SHA="$GITHUB_SHA" node --input-type=module <<'NODE'
           import fs from 'node:fs';
           const data=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+'/report-pages-live.json','utf8'));
-          if(data.commit_sha!==process.env.EXPECTED_SHA)throw Error('Live Pages commit does not match protected release');
+          if(data.commit_sha!==process.env.EXPECTED_SHA)process.exit(1);
           NODE
+              then
+                verified=true
+                break
+              fi
+            fi
+            sleep 2
+          done
+          test "$verified" = true || { echo "::error::Published Pages revision not verified"; exit 1; }
           echo 'Protected report publication user interface successfully published after Worker and tenant schemas.' >> "$GITHUB_STEP_SUMMARY"
