@@ -39,4 +39,6 @@ dependencies {
   // Secure, origin-checked WebMessageListener for native Save As file handling.
   implementation("androidx.webkit:webkit:1.15.0")
   implementation("androidx.core:core:1.16.0")
+  // 25.x retains Edusentia Android API 23 compatibility. Disabled until Firebase enrollment is verified.
+  implementation("com.google.firebase:firebase-messaging:25.1.3")
 }
