@@ -55,6 +55,8 @@ export interface Env {
   EMAIL_FROM?: string;
   /** Opt-in platform transactional emails. Never enables payments, licences or applicant approvals. */
   PLATFORM_EMAIL_NOTIFICATIONS_ENABLED?: string;
+  /** Protected school-teacher reminder preview, never activates push by itself. */
+  SMART_REMINDERS_ENABLED?: string;
   /** Disabled by default; owner-protected activation needed for school password reset email. */
   SCHOOL_ADMIN_SELF_SERVICE_RESET_ENABLED?: string;
   BACKUP_ENCRYPTION_KEY?: string;
