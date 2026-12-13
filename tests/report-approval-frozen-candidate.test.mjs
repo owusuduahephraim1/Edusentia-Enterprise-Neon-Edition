@@ -15,6 +15,6 @@ test("unreviewed changes to existing billing/tenant route source are rejected",(
   assert.throws(()=>approvedRouteOverlay(source,frozen.replace("handleSchoolBilling","replaceBillingHandlers")),/UNREVIEWED_ROUTE_SOURCE_DIFF/);
 });
 test("optional policy must be role-, MFA-, tenant- and audit-protected",()=>{
-  assert.throws(()=>approvedRouteOverlay(source.replace('requireRole(ctx,["system_admin"]);','requireRole(ctx,["subject_teacher"]);'),frozen),/MISSING_POLICY_GUARD/);
+  assert.throws(()=>approvedRouteOverlay(source.replace(start+'\n    requireRole(ctx,["system_admin"]);',start+'\n    requireRole(ctx,["subject_teacher"]);'),frozen),/MISSING_POLICY_GUARD/);
   assert.throws(()=>approvedRouteOverlay(source.replace("report.publication_policy.updated","not-audited"),frozen),/MISSING_POLICY_GUARD/);
 });
