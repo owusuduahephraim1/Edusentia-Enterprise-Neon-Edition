@@ -17,15 +17,28 @@ command -v psql >/dev/null
 command -v node >/dev/null
 test -f source/database/reference-compat/0105_optional_principal_report_approval.sql
 
-# A protected repository secret can target Neon's default database. Derive the
-# same edusentia master database URL used by the existing production workflows.
-# Keep the host, role, SSL parameters and credentials unchanged. The subsequent
-# PostgreSQL queries must still independently attest current_database/current_user.
-# The normalized URL is never written to workflow logs or GitHub outputs.
+# The repository secret can point at Neon's default DB and pooled
+# PgBouncer hostname. Use the existing production Neon normalizer to select
+# the direct sibling endpoint, without changing credentials or the TLS mode.
+# Independently verify the physical branch, primary compute, DB and role
+# before tenant discovery or any writes. No URL is logged.
 BOOTSTRAP_DATABASE_URL="$(node source/scripts/report-approval-neon-control-url.mjs)"
 echo "::add-mask::$BOOTSTRAP_DATABASE_URL"
 export BOOTSTRAP_DATABASE_URL
 read_sql(){ PGOPTIONS='-c default_transaction_read_only=on' psql -XqAt -v ON_ERROR_STOP=1 "$1" -c "$2"; }
+# This is the independently verified production main branch, not the synthetic QA branch.
+# Do not infer identity from the credential's host name.
+PRODUCTION_BRANCH_ID="br-billowing-sun-b5jctvmk"
+attest_production_branch(){
+  local url="$1" expected_db="$2" actual expected
+  expected="$PRODUCTION_BRANCH_ID|primary|$expected_db|edusentia_runtime"
+  actual="$(read_sql "$url" "select concat_ws('|',current_setting('neon.branch_id',true),current_setting('neon.compute_mode',true),current_database(),current_user)")"
+  if [ "$actual" != "$expected" ]; then
+    echo "::error::REPORT_APPROVAL_PRODUCTION_NEON_BRANCH_COMPUTE_DATABASE_OR_ROLE_MISMATCH" >&2
+    return 1
+  fi
+}
+attest_production_branch "$BOOTSTRAP_DATABASE_URL" edusentia
 test "$(read_sql "$BOOTSTRAP_DATABASE_URL" 'select current_database()')" = edusentia
 test "$(read_sql "$BOOTSTRAP_DATABASE_URL" 'select current_user')" = edusentia_runtime
 test "$(read_sql "$BOOTSTRAP_DATABASE_URL" "select count(*) from pg_database where datname='edusentia_tenant_template'")" = 1
@@ -45,6 +58,7 @@ NODE
 }
 verify_schema(){
   local url="$1" expected="$2" code="$3"
+  attest_production_branch "$url" "$expected"
   test "$(read_sql "$url" 'select current_database()')" = "$expected"
   test "$(read_sql "$url" 'select current_user')" = edusentia_runtime
   if [ "$expected" != edusentia_tenant_template ]; then
