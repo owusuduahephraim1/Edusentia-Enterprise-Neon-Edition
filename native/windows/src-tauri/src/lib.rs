@@ -61,49 +61,92 @@ const OFFICIAL_BROWSER_WORKSPACE: &str = "https://app.edusentia.com/";
 /// own browser when WebView2 cannot obtain a real Cloudflare Turnstile token.
 /// No credentials or one-time codes are included in the URL.
 
-/// Windows release entry point. The old embedded WebView2 login can visually
-/// pass Turnstile while failing to deliver the token. Never ship that path as
-/// the first choice for public desktop users. Open the exact official HTTPS
-/// application in a supported Chrome/Edge standalone app window instead.
-/// This is a native NSIS-installed launcher, not an authentication bridge.
+/// A stable, EXE-owned browser profile is essential: Chromium's --app mode
+/// alone still uses the user's ordinary Chrome/Edge cookies and sessions.
+/// The profile persists across installer upgrades, belongs to the current
+/// Windows account, and never overlaps either browser's default profile.
+fn isolated_browser_profile_dir(
+    local_app_data: &std::path::Path,
+    engine: &str,
+) -> Option<std::path::PathBuf> {
+    if !local_app_data.is_absolute() { return None; }
+    let engine = match engine {
+        "Chrome" => "Chrome",
+        "Edge" => "Edge",
+        _ => return None,
+    };
+    Some(local_app_data.join("Nana K IT Solutions Consult")
+        .join("Edusentia Enterprise Neon Edition")
+        .join("IsolatedBrowserProfiles")
+        .join(engine))
+}
+
+/// Windows release entry point. Turnstile is verified through standard
+/// Chrome/Edge, but the EXE NEVER shares Chrome/Edge's ordinary user-data-dir.
+/// A system administrator in a normal browser therefore cannot overwrite the
+/// class teacher's EXE session cookie, regardless of school or role.
+/// Each Windows account has its own isolated, persistent native-app profile.
 #[cfg(target_os = "windows")]
 pub fn launch_supported_windows_client() -> bool {
     use std::{env, path::PathBuf, process::Command};
 
-    let mut browser_paths: Vec<PathBuf> = Vec::new();
-    // Chrome is first because the owner's actual Chrome login was verified.
-    // Edge is the standard installed Windows fallback for other visitors.
-    // Never search PATH, evaluate shell strings or accept a dynamic URL.
+    let Some(local_app_data) = env::var_os("LOCALAPPDATA").map(PathBuf::from) else {
+        eprintln!("edusentia_isolated_browser_profile_unavailable");
+        return false;
+    };
+
+    let mut browser_paths: Vec<(PathBuf, &'static str)> = Vec::new();
+    // Use only established installation directories. Never search PATH,
+    // invoke a shell, or take a URL or profile path from an untrusted page.
     for env_name in ["ProgramFiles", "ProgramFiles(x86)"] {
         if let Some(root) = env::var_os(env_name) {
-            browser_paths.push(PathBuf::from(root).join("Google").join("Chrome")
-                .join("Application").join("chrome.exe"));
+            browser_paths.push((PathBuf::from(root).join("Google").join("Chrome")
+                .join("Application").join("chrome.exe"), "Chrome"));
         }
     }
-    // Chrome can be installed under the current user profile. Check it
-    // before falling back to Edge, since Chrome was the actually tested path.
-    if let Some(local_app_data) = env::var_os("LOCALAPPDATA") {
-        browser_paths.push(PathBuf::from(local_app_data).join("Google")
-            .join("Chrome").join("Application").join("chrome.exe"));
+    if let Some(root) = env::var_os("LOCALAPPDATA") {
+        browser_paths.push((PathBuf::from(root).join("Google").join("Chrome")
+            .join("Application").join("chrome.exe"), "Chrome"));
     }
     for env_name in ["ProgramFiles", "ProgramFiles(x86)"] {
         if let Some(root) = env::var_os(env_name) {
-            browser_paths.push(PathBuf::from(root).join("Microsoft").join("Edge")
-                .join("Application").join("msedge.exe"));
+            browser_paths.push((PathBuf::from(root).join("Microsoft").join("Edge")
+                .join("Application").join("msedge.exe"), "Edge"));
         }
     }
-    for browser in browser_paths {
+    // Per-user Edge installations exist on some managed school laptops.
+    if let Some(root) = env::var_os("LOCALAPPDATA") {
+        browser_paths.push((PathBuf::from(root).join("Microsoft").join("Edge")
+            .join("Application").join("msedge.exe"), "Edge"));
+    }
+
+    for (browser, engine) in browser_paths {
         if !browser.is_file() { continue; }
+        let Some(profile) = isolated_browser_profile_dir(&local_app_data, engine) else {
+            return false;
+        };
+        // Failure to create the dedicated directory is a security failure,
+        // NOT permission to start the browser with a shared default profile.
+        if std::fs::create_dir_all(&profile).is_err() {
+            eprintln!("edusentia_isolated_browser_profile_unavailable");
+            return false;
+        }
+        // Never pass a profile name alone. --user-data-dir is required to
+        // separate cookies, local storage, service workers and auth state.
         let launched = Command::new(&browser)
+            .arg(format!("--user-data-dir={}", profile.display()))
+            .arg("--no-first-run")
+            .arg("--no-default-browser-check")
             .arg(format!("--app={OFFICIAL_BROWSER_WORKSPACE}"))
             .spawn();
         if launched.is_ok() { return true; }
     }
-    // Older/managed Windows machines may not have Edge in the standard
-    // location. Open their normal browser rather than entering the failing
-    // embedded Turnstile login. No session, password, email, code or cookie
-    // crosses the boundary; all login and MFA run in the real browser.
-    tauri_plugin_opener::open_url(OFFICIAL_BROWSER_WORKSPACE, None::<&str>).is_ok()
+
+    // Do NOT open the EXE in the Windows default browser without the dedicated
+    // profile, because doing so would reproduce the cross-role login takeover.
+    // main.rs falls back to the independent native WebView2 profile instead.
+    eprintln!("edusentia_isolated_supported_browser_unavailable");
+    false
 }
 
 #[cfg(not(target_os = "windows"))]
@@ -111,12 +154,11 @@ pub fn launch_supported_windows_client() -> bool { false }
 
 #[tauri::command]
 async fn open_secure_browser_workspace(window: tauri::WebviewWindow) -> Result<(), String> {
-    use tauri_plugin_opener::OpenerExt;
     if !trusted_messaging_source(&window) {
         return Err("The Edusentia application origin is not permitted.".into());
     }
-    window.opener().open_url(OFFICIAL_BROWSER_WORKSPACE, None::<&str>)
-        .map_err(|_| "Windows could not open the browser. Copy https://app.edusentia.com/ into Microsoft Edge or Chrome.".into())
+    if launch_supported_windows_client() { return Ok(()); }
+    Err("An isolated Edusentia desktop browser profile is required. Install Chrome or Edge and ensure the Windows application-data directory is writable. The app will not open in a shared browser profile.".into())
 }
 
 #[tauri::command]
@@ -298,6 +340,22 @@ mod tests {
         assert_eq!(OFFICIAL_BROWSER_WORKSPACE, "https://app.edusentia.com/");
         assert!(!OFFICIAL_BROWSER_WORKSPACE.contains('?'));
         assert!(!OFFICIAL_BROWSER_WORKSPACE.contains('#'));
+    }
+
+    #[test]
+    fn browser_profile_is_exe_owned_stable_and_engine_separated() {
+        let local = std::env::temp_dir().join("edusentia-native-session-test");
+        let chrome = isolated_browser_profile_dir(&local, "Chrome").unwrap();
+        let edge = isolated_browser_profile_dir(&local, "Edge").unwrap();
+        assert_eq!(chrome, isolated_browser_profile_dir(&local, "Chrome").unwrap());
+        assert_ne!(chrome, edge);
+        assert!(chrome.starts_with(&local));
+        assert!(chrome.ends_with("IsolatedBrowserProfiles/Chrome"));
+        assert!(edge.ends_with("IsolatedBrowserProfiles/Edge"));
+        assert!(!chrome.to_string_lossy().contains("Google/Chrome/User Data"));
+        assert!(isolated_browser_profile_dir(&local, "../Chrome").is_none());
+        assert!(isolated_browser_profile_dir(&local, "").is_none());
+        assert!(isolated_browser_profile_dir(std::path::Path::new("relative"), "Chrome").is_none());
     }
 
     #[test]

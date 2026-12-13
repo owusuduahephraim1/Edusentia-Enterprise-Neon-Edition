@@ -31,7 +31,10 @@ test("Windows browser fallback uses an origin-scoped, argument-free native actio
   assert.match(code,/const OFFICIAL_BROWSER_WORKSPACE: &str = "https:\/\/app\.edusentia\.com\/";/);
   assert.match(code,/async fn open_secure_browser_workspace\(window: tauri::WebviewWindow\) -> Result<\(\), String>/);
   assert.match(code,/if !trusted_messaging_source\(&window\)/);
-  assert.match(code,/open_url\(OFFICIAL_BROWSER_WORKSPACE, None::<&str>\)/);
+  assert.match(code,/if launch_supported_windows_client\(\) \{ return Ok\(\(\)\); \}/);
+  assert.match(code,/--user-data-dir/);
+  assert.doesNotMatch(code,/open_url\(OFFICIAL_BROWSER_WORKSPACE, None::<&str>\)/);
+  assert.match(code,/The app will not open in a shared browser profile/);
   assert.match(code,/url.host_str\(\) == Some\("app\.edusentia\.com"\)/);
   assert.match(code,/window.label\(\) != "main"/);
   assert.match(code,/location\.origin === 'https:\/\/app\.edusentia\.com'/);

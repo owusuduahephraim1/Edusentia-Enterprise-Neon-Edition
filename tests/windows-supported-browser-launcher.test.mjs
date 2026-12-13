@@ -16,7 +16,12 @@ test("Windows executable launches a supported browser BEFORE constructing the fa
   assert.match(lib,/OFFICIAL_BROWSER_WORKSPACE: &str = "https:\/\/app\.edusentia\.com\/"/);
   assert.match(lib,/\.arg\(format!\("--app=\{OFFICIAL_BROWSER_WORKSPACE\}"\)\)/);
   assert.match(lib,/Command::new\(&browser\)/);
-  assert.match(lib,/tauri_plugin_opener::open_url\(OFFICIAL_BROWSER_WORKSPACE, None::<&str>\)/);
+  assert.match(lib,/\.arg\(format!\("--user-data-dir=\{\}", profile\.display\(\)\)\)/);
+  assert.match(lib,/fn isolated_browser_profile_dir\(/);
+  assert.match(lib,/IsolatedBrowserProfiles/);
+  assert.match(lib,/if std::fs::create_dir_all\(&profile\)\.is_err\(\)/);
+  assert.doesNotMatch(lib,/tauri_plugin_opener::open_url\(OFFICIAL_BROWSER_WORKSPACE, None::<&str>\)/);
+  assert.match(lib,/if launch_supported_windows_client\(\) \{ return Ok\(\(\)\); \}/);
   assert.match(lib,/Google"\)\.join\("Chrome"/);
   assert.match(lib,/Microsoft"\)\.join\("Edge"/);
   assert.doesNotMatch(main,/password|turnstileToken|session|cookie|authCode/i);
@@ -39,4 +44,35 @@ test("Owner-confirmed mailbox is published without claiming independent delivery
   assert.match(site,/href="mailto:info@edusentia.com"/);
   assert.doesNotMatch(site,/Business email setup is in progress/);
   assert.match(site,/https:\/\/wa\.me\/233240240898/);
+});
+
+test("every Windows school and role uses a dedicated persistent EXE cookie jar, not the default browser's",()=>{
+  // This is intentionally a browser-profile fix: authn.sessions already stores
+  // independent token hashes for users, roles and tenants. Shared cookies were
+  // caused by Chromium's --app mode without --user-data-dir.
+  assert.match(lib,/\.join\("Nana K IT Solutions Consult"\)/);
+  assert.match(lib,/\.join\("Edusentia Enterprise Neon Edition"\)/);
+  assert.match(lib,/\.join\("IsolatedBrowserProfiles"\)/);
+  assert.match(lib,/\.join\(engine\)/);
+  assert.match(lib,/if !local_app_data\.is_absolute\(\) \{ return None; \}/);
+  assert.match(lib,/if !browser\.is_file\(\) \{ continue; \}/);
+  assert.match(lib,/let Some\(profile\) = isolated_browser_profile_dir\(&local_app_data, engine\)/);
+  assert.match(lib,/\.arg\("--no-first-run"\)/);
+  assert.match(lib,/\.arg\("--no-default-browser-check"\)/);
+  assert.match(lib,/--app=\{OFFICIAL_BROWSER_WORKSPACE\}/);
+  assert.match(lib,/eprintln!\("edusentia_isolated_supported_browser_unavailable"\)/);
+  assert.match(main,/edusentia_enterprise_neon_lib::run\(\)/);
+  assert.doesNotMatch(lib,/\.arg\("--incognito"\)|--disable-web-security|--ignore-certificate-errors|--no-sandbox/);
+  assert.doesNotMatch(lib,/\.arg\(format!\("--profile-directory/);
+  assert.doesNotMatch(lib,/std::env::temp_dir\(\)\.join\("Edusentia/);
+});
+
+test("Windows EXE and system-admin web use separate cookie stores without changing the backend cookie contract",()=>{
+  const auth=fs.readFileSync("worker/src/auth.ts","utf8");
+  const routes=fs.readFileSync("worker/src/routes.ts","utf8");
+  assert.match(auth,/const COOKIE_DEFAULT="__Host-edusentia_session"/);
+  assert.match(auth,/insert into authn\.sessions\(id,user_id,tenant_id,token_hash,role,assurance_level,expires_at\)/);
+  assert.match(auth,/where s\.token_hash=\$\{hash\} and s\.revoked_at is null/);
+  assert.match(routes,/r\.headers\.append\("set-cookie",setCookie\(env,result\.token\)\)/);
+  assert.match(lib,/--user-data-dir/);
 });
