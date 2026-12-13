@@ -70,11 +70,16 @@ BEGIN
 END
 $test$;
 -- The live runtime role may read registered approvals but cannot mutate them.
-SELECT CASE WHEN
- NOT has_table_privilege('edusentia_worker_runtime','platform.billing_prices','UPDATE')
- AND NOT has_table_privilege('edusentia_worker_runtime','platform.billing_price_drafts','INSERT')
- AND NOT has_table_privilege('edusentia_worker_runtime','platform.billing_price_schedule_state','UPDATE')
- AND has_function_privilege('edusentia_worker_runtime',
-    'platform.publish_billing_price_schedule(uuid,uuid,bigint,text,text)','EXECUTE')
- THEN 'WORKFLOW_FREE_PRICE_ACL_ACCEPTED'
- ELSE (1/0)::text END AS acl_result;
+DO $acl$
+BEGIN
+  IF has_table_privilege('edusentia_worker_runtime','platform.billing_prices','UPDATE')
+   OR has_table_privilege('edusentia_worker_runtime','platform.billing_price_drafts','INSERT')
+   OR has_table_privilege('edusentia_worker_runtime','platform.billing_price_schedule_state','UPDATE')
+   OR NOT has_function_privilege('edusentia_worker_runtime',
+      'platform.publish_billing_price_schedule(uuid,uuid,bigint,text,text)','EXECUTE')
+  THEN
+    RAISE EXCEPTION 'Production pricing ACL is too broad or publish RPC is missing';
+  END IF;
+  RAISE NOTICE 'WORKFLOW_FREE_PRICE_ACL_ACCEPTED';
+END
+$acl$;
