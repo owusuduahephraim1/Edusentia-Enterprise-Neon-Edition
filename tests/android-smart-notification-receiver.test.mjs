@@ -28,3 +28,17 @@ test("FCM receiver accepts only known reminder categories and always shows gener
  assert.match(code,/getSystemService\(Context.NOTIFICATION_SERVICE\)/);
  assert.doesNotMatch(code,/studentId|student_name|learnerName|rawScore|password|score_value|FirebaseMessaging\.getInstance\(\)\.subscribeToTopic/);
 });
+
+test("Firebase Android project options have a four-field protected build contract",()=>{
+  for(const field of ["APP_ID","SENDER_ID","PROJECT_ID","API_KEY"])
+    assert.match(gradle,new RegExp("EDUSENTIA_ANDROID_FIREBASE_"+field));
+  assert.match(gradle,/EDUSENTIA_ANDROID_FIREBASE_PARTIAL_PROJECT_CONFIG/);
+  assert.match(gradle,/EDUSENTIA_ANDROID_FIREBASE_INVALID_PROJECT_CONFIG/);
+  assert.match(gradle,/resValue\("string","google_app_id",firebaseAppId\)/);
+  assert.match(gradle,/resValue\("string","gcm_defaultSenderId",firebaseSenderId\)/);
+  assert.match(gradle,/resValue\("string","project_id",firebaseProjectId\)/);
+  assert.match(gradle,/resValue\("string","google_api_key",firebaseApiKey\)/);
+  assert.doesNotMatch(gradle,/SERVICE_ACCOUNT|GOOGLE_APPLICATION_CREDENTIALS|BEGIN PRIVATE KEY/);
+  assert.match(manifest,/firebase_messaging_auto_init_enabled" android:value="false"/);
+  assert.match(src("native/android/app/src/main/res/values/notification_features.xml"),/name="edusentia_push_enabled">false/);
+});

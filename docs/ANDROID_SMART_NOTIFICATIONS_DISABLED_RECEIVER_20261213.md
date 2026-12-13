@@ -19,3 +19,7 @@ This isolated branch stages a **native Firebase Cloud Messaging receiver** for a
 6. After protected sign-off, change only the approved receiver setting, use the existing permanent Android signing key and publish an APK with verified package identity, signature, SHA-256 and update manifest. The Windows v7.6.0 build and existing downloaded Android APK must remain untouched until the gate passes.
 
 **The branch is intentionally not mergeable for public deployment until these preconditions are met.** A merge to main automatically triggers signed Android release workflows, so source-only QA must remain isolated.
+
+## Protected Firebase Android build configuration
+
+The debug/production app can now receive the four non-secret Android project identifiers via the protected build environment: `EDUSENTIA_ANDROID_FIREBASE_APP_ID`, `EDUSENTIA_ANDROID_FIREBASE_SENDER_ID`, `EDUSENTIA_ANDROID_FIREBASE_PROJECT_ID` and `EDUSENTIA_ANDROID_FIREBASE_API_KEY`. Gradle rejects partial/invalid configurations. **A Firebase server/service-account key is never compiled into the APK.** Project IDs alone do not enable token registration, auto-init, FCM message handling or permission requests: the receiver flag and auto-init are still false. The app remains on the unchanged package ID and release signing identity.
