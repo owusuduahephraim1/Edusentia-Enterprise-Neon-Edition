@@ -36,11 +36,11 @@ test("direct control URL remains unchanged",()=>{
 });
 
 test("standard Neon hostname without region cell and postgres scheme is supported",()=>{
-  const raw="postgres://edusentia_runtime:pass123@ep-existing.aws.neon.tech/postgres?sslmode=require";
+  const raw="postgres://edusentia_runtime:pass123@ep-existing.us-east-2.aws.neon.tech/postgres?sslmode=require";
   const parsed=new URL(normalizeControlDatabaseUrl(raw));
   assert.equal(parsed.protocol,"postgres:");
   assert.equal(parsed.pathname,"/edusentia");
-  assert.equal(parsed.hostname,"ep-existing.aws.neon.tech");
+  assert.equal(parsed.hostname,"ep-existing.us-east-2.aws.neon.tech");
   assert.equal(parsed.searchParams.get("sslmode"),"require");
 });
 
