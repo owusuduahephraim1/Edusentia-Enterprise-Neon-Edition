@@ -22,7 +22,7 @@ function engine(withRealPhoto=false){
         fillText(value,...args){calls.push(["text",String(value),...args]);},
         measureText(value){return {width:String(value).length*4.6};},
         beginPath(){},moveTo(){},lineTo(){},stroke(){},rect(){},clip(){},save(){},restore(){},
-        quadraticCurveTo(){},closePath(){},arc(){},setTransform(){}
+        quadraticCurveTo(){},closePath(){},arc(){},fill(){},setTransform(){}
       };
       const canvas={width:0,height:0,getContext(){return ctx;},
         toBlob(done){done(new Blob([Uint8Array.from([255,216,255,217])],{type:"image/jpeg"}));}};
