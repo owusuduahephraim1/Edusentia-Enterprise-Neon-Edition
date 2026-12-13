@@ -1,0 +1,181 @@
+name: SBA School-wide Route Repair (OWNER-PROTECTED)
+on:
+  pull_request:
+    paths:
+      - 'scripts/sba-schoolwide-owner-route-release.mjs'
+      - 'tests/sba-schoolwide-owner-release.test.mjs'
+      - 'worker/src/sba-scores.ts'
+      - 'frontend/sba-scores.js'
+      - '.github/workflows/sba-schoolwide-owner-route-release.yml'
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: 'Type AUTHORIZE_SBA_SCHOOLWIDE_ROUTE_PRODUCTION_REPAIR; no price or payment is changed'
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  synthetic-gates:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: source
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/checkout@v5
+        with:
+          path: baseline
+          ref: 832bda7638826700313c18996e1357ca3efa62f5
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/checkout@v5
+        with:
+          path: candidate
+          ref: a99447274d9ddabd3a925049c6926878c095fe02
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Verify protected release contracts and existing Paystack checkout
+        working-directory: source
+        run: |
+          set -euo pipefail
+          node --check scripts/sba-schoolwide-owner-route-release.mjs
+          node --test tests/sba-schoolwide-owner-release.test.mjs \
+            tests/sba-schoolwide-route-and-tenant-regression.test.mjs \
+            tests/public-commercial-ghs-price-lock.test.mjs \
+            tests/nipe-live-ghs2-checkout-behavior.test.mjs
+          node --check frontend/platform-saas-admin.js
+      - name: Verify current source Worker TypeScript
+        working-directory: source
+        run: |
+          set -euo pipefail
+          npm install --ignore-scripts --no-audit --no-fund
+          npm run check:worker
+      - name: Assemble and dry-run the frozen public-commerce/email/reset Worker with pricing-only overlay
+        run: |
+          set -euo pipefail
+          node --input-type=module -e "import {buildFrozenCandidate} from './source/scripts/sba-schoolwide-owner-route-release.mjs';buildFrozenCandidate()"
+          cd candidate
+          npm install --ignore-scripts --no-audit --no-fund
+          npm run check:worker
+          (cd worker && npx --yes wrangler@4.151.3 deploy --dry-run --outdir "$RUNNER_TEMP/pricing-pr-no-charge-dryrun")
+          test -d "$RUNNER_TEMP/pricing-pr-no-charge-dryrun"
+  owner-production-release:
+    concurrency:
+      group: cloudflare-worker-production
+      cancel-in-progress: false
+    needs: synthetic-gates
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.repository == 'owusuduahephraim1/Edusentia-Enterprise-Neon-Edition' &&
+      github.actor == 'owusuduahephraim1' &&
+      github.triggering_actor == github.actor &&
+      github.ref == 'refs/heads/main' &&
+      inputs.confirmation == 'AUTHORIZE_SBA_SCHOOLWIDE_ROUTE_PRODUCTION_REPAIR'
+    environment:
+      name: paystack-live-verification
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    env:
+      SBA_SCHOOLWIDE_RELEASE_ACTION: ${{ inputs.confirmation }}
+      OWNER_DATABASE_URL: ${{ secrets.EDUSENTIA_PRODUCTION_OWNER_DATABASE_URL }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      PAYSTACK_LIVE_PILOT_SECRET_KEY: ${{ secrets.PAYSTACK_LIVE_PILOT_SECRET_KEY }}
+      PAYSTACK_LIVE_PILOT_WEBHOOK_SECRET: ${{ secrets.PAYSTACK_LIVE_PILOT_WEBHOOK_SECRET }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: source
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/checkout@v5
+        with:
+          path: baseline
+          ref: 832bda7638826700313c18996e1357ca3efa62f5
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/checkout@v5
+        with:
+          path: candidate
+          ref: a99447274d9ddabd3a925049c6926878c095fe02
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Verify current reviewed owner main SHA and production login
+        run: |
+          set -euo pipefail
+          test "$GITHUB_ACTOR" = owusuduahephraim1
+          test "$GITHUB_TRIGGERING_ACTOR" = "$GITHUB_ACTOR"
+          test "$GITHUB_REF" = refs/heads/main
+          test "$(git -C source rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C source ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
+          test -n "$OWNER_DATABASE_URL"
+          if ! command -v psql >/dev/null; then
+            sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
+          fi
+      - name: Attest exact currently serving Paystack Live, email, reset and secret inventory
+        run: |
+          set -euo pipefail
+          node source/scripts/sba-schoolwide-owner-route-release.mjs preflight
+      - name: Verify all existing active school databases have approved universal SBA RPC, no schema write
+        run: |
+          set -euo pipefail
+          read_sql(){ PGOPTIONS='-c default_transaction_read_only=on' psql -XAt -v ON_ERROR_STOP=1 "$OWNER_DATABASE_URL" -c "$1"; }
+          actual="$(read_sql "select concat_ws('|',current_setting('neon.branch_id',true),current_setting('neon.compute_mode',true),current_database())")"
+          test "$actual" = 'br-billowing-sun-b5jctvmk|primary|edusentia' || { echo "::error::NEON_PRODUCTION_MAIN_MISMATCH"; exit 1; }
+          inventory="$(read_sql "select string_agg(tenant_code||':'||database_name,',' order by tenant_code) from platform.tenant_control where status='active' and database_state='isolated_ready'")"
+          test "$inventory" = 'FEC-000004:edusentia_fec_000004,NIS-000001:edusentia_nis_000001' || { echo "::error::TENANT_INVENTORY_CHANGED_STOP_AND_REVIEW"; exit 1; }
+          for schooldb in edusentia_nis_000001 edusentia_fec_000004; do
+            target="$(TARGET_DATABASE="$schooldb" node --input-type=module -e '
+              const u=new URL(process.env.OWNER_DATABASE_URL);
+              const db=process.env.TARGET_DATABASE;
+              if(!["edusentia_nis_000001","edusentia_fec_000004"].includes(db)||
+                !/\.neon\.tech$/.test(u.hostname)||!u.password)process.exit(1);
+              u.hostname=u.hostname.replace(/-pooler(?=(?:\.c-[0-9]+)?\.)/,"");
+              u.pathname="/"+db;u.hash="";
+              process.stdout.write(u.toString());')"
+            echo "::add-mask::$target"
+            proof="$(PGOPTIONS='-c default_transaction_read_only=on' psql -XAt -v ON_ERROR_STOP=1 "$target" -c "
+              select (current_setting('neon.branch_id',true)='br-billowing-sun-b5jctvmk')
+                and (current_setting('neon.compute_mode',true)='primary')
+                and (current_database()='$schooldb')
+                and (to_regprocedure('public.sba_standardize_school_scopes(jsonb)') is not null)
+                and has_function_privilege('edusentia_worker_runtime',
+                  'public.sba_standardize_school_scopes(jsonb)','execute')
+                and (to_regclass('public.sba_universal_standard_audit') is not null)")"
+            test "$proof" = t || { echo "::error::SCHOOL_UNIVERSAL_SBA_RPC_UNAVAILABLE"; exit 1; }
+          done
+          echo 'SBA_ROUTE_INITIAL_SCHEMA_PASSED=true' >> "$GITHUB_ENV"
+          echo 'SBA_UNIVERSAL_RPC_AND_PERMISSIONS_VERIFIED_NIS_FEC_READ_ONLY'
+      - name: Assemble approved payment-enabled Worker with reviewed SBA-only overlay and dry-run
+        run: |
+          set -euo pipefail
+          node source/scripts/sba-schoolwide-owner-route-release.mjs build
+          cd candidate
+          npm install --ignore-scripts --no-audit --no-fund
+          npm run check:worker
+          (cd worker && npx --yes wrangler@4.151.3 deploy --dry-run --outdir "$RUNNER_TEMP/sba-schoolwide-candidate-dryrun")
+      - name: Upload protected ZERO-TRAFFIC Worker version
+        run: |
+          set -euo pipefail
+          node source/scripts/sba-schoolwide-owner-route-release.mjs upload
+      - name: Attest inactive Worker has identical Paystack, R2, secrets and email bindings
+        run: |
+          set -euo pipefail
+          node source/scripts/sba-schoolwide-owner-route-release.mjs attest
+      - name: Promote to 100 percent with health and rollback to prior LIVE checkout
+        run: |
+          set -euo pipefail
+          node source/scripts/sba-schoolwide-owner-route-release.mjs promote
+      - name: Record owner-protected deployment and zero-payment evidence
+        run: |
+          echo 'SBA_ROUTE_WORKFLOW_FREE_INITIAL_RELEASE_SUCCEEDED; existing tariffs, school licences, Paystack payments, Resend, R2 and secrets preserved.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'School-wide SBA preview and approval use authenticated School System Administrator MFA. Existing results remain unchanged.' >> "$GITHUB_STEP_SUMMARY"
