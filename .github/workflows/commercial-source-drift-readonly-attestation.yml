@@ -1,0 +1,41 @@
+name: Commercial Source Drift Provenance (READ ONLY, NO CHARGE)
+on:
+  pull_request:
+    paths:
+      - 'scripts/commercial-source-drift-readonly-attestation.mjs'
+      - 'tests/commercial-source-drift-readonly-attestation.test.mjs'
+      - '.github/workflows/commercial-source-drift-readonly-attestation.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  read-only-source-provenance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify frozen source provenance cannot authorize commercial changes
+        run: |
+          set -euo pipefail
+          node --check scripts/commercial-source-drift-readonly-attestation.mjs
+          node --test tests/commercial-source-drift-readonly-attestation.test.mjs
+      - name: Report SHA-256 only, without payment, secrets or deployment
+        run: |
+          set -euo pipefail
+          {
+            echo '### Read-only commercial source provenance'
+            echo ''
+            echo 'This audit does NOT approve or amend the pinned commercial baseline.'
+            echo ''
+            echo '```json'
+            node scripts/commercial-source-drift-readonly-attestation.mjs
+            echo '```'
+            echo ''
+            echo 'Next gate: independent, owner-protected actual-serving Cloudflare Worker source/binding and rollback attestation, plus reviewed billing/MFA scope. No rebaseline or release here.'
+          } >> "$GITHUB_STEP_SUMMARY"
