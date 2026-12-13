@@ -1,0 +1,104 @@
+/*
+ * Edusentia workspace sky theme | 2026-12-13
+ * Screenshot-inspired light blue abstract artwork, recreated without any
+ * dashboard text, sample records, school marks, personal data or remote assets.
+ * This file is loaded only by the two authenticated workspace entrypoints.
+ * All rules are bounded by their hidden-until-authenticated console shells.
+ */
+
+/* The same canvas follows every navigation view and every present/future
+   school tenant, without affecting public sign-in, registration or checkout. */
+body.eds-enterprise-ui #appShell .workspace,
+body.eds-enterprise-ui #paConsole .pa-workspace {
+  background-color:#f5f9ff;
+  background-image:url("assets/edusentia-workspace-sky-v1.svg");
+  background-repeat:no-repeat;
+  background-position:center top;
+  background-size:cover;
+  background-attachment:fixed;
+}
+
+/* Keep forms and data grids legible. Only the canvas is illustrated. */
+body.eds-enterprise-ui #appShell :is(.panel,.table-wrap),
+body.eds-enterprise-ui #paConsole :is(.pa-panel,.pa-table-wrap) {
+  isolation:isolate;
+}
+body.eds-enterprise-ui #appShell .panel,
+body.eds-enterprise-ui #paConsole .pa-panel {
+  background-color:#fff;
+  box-shadow:0 8px 26px rgba(15,53,111,.065);
+}
+
+/* KPI colours have stable meanings throughout the system:
+   Blue: learners/records/general activity.
+   Green: staff, growth and completed actions.
+   Purple: leadership, governance and academic insights.
+   Amber: report cards, review queues and pending decisions.
+   Red: real exceptions/errors only, never a decorative metric. */
+body.eds-enterprise-ui #appShell .stat-card:has(.stat-icon.blue),
+body.eds-enterprise-ui #paConsole .pa-stat:not(.gold):not(.green):not(.red):not(.purple) {
+  background:linear-gradient(138deg,#f9fcff 0%,#eaf4ff 100%);
+  border-color:#c5defd;
+  box-shadow:inset 3px 0 #2684df,0 8px 25px rgba(22,79,150,.07);
+}
+body.eds-enterprise-ui #appShell .stat-card:has(.stat-icon.green),
+body.eds-enterprise-ui #paConsole .pa-stat.green {
+  background:linear-gradient(138deg,#fbfffc 0%,#eaf8ed 100%);
+  border-color:#c6e8d0;
+  box-shadow:inset 3px 0 #31a365,0 8px 25px rgba(28,105,68,.065);
+}
+body.eds-enterprise-ui #appShell .stat-card:has(.stat-icon.purple),
+body.eds-enterprise-ui #paConsole .pa-stat.purple {
+  background:linear-gradient(138deg,#fdfcff 0%,#f0ebff 100%);
+  border-color:#dbcef8;
+  box-shadow:inset 3px 0 #8a6bd8,0 8px 25px rgba(82,56,140,.065);
+}
+body.eds-enterprise-ui #appShell .stat-card:has(.stat-icon.gold),
+body.eds-enterprise-ui #paConsole .pa-stat.gold {
+  background:linear-gradient(138deg,#fffef9 0%,#fff3da 100%);
+  border-color:#efdcab;
+  box-shadow:inset 3px 0 #d89a2c,0 8px 25px rgba(149,101,18,.065);
+}
+body.eds-enterprise-ui #paConsole .pa-stat.red {
+  background:linear-gradient(138deg,#fffefe 0%,#fff0f1 100%);
+  border-color:#efc8cd;
+  box-shadow:inset 3px 0 #c4515e,0 8px 25px rgba(150,41,55,.065);
+}
+
+/* Colour by actual report status, not by arbitrary card position. */
+body.eds-enterprise-ui #appShell .eds-metric-draft {background:#f0f6fd;border:1px solid #d8e8f8}
+body.eds-enterprise-ui #appShell .eds-metric-submitted {background:#fff6e6;border:1px solid #f2dfb5}
+body.eds-enterprise-ui #appShell .eds-metric-approved {background:#ebf8ef;border:1px solid #caebd3}
+body.eds-enterprise-ui #appShell .eds-metric-completion {background:#f2efff;border:1px solid #ded5f8}
+body.eds-enterprise-ui #appShell .eds-metric-submitted strong{color:#805014}
+body.eds-enterprise-ui #appShell .eds-metric-approved strong{color:#147044}
+
+/* Existing header/sidebar branding, form focus treatments and document/PDF
+   templates remain unchanged. Keep the same surface for mobile users. */
+@media(max-width:820px){
+  body.eds-enterprise-ui #appShell .workspace,
+  body.eds-enterprise-ui #paConsole .pa-workspace {
+    background-attachment:scroll;
+    background-position:72% top;
+    background-size:auto 100%;
+  }
+}
+@media(max-width:560px){
+  body.eds-enterprise-ui #appShell .workspace,
+  body.eds-enterprise-ui #paConsole .pa-workspace {
+    background-position:73% top;
+    background-size:auto 100%;
+  }
+}
+@media(forced-colors:active){
+  body.eds-enterprise-ui #appShell .workspace,
+  body.eds-enterprise-ui #paConsole .pa-workspace {background:Canvas}
+  body.eds-enterprise-ui #appShell .stat-card,
+  body.eds-enterprise-ui #paConsole .pa-stat {background:Canvas;box-shadow:none}
+}
+@media print{
+  body.eds-enterprise-ui #appShell .workspace,
+  body.eds-enterprise-ui #paConsole .pa-workspace{background:#fff!important}
+  body.eds-enterprise-ui #appShell .stat-card,
+  body.eds-enterprise-ui #paConsole .pa-stat{box-shadow:none!important;background:#fff!important}
+}
