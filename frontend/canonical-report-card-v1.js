@@ -153,7 +153,7 @@
       return canvas;
     }finally{host.remove();}
   }
-  function drawHeader(ctx,school,student,assets){
+  function drawHeader(ctx,school,student,assets,sourceArtwork=null){
     rect(ctx,0,0,W,H,"#fff");
     rect(ctx,18.6,13.6,558.2,95.7,NAVY);
     rule(ctx,18,12.6,577.3,12.6,"#f39b3a",2.2);
@@ -168,6 +168,14 @@
     put(ctx,phone,300,71,385,8.9,{align:"center",color:"#fff"});
     put(ctx,website,300,82,385,8.9,{align:"center",color:"#fff"});
     put(ctx,"Student Terminal Report",300,96,386,13.8,{align:"center",bold:true,color:"#fff"});
+    if(sourceArtwork){
+      // Tenant- and SHA-attested Nipe source. This header-only crop contains
+      // school branding but NO learner, score, signature or verification data.
+      // Exact owner artwork is never reused for another school.
+      const scale=sourceArtwork.height/H;
+      ctx.drawImage(sourceArtwork,18.6*scale,13.6*scale,558.2*scale,95.7*scale,
+        18.6,13.6,558.2,95.7);
+    }
     passport(ctx,assets.photo); // Only when the authorized photo actually exists.
     const name=student.full_name||[student.first_name,student.middle_name,student.last_name].filter(Boolean).join(" ");
     put(ctx,"Name:",21.1,123,35,11.4,{bold:true});
@@ -353,7 +361,7 @@
     });
   }
   function sheet(ctx,editor,school,extra,group,index,last){
-    drawHeader(ctx,school,editor.student||{},extra.assets);
+    drawHeader(ctx,school,editor.student||{},extra.assets,extra.referenceFooter);
     grid(ctx,group,extra.positions,extra.assets.logo,["approved","published"].includes(safe(editor.report?.status).toLowerCase()),extra.gradeLegend);
     summary(ctx,editor,extra,last);
     drawComments(ctx,editor,extra,last);
