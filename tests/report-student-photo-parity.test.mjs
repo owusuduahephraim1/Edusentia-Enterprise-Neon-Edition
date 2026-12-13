@@ -11,7 +11,9 @@ test("report cards resolve the protected student photograph for current print/PD
   assert.match(reports,/get_report_editor/);
   assert.match(reports,/reportStudentPhotoDataUrl/);
   assert.match(reports,/Print \/ Save PDF/);
-  assert.match(reports,/STUDENT<br>PHOTO/);
+  assert.doesNotMatch(reports,/STUDENT<br>PHOTO/);
+  assert.match(reports,/photoData\?"has-photo":"no-photo"/);
+  assert.match(reports,/\.head\.no-photo\{grid-template-columns:1fr\}/);
   assert.match(reports,/object-fit:cover/);
   assert.match(reports,/Generated from the current protected school record/);
 });

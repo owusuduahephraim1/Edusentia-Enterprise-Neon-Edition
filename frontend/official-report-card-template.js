@@ -308,6 +308,13 @@
     const report=editor?.report||{},student=editor?.student||{},school=deps?.school||{};
     const range=rangeForClass(student.class_name);
     if(!range)return null; // Unrecognized class: existing built-in layout remains available.
+    // System-wide canonical A4 visual standard for Basic 1-9, across all
+    // present and future tenants. The historical protected template path
+    // remains available as a fail-safe until visual owner acceptance.
+    if((range==="basic_1_6"||range==="basic_7_9") &&
+       typeof window.EdusentiaCanonicalA4?.generate==="function"){
+      return await window.EdusentiaCanonicalA4.generate(editor,deps);
+    }
     const active=await deps.certified("list_report_card_templates",{});
     const list=Array.isArray(active)?active:active?.rows||[];
     const item=list.find(row=>row?.active!==false&&row.range_key===range);
