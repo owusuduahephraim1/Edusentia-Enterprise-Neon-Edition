@@ -207,7 +207,7 @@ jobs:
           set -euo pipefail
           test -n "$PAGE_URL"
           case "$PAGE_URL" in */) ;; *) PAGE_URL="$PAGE_URL/" ;; esac
-          curl --fail --show-error --silent --max-time 20 "$PAGE_URL/deployment-meta.json?sha=$GITHUB_SHA" > "$RUNNER_TEMP/report-pages-live.json"
+          curl --fail --show-error --silent --max-time 20 "${PAGE_URL}deployment-meta.json?sha=$GITHUB_SHA" > "$RUNNER_TEMP/report-pages-live.json"
           EXPECTED_SHA="$GITHUB_SHA" node --input-type=module <<'NODE'
           import fs from 'node:fs';
           const data=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+'/report-pages-live.json','utf8'));
