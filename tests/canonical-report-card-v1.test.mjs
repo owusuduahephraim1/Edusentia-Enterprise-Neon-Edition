@@ -73,6 +73,23 @@ test("A4 master uses owner-measured table geometry and every official grade colo
   assert.equal(api.palette("","Needs improvement"),colors[8]);
 });
 
+test("report-scoped school grading policy maps every remark to its own visible legend color",()=>{
+  const api=engine().api;
+  const rows=api.gradeLegendFor([
+    {grade:"B",remark:"Competent",min_mark:70,max_mark:89,interpretation:"On course"},
+    {grade:"A",remark:"Outstanding",min_mark:90,max_mark:100,interpretation:"Excellent progress"}
+  ]);
+  assert.deepEqual(Array.from(rows,x=>x.grade),["A","B"]);
+  assert.equal(rows[0].color,"#2caf4a");
+  assert.equal(rows[1].color,"#82c341");
+  assert.equal(api.palette("B","Competent",rows),rows[1].color);
+  assert.throws(()=>api.gradeLegendFor([{grade:"A",remark:"X",min_mark:80,max_mark:110}]),/invalid or ambiguous/);
+  assert.throws(()=>api.gradeLegendFor([]),/unsupported number/);
+});
+test("a custom letter-grade result without its authorized report-scoped legend cannot be mislabeled",async()=>{
+  const e=engine(),gradeA={...subject(2),grade:"A",remark:"Outstanding"};
+  await assert.rejects(()=>e.generate({},[gradeA]),/not represented by its approved grading guide/);
+});
 test("position ordinals and duplicate subjects are handled without inventing marks",()=>{
   const api=engine().api;
   for(const [n,expected] of [[1,"1st"],[2,"2nd"],[3,"3rd"],[4,"4th"],[11,"11th"],[12,"12th"],[13,"13th"],[21,"21st"]])
