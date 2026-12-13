@@ -1,5 +1,6 @@
-/* Edusentia school access pages, 2026-12-13.
-   Scoped to two public onboarding pages. No platform dashboard overrides. */
+/* Edusentia public school registration, verification and administrator access.
+   Shared visual background is derived from the user's supplied Waves image.
+   Scope deliberately excludes signed-in school, teacher and platform consoles. */
 body.eds-access-page {
   background:#eef3fb;
   color:#1b2d49;
@@ -17,19 +18,24 @@ body.eds-access-page {
   min-height:100dvh;
   padding:clamp(20px,5vh,58px) 18px;
   overflow:visible;
-  background:linear-gradient(145deg,#e9f2fc 0%,#f7f9fd 45%,#edf4fb 100%);
+  background-color:#eef4fb;
+  background-image:
+    linear-gradient(180deg,rgba(248,251,255,.18),rgba(246,250,255,.09) 56%,rgba(248,251,255,.14)),
+    url("assets/edusentia-onboarding-waves.webp");
+  background-position:center center,center center;
+  background-size:cover,cover;
+  background-repeat:no-repeat,no-repeat;
+  background-attachment:fixed,fixed;
 }
 .eds-access-page .pa-auth-view::before {
   position:fixed;
   content:"";
   inset:0;
-  z-index:-1;
+  z-index:0;
   border:0;
   box-shadow:none;
   pointer-events:none;
-  background:
-    radial-gradient(circle at 8% 6%,rgba(20,101,196,.13),transparent 36%),
-    radial-gradient(circle at 95% 88%,rgba(11,114,119,.12),transparent 33%);
+  background:none;
 }
 .eds-access-page .pa-auth-panel {
   position:relative;
@@ -44,8 +50,8 @@ body.eds-access-page {
   border:1px solid #dbe5f2;
   border-top:4px solid #1459af;
   border-radius:22px;
-  background:#fff;
-  box-shadow:0 20px 65px rgba(13,41,87,.11),0 3px 12px rgba(13,41,87,.04);
+  background:rgba(255,255,255,.975);
+  box-shadow:0 22px 68px rgba(13,41,87,.16),0 3px 12px rgba(13,41,87,.06);
 }
 .eds-access-page .pa-auth-panel:has(#applicantStatusDetails:not(.hidden)) {
   width:min(100%,920px);
@@ -386,6 +392,8 @@ body.eds-access-page {
 @media(max-width:700px){
   .eds-access-page .pa-auth-view {
     padding:24px 12px;
+    background-attachment:scroll,scroll;
+    background-position:center center,center 56%;
   }
   .eds-access-page .pa-auth-panel,
   .eds-access-page .pa-auth-panel:has(#applicantStatusDetails:not(.hidden)) {
