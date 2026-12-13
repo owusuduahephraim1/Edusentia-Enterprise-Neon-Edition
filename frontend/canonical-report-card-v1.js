@@ -31,6 +31,16 @@
     if(!Array.isArray(input)||input.length<1||input.length>9)
       throw new Error("The report grading policy has an unsupported number of categories.");
     const ordered=input.slice().sort((a,b)=>Number(b?.max_mark)-Number(a?.max_mark));
+    // Preserve exact owner artwork only when the certified school policy
+    // genuinely agrees with all nine bands in the approved PDF. No scheme
+    // or grading data is ever overwritten to fit the reference artwork.
+    const exactDefault=ordered.length===FIXED_GRADES.length&&ordered.every((row,i)=>{
+      const g=FIXED_GRADES[i],range=g.from.split(" - ").map(Number);
+      return safe(row.grade)===g.grade&&safe(row.remark).toLowerCase()===g.remark.toLowerCase()&&
+        Math.abs(Number(row.min_mark)-range[0])<.011&&
+        Math.abs(Number(row.max_mark)-range[1])<.011;
+    });
+    if(exactDefault)return FIXED_GRADES;
     const seen=new Set();
     return ordered.map((row,i)=>{
       const grade=safe(row.grade),remark=safe(row.remark),meaning=safe(row.interpretation);
@@ -416,7 +426,22 @@
     const report=editor.report||{},student=editor.student,school=deps.school||{};
     if(!safe(school.name))throw new Error("The authenticated school identity is unavailable for this report.");
     const subjects=sortSubjects(editor.subjects,school);
-    const gradeLegend=gradeLegendFor(editor.report_grading_scales);
+    // get_report_grading_guide() enforces report viewing permissions and
+    // honors its immutable published grading_scale_snapshot when available.
+    // Drafts use the authenticated enrollment+term scope. No academic
+    // manager privileges or cross-tenant grading table reads are required.
+    const graded=Array.isArray(editor.report_grading_scales)
+      ?{rows:editor.report_grading_scales,subject_exceptions:[]}
+      :await deps.certified("get_report_grading_guide",{
+        target_report_id:report.id||null,
+        target_enrollment_id:report.id?null:(report.enrollment_id||student.enrollment_id||null),
+        target_term_id:report.id?null:(report.term_id||student.term_id||null)
+      });
+    if(!graded||!Array.isArray(graded.rows)||!graded.rows.length)
+      throw new Error("The school has no authorized grading guide for this report. Ask the school administrator to configure grading scales.");
+    if(Array.isArray(graded.subject_exceptions)&&graded.subject_exceptions.length)
+      throw new Error("This report has subject-specific grading policies; one common legend would be inaccurate. Configure a subject-aware report legend before printing.");
+    const gradeLegend=gradeLegendFor(graded.rows);
     for(const sub of subjects){
       if(sub.result_id&&safe(sub.grade)&&!gradeLegend.some(g=>g.grade===safe(sub.grade)))
         throw new Error("This school report uses a grading scheme that is not represented by its approved grading guide. Obtain a report-scoped grading configuration before printing.");
