@@ -43,7 +43,8 @@ const env=()=>({
  PAYSTACK_LIVE_PILOT_SCOPE:"disabled",PAYSTACK_LIVE_PILOT_EXPIRES_AT:"",
  PAYSTACK_COMMERCIAL_PRICE_SHA256:digest
 });
-const sql=(rows)=>async ()=>rows;
+const sql=(rows,release={revision:0,approved_digest:null})=>async (strings)=>
+ String(strings.join("")).includes("billing_price_schedule_state")?[release]:rows;
 
 test("six owner-specified prices produce stable canonical digest",()=>{
  assert.equal(approved.length,6);
@@ -90,6 +91,25 @@ test("price editing requires a new owner approval before any buyer is charged",a
  assert.throws(()=>compareOwnerAndLive(approved,p),/PUBLIC_GHS_PRICE_OWNER_AND_PRODUCTION_DIFFER/);
  assert.equal(await approvedCommercialPrices(env(),sql(p)),false);
 });
+test("MFA-approved database tariff revision replaces the original release hash without disabling checkout",async()=>{
+ const revised=prices.map((p,i)=>({...p,amount_minor:p.amount_minor+(i===2?325:0)}));
+ const v2=rows=>createHash("sha256").update(JSON.stringify(
+   rows.map(p=>[p.plan_code,p.period_type,p.amount_minor,p.enabled])
+ )).digest("hex");
+ const updatedDigest=v2(revised);
+ assert.equal(await approvedCommercialPrices(env(),sql(revised,{revision:1,approved_digest:updatedDigest})),true);
+ assert.equal(await approvedCommercialPrices(env(),sql(revised,{revision:1,approved_digest:digest})),false);
+ const unapproved=revised.map((p,i)=>i===3?{...p,amount_minor:p.amount_minor+1}:p);
+ assert.equal(await approvedCommercialPrices(env(),sql(unapproved,{revision:1,approved_digest:updatedDigest})),false);
+ const disabled=revised.map((p,i)=>i===3?{...p,enabled:false}:p);
+ const disabledHash=v2(disabled);
+ assert.equal(await approvedCommercialPrices(env(),sql(disabled,{revision:2,approved_digest:disabledHash})),true);
+ const noPurchasable=revised.map(p=>({...p,enabled:false}));
+ assert.equal(await approvedCommercialPrices(env(),sql(noPurchasable,{revision:3,approved_digest:v2(noPurchasable)})),false);
+ assert.equal(await approvedCommercialPrices(env(),sql(revised,{revision:1,approved_digest:null})),false);
+ assert.equal(await approvedCommercialPrices(env(),sql(revised,undefined)),false);
+});
+
 test("pilot-priced live rows are NOT silently authorized as public commercial tariffs",async()=>{
  const pilot=prices.map((r,i)=>({...r,amount_minor:i%2?500:200}));
  assert.equal(await approvedCommercialPrices(env(),sql(pilot)),false);
