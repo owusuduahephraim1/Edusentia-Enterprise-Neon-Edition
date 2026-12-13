@@ -44,17 +44,17 @@
     const min=opts.min||Math.max(6,Math.min(size,7.4));
     let f=size;
     while(f>min){
-      ctx.font=(opts.bold?"bold ":"")+f+"px "Times New Roman", "Liberation Serif", Times, serif";
+      ctx.font=(opts.bold?"bold ":"")+f+'px "Times New Roman", "Liberation Serif", Times, serif';
       if(ctx.measureText(t).width<=maxWidth)break;
       f-=.3;
     }
-    ctx.font=(opts.italic?"italic ":"")+(opts.bold?"bold ":"")+f+"px "Times New Roman", "Liberation Serif", Times, serif";
+    ctx.font=(opts.italic?"italic ":"")+(opts.bold?"bold ":"")+f+'px "Times New Roman", "Liberation Serif", Times, serif';
     ctx.fillText(t,x,y,maxWidth);
     ctx.restore();
   }
   function lines(ctx,value,x,y,width,maxLines=2,size=8,lineHeight=10,opts={}){
     const t=safe(value);if(!t)return;
-    ctx.save();ctx.fillStyle=opts.color||DARK;ctx.font=(opts.bold?"bold ":"")+size+"px "Times New Roman", "Liberation Serif", Times, serif";
+    ctx.save();ctx.fillStyle=opts.color||DARK;ctx.font=(opts.bold?"bold ":"")+size+'px "Times New Roman", "Liberation Serif", Times, serif';
     ctx.textAlign="left";ctx.textBaseline="middle";
     let line="",out=[];
     for(const word of t.split(" ")){
