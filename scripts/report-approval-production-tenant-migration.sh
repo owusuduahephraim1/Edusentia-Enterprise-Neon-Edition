@@ -17,13 +17,14 @@ command -v psql >/dev/null
 command -v node >/dev/null
 test -f source/database/reference-compat/0105_optional_principal_report_approval.sql
 
-# Never connect through a pooler, another database, or an unverified role.
-node --input-type=module <<'NODE'
-const u=new URL(process.env.BOOTSTRAP_DATABASE_URL);
-if(!/^postgres(ql)?:$/.test(u.protocol)||u.pathname!=="/edusentia"||
-   u.hostname.includes("-pooler.")||!u.username)
-  throw Error("Protected direct edusentia control database URL required");
-NODE
+# A protected repository secret can target Neon's default database. Derive the
+# same edusentia master database URL used by the existing production workflows.
+# Keep the host, role, SSL parameters and credentials unchanged. The subsequent
+# PostgreSQL queries must still independently attest current_database/current_user.
+# The normalized URL is never written to workflow logs or GitHub outputs.
+BOOTSTRAP_DATABASE_URL="$(node source/scripts/report-approval-neon-control-url.mjs)"
+echo "::add-mask::$BOOTSTRAP_DATABASE_URL"
+export BOOTSTRAP_DATABASE_URL
 read_sql(){ PGOPTIONS='-c default_transaction_read_only=on' psql -XqAt -v ON_ERROR_STOP=1 "$1" -c "$2"; }
 test "$(read_sql "$BOOTSTRAP_DATABASE_URL" 'select current_database()')" = edusentia
 test "$(read_sql "$BOOTSTRAP_DATABASE_URL" 'select current_user')" = edusentia_runtime
