@@ -44,17 +44,17 @@
     const min=opts.min||Math.max(6,Math.min(size,7.4));
     let f=size;
     while(f>min){
-      ctx.font=(opts.bold?"bold ":"")+f+"px Georgia, 'Times New Roman', serif";
+      ctx.font=(opts.bold?"bold ":"")+f+"px "Times New Roman", "Liberation Serif", Times, serif";
       if(ctx.measureText(t).width<=maxWidth)break;
       f-=.3;
     }
-    ctx.font=(opts.italic?"italic ":"")+(opts.bold?"bold ":"")+f+"px Georgia, 'Times New Roman', serif";
+    ctx.font=(opts.italic?"italic ":"")+(opts.bold?"bold ":"")+f+"px "Times New Roman", "Liberation Serif", Times, serif";
     ctx.fillText(t,x,y,maxWidth);
     ctx.restore();
   }
   function lines(ctx,value,x,y,width,maxLines=2,size=8,lineHeight=10,opts={}){
     const t=safe(value);if(!t)return;
-    ctx.save();ctx.fillStyle=opts.color||DARK;ctx.font=(opts.bold?"bold ":"")+size+"px Georgia, 'Times New Roman', serif";
+    ctx.save();ctx.fillStyle=opts.color||DARK;ctx.font=(opts.bold?"bold ":"")+size+"px "Times New Roman", "Liberation Serif", Times, serif";
     ctx.textAlign="left";ctx.textBaseline="middle";
     let line="",out=[];
     for(const word of t.split(" ")){
@@ -258,18 +258,18 @@
   }
   function gradeGuide(ctx){
     rect(ctx,18.7,625.2,399.1,20.7,"#123d79");
-    put(ctx,"GRADING SCALE [Interpretation Guide]",218,636,370,11,{align:"center",bold:true,color:"#fff"});
+    put(ctx,"GRADING SCALE [Interpretation Guide]",218,636,370,10.6,{align:"center",bold:true,color:"#fff"});
     rect(ctx,18.7,645.9,399.1,17.5,HEADCELL);
     const xs=[18.7,67,154,251,417.8],ys=[645.9,663.4,680.1,696.9,713.5,730.2,746.9,763.7,780.4,797.1,813.8];
     [["GRADE",42.8],["RANGE (%)",110.5],["REMARK",202.5],["INTERPRETATION",334]].forEach(([h,x])=>
-      put(ctx,h,x,655,162,7.8,{bold:true,align:"center"}));
+      put(ctx,h,x,655,162,7.0,{bold:true,align:"center"}));
     for(let i=0;i<FIXED_GRADES.length;i++){
       const g=FIXED_GRADES[i],y=ys[i+1],mid=(ys[i+1]+ys[i+2])/2;
       rect(ctx,18.7,y,48.3,ys[i+2]-y,g.color);
-      put(ctx,g.grade,42.8,mid,43,8.5,{color:"#fff",bold:true,align:"center"});
-      put(ctx,g.from,110.5,mid,84,7.7,{align:"center"});
-      put(ctx,g.remark,202.5,mid,94,7.7,{align:"center",color:g.color,bold:true,min:6.7});
-      put(ctx,g.info,255,mid,161,7.5,{min:5.6});
+      put(ctx,g.grade,42.8,mid,43,7.7,{color:"#fff",bold:true,align:"center"});
+      put(ctx,g.from,110.5,mid,84,7.0,{align:"center"});
+      put(ctx,g.remark,202.5,mid,94,7.0,{align:"center",color:g.color,bold:true,min:6.7});
+      put(ctx,g.info,256.1,mid,161,7.0,{min:5.6});
     }
     for(const x of xs)rule(ctx,x,645.9,x,813.8,"#9399a1",.5);
     for(const y of ys)rule(ctx,18.7,y,417.8,y,"#9399a1",.5);
@@ -283,7 +283,7 @@
   }
   function readingGuide(ctx){
     roundRect(ctx,425.2,631.1,148.3,174,4,"#123d79");
-    put(ctx,"HOW TO READ YOUR REPORT",499,637,143,9.3,{bold:true,align:"center"});
+    put(ctx,"HOW TO READ YOUR REPORT",497,637,143,9.5,{bold:true,align:"center"});
     const notices=[
       ["✓","#2caf4a","Focus on your strengths and keep improving."],
       ["◎","#217ac4","Work harder in areas with lower scores."],
@@ -296,12 +296,12 @@
       ctx.fillStyle=v[1];ctx.beginPath();ctx.arc(439.8,y+4,6.8,0,Math.PI*2);ctx.fill();
       put(ctx,v[0],439.8,y+4,12,7,{align:"center",color:"#fff",bold:true});
       const words=v[2].split(" "),out=[];let current="";
-      ctx.font="7px Arial";
+      ctx.font="6.5px Arial";
       for(const word of words){const next=current?current+" "+word:word;
         if(current&&ctx.measureText(next).width>105){out.push(current);current=word;}else current=next;
       }
       if(current)out.push(current);
-      out.slice(0,3).forEach((text,j)=>{ctx.fillStyle=v[1];ctx.textAlign="left";ctx.textBaseline="middle";ctx.font="bold 7px Arial";ctx.fillText(text,461,y+j*8,105);});
+      out.slice(0,3).forEach((text,j)=>{ctx.fillStyle=v[1];ctx.textAlign="left";ctx.textBaseline="middle";ctx.font="bold 6.5px Arial";ctx.fillText(text,461,y+j*8,105);});
     });
   }
   function footer(ctx){
