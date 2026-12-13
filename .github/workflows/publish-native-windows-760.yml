@@ -1,0 +1,192 @@
+name: Publish Native Windows EXE and MSI v7.6.0 (OWNER-PROTECTED)
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: 'Type PUBLISH_EDUSENTIA_NATIVE_WINDOWS_760'
+        type: string
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: edusentia-public-native-downloads
+  cancel-in-progress: false
+jobs:
+  build-windows:
+    if: >-
+      github.repository == 'owusuduahephraim1/Edusentia-Enterprise-Neon-Edition' &&
+      github.actor == 'owusuduahephraim1' &&
+      github.triggering_actor == github.actor &&
+      github.ref == 'refs/heads/main' &&
+      inputs.confirmation == 'PUBLISH_EDUSENTIA_NATIVE_WINDOWS_760'
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Verify immutable accepted native source and isolate WebView2
+        shell: pwsh
+        run: |
+          $sha = (git ls-remote origin refs/heads/main | ForEach-Object { ($_ -split "\s+")[0] })
+          if ($sha -ne $env:GITHUB_SHA) { throw 'Main changed during protected release' }
+          $accepted='5b8a7d439b1ad2a335774d2555bcdafea4d7db03'
+          foreach ($file in @('native/windows/src-tauri/src/main.rs','native/windows/src-tauri/src/lib.rs',
+            'native/windows/src-tauri/tauri.conf.json','native/windows/src-tauri/tauri.release.template.json')) {
+            $pinned=(git show ($accepted+':'+$file))
+            if ($LASTEXITCODE -ne 0) { throw 'Accepted native source missing' }
+            $current=(git show ('HEAD:'+$file))
+            if ($LASTEXITCODE -ne 0 -or ($pinned -join "\n") -cne ($current -join "\n")) {
+              throw ('Native source differs from real-device accepted build: '+$file)
+            }
+          }
+          $c=Get-Content native/windows/src-tauri/tauri.conf.json -Raw | ConvertFrom-Json
+          if ($c.identifier -ne 'app.edusentia.enterprise.neon' -or
+              $c.productName -ne 'Edusentia Enterprise Neon Edition' -or
+              $c.app.windows[0].dataDirectory -ne 'NativeWebView2Session' -or
+              $c.app.windows[0].url -ne 'https://app.edusentia.com/') {
+            throw 'Stable product, isolated profile or trusted origin mismatch'
+          }
+          node --test tests/windows-native-webview2-preview.test.mjs tests/windows-supported-browser-launcher.test.mjs tests/windows-official-domain-browser-fallback.test.mjs tests/windows-turnstile-login-token.test.mjs tests/native-installers-parity.test.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'Security regression' }
+      - name: Set official stable version 7.6.0 and build MSI and NSIS
+        shell: pwsh
+        run: |
+          $version='7.6.0'
+          $file='native/windows/src-tauri/tauri.conf.json'
+          $cfg=Get-Content $file -Raw | ConvertFrom-Json
+          $cfg.version=$version
+          $cfg | ConvertTo-Json -Depth 40 | Set-Content $file -Encoding utf8
+          $file='native/windows/package.json'
+          $pkg=Get-Content $file -Raw | ConvertFrom-Json
+          $pkg.version=$version
+          $pkg | ConvertTo-Json -Depth 20 | Set-Content $file -Encoding utf8
+          $file='native/windows/src-tauri/Cargo.toml'
+          $cargo=Get-Content $file -Raw
+          $cargo=[regex]::Replace($cargo,'(?m)^version = "[^"]+"$','version = "7.6.0"',1)
+          Set-Content $file $cargo -Encoding utf8
+          Push-Location native/windows/src-tauri
+          cargo test --lib
+          if ($LASTEXITCODE -ne 0) { throw 'Native Rust tests failed' }
+          Pop-Location
+          Push-Location native/windows
+          npm install --ignore-scripts --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { throw 'Dependencies failed' }
+          for ($attempt=1; $attempt -le 4; $attempt++) {
+            $log=Join-Path $env:RUNNER_TEMP ('stable-native-'+$attempt+'.txt')
+            npm run build 2>&1 | Tee-Object -FilePath $log
+            if ($LASTEXITCODE -eq 0) { break }
+            if ($attempt -eq 4 -or (Get-Content $log -Raw) -notmatch 'hash mismatch of downloaded file') {
+              throw 'Native build failed, checksum bypass prohibited'
+            }
+            Start-Sleep -Seconds (8*$attempt)
+          }
+          Pop-Location
+      - name: Verify and stage two native Windows installers
+        shell: pwsh
+        run: |
+          $exe=Get-ChildItem native/windows/src-tauri/target/release/bundle/nsis -Filter *.exe -File | Select-Object -First 1
+          $msi=Get-ChildItem native/windows/src-tauri/target/release/bundle/msi -Filter *.msi -File | Select-Object -First 1
+          if (!$exe -or !$msi -or $exe.Length -lt 1000000 -or $msi.Length -lt 1000000) {
+            throw 'EXE/MSI native installer unavailable'
+          }
+          New-Item -ItemType Directory -Force release-assets/windows | Out-Null
+          Copy-Item $exe.FullName release-assets/windows/Edusentia-Enterprise-Neon-Setup-x64.exe
+          Copy-Item $msi.FullName release-assets/windows/Edusentia-Enterprise-Neon-Windows-x64.msi
+          $lines=@()
+          foreach ($name in @('Edusentia-Enterprise-Neon-Setup-x64.exe','Edusentia-Enterprise-Neon-Windows-x64.msi')) {
+            $file=Join-Path release-assets/windows $name
+            $lines+=((Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant()+'  '+$name)
+          }
+          $lines | Set-Content release-assets/windows/SHA256SUMS-WINDOWS.txt -Encoding ascii
+      - uses: actions/upload-artifact@v4
+        with:
+          name: edusentia-native-windows-official-v760
+          path: release-assets/windows/*
+          if-no-files-found: error
+          retention-days: 30
+  publish-owner-approved:
+    needs: build-windows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment:
+      name: edusentia-public-site
+      url: https://edusentia.com/#downloads
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: edusentia-native-windows-official-v760
+          path: native-assets
+      - name: Verify previously signed Android APK and legacy Windows are unchanged
+        run: |
+          set -euo pipefail
+          if gh release view edusentia-native-v7.6.0 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::7.6.0 release exists, do not overwrite"; exit 1
+          fi
+          mkdir previous publish
+          gh release download edusentia-native-v7.5.14 --repo "$GITHUB_REPOSITORY" --dir previous \
+            --pattern 'Edusentia-Enterprise-Neon-Android.apk' \
+            --pattern 'Edusentia-Enterprise-Neon-Setup-x64.exe' \
+            --pattern 'android-update.json'
+          test "$(sha256sum previous/Edusentia-Enterprise-Neon-Android.apk | cut -d' ' -f1)" = '028c5bf57e9ba2c11cb2334d2166f1339d9ac2446d7d8dda672624b3bbb43d3e'
+          test "$(sha256sum previous/Edusentia-Enterprise-Neon-Setup-x64.exe | cut -d' ' -f1)" = '1e07ed4484846addc16a050cbc3d857a6520d7db69d780ee137801fc49fc1dcf'
+          test "$(sha256sum previous/android-update.json | cut -d' ' -f1)" = 'fce8d9331efbfc498ebfa48335ae9a7b8d97d223d6a654ea5643f719c0867021'
+          (cd native-assets && sha256sum --check SHA256SUMS-WINDOWS.txt)
+          test "$(od -An -tx1 -N2 native-assets/Edusentia-Enterprise-Neon-Setup-x64.exe | tr -d ' \n')" = '4d5a'
+          test "$(od -An -tx1 -N8 native-assets/Edusentia-Enterprise-Neon-Windows-x64.msi | tr -d ' \n')" = 'd0cf11e0a1b11ae1'
+          cp previous/Edusentia-Enterprise-Neon-Android.apk publish/
+          cp previous/android-update.json publish/
+          cp previous/Edusentia-Enterprise-Neon-Setup-x64.exe publish/Edusentia-Enterprise-Neon-Previous-Setup-x64.exe
+          cp native-assets/Edusentia-Enterprise-Neon-Setup-x64.exe publish/
+          cp native-assets/Edusentia-Enterprise-Neon-Windows-x64.msi publish/
+          android_sha="$(sha256sum publish/Edusentia-Enterprise-Neon-Android.apk | cut -d' ' -f1)"
+          android_size="$(stat -c %s publish/Edusentia-Enterprise-Neon-Android.apk)"
+          jq -e --arg sha "$android_sha" --argjson size "$android_size" \
+            '.schemaVersion == 1 and .packageName == "app.edusentia.enterprise.neon" and .sha256 == $sha and .sizeBytes == $size and .versionCode > 0 and .apkUrl == "https://edusentia.com/downloads/Edusentia-Enterprise-Neon-Android.apk"' \
+            publish/android-update.json >/dev/null
+          (cd publish &&
+            sha256sum Edusentia-Enterprise-Neon-Android.apk \
+              Edusentia-Enterprise-Neon-Setup-x64.exe \
+              Edusentia-Enterprise-Neon-Windows-x64.msi \
+              Edusentia-Enterprise-Neon-Previous-Setup-x64.exe \
+              android-update.json > SHA256SUMS.txt &&
+            sha256sum --check SHA256SUMS.txt)
+      - name: Publish latest Windows v7.6.0 with signed Android and legacy recovery
+        run: |
+          set -euo pipefail
+          cat > publish/RELEASE-NOTES.txt <<'NOTES'
+          Official Edusentia Windows native v7.6.0 installers.
+          EXE and MSI use the reviewed Tauri WebView2 source, independent session profile and responsive window.
+          Previously signed Android APK and metadata remain byte-for-byte unchanged from v7.5.14.
+          The earlier browser-backed v7.5.14 Windows EXE remains available for recovery.
+          The Windows binaries are not Authenticode signed. Windows SmartScreen may request confirmation.
+          No live school, Paystack, Neon, Cloudflare Worker or learner data changes.
+          NOTES
+          gh release create edusentia-native-v7.6.0 \
+            publish/Edusentia-Enterprise-Neon-Android.apk \
+            publish/Edusentia-Enterprise-Neon-Setup-x64.exe \
+            publish/Edusentia-Enterprise-Neon-Windows-x64.msi \
+            publish/Edusentia-Enterprise-Neon-Previous-Setup-x64.exe \
+            publish/android-update.json publish/SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" \
+            --title 'Edusentia Native Windows v7.6.0 EXE and MSI' \
+            --notes-file publish/RELEASE-NOTES.txt --latest
+          gh release view edusentia-native-v7.6.0 --repo "$GITHUB_REPOSITORY" \
+            --json assets --jq '.assets[].name' > /tmp/names
+          for asset in Edusentia-Enterprise-Neon-Android.apk \
+            Edusentia-Enterprise-Neon-Setup-x64.exe \
+            Edusentia-Enterprise-Neon-Windows-x64.msi \
+            Edusentia-Enterprise-Neon-Previous-Setup-x64.exe \
+            android-update.json SHA256SUMS.txt; do
+            grep -Fx "$asset" /tmp/names >/dev/null
+          done
+          echo '### Windows v7.6.0 EXE and MSI released; prior Android and Windows rollback protected' >> "$GITHUB_STEP_SUMMARY"
