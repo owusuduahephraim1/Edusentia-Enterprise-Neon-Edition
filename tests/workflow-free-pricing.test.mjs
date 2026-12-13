@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const load=p=>readFileSync(p,'utf8');
 const worker=load('worker/src/subscription-billing.ts');
-const sql=load('database/migrations/0025r_workflow_free_billing_price_approvals.sql');
+const sql=load('database/migrations/0025t_workflow_free_billing_price_approvals.sql');
 const ui=load('frontend/platform-saas-admin.js');
 const api=load('frontend/api-client.js');
 
