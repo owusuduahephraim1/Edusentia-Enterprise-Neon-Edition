@@ -23,4 +23,17 @@
     platformAdminPhoneDisplay: "+233 24 024 0898",
     environment: staging?"staging":"production"
   });
+  // Load the same optional, presentation-only password eye control for every
+  // Edusentia entry point (applicants, admin setup, platform and school users).
+  // All API, tenant, Turnstile, MFA and payment configuration remains unchanged.
+  if (typeof document !== "undefined" && !document.querySelector('script[data-eds-password-visibility]')) {
+    const revealStyle = document.createElement("link");
+    revealStyle.rel = "stylesheet";
+    revealStyle.href = "password-visibility.css?v=20261213-eye-v1";
+    document.head.appendChild(revealStyle);
+    const revealScript = document.createElement("script");
+    revealScript.dataset.edsPasswordVisibility = "1";
+    revealScript.src = "password-visibility.js?v=20261213-eye-v1";
+    document.head.appendChild(revealScript);
+  }
 })();
