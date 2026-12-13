@@ -3,6 +3,7 @@
 import type { Env, SessionContext, PlatformSessionContext } from "./types";
 import { json, error, readJson, isAllowedAppOrigin } from "./http";
 import { sha256Hex } from "./crypto";
+import { decryptTotpSecret, verifyTotp } from "./mfa";
 import { reconcileBillingLedger } from "./billing-reconciliation";
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -545,7 +546,19 @@ export async function handlePlatformBilling(request:Request,env:Env,sql:any,ctx:
       sql`select code,name,description,amount_minor,currency,enabled,fulfilment_ready,updated_at
         from platform.billing_addon_prices order by code`
     ]);
-    return json({ok:true,checkoutReady:isReady(env),paymentMode:isReady(env)?env.PAYSTACK_MODE:"disabled",prices,addOns,orders});
+    const [draftPrices,activeState,pricingPreview]=await Promise.all([
+      sql`select plan_code,period_type,amount_minor,enabled,updated_at
+            from platform.billing_price_drafts order by plan_code,period_type`,
+      sql`select revision,approved_digest,approved_at
+            from platform.billing_price_schedule_state where singleton=1`,
+      sql`select platform.billing_price_draft_preview() as preview`
+    ]);
+    return json({ok:true,checkoutReady:isReady(env),paymentMode:isReady(env)?env.PAYSTACK_MODE:"disabled",
+      prices,addOns,orders,draftPrices,
+      pricingControl:{revision:Number((activeState[0] as any)?.revision||0),
+        digest:String((activeState[0] as any)?.approved_digest||""),
+        approvedAt:(activeState[0] as any)?.approved_at||null,
+        preview:(pricingPreview[0] as any)?.preview||null}});
   }
   // Read-only master-ledger consistency report for Platform Super Admin.
   // The source does not substitute for provider refunds/disputes or bank settlement.
@@ -560,18 +573,48 @@ export async function handlePlatformBilling(request:Request,env:Env,sql:any,ctx:
        order by o.created_at desc limit 500`;
     return json({ok:true,report:reconcileBillingLedger(records as any[])});
   }
+  // The editable form stages a quote only. It never changes the six active
+  // prices or invalidates public checkout while the owner is still reviewing.
   if(method==="POST"&&path==="/api/platform/billing/prices"){
-    const b=await readJson<any>(request),plan=clean(b.planCode,32),period=clean(b.periodType,32),amount=Number(b.amountMinor),enabled=b.enabled===true;
-    if(!PLANS.has(plan)||!PERIODS.has(period)||!Number.isSafeInteger(amount)||amount<100)
-      return error("invalid_price","Select a valid plan, period and GHS price (minimum GH₵1)",422,requestId);
-    const rows=await sql`insert into platform.billing_prices(plan_code,period_type,amount_minor,currency,enabled,updated_by)
-      values(${plan},${period},${amount},'GHS',${enabled},${ctx.userId}::uuid)
-      on conflict (plan_code,period_type) do update set
-      amount_minor=excluded.amount_minor,enabled=excluded.enabled,updated_by=excluded.updated_by,updated_at=now()
-      returning plan_code,period_type,amount_minor,currency,enabled`;
-    await sql`insert into platform.admin_audit_events(actor_user_id,action,target_type,target_id,details)
-      values(${ctx.userId}::uuid,'platform.billing.price_updated','billing_price',${plan+":"+period},${JSON.stringify({amount,enabled})}::jsonb)`;
-    return json({ok:true,price:rows[0]});
+    const b=await readJson<any>(request),plan=clean(b.planCode,32),
+      period=clean(b.periodType,32),amount=Number(b.amountMinor);
+    if(!PLANS.has(plan)||!PERIODS.has(period)||!Number.isSafeInteger(amount)||
+       amount<100||amount>100_000_000||typeof b.enabled!=="boolean")
+      return error("invalid_price","Select a valid plan, period and GHS price (GH₵1 to GH₵1,000,000)",422,requestId);
+    const rows=await sql`select platform.stage_billing_price(
+      ${ctx.userId}::uuid,${ctx.sessionId}::uuid,${plan},${period},
+      ${amount}::integer,${b.enabled}::boolean) as result`;
+    return json({ok:true,staged:true,result:(rows[0] as any)?.result});
+  }
+  // Each approval requires the CURRENT verified platform session and a fresh
+  // authenticator code. Never accept a browser-supplied digest without the DB
+  // comparing it against its locked, current six-price snapshot.
+  if(method==="POST"&&path==="/api/platform/billing/prices/activate"){
+    const b=await readJson<any>(request),code=clean(b.mfaCode,12),
+      reason=clean(b.reason,510),expectedDigest=clean(b.expectedDigest,64);
+    const expectedRevision=Number(b.expectedRevision);
+    if(b.confirm!=="APPROVE LIVE GHS PRICES"||
+      !/^\\d{6}$/.test(code)||!Number.isSafeInteger(expectedRevision)||
+      expectedRevision<0||! /^[a-f0-9]{64}$/.test(expectedDigest)||
+      reason.length<30||reason.length>500)
+      return error("price_approval_invalid","Review the current schedule, supply a 30-character reason and confirm with a fresh 6-digit MFA code",422,requestId);
+    const factors=await sql`select secret_ciphertext from authn.mfa_totp_factors
+      where user_id=${ctx.userId}::uuid and verified_at is not null
+        and disabled_at is null order by verified_at desc limit 1`;
+    if(!factors[0]||
+       !await verifyTotp(await decryptTotpSecret(env,String((factors[0] as any).secret_ciphertext)),code))
+      return error("price_approval_mfa_denied","The authenticator code is incorrect or expired",403,requestId);
+    // First dynamically approved revision must start from the exact originally
+    // owner-pinned public GHS price schedule. An unexpected baseline requires
+    // protected incident review, not silent replacement of the release lock.
+    const state=await sql`select revision from platform.billing_price_schedule_state where singleton=1`;
+    if(Number((state[0] as any)?.revision||0)===0&&
+       !await approvedCommercialPrices(env,sql))
+      return error("price_baseline_unverified","Existing commercial prices differ from the protected release. Changes remain drafts.",409,requestId);
+    const result=await sql`select platform.publish_billing_price_schedule(
+      ${ctx.userId}::uuid,${ctx.sessionId}::uuid,${expectedRevision}::bigint,
+      ${expectedDigest},${reason}) as approval`;
+    return json({ok:true,approval:(result[0] as any)?.approval});
   }
   // Pricing changes do not enable a feature without a verified fulfilment service.
   if(method==="POST"&&path==="/api/platform/billing/addons"){
@@ -639,18 +682,24 @@ export async function handlePlatformBilling(request:Request,env:Env,sql:any,ctx:
   return error("not_found","Billing administration endpoint was not found",404,requestId);
 }
 
-// A public commercial release is approved for EXACTLY the six plan/period
-// prices whose canonical SHA-256 was approved at protected owner dispatch.
-// An editable database "enabled" bit or the successful GH2 pilot cannot
-// authorize public collections by itself. Changing one GHS amount safely
-// disables all public checkout until the owner re-approves the schedule.
+// Every production price is authorized either by the original owner-pinned
+// Worker hash (revision 0) or by a complete immutable MFA-approved SQL revision.
+// Draft edits never affect checkout, and a mutable "enabled" bit cannot bypass
+// the approved amount or enabled/disabled tuple lock.
 const COMMERCIAL_PRICE_KEYS=[
   "starter:academic_term","starter:academic_year",
   "professional:academic_term","professional:academic_year",
   "enterprise:academic_term","enterprise:academic_year"
 ];
 async function approvedCommercialPrices(env:Env,sql:any){
-  const expected=String(env.PAYSTACK_COMMERCIAL_PRICE_SHA256||"").toLowerCase();
+  const releases=await sql`select revision,approved_digest
+     from platform.billing_price_schedule_state where singleton=1`;
+  const release=releases[0] as any;
+  if(!release)return false;
+  const revision=Number(release.revision);
+  if(!Number.isSafeInteger(revision)||revision<0)return false;
+  const dynamic=revision>0;
+  const expected=String(dynamic?release.approved_digest:env.PAYSTACK_COMMERCIAL_PRICE_SHA256||"").toLowerCase();
   if(!/^[a-f0-9]{64}$/.test(expected))return false;
   const rows=await sql`select p.plan_code,p.period_type,p.amount_minor,p.currency,p.enabled
     from platform.billing_prices p join platform.license_plans lp on lp.code=p.plan_code
@@ -660,16 +709,17 @@ async function approvedCommercialPrices(env:Env,sql:any){
   for(const p of rows as any[]){
     const key=String(p.plan_code)+":"+String(p.period_type);
     if(!COMMERCIAL_PRICE_KEYS.includes(key)||found.has(key)||
-       p.enabled!==true||p.currency!=="GHS"||
-       !Number.isSafeInteger(Number(p.amount_minor))||
+       typeof p.enabled!=="boolean"||(!dynamic&&p.enabled!==true)||
+       p.currency!=="GHS"||!Number.isSafeInteger(Number(p.amount_minor))||
        Number(p.amount_minor)<100||Number(p.amount_minor)>100000000)
       return false;
     found.set(key,p);
   }
-  if(found.size!==6)return false;
+  if(found.size!==6||!([...found.values()].some(p=>p.enabled===true)))return false;
   const canonical=COMMERCIAL_PRICE_KEYS.map(key=>{
-    const [plan,period]=key.split(":");
-    return [plan,period,Number(found.get(key).amount_minor)];
+    const [plan,period]=key.split(":"),p=found.get(key);
+    return dynamic?[plan,period,Number(p.amount_minor),p.enabled]:
+      [plan,period,Number(p.amount_minor)];
   });
   return (await sha256Hex(JSON.stringify(canonical)))===expected;
 }
