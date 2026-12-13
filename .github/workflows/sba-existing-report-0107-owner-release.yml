@@ -2,6 +2,7 @@ name: Permanent SBA Multi-Subject Save Repair (OWNER-PROTECTED)
 on:
   pull_request:
     paths:
+      - 'database/reference-compat/0100_sba_scores_entry_foundation.sql'
       - 'database/reference-compat/0107_sba_existing_report_write_guard.sql'
       - 'database/reference-compat/install-operational-parity.sh'
       - 'scripts/sba-existing-report-0107-production-migration.sh'
