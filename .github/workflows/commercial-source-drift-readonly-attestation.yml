@@ -20,6 +20,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Demand full pinned commercial history before attesting
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse --is-shallow-repository)" = "false"
+          git cat-file -e '326208096b4e1c64b5bfd5cba79688e89216cc7c:worker/src/subscription-billing.ts'
+          git cat-file -e '326208096b4e1c64b5bfd5cba79688e89216cc7c:worker/src/applicant-onboarding.ts'
       - name: Verify frozen source provenance cannot authorize commercial changes
         run: |
           set -euo pipefail
