@@ -38,6 +38,14 @@ Disposable PostgreSQL 17 runs:
 
 The Worker Quality Gate, independent PG17 integration and private release candidate tests must pass. Obsolete NIS-only candidate check that compares against an old December 11 Paystack source SHA is not an authority to revert approved December 13 pricing or Paystack settings.
 
+## Protected release #7 tenant-preflight failure and permanent correction
+
+The first manually dispatched **SBA School-wide Route Repair (OWNER-PROTECTED) #7** failed before any upload or promotion. Its master-only credential `EDUSENTIA_PRODUCTION_OWNER_DATABASE_URL` was able to attest the master registry and approved Paystack Live serving Worker, but PostgreSQL rejected CONNECT for `edusentia_nis_000001`. The original workflow incorrectly reconstructed each tenant URL from the master-only secret. No changes were made to student data, Paystack, Cloudflare versions or permissions.
+
+The repaired workflow keeps the owner credential **only for read-only master tenant inventory** and obtains an independent, already-maintained **edusentia_runtime** URL from the existing repository secrets `NEON_DATABASE_URL || DATABASE_URL` for read-only school RPC attestation. It never grants access to the owner account or creates a new production credential. The utility `scripts/sba-schoolwide-readonly-tenant-url.mjs` verifies Neon endpoint/TLS, runtime login, master-registry tenant code and canonical tenant database mapping, preventing accidental access to the template, master, recovery or another tenant. The workflow examines each active, isolated-ready tenant dynamically, refuses missing/incomplete tenants, and detects inventory changes. Each tenant SQL connection has `default_transaction_read_only=on` and checks current branch, current role, real database, `app.tenants`, universal function and restricted Worker EXECUTE privilege.
+
+This fixes the mistaken credential selection without weakening authentication, database grants or the previously certified assessment safeguards. **Rerun the same owner-protected workflow on the latest main commit after green PR checks.** Do not rerun the original failed run with its old workflow revision.
+
 ## Owner-protected release
 
 **Do not deploy the raw repository Worker directly.** It includes payment-disabled defaults and would risk replacing already approved Paystack Live.
