@@ -117,6 +117,7 @@
     logout:()=>post("/api/auth/logout"),
     bootstrap:()=>request("/api/bootstrap"),
     updateSchoolSettings:(payload)=>post("/api/settings/school",payload),
+    saveReportPublicationPolicy:(payload)=>post("/api/settings/report-publication",payload),
     ghanaProfile:()=>request("/api/ghana/profile"),
     ghanaReadiness:()=>request("/api/ghana/readiness"),
     ghanaCurriculum:()=>request("/api/ghana/curriculum"),

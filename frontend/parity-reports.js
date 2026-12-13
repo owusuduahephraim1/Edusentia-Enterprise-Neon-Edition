@@ -56,7 +56,7 @@
       <table><thead><tr><th>#</th><th>Subject</th><th>Total</th><th>Grade</th><th>Remark</th></tr></thead><tbody>${subjectRows||'<tr><td colspan="5">No subject results available.</td></tr>'}</tbody></table>
       <section class="summary"><div><b>Average</b><strong>${average?average+"%":"—"}</strong></div><div><b>Days present</b><strong>${esc(report.days_present??"—")}</strong></div><div><b>Days school opened</b><strong>${esc(report.days_school_opened??"—")}</strong></div></section>
       <section class="comments"><section><h3>Class Teacher Comment</h3>${esc(report.teacher_comment||"")}</section><section><h3>Principal Comment</h3>${esc(report.head_comment||"")}</section><section><h3>Conduct</h3>${esc(report.conduct||"")}</section><section><h3>Attitude / Interest</h3>${esc([report.attitude,report.interest].filter(Boolean).join(" • "))}</section></section>
-      <footer class="footer"><span>Status: ${esc(String(report.status||"draft").replaceAll("_"," "))}</span><span>Generated from the current protected school record</span></footer>
+      <footer class="footer"><span>Status: ${esc(String(report.status||"draft").replaceAll("_"," "))}${report.status==="published"&&(editor.publications||[]).some(p=>!p.revoked_at&&p.approval_method==="teacher_direct")?" (Class Teacher direct publication)":""}</span><span>Generated from the current protected school record</span></footer>
       </main></article></body></html>`;
   }
   function reportPreviewWindow(popup){
@@ -172,7 +172,7 @@
       if(!requestedClass)shellState().reportClassFilter="";
       byId("content").innerHTML=`
         <div class="page-head"><div><h3>Report Cards</h3><p>Transactional assessment, review, approval, and publication</p></div>
-          <div class="page-actions">${isSystemAdmin()?'<button id="reportTemplate" class="button outline" type="button">Manage template</button>':currentRole()==="principal"?'<button id="reportManualTemplate" class="button outline" type="button">Manual template</button>':""}<button id="reportExport" class="button outline" type="button">Export list</button>${currentRole()==="principal"?'<button id="reportBulkApprove" class="button success" type="button">Approve class reports</button>':'<button id="reportBulkDownload" class="button secondary" type="button">Bulk class PDFs</button>'}${["system_admin","class_teacher"].includes(currentRole())?'<button id="reportBulkPublish" class="button success" type="button">Publish class reports</button>':""}${["system_admin","class_teacher","subject_teacher"].includes(currentRole())?'<button id="reportNew" class="button primary" type="button">New report</button>':""}</div></div>
+          <div class="page-actions">${isSystemAdmin()?'<button id="reportTemplate" class="button outline" type="button">Manage template</button>':currentRole()==="principal"?'<button id="reportManualTemplate" class="button outline" type="button">Manual template</button>':""}<button id="reportExport" class="button outline" type="button">Export list</button>${currentRole()==="principal"?'<button id="reportBulkApprove" class="button success" type="button">Approve class reports</button>':'<button id="reportBulkDownload" class="button secondary" type="button">Bulk class PDFs</button>'}${currentRole()==="class_teacher"?'<button id="reportBulkSubmit" class="button outline" type="button">Submit class reports for approval</button>':""}${["system_admin","class_teacher"].includes(currentRole())?'<button id="reportBulkPublish" class="button success" type="button">Publish class reports</button>':""}${["system_admin","class_teacher","subject_teacher"].includes(currentRole())?'<button id="reportNew" class="button primary" type="button">New report</button>':""}</div></div>
         <section class="panel"><div class="toolbar"><label class="search"><input id="reportSearch" type="search" placeholder="Search student or report number"></label><select id="reportTerm"><option value="">All terms</option>${terms.map(x=>`<option value="${esc(x.id)}" ${String(x.id)===String(activeTerm)?"selected":""}>${esc(x.name)}</option>`).join("")}</select><select id="reportClass"><option value="">${["class_teacher","subject_teacher"].includes(currentRole())?"All assigned classes":"All classes"}</option>${classes.map(x=>`<option value="${esc(x.id)}" ${String(x.id)===String(requestedClass)?"selected":""}>${esc(x.name)}</option>`).join("")}</select><select id="reportStatus"><option value="">All statuses</option>${["draft","submitted","class_reviewed","approved","published","returned","withdrawn"].map(v=>`<option value="${v}">${esc(v.replaceAll("_"," "))}</option>`).join("")}</select></div><div id="reportResults">${loading("Loading report cards")}</div></section>
         `;
       byId("reportTemplate")?.addEventListener("click",()=>window.EdusentiaShell?.navigate?.("settings"));
@@ -180,6 +180,7 @@
       byId("reportExport").onclick=exportReportList;
       byId("reportBulkDownload")?.addEventListener("click",bulkDownloadPublishedReports);
       byId("reportBulkApprove")?.addEventListener("click",()=>bulkTransitionReports("approved"));
+      byId("reportBulkSubmit")?.addEventListener("click",()=>bulkTransitionReports("submitted"));
       byId("reportBulkPublish")?.addEventListener("click",()=>bulkTransitionReports("published"));
       byId("reportNew")?.addEventListener("click",openNewReportPicker);
       let timer;byId("reportSearch").oninput=()=>{clearTimeout(timer);timer=setTimeout(()=>{reportPage=1;loadReportList();},250);};
@@ -328,8 +329,19 @@
   }
   async function bulkTransitionReports(targetStatus){
     const termId=byId("reportTerm")?.value||"",classId=byId("reportClass")?.value||"";if(!termId||!classId){alert("Select one term and one class before using a bulk workflow action.");return;}
-    const action=targetStatus==="published"?"Publish":targetStatus==="approved"?"Approve":"Update";if(!await window.EdusentiaConfirm(action+" every eligible report in the selected class? Incomplete or ineligible reports remain unchanged."))return;
-    try{const result=await certified("bulk_transition_class_reports",{target_term_id:termId,target_class_id:classId,target_status:targetStatus,comment_text:"Bulk "+targetStatus+" from Report Cards workspace"});alert(String(result?.transitioned_reports||0)+" report(s) "+targetStatus+".");await loadReportList();}catch(error){alert(friendly(error));}
+    const confirmation=targetStatus==="published"
+      ?"Publish eligible class reports? Approved reports publish normally. If this school permits optional Principal approval, complete draft/returned reports can also be published directly by their assigned Class Teacher. Incomplete reports remain unpublished."
+      :targetStatus==="submitted"
+        ?"Submit completed class reports for Principal approval? Incomplete reports remain unchanged."
+        :"Approve eligible submitted class reports? Incomplete or ineligible reports remain unchanged.";
+    if(!await window.EdusentiaConfirm(confirmation))return;
+    try{
+      const result=await certified("bulk_transition_class_reports",{target_term_id:termId,target_class_id:classId,target_status:targetStatus,comment_text:"Bulk "+targetStatus+" from Report Cards workspace"});
+      const success=Number(result?.transitioned_reports||0),failed=Number(result?.failed_reports||0);
+      const firstError=(result?.failures||[])[0]?.error;
+      alert(success+" report(s) "+targetStatus+"."+(failed?" "+failed+" could not be processed."+(firstError?" First error: "+firstError:""):""));
+      await loadReportList();
+    }catch(error){alert(friendly(error));}
   }
   async function bulkDownloadPublishedReports(){
     const termId=byId("reportTerm")?.value||"",classId=byId("reportClass")?.value||"";if(!termId||!classId){alert("Select one term and one class before downloading a class package.");return;}
@@ -450,7 +462,7 @@
           </div>
         </article>`).join("")}
       </div>
-      <div class="page-actions">${editor.can_edit?'<button id="reportSaveAdvanced" class="button primary" type="submit">Save report</button>':""}${canPrincipalComment?'<button id="reportSavePrincipalComment" class="button primary" type="button">Save principal comment</button>':""}${(editor.allowed_transitions||[]).map(t=>`<button class="button secondary report-transition" type="button" data-transition="${esc(t)}">${esc(String(t).replaceAll("_"," "))}</button>`).join("")}${report.id&&["draft","returned"].includes(report.status||"")?'<button id="reportDeleteDraft" class="button danger" type="button">Delete draft</button>':""}</div><p id="reportEditorMessage" class="form-message hidden" role="alert"></p></form></div>
+      <div class="page-actions">${editor.can_edit?'<button id="reportSaveAdvanced" class="button primary" type="submit">Save report</button>':""}${canPrincipalComment?'<button id="reportSavePrincipalComment" class="button primary" type="button">Save principal comment</button>':""}${(editor.allowed_transitions||[]).map(t=>{const direct=t==="published"&&["draft","returned"].includes(String(report.status||""));const label=t==="submitted"?"Submit for Principal approval":direct?"Publish directly (no approval)":t==="published"?"Publish approved report":String(t).replaceAll("_"," ");return `<button class="button ${direct?"success":"secondary"} report-transition" type="button" data-transition="${esc(t)}">${esc(label)}</button>`;}).join("")}${report.id&&["draft","returned"].includes(report.status||"")?'<button id="reportDeleteDraft" class="button danger" type="button">Delete draft</button>':""}</div><p id="reportEditorMessage" class="form-message hidden" role="alert"></p></form></div>
       ${report.id?`<section class="panel pad"><h4>Workflow history</h4><div class="timeline">${(editor.workflow||[]).slice(0,10).map(w=>`<div class="timeline-item"><span class="timeline-dot"></span><div class="timeline-copy"><strong>${esc(w.to_status||w.action||"Update")}</strong><small>${formatDateTime(w.created_at)}${w.comment?` • ${esc(w.comment)}`:""}</small></div></div>`).join("")||'<p class="muted">No workflow events.</p>'}</div></section>`:""}`;
     window.EdusentiaReportWorkspaceMenu?.enhance?.(box,editor);
     const collect=()=>{
@@ -468,7 +480,21 @@
         renderReportEditor(updated);
       }catch(error){showMessage("reportEditorMessage",friendly(error));}finally{if(button.isConnected)button.disabled=false;}
     });
-    box.querySelectorAll(".report-transition").forEach(button=>button.onclick=async()=>{button.disabled=true;try{if(button.dataset.transition==="approved"&&canPrincipalComment&&byId("reportEditorForm").elements.head_comment.value!==String(report.head_comment||""))throw new Error("Save the principal comment before approving the report.");const updated=await certified("transition_report_status",{target_report_id:report.id,target_status:button.dataset.transition,comment_text:"Report workflow transition",expected_version:Number(report.version||0)});renderReportEditor(updated);}catch(error){showMessage("reportEditorMessage",friendly(error));}finally{button.disabled=false;}});
+    box.querySelectorAll(".report-transition").forEach(button=>button.onclick=async()=>{
+      button.disabled=true;
+      try{
+        const next=button.dataset.transition,direct=next==="published"&&["draft","returned"].includes(String(report.status||""));
+        if(next==="approved"&&canPrincipalComment&&byId("reportEditorForm").elements.head_comment.value!==String(report.head_comment||""))throw new Error("Save the Principal comment before approving the report.");
+        if(next==="published"){
+          const question=direct?"Publish this report directly without Principal approval? It must have complete marks and a saved Class Teacher comment. This action will permanently record you as its publisher.":"Publish this Principal-approved report?";
+          if(!await window.EdusentiaConfirm(question))return;
+        }
+        const commentText=direct?"Direct publication by assigned Class Teacher":next==="submitted"?"Submitted for Principal approval":next==="published"?"Published after Principal approval":"Report workflow transition";
+        const updated=await certified("transition_report_status",{target_report_id:report.id,target_status:next,comment_text:commentText,expected_version:Number(report.version||0)});
+        renderReportEditor(updated);
+      }catch(error){showMessage("reportEditorMessage",friendly(error));}
+      finally{button.disabled=false;}
+    });
     hydrateReportStudentPhoto(student);
     byId("reportRefresh")?.addEventListener("click",()=>openReportEditor(report.id,null,null));
     byId("reportPrintLatest")?.addEventListener("click",()=>openPrintableReport(editor));

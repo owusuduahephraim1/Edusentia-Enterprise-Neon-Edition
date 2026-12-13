@@ -1,0 +1,51 @@
+name: Optional Report Approval PostgreSQL 17 Acceptance
+on:
+  pull_request:
+    paths:
+      - 'database/reference-compat/0105_optional_principal_report_approval.sql'
+      - 'database/reference-compat/install-operational-parity.sh'
+      - 'tests/fixtures/optional-report-approval-postgres-*.sql'
+      - '.github/workflows/optional-report-approval-sql-ci.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  optional-principal-approval:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_DB: edusentia_report_qa
+          POSTGRES_PASSWORD: synthetic-only-no-production
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d edusentia_report_qa"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      PGHOST: localhost
+      PGPORT: '5432'
+      PGUSER: postgres
+      PGDATABASE: edusentia_report_qa
+      PGPASSWORD: synthetic-only-no-production
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install PostgreSQL command line
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq postgresql-client
+          fi
+      - name: Install disposable synthetic school fixture
+        run: psql -X -v ON_ERROR_STOP=1 -f tests/fixtures/optional-report-approval-postgres-base.sql
+      - name: Apply exact optional Principal approval tenant migration
+        run: psql -X -v ON_ERROR_STOP=1 -f database/reference-compat/0105_optional_principal_report_approval.sql
+      - name: Execute PostgreSQL 17 workflow, role, lock, bulk and provenance acceptance
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -f tests/fixtures/optional-report-approval-postgres-acceptance.sql
+          echo 'Disposable PostgreSQL 17 report publishing acceptance passed. No live tenants or credentials were used.' >> "$GITHUB_STEP_SUMMARY"

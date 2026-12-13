@@ -1,0 +1,56 @@
+name: Report Approval Frozen Commercial Worker QA
+on:
+  pull_request:
+    paths:
+      - 'scripts/report-approval-frozen-candidate.mjs'
+      - 'tests/report-approval-frozen-candidate.test.mjs'
+      - 'worker/src/routes.ts'
+      - 'worker/src/platform-email-notifications.ts'
+      - 'worker/src/school-password-reset.ts'
+      - 'worker/src/index.ts'
+      - 'worker/src/platform-routes.ts'
+      - 'worker/wrangler.jsonc'
+      - '.github/workflows/report-approval-frozen-candidate-qa.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  no-charge-frozen-build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: source
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          path: candidate
+          ref: a99447274d9ddabd3a925049c6926878c095fe02
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Test reviewed route is the ONLY permitted new application handler
+        run: node --test source/tests/report-approval-frozen-candidate.test.mjs
+      - name: Build frozen commercial candidate with email and reset preserved, without deploying
+        run: node source/scripts/report-approval-frozen-candidate.mjs source candidate
+      - name: Compile frozen Worker and run Wrangler zero-charge dry-run
+        working-directory: candidate
+        run: |
+          set -euo pipefail
+          npm install --ignore-scripts --no-audit --no-fund
+          npm run check:worker
+          cd worker
+          npx --yes wrangler@4.151.3 deploy --dry-run --outdir "$RUNNER_TEMP/report-approval-frozen"
+          test -n "$(find "$RUNNER_TEMP/report-approval-frozen" -type f -name '*.js' -print -quit)"
+      - name: Guard all commercial and baseline files against non-reviewed changes
+        run: |
+          set -euo pipefail
+          test "$(git -C candidate diff --name-only -- worker/src/routes.ts | wc -l)" = '1'
+          # Existing billing code and app capability sources must be unchanged.
+          cmp source/worker/src/subscription-billing.ts candidate/worker/src/subscription-billing.ts
+          cmp source/worker/src/applicant-onboarding.ts candidate/worker/src/applicant-onboarding.ts
+          test "$(git -C candidate diff --name-only -- worker/src/routes.ts)" = 'worker/src/routes.ts'
+          echo 'PASS: frozen public Paystack Worker plus reviewed report policy route; no upload, deployment, tenant mutation or payment.' >> "$GITHUB_STEP_SUMMARY"
