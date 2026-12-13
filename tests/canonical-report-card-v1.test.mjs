@@ -4,7 +4,7 @@ import {readFileSync} from "node:fs";
 import vm from "node:vm";
 const read=path=>readFileSync(new URL("../"+path,import.meta.url),"utf8");
 const source=read("frontend/canonical-report-card-v1.js");
-function engine(withRealPhoto=false){
+function engine(withRealPhoto=false,photoType="image/png"){
   const calls=[],pages=[];
   class FakeImage {
     naturalWidth=180;naturalHeight=240;
@@ -50,7 +50,7 @@ function engine(withRealPhoto=false){
           days_present:53,days_school_opened:63,attitude:"Good",conduct:"Good",interest:"Creative Arts"},
         subjects,publications:[]};
       const deps={school,api:{downloadStudentPhoto:async()=>withRealPhoto?
-        new Blob([Uint8Array.from([137,80,78,71])],{type:"image/png"}):new Blob([],{type:"image/png"}),
+        new Blob([Uint8Array.from([137,80,78,71])],{type:photoType}):new Blob([],{type:photoType}),
         downloadFile:async()=>new Blob([],{type:"image/png"})},
         certified:async operation=>operation==="report_subject_positions"?[]:{}};
       return this.api.generate(editor,deps);
@@ -103,6 +103,13 @@ test("an actual authorized student image is cropped into the top-right header on
   assert.deepEqual(images[0].slice(-4),[520,27,47,75]);
 });
 
+test("tenant-authorized student photographs decode with generic R2 content type",async()=>{
+  const e=engine(true,"application/octet-stream");
+  await e.generate({id:"synthetic-student",photo_url:"tenants/synthetic/students/photo.webp"},[subject(2)]);
+  const images=e.calls.filter(x=>x[0]==="image");
+  assert.equal(images.length,1);
+  assert.deepEqual(images[0].slice(-4),[520,27,47,75]);
+});
 test("11 school subjects produce two A4 pages with no dropped rows",async()=>{
   const e=engine();
   const out=await e.generate({},Array.from({length:11},(_,i)=>subject(i+1)));
