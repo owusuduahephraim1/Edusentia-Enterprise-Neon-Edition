@@ -47,9 +47,21 @@ BEGIN
     VALUES(termid,classid,current_date) RETURNING id INTO attendance_register_id;
   INSERT INTO public.student_attendance_entries(register_id,enrollment_id,attendance_status)
     VALUES(attendance_register_id,'00000000-0000-4000-8000-000000000101','present');
+  -- A partially recorded attendance register still needs attention. Never
+  -- infer that the second learner is absent, and never invent a mark.
+  IF extract(isodow FROM current_date)::int BETWEEN 1 AND 5 THEN
+    IF NOT EXISTS(SELECT 1 FROM jsonb_array_elements(public.smart_reminder_preview()) q
+        WHERE q->>'kind'='attendance'
+          AND q->>'title'='Incomplete attendance register'
+          AND (q->>'missingCount')::int=1) THEN
+      RAISE EXCEPTION 'Partially marked attendance failed to trigger reminder';
+    END IF;
+  END IF;
+  INSERT INTO public.student_attendance_entries(register_id,enrollment_id,attendance_status)
+    VALUES(attendance_register_id,'00000000-0000-4000-8000-000000000102','late');
   IF EXISTS(SELECT 1 FROM jsonb_array_elements(public.smart_reminder_preview()) q
      WHERE q->>'kind'='attendance') THEN
-    RAISE EXCEPTION 'Saved attendance register still produces an unmarked reminder';
+    RAISE EXCEPTION 'Fully saved attendance register still produces a reminder';
   END IF;
   DELETE FROM public.student_attendance_entries WHERE register_id=attendance_register_id;
   DELETE FROM public.class_attendance_registers WHERE id=attendance_register_id;
