@@ -1,0 +1,450 @@
+/* Edusentia school access pages, 2026-12-13.
+   Scoped to two public onboarding pages. No platform dashboard overrides. */
+body.eds-access-page {
+  background:#eef3fb;
+  color:#1b2d49;
+}
+.eds-access-page *, .eds-access-page *::before, .eds-access-page *::after {
+  box-sizing:border-box;
+}
+.eds-access-page .pa-auth-view {
+  position:relative;
+  display:flex;
+  flex-direction:column;
+  justify-content:center;
+  align-items:center;
+  min-height:100vh;
+  min-height:100dvh;
+  padding:clamp(20px,5vh,58px) 18px;
+  overflow:visible;
+  background:linear-gradient(145deg,#e9f2fc 0%,#f7f9fd 45%,#edf4fb 100%);
+}
+.eds-access-page .pa-auth-view::before {
+  position:fixed;
+  content:"";
+  inset:0;
+  z-index:-1;
+  border:0;
+  box-shadow:none;
+  pointer-events:none;
+  background:
+    radial-gradient(circle at 8% 6%,rgba(20,101,196,.13),transparent 36%),
+    radial-gradient(circle at 95% 88%,rgba(11,114,119,.12),transparent 33%);
+}
+.eds-access-page .pa-auth-panel {
+  position:relative;
+  z-index:1;
+  grid-column:auto;
+  align-self:center;
+  justify-self:center;
+  width:min(100%,690px);
+  max-width:690px;
+  margin:0;
+  padding:clamp(24px,4vw,42px);
+  border:1px solid #dbe5f2;
+  border-top:4px solid #1459af;
+  border-radius:22px;
+  background:#fff;
+  box-shadow:0 20px 65px rgba(13,41,87,.11),0 3px 12px rgba(13,41,87,.04);
+}
+.eds-access-page .pa-auth-panel:has(#applicantStatusDetails:not(.hidden)) {
+  width:min(100%,920px);
+  max-width:920px;
+}
+.eds-access-page .pa-brand {
+  display:grid;
+  grid-template-columns:60px minmax(0,1fr);
+  column-gap:17px;
+  align-items:start;
+  text-align:left;
+  margin:0 0 26px;
+  padding:0 0 23px;
+  border-bottom:1px solid #e7edf5;
+}
+.eds-access-page .pa-brand img {
+  grid-column:1;
+  grid-row:1 / span 3;
+  width:60px;
+  height:60px;
+  margin:0;
+  filter:none;
+}
+.eds-access-page .pa-brand .eyebrow {
+  grid-column:2;
+  display:inline-flex;
+  align-items:center;
+  margin:0 0 5px;
+  color:#0f6197;
+  font-size:11px;
+  line-height:1.4;
+  letter-spacing:.105em;
+  font-weight:800;
+  text-transform:uppercase;
+}
+.eds-access-page .pa-brand h1 {
+  grid-column:2;
+  margin:0 0 8px;
+  color:#082b5b;
+  font-size:clamp(24px,2.5vw,31px);
+  line-height:1.18;
+  letter-spacing:-.025em;
+}
+.eds-access-page .pa-brand p {
+  grid-column:2;
+  margin:0;
+  max-width:550px;
+  color:#536985;
+  font-size:13px;
+  line-height:1.62;
+}
+.eds-access-page .pa-form {
+  gap:15px;
+}
+.eds-access-page .pa-field {
+  min-width:0;
+  gap:7px;
+}
+.eds-access-page .pa-field span {
+  color:#273e60;
+  font-size:12.5px;
+  line-height:1.4;
+  font-weight:750;
+}
+.eds-access-page .pa-field input,
+.eds-access-page .pa-field select,
+.eds-access-page .pa-field textarea {
+  width:100%;
+  min-width:0;
+  min-height:49px;
+  border:1px solid #cddbea;
+  border-radius:11px;
+  background:#fff;
+  color:#152b4a;
+  padding:11px 14px;
+  font-size:14px;
+  font-weight:450;
+}
+.eds-access-page .pa-field input::placeholder {
+  color:#8290a5;
+}
+.eds-access-page .pa-field input:hover:not(:disabled) {
+  border-color:#9bb7d8;
+}
+.eds-access-page .pa-field input:focus-visible,
+.eds-access-page .pa-field select:focus-visible {
+  outline:2px solid #0f66b9;
+  outline-offset:1px;
+  box-shadow:0 0 0 4px rgba(20,101,196,.10);
+}
+.eds-access-page .pa-primary {
+  width:100%;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  min-height:50px;
+  padding:11px 18px;
+  cursor:pointer;
+  font:inherit;
+  font-size:14px;
+  font-weight:750;
+  color:#fff;
+  background:linear-gradient(115deg,#093b83,#146dc9);
+  border:1px solid #0b4e9b;
+  border-radius:11px;
+  box-shadow:0 8px 18px rgba(8,67,139,.17);
+  text-decoration:none;
+  transition:transform .16s ease,box-shadow .16s ease;
+}
+.eds-access-page .pa-primary:not(:disabled):hover {
+  filter:none;
+  transform:translateY(-1px);
+  box-shadow:0 12px 23px rgba(8,67,139,.20);
+}
+.eds-access-page .pa-primary:disabled {
+  opacity:.65;
+  cursor:not-allowed;
+}
+.eds-access-page :is(button,a):focus-visible {
+  outline:3px solid #2679d4;
+  outline-offset:3px;
+}
+.eds-access-page .pa-turnstile {
+  min-width:0;
+  max-width:100%;
+  overflow:visible;
+}
+.eds-access-page .pa-message {
+  min-height:0;
+  margin:10px 0 0;
+  color:#af2f3b;
+  font-size:12px;
+  font-weight:650;
+}
+.eds-access-page .pa-message:empty {
+  display:none;
+}
+.eds-access-page .pa-message[data-kind="success"] {
+  color:#0a7652;
+}
+.eds-access-page .pa-message:not(:empty) {
+  padding:11px 13px;
+  border-radius:10px;
+  border:1px solid #efc9ce;
+  background:#fff7f8;
+}
+.eds-access-page .pa-message[data-kind="success"]:not(:empty) {
+  background:#f0fbf5;
+  border-color:#bfe6d1;
+}
+.eds-access-page .pa-public-links {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:9px 19px;
+  flex-wrap:wrap;
+  margin-top:20px;
+  padding-top:19px;
+  border-top:1px solid #e7edf5;
+}
+.eds-access-page .pa-public-links a {
+  color:#0d57a0;
+  font-size:12.5px;
+  font-weight:700;
+  text-underline-offset:3px;
+  text-decoration-thickness:1px;
+}
+.eds-access-page .pa-info {
+  overflow-wrap:anywhere;
+  border:1px solid #dce8f5;
+  background:#f5f9fd;
+  border-radius:13px;
+  padding:15px 17px;
+  font-size:12.5px;
+  line-height:1.6;
+}
+.eds-access-page .pa-info code {
+  font-family:inherit;
+  font-weight:650;
+  white-space:normal;
+  overflow-wrap:anywhere;
+}
+.eds-access-page .eds-school-summary {
+  gap:5px;
+  margin-bottom:19px;
+}
+.eds-access-page .eds-school-summary>strong {
+  font-size:16px;
+  color:#102f60;
+}
+.eds-access-page .eds-summary-caption {
+  font-size:10px;
+  font-weight:850;
+  letter-spacing:.10em;
+  text-transform:uppercase;
+  color:#457297;
+}
+.eds-access-page .eds-password-hint {
+  margin:-8px 0 1px;
+  font-size:12px;
+  line-height:1.55;
+  color:#617490;
+}
+.eds-access-page #setupSuccess {
+  display:grid;
+  gap:13px;
+}
+.eds-access-page #setupSuccess.hidden {
+  display:none!important;
+}
+.eds-access-page .eds-resend-entry {
+  display:grid;
+  justify-items:center;
+  gap:6px;
+  margin:23px auto 0;
+  padding:16px 14px 0;
+  border-top:1px solid #e6edf5;
+  color:#63758d;
+  font-size:12px;
+}
+.eds-access-page .eds-text-action {
+  appearance:none;
+  border:0;
+  background:none;
+  padding:4px 6px;
+  color:#0c56a2;
+  font:inherit;
+  font-size:13px;
+  font-weight:750;
+  cursor:pointer;
+  text-decoration:underline;
+  text-underline-offset:3px;
+}
+.eds-access-page .eds-text-action:hover {
+  color:#073971;
+}
+.eds-access-page .applicant-steps {
+  margin-top:4px;
+}
+.eds-access-page .applicant-status-summary {
+  background:linear-gradient(135deg,#f1f7ff,#ffffff);
+}
+.eds-resend-dialog {
+  box-sizing:border-box;
+  width:min(520px,calc(100vw - 26px));
+  max-width:100%;
+  max-height:min(90vh,760px);
+  max-height:min(90dvh,760px);
+  overflow:auto;
+  margin:auto;
+  padding:0;
+  border:1px solid #d9e4f0;
+  border-radius:20px;
+  background:#fff;
+  color:#233751;
+  box-shadow:0 32px 96px rgba(4,24,56,.30);
+  font:14px/1.55 Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+}
+.eds-resend-dialog::backdrop {
+  background:rgba(5,22,53,.60);
+  backdrop-filter:blur(3px);
+}
+.eds-resend-dialog .eds-dialog-header {
+  display:flex;
+  align-items:flex-start;
+  justify-content:space-between;
+  gap:16px;
+  padding:23px 26px 18px;
+  border-bottom:1px solid #e5edf7;
+  background:#f8fbff;
+}
+.eds-resend-dialog .eyebrow {
+  color:#165e9a;
+  font-size:10px;
+  font-weight:850;
+  text-transform:uppercase;
+  letter-spacing:.11em;
+}
+.eds-resend-dialog h2 {
+  margin:5px 0 0;
+  color:#0b2e61;
+  font-size:21px;
+  font-weight:800;
+  line-height:1.3;
+  letter-spacing:-.018em;
+}
+.eds-resend-dialog .eds-dialog-close {
+  flex:none;
+  width:36px;
+  height:36px;
+  border:1px solid #dbe4ef;
+  border-radius:10px;
+  background:#fff;
+  color:#37506e;
+  font-size:23px;
+  cursor:pointer;
+}
+.eds-resend-dialog .eds-dialog-content {
+  padding:23px 26px 26px;
+}
+.eds-resend-dialog .eds-dialog-content>p {
+  margin:0 0 18px;
+  color:#59708b;
+  font-size:13px;
+  line-height:1.65;
+}
+.eds-resend-dialog .eds-dialog-note {
+  margin:0;
+  padding:11px 12px;
+  border:1px solid #e1eaf4;
+  border-radius:10px;
+  background:#f7fafd;
+  color:#4c637d;
+  font-size:12px;
+  line-height:1.55;
+}
+.eds-resend-dialog .eds-dialog-actions {
+  display:flex;
+  justify-content:flex-end;
+  gap:10px;
+  margin-top:4px;
+}
+.eds-resend-dialog .eds-dialog-actions .pa-primary {
+  width:auto;
+  min-width:195px;
+}
+.eds-resend-dialog .eds-dialog-actions .pa-btn {
+  min-width:96px;
+  min-height:49px;
+  font:inherit;
+  font-weight:700;
+  cursor:pointer;
+}
+.eds-resend-dialog .pa-message {
+  margin:0;
+  font-size:12px;
+}
+@media(max-width:700px){
+  .eds-access-page .pa-auth-view {
+    padding:24px 12px;
+  }
+  .eds-access-page .pa-auth-panel,
+  .eds-access-page .pa-auth-panel:has(#applicantStatusDetails:not(.hidden)) {
+    width:100%;
+    max-width:100%;
+    margin:0;
+    padding:24px 21px;
+    border-radius:18px;
+  }
+  .eds-access-page .pa-brand {
+    grid-template-columns:48px minmax(0,1fr);
+    column-gap:12px;
+    padding-bottom:18px;
+    margin-bottom:20px;
+  }
+  .eds-access-page .pa-brand img {
+    width:47px;
+    height:47px;
+  }
+  .eds-access-page .pa-brand h1 {
+    font-size:23px;
+  }
+  .eds-access-page .pa-brand p {
+    font-size:12.5px;
+  }
+  .eds-resend-dialog .eds-dialog-header {
+    padding:19px 18px 15px;
+  }
+  .eds-resend-dialog .eds-dialog-content {
+    padding:18px;
+  }
+  .eds-resend-dialog .eds-dialog-actions {
+    flex-direction:column-reverse;
+  }
+  .eds-resend-dialog .eds-dialog-actions :is(.pa-primary,.pa-btn) {
+    width:100%;
+  }
+}
+@media(max-width:390px){
+  .eds-access-page .pa-auth-panel {
+    padding:21px 15px;
+  }
+  .eds-access-page .pa-brand {
+    grid-template-columns:40px minmax(0,1fr);
+  }
+  .eds-access-page .pa-brand img {
+    width:40px;
+    height:40px;
+  }
+  .eds-access-page .pa-brand h1 {
+    font-size:21px;
+  }
+}
+@media(prefers-reduced-motion:reduce){
+  .eds-access-page .pa-primary {
+    transition:none;
+    transform:none!important;
+  }
+  .eds-resend-dialog::backdrop {
+    backdrop-filter:none;
+  }
+}
