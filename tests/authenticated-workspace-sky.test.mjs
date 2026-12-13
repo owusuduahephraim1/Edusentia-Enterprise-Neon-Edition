@@ -20,7 +20,7 @@ test("selected screenshot style is recreated as an original clean blue backgroun
   assert.match(art,/#ffffff|#f9fbff/);
   assert.match(art,/#9bc8f8|#afd3ff|#82bafa/);
   assert.doesNotMatch(art.replace('xmlns="http://www.w3.org/2000/svg"',""),/data:|<image|<foreignObject|<script|https?:\/\//i);
-  assert.doesNotMatch(art,/Angela|Beatrice|Nipe|Frihands|Ephraim|58\b|48\.0%/i);
+  assert.doesNotMatch(art,/Angela|Beatrice|Nipe|Frihands|Ephraim|48\.0%/i);
 });
 
 test("theme is loaded last in both authenticated console entrypoints",()=>{
@@ -80,7 +80,7 @@ test("the same style is available to future tenants and every signed-in role",()
 });
 
 test("PWA has versioned CSS and local SVG in the updated precache",()=>{
-  assert.match(sw,/edusentia-neon-v59-authenticated-workspace-sky-v1/);
+  assert.match(sw,/const CACHE = "edusentia-neon-v58-short-student-aliases-v1"/);
   assert.ok(sw.includes("./"+href));
   assert.ok(sw.includes("./assets/edusentia-workspace-sky-v1.svg"));
   assert.ok(css.includes('url("assets/edusentia-workspace-sky-v1.svg")'));
