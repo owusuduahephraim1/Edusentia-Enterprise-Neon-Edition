@@ -124,6 +124,11 @@ export function build(env=process.env){
  ownerOnly(env);
  if(env.SBA_ROUTE_INITIAL_PREFLIGHT_PASSED!=="true"||
     env.SBA_ROUTE_INITIAL_SCHEMA_PASSED!=="true")fail("INITIAL_GATES_NOT_PASSED");
+ return buildReviewedRouteCandidate();
+}
+/// No credentials, deployment or production database access. Rebuilds the
+/// exact approved commerce+pricing candidate with the SBA route-only delta.
+export function buildReviewedRouteCandidate(){
  buildFrozenCandidate();
  const src=fs.readFileSync(path.join(SOURCE,"worker/src/sba-scores.ts"),"utf8");
  const old=fs.readFileSync(path.join(CANDIDATE,"worker/src/sba-scores.ts"),"utf8");
