@@ -22,6 +22,7 @@ test("SBA tasks require saved scores and genuinely missing components",()=>{
   assert.match(sql,/progress\.last_saved_at IS NOT NULL/);
   assert.match(sql,/progress\.incomplete_count > 0/);
   assert.match(sql,/ac\.scheme_id=sc\.scheme_id AND ac\.required/);
+  assert.equal((sql.match(/sr\.scheme_id=sc\.scheme_id/g)||[]).length,2);
   assert.match(sql,/public\.can_score_class_subject_scope/);
   assert.match(sql,/sub\.status IN \('draft','changes_requested'\)/);
   assert.match(sql,/interval '24 hours'/);
