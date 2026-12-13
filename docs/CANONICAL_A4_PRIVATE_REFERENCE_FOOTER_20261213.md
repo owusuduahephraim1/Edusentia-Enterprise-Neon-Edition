@@ -25,10 +25,8 @@ used as a public image asset**.
    the one-page A4 geometry and neutral grade-guide text anchors. If it does
    not match, the PDF fails visibly with a School Settings correction instead
    of substituting an unrelated template.
-4. **Only the generic source region y=625 to 842.04 PDF points** is cropped
-   into a canvas. All student names, admission numbers, marks, school
-   branding, sample Principal signature and demo QR are above this region
-   and are never reused. Dynamic fields are generated as before.
+4. **Only the verified source header (x=18.6–576.8, y=13.6–109.3) and the generic source region y=625–842.04 PDF points** are cropped
+   into a canvas. All student names, admission numbers, marks, sample Principal signature and demo QR are in the **excluded interior y=109.3–625** and are never reused. The Nipe logo and school heading are copied only for Nipe's own authenticated reports. Dynamic fields are generated as before.
 5. When a report-scoped custom grading policy is present, its dynamic guide
    takes precedence over the source's default nine-band grading legend. A
    school's actual grades and remarks must never be manipulated to mimic
@@ -47,7 +45,7 @@ used as a public image asset**.
   the supplied private sample and an approved generated PDF without copying,
   logging or uploading personal contents. Required static-panel SSIM is **0.98**.
 - In a local offline proof, an A4 synthetic report with the verified PDF's
-  generic lower image composited into the appropriate crop reached
+  approved safe school header plus generic lower image composited into the appropriate crop reached
   **0.99915 grayscale SSIM** for that region. This is a **method verification**,
   not yet an authenticated live school report or owner acceptance.
 - A real protected Nipe Basic 3 report must be tested against the uploaded

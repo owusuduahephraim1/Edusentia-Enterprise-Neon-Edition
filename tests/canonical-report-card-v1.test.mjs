@@ -167,15 +167,18 @@ test("report production refuses to invent a school identity",async()=>{
   const e=engine();
   await assert.rejects(()=>e.generate({},[subject(1)],{}),/school identity is unavailable/);
 });
-test("private A4 source reproduces only the generic footer below point 625",async()=>{
+test("private A4 source copies only Nipe school header and generic footer, never demo learner data",async()=>{
   const e=engine(),reference={width:1876,height:2652};
   await e.generate({},[subject(1)],{name:"Synthetic School Alpha",code:"SYN-000001"},{referenceFooter:reference});
   const crops=e.calls.filter(x=>x[0]==="image"&&x[1]===reference);
-  assert.equal(crops.length,1,"The generic footer is copied once per A4 page");
-  assert.equal(crops[0].at(-4),0);
-  assert.equal(crops[0].at(-3),625);
-  assert.equal(crops[0].at(-1),842.04-625);
-  assert(!e.calls.some(x=>x[0]==="image"&&x[1]===reference&&x.at(-3)<625));
+  assert.equal(crops.length,2,"Only approved school header and generic footer are copied");
+  const header=crops.find(x=>x.at(-3)===13.6);
+  const footer=crops.find(x=>x.at(-3)===625);
+  assert(header&&footer,"Both approved source sections must be copied");
+  assert.deepEqual(header.slice(-4),[18.6,13.6,558.2,95.7]);
+  assert.deepEqual(footer.slice(-4),[0,625,595.56,842.04-625]);
+  assert(!crops.some(x=>x.at(-3)>=109.3&&x.at(-3)<625),
+    "The populated school/learner summary, marks, signature and demo QR must never be copied");
 });
 test("Nipe private template is SHA-attested and never stored in source assets",()=>{
   const implementation=read("frontend/official-report-card-template.js");
