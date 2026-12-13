@@ -9,10 +9,13 @@ const staging=read("scripts/stage-native-downloads.sh");
 const html=read("public-site/index.html");
 const header=read("public-site/_headers");
 
-test("native Windows publication is explicitly owner protected and never runs from a PR or push",()=>{
+test("native Windows publication starts only for owner main push or separately confirmed manual release, never PR",()=>{
  assert.match(production,/name: Publish Native Windows EXE and MSI v7\.6\.0 \(OWNER-PROTECTED\)/);
  assert.match(production,/workflow_dispatch:/);
- assert.doesNotMatch(production,/\n  push:\n|\n  pull_request:\n/);
+ assert.match(production,/\n  push:\n/);
+ assert.match(production,/- 'native\/windows\/\*\*'/);
+ assert.match(production,/github\.event_name == 'push'/);
+ assert.doesNotMatch(production,/\n  pull_request:\n/);
  assert.match(production,/github\.actor == 'owusuduahephraim1'/);
  assert.match(production,/github\.triggering_actor == github\.actor/);
  assert.match(production,/github\.ref == 'refs\/heads\/main'/);
