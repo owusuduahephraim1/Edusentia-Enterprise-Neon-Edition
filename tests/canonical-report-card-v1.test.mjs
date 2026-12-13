@@ -1,0 +1,135 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import vm from "node:vm";
+const read=path=>readFileSync(new URL("../"+path,import.meta.url),"utf8");
+const source=read("frontend/canonical-report-card-v1.js");
+function engine(withRealPhoto=false){
+  const calls=[],pages=[];
+  class FakeImage {
+    naturalWidth=180;naturalHeight=240;
+    set src(value){this._src=value;queueMicrotask(()=>this.onload?.());}
+    get src(){return this._src;}
+  }
+  const doc={
+    baseURI:"https://app.edusentia.com/index.html",
+    body:{appendChild(){},removeChild(){}},
+    createElement(kind){
+      if(kind!=="canvas")throw Error("Unexpected element in isolated draft test: "+kind);
+      const ctx={
+        fillRect(...args){calls.push(["rect",...args]);},
+        drawImage(...args){calls.push(["image",...args]);},
+        fillText(value,...args){calls.push(["text",String(value),...args]);},
+        measureText(value){return {width:String(value).length*4.6};},
+        beginPath(){},moveTo(){},lineTo(){},stroke(){},rect(){},clip(){},save(){},restore(){},
+        quadraticCurveTo(){},closePath(){},arc(){},setTransform(){}
+      };
+      const canvas={width:0,height:0,getContext(){return ctx;},
+        toBlob(done){done(new Blob([Uint8Array.from([255,216,255,217])],{type:"image/jpeg"}));}};
+      pages.push(canvas);return canvas;
+    }
+  };
+  const scope={
+    document:doc,Blob,TextEncoder,URL,Image:FakeImage,queueMicrotask,setTimeout,
+    window:{EdusentiaReportTemplate:{
+      classExam(subject){const components=subject.components||[];
+        const total=(items)=>items.reduce((a,x)=>a+Number(x.weighted_score||0),0);
+        return {classScore:String(total(components.filter(c=>!/exam/i.test(c.code)))),
+          examScore:String(total(components.filter(c=>/exam/i.test(c.code))))};
+      },
+      subjectKey:v=>String(v).toLowerCase().replace(/\s*\(.*?\)/g,"").trim(),
+      publicVerificationUrl(token,school){return "https://verify.edusentia.com/?verify="+token+"&school="+school.code;}
+    }}
+  };
+  vm.runInNewContext(source,scope,{timeout:2000});
+  return {api:scope.window.EdusentiaCanonicalA4,calls,pages,scope,
+    async generate(student={},subjects=[],school={name:"Synthetic School Alpha",code:"SSA-000001"}){
+      const editor={student:{full_name:"Synthetic Learner",class_name:"Basic 3",
+        academic_year_name:"2026/2027",term_name:"Term 1",admission_no:"TEST-001",...student},
+        report:{id:"report-synthetic",status:"draft",teacher_comment:"Good work",head_comment:"Keep it up",
+          days_present:53,days_school_opened:63,attitude:"Good",conduct:"Good",interest:"Creative Arts"},
+        subjects,publications:[]};
+      const deps={school,api:{downloadStudentPhoto:async()=>withRealPhoto?
+        new Blob([Uint8Array.from([137,80,78,71])],{type:"image/png"}):new Blob([],{type:"image/png"}),
+        downloadFile:async()=>new Blob([],{type:"image/png"})},
+        certified:async operation=>operation==="report_subject_positions"?[]:{}};
+      return this.api.generate(editor,deps);
+    }
+  };
+}
+const subject=(i)=>({subject_id:"synthetic-"+i,subject_name:"Subject "+i,
+ result_id:"result-"+i,grade:String(i%9+1),remark:"Excellent",total_score:80,components:[
+ {code:"SBA1",weighted_score:35},{code:"EXAM",weighted_score:45}
+]});
+
+test("A4 master uses owner-measured table geometry and every official grade color",()=>{
+  const api=engine().api;
+  assert.equal(api.page.width,595.56);assert.equal(api.page.height,842.04);
+  assert.deepEqual(Array.from(api.page.columns),[18.5,153.75,239.35,326.45,374.25,419.25,482.25,576.75]);
+  assert.deepEqual(Array.from(api.page.rows),[189,208,234,260,285,311,337,363,389,408,427]);
+  const colors=["#2caf4a","#82c341","#217ac4","#7652a8","#f39c12","#ffae00","#f06720","#e33935","#c7001b"];
+  for(let g=1;g<=9;g++)assert.equal(api.palette(String(g),"ignored"),colors[g-1]);
+  assert.equal(api.palette("","Very Good"),colors[1]);
+  assert.equal(api.palette("","Needs improvement"),colors[8]);
+});
+
+test("position ordinals and duplicate subjects are handled without inventing marks",()=>{
+  const api=engine().api;
+  for(const [n,expected] of [[1,"1st"],[2,"2nd"],[3,"3rd"],[4,"4th"],[11,"11th"],[12,"12th"],[13,"13th"],[21,"21st"]])
+    assert.equal(api.ordinal(n),expected);
+  assert.equal(api.ordinal(null),"");
+  assert.equal(api.ordinal(-1),"");
+  assert.throws(()=>api.sortSubjects([subject(1),subject(1)],{name:"Another school"}),/Duplicate subject/);
+});
+
+test("report for a different school contains only that tenant's branding and no reference student or school",async()=>{
+  const e=engine();
+  const out=await e.generate({full_name:"Synthetic Learner Alpha"},[subject(1)],{name:"SYNTHETIC ACADEMY",code:"SYN-000001",motto:"School motto"});
+  assert.equal(out.type,"application/pdf");
+  assert.equal((await out.arrayBuffer()).byteLength>200,true);
+  const words=e.calls.filter(x=>x[0]==="text").map(x=>x[1]);
+  assert(words.includes("SYNTHETIC ACADEMY"));
+  assert(words.includes("Synthetic Learner Alpha"));
+  assert(!words.some(x=>x.includes("NIPE INTERNATIONAL")||x.includes("Julia Kekeli Caesar")||x.includes("Madam Esther")));
+  assert.equal(e.calls.filter(x=>x[0]==="image").length,0,"no student photo must not invent an image, signature or watermark");
+  assert(!source.includes("STUDENT PHOTO"),"the unoccupied photo header must not have any placeholder");
+});
+
+test("an actual authorized student image is cropped into the top-right header only",async()=>{
+  const e=engine(true);
+  await e.generate({id:"synthetic-student",photo_url:"tenants/synthetic/students/photo.png"},[subject(1)]);
+  const images=e.calls.filter(x=>x[0]==="image");
+  assert.equal(images.length,1,"student image only, without other unconfigured assets");
+  assert.deepEqual(images[0].slice(-4),[520,27,47,75]);
+});
+
+test("11 school subjects produce two A4 pages with no dropped rows",async()=>{
+  const e=engine();
+  const out=await e.generate({},Array.from({length:11},(_,i)=>subject(i+1)));
+  const raw=new TextDecoder("latin1").decode(await out.arrayBuffer());
+  assert.match(raw,/\/Count 2\b/);
+  assert.match(raw,/\/MediaBox \[0 0 595\.56 842\.04\]/);
+  assert.equal(e.pages.length,2);
+  assert(e.calls.some(x=>x[0]==="text"&&x[1]==="Subject 11"));
+});
+
+test("published reports require a genuine registered verification token and never reuse demo QR",async()=>{
+  const e=engine();
+  await assert.rejects(()=>e.api.generate(
+    {student:{full_name:"Synthetic"},report:{status:"published"},subjects:[],publications:[]},
+    {school:{name:"Synthetic School"},api:{},certified:async()=>[]}
+  ),/requires a valid verification token/);
+  for(const forbidden of ["NIS000001-STU-BS003","Julia Kekeli Caesar","Madam Esther"])
+    assert(!source.includes(forbidden));
+});
+
+test("all Basic ranges use canonical master in the protected report print flow",()=>{
+  const old=read("frontend/official-report-card-template.js");
+  const html=read("frontend/index.html"),sw=read("frontend/service-worker.js");
+  const asset="canonical-report-card-v1.js?v=20261213-owner-a4-v1";
+  assert.match(old,/window\.EdusentiaCanonicalA4\.generate\(editor,deps\)/);
+  assert(html.includes('src="'+asset+'"'));
+  assert(sw.includes('"./'+asset+'"'));
+  assert(read("frontend/parity-reports.js").includes('assigned.generate(current,{api:api(),certified,school:'));
+  assert.doesNotMatch(read("frontend/parity-reports.js"),/STUDENT<br>PHOTO/);
+});
