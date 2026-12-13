@@ -144,6 +144,7 @@ run_once "0103_student_public_alias_backup_restore" "$DIR/0103_student_public_al
 run_once "0104_student_public_alias_release_integrity" "$DIR/0104_student_public_alias_release_integrity.sql"
 reconcile_once_recorded "0105_optional_principal_report_approval" "$DIR/0105_optional_principal_report_approval.sql"
 reconcile_once_recorded "0106_report_number_monotonic_sequence" "$DIR/0106_report_number_monotonic_sequence.sql"
+run_once "0107_sba_existing_report_write_guard" "$DIR/0107_sba_existing_report_write_guard.sql"
 
 # Schema, row-level security and restricted grants are mandatory even for the
 # empty template. Do not expose the Worker before the post-migration check.
