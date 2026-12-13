@@ -26,26 +26,43 @@ BEGIN
   -- Unmarked is never interpreted as absent. Class teacher only; no holidays.
   IF v_role='class_teacher' AND extract(isodow FROM v_day)::int BETWEEN 1 AND 5 THEN
     FOR v IN
-      SELECT c.id class_id,c.name::text class_name,t.id term_id
+      SELECT c.id class_id,c.name::text class_name,t.id term_id,
+             tally.expected_count,tally.marked_count
         FROM public.classes c
         JOIN public.terms t ON t.is_active AND t.deleted_at IS NULL
+        CROSS JOIN LATERAL (
+          SELECT count(*)::int expected_count,
+                 count(*) FILTER (
+                   WHERE EXISTS (
+                     SELECT 1 FROM public.class_attendance_registers r
+                      JOIN public.student_attendance_entries a ON a.register_id=r.id
+                      WHERE r.term_id=t.id AND r.class_id=c.id
+                        AND r.attendance_date=v_day AND a.enrollment_id=e.id
+                   )
+                 )::int marked_count
+            FROM public.enrollments e
+            JOIN public.students st ON st.id=e.student_id
+              AND st.deleted_at IS NULL AND st.status='active'
+           WHERE e.class_id=c.id AND e.academic_year_id=t.academic_year_id
+             AND e.active AND e.deleted_at IS NULL
+        ) tally
        WHERE c.class_teacher_id=v_actor AND c.active AND c.deleted_at IS NULL
          AND v_day BETWEEN coalesce(t.start_date,v_day) AND coalesce(t.end_date,v_day)
-         AND EXISTS(SELECT 1 FROM public.enrollments e WHERE e.class_id=c.id
-           AND e.academic_year_id=t.academic_year_id AND e.active AND e.deleted_at IS NULL)
+         AND tally.expected_count>0 AND tally.marked_count<tally.expected_count
          AND NOT EXISTS(SELECT 1 FROM public.school_closures h WHERE h.term_id=t.id
            AND h.deleted_at IS NULL AND v_day BETWEEN h.start_date AND h.end_date)
-         AND NOT EXISTS(
-           SELECT 1 FROM public.class_attendance_registers r
-            WHERE r.term_id=t.id AND r.class_id=c.id AND r.attendance_date=v_day
-              AND EXISTS(SELECT 1 FROM public.student_attendance_entries a
-                WHERE a.register_id=r.id))
        ORDER BY c.name LIMIT 12
     LOOP
       v_items := v_items || jsonb_build_array(jsonb_build_object(
         'kind','attendance','view','attendance','classId',v.class_id,'termId',v.term_id,
-        'title','Attendance register not marked',
-        'body',v.class_name||' attendance is still unmarked today.',
+        'title',CASE WHEN v.marked_count=0 THEN 'Attendance register not marked'
+                     ELSE 'Incomplete attendance register' END,
+        'body',CASE WHEN v.marked_count=0
+                  THEN v.class_name||' attendance is still unmarked today.'
+                  ELSE v.class_name||' attendance is incomplete: '||
+                       v.marked_count::text||' of '||v.expected_count::text||
+                       ' learner records marked today.' END,
+        'missingCount',v.expected_count-v.marked_count,
         'due',v_time >= time '15:00',
         'reminderKey','attendance:'||v.term_id::text||':'||v.class_id::text||':'||v_day::text));
     END LOOP;
