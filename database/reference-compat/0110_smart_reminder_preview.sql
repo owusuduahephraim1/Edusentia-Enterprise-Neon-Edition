@@ -67,7 +67,7 @@ BEGIN
            JOIN public.students st ON st.id=e.student_id
            LEFT JOIN public.student_reports r ON r.enrollment_id=e.id AND r.term_id=sc.term_id
              AND r.deleted_at IS NULL
-           LEFT JOIN public.subject_results sr ON sr.report_id=r.id AND sr.subject_id=sc.subject_id
+           LEFT JOIN public.subject_results sr ON sr.report_id=r.id AND sr.subject_id=sc.subject_id AND sr.scheme_id=sc.scheme_id AND sr.scheme_id=sc.scheme_id
            WHERE e.class_id=sc.class_id AND e.academic_year_id=t.academic_year_id
              AND e.active AND e.deleted_at IS NULL AND st.deleted_at IS NULL AND st.status::text='active'
              AND EXISTS(SELECT 1 FROM public.assessment_components ac
