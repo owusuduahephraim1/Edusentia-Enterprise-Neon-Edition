@@ -1,0 +1,45 @@
+name: Canonical A4 Report PDF Visual QA (SYNTHETIC ONLY)
+on:
+  pull_request:
+    paths:
+      - 'frontend/canonical-report-card-v1.js'
+      - 'frontend/official-report-card-template.js'
+      - 'frontend/parity-reports.js'
+      - 'frontend/index.html'
+      - 'frontend/service-worker.js'
+      - 'tests/canonical-report-card-v1.test.mjs'
+      - 'tests/report-student-photo-parity.test.mjs'
+      - 'scripts/canonical-report-card-browser-smoke.mjs'
+      - '.github/workflows/canonical-a4-report-card-visual-qa.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  visual-synthetic:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install node and PDF browser testing dependencies
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: Verify source contracts and protected no-photo behavior
+        run: |
+          set -euo pipefail
+          node --check frontend/canonical-report-card-v1.js
+          node --test tests/canonical-report-card-v1.test.mjs tests/report-student-photo-parity.test.mjs tests/official-report-card-template.test.mjs
+      - name: Render actual PDFs from two synthetic tenants in Chromium
+        run: node scripts/canonical-report-card-browser-smoke.mjs
+      - name: Preserve synthetic visual evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: canonical-a4-report-card-synthetic-visual
+          path: artifacts/canonical-report-card/
+          if-no-files-found: warn
+          retention-days: 14
