@@ -351,6 +351,18 @@ export async function route(request:Request,env:Env,requestId:string):Promise<Re
     ]);
     return json({rows:(rows[0] as any)?.records||[]});
   }
+  if(method==="POST"&&p==="/api/settings/report-publication"){
+    requireRole(ctx,["system_admin"]);
+    if(ctx.assuranceLevel<2)return error("mfa_required","A verified MFA session is required to change report publication policy",403,requestId);
+    const body=await readJson<any>(request);
+    const approvalMode=String(body?.approval_mode||"").trim();
+    if(approvalMode!=="optional"&&approvalMode!=="mandatory")return error("validation_error","Choose optional or mandatory Principal approval",422,requestId);
+    const [updated]=await tenantTx<any[]>(sql,ctx,txn=>[
+      txn`update app.tenants set settings=jsonb_set(coalesce(settings,'{}'::jsonb),'{report_principal_approval_mode}',to_jsonb(${approvalMode}::text),true),updated_at=now() where id=${ctx.tenantId}::uuid returning id,code,name,institution_type,settings,updated_at`,
+      txn`select audit.record_auth_event(${ctx.tenantId}::uuid,${ctx.userId}::uuid,'report.publication_policy.updated',${JSON.stringify({approval_mode:approvalMode})}::jsonb)`
+    ]);
+    return json({ok:true,approval_mode:approvalMode,tenant:updated[0]||null});
+  }
   if(method==="POST"&&p==="/api/settings/school"){
     requireRole(ctx,["system_admin"]);
     if(ctx.assuranceLevel<2)return error("mfa_required","A verified MFA session is required to change school settings",403,requestId);
