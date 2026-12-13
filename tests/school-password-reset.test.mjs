@@ -115,7 +115,7 @@ test("Redirect responses are never followed and invalidate reset link",async()=>
  assert.equal(result.accepted,true);
  assert.equal(attempts,1);
  assert.equal(s.calls.length,2);
- assert.match(s.calls[1].query,/update platform\\.tenant_admin_handoff_tokens/);
+ assert.match(s.calls[1].query,/update platform[.]tenant_admin_handoff_tokens/);
  assert.equal(JSON.parse(events[0]).code,"provider_http_302");
  assert.doesNotMatch(events[0],/untrusted|admin@|token/i);
 });
