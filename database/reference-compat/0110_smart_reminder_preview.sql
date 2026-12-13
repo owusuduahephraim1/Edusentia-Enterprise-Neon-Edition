@@ -71,7 +71,7 @@ BEGIN
            WHERE e.class_id=sc.class_id AND e.academic_year_id=t.academic_year_id
              AND e.active AND e.deleted_at IS NULL AND st.deleted_at IS NULL AND st.status::text='active'
              AND EXISTS(SELECT 1 FROM public.assessment_components ac
-               WHERE ac.scheme_id=sc.scheme_id
+               WHERE ac.scheme_id=sc.scheme_id AND ac.required
                  AND NOT EXISTS(SELECT 1 FROM public.assessment_score_entries se
                    WHERE se.subject_result_id=sr.id AND se.component_id=ac.id))
           ) incomplete_count,

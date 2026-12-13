@@ -103,9 +103,17 @@ BEGIN
     SELECT second_result_id,id,0 FROM public.assessment_components
      WHERE scheme_id='00000000-0000-4000-8000-000000000110';
   PERFORM set_config('app.sba_canonical_write','off',true);
+  -- An optional sixth component is not a required outstanding mark.
+  INSERT INTO public.assessment_components(
+    id,scheme_id,name,code,maximum_score,weight,display_order,required
+  ) VALUES(
+    '00000000-0000-4000-8000-000000000116',
+    '00000000-0000-4000-8000-000000000110',
+    'Optional enrichment','OPTIONAL',10,0,6,false
+  );
   IF EXISTS(SELECT 1 FROM jsonb_array_elements(public.smart_reminder_preview()) q
       WHERE q->>'kind'='sba') THEN
-    RAISE EXCEPTION 'Complete SBA components still produce an overdue reminder';
+    RAISE EXCEPTION 'Complete required SBA components still produce an overdue reminder';
   END IF;
   -- Reopen just one missing component in disposable synthetic data so the
   -- submitted-state suppression can be independently tested.
