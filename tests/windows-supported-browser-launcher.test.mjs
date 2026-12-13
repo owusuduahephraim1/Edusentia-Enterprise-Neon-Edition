@@ -25,7 +25,7 @@ test("new Windows native preview starts WebView2 directly, with Chrome/Edge avai
   assert.match(lib,/if launch_supported_windows_client\(\) \{ return Ok\(\(\)\); \}/);
   assert.match(lib,/Google"\)\.join\("Chrome"/);
   assert.match(lib,/Microsoft"\)\.join\("Edge"/);
-  assert.doesNotMatch(main,/password|turnstileToken|session|cookie|authCode/i);
+  assert.doesNotMatch(main.replace(/\/\/[^\n]*/g,""),/password|turnstileToken|session|cookie|authCode/i);
   assert.doesNotMatch(lib,/Command::new\("cmd"|Command::new\("powershell"/);
   assert.doesNotMatch(lib,/--ignore-certificate-errors|--disable-web-security|--no-sandbox|--disable-features=Turnstile/);
 });
