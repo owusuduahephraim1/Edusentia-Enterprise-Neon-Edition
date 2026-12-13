@@ -141,7 +141,8 @@
   function compose(ctx,editor,extra){
     const report=editor?.report||{},student=editor?.student||{},status=clean(report.status||"draft").toLowerCase(),
       finalized=status==="approved"||status==="published",published=status==="published",
-      publication=(editor?.publications||[]).find(item=>!item.revoked_at)||null;
+      publication=(editor?.publications||[]).find(item=>!item.revoked_at)||null,
+      directPublication=published&&(publication?.approval_method==="teacher_direct"||!report.approved_at);
     const studentName=student.full_name||[student.first_name,student.middle_name,student.last_name].filter(Boolean).join(" ");
     text(ctx,57,116.5,339,17,studentName,{size:11.5,bold:true,min:8.4});
     text(ctx,509.3,116.5,80.3,17,student.admission_no,{size:8.5,min:5.5});
@@ -184,12 +185,14 @@
     cover(ctx,218,505.3,183,65.2);
     ctx.strokeStyle="#8896ae";ctx.lineWidth=.65;
     ctx.beginPath();ctx.moveTo(226,540);ctx.lineTo(377,540);ctx.stroke();
-    if(finalized&&extra.signature){
+    if(finalized&&!directPublication&&extra.signature){
       ctx.drawImage(extra.signature,258.5,506.4,77.7,32.3);
     }
-    const principalName=finalized?clean(extra.principal?.full_name||"Principal"):"Principal approval pending";
+    const principalName=directPublication?"Class Teacher publication":finalized?clean(extra.principal?.full_name||"Principal"):"Principal approval pending";
     text(ctx,241,541.2,132,13,principalName,{size:9.4,min:7.5,align:"center",bold:finalized});
-    if(finalized&&extra.signature){
+    if(directPublication){
+      text(ctx,234,554,142,12,"No Principal approval required",{size:8,align:"center",color:"#53627e"});
+    }else if(finalized&&extra.signature){
       text(ctx,234,554,142,12,"Digitally signed by the Principal",{size:8,align:"center",color:"#53627e"});
     }else if(finalized){
       text(ctx,238,554,139,12,"Signature not configured",{size:7.8,align:"center",color:"#64748b"});
@@ -348,7 +351,7 @@
       const status=clean(report.status).toLowerCase(),finalized=["approved","published"].includes(status);
       const publication=(editor?.publications||[]).find(row=>!row.revoked_at)||null;
       let signature=null,qr=null;
-      if(finalized&&principal?.signature_path){
+      if(finalized&&!(status==="published"&&(publication?.approval_method==="teacher_direct"||!report.approved_at))&&principal?.signature_path){
         try{signature=await asImage(await deps.api.downloadFile(principal.signature_path));}
         catch(error){throw new Error("The current Principal signature could not be retrieved. "+(error?.message||""));}
       }
