@@ -18,11 +18,8 @@ body.eds-enterprise-ui #paConsole .pa-workspace {
   background-attachment:fixed;
 }
 
-/* Keep forms and data grids legible. Only the canvas is illustrated. */
-body.eds-enterprise-ui #appShell :is(.panel,.table-wrap),
-body.eds-enterprise-ui #paConsole :is(.pa-panel,.pa-table-wrap) {
-  isolation:isolate;
-}
+/* Keep forms and data grids legible. Only the canvas is illustrated.
+   Do not create extra stacking contexts around tables, dropdowns or modals. */
 body.eds-enterprise-ui #appShell .panel,
 body.eds-enterprise-ui #paConsole .pa-panel {
   background-color:#fff;
