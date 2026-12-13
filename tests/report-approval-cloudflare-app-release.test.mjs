@@ -30,8 +30,9 @@ test("GitHub Pages and Cloudflare app release both depend on successful protecte
   for(const jobName of ["pages-release:","cloudflare-app-release:"]){
     const start=workflow.indexOf("\n  "+jobName);
     assert.ok(start>0,jobName+" missing");
-    const next=workflow.indexOf("\n  ",start+4);
-    const job=workflow.slice(start,next<0?undefined:next);
+    const remainder=workflow.slice(start+1);
+    const next=remainder.slice(2).search(/\n  [a-z][a-z0-9-]*:/);
+    const job=next<0?remainder:remainder.slice(0,next+2);
     assert.ok(job.includes("needs: owner-release"),jobName+" must depend on owner Worker release");
   }
 });
