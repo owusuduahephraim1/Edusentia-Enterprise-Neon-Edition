@@ -36,6 +36,8 @@ test("direct publication does not claim Principal approval, and both pathways re
   assert.ok(sql.includes("report_workflow_events"));
   assert.ok(sql.includes("report_revisions"));
   assert.ok(sql.includes("Class Teacher direct publication (Principal approval optional)"));
+  assert.ok(sql.includes("Report published directly by Class Teacher"));
+  assert.ok(sql.includes("public.create_notification("));
 });
 test("individual and bulk actions permit direct publishing only for an assigned teacher and in optional mode",()=>{
   assert.ok(sql.includes("source_statuses := array['approved','draft','returned']"));
