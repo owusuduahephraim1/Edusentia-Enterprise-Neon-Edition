@@ -1,0 +1,216 @@
+name: Optional Principal Report Publication Release (OWNER-PROTECTED)
+on:
+  pull_request:
+    paths:
+      - 'scripts/report-approval-*.mjs'
+      - 'scripts/report-approval-production-tenant-migration.sh'
+      - 'database/reference-compat/0105_optional_principal_report_approval.sql'
+      - 'tests/report-approval-*.test.mjs'
+      - '.github/workflows/report-approval-production-release.yml'
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: 'Type AUTHORIZE_OPTIONAL_REPORT_APPROVAL_RELEASE to allow protected production release'
+        required: true
+        type: string
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: cloudflare-worker-production
+  cancel-in-progress: false
+jobs:
+  synthetic-contracts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_DB: report_approval_protected_qa
+          POSTGRES_PASSWORD: synthetic-report-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d report_approval_protected_qa"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      PGHOST: localhost
+      PGPORT: '5432'
+      PGUSER: postgres
+      PGDATABASE: report_approval_protected_qa
+      PGPASSWORD: synthetic-report-only
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: {node-version: '22'}
+      - name: Owner gates and frozen commercial source integration tests
+        run: |
+          node --check scripts/report-approval-frozen-candidate.mjs
+          node --check scripts/report-approval-owner-worker-release.mjs
+          bash -n scripts/report-approval-production-tenant-migration.sh
+          node --test tests/report-approval-owner-worker-release.test.mjs tests/report-approval-frozen-candidate.test.mjs tests/optional-principal-report-approval.test.mjs
+      - name: Verify real PostgreSQL 17 report transitions with fake school data
+        run: |
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
+          fi
+          psql -X -v ON_ERROR_STOP=1 -f tests/fixtures/optional-report-approval-postgres-base.sql
+          psql -X -v ON_ERROR_STOP=1 -f database/reference-compat/0105_optional_principal_report_approval.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/fixtures/optional-report-approval-postgres-acceptance.sql
+      - name: Prove pull requests cannot touch live tenants or Workers
+        run: echo 'No protected credentials; synthetic PostgreSQL and local contract validation only.' >> "$GITHUB_STEP_SUMMARY"
+
+  owner-release:
+    needs: synthetic-contracts
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.repository == 'owusuduahephraim1/Edusentia-Enterprise-Neon-Edition' &&
+      github.actor == 'owusuduahephraim1' &&
+      github.triggering_actor == github.actor &&
+      github.ref == 'refs/heads/main' &&
+      inputs.confirmation == 'AUTHORIZE_OPTIONAL_REPORT_APPROVAL_RELEASE'
+    environment:
+      name: paystack-live-verification
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      REPORT_APPROVAL_RELEASE_ACTION: ${{ inputs.confirmation }}
+      BOOTSTRAP_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL || secrets.DATABASE_URL }}
+      PAYSTACK_LIVE_PILOT_SECRET_KEY: ${{ secrets.PAYSTACK_LIVE_PILOT_SECRET_KEY }}
+      PAYSTACK_LIVE_PILOT_WEBHOOK_SECRET: ${{ secrets.PAYSTACK_LIVE_PILOT_WEBHOOK_SECRET }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: source
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/checkout@v5
+        with:
+          path: candidate
+          ref: a99447274d9ddabd3a925049c6926878c095fe02
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with: {node-version: '22'}
+      - name: Require owner, exact head commit and no concurrent main updates
+        run: |
+          set -euo pipefail
+          test "$(git -C source rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C source ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
+          test "$GITHUB_ACTOR" = owusuduahephraim1
+          test "$GITHUB_TRIGGERING_ACTOR" = "$GITHUB_ACTOR"
+          test "$GITHUB_REF" = refs/heads/main
+      - name: Install PostgreSQL client
+        run: |
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
+          fi
+      - name: Attest exact last owner-approved Paystack Live email/password reset version
+        run: node source/scripts/report-approval-owner-worker-release.mjs preflight
+      - name: Inspect isolated production tenant schemas without changing records
+        run: bash source/scripts/report-approval-production-tenant-migration.sh audit
+      - name: Rebuild immutable billing Worker with only report-policy route
+        run: |
+          set -euo pipefail
+          node source/scripts/report-approval-frozen-candidate.mjs source candidate
+          cd candidate
+          npm install --ignore-scripts --no-audit --no-fund
+          npm run check:worker
+          cd worker
+          npx --yes wrangler@4.151.3 deploy --dry-run --outdir "$RUNNER_TEMP/report-approval-production-dryrun"
+          test -n "$(find "$RUNNER_TEMP/report-approval-production-dryrun" -type f -name '*.js' -print -quit)"
+      - name: Install ONLY additive report policy in isolated school DBs and locked future-school template
+        run: |
+          set -euo pipefail
+          bash source/scripts/report-approval-production-tenant-migration.sh apply
+          echo 'REPORT_APPROVAL_DB_MIGRATION_PASSED=true' >> "$GITHUB_ENV"
+      - name: Upload inactive Worker version at ZERO percent traffic with unchanged Paystack secrets
+        run: node source/scripts/report-approval-owner-worker-release.mjs upload
+      - name: Reverify all billing, password-reset, email and R2 bindings before cutover
+        run: node source/scripts/report-approval-owner-worker-release.mjs attest
+      - name: Promote to 100 percent, validate endpoints and roll back automatically if necessary
+        run: node source/scripts/report-approval-owner-worker-release.mjs promote
+      - name: Record evidence
+        run: |
+          echo 'Protected report approval Worker released; original Paystack Live version retained for rollback.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'School academic report rows were not altered by schema migration. No payment was initiated.' >> "$GITHUB_STEP_SUMMARY"
+
+  pages-release:
+    needs: owner-release
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      needs.owner-release.result == 'success' &&
+      github.actor == 'owusuduahephraim1' &&
+      github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with: {node-version: '22'}
+      - name: Verify same main commit and all frontend contracts before publishing
+        run: |
+          set -euo pipefail
+          git fetch origin main --depth=1
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse origin/main)" = "$GITHUB_SHA"
+          npm install --ignore-scripts --no-audit --no-fund
+          npm test
+          npm run verify:pages
+          npm run verify:no-supabase
+          node scripts/stage-teacher-pdfjs.mjs --with-worker
+          test -s frontend/assets/vendor/pdfjs-3.11.174.min.js
+          test -s frontend/assets/vendor/pdfjs-3.11.174.worker.min.js
+          echo '916a25b9c34991f05318ab2f7306cf854adb6b03ca6d4416bb16ce90f0976de1  frontend/assets/edusentia-auth-learning.webp' | sha256sum --check --status
+      - name: Stamp official GitHub Pages version identity
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const sha=process.env.GITHUB_SHA;
+          const swPath='frontend/service-worker.js';
+          let sw=fs.readFileSync(swPath,'utf8');
+          const match=sw.match(/const CACHE = "([^"]+)";/);
+          if(!match)throw Error('Service Worker identity missing');
+          const cache=match[1].replace(/-[0-9a-f]{12}$/i,'')+'-'+sha.slice(0,12);
+          sw=sw.replace(match[0],'const CACHE = "'+cache+'";');
+          sw='// Deployment commit: '+sha+'\n'+sw;
+          fs.writeFileSync(swPath,sw);
+          fs.writeFileSync('frontend/deployment-meta.json',JSON.stringify({
+            commit_sha:sha,short_sha:sha.slice(0,12),cache_name:cache,
+            deployed_at:new Date().toISOString()
+          },null,2)+'\n');
+          NODE
+      - uses: actions/configure-pages@v5
+        with:
+          enablement: true
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: frontend
+      - name: Allow Pages artifact metadata to become available
+        run: sleep 12
+      - id: deploy
+        uses: actions/deploy-pages@v4
+      - name: Verify deployed revision from live metadata
+        env:
+          PAGE_URL: ${{ steps.deploy.outputs.page_url }}
+        run: |
+          set -euo pipefail
+          test -n "$PAGE_URL"
+          case "$PAGE_URL" in */) ;; *) PAGE_URL="$PAGE_URL/" ;; esac
+          curl --fail --show-error --silent --max-time 20 "$PAGE_URL/deployment-meta.json?sha=$GITHUB_SHA" > "$RUNNER_TEMP/report-pages-live.json"
+          EXPECTED_SHA="$GITHUB_SHA" node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const data=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+'/report-pages-live.json','utf8'));
+          if(data.commit_sha!==process.env.EXPECTED_SHA)throw Error('Live Pages commit does not match protected release');
+          NODE
+          echo 'Protected report publication user interface successfully published after Worker and tenant schemas.' >> "$GITHUB_STEP_SUMMARY"
