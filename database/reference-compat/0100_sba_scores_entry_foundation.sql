@@ -408,6 +408,13 @@ BEGIN
     IF v_result IS NOT NULL AND v_scheme_existing IS DISTINCT FROM v_scheme THEN
       RAISE EXCEPTION 'The saved result uses a different assessment scheme. Resolve its historical scope first.' USING errcode='55000';
     END IF;
+    -- The existing report may have been created by a different subject save.
+    -- Enable the internal report-child write guard before inserting a new subject
+    -- result, not only before updating its component marks.
+    -- SBA_REPORT_WRITE_GUARD_BEFORE_SUBJECT_INSERT_V1
+    PERFORM set_config('app.report_write','on',true);
+    PERFORM set_config('app.sba_canonical_write','on',true);
+    PERFORM set_config('app.change_reason',coalesce(nullif(v_reason,''),'SBA scores entry'),true);
     IF v_result IS NULL THEN
       INSERT INTO public.subject_results(report_id,subject_id,scheme_id,teacher_initials,created_by)
       VALUES(v_report,v_subject,v_scheme,'',v_actor)
@@ -418,9 +425,7 @@ BEGIN
         RAISE EXCEPTION 'Another session selected a different scheme' USING errcode='40001';
       END IF;
     END IF;
-    PERFORM set_config('app.report_write','on',true);
-    PERFORM set_config('app.sba_canonical_write','on',true);
-    PERFORM set_config('app.change_reason',coalesce(nullif(v_reason,''),'SBA scores entry'),true);
+
     FOR v_component IN SELECT value FROM jsonb_array_elements(v_components) LOOP
       IF jsonb_typeof(v_component)<>'object' OR
          jsonb_typeof(v_component->'raw_score')<>'number' THEN
