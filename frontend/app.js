@@ -1222,9 +1222,15 @@
     const rows=Array.isArray(data?.rows)?data.rows:[],unread=Number(data?.unread||0),total=Number(data?.total??rows.length);
     // The approved API derives these tasks from live assigned class/subject
     // state. They are never mistaken for stored notifications or absences.
-    const smart=await api().smartReminders().catch(()=>({enabled:false,items:[]}));
+    let smart={enabled:false,items:[]},reminderUnavailable=false;
+    if(role()==="class_teacher"||role()==="subject_teacher"){
+      try{smart=await api().smartReminders();}
+      catch{reminderUnavailable=true;}
+    }
     const attention=smart?.enabled===true&&Array.isArray(smart.items)?smart.items:[];
-    const attentionSection=smart?.enabled===true?
+    const attentionSection=reminderUnavailable?
+      '<section class="panel pad" role="status"><h4>Academic reminders unavailable</h4><p class="muted">Your existing notifications are still available. Please refresh to check outstanding tasks.</p></section>':
+      smart?.enabled===true?
       `<section class="panel pad" aria-labelledby="edsAttentionTitle">
         <div class="section-title"><div><h4 id="edsAttentionTitle">Needs attention</h4>
           <p class="muted">Live, assigned school tasks. Completing the work removes the reminder on refresh.</p></div></div>

@@ -83,7 +83,8 @@ BEGIN
            WHERE e.class_id=sc.class_id AND e.academic_year_id=t.academic_year_id
              AND e.active AND e.deleted_at IS NULL) last_saved_at
       ) progress
-     WHERE v_day BETWEEN coalesce(t.start_date,v_day) AND coalesce(t.end_date,v_day)
+     WHERE sc.tenant_id=app.current_tenant_id()
+       AND v_day BETWEEN coalesce(t.start_date,v_day) AND coalesce(t.end_date,v_day)
        AND (sub.status IS NULL OR sub.status IN ('draft','changes_requested'))
        AND public.can_score_class_subject_scope(sc.class_id,sc.subject_id,sc.term_id)
        AND progress.incomplete_count > 0 AND progress.last_saved_at IS NOT NULL

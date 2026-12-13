@@ -11,6 +11,9 @@ DECLARE
   scid uuid;
   rid uuid;
   srid uuid;
+  second_report_id uuid;
+  second_result_id uuid;
+  attendance_register_id uuid;
   items jsonb;
   before_marks text;
   after_marks text;
@@ -39,6 +42,17 @@ BEGIN
     RAISE EXCEPTION 'School holiday produced a class teacher attendance reminder';
   END IF;
   DELETE FROM public.school_closures WHERE id=scid;
+  -- In an eligible weekday, genuinely saved attendance must clear the task.
+  INSERT INTO public.class_attendance_registers(term_id,class_id,attendance_date)
+    VALUES(termid,classid,current_date) RETURNING id INTO attendance_register_id;
+  INSERT INTO public.student_attendance_entries(register_id,enrollment_id,attendance_status)
+    VALUES(attendance_register_id,'00000000-0000-4000-8000-000000000101','present');
+  IF EXISTS(SELECT 1 FROM jsonb_array_elements(public.smart_reminder_preview()) q
+     WHERE q->>'kind'='attendance') THEN
+    RAISE EXCEPTION 'Saved attendance register still produces an unmarked reminder';
+  END IF;
+  DELETE FROM public.student_attendance_entries WHERE register_id=attendance_register_id;
+  DELETE FROM public.class_attendance_registers WHERE id=attendance_register_id;
 
   -- One saved score among five required components is incomplete.
   INSERT INTO public.student_reports(enrollment_id,term_id)
@@ -56,6 +70,12 @@ BEGIN
       WHERE q->>'kind'='sba' AND q->>'view'='sba_scores') THEN
     RAISE EXCEPTION 'Partially saved SBA not detected: %',items;
   END IF;
+  -- A foreign enabled tenant with the same class/subject identifiers MUST
+  -- not double-count this active tenant's task.
+  IF (SELECT count(*) FROM jsonb_array_elements(items) q
+      WHERE q->>'kind'='sba')<>1 THEN
+    RAISE EXCEPTION 'Tenant scope isolation failed, duplicate SBA tasks: %',items;
+  END IF;
   PERFORM app.set_request_context(tenant,unassigned,'subject_teacher',1::smallint);
   IF EXISTS(SELECT 1 FROM jsonb_array_elements(public.smart_reminder_preview()) q
       WHERE q->>'kind'='sba') THEN
@@ -65,6 +85,38 @@ BEGIN
   IF NOT EXISTS(SELECT 1 FROM jsonb_array_elements(public.smart_reminder_preview()) q
       WHERE q->>'kind'='sba') THEN
     RAISE EXCEPTION 'Assigned subject teacher did not see incomplete SBA';
+  END IF;
+  -- Complete every canonical component for all active enrolled learners;
+  -- the task must disappear even before the scope is submitted.
+  INSERT INTO public.student_reports(enrollment_id,term_id)
+    VALUES('00000000-0000-4000-8000-000000000102',termid)
+    RETURNING id INTO second_report_id;
+  INSERT INTO public.subject_results(report_id,subject_id,scheme_id)
+    VALUES(second_report_id,subjectid,'00000000-0000-4000-8000-000000000110')
+    RETURNING id INTO second_result_id;
+  PERFORM set_config('app.sba_canonical_write','on',true);
+  INSERT INTO public.assessment_score_entries(subject_result_id,component_id,raw_score)
+    SELECT srid,id,1 FROM public.assessment_components
+     WHERE scheme_id='00000000-0000-4000-8000-000000000110'
+       AND id<>'00000000-0000-4000-8000-000000000111';
+  INSERT INTO public.assessment_score_entries(subject_result_id,component_id,raw_score)
+    SELECT second_result_id,id,0 FROM public.assessment_components
+     WHERE scheme_id='00000000-0000-4000-8000-000000000110';
+  PERFORM set_config('app.sba_canonical_write','off',true);
+  IF EXISTS(SELECT 1 FROM jsonb_array_elements(public.smart_reminder_preview()) q
+      WHERE q->>'kind'='sba') THEN
+    RAISE EXCEPTION 'Complete SBA components still produce an overdue reminder';
+  END IF;
+  -- Reopen just one missing component in disposable synthetic data so the
+  -- submitted-state suppression can be independently tested.
+  PERFORM set_config('app.sba_canonical_write','on',true);
+  DELETE FROM public.assessment_score_entries
+   WHERE subject_result_id=second_result_id
+     AND component_id='00000000-0000-4000-8000-000000000115';
+  PERFORM set_config('app.sba_canonical_write','off',true);
+  IF NOT EXISTS(SELECT 1 FROM jsonb_array_elements(public.smart_reminder_preview()) q
+      WHERE q->>'kind'='sba') THEN
+    RAISE EXCEPTION 'Synthetic incomplete SBA was not restored';
   END IF;
   INSERT INTO public.sba_score_submissions(
     tenant_id,term_id,class_id,subject_id,scheme_id,status

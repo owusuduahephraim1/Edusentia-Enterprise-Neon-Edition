@@ -33,3 +33,19 @@ INSERT INTO public.sba_entry_scopes(
  '0123456789abcdef0123456789abcdef',
  '00000000-0000-4000-8000-000000000030'
 );
+
+-- A second synthetic tenant shares the same class/subject IDs on purpose.
+-- SECURITY DEFINER previews must never read another tenant's assessment scope.
+INSERT INTO public.sba_entry_settings(tenant_id,enabled,policy_confirmed_by)
+VALUES('00000000-0000-4000-8000-000000000099',true,'00000000-0000-4000-8000-000000000030');
+INSERT INTO public.sba_entry_scopes(
+ tenant_id,term_id,class_id,subject_id,scheme_id,component_signature,approved_by
+) VALUES(
+ '00000000-0000-4000-8000-000000000099',
+ '00000000-0000-4000-8000-000000000080',
+ '00000000-0000-4000-8000-000000000050',
+ '00000000-0000-4000-8000-000000000060',
+ '00000000-0000-4000-8000-000000000110',
+ '0123456789abcdef0123456789abcdef',
+ '00000000-0000-4000-8000-000000000030'
+);

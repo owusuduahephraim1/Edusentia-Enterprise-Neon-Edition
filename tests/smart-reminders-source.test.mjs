@@ -17,6 +17,7 @@ test("class teacher only, weekday and closure-aware reminders do not convert unm
 });
 test("SBA tasks require saved scores and genuinely missing components",()=>{
   assert.match(sql,/sba_entry_scopes/);
+  assert.match(sql,/sc.tenant_id=app.current_tenant_id\(\)/);
   assert.match(sql,/assessment_score_entries se/);
   assert.match(sql,/progress\.last_saved_at IS NOT NULL/);
   assert.match(sql,/progress\.incomplete_count > 0/);
