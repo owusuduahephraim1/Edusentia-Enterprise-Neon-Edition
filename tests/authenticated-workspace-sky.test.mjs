@@ -19,7 +19,7 @@ test("selected screenshot style is recreated as an original clean blue backgroun
   assert.match(art,/<linearGradient\s+id="arc"/);
   assert.match(art,/#ffffff|#f9fbff/);
   assert.match(art,/#9bc8f8|#afd3ff|#82bafa/);
-  assert.doesNotMatch(art,/data:|<image|<foreignObject|<script|https?:\/\//i);
+  assert.doesNotMatch(art.replace('xmlns="http://www.w3.org/2000/svg"',""),/data:|<image|<foreignObject|<script|https?:\/\//i);
   assert.doesNotMatch(art,/Angela|Beatrice|Nipe|Frihands|Ephraim|58\b|48\.0%/i);
 });
 
