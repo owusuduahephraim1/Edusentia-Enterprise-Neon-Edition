@@ -63,6 +63,14 @@ test("future and existing tenant schema rollout requires an explicit owner-appro
   assert.ok(installer.indexOf('0105_universal_five_component_sba')<
     installer.indexOf('0110_smart_reminder_preview'));
 });
+test("weekday/weekend clocks are isolated to synthetic CI and absent from deployment SQL",()=>{
+  const qa=read("scripts/smart-reminders-qa-clock.mjs");
+  const workflow=read(".github/workflows/smart-academic-reminders-qa.yml");
+  assert.match(qa,/smart_reminder_preview_weekday_test/);
+  assert.match(qa,/smart_reminder_preview_weekend_test/);
+  assert.match(workflow,/node scripts\/smart-reminders-qa-clock\.mjs/);
+  assert.doesNotMatch(sql,/smart_reminder_preview_(weekday|weekend)_test/);
+});
 test("all environments keep smart reminders off until explicitly approved",()=>{
   const wrangler=JSON.parse(read("worker/wrangler.jsonc"));
   assert.equal(wrangler.vars.SMART_REMINDERS_ENABLED,"false");
