@@ -340,11 +340,24 @@ async function renderBillingConsole(){
     state.billing=billing;
     const prices=Array.isArray(billing.prices)?billing.prices:[],addOns=Array.isArray(billing.addOns)?billing.addOns:[],orders=Array.isArray(billing.orders)?billing.orders:[],
       all=[...["starter","professional","enterprise"].flatMap(plan=>["academic_term","academic_year"].map(period=>({plan,period})))];
+    const draftPrices=Array.isArray(billing.draftPrices)?billing.draftPrices:[],
+      pricing=billing.pricingControl||{},preview=pricing.preview||{},
+      pendingCount=draftPrices.length;
     const pricesHtml=all.map(item=>{
       const p=prices.find(p=>p.plan_code===item.plan&&p.period_type===item.period);
-      return `<tr><td><strong>${esc(item.plan)}</strong></td><td>${item.period==="academic_term"?"Academic Term":"Academic Year"}</td><td>${p?esc(billingGhs(p.amount_minor)):"Not configured"}</td><td>${p?.enabled?badge("active"):badge("disabled")}</td>
-        <td><button class="pa-btn secondary small" type="button" data-action="billing-price" data-plan="${item.plan}" data-period="${item.period}">Configure</button></td></tr>`;
+      const draft=draftPrices.find(x=>x.plan_code===item.plan&&x.period_type===item.period);
+      return `<tr><td><strong>${esc(item.plan)}</strong></td>
+        <td>${item.period==="academic_term"?"Academic Term":"Academic Year"}</td>
+        <td>${p?esc(billingGhs(p.amount_minor)):"Not configured"}</td>
+        <td>${draft?esc(billingGhs(draft.amount_minor)):"—"}</td>
+        <td>${p?.enabled?badge("active"):badge("disabled")}${draft?`<small>Draft: ${draft.enabled?"available":"disabled"}</small>`:""}</td>
+        <td><button class="pa-btn secondary small" type="button" data-action="billing-price" data-plan="${item.plan}" data-period="${item.period}">Edit draft</button></td></tr>`;
     });
+    const pricingSummary=`<div class="pa-info ${pendingCount?"warning":"success"}" style="margin-bottom:12px">
+      <strong>${pendingCount?`${pendingCount} unpublished price change(s)`:"Live prices are unchanged"} · Approval revision ${Number(pricing.revision||0)}</strong>
+      <span>Edits are saved as drafts and do not interrupt live checkout. Activation requires a new authenticator code, a written reason, a review of all six prices, and one atomic approval. Existing paid orders are never repriced.</span></div>
+      ${pendingCount?`<div class="pa-actions" style="margin-bottom:12px"><button class="pa-primary" type="button" data-action="billing-activate-prices" ${preview.valid===true?"":"disabled"}>Review and activate revised prices</button>
+        ${preview.valid===true?"":'<small>At least one approved option and six valid GHS prices are required.</small>'}</div>`:""}`;
     const rows=orders.map(o=>{
       const canApprove=o.status==="paid_awaiting_approval";
       const canReissue=o.status==="activation_issued"&&["issued","expired"].includes(String(o.activation_status||""));
@@ -373,8 +386,8 @@ async function renderBillingConsole(){
       <td><button class="pa-btn secondary small" type="button" data-action="billing-addon" data-addon="${esc(a.code)}">Configure proposal</button></td></tr>`);
     shell.innerHTML=`<section class="pa-panel"><header class="pa-panel-head"><div><h4>Verified subscription purchases</h4><small>Payment verification precedes manual authorization. SMS and WhatsApp delivery require a connected messaging provider.</small></div><span class="pa-billing-state">${billing.checkoutReady?"Merchant checkout configured":"Checkout currently disabled"}</span></header>
       <div class="pa-panel-body">${rows.length?table(["School","Reference","Plan","Amount","Payment status","Updated","Action"],rows):empty("No subscription purchases have been recorded.")}</div></section>
-      <section class="pa-panel" style="margin-top:16px"><header class="pa-panel-head"><div><h4>Authorized GHS subscription prices</h4><small>Prices are not live until explicitly enabled here and the Paystack merchant secrets are configured.</small></div></header>
-      <div class="pa-panel-body">${table(["Plan","Licence duration","Price","Availability","Action"],pricesHtml)}</div></section>
+      <section class="pa-panel" style="margin-top:16px"><header class="pa-panel-head"><div><h4>GHS subscription prices and controlled approval</h4><small>Active prices remain in effect while revisions are drafted. Future price approvals do not require GitHub Actions once this feature is released.</small></div></header>
+      <div class="pa-panel-body">${pricingSummary}${table(["Plan","Licence duration","Active price","Draft price","Availability","Action"],pricesHtml)}</div></section>
       <section class="pa-panel" style="margin-top:16px"><header class="pa-panel-head"><div><h4>Optional upgrades (not for sale)</h4><small>Proposed prices can be adjusted. Storage and SMS purchases stay disabled until verified provider, quota, fulfilment, accounting and release controls are installed.</small></div></header>
         <div class="pa-panel-body">${addonRows.length?table(["Optional upgrade","Proposed GHS price","Sales availability","Action"],addonRows):empty("No optional upgrades configured.")}</div></section>${reconciliationPanel}`;
   }catch(e){
@@ -383,19 +396,66 @@ async function renderBillingConsole(){
 }
 function openBillingPrice(plan,period){
   const p=state.billing?.prices?.find(p=>p.plan_code===plan&&p.period_type===period);
-  openModal("Set authorized subscription price",`<form id="paBillingPriceForm" class="pa-form">
-    <div class="pa-modal-summary"><strong>${esc(plan)} · ${period==="academic_term"?"Academic Term":"Academic Year"}</strong><span>Price in Ghana cedis (GHS). This is a commercial setting and does not grant access.</span></div>
-    <label class="pa-field"><span>Price (GH₵)</span><input name="amount" type="number" min="1" max="9999999" step=".01" value="${p?(Number(p.amount_minor)/100).toFixed(2):""}" required></label>
-    <label class="pa-field"><span><input name="enabled" type="checkbox" ${p?.enabled?"checked":""}> Make this price available for online purchase</span></label>
-    <div class="pa-modal-actions"><button class="pa-btn ghost" type="button" data-modal-close>Cancel</button><button class="pa-primary" type="submit">Save authorized price</button></div>
+  const draft=state.billing?.draftPrices?.find(x=>x.plan_code===plan&&x.period_type===period);
+  const selected=draft||p;
+  openModal("Stage subscription price change",`<form id="paBillingPriceForm" class="pa-form">
+    <div class="pa-modal-summary"><strong>${esc(plan)} · ${period==="academic_term"?"Academic Term":"Academic Year"}</strong><span>Saving creates a draft only. Current Paystack prices and school purchases remain unchanged until you approve the reviewed schedule with MFA.</span></div>
+    <label class="pa-field"><span>Price (GH₵)</span><input name="amount" type="number" min="1" max="1000000" step=".01" value="${selected?(Number(selected.amount_minor)/100).toFixed(2):""}" required></label>
+    <label class="pa-field"><span><input name="enabled" type="checkbox" ${selected?.enabled?"checked":""}> Available for purchase after approval</span></label>
+    <div class="pa-modal-actions"><button class="pa-btn ghost" type="button" data-modal-close>Cancel</button><button class="pa-primary" type="submit">Save price draft</button></div>
   </form>`);
   $("#paBillingPriceForm").onsubmit=async e=>{
     e.preventDefault();const f=e.currentTarget,b=f.querySelector('[type="submit"]'),v=Object.fromEntries(new FormData(f));
     const moneyAmount=Number(v.amount),minor=Math.round(moneyAmount*100);
     if(!Number.isSafeInteger(minor)||minor<100||Math.abs(moneyAmount*100-minor)>.01){status("Enter a valid GHS amount to two decimal places.","error");return;}
     b.disabled=true;
-    try{await api().platformSetBillingPrice({planCode:plan,periodType:period,amountMinor:minor,enabled:v.enabled==="on"});closeModal();status("Authorized subscription price saved.","success");await renderBillingConsole();}
+    try{await api().platformSetBillingPrice({planCode:plan,periodType:period,amountMinor:minor,enabled:v.enabled==="on"});closeModal();status("Price draft saved. Live checkout is unchanged until approved.","success");await renderBillingConsole();}
     catch(err){status(err.message||String(err),"error");}finally{b.disabled=false;}
+  };
+}
+function openPricingApproval(){
+  const pricing=state.billing?.pricingControl||{},preview=pricing.preview||{};
+  const items=Array.isArray(preview.items)?preview.items:[];
+  if(!state.billing?.draftPrices?.length||preview.valid!==true||items.length!==6){
+    return status("Review and save a valid price draft before approval.","error");
+  }
+  const rows=items.map(p=>`<tr><td>${esc(p.planCode)}</td><td>${p.periodType==="academic_term"?"Academic Term":"Academic Year"}</td>
+    <td>${esc(billingGhs(p.amountMinor))}</td><td>${p.enabled?"Available":"Disabled"}</td></tr>`);
+  openModal("Review and approve live subscription prices",`
+    <div class="pa-info warning"><strong>Financial approval</strong><span>These six entries will replace the active price schedule together, immediately after successful MFA confirmation. Existing paid orders retain their original amounts. No Paystack charge is created.</span></div>
+    ${table(["Plan","Period","New price","Availability"],rows)}
+    <form class="pa-form" id="paPricingApprovalForm" style="margin-top:16px">
+      <div class="pa-modal-summary"><span>Current approved revision: ${Number(pricing.revision||0)}</span>
+        <small>Proposal SHA-256: <code>${esc(String(preview.digest||""))}</code></small></div>
+      <label class="pa-field"><span>Approval reason (30–500 characters)</span>
+        <textarea name="reason" minlength="30" maxlength="500" rows="3" placeholder="Explain the business-approved tariff revision and effective decision." required></textarea></label>
+      <label class="pa-field"><span>Type APPROVE LIVE GHS PRICES</span>
+        <input name="confirmText" type="text" autocomplete="off" required></label>
+      <label class="pa-field"><span>Fresh six-digit authenticator code</span>
+        <input name="mfaCode" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required></label>
+      <div class="pa-modal-actions"><button class="pa-btn ghost" type="button" data-modal-close>Cancel</button>
+        <button class="pa-primary" type="submit">Approve and activate prices</button></div>
+    </form>`);
+  $("#paPricingApprovalForm").onsubmit=async e=>{
+    e.preventDefault();const f=e.currentTarget,b=f.querySelector('[type="submit"]');
+    const form=Object.fromEntries(new FormData(f));
+    if(form.confirmText!=="APPROVE LIVE GHS PRICES"){
+      return status("Enter the exact approval confirmation.","error");
+    }
+    b.disabled=true;
+    try{
+      const result=await api().platformActivateBillingPrices({
+        expectedRevision:Number(pricing.revision||0),
+        expectedDigest:String(preview.digest||""),
+        reason:String(form.reason||"").trim(),
+        confirm:String(form.confirmText),
+        mfaCode:String(form.mfaCode||"").trim()
+      });
+      closeModal();
+      status(`Approved price revision ${Number(result?.approval?.revision||0)} is now active. No workflow needed for future changes.`,"success");
+      await renderBillingConsole();
+    }catch(err){status(err?.message||"Prices were not activated. Refresh and review before trying again.","error");}
+    finally{b.disabled=false;}
   };
 }
 function openBillingAddOnPrice(code){
@@ -766,6 +826,7 @@ async function action(event){
   if(action==="capacity"&&t){openCapacity(t);return;}
   if(action==="license"&&t){openLicense(t);return;}
   if(action==="billing-price"){openBillingPrice(b.dataset.plan,b.dataset.period);return;}
+  if(action==="billing-activate-prices"){openPricingApproval();return;}
   if(action==="billing-addon"){openBillingAddOnPrice(b.dataset.addon);return;}
   if(action==="billing-authorize"){openBillingApproval(b.dataset.order);return;}
   if(action==="billing-reissue"){openBillingReissue(b.dataset.order);return;}

@@ -42,6 +42,8 @@ function harness({school="NIS-000001",price=200,prior=null,n=0,overrides={},comm
   const q=strings.join("?").replace(/\s+/g," ").trim().toLowerCase();
   queries.push({q,args});
   if(q.startsWith("select tenant_code from platform.tenant_control"))return [{tenant_code:school}];
+  if(q.startsWith("select revision,approved_digest from platform.billing_price_schedule_state"))
+    return [{revision:0,approved_digest:null}];
   if(q.startsWith("select p.plan_code,p.period_type,p.amount_minor"))return commercialRows;
   if(q.startsWith("select status,database_state from platform.tenant_control"))
     return [{status:"active",database_state:"isolated_ready"}];

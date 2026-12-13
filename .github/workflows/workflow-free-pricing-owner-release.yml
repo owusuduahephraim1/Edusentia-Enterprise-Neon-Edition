@@ -1,0 +1,200 @@
+name: Workflow-Free GHS Pricing Initial Production Release (OWNER-PROTECTED)
+on:
+  pull_request:
+    paths:
+      - 'scripts/workflow-free-pricing-owner-release.mjs'
+      - 'tests/workflow-free-pricing-release.test.mjs'
+      - 'database/migrations/0025t_workflow_free_billing_price_approvals.sql'
+      - '.github/workflows/workflow-free-pricing-owner-release.yml'
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: 'Type AUTHORIZE_WORKFLOW_FREE_GHS_PRICING_INITIAL_RELEASE; no price or payment is changed'
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  synthetic-gates:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: source
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/checkout@v5
+        with:
+          path: baseline
+          ref: 832bda7638826700313c18996e1357ca3efa62f5
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/checkout@v5
+        with:
+          path: candidate
+          ref: a99447274d9ddabd3a925049c6926878c095fe02
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Verify protected release contracts and existing Paystack checkout
+        working-directory: source
+        run: |
+          set -euo pipefail
+          node --check scripts/workflow-free-pricing-owner-release.mjs
+          node --test tests/workflow-free-pricing-release.test.mjs \
+            tests/workflow-free-pricing.test.mjs \
+            tests/public-commercial-ghs-price-lock.test.mjs \
+            tests/nipe-live-ghs2-checkout-behavior.test.mjs
+          node --check frontend/platform-saas-admin.js
+      - name: Verify current source Worker TypeScript
+        working-directory: source
+        run: |
+          set -euo pipefail
+          npm install --ignore-scripts --no-audit --no-fund
+          npm run check:worker
+      - name: Assemble and dry-run the frozen public-commerce/email/reset Worker with pricing-only overlay
+        run: |
+          set -euo pipefail
+          node --input-type=module -e "import {buildFrozenCandidate} from './source/scripts/workflow-free-pricing-owner-release.mjs';buildFrozenCandidate()"
+          cd candidate
+          npm install --ignore-scripts --no-audit --no-fund
+          npm run check:worker
+          (cd worker && npx --yes wrangler@4.151.3 deploy --dry-run --outdir "$RUNNER_TEMP/pricing-pr-no-charge-dryrun")
+          test -d "$RUNNER_TEMP/pricing-pr-no-charge-dryrun"
+  owner-production-release:
+    concurrency:
+      group: cloudflare-worker-production
+      cancel-in-progress: false
+    needs: synthetic-gates
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.repository == 'owusuduahephraim1/Edusentia-Enterprise-Neon-Edition' &&
+      github.actor == 'owusuduahephraim1' &&
+      github.triggering_actor == github.actor &&
+      github.ref == 'refs/heads/main' &&
+      inputs.confirmation == 'AUTHORIZE_WORKFLOW_FREE_GHS_PRICING_INITIAL_RELEASE'
+    environment:
+      name: paystack-live-verification
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    env:
+      WORKFLOW_FREE_PRICE_RELEASE_ACTION: ${{ inputs.confirmation }}
+      OWNER_DATABASE_URL: ${{ secrets.EDUSENTIA_PRODUCTION_OWNER_DATABASE_URL }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      PAYSTACK_LIVE_PILOT_SECRET_KEY: ${{ secrets.PAYSTACK_LIVE_PILOT_SECRET_KEY }}
+      PAYSTACK_LIVE_PILOT_WEBHOOK_SECRET: ${{ secrets.PAYSTACK_LIVE_PILOT_WEBHOOK_SECRET }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: source
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/checkout@v5
+        with:
+          path: baseline
+          ref: 832bda7638826700313c18996e1357ca3efa62f5
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/checkout@v5
+        with:
+          path: candidate
+          ref: a99447274d9ddabd3a925049c6926878c095fe02
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Verify current reviewed owner main SHA and production login
+        run: |
+          set -euo pipefail
+          test "$GITHUB_ACTOR" = owusuduahephraim1
+          test "$GITHUB_TRIGGERING_ACTOR" = "$GITHUB_ACTOR"
+          test "$GITHUB_REF" = refs/heads/main
+          test "$(git -C source rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C source ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
+          test -n "$OWNER_DATABASE_URL"
+          if ! command -v psql >/dev/null; then
+            sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
+          fi
+      - name: Attest exact currently serving Paystack Live, email, reset and secret inventory
+        run: |
+          set -euo pipefail
+          node source/scripts/workflow-free-pricing-owner-release.mjs preflight
+      - name: Read-only verify production Neon branch and original six owner-approved prices
+        run: |
+          set -euo pipefail
+          read_sql(){ PGOPTIONS='-c default_transaction_read_only=on' psql -XAt -v ON_ERROR_STOP=1 "$OWNER_DATABASE_URL" -c "$1"; }
+          actual="$(read_sql "select concat_ws('|',current_setting('neon.branch_id',true),current_setting('neon.compute_mode',true),current_database())")"
+          test "$actual" = 'br-billowing-sun-b5jctvmk|primary|edusentia' || {
+            echo "::error::PRODUCTION_NEON_BRANCH_OR_COMPUTE_MISMATCH"; exit 1;
+          }
+          approved="$(read_sql "
+            with expected(plan_code,period_type,amount_minor) as (values
+              ('starter','academic_term',200),('starter','academic_year',500),
+              ('professional','academic_term',200),('professional','academic_year',1000),
+              ('enterprise','academic_term',200),('enterprise','academic_year',2000))
+            select (select count(*)=6 from platform.billing_prices)
+             and count(*)=6 and bool_and(p.enabled and p.currency='GHS' and p.amount_minor=e.amount_minor)
+            from expected e join platform.billing_prices p using(plan_code,period_type)")"
+          test "$approved" = t || {
+            echo "::error::ORIGINAL_OWNER_APPROVED_GHS_PRICE_SCHEDULE_CHANGED"; exit 1;
+          }
+          test "$(read_sql "select count(*) from app.schema_migrations where version='0025g_platform_subscription_billing'")" = 1
+          echo 'PRICING_PRODUCTION_MASTER_AND_APPROVED_BASELINE_VERIFIED'
+      - name: Install additive master-only pricing ledger with unchanged customer data attestation
+        run: |
+          set -euo pipefail
+          read_sql(){ PGOPTIONS='-c default_transaction_read_only=on' psql -XAt -v ON_ERROR_STOP=1 "$OWNER_DATABASE_URL" -c "$1"; }
+          digest="select md5(
+            coalesce((select string_agg(md5(to_jsonb(t)::text),'|' order by t.tenant_id::text) from platform.tenant_control t),'')||':'||
+            coalesce((select string_agg(md5(to_jsonb(o)::text),'|' order by o.id::text) from platform.billing_orders o),'')||':'||
+            coalesce((select string_agg(md5(to_jsonb(p)::text),'|' order by p.plan_code,p.period_type) from platform.billing_prices p),'')||':'||
+            coalesce((select string_agg(md5(to_jsonb(a)::text),'|' order by a.id::text) from platform.plan_authorizations a),'')
+          )"
+          before="$(read_sql "$digest")"
+          [[ "$before" =~ ^[a-f0-9]{32}$ ]]
+          count="$(read_sql "select count(*) from app.schema_migrations where version='0025t_workflow_free_billing_price_approvals'")"
+          if [ "$count" = 0 ]; then
+            psql -Xq -v ON_ERROR_STOP=1 "$OWNER_DATABASE_URL" \
+              -f source/database/migrations/0025t_workflow_free_billing_price_approvals.sql
+          else
+            test "$count" = 1
+          fi
+          proof="$(read_sql "select (select count(*)=1 from platform.billing_price_schedule_state where singleton=1 and revision=0 and approved_digest is null)
+            and (select count(*)=1 from app.schema_migrations where version='0025t_workflow_free_billing_price_approvals')
+            and to_regprocedure('platform.publish_billing_price_schedule(uuid,uuid,bigint,text,text)') is not null
+            and NOT has_table_privilege('edusentia_worker_runtime','platform.billing_prices','UPDATE')
+            and has_function_privilege('edusentia_worker_runtime','platform.publish_billing_price_schedule(uuid,uuid,bigint,text,text)','EXECUTE')")"
+          test "$proof" = t
+          test "$before" = "$(read_sql "$digest")" || {
+            echo "::error::PRICING_SCHEMA_INSTALL_MUTATED_CUSTOMER_OR_ACTIVE_TARIFF_ROWS"; exit 1;
+          }
+          echo 'PRICING_INITIAL_SCHEMA_PASSED=true' >> "$GITHUB_ENV"
+      - name: Assemble approved payment-enabled Worker with billing-only overlay and dry-run
+        run: |
+          set -euo pipefail
+          node source/scripts/workflow-free-pricing-owner-release.mjs build
+          cd candidate
+          npm install --ignore-scripts --no-audit --no-fund
+          npm run check:worker
+          (cd worker && npx --yes wrangler@4.151.3 deploy --dry-run --outdir "$RUNNER_TEMP/pricing-candidate-dryrun")
+      - name: Upload protected ZERO-TRAFFIC Worker version
+        run: |
+          set -euo pipefail
+          node source/scripts/workflow-free-pricing-owner-release.mjs upload
+      - name: Attest inactive Worker has identical Paystack, R2, secrets and email bindings
+        run: |
+          set -euo pipefail
+          node source/scripts/workflow-free-pricing-owner-release.mjs attest
+      - name: Promote to 100 percent with health and rollback to prior LIVE checkout
+        run: |
+          set -euo pipefail
+          node source/scripts/workflow-free-pricing-owner-release.mjs promote
+      - name: Record owner-protected deployment and zero-payment evidence
+        run: |
+          echo 'PRICING_WORKFLOW_FREE_INITIAL_RELEASE_SUCCEEDED; existing tariffs, school licences, Paystack payments, Resend, R2 and secrets preserved.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Subsequent tariff changes require MFA in Super Admin Licensing, not GitHub Actions.' >> "$GITHUB_STEP_SUMMARY"
