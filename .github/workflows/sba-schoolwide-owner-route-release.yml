@@ -56,15 +56,15 @@ jobs:
           set -euo pipefail
           npm install --ignore-scripts --no-audit --no-fund
           npm run check:worker
-      - name: Assemble and dry-run the frozen public-commerce/email/reset Worker with pricing-only overlay
+      - name: Assemble and dry-run the frozen Paystack-live Worker with reviewed SBA-only overlay
         run: |
           set -euo pipefail
-          node --input-type=module -e "import {buildFrozenCandidate} from './source/scripts/sba-schoolwide-owner-route-release.mjs';buildFrozenCandidate()"
+          node --input-type=module -e "import {buildReviewedRouteCandidate} from './source/scripts/sba-schoolwide-owner-route-release.mjs';buildReviewedRouteCandidate()"
           cd candidate
           npm install --ignore-scripts --no-audit --no-fund
           npm run check:worker
-          (cd worker && npx --yes wrangler@4.151.3 deploy --dry-run --outdir "$RUNNER_TEMP/pricing-pr-no-charge-dryrun")
-          test -d "$RUNNER_TEMP/pricing-pr-no-charge-dryrun"
+          (cd worker && npx --yes wrangler@4.151.3 deploy --dry-run --outdir "$RUNNER_TEMP/sba-schoolwide-pr-no-charge-dryrun")
+          test -d "$RUNNER_TEMP/sba-schoolwide-pr-no-charge-dryrun"
   owner-production-release:
     concurrency:
       group: cloudflare-worker-production
@@ -177,5 +177,5 @@ jobs:
           node source/scripts/sba-schoolwide-owner-route-release.mjs promote
       - name: Record owner-protected deployment and zero-payment evidence
         run: |
-          echo 'SBA_ROUTE_WORKFLOW_FREE_INITIAL_RELEASE_SUCCEEDED; existing tariffs, school licences, Paystack payments, Resend, R2 and secrets preserved.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'SBA_ROUTE_PRODUCTION_RELEASE_SUCCEEDED; existing scores, reports, tariffs, school licences, Paystack Live, Resend, R2 and secret descriptors preserved.' >> "$GITHUB_STEP_SUMMARY"
           echo 'School-wide SBA preview and approval use authenticated School System Administrator MFA. Existing results remain unchanged.' >> "$GITHUB_STEP_SUMMARY"
