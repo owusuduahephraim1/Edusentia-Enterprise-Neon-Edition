@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - 'scripts/sba-schoolwide-owner-route-release.mjs'
+      - 'scripts/sba-schoolwide-readonly-tenant-url.mjs'
+      - 'tests/sba-schoolwide-readonly-tenant-url.test.mjs'
       - 'tests/sba-schoolwide-owner-release.test.mjs'
       - 'worker/src/sba-scores.ts'
       - 'frontend/sba-scores.js'
@@ -46,6 +48,7 @@ jobs:
           set -euo pipefail
           node --check scripts/sba-schoolwide-owner-route-release.mjs
           node --test tests/sba-schoolwide-owner-release.test.mjs \
+            tests/sba-schoolwide-readonly-tenant-url.test.mjs \
             tests/sba-schoolwide-route-and-tenant-regression.test.mjs \
             tests/public-commercial-ghs-price-lock.test.mjs \
             tests/nipe-live-ghs2-checkout-behavior.test.mjs
@@ -84,6 +87,8 @@ jobs:
     env:
       SBA_SCHOOLWIDE_RELEASE_ACTION: ${{ inputs.confirmation }}
       OWNER_DATABASE_URL: ${{ secrets.EDUSENTIA_PRODUCTION_OWNER_DATABASE_URL }}
+      # Separate credential used only for read-only school database inspection.
+      SBA_TENANT_READ_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL || secrets.DATABASE_URL }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       PAYSTACK_LIVE_PILOT_SECRET_KEY: ${{ secrets.PAYSTACK_LIVE_PILOT_SECRET_KEY }}
@@ -125,36 +130,50 @@ jobs:
         run: |
           set -euo pipefail
           node source/scripts/sba-schoolwide-owner-route-release.mjs preflight
-      - name: Verify all existing active school databases have approved universal SBA RPC, no schema write
+      - name: Read-only attest master tenant inventory and each school RPC using distinct runtime credential
         run: |
           set -euo pipefail
-          read_sql(){ PGOPTIONS='-c default_transaction_read_only=on' psql -XAt -v ON_ERROR_STOP=1 "$OWNER_DATABASE_URL" -c "$1"; }
-          actual="$(read_sql "select concat_ws('|',current_setting('neon.branch_id',true),current_setting('neon.compute_mode',true),current_database())")"
-          test "$actual" = 'br-billowing-sun-b5jctvmk|primary|edusentia' || { echo "::error::NEON_PRODUCTION_MAIN_MISMATCH"; exit 1; }
-          inventory="$(read_sql "select string_agg(tenant_code||':'||database_name,',' order by tenant_code) from platform.tenant_control where status='active' and database_state='isolated_ready'")"
-          test "$inventory" = 'FEC-000004:edusentia_fec_000004,NIS-000001:edusentia_nis_000001' || { echo "::error::TENANT_INVENTORY_CHANGED_STOP_AND_REVIEW"; exit 1; }
-          for schooldb in edusentia_nis_000001 edusentia_fec_000004; do
-            target="$(TARGET_DATABASE="$schooldb" node --input-type=module -e '
-              const u=new URL(process.env.OWNER_DATABASE_URL);
-              const db=process.env.TARGET_DATABASE;
-              if(!["edusentia_nis_000001","edusentia_fec_000004"].includes(db)||
-                !/\.neon\.tech$/.test(u.hostname)||!u.password)process.exit(1);
-              u.hostname=u.hostname.replace(/-pooler(?=(?:\.c-[0-9]+)?\.)/,"");
-              u.pathname="/"+db;u.hash="";
-              process.stdout.write(u.toString());')"
+          test -n "$OWNER_DATABASE_URL" || { echo "::error::SBA_MASTER_CREDENTIAL_MISSING"; exit 1; }
+          test -n "$SBA_TENANT_READ_DATABASE_URL" || { echo "::error::SBA_TENANT_RUNTIME_CREDENTIAL_MISSING"; exit 1; }
+          # Owner/provisioner credentials are master-only. Do not grant access
+          # to school databases to bypass that boundary.
+          read_master(){ PGOPTIONS='-c default_transaction_read_only=on' psql "$OWNER_DATABASE_URL" -XAt -v ON_ERROR_STOP=1 -c "$1"; }
+          actual="$(read_master "select concat_ws('|',current_setting('neon.branch_id',true),current_setting('neon.compute_mode',true),current_database())")"
+          test "$actual" = 'br-billowing-sun-b5jctvmk|primary|edusentia' || { echo "::error::SBA_PRODUCTION_MASTER_IDENTITY_MISMATCH"; exit 1; }
+          active="$(read_master "select count(*) from platform.tenant_control where status='active'")"
+          tenant_rows="$(read_master "select tenant_code || '|' || database_name from platform.tenant_control where status='active' and database_state='isolated_ready' order by tenant_code")"
+          test -n "$tenant_rows" || { echo "::error::SBA_NO_READY_ACTIVE_TENANT"; exit 1; }
+          count=0
+          while IFS= read -r row; do
+            IFS='|' read -r schoolcode schooldb extra <<< "$row"
+            test -n "$schoolcode" && test -n "$schooldb" && test -z "$extra" || { echo "::error::SBA_TENANT_REGISTRY_INVALID"; exit 1; }
+            # Validate registry, restricted Neon runtime role, host and TLS.
+            target="$(SBA_TENANT_CODE="$schoolcode" SBA_TENANT_DATABASE="$schooldb" \
+              node source/scripts/sba-schoolwide-readonly-tenant-url.mjs)"
             echo "::add-mask::$target"
-            proof="$(PGOPTIONS='-c default_transaction_read_only=on' psql -XAt -v ON_ERROR_STOP=1 "$target" -c "
-              select (current_setting('neon.branch_id',true)='br-billowing-sun-b5jctvmk')
-                and (current_setting('neon.compute_mode',true)='primary')
-                and (current_database()='$schooldb')
-                and (to_regprocedure('public.sba_standardize_school_scopes(jsonb)') is not null)
-                and has_function_privilege('edusentia_worker_runtime',
-                  'public.sba_standardize_school_scopes(jsonb)','execute')
-                and (to_regclass('public.sba_universal_standard_audit') is not null)")"
-            test "$proof" = t || { echo "::error::SCHOOL_UNIVERSAL_SBA_RPC_UNAVAILABLE"; exit 1; }
-          done
+            # A read-only session cannot approve/alter student academic marks.
+            proof="$(PGOPTIONS='-c default_transaction_read_only=on' \
+              psql "$target" -XAt -v ON_ERROR_STOP=1 -c "
+                select (current_setting('neon.branch_id',true)='br-billowing-sun-b5jctvmk')
+                  and (current_setting('neon.compute_mode',true)='primary')
+                  and (current_setting('transaction_read_only',true)='on')
+                  and (current_database()='$schooldb')
+                  and (current_user='edusentia_runtime')
+                  and (select count(*) from app.tenants)=1
+                  and (select count(*) from app.tenants where code='$schoolcode')=1
+                  and (to_regprocedure('public.sba_standardize_school_scopes(jsonb)') is not null)
+                  and has_function_privilege('edusentia_worker_runtime',
+                     'public.sba_standardize_school_scopes(jsonb)','execute')
+                  and (to_regclass('public.sba_universal_standard_audit') is not null)")"
+            test "$proof" = t || { echo "::error::SBA_TENANT_UNIVERSAL_RPC_OR_IDENTITY_MISSING"; exit 1; }
+            echo "SBA_SCHOOL_RPC_READONLY_VERIFIED: $schoolcode"
+            count=$((count+1))
+          done <<< "$tenant_rows"
+          test "$count" -eq "$active" || { echo "::error::SBA_ACTIVE_TENANT_REQUIRES_SEPARATE_SCHEMA_REVIEW"; exit 1; }
+          final_rows="$(read_master "select tenant_code || '|' || database_name from platform.tenant_control where status='active' and database_state='isolated_ready' order by tenant_code")"
+          test "$tenant_rows" = "$final_rows" || { echo "::error::SBA_TENANT_INVENTORY_CHANGED_DURING_PREFLIGHT"; exit 1; }
           echo 'SBA_ROUTE_INITIAL_SCHEMA_PASSED=true' >> "$GITHUB_ENV"
-          echo 'SBA_UNIVERSAL_RPC_AND_PERMISSIONS_VERIFIED_NIS_FEC_READ_ONLY'
+          echo 'SBA_UNIVERSAL_RPC_AND_PERMISSIONS_VERIFIED_ALL_READY_SCHOOLS_READ_ONLY'
       - name: Assemble approved payment-enabled Worker with reviewed SBA-only overlay and dry-run
         run: |
           set -euo pipefail

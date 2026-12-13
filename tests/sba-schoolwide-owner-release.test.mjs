@@ -73,8 +73,14 @@ test("workflow protects production, checks both live tenants, compiles exact can
  assert.match(workflow,/github\.actor == 'owusuduahephraim1'/);
  assert.match(workflow,/inputs\.confirmation == 'AUTHORIZE_SBA_SCHOOLWIDE_ROUTE_PRODUCTION_REPAIR'/);
  assert.match(workflow,/buildReviewedRouteCandidate\(\)/);
- assert.match(workflow,/SBA_UNIVERSAL_RPC_AND_PERMISSIONS_VERIFIED_NIS_FEC_READ_ONLY/);
- assert.match(workflow,/edusentia_nis_000001 edusentia_fec_000004/);
+ assert.match(workflow,/SBA_UNIVERSAL_RPC_AND_PERMISSIONS_VERIFIED_ALL_READY_SCHOOLS_READ_ONLY/);
+ assert.match(workflow,/SBA_TENANT_READ_DATABASE_URL:.*secrets.NEON_DATABASE_URL/);
+ assert.match(workflow,/SBA_ACTIVE_TENANT_REQUIRES_SEPARATE_SCHEMA_REVIEW/);
+ assert.match(workflow,/sba-schoolwide-readonly-tenant-url.mjs/);
+ assert.match(workflow,/current_user='edusentia_runtime'/);
+ assert.match(workflow,/transaction_read_only/);
+ assert.doesNotMatch(workflow,/const u=new URL\(process.env.OWNER_DATABASE_URL\)/);
+ assert.doesNotMatch(workflow,/SBA_UNIVERSAL_RPC_AND_PERMISSIONS_VERIFIED_NIS_FEC_READ_ONLY/);
  assert.match(workflow,/SBA_ROUTE_INITIAL_SCHEMA_PASSED=true/);
  assert.match(workflow,/SBA_ROUTE_PRODUCTION_RELEASE_SUCCEEDED/);
  assert.match(pages,/"SBA School-wide Route Repair \(OWNER-PROTECTED\)"/);
