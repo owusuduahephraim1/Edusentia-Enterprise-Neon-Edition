@@ -68,6 +68,12 @@ try{
         api:{downloadStudentPhoto:async()=>{const response=await fetch("/passport.png");return response.blob();},
           downloadFile:async()=>{throw Error("No private download should be needed for this synthetic school");}},
         certified:async operation=>{
+          if(operation==="get_report_grading_guide")
+            return {rows:window.EdusentiaCanonicalA4.grades.map(g=>({
+              grade:g.grade,remark:g.remark,interpretation:g.info,
+              min_mark:Number(g.from.split(" - ")[0]),
+              max_mark:Number(g.from.split(" - ")[1])
+            })),subject_exceptions:[]};
           if(operation==="report_subject_positions")return subjects.map((s,i)=>({subject_id:s.subject_id,position:i+1}));
           if(operation==="report_position")return{position:3,class_size:24};
           if(operation==="report_promotion_canonical")return{next_class_name:"Basic 4"};

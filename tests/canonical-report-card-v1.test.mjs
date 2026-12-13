@@ -52,7 +52,15 @@ function engine(withRealPhoto=false,photoType="image/png"){
       const deps={school,verifiedReferenceFooter:options.referenceFooter||null,api:{downloadStudentPhoto:async()=>withRealPhoto?
         new Blob([Uint8Array.from([137,80,78,71])],{type:photoType}):new Blob([],{type:photoType}),
         downloadFile:async()=>new Blob([],{type:"image/png"})},
-        certified:async operation=>operation==="report_subject_positions"?[]:{}};
+        certified:async operation=>{
+          if(operation==="get_report_grading_guide")
+            return {rows:this.api.grades.map(g=>({
+              grade:g.grade,remark:g.remark,interpretation:g.info,
+              min_mark:Number(g.from.split(" - ")[0]),
+              max_mark:Number(g.from.split(" - ")[1])
+            })),subject_exceptions:[]};
+          return operation==="report_subject_positions"?[]:{};
+        }};
       return this.api.generate(editor,deps);
     }
   };
@@ -188,6 +196,14 @@ test("Nipe private template is SHA-attested and never stored in source assets",(
   assert.match(implementation,/list_report_card_templates/);
   assert.match(implementation,/basic_1_6/);
   assert.doesNotMatch(source,/Nipe Terminal Report Card Tamplate for all Basic\.pdf/);
+});
+test("every live report loads the authorization-scoped grading guide instead of guessing a tenant's band",()=>{
+  assert.match(source,/deps\.certified\("get_report_grading_guide"/);
+  assert.match(source,/graded\.subject_exceptions/);
+  assert.match(source,/graded\.rows/);
+  assert.match(source,/return FIXED_GRADES/);
+  const registry=read("worker/src/certified-rpc-registry.ts");
+  assert.match(registry,/"get_report_grading_guide"/);
 });
 test("all Basic ranges use canonical master in the protected report print flow",()=>{
   const old=read("frontend/official-report-card-template.js");
