@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'database/reference-compat/0110_smart_reminder_preview.sql'
+      - 'database/reference-compat/install-operational-parity.sh'
       - 'tests/fixtures/smart-reminders-*.sql'
       - 'worker/src/smart-reminders.ts'
       - 'tests/smart-reminders-source.test.mjs'

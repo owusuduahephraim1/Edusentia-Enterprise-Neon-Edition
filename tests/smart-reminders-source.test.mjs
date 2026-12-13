@@ -50,6 +50,13 @@ test("current Notification Centre presents task CTA without changing stored noti
   const client=read("frontend/api-client.js");
   assert.match(client,/smartReminders:\(\)=>request\("\/api\/smart-reminders"\)/);
 });
+test("future and existing tenant schema rollout requires an explicit owner-approved flag",()=>{
+  const installer=read("database/reference-compat/install-operational-parity.sh");
+  assert.match(installer,/SMART_REMINDERS_SCHEMA_RELEASE_APPROVED:-false/);
+  assert.match(installer,/run_once "0110_smart_reminder_preview"/);
+  assert.ok(installer.indexOf('0105_universal_five_component_sba')<
+    installer.indexOf('0110_smart_reminder_preview'));
+});
 test("all environments keep smart reminders off until explicitly approved",()=>{
   const wrangler=JSON.parse(read("worker/wrangler.jsonc"));
   assert.equal(wrangler.vars.SMART_REMINDERS_ENABLED,"false");
