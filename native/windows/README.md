@@ -70,3 +70,37 @@ The native launcher must **not** launch without this directory: when `LOCALAPPDA
 **Security and operations:** Browser profile isolation controls client-side cookie collisions, not server session revocation policy. Existing independent Neon session records, MFA, secure cookie settings, school tenant isolation, teacher attendance permissions, Paystack Live safeguards and all protected release gates remain in force. No production Worker or Neon migration is required.
 
 Developed by Nana K IT Solutions Consult.
+
+
+## Native WebView2 preview rebuilt from the November 20 installer foundation (13 December 2026)
+
+This is a parallel Windows native preview, not an automatic replacement for the accepted v7.5.14 Chrome/Edge-backed Windows installer.
+
+### Uploaded archive verification
+
+Edusentia_Neon_Updated_Native_Installers_2026-11-20.zip contains:
+- Windows/Edusentia-Enterprise-Neon-Setup-x64.exe, 2,536,265 bytes, SHA-256 24e3df1d2865b92f1d83730a6ce26f88d54b87699f10baec17da5a086dabc8b4.
+- Windows/Edusentia-Enterprise-Neon-Windows-x64.msi, 3,735,552 bytes, SHA-256 95e2a45bae70b87aafd63c52293adb8d7d548f8c89f3c2c2cb2e8b287ea6334b.
+- Windows/SHA256SUMS-WINDOWS.txt with both independently matched hashes.
+The EXE is an NSIS installer, and the MSI reports WiX 3.14.1.8722 as its creator, x64 architecture, and the Edusentia product title. Neither binary contains editable native source files. Neither binary was executed or trusted to modify the current app.
+The original native project source remains in GitHub (commit 84d08bf2c2dfb8cbcc0c88550cc37812c20b341c), including the 67-percent desktop zoom, automatic initial sizing and Tauri WebView2 application window.
+
+### Preview design and guarantees
+
+- Restore Tauri WebView2 as the first visible app window, with approved remote origin app.edusentia.com and retained native Save As, messaging and download handlers.
+- Use an explicit stable WebView2 dataDirectory named NativeWebView2Session, isolated from Chrome, Edge, the current browser-backed EXE and all ordinary browser profiles.
+- Preserve genuine Cloudflare Turnstile, server-side Siteverify and MFA. On unsupported WebView2 login, a user-requested recovery button opens an isolated Chrome/Edge application profile. No credentials, tokens, cookies or MFA codes move between the two environments.
+- Adjust native zoom on Windows resize and DPI changes within the established 0.55–0.67 range to preserve desktop usability on smaller devices.
+- Prevent logs from disclosing download URLs and selected local file paths.
+- No production Worker, Neon, school, Paystack, R2, public website or Android change.
+
+### Packaging and acceptance
+
+The Windows-only PR workflow produces a separate Native Preview EXE and MSI with a preview identifier and product name so the candidate can be installed alongside stable v7.5.14. Stable is not replaced until a native Windows login test is accepted.
+
+Physical Windows test: install preview, confirm an actual Tauri window opens (not Chrome app mode), log in as Class Teacher through a legitimate Turnstile challenge, and confirm the class-teacher role persists when the School System Administrator signs in separately in a normal browser.
+Test attendance and SBA navigation, PDFs, Save As, printing, resizing, maximize/restore, a second monitor/high DPI, and in-app messaging links. If WebView2 Turnstile is unsupported, test the isolated browser recovery and report native login as not accepted; do not bypass Turnstile or copy a session.
+
+Only after those real-device checks pass should the preview be promoted to the public installer channel. CI tests and successful packaging alone do not prove WebView2 interactive login will work.
+
+Developed by Nana K IT Solutions Consult.

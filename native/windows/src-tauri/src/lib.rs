@@ -273,6 +273,18 @@ fn workspace_zoom_factor(window_width: f64, window_height: f64) -> f64 {
         .clamp(MIN_SAFE_ZOOM, PREFERRED_DESKTOP_ZOOM)
 }
 
+/// Update zoom when the native window is resized or Windows DPI scaling
+/// changes. Use the logical viewport, not physical pixels, to avoid cramped
+/// score registers and awkward scrolling on high-DPI school laptops.
+fn refresh_native_zoom(window: &tauri::WebviewWindow) -> tauri::Result<()> {
+    let size = window.inner_size()?;
+    let scale = window.scale_factor()?.max(0.5);
+    let width = size.width as f64 / scale;
+    let height = size.height as f64 / scale;
+    window.set_zoom(workspace_zoom_factor(width, height))?;
+    Ok(())
+}
+
 fn configure_responsive_window(window: &tauri::WebviewWindow) -> tauri::Result<()> {
     let monitor = match window.current_monitor()? {
         Some(monitor) => Some(monitor),
@@ -386,6 +398,16 @@ mod tests {
     }
 
     #[test]
+    fn native_zoom_is_finite_with_laptop_and_high_dpi_equivalent_sizes() {
+        for (w, h) in [(1600.0, 1000.0), (1256.0, 691.0), (800.0, 600.0),
+                       (640.0, 420.0), (1280.0, 720.0)] {
+            let zoom = workspace_zoom_factor(w, h);
+            assert!(zoom.is_finite() && (0.55..=0.67).contains(&zoom));
+            assert!(zoom > 0.0);
+        }
+    }
+
+    #[test]
     fn desktop_uses_67_percent_baseline() {
         assert!(close(workspace_zoom_factor(1600.0, 1000.0), 0.67));
     }
@@ -483,8 +505,10 @@ pub fn run() {
                 .on_download(|_, event| {
                     match event {
                         DownloadEvent::Requested { .. } => true,
-                        DownloadEvent::Finished { url, path, success } => {
-                            if !success { eprintln!("webview_download_failed url={url} path={path:?}"); }
+                        DownloadEvent::Finished { success, .. } => {
+                            // URLs may contain short-lived file or user tokens.
+                            // Never print a download URL or a local file path.
+                            if !success { eprintln!("edusentia_native_download_failed"); }
                             true
                         }
                         _ => true, // DownloadEvent is non-exhaustive in Tauri 2.
@@ -492,6 +516,19 @@ pub fn run() {
                 })
                 .build()?;
             let _ = configure_responsive_window(&window);
+            // The original responsive native installer adjusted its initial
+            // size and zoom. Also track subsequent maximize/restore, resizing,
+            // Windows display-scale changes and external monitor changes.
+            // Do not modify school website CSS or authenticated API sessions.
+            let resized_window = window.clone();
+            window.on_window_event(move |event| {
+                if matches!(event,
+                    tauri::WindowEvent::Resized(_)
+                    | tauri::WindowEvent::ScaleFactorChanged { .. }
+                ) {
+                    let _ = refresh_native_zoom(&resized_window);
+                }
+            });
             window.show()?;
             Ok(())
         })

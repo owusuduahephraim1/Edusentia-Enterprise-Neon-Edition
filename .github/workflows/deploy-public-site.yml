@@ -7,7 +7,7 @@ on:
     paths: ["public-site/**","scripts/validate-public-site.mjs","scripts/check-public-visual.mjs","scripts/build-public-slideshow.sh","scripts/stage-native-downloads.sh","tests/public-site-install-options.test.mjs","tests/android-update-delivery.test.mjs",".github/workflows/deploy-public-site.yml"]
   workflow_dispatch:
   workflow_run:
-    workflows: ["Publish Android APK and Windows EXE Downloads"]
+    workflows: ["Publish Android APK and Windows EXE Downloads", "Publish Native Windows EXE and MSI v7.6.0 (OWNER-PROTECTED)"]
     types: [completed]
 permissions: {contents: read}
 concurrency:
@@ -17,10 +17,25 @@ jobs:
   check:
     if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main')
     runs-on: ubuntu-latest
+    outputs:
+      native_release_ready: ${{ steps.native_release_gate.outputs.ready }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: {node-version: "22"}
+      - name: Attest reviewed native MSI release exists before website cutover
+        id: native_release_gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if gh release view --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' 2>/dev/null |
+            grep -Fxq 'Edusentia-Enterprise-Neon-Windows-x64.msi'; then
+            echo 'ready=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'ready=false' >> "$GITHUB_OUTPUT"
+            echo '::notice::Native Windows MSI not published yet. Preserve current public downloads; skip Pages cutover.'
+          fi
       - name: Stage public assets and validate
         run: |
           mkdir -p public-site/assets
@@ -30,7 +45,7 @@ jobs:
           node scripts/check-public-visual.mjs
           node --test tests/public-site-install-options.test.mjs tests/android-update-delivery.test.mjs
   deploy:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.check.outputs.native_release_ready == 'true'
     runs-on: ubuntu-latest
     needs: [check]
     environment:
@@ -130,7 +145,7 @@ jobs:
           set -euo pipefail
           page="https://edusentia-main.pages.dev"
           temp=$(mktemp -d)
-          for asset in Edusentia-Enterprise-Neon-Android.apk Edusentia-Enterprise-Neon-Setup-x64.exe; do
+          for asset in Edusentia-Enterprise-Neon-Android.apk Edusentia-Enterprise-Neon-Setup-x64.exe Edusentia-Enterprise-Neon-Windows-x64.msi Edusentia-Enterprise-Neon-Previous-Setup-x64.exe; do
             ready=false
             for attempt in $(seq 1 18); do
               if curl -fsS --max-time 90 -D "$temp/$asset.headers" -o "$temp/$asset" "$page/downloads/$asset" \
@@ -148,6 +163,9 @@ jobs:
             fi
           done
           cp public-site/downloads/SHA256SUMS.txt "$temp/SHA256SUMS.txt"
+          # The native release also hashes the unchanged Android update metadata.
+          # Include the staged manifest before verifying the full release checksum list.
+          cp public-site/downloads/android-update.json "$temp/android-update.json"
           (cd "$temp" && sha256sum --check SHA256SUMS.txt)
           manifest_ready=false
           for attempt in $(seq 1 18); do
@@ -166,7 +184,7 @@ jobs:
           jq -e --arg sha "$(sha256sum "$temp/Edusentia-Enterprise-Neon-Android.apk" | cut -d ' ' -f1)" \
             '.schemaVersion == 1 and .sha256 == $sha and .versionCode > 0' \
             "$temp/android-update.json" >/dev/null
-          echo "Verified both downloadable installers and Android update metadata are hosted on Edusentia with correct hashes."
+          echo "Verified official Android, Windows native EXE, Windows native MSI and preserved legacy EXE on Edusentia with correct hashes."
 
       - name: Verify production Android updater endpoint and APK integrity
         run: |
