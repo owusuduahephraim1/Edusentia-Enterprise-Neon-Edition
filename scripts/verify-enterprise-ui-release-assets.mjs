@@ -7,7 +7,7 @@ import {readFileSync,statSync} from "node:fs";
 import {createHash} from "node:crypto";
 
 const origin="https://app.edusentia.com/";
-const schoolPage="index.html",platformPage="platform-saas-admin.html",applicantPage="applicant-status.html",adminSetupPage="admin-setup.html";
+const schoolPage="index.html",platformPage="platform-saas-admin.html",applicantPage="applicant-status.html",adminSetupPage="admin-setup.html",registrationPage="register.html",applicantSetupPage="applicant-setup.html";
 const schoolAssets=[
   "app.js",
   "enterprise-design-system.css",
@@ -42,6 +42,10 @@ const platformAssets=[
 ];
 const applicantAssets=["applicant-onboarding.js","applicant-status.css","onboarding-access-ui.css"];
 const adminSetupAssets=["admin-setup.js","onboarding-access-ui.css"];
+const registrationAssets=["register.js","onboarding-access-ui.css"];
+const applicantSetupAssets=["applicant-onboarding.js","onboarding-access-ui.css"];
+const wavesImage="assets/edusentia-onboarding-waves.webp";
+const wavesExpectedSha256="99fb4319f34480052351e6340048f2a837888e37247a2f8d0c411430e725728f";
 const independentAssets=["assets/vendor/pdfjs-3.11.174.worker.min.js"];
 const file=path=>readFileSync("frontend/"+path);
 const hash=bytes=>createHash("sha256").update(bytes).digest("hex");
@@ -57,6 +61,8 @@ function manifest(){
     platform=file(platformPage).toString("utf8"),
     applicant=file(applicantPage).toString("utf8"),
     adminSetup=file(adminSetupPage).toString("utf8"),
+    registration=file(registrationPage).toString("utf8"),
+    applicantSetup=file(applicantSetupPage).toString("utf8"),
     worker=file("service-worker.js").toString("utf8");
   const selected=new Map();
   for(const [page,names,html] of [[schoolPage,schoolAssets,school],[platformPage,platformAssets,platform]]){
@@ -87,6 +93,34 @@ function manifest(){
       "Both secure onboarding pages must use the exact same shared stylesheet revision: "+name);
     selected.set(name,{name,ref,sha256:hash(bytes),size:bytes.length});
   }
+  for(const [page,assets,html] of [
+    [registrationPage,registrationAssets,registration],
+    [applicantSetupPage,applicantSetupAssets,applicantSetup]
+  ]){
+    for(const name of assets){
+      const ref=locate(html,name);
+      const bytes=file(name);
+      assert(bytes.length>100,"Missing public onboarding asset: "+name);
+      if(selected.has(name))assert.equal(selected.get(name).ref,ref,
+        "Every public onboarding page must use same cache-busted asset revision: "+name);
+      selected.set(name,{name,ref,sha256:hash(bytes),size:bytes.length});
+    }
+  }
+  for(const [page,html] of [
+    [applicantPage,applicant],[adminSetupPage,adminSetup],
+    [registrationPage,registration],[applicantSetupPage,applicantSetup]
+  ]){
+    assert(html.includes('class="pa-page eds-access-page"'),page+" is not scoped to shared access styling");
+    assert(!html.includes('class="pa-auth-scene"'),page+" still displays obsolete split illustration");
+  }
+  const wavesBytes=file(wavesImage);
+  assert(wavesBytes.length>7000&&wavesBytes.length<120000,"Unexpected missing or oversized Waves image");
+  assert(wavesBytes.toString("latin1",0,4)==="RIFF"&&wavesBytes.toString("latin1",8,12)==="WEBP",
+    "Wave background must be a valid locally hosted WebP image");
+  assert.equal(hash(wavesBytes),wavesExpectedSha256,"User-supplied Waves artwork changed unexpectedly");
+  assert(file("onboarding-access-ui.css").toString("utf8").includes('url("'+wavesImage+'")'),
+    "All onboarding pages must use the same supplied Waves background image");
+  selected.set(wavesImage,{name:wavesImage,ref:wavesImage,sha256:hash(wavesBytes),size:wavesBytes.length});
   assert(applicant.includes('id="applicantResendDialog"'),
     "School application status requires a secure verification resend modal");
   assert(adminSetup.includes('id="setupForm"'),
@@ -112,7 +146,7 @@ function manifest(){
   assert(worker.includes('"./student-directory-viewport-scroll-v1.css?v=20261210-short-alias-v1"'),"Offline PWA missing student directory full-height styles");
   assert(worker.includes('"./parity-students.js?v=20261210-short-alias-v1"'),"Offline PWA missing current student directory");
   assert(school.includes("20261203-pdfjs-recovery-v3"),"Missing pinned report PDF renderer");
-  return {school,platform,applicant,adminSetup,assets:[...selected.values()]};
+  return {school,platform,applicant,adminSetup,registration,applicantSetup,assets:[...selected.values()]};
 }
 function classify(bytes,expected){
   if(bytes.length===0)return "empty response";
@@ -152,6 +186,12 @@ async function verifyLive(data,group,attempt){
     const liveAdminSetup=(await fetchBytes(adminSetupPage,attempt)).toString("utf8");
     for(const name of adminSetupAssets)
       assert(refs(liveAdminSetup).has(locate(data.adminSetup,name)),"Live School Administrator Setup HTML lacks source revision "+name);
+    const liveRegistration=(await fetchBytes(registrationPage,attempt)).toString("utf8");
+    for(const name of registrationAssets)
+      assert(refs(liveRegistration).has(locate(data.registration,name)),"Live School Registration HTML lacks source revision "+name);
+    const liveApplicantSetup=(await fetchBytes(applicantSetupPage,attempt)).toString("utf8");
+    for(const name of applicantSetupAssets)
+      assert(refs(liveApplicantSetup).has(locate(data.applicantSetup,name)),"Live Applicant Email Setup HTML lacks source revision "+name);
   }
   const failures=[];
   await Promise.all(wanted.map(async entry=>{
