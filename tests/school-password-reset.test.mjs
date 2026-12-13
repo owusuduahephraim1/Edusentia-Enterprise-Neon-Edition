@@ -73,6 +73,8 @@ test("Known tenant uses registered recipient, single link and idempotent provide
    });
  assert.equal(response.accepted,true);assert.equal(requests.length,1);
  assert.equal(requests[0].url,"https://api.resend.com/emails");
+ assert.equal(requests[0].options.redirect,"manual",
+  "Cloudflare 2026-09-20 compatibility rejects redirect:error before send");
  assert.match(requests[0].options.headers["idempotency-key"],/^edusentia-admin-reset-/);
  const m=JSON.parse(requests[0].options.body);
  assert.equal(m.to[0],"admin@alpha.example.test");
@@ -97,6 +99,25 @@ test("Resend HTTP failures create redacted operator evidence and invalidate the 
   assert.equal(JSON.parse(events[0]).outcome,"provider_failed");
   assert.doesNotMatch(events[0],/Sensitive School|admin@|example|token|secret|ABC-000001/i);
  }
+});
+test("Redirect responses are never followed and invalidate reset link",async()=>{
+ const s=sqlFixture({school_name:"Synthetic School",admin_email:"admin@alpha.example.test"});
+ const events=[],sink={log:x=>events.push(x),error:x=>events.push(x)};
+ const {requestSchoolPasswordReset}=load(sink);
+ let attempts=0;
+ const result=await requestSchoolPasswordReset(env,s.sql,"ABC-000001",
+  "admin@alpha.example.test",async(url,options)=>{
+   attempts++;
+   assert.equal(url,"https://api.resend.com/emails");
+   assert.equal(options.redirect,"manual");
+   return {status:302,headers:{location:"https://untrusted.example.invalid"}};
+  });
+ assert.equal(result.accepted,true);
+ assert.equal(attempts,1);
+ assert.equal(s.calls.length,2);
+ assert.match(s.calls[1].query,/update platform[.]tenant_admin_handoff_tokens/);
+ assert.equal(JSON.parse(events[0]).code,"provider_http_302");
+ assert.doesNotMatch(events[0],/untrusted|admin@|token/i);
 });
 test("Transport failure logs a safe code with no provider body or token",async()=>{
  const events=[],sink={log:x=>events.push(x),error:x=>events.push(x)};

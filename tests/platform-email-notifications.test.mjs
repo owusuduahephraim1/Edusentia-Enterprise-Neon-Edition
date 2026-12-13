@@ -86,6 +86,8 @@ test("Successful provider acceptance stores one job completion; no payment/licen
  assert.equal(messages.length,1);
  assert.equal(messages[0].url,"https://api.resend.com/emails");
  assert.equal(messages[0].options.method,"POST");
+ assert.equal(messages[0].options.redirect,"manual",
+   "Cloudflare runtime compatibility predates redirect:error support");
  assert.equal(messages[0].options.headers["idempotency-key"],
   "edusentia-platform-email-"+jobId);
  const data=JSON.parse(messages[0].options.body);
@@ -109,6 +111,19 @@ test("Provider rejection is recorded with only an HTTP code, not recipient or pa
  const r=await dispatchPlatformEmails(root,{sql:s.sql,workerId:jobId});
  assert.equal(r.failed,1);
  assert.equal(s.calls[1].params[3],"provider_http_429");
+});
+test("Resend redirect is rejected without following or marking a queued email sent",async()=>{
+ const s=sqlMock(),calls=[];
+ const {dispatchPlatformEmails}=subject(async(url,options)=>{
+   calls.push({url,options});
+   assert.equal(options.redirect,"manual");
+   return {status:307,headers:{location:"https://untrusted.example.invalid"}};
+ });
+ const r=await dispatchPlatformEmails(root,{sql:s.sql,workerId:jobId});
+ assert.equal(r.accepted,0);
+ assert.equal(r.failed,1);
+ assert.equal(calls.length,1);
+ assert.equal(s.calls[1].params[3],"provider_http_307");
 });
 test("Unexpected notification event does not email an arbitrary recipient",async()=>{
  const j={...base,event_type:"arbitrary_event"},s=sqlMock([j]);

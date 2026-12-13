@@ -56,7 +56,11 @@ export async function requestSchoolPasswordReset(
  let transportFailure=false;
  try{
   const response=await provider("https://api.resend.com/emails",{
-   method:"POST",redirect:"error",signal:AbortSignal.timeout(12000),
+   // The frozen Worker uses compatibility_date 2026-09-20, before
+   // fetch_redirect_error is available by default. "error" rejects before
+   // contacting Resend. "manual" prevents redirect-following and the
+   // existing 2xx-only success gate rejects every redirect response.
+   method:"POST",redirect:"manual",signal:AbortSignal.timeout(12000),
    headers:{"authorization":"Bearer "+env.RESEND_API_KEY,
     "content-type":"application/json",
     "idempotency-key":"edusentia-admin-reset-"+hash.slice(0,32)},
