@@ -24,11 +24,26 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
+          path: source
           persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/checkout@v5
+        with:
+          path: baseline
+          ref: 832bda7638826700313c18996e1357ca3efa62f5
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/checkout@v5
+        with:
+          path: candidate
+          ref: a99447274d9ddabd3a925049c6926878c095fe02
+          persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-node@v5
         with:
           node-version: '22'
       - name: Verify protected release contracts and existing Paystack checkout
+        working-directory: source
         run: |
           set -euo pipefail
           node --check scripts/workflow-free-pricing-owner-release.mjs
@@ -38,10 +53,20 @@ jobs:
             tests/nipe-live-ghs2-checkout-behavior.test.mjs
           node --check frontend/platform-saas-admin.js
       - name: Verify current source Worker TypeScript
+        working-directory: source
         run: |
           set -euo pipefail
           npm install --ignore-scripts --no-audit --no-fund
           npm run check:worker
+      - name: Assemble and dry-run the frozen public-commerce/email/reset Worker with pricing-only overlay
+        run: |
+          set -euo pipefail
+          node --input-type=module -e "import {buildFrozenCandidate} from './source/scripts/workflow-free-pricing-owner-release.mjs';buildFrozenCandidate()"
+          cd candidate
+          npm install --ignore-scripts --no-audit --no-fund
+          npm run check:worker
+          (cd worker && npx --yes wrangler@4.151.3 deploy --dry-run --outdir "$RUNNER_TEMP/pricing-pr-no-charge-dryrun")
+          test -d "$RUNNER_TEMP/pricing-pr-no-charge-dryrun"
   owner-production-release:
     needs: synthetic-gates
     if: >-
