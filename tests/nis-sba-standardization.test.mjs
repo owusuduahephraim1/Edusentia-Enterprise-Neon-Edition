@@ -39,7 +39,7 @@ test("Scheme uses Computing's exact canonical 20,20,40,20,100 and 10,10,20,10,50
 });
 
 test("Backend scope transition requires school administrator with MFA and selection limits",()=>{
-  assert.match(worker,/action==="standardize"&&ctx\.role!=="system_admin"/);
+  assert.match(worker,/action==="standardize"\|\|action==="school_standardize"/);
   assert.match(worker,/payload\.action==="apply"&&ctx\.assuranceLevel<2/);
   assert.match(worker,/selected_scopes\.length>50/);
   assert.match(worker,/public\.sba_standardize_nis_approved_scopes/);

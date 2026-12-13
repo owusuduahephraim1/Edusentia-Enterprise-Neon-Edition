@@ -1,0 +1,73 @@
+name: SBA School-wide Five-column Route and Tenant Acceptance (PG17)
+on:
+  pull_request:
+    paths:
+      - 'worker/src/sba-scores.ts'
+      - 'frontend/sba-scores.js'
+      - 'frontend/index.html'
+      - 'frontend/service-worker.js'
+      - 'database/reference-compat/0105_universal_five_component_sba.sql'
+      - 'database/reference-compat/install-operational-parity.sh'
+      - 'tests/sba-schoolwide-route-and-tenant-regression.test.mjs'
+      - 'tests/fixtures/sba-schoolwide-standardization-universal-acceptance.sql'
+      - '.github/workflows/sba-schoolwide-route-regression.yml'
+  workflow_dispatch: {}
+permissions:
+  contents: read
+jobs:
+  sba-schoolwide-synthetic:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: sba_synthetic
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: synthetic_only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d sba_synthetic"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      PGHOST: localhost
+      PGPORT: '5432'
+      PGUSER: postgres
+      PGDATABASE: sba_synthetic
+      PGPASSWORD: synthetic_only
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Verify dynamic endpoint, school roles, frontend cache and legacy compatibility
+        run: |
+          set -euo pipefail
+          node --check frontend/sba-scores.js
+          node --test tests/sba-schoolwide-route-and-tenant-regression.test.mjs \
+            tests/nis-sba-standardization.test.mjs \
+            tests/sba-scores-entry.test.mjs
+      - name: Verify source Worker compilation
+        run: |
+          set -euo pipefail
+          npm install --ignore-scripts --no-audit --no-fund
+          npm run check:worker
+      - name: Install PostgreSQL 17 client
+        run: |
+          if ! command -v psql >/dev/null; then
+            sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
+          fi
+      - name: Exercise actual universal SQL against synthetic NIS Science, Creative Arts and other classes
+        run: |
+          set -euo pipefail
+          psql -X -v ON_ERROR_STOP=1 \
+            -f tests/fixtures/nis-sba-standardization-synthetic-base.sql \
+            -f database/reference-compat/0105_universal_five_component_sba.sql \
+            -f tests/fixtures/sba-schoolwide-standardization-universal-acceptance.sql
+      - name: Record synthetic-only acceptance
+        run: |
+          echo '### School-wide five-column SBA route and real PostgreSQL acceptance passed' >> "$GITHUB_STEP_SUMMARY"
+          echo 'No production learner records, scores, report cards, tenant configuration, Paystack requests or Worker deployment were made.' >> "$GITHUB_STEP_SUMMARY"
