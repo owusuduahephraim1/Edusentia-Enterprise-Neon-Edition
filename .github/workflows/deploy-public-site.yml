@@ -163,6 +163,9 @@ jobs:
             fi
           done
           cp public-site/downloads/SHA256SUMS.txt "$temp/SHA256SUMS.txt"
+          # The native release also hashes the unchanged Android update metadata.
+          # Include the staged manifest before verifying the full release checksum list.
+          cp public-site/downloads/android-update.json "$temp/android-update.json"
           (cd "$temp" && sha256sum --check SHA256SUMS.txt)
           manifest_ready=false
           for attempt in $(seq 1 18); do
