@@ -234,6 +234,11 @@
     put(ctx,report.conduct,284,463,130,9.4);
     put(ctx,report.interest,472,463,101,9.4);
   }
+  function dottedBlank(ctx,y,x1=19,x2=345){
+    // The approved physical sample uses dotted writing lines. Show them only
+    // for genuinely blank remarks, never behind recorded comments.
+    for(let x=x1;x<x2;x+=2.8)rect(ctx,x,y,.83,.55,"#343434");
+  }
   function drawComments(ctx,editor,extra,last){
     const report=editor.report||{},status=safe(report.status).toLowerCase();
     const finalized=["approved","published"].includes(status),published=status==="published";
@@ -242,6 +247,8 @@
     put(ctx,"Class Teacher's Comment",18,486,324,9.5,{bold:true});
     put(ctx,"Principal's Comment",18,521,324,9.5,{bold:true});
     if(last){
+      if(!safe(report.teacher_comment)){dottedBlank(ctx,499);dottedBlank(ctx,511);}
+      if(!safe(report.head_comment)){dottedBlank(ctx,533);dottedBlank(ctx,545);}
       lines(ctx,report.teacher_comment,18,499,327,2,8.4,11.3);
       lines(ctx,report.head_comment,18,533,328,2,8.4,11.3);
     }
