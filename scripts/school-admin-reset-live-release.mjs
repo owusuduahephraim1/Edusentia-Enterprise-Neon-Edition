@@ -54,11 +54,13 @@ export function validateOriginal(version){
  textFlag(m,"PAYSTACK_COMMERCIAL_RELEASE","public-ghs-v1");
  textFlag(m,"PAYSTACK_COMMERCIAL_PRICE_SHA256",HASH);
  textFlag(m,"PLATFORM_EMAIL_NOTIFICATIONS_ENABLED","true");
- // Already-enabled is permitted only when explicitly activated by a
- // previous owner-protected release, not by an untracked concurrent upload.
+ // Both the initial owner-controlled enablement and later owner-controlled
+ // diagnostic-only releases are supported. The feature is permitted only
+ // when its metadata is an explicit boolean text binding.
  const existing=m.get("SCHOOL_ADMIN_SELF_SERVICE_RESET_ENABLED");
- if(existing&&(existing.type!=="plain_text"||existing.text!=="false"))
-   deny("RESET_ALREADY_ACTIVE_OR_BINDING_UNEXPECTED");
+ if(existing&&(existing.type!=="plain_text"||
+     !["false","true"].includes(String(existing.text))))
+   deny("RESET_FLAG_METADATA_INVALID");
  for(const s of ["DATABASE_URL","PROVISIONER_DATABASE_URL",
    "SESSION_PEPPER","RESEND_API_KEY","EMAIL_FROM",
    "PAYSTACK_SECRET_KEY","PAYSTACK_WEBHOOK_SECRET"])
@@ -75,11 +77,19 @@ export function compareResetMetadata(previous,next){
    JSON.stringify(prior.has("SCHOOL_ADMIN_SELF_SERVICE_RESET_ENABLED")?[]:["SCHOOL_ADMIN_SELF_SERVICE_RESET_ENABLED"]))
    deny("UNEXPECTED_BINDING_INVENTORY_DIFF");
  for(const [name,b] of prior.entries()){
-  if(name==="SCHOOL_ADMIN_SELF_SERVICE_RESET_ENABLED")continue;
+  if(name==="SCHOOL_ADMIN_SELF_SERVICE_RESET_ENABLED"){
+   // The only allowed transition is absent/false -> true, or true -> true.
+   if(b.type!=="plain_text"||!["true","false"].includes(b.text))
+     deny("RESET_FLAG_METADATA_INVALID");
+   continue;
+  }
   if(JSON.stringify(b)!==JSON.stringify(after.get(name)))
    deny("PROTECTED_CONFIG_CHANGED_"+name);
  }
- return {ok:true,onlyResetFlagChanged:true,
+ const beforeFlag=prior.get("SCHOOL_ADMIN_SELF_SERVICE_RESET_ENABLED");
+ return {ok:true,
+  onlyResetFlagChanged:beforeFlag?.text!=="true",
+  repeatOwnerProtectedRelease:beforeFlag?.text==="true",
   secretAndCommercialBindingsPreserved:true};
 }
 async function cf(env,resource,fetcher=fetch){
