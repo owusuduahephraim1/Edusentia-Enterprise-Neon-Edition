@@ -86,7 +86,6 @@ try{
       await page.locator(panel+" .panel-header h3, "+panel+" .pa-panel-head h4").evaluate(el=>{el.textContent="Selected navigation";});
       assert((await page.locator(selected).evaluate(el=>getComputedStyle(el).backgroundImage)).includes("edusentia-workspace-sky-v1.svg"));
       await page.emulateMedia({media:"print"});
-      const printable=await page.locator(selected).evaluate(el=>getComputedStyle(el));
       // Return primitive values, never DOM/CSSStyleDeclaration references.
       const print=await page.locator(selected).evaluate(el=>({
         image:getComputedStyle(el).backgroundImage,
