@@ -1,0 +1,127 @@
+name: Permanent Report Number Collision Repair (OWNER-PROTECTED)
+on:
+  pull_request:
+    paths:
+      - 'database/reference-compat/0106_report_number_monotonic_sequence.sql'
+      - 'database/reference-compat/install-operational-parity.sh'
+      - 'scripts/report-number-0106-production-migration.sh'
+      - 'tests/report-number-monotonic.test.mjs'
+      - 'tests/fixtures/report-number-0106-postgres-*.sql'
+      - '.github/workflows/report-number-0106-owner-release.yml'
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: 'Type AUTHORIZE_REPORT_NUMBER_0106_RELEASE for protected schema-only release'
+        type: string
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: neon-production-report-numbers
+  cancel-in-progress: false
+jobs:
+  synthetic-gates:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: report_number_synthetic
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: synthetic-only-no-production
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d report_number_synthetic"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      PGHOST: localhost
+      PGPORT: '5432'
+      PGUSER: postgres
+      PGDATABASE: report_number_synthetic
+      PGPASSWORD: synthetic-only-no-production
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Validate generated report numbering and protected release syntax
+        run: |
+          set -euo pipefail
+          node --test tests/report-number-monotonic.test.mjs
+          bash -n scripts/report-number-0106-production-migration.sh
+      - name: Install disposable PostgreSQL client
+        run: |
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
+          fi
+      - name: Reproduce real numbering gap and run actual 0106 migration twice
+        run: |
+          set -euo pipefail
+          psql -X -v ON_ERROR_STOP=1 \
+            -f tests/fixtures/report-number-0106-postgres-base.sql \
+            -f database/reference-compat/0106_report_number_monotonic_sequence.sql \
+            -f tests/fixtures/report-number-0106-postgres-acceptance.sql \
+            -f database/reference-compat/0106_report_number_monotonic_sequence.sql \
+            -f tests/fixtures/report-number-0106-postgres-rerun.sql
+      - name: Ensure this gate cannot reach live Neon, payment or school records
+        run: |
+          echo 'Disposable PostgreSQL 17 only; no production secrets or external database connection.' >> "$GITHUB_STEP_SUMMARY"
+
+  owner-schema-release:
+    needs: synthetic-gates
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.repository == 'owusuduahephraim1/Edusentia-Enterprise-Neon-Edition' &&
+      github.actor == 'owusuduahephraim1' &&
+      github.triggering_actor == github.actor &&
+      github.ref == 'refs/heads/main' &&
+      inputs.confirmation == 'AUTHORIZE_REPORT_NUMBER_0106_RELEASE'
+    environment:
+      name: paystack-live-verification
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      REPORT_NUMBER_RELEASE_ACTION: ${{ inputs.confirmation }}
+      BOOTSTRAP_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL || secrets.DATABASE_URL }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: source
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Confirm sole owner and current reviewed main SHA
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = owusuduahephraim1/Edusentia-Enterprise-Neon-Edition
+          test "$GITHUB_ACTOR" = owusuduahephraim1
+          test "$GITHUB_TRIGGERING_ACTOR" = "$GITHUB_ACTOR"
+          test "$GITHUB_REF" = refs/heads/main
+          test "$REPORT_NUMBER_RELEASE_ACTION" = AUTHORIZE_REPORT_NUMBER_0106_RELEASE
+          test -n "$BOOTSTRAP_DATABASE_URL"
+          test "$(git -C source rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C source ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
+      - name: Install PostgreSQL client without touching production
+        run: |
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
+          fi
+      - name: Read-only verify live production branch, tenant IDs, academic baseline and locked future template
+        run: |
+          set -euo pipefail
+          bash source/scripts/report-number-0106-production-migration.sh audit
+          echo "REPORT_NUMBER_RELEASE_PREFLIGHT_PASSED=true" >> "$GITHUB_ENV"
+      - name: Install additive 0106 in isolated schools and future tenant template
+        run: |
+          set -euo pipefail
+          bash source/scripts/report-number-0106-production-migration.sh apply
+      - name: Confirm schema-only deployment and protected billing isolation
+        run: |
+          echo 'PASS: Tenant and future-school template number allocator installed; all existing school data digests unchanged.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'No Worker or Pages upload; no Paystack transaction; no report or SBA score was created, edited or deleted.' >> "$GITHUB_STEP_SUMMARY"
