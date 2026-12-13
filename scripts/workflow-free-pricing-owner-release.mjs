@@ -122,6 +122,11 @@ export function build(env=process.env){
  ownerOnly(env);
  if(env.PRICING_INITIAL_PREFLIGHT_PASSED!=="true"||
     env.PRICING_INITIAL_SCHEMA_PASSED!=="true")fail("INITIAL_GATES_NOT_PASSED");
+ return buildFrozenCandidate();
+}
+// Safe to run with synthetic PR checkout references: never reads protected
+// credentials, accesses Cloudflare, changes pricing or uploads/deploys.
+export function buildFrozenCandidate(){
  const prior=shell("git",["-C",BASELINE,"rev-parse","HEAD"]);
  if(prior!=="832bda7638826700313c18996e1357ca3efa62f5")
     fail("FROZEN_BEFORE_CHANGE_SOURCE_SHA_CHANGED");
