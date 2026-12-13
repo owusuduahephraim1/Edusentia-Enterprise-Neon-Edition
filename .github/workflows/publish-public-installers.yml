@@ -4,8 +4,11 @@ on:
   push:
     branches: [main]
     paths:
-      - 'native/**'
-      - '.github/workflows/publish-public-installers.yml'
+      # Android releases retain their existing signed, self-updating process.
+      # Native Windows promotions use the separate owner-protected EXE+MSI
+      # release pipeline; merging an approved WebView2 change must not
+      # silently rebuild or version-bump Android.
+      - 'native/android/**'
   workflow_dispatch: {}
 
 permissions:
