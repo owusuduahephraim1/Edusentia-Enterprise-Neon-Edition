@@ -43,10 +43,10 @@ function engine(withRealPhoto=false,photoType="image/png"){
   };
   vm.runInNewContext(source,scope,{timeout:2000});
   return {api:scope.window.EdusentiaCanonicalA4,calls,pages,scope,
-    async generate(student={},subjects=[],school={name:"Synthetic School Alpha",code:"SSA-000001"}){
+    async generate(student={},subjects=[],school={name:"Synthetic School Alpha",code:"SSA-000001"},options={}){
       const editor={student:{full_name:"Synthetic Learner",class_name:"Basic 3",
         academic_year_name:"2026/2027",term_name:"Term 1",admission_no:"TEST-001",...student},
-        report:{id:"report-synthetic",status:"draft",teacher_comment:"Good work",head_comment:"Keep it up",
+        report:{id:"report-synthetic",status:"draft",teacher_comment:Object.hasOwn(options,"teacherComment")?options.teacherComment:"Good work",head_comment:Object.hasOwn(options,"headComment")?options.headComment:"Keep it up",
           days_present:53,days_school_opened:63,attitude:"Good",conduct:"Good",interest:"Creative Arts"},
         subjects,publications:[]};
       const deps={school,api:{downloadStudentPhoto:async()=>withRealPhoto?
@@ -126,6 +126,14 @@ test("tenant-authorized student photographs decode with generic R2 content type"
   const images=e.calls.filter(x=>x[0]==="image");
   assert.equal(images.length,1);
   assert.deepEqual(images[0].slice(-4),[520,27,47,75]);
+});
+test("blank comments retain the approved dotted writing guides without marking present comments",async()=>{
+  const filled=engine(),empty=engine();
+  await filled.generate({},[subject(1)]);
+  await empty.generate({},[subject(1)],{name:"Synthetic School Alpha"},{teacherComment:"",headComment:""});
+  const countDots=e=>e.calls.filter(x=>x[0]==="rect"&&x[3]===.83).length;
+  assert.equal(countDots(filled),0);
+  assert(countDots(empty)>=400,"four dotted comment writing rules must be visible when blank");
 });
 test("11 school subjects produce two A4 pages with no dropped rows",async()=>{
   const e=engine();
