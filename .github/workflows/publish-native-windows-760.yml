@@ -1,5 +1,10 @@
 name: Publish Native Windows EXE and MSI v7.6.0 (OWNER-PROTECTED)
 on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/publish-native-windows-760.yml'
+      - 'native/windows/**'
   workflow_dispatch:
     inputs:
       confirmation:
@@ -18,7 +23,9 @@ jobs:
       github.actor == 'owusuduahephraim1' &&
       github.triggering_actor == github.actor &&
       github.ref == 'refs/heads/main' &&
-      inputs.confirmation == 'PUBLISH_EDUSENTIA_NATIVE_WINDOWS_760'
+      (github.event_name == 'push' ||
+       (github.event_name == 'workflow_dispatch' &&
+        inputs.confirmation == 'PUBLISH_EDUSENTIA_NATIVE_WINDOWS_760'))
     runs-on: windows-latest
     timeout-minutes: 90
     steps:
