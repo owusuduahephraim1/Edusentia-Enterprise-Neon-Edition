@@ -29,7 +29,7 @@ function harness({name="Nipe International School",className="Basic 3",row=null,
     },
     api:{async downloadFile(){
       downloads++;
-      if(row?.checksum&&row.checksum!==targetHash)throw Error("LEGACY_DESIGN_DOWNLOADER_REACHED");
+      if(row?.checksum!==targetHash)throw Error("LEGACY_DESIGN_DOWNLOADER_REACHED");
       return new Blob([bytes],{type:"application/pdf"});
     }}
   };
