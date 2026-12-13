@@ -61,8 +61,9 @@ jobs:
         run: |
           node --check scripts/report-approval-frozen-candidate.mjs
           node --check scripts/report-approval-owner-worker-release.mjs
+          node --check scripts/report-approval-neon-control-url.mjs
           bash -n scripts/report-approval-production-tenant-migration.sh
-          node --test tests/report-approval-owner-worker-release.test.mjs tests/report-approval-frozen-candidate.test.mjs tests/optional-principal-report-approval.test.mjs
+          node --test tests/report-approval-owner-worker-release.test.mjs tests/report-approval-frozen-candidate.test.mjs tests/optional-principal-report-approval.test.mjs tests/report-approval-neon-control-url.test.mjs
       - name: Verify real PostgreSQL 17 report transitions with fake school data
         run: |
           if ! command -v psql >/dev/null 2>&1; then
