@@ -61,7 +61,7 @@ end $test$;
 -- A different tenant remains independent.
 do $test$ begin
  if platform.issue_self_service_admin_password_reset(
-   'GAM-000003','primary@gamma.example.test',repeat('5',64)) is null then
+   'GAM-000003','admin@gamma.example.test',repeat('5',64)) is null then
   raise exception 'OTHER_TENANT_CANNOT_RESET';end if;
  if not exists(select 1 from platform.tenant_admin_handoff_tokens where
     tenant_id='cccccccc-cccc-4ccc-8ccc-cccccccccccc' and
