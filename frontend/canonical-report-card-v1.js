@@ -164,7 +164,7 @@
     put(ctx,"Term:",466.5,150,35,10.8,{bold:true});
     put(ctx,student.term_name,501,150,75,10.2);
   }
-  function grid(ctx,records,positions,logo){
+  function grid(ctx,records,positions,logo,finalized){
     rect(ctx,18.5,161.1,558.5,27.6,HEADCELL);
     if(logo){ctx.save();ctx.globalAlpha=.065;imageContain(ctx,logo,212,209,170,174);ctx.restore();}
     const headers=[["SUBJECT",86],["CLASS SCORE",196.5],["EXAMS SCORE",283],["TOTAL",350.3],["GRADE",396.8],["POSITION",450.8],["REMARKS",529.5]];
@@ -186,7 +186,8 @@
       const parts=reportTools?.classExam?.(sub)||{classScore:"",examScore:""};
       cells[1][2]=parts.classScore;cells[2][2]=parts.examScore;
       const pos=positions.get(String(sub.subject_id));
-      cells[5][2]=ordinal(pos?.position);
+      // Rank is an official, verified outcome only after approval/publication.
+      cells[5][2]=finalized?ordinal(pos?.position):"";
       if(!sub.result_id){cells[1][2]="";cells[2][2]="";cells[3][2]="";cells[4][2]="";cells[5][2]="";cells[6][2]="";}
       cells.forEach((cell,j)=>put(ctx,cell[2],cell[0],mid,cell[1],j===0?10.8:j===6?9:10.5,{
         align:j===0?"left":"center",min:j===0?6.7:6.5,bold:j>0,
@@ -329,7 +330,7 @@
   }
   function sheet(ctx,editor,school,extra,group,index,last){
     drawHeader(ctx,school,editor.student||{},extra.assets);
-    grid(ctx,group,extra.positions,extra.assets.logo);
+    grid(ctx,group,extra.positions,extra.assets.logo,["approved","published"].includes(safe(editor.report?.status).toLowerCase()));
     summary(ctx,editor,extra,last);
     drawComments(ctx,editor,extra,last);
     gradeGuide(ctx);
@@ -373,6 +374,7 @@
   async function generate(editor,deps){
     if(!editor?.student||!deps?.api||!deps?.certified)throw new Error("Authorized school report data is unavailable.");
     const report=editor.report||{},student=editor.student,school=deps.school||{};
+    if(!safe(school.name))throw new Error("The authenticated school identity is unavailable for this report.");
     const subjects=sortSubjects(editor.subjects,school);
     const status=safe(report.status).toLowerCase(),finalized=["approved","published"].includes(status);
     const publication=(editor.publications||[]).find(p=>!p.revoked_at)||null;
