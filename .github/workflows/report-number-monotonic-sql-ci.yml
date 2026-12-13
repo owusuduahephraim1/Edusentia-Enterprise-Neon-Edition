@@ -1,0 +1,96 @@
+name: Monotonic Report Numbers PostgreSQL 17 Acceptance
+on:
+  pull_request:
+    paths:
+      - 'database/reference-compat/0106_report_number_monotonic_sequence.sql'
+      - 'database/reference-compat/install-operational-parity.sh'
+      - 'tests/report-number-monotonic.test.mjs'
+      - 'tests/fixtures/report-number-0106-postgres-*.sql'
+      - '.github/workflows/report-number-monotonic-sql-ci.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  synthetic-report-number-regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: synthetic-only-report-test
+          POSTGRES_DB: edusentia_report_numbers_qa
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd 'pg_isready -U postgres -d edusentia_report_numbers_qa'
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      PGHOST: localhost
+      PGPORT: '5432'
+      PGUSER: postgres
+      PGDATABASE: edusentia_report_numbers_qa
+      PGPASSWORD: synthetic-only-report-test
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Validate source-level callers and future-school installer
+        run: node --test tests/report-number-monotonic.test.mjs
+      - name: Install PostgreSQL 17 command-line client
+        run: |
+          set -euo pipefail
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq postgresql-client
+          fi
+      - name: Reproduce production gap and prove safe allocation using real PostgreSQL
+        run: |
+          set -euo pipefail
+          psql -X -v ON_ERROR_STOP=1 \
+            -f tests/fixtures/report-number-0106-postgres-base.sql \
+            -f database/reference-compat/0106_report_number_monotonic_sequence.sql \
+            -f tests/fixtures/report-number-0106-postgres-acceptance.sql \
+            -f database/reference-compat/0106_report_number_monotonic_sequence.sql \
+            -f tests/fixtures/report-number-0106-postgres-rerun.sql
+      - name: Verify concurrent allocations are unique and preserve historical numbering
+        run: |
+          set -euo pipefail
+          psql -X -v ON_ERROR_STOP=1 -c "
+            insert into public.student_reports(id,term_id)
+            select ('40000000-0000-4000-8000-'||lpad(i::text,12,'0'))::uuid,
+              '00000000-0000-4000-8000-000000000003'::uuid
+            from generate_series(1,12) i;"
+          mkdir -p "$RUNNER_TEMP/report-concurrent"
+          pids=()
+          for i in $(seq 1 12); do
+            psql -X -v ON_ERROR_STOP=1 -c "
+              update public.student_reports
+              set report_number=public.generate_report_number(id)
+              where id=('40000000-0000-4000-8000-'||lpad('$i',12,'0'))::uuid
+              and report_number is null;" > "$RUNNER_TEMP/report-concurrent/$i.out" 2>&1 &
+            pids+=("$!")
+          done
+          for pid in "${pids[@]}"; do wait "$pid"; done
+          psql -X -v ON_ERROR_STOP=1 -c "
+            do \$\$ begin
+              if (select count(*) from public.student_reports
+                  where id::text like '40000000-0000-4000-8000-%'
+                    and report_number is not null)<>12 then
+                raise exception 'Concurrent report allocations were incomplete';
+              end if;
+              if (select count(*) from public.student_reports) <>
+                 (select count(distinct report_number) from public.student_reports) then
+                raise exception 'Concurrent saves assigned a duplicate report number';
+              end if;
+              if (select min(substring(report_number from '-([0-9]{6})$')::int)
+                  from public.student_reports
+                  where id::text like '40000000-0000-4000-8000-%')<>44 then
+                raise exception 'Unexpected report sequence after concurrent saves';
+              end if;
+            end \$\$;"
+          echo 'PostgreSQL 17 report numbers passed historical gap, bulk, soft-deleted, rerun and concurrent allocation tests. No production connection was used.' >> "$GITHUB_STEP_SUMMARY"
