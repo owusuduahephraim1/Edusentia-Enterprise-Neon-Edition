@@ -3,9 +3,16 @@
 import fs from "node:fs";
 import path from "node:path";
 import {fileURLToPath} from "node:url";
+import {execFileSync} from "node:child_process";
 import {buildEmailCandidate} from "./platform-email-build-live-candidate.mjs";
 
 const ROUTE="worker/src/routes.ts";
+const LAST_OWNER_APPROVED_RESET_COMMIT="3e6b3c70adabe622271ee72fe9bdb8eb24b5c0bb";
+const PROTECTED_MODULES=[
+  "worker/src/index.ts","worker/src/platform-routes.ts",
+  "worker/src/platform-email-notifications.ts","worker/src/school-password-reset.ts",
+  "worker/src/subscription-billing.ts","worker/src/types.ts","worker/wrangler.jsonc"
+];
 const START='  if(method==="POST"&&p==="/api/settings/report-publication"){';
 const NEXT='  if(method==="POST"&&p==="/api/settings/school"){';
 function deny(id){throw Error("REPORT_APPROVAL_FROZEN_"+id);}
@@ -36,6 +43,20 @@ export function buildReportApprovalCandidate({sourceDir="source",candidateDir="c
   const existing=fs.readFileSync(path.join(candidate,ROUTE),"utf8");
   const reviewed=fs.readFileSync(path.join(source,ROUTE),"utf8");
   const merged=approvedRouteOverlay(reviewed,existing);
+  // Prove the reviewed route and EVERY non-route Worker module are identical
+  // to the last genuinely successful owner-protected production source, not
+  // merely to a mutable main branch or an earlier checkout-off candidate.
+  for(const file of PROTECTED_MODULES){
+    const expected=execFileSync("git",["show",LAST_OWNER_APPROVED_RESET_COMMIT+":"+file],{
+      cwd:source,encoding:"utf8",stdio:["ignore","pipe","pipe"]
+    });
+    const actual=fs.readFileSync(path.join(source,file),"utf8");
+    if(actual!==expected)deny("LAST_APPROVED_WORKER_MODULE_DRIFT");
+  }
+  const approvedRoute=execFileSync("git",["show",LAST_OWNER_APPROVED_RESET_COMMIT+":"+ROUTE],{
+    cwd:source,encoding:"utf8",stdio:["ignore","pipe","pipe"]
+  });
+  if(existing!==approvedRoute)deny("LAST_APPROVED_PRODUCTION_ROUTE_DRIFT");
   fs.writeFileSync(path.join(candidate,ROUTE),merged);
   const config=JSON.parse(fs.readFileSync(path.join(candidate,"worker/wrangler.jsonc"),"utf8"));
   if(config.vars?.BILLING_CHECKOUT_ENABLED!=="false"||
