@@ -11,6 +11,10 @@ This is a **safe, additive** extension to the existing Notifications workspace, 
 - No learner names, scores, emails, or student identifiers appear in reminder payloads.
 - The UI refreshes on each Notification Centre visit. Completion removes the task at the next read, because no stale reminders are created.
 
+### Synthetic weekday and weekend verification
+
+The GitHub QA workflow installs the genuine, unchanged migration in a disposable PostgreSQL 17 service, then generates separate `_weekday_test()` and `_weekend_test()` function copies with controlled dates and a 16:00 school-day time. These names and synthetic clock overrides never appear in the tenant migration or production Worker. The acceptance test checks unmarked, partial, complete attendance, weekend suppression, closure suppression, canonical required SBA completeness, optional components, submitted batches, and cross-tenant isolation on every run, including Sundays.
+
 ### Installation and deployment gates
 
 1. Merge only after ordinary automated Node/Worker/Pages checks pass. This source commit MUST NOT be treated as a production migration.
