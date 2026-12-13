@@ -8,7 +8,13 @@
   const scope=()=>({term_id:state.term,class_id:state.classId,subject_id:state.subject});
   const isLeader=()=>["principal","system_admin"].includes(role());
   const options=(rows,valueField,labelField,current)=>rows.map(r=>'<option value="'+esc(text(r[valueField]))+'"'+(text(r[valueField])===text(current)?' selected':'')+'>'+esc(text(r[labelField]))+'</option>').join("");
-  const notify=(message,kind="info")=>{const el=byId("sbaMessage");if(el){el.textContent=message;el.dataset.kind=kind;el.hidden=false;}};
+  const notify=(message,kind="info")=>{
+    const el=byId("sbaMessage");
+    if(el){el.textContent=message;el.dataset.kind=kind;el.hidden=false;el.classList.remove("hidden");}
+    // Do not silently swallow API failures just because the inline message
+    // is below the fold on the SBA setup screen.
+    if(kind==="error"){window.EdusentiaNotify?.("SBA action did not complete",message,"error");el?.scrollIntoView?.({block:"nearest"});}
+  };
   const setContent=html=>{byId("content").innerHTML=html;};
   const approvedScopes=()=>arr(state.context?.scopes);
   const allAssignments=()=>arr(state.context?.assignments);
@@ -216,6 +222,9 @@
   async function launchStandardization(){
     if(role()!=="system_admin")return;
     if(state.roster&&unsaved()&&!await confirmChange("Save your unsaved scores before reviewing school assessment schemes?"))return;
+    const trigger=byId("sbaStandardize");
+    if(!state.term)return notify("Select an academic year and term before reviewing the five-column school standard.","error");
+    if(trigger){trigger.disabled=true;trigger.setAttribute("aria-busy","true");}
     try{
       const data=await call("school-standardize",{action:"preview",term_id:state.term});
       state.standardizationPreview=data;
@@ -294,7 +303,8 @@
             " No partial marks or policy transition should be assumed. Refresh the preview before retrying.");
         }finally{if(apply.isConnected)apply.disabled=false;}
       };
-    }catch(e){notify(P.friendly(e),"error");}
+    }catch(e){notify("Five-column school review could not open: "+P.friendly(e)+". No subject scheme was changed.","error");}
+    finally{if(trigger?.isConnected){trigger.disabled=false;trigger.removeAttribute("aria-busy");}}
   }
 
   async function loadRoster(){
