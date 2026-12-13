@@ -14,6 +14,7 @@ const pdf=read("frontend/official-report-card-template.js");
 test("policy is isolated to the active school, defaults to optional and has a mandatory mode",()=>{
   assert.ok(sql.includes("t.settings->>'report_principal_approval_mode'"));
   assert.ok(sql.includes("t.id=app.current_tenant_id()"));
+  assert.ok(sql.includes("),false)"));
   assert.ok(sql.includes("),'optional')='optional'"));
   assert.ok(sql.includes("not public.report_principal_approval_is_optional()"));
   assert.ok(sql.includes("public.is_assigned_class_teacher(public.report_class_id(target_report_id))"));
