@@ -27,7 +27,7 @@ create table public.student_reports(
 create table public.class_subjects(class_id uuid not null, subject_id uuid not null, active boolean not null default true);
 create table public.subject_results(id uuid primary key,report_id uuid not null,subject_id uuid not null,scheme_id uuid not null);
 create table public.assessment_components(id uuid primary key,scheme_id uuid not null,required boolean not null default true);
-create table public.assessment_score_entries(subject_result_id uuid not null,component_id uuid not null);
+create table public.assessment_score_entries(id uuid primary key default gen_random_uuid(),subject_result_id uuid not null,component_id uuid not null);
 create table public.report_workflow_events(
   id uuid primary key default gen_random_uuid(),report_id uuid not null,
   from_status public.report_status,to_status public.report_status,
