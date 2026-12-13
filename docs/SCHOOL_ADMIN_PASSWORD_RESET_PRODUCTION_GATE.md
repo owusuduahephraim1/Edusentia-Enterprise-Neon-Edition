@@ -13,10 +13,11 @@ manual recovery message. It must not claim an email will be sent prematurely.
 
 ## Security and user-journey acceptance
 1. POST /api/public/access-recovery requires action-bound Turnstile and the
-   correct school identity plus registered primary contact email.
+   correct school identity plus the currently registered administrator email.
 2. The lookup requires an active isolated tenant and current System
-   Administrator login-directory record. The link is always sent to the
-   administrator email stored in tenant control, even if primary contact differs.
+   Administrator login-directory record. The email must match the current
+   administrator email stored in tenant control, regardless of the historical
+   registration contact. It is never sent to an arbitrary supplied address.
 3. HTTP 202 generic responses for unknown identity, quotas or Resend failure
    prevent account enumeration. One active request per ten minutes and at most
    five issuances per day per tenant. Owner-issued initial handoff unaffected.
@@ -34,7 +35,8 @@ manual recovery message. It must not claim an email will be sent prematurely.
   is the email-enabled commercial release, not the older billing-only version.
 - Use an owner-protected release with the existing protected GitHub environment.
 - Install additive master-only migration
-  0025r_self_service_school_password_reset.sql; verify registration, payment
+  0025s_universal_admin_password_reset_email.sql (after the already installed
+  0025r base); verify registration, payment
   and tenant-control data digests unchanged before and after.
 - Build a zero-traffic candidate from exact approved commerce with only the
   reviewed school-reset/email overlay. The checked-in Wrangler source remains
@@ -56,3 +58,18 @@ manual recovery message. It must not claim an email will be sent prematurely.
 The pull request adds code, UI compatibility, synthetic SQL/provider tests and
 this runbook. It does NOT perform any production migration, account reset,
 real email delivery, payment, or Cloudflare Worker promotion.
+
+## 2026-12-13 release #3 recovery and correction
+
+Run #3 passed migration, zero-traffic candidate upload, and exact Cloudflare
+binding parity, but aborted during a post-promotion check and verified a full
+rollback. The original failure code was masked by the generic shared rollback
+wrapper, so a precise failing endpoint was not captured. Edge propagation is
+one plausible explanation, not a confirmed diagnosis. The corrected gate polls
+the new reset capability with no-cache requests until every intended post-
+promotion check passes, records a sanitized failing check before rollback, and
+still rejects unsafe webhook or exposed platform-audit endpoints. The separate
+0025s migration removes the historical applicant contact match so each active
+school admin, including newly registered future tenants, can use their current
+registered administrator email. The release remains system-wide and off until
+the new owner-protected workflow succeeds.
