@@ -62,6 +62,23 @@ test("Candidate may add ONLY reset flag and preserve every old binding",()=>{
  assert.throws(()=>compareResetMetadata(before,{bindings:candidate.bindings.map(v=>
   v.name==="BILLING_CHECKOUT_ENABLED"?{...v,text:"false"}:v)}));
 });
+test("Follow-up owner release preserves an already-enabled school reset flag",()=>{
+ const serving={bindings:[...before.bindings,
+  plain("SCHOOL_ADMIN_SELF_SERVICE_RESET_ENABLED","true")]};
+ const candidate={bindings:serving.bindings.map(b=>({...b}))};
+ const result=compareResetMetadata(serving,candidate);
+ assert.equal(result.repeatOwnerProtectedRelease,true);
+ assert.equal(result.onlyResetFlagChanged,false);
+ assert.equal(result.secretAndCommercialBindingsPreserved,true);
+ assert.throws(()=>validateOriginal({bindings:serving.bindings.map(b=>
+  b.name==="SCHOOL_ADMIN_SELF_SERVICE_RESET_ENABLED"?{...b,text:"enabled"}:b)}));
+ assert.throws(()=>compareResetMetadata(serving,{bindings:
+  candidate.bindings.filter(b=>b.name!=="SCHOOL_ADMIN_SELF_SERVICE_RESET_ENABLED")}));
+ assert.throws(()=>compareResetMetadata(serving,{bindings:candidate.bindings.map(b=>
+  b.name==="RESEND_API_KEY"?{...b,type:"plain_text",text:"leak"}:b)}));
+ assert.throws(()=>compareResetMetadata(serving,{bindings:candidate.bindings.map(b=>
+  b.name==="PAYSTACK_LIVE_APPROVED"?{...b,text:"false"}:b)}));
+});
 test("New production release cannot silently disable the existing commerce/email",()=>{
  const cfg={
   name:"edusentia-enterprise-neon-api",
