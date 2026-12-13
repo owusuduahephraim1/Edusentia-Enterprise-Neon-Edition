@@ -1,0 +1,109 @@
+name: Build Native WebView2 Windows Preview (NO PUBLIC RELEASE)
+on:
+  pull_request:
+    paths:
+      - 'native/windows/**'
+      - 'tests/windows-native-webview2-preview.test.mjs'
+      - 'tests/windows-supported-browser-launcher.test.mjs'
+      - 'tests/windows-official-domain-browser-fallback.test.mjs'
+      - '.github/workflows/windows-native-webview2-preview.yml'
+  workflow_dispatch: {}
+permissions:
+  contents: read
+jobs:
+  native-preview:
+    name: Windows WebView2 EXE and MSI acceptance build
+    runs-on: windows-latest
+    timeout-minutes: 80
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Verify native UX, session separation and secure recovery
+        shell: pwsh
+        run: |
+          node --test tests/windows-native-webview2-preview.test.mjs tests/windows-supported-browser-launcher.test.mjs tests/windows-official-domain-browser-fallback.test.mjs tests/windows-turnstile-login-token.test.mjs tests/windows-turnstile-hidden-form-recovery.test.mjs tests/native-installers-parity.test.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'Native preview contract checks failed' }
+      - name: Give preview a separate Windows identity without overwriting stable EXE
+        shell: pwsh
+        run: |
+          $version = "7.6.0"
+          $configPath = "native/windows/src-tauri/tauri.conf.json"
+          $config = Get-Content $configPath -Raw | ConvertFrom-Json
+          $config.version = $version
+          $config.productName = "Edusentia Enterprise Neon Native Preview"
+          $config.identifier = "app.edusentia.enterprise.neon.preview"
+          $config.bundle.shortDescription = "Edusentia native desktop pilot"
+          if ($config.app.windows[0].dataDirectory -ne "NativeWebView2Session") { throw 'Dedicated native profile missing' }
+          $config | ConvertTo-Json -Depth 40 | Set-Content $configPath -Encoding utf8
+          $package = Get-Content native/windows/package.json -Raw | ConvertFrom-Json
+          $package.version = $version
+          $package | ConvertTo-Json -Depth 20 | Set-Content native/windows/package.json -Encoding utf8
+          $cargoPath = "native/windows/src-tauri/Cargo.toml"
+          $cargo = Get-Content $cargoPath -Raw
+          $cargo = [regex]::Replace($cargo, '(?m)^version = "[^"]+"$', ('version = "' + $version + '"'), 1)
+          Set-Content $cargoPath $cargo -Encoding utf8
+          Write-Host "Separate native preview identity verified."
+      - name: Compile and run native Windows Rust tests
+        working-directory: native/windows/src-tauri
+        shell: pwsh
+        run: |
+          cargo test --lib
+          if ($LASTEXITCODE -ne 0) { throw 'Native Rust tests failed' }
+      - name: Compile full native Tauri WebView2 MSI and NSIS installers
+        working-directory: native/windows
+        shell: pwsh
+        run: |
+          npm install --ignore-scripts --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { throw 'Preview dependency install failed' }
+          $max = 3
+          for ($attempt=1; $attempt -le $max; $attempt++) {
+            $log = Join-Path $env:RUNNER_TEMP "native-preview-build-$attempt.txt"
+            npm run build 2>&1 | Tee-Object -FilePath $log
+            if ($LASTEXITCODE -eq 0) { break }
+            $output = Get-Content -LiteralPath $log -Raw
+            if ($attempt -eq $max -or $output -notmatch 'hash mismatch of downloaded file') {
+              throw 'Native preview build failed; integrity checks remain enforced'
+            }
+            Start-Sleep -Seconds (8 * $attempt)
+          }
+      - name: Stage native preview Windows installers and SHA-256 manifests
+        shell: pwsh
+        run: |
+          $nsis = Get-ChildItem native/windows/src-tauri/target/release/bundle/nsis -Filter *.exe -File | Select-Object -First 1
+          $msi = Get-ChildItem native/windows/src-tauri/target/release/bundle/msi -Filter *.msi -File | Select-Object -First 1
+          if (!$nsis -or !$msi -or $nsis.Length -lt 1000000 -or $msi.Length -lt 1000000) { throw 'Native installers missing or too small' }
+          New-Item -ItemType Directory -Force release-assets/native-preview | Out-Null
+          Copy-Item $nsis.FullName release-assets/native-preview/Edusentia-Neon-Native-Preview-Setup-x64.exe
+          Copy-Item $msi.FullName release-assets/native-preview/Edusentia-Neon-Native-Preview-Windows-x64.msi
+          $lines = @()
+          foreach ($name in @("Edusentia-Neon-Native-Preview-Setup-x64.exe", "Edusentia-Neon-Native-Preview-Windows-x64.msi")) {
+            $file = Join-Path release-assets/native-preview $name
+            $hash = (Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant()
+            $lines += "$hash  $name"
+          }
+          $lines | Set-Content release-assets/native-preview/SHA256SUMS-NATIVE-PREVIEW.txt -Encoding ascii
+          @(
+            "EDUSENTIA WINDOWS WEBVIEW2 NATIVE PREVIEW"
+            "Commit: $env:GITHUB_SHA"
+            "Version 7.6.0, identifier app.edusentia.enterprise.neon.preview"
+            "Not Authenticode-signed. Not a public release."
+            "Current v7.5.14 remains installed and unchanged."
+            "Requires physical Windows Turnstile/MFA, separate role sessions, SBA and PDF acceptance."
+          ) | Set-Content release-assets/native-preview/README-NATIVE-PREVIEW.txt -Encoding utf8
+      - uses: actions/upload-artifact@v4
+        with:
+          name: edusentia-windows-native-webview2-preview-x64
+          path: release-assets/native-preview/*
+          if-no-files-found: error
+          retention-days: 30
+      - name: Explain deployment boundary
+        shell: pwsh
+        run: |
+          "### Native WebView2 preview EXE/MSI built and checksum-verified" >> $env:GITHUB_STEP_SUMMARY
+          "Separate from v7.5.14. No public release, Neon, Cloudflare, Paystack or student data changes." >> $env:GITHUB_STEP_SUMMARY
+          "Physical Windows Turnstile sign-in and teacher/admin session tests required before stable promotion." >> $env:GITHUB_STEP_SUMMARY
