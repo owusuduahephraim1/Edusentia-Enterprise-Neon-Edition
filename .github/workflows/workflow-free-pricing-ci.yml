@@ -1,0 +1,67 @@
+name: Workflow-free GHS tariff approvals (synthetic PG17)
+on:
+  pull_request:
+    paths:
+      - 'database/migrations/0025r_workflow_free_billing_price_approvals.sql'
+      - 'tests/fixtures/workflow-free-pricing-postgres-*.sql'
+      - 'tests/workflow-free-pricing.test.mjs'
+      - 'tests/public-commercial-ghs-price-lock.test.mjs'
+      - 'worker/src/subscription-billing.ts'
+      - 'frontend/platform-saas-admin.js'
+      - 'frontend/api-client.js'
+      - '.github/workflows/workflow-free-pricing-ci.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  synthetic-price-approval:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: tariff_qa
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: synthetic_only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d tariff_qa"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: '5432'
+      PGUSER: postgres
+      PGDATABASE: tariff_qa
+      PGPASSWORD: synthetic_only
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Verify frontend parser and source-level security contracts
+        run: |
+          set -euo pipefail
+          node --check frontend/platform-saas-admin.js
+          node --check frontend/api-client.js
+          node --test tests/public-commercial-ghs-price-lock.test.mjs tests/workflow-free-pricing.test.mjs
+      - name: Ensure disposable PostgreSQL client
+        run: |
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
+          fi
+      - name: Apply exact 0025r and exercise MFA session, draft, revision and ACL safety
+        run: |
+          set -euo pipefail
+          psql -X -v ON_ERROR_STOP=1 \
+            -f tests/fixtures/workflow-free-pricing-postgres-base.sql \
+            -f database/migrations/0025r_workflow_free_billing_price_approvals.sql \
+            -f tests/fixtures/workflow-free-pricing-postgres-acceptance.sql
+          test "$(psql -XAt -c "select count(*) from app.schema_migrations where version='0025r_workflow_free_billing_price_approvals'")" = 1
+      - name: Report no-charge, isolated acceptance
+        run: |
+          echo "### Synthetic-only GHS tariff approval passed" >> "$GITHUB_STEP_SUMMARY"
+          echo "No customer records, Paystack keys, production Neon connection, Worker deployment or live checkout action." >> "$GITHUB_STEP_SUMMARY"
