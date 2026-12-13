@@ -4,10 +4,11 @@ import {execFileSync,spawnSync} from "node:child_process";
 import {readFileSync} from "node:fs";
 import {normalizeControlDatabaseUrl} from "../scripts/report-approval-neon-control-url.mjs";
 
-const source="postgresql://edusentia_runtime:highly%40encoded%2Fsecret@ep-dark-band-bebb71rp.c-9.us-east-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require";
+const source="postgresql://edusentia_runtime:highly%40encoded%2Fsecret@ep-example123.c-9.us-east-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require";
 const script=readFileSync(new URL("../scripts/report-approval-production-tenant-migration.sh",import.meta.url),"utf8");
+const normalizer=readFileSync(new URL("../scripts/report-approval-neon-control-url.mjs",import.meta.url),"utf8");
 
-test("valid default Neon database credential is normalized to the edusentia control DB",()=>{
+test("normalizes an approved direct Neon credential to the production control database",()=>{
   const result=new URL(normalizeControlDatabaseUrl(source));
   const input=new URL(source);
   assert.equal(result.pathname,"/edusentia");
@@ -17,12 +18,24 @@ test("valid default Neon database credential is normalized to the edusentia cont
   assert.equal(result.search,input.search);
 });
 
-test("existing approved direct control URL remains unchanged",()=>{
+test("the production GitHub pooled Neon secret converts only host suffix and database path",()=>{
+  const pooled=source.replace("ep-example123.","ep-example123-pooler.");
+  const actual=new URL(normalizeControlDatabaseUrl(pooled));
+  const expected=new URL(source);
+  expected.pathname="/edusentia";
+  assert.equal(actual.toString(),expected.toString());
+  assert.equal(actual.hostname,"ep-example123.c-9.us-east-2.aws.neon.tech");
+  assert.equal(actual.password,expected.password);
+  assert.equal(actual.searchParams.get("channel_binding"),"require");
+  assert.equal(actual.searchParams.get("sslmode"),"require");
+});
+
+test("direct control URL remains unchanged",()=>{
   const direct=source.replace("/neondb?","/edusentia?");
   assert.equal(normalizeControlDatabaseUrl(direct),direct);
 });
 
-test("postgres scheme and other standard Neon default DB names are accepted without changing endpoint",()=>{
+test("standard Neon hostname without region cell and postgres scheme is supported",()=>{
   const raw="postgres://edusentia_runtime:pass123@ep-existing.aws.neon.tech/postgres?sslmode=require";
   const parsed=new URL(normalizeControlDatabaseUrl(raw));
   assert.equal(parsed.protocol,"postgres:");
@@ -31,13 +44,25 @@ test("postgres scheme and other standard Neon default DB names are accepted with
   assert.equal(parsed.searchParams.get("sslmode"),"require");
 });
 
-test("password or endpoint is never included in validation errors",()=>{
+test("Neon production target policies are reused, never duplicated or bypassed",()=>{
+  assert.ok(normalizer.includes('import {productionNeonDatabaseUrl}'));
+  assert.ok(normalizer.includes('productionNeonDatabaseUrl(connectionString,"edusentia")'));
+  assert.ok(script.includes('PRODUCTION_BRANCH_ID="br-billowing-sun-b5jctvmk"'));
+  assert.ok(script.includes("current_setting('neon.branch_id',true)"));
+  assert.ok(script.includes("current_setting('neon.compute_mode',true)"));
+  assert.ok(script.includes('attest_production_branch "$BOOTSTRAP_DATABASE_URL" edusentia'));
+  assert.ok(script.includes('attest_production_branch "$url" "$expected"'));
+});
+
+test("rejects malformed, incorrect-role, unsafe TLS and unrelated database hosts",()=>{
   const invalid=[
     "",
     "not a PostgreSQL URL",
     "https://edusentia_runtime:myhighlysecretpassword@ep-test.aws.neon.tech/neondb",
-    "postgresql://edusentia_runtime:myhighlysecretpassword@ep-test-pooler.aws.neon.tech/neondb",
     "postgresql://edusentia_runtime@ep-test.aws.neon.tech/neondb",
+    "postgresql://edusentia_owner:myhighlysecretpassword@ep-test.aws.neon.tech/neondb",
+    "postgresql://edusentia_runtime:myhighlysecretpassword@ep-test.aws.neon.tech/neondb?sslmode=disable",
+    "postgresql://edusentia_runtime:myhighlysecretpassword@some-external-host.example/neondb",
     "postgresql://edusentia_runtime:myhighlysecretpassword@ep-test.aws.neon.tech/neondb#fragment"
   ];
   for(const url of invalid){
@@ -47,31 +72,34 @@ test("password or endpoint is never included in validation errors",()=>{
   }
 });
 
-test("production audit calls the normalizer and verifies database identity before tenant discovery",()=>{
+test("read-only metadata attests live branch before tenant discovery or any write",()=>{
   const normalize=script.indexOf('node source/scripts/report-approval-neon-control-url.mjs');
-  const dbCheck=script.indexOf('select current_database()');
-  const roleCheck=script.indexOf('select current_user');
+  const branchCheck=script.indexOf('attest_production_branch "$BOOTSTRAP_DATABASE_URL" edusentia');
   const tenants=script.indexOf('mapfile -t TENANTS');
-  assert.ok(normalize>0 && dbCheck>normalize && roleCheck>normalize && tenants>dbCheck);
+  const apply=script.indexOf('apply_one(){');
+  assert.ok(normalize>0&&branchCheck>normalize&&tenants>branchCheck&&apply>tenants);
   assert.ok(script.includes('echo "::add-mask::$BOOTSTRAP_DATABASE_URL"'));
   assert.ok(script.includes("PGOPTIONS='-c default_transaction_read_only=on'"));
   assert.ok(script.includes('if [ "$mode" = apply ]; then'));
 });
 
-test("CLI never prints connection string or credentials in error output",()=>{
-  const attempted=spawnSync(process.execPath,[new URL("../scripts/report-approval-neon-control-url.mjs",import.meta.url).pathname],{
-    encoding:"utf8",
-    env:{...process.env,BOOTSTRAP_DATABASE_URL:"postgresql://edusentia_runtime:extremelysecret@ep-test-pooler.aws.neon.tech/neondb"}
+test("CLI never prints connection string or credentials for invalid hosts",()=>{
+  const executable=new URL("../scripts/report-approval-neon-control-url.mjs",import.meta.url).pathname;
+  const attempted=spawnSync(process.execPath,[executable],{
+    encoding:"utf8",env:{...process.env,BOOTSTRAP_DATABASE_URL:"postgresql://edusentia_runtime:extremelysecret@unsafe-pooler.example/neondb"}
   });
   assert.notEqual(attempted.status,0);
   assert.equal(attempted.stdout,"");
-  assert.match(attempted.stderr,/REPORT_APPROVAL_DATABASE_URL_DIRECT_NEON_ENDPOINT_REQUIRED/);
-  assert.doesNotMatch(attempted.stderr,/extremelysecret|ep-test-pooler/);
+  assert.match(attempted.stderr,/REPORT_APPROVAL_DATABASE_URL_INVALID_PRODUCTION_NEON_CREDENTIAL/);
+  assert.doesNotMatch(attempted.stderr,/extremelysecret|unsafe-pooler/);
 });
 
-test("CLI derives a usable direct control URL without changing TLS and Neon host",()=>{
-  const output=execFileSync(process.execPath,[new URL("../scripts/report-approval-neon-control-url.mjs",import.meta.url).pathname],{
-    env:{...process.env,BOOTSTRAP_DATABASE_URL:source},encoding:"utf8"
+test("CLI derives direct Neon connection from pooled input without changing secrets or TLS",()=>{
+  const executable=new URL("../scripts/report-approval-neon-control-url.mjs",import.meta.url).pathname;
+  const pooled=source.replace("ep-example123.","ep-example123-pooler.");
+  const output=execFileSync(process.execPath,[executable],{
+    env:{...process.env,BOOTSTRAP_DATABASE_URL:pooled},encoding:"utf8"
   });
-  assert.equal(output,normalizeControlDatabaseUrl(source));
+  assert.equal(output,normalizeControlDatabaseUrl(pooled));
+  assert.ok(!new URL(output).hostname.includes("-pooler"));
 });
