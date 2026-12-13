@@ -47,7 +47,10 @@ try{
         remark:["Excellent","Very Good","Good","High Average","Average",
           "Low Average","Pass","Weak","Needs improvement"][i%9],
         total_score:[100,83,77,66,58,51,48,43,25][i%9],
-        components:[{code:"SBA1",weighted_score:38},{code:"EXAM",weighted_score:42}]
+        components:[
+          {code:"SBA1",weighted_score:Math.min(50,Math.ceil([100,83,77,66,58,51,48,43,25][i%9]/2))},
+          {code:"EXAM",weighted_score:[100,83,77,66,58,51,48,43,25][i%9]-Math.min(50,Math.ceil([100,83,77,66,58,51,48,43,25][i%9]/2))}
+        ]
       }));
       const editor={student,subjects,report:{
         id:"00000000-0000-4000-8000-000000000020",report_number:"SYN-20262027-0001",
