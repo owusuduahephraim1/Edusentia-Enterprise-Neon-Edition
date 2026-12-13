@@ -25,6 +25,10 @@ test("Phase 8 release verifier checks the actual Cloudflare custom domain, rejec
  assert(script.includes('"api-client.js"'));
  assert(script.includes('"applicant-onboarding.js"'));
  assert(script.includes('"applicant-status.css"'));
+ assert(script.includes('"onboarding-access-ui.css"'));
+ assert(script.includes('"admin-setup.js"'));
+ assert(script.includes('"admin-setup.html"'));
+ assert(script.includes("Live School Administrator Setup HTML lacks source revision"));
  assert(script.includes('Live Applicant Status HTML lacks source revision'));
  assert(script.includes('Pending applicant portal must include plan preview'));
  assert(script.includes('Platform login must load the renewal feature bundle'));

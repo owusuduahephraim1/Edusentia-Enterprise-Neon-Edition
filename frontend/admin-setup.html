@@ -8,16 +8,17 @@
 <title>Set up School Administrator · Edusentia</title>
 <link rel="icon" href="assets/edusentia-mark.svg">
 <link rel="stylesheet" href="platform-saas-admin.css">
+<link rel="stylesheet" href="onboarding-access-ui.css?v=20261213-access-v1">
 </head>
-<body class="pa-page">
-<section class="pa-auth-view">
-  <img class="pa-auth-scene" src="assets/edusentia-workspace-canvas.svg" alt="" aria-hidden="true">
+<body class="pa-page eds-access-page">
+<main class="pa-auth-view eds-admin-setup-view">
   <div class="pa-auth-panel">
-    <div class="pa-brand"><img src="assets/edusentia-mark.svg" alt="Edusentia"><span class="eyebrow">Secure school onboarding</span><h1>Set up administrator access</h1><p id="setupIntro">Checking your one-time setup link…</p></div>
+    <div class="pa-brand"><img src="assets/edusentia-mark.svg" alt="Edusentia"><span class="eyebrow">Secure account setup</span><h1>Set up administrator access</h1><p id="setupIntro">Checking your one-time setup link…</p></div>
     <section id="setupDetails" class="hidden">
-      <div class="pa-info"><strong id="setupSchool"></strong><span>Tenant code: <code id="setupTenant"></code></span><span>Administrator email: <code id="setupEmail"></code></span></div>
+      <div class="pa-info eds-school-summary" aria-label="Administrator account details"><span class="eds-summary-caption">Account details</span><strong id="setupSchool"></strong><span>School code: <code id="setupTenant"></code></span><span>Administrator email: <code id="setupEmail"></code></span></div>
       <form id="setupForm" class="pa-form">
-        <label class="pa-field"><span>New password</span><input id="setupPassword" type="password" autocomplete="new-password" minlength="12" required></label>
+        <label class="pa-field"><span>New password</span><input id="setupPassword" type="password" autocomplete="new-password" minlength="12" aria-describedby="setupPasswordHelp" required></label>
+        <p class="eds-password-hint" id="setupPasswordHelp">Use at least 12 characters. Choose a unique password that you do not use elsewhere.</p>
         <label class="pa-field"><span>Confirm password</span><input id="setupConfirm" type="password" autocomplete="new-password" minlength="12" required></label>
         <div id="setupTurnstile" class="pa-turnstile"></div>
         <button class="pa-primary" type="submit">Set password securely</button>
@@ -29,10 +30,10 @@
       <label class="pa-field"><span>Administrator email</span><input id="successEmail" readonly></label>
       <a id="continueSchoolSignIn" class="pa-primary" href="index.html" style="display:block;text-align:center;text-decoration:none">Continue to school sign in</a>
     </section>
-    <p id="setupMessage" class="pa-message" role="alert"></p>
-    <nav class="pa-public-links"><a href="index.html">School sign in</a><a href="register.html">Register a school</a></nav>
+    <p id="setupMessage" class="pa-message" role="status" aria-live="polite"></p>
+    <nav class="pa-public-links" aria-label="Other access options"><a href="index.html">Back to school sign in</a><a href="register.html">Register a school</a></nav>
   </div>
-</section>
+</main>
 <script src="config.js"></script>
 <script src="admin-setup.js"></script>
 <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?onload=onAdminSetupTurnstileLoad&render=explicit" async defer></script>

@@ -6,6 +6,7 @@ const token=new URLSearchParams(location.search).get("token")||"";
 if(setup)history.replaceState(null,"",location.pathname);
 let challengeToken="",resendToken="",challengeWidget=null,resendWidget=null;
 function message(value,kind=""){const el=byId("applicantMessage");if(el){el.textContent=String(value||"");el.dataset.kind=kind;}}
+function resendMessage(value,kind=""){const el=byId("applicantResendMessage");if(el){el.textContent=String(value||"");el.dataset.kind=kind;}}
 function resetChallenge(){
   challengeToken="";
   if(window.turnstile&&challengeWidget!==null)window.turnstile.reset(challengeWidget);
@@ -32,13 +33,20 @@ window.onApplicantTurnstileLoad=()=>{
       "expired-callback":()=>{challengeToken="";message("Human verification expired. Please verify again.","error");}
     });
   }
-  if(byId("applicantResendTurnstile")&&resendWidget===null){
-    resendWidget=window.turnstile.render("#applicantResendTurnstile",{
-      sitekey:cfg.turnstileSiteKey,action:"applicant_resend",theme:"auto",size:"flexible",
-      callback:value=>{resendToken=String(value||"");},
-      "expired-callback":()=>{resendToken="";message("Please complete verification again.","error");}
-    });
-  }
+  renderResendTurnstile();
+};
+function renderResendTurnstile(){
+  const dialog=byId("applicantResendDialog");
+  // Turnstile is intentionally created only after the native dialog opens,
+  // since rendering into an invisible dialog can produce a broken widget.
+  if(!dialog?.open||!byId("applicantResendTurnstile")||
+     !cfg.turnstileSiteKey||!window.turnstile||resendWidget!==null)return;
+  resendWidget=window.turnstile.render("#applicantResendTurnstile",{
+    sitekey:cfg.turnstileSiteKey,action:"applicant_resend",theme:"auto",size:"flexible",
+    callback:value=>{resendToken=String(value||"");resendMessage("");},
+    "expired-callback":()=>{resendToken="";resendMessage("Please complete verification again.","error");}
+  });
+
 };
 if(setup){
   const intro=byId("applicantIntro");
@@ -75,6 +83,37 @@ if(setup){
   inspect();
 }else if(byId("applicantStatusForm")){
   const loginSection=byId("applicantStatusLogin"),details=byId("applicantStatusDetails");
+  const resendDialog=byId("applicantResendDialog");
+  const resendTrigger=byId("applicantResendTrigger");
+  function closeResendDialog(){
+    if(!resendDialog)return;
+    if(typeof resendDialog.close==="function")resendDialog.close();
+    else resendDialog.removeAttribute("open");
+  }
+  function openResendDialog(){
+    if(!resendDialog||resendDialog.open)return;
+    // Convenient prefill is not a server authorization decision; the Worker
+    // still matches the verified application and applies its resend limits.
+    const input=byId("applicantResendEmail");
+    if(input&&!input.value)input.value=String(byId("applicantLoginEmail")?.value||"").trim();
+    resendMessage("");
+    if(typeof resendDialog.showModal==="function")resendDialog.showModal();
+    else resendDialog.setAttribute("open","");
+    renderResendTurnstile();
+    input?.focus?.();
+  }
+  resendTrigger?.addEventListener("click",openResendDialog);
+  byId("applicantResendClose")?.addEventListener("click",closeResendDialog);
+  byId("applicantResendCancel")?.addEventListener("click",closeResendDialog);
+  resendDialog?.addEventListener("click",event=>{
+    if(event.target===resendDialog)closeResendDialog();
+  });
+  resendDialog?.addEventListener("close",()=>{
+    resetResend();
+    resendMessage("");
+    resendTrigger?.focus?.();
+  });
+
   function showStatus(record){
     const status=String(record.status||"unknown").toLowerCase();
     const ready=status==="active"&&Boolean(record.readyToSignIn&&record.tenantCode);
@@ -152,16 +191,16 @@ if(setup){
     resetChallenge();
   });
   byId("applicantResendForm").addEventListener("submit",async event=>{
-    event.preventDefault();message("");
-    if(!resendToken){message("Complete human verification before requesting a new link.","error");return;}
+    event.preventDefault();resendMessage("");
+    if(!resendToken){resendMessage("Complete human verification before requesting a new link.","error");return;}
     const button=event.currentTarget.querySelector('button[type="submit"]');button.disabled=true;
     try{
       const result=await api("/api/public/applicant/resend","POST",{
         email:byId("applicantResendEmail").value,
         registrationId:String(byId("applicantResendReference")?.value||"").trim(),turnstileToken:resendToken
       });
-      message(result.message||"Check your email for the verification link.","success");
-    }catch(e){message(e.message,"error");}
+      resendMessage(result.message||"If an eligible school application matches, a new verification email will be sent.","success");
+    }catch(e){resendMessage(e.message,"error");}
     finally{resetResend();button.disabled=false;}
   });
   restore();
