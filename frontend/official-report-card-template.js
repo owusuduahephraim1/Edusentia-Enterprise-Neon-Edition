@@ -365,7 +365,9 @@
         const list=Array.isArray(listResult)?listResult:listResult?.rows||[];
         const assigned=list.find(row=>row?.active!==false&&row.range_key==="basic_1_6");
         const storedHash=clean(assigned?.checksum).toLowerCase().replace(/^sha256:/,"");
-        if(assigned&&storedHash&&storedHash!==OWNER_NIPE_BASIC_A4_SHA){
+        if(assigned&&storedHash!==OWNER_NIPE_BASIC_A4_SHA){
+          // Empty legacy checksum is also an unverified older design.
+          // It must not make existing school report printing unavailable.
           legacyAssigned=true;
         }else{
           // If the registered checksum claims to match, independently verify
