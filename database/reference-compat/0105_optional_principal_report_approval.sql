@@ -13,8 +13,10 @@ $constraint$;
 create or replace function public.report_principal_approval_is_optional()
  returns boolean language sql stable security definer set search_path to 'public','app','pg_temp'
 as $policy$
-  select coalesce((select nullif(t.settings->>'report_principal_approval_mode','')
-    from app.tenants t where t.id=app.current_tenant_id() limit 1),'optional')='optional'
+  select coalesce((
+    select coalesce(nullif(t.settings->>'report_principal_approval_mode',''),'optional')='optional'
+    from app.tenants t where t.id=app.current_tenant_id() limit 1
+  ),false)
 $policy$;
 revoke all on function public.report_principal_approval_is_optional() from public;
 revoke all on function public.report_principal_approval_is_optional() from edusentia_worker_runtime;
