@@ -49,7 +49,11 @@ export async function requestSchoolPasswordReset(
    ${key},${email},${hash}) result`;
  const target=rows[0]?.result;
  if(!target)return ACCEPTED; // Never reveal identity or delivery outcome.
+ // Do not log an address, tenant identifier, password link, token or provider
+ // response body. Cloudflare's request trace correlates this redacted event.
  let delivered=false;
+ let providerStatus=0;
+ let transportFailure=false;
  try{
   const response=await provider("https://api.resend.com/emails",{
    method:"POST",redirect:"error",signal:AbortSignal.timeout(12000),
@@ -66,13 +70,30 @@ export async function requestSchoolPasswordReset(
       "The link never resets authenticator MFA or activates a school licence."
    })
   });
-  delivered=response.status>=200&&response.status<300;
- }catch{delivered=false;}
+  providerStatus=Number(response.status)||0;
+  delivered=providerStatus>=200&&providerStatus<300;
+ }catch{transportFailure=true;}
  if(!delivered){
-  // Fail closed after provider rejection or an ambiguous transport error.
+  const httpStatus=Number.isInteger(providerStatus)&&providerStatus>=100&&providerStatus<=599
+    ?providerStatus:null;
+  const reason=transportFailure?"provider_transport_uncertain"
+    :httpStatus===null?"provider_invalid_http_status"
+    :"provider_http_"+String(httpStatus);
+  // The public response remains identical to prevent account enumeration.
+  // Only fixed error categories are emitted for operational diagnosis.
+  console.error(JSON.stringify({
+    level:"error",service:"school-admin-password-reset-email",
+    outcome:"provider_failed",code:reason
+  }));
+  // Fail closed after provider rejection or ambiguous transport failure.
   await sql`update platform.tenant_admin_handoff_tokens
     set used_at=coalesce(used_at,now())
     where token_hash=${hash} and created_by is null and used_at is null`;
+ }else{
+  console.log(JSON.stringify({
+    level:"info",service:"school-admin-password-reset-email",
+    outcome:"provider_accepted",code:"provider_http_"+String(providerStatus)
+  }));
  }
  return ACCEPTED;
 }
