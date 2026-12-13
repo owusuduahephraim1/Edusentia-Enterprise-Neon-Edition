@@ -58,10 +58,17 @@ do $test$ begin
     where token_hash=repeat('3',64)) is not null then
    raise exception 'OWNER_SETUP_HANDOFF_WAS_CONSUMED';end if;
 end $test$;
+-- A historical registration contact must not be required for a current
+-- administrator to recover their account, and cannot redirect a reset.
+do $test$ begin
+ if platform.issue_self_service_admin_password_reset(
+   'GAM-000003','primary@gamma.example.test',repeat('e',64)) is not null then
+   raise exception 'HISTORICAL_CONTACT_SHOULD_NOT_RESET_ADMIN';end if;
+end $test$;
 -- A different tenant remains independent.
 do $test$ begin
  if platform.issue_self_service_admin_password_reset(
-   'GAM-000003','primary@gamma.example.test',repeat('5',64)) is null then
+   'GAM-000003','admin@gamma.example.test',repeat('5',64)) is null then
   raise exception 'OTHER_TENANT_CANNOT_RESET';end if;
  if not exists(select 1 from platform.tenant_admin_handoff_tokens where
     tenant_id='cccccccc-cccc-4ccc-8ccc-cccccccccccc' and
@@ -76,5 +83,22 @@ do $test$ begin
  if not exists(select 1 from app.schema_migrations where
    version='0025r_self_service_school_password_reset') then
    raise exception 'MIGRATION_MARKER_MISSING';end if;
+end $test$;
+-- A newly registered future tenant after schema migration inherits
+-- exactly the same reset protections without school-specific changes.
+insert into platform.school_registrations values
+('dddddddd-dddd-4ddd-8ddd-dddddddddddd','original@new.example.test');
+insert into platform.tenant_control values
+('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee','dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+ 'NEW-000099','NEW26-000099','Future School','admin@new.example.test','isolated_ready','active');
+insert into platform.login_directory values
+('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee','admin@new.example.test','system_admin',true);
+do $test$ begin
+ if platform.issue_self_service_admin_password_reset(
+   'NEW26-000099','admin@new.example.test',repeat('6',64)) is null then
+   raise exception 'FUTURE_TENANT_RESET_NOT_AVAILABLE';end if;
+ if (select admin_email from platform.tenant_admin_handoff_tokens
+   where token_hash=repeat('6',64))<>'admin@new.example.test' then
+   raise exception 'FUTURE_TENANT_RECIPIENT_WRONG';end if;
 end $test$;
 select 'SCHOOL_ADMIN_RESET_SYNTHETIC_ACCEPTANCE_PASSED';

@@ -204,18 +204,46 @@ function deploy(version,msg){
     stdio:["ignore","pipe","pipe"],env:process.env
  });
 }
-export async function postPromotionChecks(){
- const cap=await fetch(TARGET+"/api/public/password-reset-capability",{
-  redirect:"error",signal:AbortSignal.timeout(12000)});
- if(cap.status!==200||
-    (await cap.json().catch(()=>null))?.passwordResetEmailEnabled!==true)
-  deny("RECOVERY_CAPABILITY_NOT_ACTIVE");
- const webhook=await fetch(TARGET+"/api/billing/paystack/webhook",{
-  method:"GET",redirect:"error",signal:AbortSignal.timeout(12000)});
+// The deployment version can reach 100% before every Cloudflare edge serves
+// its code. Poll the new *capability*, not generic /health, which remains healthy
+// on the old Worker and causes a false rollback during propagation.
+export async function waitForResetCapability(
+ fetcher=fetch,{sleep=ms=>new Promise(r=>setTimeout(r,ms)),attempts=16}={}
+){
+ if(!Number.isInteger(attempts)||attempts<1||attempts>24)
+  deny("CAPABILITY_POLL_INVALID_ARGUMENTS");
+ let last="CAPABILITY_NOT_READY";
+ for(let n=0;n<attempts;n++){
+  try{
+   const r=await fetcher(TARGET+"/api/public/password-reset-capability",{
+    method:"GET",redirect:"error",signal:AbortSignal.timeout(12000),
+    headers:{"Cache-Control":"no-cache","Pragma":"no-cache"}
+   });
+   if(r.status===200){
+    const body=await r.json().catch(()=>null);
+    if(body?.ok===true&&body?.passwordResetEmailEnabled===true)
+     return {ok:true,attempt:n+1};
+    last="CAPABILITY_STILL_DISABLED";
+   }else{
+    // Unauthenticated read-only endpoint may initially return a route miss
+    // from the previous 100% Worker during edge propagation.
+    last="CAPABILITY_HTTP_"+String(r.status);
+   }
+  }catch{last="CAPABILITY_NETWORK_NOT_READY";}
+  if(n<attempts-1)await sleep(2500);
+ }
+ deny("CAPABILITY_NOT_READY_"+last);
+}
+export async function postPromotionChecks(fetcher=fetch,options={}){
+ const readiness=await waitForResetCapability(fetcher,options);
+ const method={method:"GET",redirect:"error",signal:AbortSignal.timeout(12000),
+  headers:{"Cache-Control":"no-cache"}};
+ const webhook=await fetcher(TARGET+"/api/billing/paystack/webhook",method);
  if(webhook.status!==405)deny("PAYSTACK_WEBHOOK_METHOD_DRIFT");
- const ownerPage=await fetch(TARGET+"/api/platform/notifications/email",{
-  method:"GET",redirect:"error",signal:AbortSignal.timeout(12000)});
+ const ownerPage=await fetcher(TARGET+"/api/platform/notifications/email",method);
  if(![401,403].includes(ownerPage.status))deny("PROTECTED_EMAIL_LOG_PUBLIC");
+ console.log("SCHOOL_ADMIN_RESET_SERVING_ENDPOINTS_VERIFIED");
+ return {ok:true,capability:readiness,webhookMethodSafe:true,ownerAuditProtected:true};
 }
 export async function promote(env=process.env){
  ownerOnly(env);
@@ -230,7 +258,15 @@ export async function promote(env=process.env){
   smoke:()=>verifyControlledPilotPublicApi(),
   afterPromotion:async()=>{
     await attest(env,{afterPromotion:true});
-    await postPromotionChecks();
+    try{await postPromotionChecks();}
+    catch(e){
+     // Log only stable release error codes, never response bodies or secrets.
+     const raw=String(e?.message||"");
+     const safe=/^SCHOOL_ADMIN_RESET_RELEASE_[A-Z0-9_]{5,100}$/.test(raw)
+      ?raw:"SCHOOL_ADMIN_RESET_RELEASE_POST_PROMOTION_NETWORK_CHECK_FAILED";
+     console.error("::error::"+safe);
+     throw e;
+    }
   }
  });
  console.log("SCHOOL_ADMIN_RESET_PRODUCTION_SERVING_100_PERCENT");
