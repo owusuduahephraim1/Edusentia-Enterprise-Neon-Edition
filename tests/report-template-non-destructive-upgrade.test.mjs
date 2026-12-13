@@ -41,6 +41,15 @@ test("previously approved Nipe template remains printable until owner replaces i
   assert.doesNotMatch(renderer,/remove_report_card_template|save_report_card_template|uploadFile/);
 });
 
+test("the Nipe Basic protected template cannot be removed from school settings by accident",()=>{
+  // Nipe's Basic 1–6 card deliberately hides Remove design while retaining
+  // the normal, administrator-authorized Replace uploaded design workflow.
+  assert.match(settings,/key==="basic_1_6"&&\/nipe international school\/i\.test/);
+  assert.match(settings,/\?"":'<button class="button danger small" type="button" data-template-remove=/);
+  assert.match(settings,/Approved PDF preserved/);
+  assert.match(settings,/Download a backup and use Replace uploaded design/);
+  assert.match(settings,/if\(key==="basic_1_6"&&\/nipe international school\/i\.test/);
+});
 test("metadata integrity mismatch is not silently treated as an approved new template",()=>{
   assert.match(settings,/stored&&stored!==digest/);
   assert.match(settings,/digest===ownerNipeA4Sha/);
