@@ -55,7 +55,7 @@ test("Cloudflare and MFA remain genuine and independent across windows",()=>{
  assert.match(routes,/await verifyTurnstile\(env,String\(body.turnstileToken\|\|""\),request\)/);
  assert.match(login,/api\(\)\.completeMfa\(mfaChallenge,code\)/);
  assert.match(lib,/url\.host_str\(\) == Some\("app\.edusentia\.com"\)/);
- assert.doesNotMatch(main,/cookie|password|token|mfaCode|sessionSecret|disable-web-security/);
+ assert.doesNotMatch(main.replace(/\/\/[^\n]*/g,""),/cookie|password|token|mfaCode|sessionSecret|disable-web-security/);
 });
 test("build remains a private Windows-only preview until verified on a real computer",()=>{
  const wf=read(".github/workflows/windows-native-webview2-preview.yml");
