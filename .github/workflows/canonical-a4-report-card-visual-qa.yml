@@ -23,10 +23,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-          cache: npm
       - name: Install node and PDF browser testing dependencies
         run: |
-          npm ci --ignore-scripts --no-audit --no-fund
+          npm install --ignore-scripts --no-audit --no-fund
+          npm install --no-save --ignore-scripts playwright@1.65.1
           npx playwright install --with-deps chromium
       - name: Verify source contracts and protected no-photo behavior
         run: |
