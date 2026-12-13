@@ -14,9 +14,6 @@ on:
         type: string
 permissions:
   contents: read
-concurrency:
-  group: cloudflare-worker-production
-  cancel-in-progress: false
 jobs:
   synthetic-gates:
     runs-on: ubuntu-24.04
@@ -68,6 +65,9 @@ jobs:
           (cd worker && npx --yes wrangler@4.151.3 deploy --dry-run --outdir "$RUNNER_TEMP/pricing-pr-no-charge-dryrun")
           test -d "$RUNNER_TEMP/pricing-pr-no-charge-dryrun"
   owner-production-release:
+    concurrency:
+      group: cloudflare-worker-production
+      cancel-in-progress: false
     needs: synthetic-gates
     if: >-
       github.event_name == 'workflow_dispatch' &&
