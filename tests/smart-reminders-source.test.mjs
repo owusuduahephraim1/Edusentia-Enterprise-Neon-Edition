@@ -66,8 +66,8 @@ test("future and existing tenant schema rollout requires an explicit owner-appro
 test("weekday/weekend clocks are isolated to synthetic CI and absent from deployment SQL",()=>{
   const qa=read("scripts/smart-reminders-qa-clock.mjs");
   const workflow=read(".github/workflows/smart-academic-reminders-qa.yml");
-  assert.match(qa,/smart_reminder_preview_weekday_test/);
-  assert.match(qa,/smart_reminder_preview_weekend_test/);
+  assert.match(qa,/const weekday=generate\("weekday"/);
+  assert.match(qa,/const weekend=generate\("weekend"/);
   assert.match(workflow,/node scripts\/smart-reminders-qa-clock\.mjs/);
   assert.doesNotMatch(sql,/smart_reminder_preview_(weekday|weekend)_test/);
 });
