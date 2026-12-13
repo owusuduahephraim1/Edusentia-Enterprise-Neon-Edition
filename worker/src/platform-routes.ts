@@ -110,7 +110,7 @@ export async function platformRoute(request:Request,env:Env,requestId:string):Pr
     const b=await readJson<any>(request);
     await verifyTurnstile(env,String(b.turnstileToken||""),request,"access_recovery");
     const identifier=String(b.identifier||"").trim(),contactEmail=String(b.contactEmail||"").trim().toLowerCase(),recoveryType=String(b.recoveryType||"mfa").trim();
-    if(identifier.length<3||!/^\S+@\S+\.\S+$/.test(contactEmail)||!["password","mfa","both"].includes(recoveryType))return error("invalid_recovery_request","Enter the school code or administrator email and the registered primary contact email",422,requestId);
+    if(identifier.length<3||!/^\S+@\S+\.\S+$/.test(contactEmail)||!["password","mfa","both"].includes(recoveryType))return error("invalid_recovery_request","Enter the school code or administrator email and the registered school administrator email",422,requestId);
     if(recoveryType==="password"&&passwordResetEnabled(env))
       return json(await requestSchoolPasswordReset(env,sql,identifier,contactEmail),202);
     await sql`select platform.submit_access_recovery(${identifier},${contactEmail},${recoveryType})`;
