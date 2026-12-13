@@ -304,6 +304,48 @@
     }).finally(()=>{pdfRendererLoading=null;});
     return pdfRendererLoading;
   }
+  // Nipe's private, uploaded reference remains in its authenticated R2
+  // storage. Use ONLY the generic footer below y=625pt, and never copy a
+  // real example student's marks, name, logo, signature, or sample QR.
+  const OWNER_NIPE_BASIC_A4_SHA="ea2f872c368fdec4322d67cbc3a773945ebaa6663ab12e9753eecea903bd02ec";
+  async function verifiedNipeReferenceFooter(deps){
+    const rows=await deps.certified("list_report_card_templates",{});
+    const list=Array.isArray(rows)?rows:rows?.rows||[];
+    const found=list.find(x=>x?.active!==false&&x.range_key==="basic_1_6");
+    if(!found||found.mime_type!=="application/pdf"||
+       !/^tenants\/[0-9a-f-]{36}\/report-card-templates\/basic_1_6\//i.test(String(found.storage_path||"")))
+      throw new Error("The approved Nipe Basic A4 PDF is not assigned in protected School Settings.");
+    const blob=await deps.api.downloadFile(found.storage_path);
+    const bytes=await blob.arrayBuffer();
+    if(!crypto?.subtle)throw new Error("Secure PDF template verification is unavailable.");
+    const digest=await crypto.subtle.digest("SHA-256",bytes);
+    const hash=Array.from(new Uint8Array(digest)).map(x=>x.toString(16).padStart(2,"0")).join("");
+    if(hash!==OWNER_NIPE_BASIC_A4_SHA)
+      throw new Error("The stored Nipe PDF does not match the newly approved A4 reference. Replace the assigned Basic 1–6 design with the approved sample before this exact-layout release.");
+    const pdfjs=await ensurePdfRenderer();
+    pdfjs.GlobalWorkerOptions.workerSrc=new URL("assets/vendor/pdfjs-3.11.174.worker.min.js",document.baseURI).href;
+    const task=pdfjs.getDocument({data:new Uint8Array(bytes),useSystemFonts:true});
+    let documentPdf;
+    try{
+      documentPdf=await task.promise;
+      if(documentPdf.numPages!==1)throw new Error("The approved A4 reference must have exactly one page.");
+      const page=await documentPdf.getPage(1),view=page.getViewport({scale:SCALE});
+      if(Math.abs(view.width/SCALE-595.56)>.4||Math.abs(view.height/SCALE-842.04)>.4)
+        throw new Error("The approved A4 template geometry no longer matches its certified dimensions.");
+      const all=(await page.getTextContent()).items.map(x=>x.str||"").join(" ").toLowerCase().replace(/[^a-z0-9]/g,"");
+      if(!["gradingscale","howtoreadyourreport","interpretationguide"].every(x=>all.includes(x)))
+        throw new Error("The approved A4 footer does not match the certified report design.");
+      const canvas=document.createElement("canvas");
+      canvas.width=Math.round(view.width);canvas.height=Math.round(view.height);
+      const ctx=canvas.getContext("2d",{alpha:false});
+      if(!ctx)throw new Error("Cannot render the protected footer.");
+      await page.render({canvasContext:ctx,viewport:view}).promise;
+      return canvas;
+    }finally{
+      if(documentPdf)await documentPdf.destroy().catch(()=>{});
+      else await task.destroy().catch(()=>{});
+    }
+  }
   async function generate(editor,deps){
     const report=editor?.report||{},student=editor?.student||{},school=deps?.school||{};
     const range=rangeForClass(student.class_name);
@@ -313,7 +355,11 @@
     // remains available as a fail-safe until visual owner acceptance.
     if((range==="basic_1_6"||range==="basic_7_9") &&
        typeof window.EdusentiaCanonicalA4?.generate==="function"){
-      return await window.EdusentiaCanonicalA4.generate(editor,deps);
+      const footer=/nipe international school/i.test(clean(school.name))&&range==="basic_1_6"
+        ?await verifiedNipeReferenceFooter(deps):null;
+      return await window.EdusentiaCanonicalA4.generate(editor,{
+        ...deps,verifiedReferenceFooter:footer
+      });
     }
     const active=await deps.certified("list_report_card_templates",{});
     const list=Array.isArray(active)?active:active?.rows||[];

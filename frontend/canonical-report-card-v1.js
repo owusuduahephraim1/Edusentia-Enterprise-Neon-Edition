@@ -357,9 +357,17 @@
     grid(ctx,group,extra.positions,extra.assets.logo,["approved","published"].includes(safe(editor.report?.status).toLowerCase()),extra.gradeLegend);
     summary(ctx,editor,extra,last);
     drawComments(ctx,editor,extra,last);
-    gradeGuide(ctx,extra.gradeLegend);
-    readingGuide(ctx);
-    footer(ctx);
+    if(extra.referenceFooter&&extra.gradeLegend===FIXED_GRADES){
+      // Keep the source's exact generic legend, vector/icon appearance
+      // and legal footer. Source content above y=625pt is never copied.
+      const source=extra.referenceFooter,scale=source.height/H;
+      ctx.drawImage(source,0,625*scale,source.width,(H-625)*scale,
+        0,625,W,H-625);
+    }else{
+      gradeGuide(ctx,extra.gradeLegend);
+      readingGuide(ctx);
+      footer(ctx);
+    }
     if(index>0)put(ctx,"Page "+(index+1)+" of "+extra.pageCount,556,155,80,7.8,{align:"right",color:"#536884"});
   }
   async function pdfFromCanvases(canvases){
@@ -419,7 +427,8 @@
     const qr=status==="published"?await verifiedQr(publication.verification_token,school):null;
     const pageCount=Math.max(1,Math.ceil(subjects.length/PER_PAGE));
     const extra={assets:loaded,positions:new Map((Array.isArray(subjectPositions)?subjectPositions:[]).map(x=>[String(x.subject_id),x])),
-      overall,promotion,principal,qr,pageCount,gradeLegend};
+      overall,promotion,principal,qr,pageCount,gradeLegend,
+      referenceFooter:deps.verifiedReferenceFooter||null};
     const pages=[];
     for(let i=0;i<pageCount;i++){
       const canvas=document.createElement("canvas");canvas.width=Math.round(W*SCALE);canvas.height=Math.round(H*SCALE);
