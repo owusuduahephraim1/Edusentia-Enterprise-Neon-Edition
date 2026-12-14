@@ -34,7 +34,10 @@ const plain={
 };
 const version={id:ID,bindings:[
  ...Object.entries(plain).map(([name,text])=>({name,type:"plain_text",text})),
- {name:"OBJECTS",type:"r2_bucket",bucket_name:"edusentia-enterprise-neon"}
+ {name:"OBJECTS",type:"r2_bucket",bucket_name:"edusentia-enterprise-neon"},
+ ...["DATABASE_URL","PROVISIONER_DATABASE_URL","SESSION_PEPPER","RESEND_API_KEY",
+    "EMAIL_FROM","TURNSTILE_SECRET","PAYSTACK_SECRET_KEY","PAYSTACK_WEBHOOK_SECRET"]
+      .map(name=>({name,type:"secret_text"}))
 ]};
 const approvedLiveFlags={
  BILLING_CHECKOUT_ENABLED:"true",PAYSTACK_MODE:"live",
