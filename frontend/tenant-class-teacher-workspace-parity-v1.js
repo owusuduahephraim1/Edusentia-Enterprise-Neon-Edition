@@ -28,6 +28,19 @@
   const localDateValue=(date=new Date())=>{const offset=date.getTimezoneOffset()*60000;return new Date(date.getTime()-offset).toISOString().slice(0,10);};
   const termDate=term=>{const today=localDateValue();if(term?.start_date&&today<term.start_date)return term.start_date;if(term?.end_date&&today>term.end_date)return term.end_date;return today;};
 
+  function ownTeacherIdentity(session,field){
+    const member=session?.membership;
+    const uuid=/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
+    if(session?.authenticated!==true || !["class_teacher","subject_teacher"].includes(member?.role) ||
+       !uuid.test(member.tenantId) || !uuid.test(session.user?.id))return "";
+    const assurance=session.session?.assuranceLevel;
+    return '<details><summary>Verify my signed-in account</summary><div class="profile-detail-grid">'+
+      field("School code",member.tenantCode)+field("School ID",member.tenantId)+
+      field("Teacher account ID",session.user.id)+field("Current role",member.roleLabel||member.role)+
+      field("Session assurance",Number(assurance)>=2?"MFA verified":"MFA not confirmed")+
+      '</div></details>';
+  }
+
   async function renderTeacherProfile(){
     byId("content").innerHTML=sectionHead("My Teacher Profile","Your official staff details, photograph, qualifications, and current teaching assignments")+loading("Loading teacher profile");
     try{
@@ -43,7 +56,7 @@
           (photo?'<img src="'+esc(photo)+'" alt="Teacher photograph">':'<span>'+esc(initials(teacher.full_name))+'</span>')+
           '<div><h3>'+esc(teacher.full_name||"Teacher")+'</h3><p>'+esc(teacher.staff_no||"")+(teacher.emis_code?" • EMIS "+esc(teacher.emis_code):"")+'</p><span class="status published">● '+esc(currentRoleLabel())+'</span></div></div>'+
           '<div class="metric-row wrap">'+metric("Assigned classes",Number(data.assigned_class_count||classes.length||0))+metric("Subject assignments",subjectNames.length)+metric("Qualification",teacher.qualification||"—")+'</div>'+
-          '<div class="profile-detail-grid">'+field("Date of birth",formatDate(teacher.date_of_birth))+field("Gender",teacher.gender||"—")+field("Telephone",teacher.phone||"—")+field("Email",teacher.email||teacher.profile_email||"—")+field("Specialization",teacher.specialization||"—")+field("Date joined",formatDate(teacher.date_joined))+'</div></section>'+
+          '<div class="profile-detail-grid">'+field("Date of birth",formatDate(teacher.date_of_birth))+field("Gender",teacher.gender||"—")+field("Telephone",teacher.phone||"—")+field("Email",teacher.email||teacher.profile_email||"—")+field("Specialization",teacher.specialization||"—")+field("Date joined",formatDate(teacher.date_joined))+'</div>'+ownTeacherIdentity(state().session,field)+'</section>'+
         '<section class="panel pad"><div class="section-title"><h4>Profile photograph</h4></div><p class="help-text">Upload or replace your own photograph. Updates appear immediately in the System Administrator teacher directory and future staff ID cards.</p>'+
           '<label class="field"><span>Choose photograph</span><input id="myTeacherPhoto" type="file" accept="image/jpeg,image/png,image/webp"></label><div class="button-row"><button class="button primary" id="myTeacherPhotoSave" type="button">Save / replace photo</button>'+(teacher.photo_url?'<button class="button danger" id="myTeacherPhotoRemove" type="button">Remove current photo</button>':"")+'</div>'+
           '<div class="section-title" style="margin-top:24px"><h4>Assigned classes</h4></div><div class="chip-list">'+(classes.map(row=>'<span class="chip">'+esc(row.name||row.class_name||"Class")+'</span>').join("")||'<span class="muted">No class-teacher assignment</span>')+'</div>'+
