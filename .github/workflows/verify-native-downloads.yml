@@ -39,20 +39,43 @@ jobs:
       - name: Compile Android native download bridge
         working-directory: native/android
         env:
-          # Public app registration identifiers only. NEVER pass a service-account
-          # private key or server OAuth credential to the Android APK.
-          EDUSENTIA_ANDROID_FIREBASE_APP_ID: ${{ vars.EDUSENTIA_ANDROID_FIREBASE_APP_ID }}
-          EDUSENTIA_ANDROID_FIREBASE_SENDER_ID: ${{ vars.EDUSENTIA_ANDROID_FIREBASE_SENDER_ID }}
-          EDUSENTIA_ANDROID_FIREBASE_PROJECT_ID: ${{ vars.EDUSENTIA_ANDROID_FIREBASE_PROJECT_ID }}
-          EDUSENTIA_ANDROID_FIREBASE_API_KEY: ${{ vars.EDUSENTIA_ANDROID_FIREBASE_API_KEY }}
+          CLIENT_CONFIG: ${{ github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'qa/smart-push-combined-off-20261214' && secrets.EDUSENTIA_ANDROID_FIREBASE_CLIENT_JSON || '' }}
+          EXPECT_CONFIG: ${{ github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'qa/smart-push-combined-off-20261214' }}
         run: |
           set -euo pipefail
-          gradle :app:assembleDebug --stacktrace
-          if [ -n "${EDUSENTIA_ANDROID_FIREBASE_APP_ID:-}" ]; then
-            echo 'FIREBASE_ANDROID_IDS_CONFIGURED=true' >> "$GITHUB_ENV"
-          else
-            echo 'FIREBASE_ANDROID_IDS_CONFIGURED=false' >> "$GITHUB_ENV"
-          fi
+          python3 - <<'PY'
+          import json, os, re, subprocess
+          raw = os.environ.pop('CLIENT_CONFIG', '')
+          if not raw and os.getenv('EXPECT_CONFIG') == 'true':
+              raise SystemExit('Android QA client configuration missing')
+          if raw:
+              try:
+                  c = json.loads(raw)
+                  valid = (set(c) == {'appId','senderId','projectId','packageName','apiKey'}
+                      and c['projectId'] == 'edusentia-enterprise-neon'
+                      and c['packageName'] == 'app.edusentia.enterprise.neon'
+                      and re.fullmatch(r'[0-9]{5,20}', c['senderId'])
+                      and re.fullmatch('1:'+c['senderId']+':android:[0-9a-f]+', c['appId'])
+                      and re.fullmatch(r'AIza[\w-]{35}', c['apiKey']))
+              except Exception:
+                  valid = False
+              if not valid:
+                  raise SystemExit('Invalid Android QA client configuration')
+              for suffix, field in [('APP_ID','appId'),('SENDER_ID','senderId'),('PROJECT_ID','projectId'),('API_KEY','apiKey')]:
+                  os.environ['EDUSENTIA_ANDROID_FIREBASE_'+suffix] = c[field]
+          subprocess.run(['gradle',':app:assembleDebug','--no-daemon'],check=True)
+          if raw:
+              from pathlib import Path
+              apk = 'app/build/outputs/apk/debug/app-debug.apk'
+              tool = sorted(Path(os.environ['ANDROID_HOME']).glob('build-tools/*/aapt2'))[-1]
+              dump = subprocess.check_output([tool,'dump','resources',apk],stderr=subprocess.DEVNULL)
+              if any(c[k].encode() not in dump for k in ('appId','senderId','projectId','apiKey')) or b'PRIVATE KEY' in dump:
+                  raise SystemExit('Packaged Firebase resource validation failed')
+          with open(os.environ['GITHUB_ENV'],'a') as out:
+              print('FIREBASE_ANDROID_IDS_CONFIGURED='+str(bool(raw)).lower(),file=out)
+          PY
+      - name: Verify Android notification consent and staging isolation
+        run: node --test tests/android-smart-notification-consent.test.mjs tests/android-smart-notification-receiver.test.mjs
       - name: Validate debug-signed test-only APK and mark configuration readiness
         shell: bash
         run: |
