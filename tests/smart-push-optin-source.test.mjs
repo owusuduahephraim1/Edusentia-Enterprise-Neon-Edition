@@ -20,6 +20,12 @@ test("authenticated teacher-only push routes cannot accept devices when feature 
   assert.match(handler,/UUID.test\(deviceId\)/);
   assert.match(handler,/FCM.test\(token\)/);
 });
+test("school logout revokes only the authenticated session's devices before clearing cookies",()=>{
+  assert.match(route,/if\(env\.SMART_PUSH_DEVICE_ENROLLMENT_ENABLED==="true"\)/);
+  assert.match(route,/select public\.smart_push_revoke\(\$\{teacher\.sessionId\}::uuid,null::text\)/);
+  assert.match(route,/await logout\(request,env\)/);
+  assert.ok(route.indexOf("select public.smart_push_revoke(")<route.indexOf("await logout(request,env)"));
+});
 test("tokens are encrypted and hashed with protected Worker-only bytes before storage",()=>{
   assert.match(handler,/AES-GCM/);
   assert.match(handler,/crypto.subtle.importKey\("raw",raw,\{name:"HMAC"/);
