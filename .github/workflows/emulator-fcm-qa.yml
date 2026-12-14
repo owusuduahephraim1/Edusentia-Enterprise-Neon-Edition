@@ -205,8 +205,6 @@ jobs:
           NODE
       - if: always()
         run: |
-          adb logcat -d -s EdsTransportTest:I '*:S' | grep -oE '(REQUESTED|UNAVAILABLE|AUTH|FIS|OTHER|REGISTERED|SOCKET_FAILED)edusentia.enterprise.neon >/dev/null 2>&1 || true
-          adb emu kill >/dev/null 2>&1 || true
- || true
+          adb logcat -d -s EdsTransportTest:I '*:S' | grep -oE '(REQUESTED|UNAVAILABLE|AUTH|FIS|OTHER|REGISTERED|SOCKET_FAILED)$' || true
           adb uninstall app.edusentia.enterprise.neon >/dev/null 2>&1 || true
           adb emu kill >/dev/null 2>&1 || true
