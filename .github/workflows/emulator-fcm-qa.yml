@@ -40,8 +40,16 @@ jobs:
           export PATH="$TOOLS:$ANDROID_HOME/platform-tools:$PATH"
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           sdkmanager emulator "$IMAGE" >/dev/null
-          echo no | avdmanager create avd -n qa -k "$IMAGE" --force
-          nohup "$ANDROID_HOME/emulator/emulator" -avd qa -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -camera-back none -accel on -memory 2048 >"$RUNNER_TEMP/boot.log" 2>&1 </dev/null &
+          export ANDROID_USER_HOME="$HOME/.android"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          printf 'no\n' | avdmanager create avd --name edusentiaQA --package "$IMAGE" --device pixel_5 --force --path "$ANDROID_AVD_HOME/edusentiaQA.avd"
+          test -s "$ANDROID_AVD_HOME/edusentiaQA.avd/config.ini"
+          if [ ! -s "$ANDROID_AVD_HOME/edusentiaQA.ini" ]; then
+            printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-33\n' "$ANDROID_AVD_HOME/edusentiaQA.avd" > "$ANDROID_AVD_HOME/edusentiaQA.ini"
+          fi
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx edusentiaQA
+          nohup "$ANDROID_HOME/emulator/emulator" -avd edusentiaQA -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -camera-back none -accel on -memory 2048 >"$RUNNER_TEMP/boot.log" 2>&1 </dev/null &
           PID=$!
           echo "$PID" > "$RUNNER_TEMP/qa-pid"
           sleep 12
