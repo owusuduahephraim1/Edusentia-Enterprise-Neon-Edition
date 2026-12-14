@@ -35,7 +35,7 @@ jobs:
           set -eu
           test -e /dev/kvm || { echo NO_KVM; exit 1; }
           sudo setfacl -m u:"$USER":rw /dev/kvm
-          IMAGE='system-images;android-33;google_apis;x86_64'
+          IMAGE='system-images;android-35;google_apis_playstore;x86_64'
           TOOLS="$(dirname "$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | head -n1)")"
           export PATH="$TOOLS:$ANDROID_HOME/platform-tools:$PATH"
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
@@ -46,7 +46,7 @@ jobs:
           printf 'no\n' | avdmanager create avd --name edusentiaQA --package "$IMAGE" --device pixel_5 --force --path "$ANDROID_AVD_HOME/edusentiaQA.avd"
           test -s "$ANDROID_AVD_HOME/edusentiaQA.avd/config.ini"
           if [ ! -s "$ANDROID_AVD_HOME/edusentiaQA.ini" ]; then
-            printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-33\n' "$ANDROID_AVD_HOME/edusentiaQA.avd" > "$ANDROID_AVD_HOME/edusentiaQA.ini"
+            printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-35\n' "$ANDROID_AVD_HOME/edusentiaQA.avd" > "$ANDROID_AVD_HOME/edusentiaQA.ini"
           fi
           "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx edusentiaQA
           nohup "$ANDROID_HOME/emulator/emulator" -avd edusentiaQA -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -camera-back none -accel on -memory 2048 >"$RUNNER_TEMP/boot.log" 2>&1 </dev/null &
@@ -64,13 +64,23 @@ jobs:
           public final class SyntheticDevice extends android.app.Activity {
             public void onCreate(android.os.Bundle b){
               super.onCreate(b);
-              if(!BuildConfig.DEBUG || !android.os.Build.FINGERPRINT.contains("generic") && !android.os.Build.MODEL.contains("sdk")){finish();return;}
+              if(!BuildConfig.DEBUG || !"1".equals(android.provider.Settings.Global.getString(getContentResolver(),"edusentia_synthetic"))){finish();return;}
+              requestToken(0);
+            }
+            void requestToken(int attempt){
+              android.util.Log.i("EdsTransportTest","REQUESTED");
               com.google.firebase.messaging.FirebaseMessaging.getInstance().getToken().addOnCompleteListener(task->{
-                if(!task.isSuccessful()){finish();return;}
+                if(!task.isSuccessful()){
+                  String err=String.valueOf(task.getException());
+                  android.util.Log.i("EdsTransportTest",err.contains("SERVICE_NOT_AVAILABLE")?"UNAVAILABLE":err.contains("AUTHENTICATION_FAILED")?"AUTH":err.contains("FIS_AUTH_ERROR")?"FIS":"OTHER");
+                  if(attempt<4)new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(()->requestToken(attempt+1),16000);
+                  return;
+                }
+                android.util.Log.i("EdsTransportTest","REGISTERED");
                 new Thread(()->{
                   try(java.net.Socket s=new java.net.Socket("127.0.0.1",37918)){
                     s.getOutputStream().write(task.getResult().getBytes(java.nio.charset.StandardCharsets.UTF_8));
-                  }catch(Exception ignored){}
+                  }catch(Exception ignored){android.util.Log.i("EdsTransportTest","SOCKET_FAILED");}
                 }).start();
               });
             }
@@ -124,6 +134,10 @@ jobs:
             fi
             sleep 3
           done
+          adb shell input keyevent 82
+          adb shell wm dismiss-keyguard
+          adb shell settings put global edusentia_synthetic 1
+          adb shell pm path com.google.android.gms | grep -q package:
           adb install native/android/app/build/outputs/apk/debug/app-debug.apk
           adb shell pm grant app.edusentia.enterprise.neon android.permission.POST_NOTIFICATIONS
           adb reverse tcp:37918 tcp:37918
@@ -191,5 +205,8 @@ jobs:
           NODE
       - if: always()
         run: |
+          adb logcat -d -s EdsTransportTest:I '*:S' | grep -oE '(REQUESTED|UNAVAILABLE|AUTH|FIS|OTHER|REGISTERED|SOCKET_FAILED)edusentia.enterprise.neon >/dev/null 2>&1 || true
+          adb emu kill >/dev/null 2>&1 || true
+ || true
           adb uninstall app.edusentia.enterprise.neon >/dev/null 2>&1 || true
           adb emu kill >/dev/null 2>&1 || true
