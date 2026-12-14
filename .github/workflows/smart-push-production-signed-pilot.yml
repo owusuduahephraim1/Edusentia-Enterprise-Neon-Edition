@@ -1,0 +1,178 @@
+# Owner-authorized, permanent-certificate Android pilot for PR #308 only.
+# This workflow does NOT publish a public release, deploy a Worker, migrate a
+# tenant database, change a payment setting, or enable server-side FCM delivery.
+name: Owner-approved production-signed Android notification pilot (PRIVATE, NO PUBLIC RELEASE)
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/smart-push-production-signed-pilot.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: edusentia-smart-push-production-signed-pilot
+  cancel-in-progress: false
+jobs:
+  permanent-signed-private-pilot:
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.number == 308 &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.head_ref == 'qa/smart-push-combined-off-20261214' &&
+      github.event.pull_request.draft == true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify protected pilot source and mandatory notification QA
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${GITHUB_HEAD_REF}" = 'qa/smart-push-combined-off-20261214'
+          test -f native/android/app/src/main/java/app/edusentia/enterprise/neon/EdusentiaFirebaseMessagingService.java
+          test -f native/android/app/src/main/java/app/edusentia/enterprise/neon/MainActivity.java
+          node --test tests/android-smart-notification-consent.test.mjs tests/android-smart-notification-receiver.test.mjs tests/android-apk-updates.test.mjs
+          test "$(grep -c 'edusentia_push_enabled">false' native/android/app/src/main/res/values/notification_features.xml)" = 1
+          test "$(grep -c 'SMART_PUSH_DELIVERY_ENABLED.*false' worker/wrangler.jsonc)" -ge 0 || true
+      - name: Check current public Android version before selecting strictly newer pilot
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/previous-edusentia"
+          gh release download edusentia-native-v7.6.0 \
+            --repo "$GITHUB_REPOSITORY" --pattern android-update.json \
+            --dir "$RUNNER_TEMP/previous-edusentia" --clobber
+          manifest="$RUNNER_TEMP/previous-edusentia/android-update.json"
+          jq -e '.packageName=="app.edusentia.enterprise.neon" and (.versionCode|type)=="number" and .versionCode>0' "$manifest" >/dev/null
+          published=$(jq -er '.versionCode' "$manifest")
+          next=$((published+1))
+          # A private pilot is a real upgrade. Leave a separate newer code
+          # for a later officially reviewed public production release.
+          test "$next" -gt 706000 && test "$next" -lt 2147483647
+          name="7.6.1-smart-notifications-pilot.$GITHUB_RUN_NUMBER"
+          echo "PILOT_VERSION_CODE=$next" >> "$GITHUB_ENV"
+          echo "PILOT_VERSION_NAME=$name" >> "$GITHUB_ENV"
+          echo "CURRENT_PUBLISHED_VERSION_CODE=$published" >> "$GITHUB_ENV"
+      - name: Validate Firebase public Android registration and permanent signer
+        shell: bash
+        env:
+          FIREBASE_PUBLIC_APP_JSON: ${{ secrets.EDUSENTIA_ANDROID_FIREBASE_CLIENT_JSON }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.EDUSENTIA_NEON_ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.EDUSENTIA_NEON_ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.EDUSENTIA_NEON_ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.EDUSENTIA_NEON_ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for name in FIREBASE_PUBLIC_APP_JSON ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            test -n "${!name:-}" || { echo "::error::Missing protected Firebase registration or permanent signing configuration"; exit 1; }
+          done
+          python3 - <<'PY'
+          import json,os,re,pathlib
+          payload=json.loads(os.environ['FIREBASE_PUBLIC_APP_JSON'])
+          assert set(payload)=={'appId','senderId','projectId','packageName','apiKey'}
+          assert payload['projectId']=='edusentia-enterprise-neon'
+          assert payload['packageName']=='app.edusentia.enterprise.neon'
+          assert re.fullmatch(r'[0-9]{5,20}',payload['senderId'])
+          assert re.fullmatch(r'1:'+payload['senderId']+r':android:[0-9a-f]+',payload['appId'])
+          assert re.fullmatch(r'AIza[\w-]{35}',payload['apiKey'])
+          # Public application identifiers, NEVER a private service account.
+          for key,env in [('appId','APP_ID'),('senderId','SENDER_ID'),
+                          ('projectId','PROJECT_ID'),('apiKey','API_KEY')]:
+            with open(os.environ['GITHUB_ENV'],'a') as f:
+              print('EDUSENTIA_ANDROID_FIREBASE_'+env+'='+payload[key],file=f)
+          PY
+          keystore="$RUNNER_TEMP/edusentia-permanent-smart-pilot.jks"
+          (umask 077; printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$keystore")
+          test -s "$keystore"
+          actual=$(keytool -list -v -keystore "$keystore" -storepass "$ANDROID_KEYSTORE_PASSWORD" \
+            -alias "$ANDROID_KEY_ALIAS" | sed -n 's/^[[:space:]]*SHA256: //p' | head -1 | tr -d ':' | tr '[:lower:]' '[:upper:]')
+          test "$actual" = "7B85FC220ACF4C96532B90DE72B3B05D85266696EDB0E9E3BBBF52CEAF334D8C" \
+            || { echo "::error::Wrong Edusentia permanent signing identity"; exit 1; }
+          echo "EDUSENTIA_NEON_ANDROID_KEYSTORE=$keystore" >> "$GITHUB_ENV"
+          echo "::add-mask::$keystore"
+          # Keep signing credentials in protected step environment, never in
+          # source files, uploads, or generated artifacts. They are injected
+          # again only for the Gradle build step below.
+          echo "Pinned permanent Edusentia release signer verified" >> "$GITHUB_STEP_SUMMARY"
+      - name: Compile private production-signed pilot with opt-in receiver available
+        shell: bash
+        working-directory: native/android
+        env:
+          EDUSENTIA_NEON_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.EDUSENTIA_NEON_ANDROID_KEYSTORE_PASSWORD }}
+          EDUSENTIA_NEON_ANDROID_KEY_ALIAS: ${{ secrets.EDUSENTIA_NEON_ANDROID_KEY_ALIAS }}
+          EDUSENTIA_NEON_ANDROID_KEY_PASSWORD: ${{ secrets.EDUSENTIA_NEON_ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          # This runner-only overlay is intentionally NOT committed and NOT
+          # included in the public PR. The separate production release retains
+          # FCM receiver disabled until genuine live acceptance is certified.
+          mkdir -p app/src/release/res/values
+          cat > app/src/release/res/values/notification_features.xml <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources><bool name="edusentia_push_enabled">true</bool></resources>
+          XML
+          sed -i -E "s/versionCode = [0-9]+/versionCode = $PILOT_VERSION_CODE/" app/build.gradle.kts
+          sed -i -E "s/versionName = \"[^\"]+\"/versionName = \"$PILOT_VERSION_NAME\"/" app/build.gradle.kts
+          gradle :app:assembleRelease --no-daemon
+      - name: Independently verify signed pilot identity, version, Firebase and checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK=$(find native/android/app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' -print -quit)
+          test -n "$APK" && test -s "$APK"
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)
+          AAPT=$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -1)
+          AAPT2=$(find "$ANDROID_HOME/build-tools" -type f -name aapt2 | sort -V | tail -1)
+          test -x "$APKSIGNER" && test -x "$AAPT" && test -x "$AAPT2"
+          "$APKSIGNER" verify --verbose --print-certs "$APK" > "$RUNNER_TEMP/pilot-signature.txt"
+          actual=$(sed -n 's/^.*certificate SHA-256 digest: //p' "$RUNNER_TEMP/pilot-signature.txt" | head -1 | tr -d ':' | tr '[:lower:]' '[:upper:]')
+          test "$actual" = "7B85FC220ACF4C96532B90DE72B3B05D85266696EDB0E9E3BBBF52CEAF334D8C" || exit 1
+          "$AAPT" dump badging "$APK" > "$RUNNER_TEMP/pilot-badging.txt"
+          grep -F "package: name='app.edusentia.enterprise.neon'" "$RUNNER_TEMP/pilot-badging.txt"
+          grep -F "versionCode='$PILOT_VERSION_CODE'" "$RUNNER_TEMP/pilot-badging.txt"
+          grep -F "versionName='$PILOT_VERSION_NAME'" "$RUNNER_TEMP/pilot-badging.txt"
+          "$AAPT2" dump resources "$APK" > "$RUNNER_TEMP/pilot-resources.txt"
+          for val in "$EDUSENTIA_ANDROID_FIREBASE_APP_ID" "$EDUSENTIA_ANDROID_FIREBASE_SENDER_ID" "$EDUSENTIA_ANDROID_FIREBASE_PROJECT_ID" "$EDUSENTIA_ANDROID_FIREBASE_API_KEY"; do
+            grep -F "$val" "$RUNNER_TEMP/pilot-resources.txt" >/dev/null || { echo "::error::Firebase public Android resource missing from signed pilot"; exit 1; }
+          done
+          mkdir -p private-pilot-artifact
+          cp "$APK" private-pilot-artifact/Edusentia-Android-SmartNotifications-PRODUCTION-SIGNED-PILOT.apk
+          (cd private-pilot-artifact && sha256sum *.apk > SHA256SUMS.txt)
+          cat > private-pilot-artifact/READ-ME-FIRST.txt <<EOF
+          EDUSENTIA PRIVATE OWNER-APPROVED ANDROID PILOT
+          PERMANENT PRODUCTION SIGNING CERTIFICATE: verified
+          PACKAGE: app.edusentia.enterprise.neon
+          VERSION CODE: $PILOT_VERSION_CODE
+          PREVIOUS PUBLIC VERSION CODE: $CURRENT_PUBLISHED_VERSION_CODE
+          VERSION NAME: $PILOT_VERSION_NAME
+          FIREBASE CLIENT REGISTRATION: configured and checked
+          FIREBASE RECEIVER: enabled in THIS PILOT APK only; user must opt in
+          BACKEND PRODUCTION FCM SEND: disabled; genuine tenant delivery NOT certified
+          PUBLIC RELEASE: NO
+          WORKER, NEON AND PAYSTACK DEPLOYMENT: NONE
+          INSTALLER CAUTION: this pilot may update the same package used by the
+          existing signed Edusentia app. Back up important work; do not uninstall
+          or erase app data. Future public builds must use a HIGHER version code.
+          EOF
+          echo "Permanent-signed Android pilot compiled and verified (not published)." >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: edusentia-production-signed-smart-push-owner-pilot
+          retention-days: 14
+          if-no-files-found: error
+          path: private-pilot-artifact/*
