@@ -41,7 +41,12 @@ jobs:
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           sdkmanager emulator "$IMAGE" >/dev/null
           echo no | avdmanager create avd -n qa -k "$IMAGE" --force
-          nohup "$ANDROID_HOME/emulator/emulator" -avd qa -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -no-metrics >"$RUNNER_TEMP/boot.log" 2>&1 </dev/null &
+          nohup "$ANDROID_HOME/emulator/emulator" -avd qa -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -camera-back none -accel on -memory 2048 >"$RUNNER_TEMP/boot.log" 2>&1 </dev/null &
+          PID=$!
+          echo "$PID" > "$RUNNER_TEMP/qa-pid"
+          sleep 12
+          if ! kill -0 "$PID"; then tail -n 20 "$RUNNER_TEMP/boot.log"; exit 1; fi
+          adb devices
           cd native/android/app/src/debug
           mkdir -p java
           test ! -f AndroidManifest.xml
@@ -104,7 +109,13 @@ jobs:
       - name: Install ephemeral app and grant synthetic notification permission
         run: |
           set -eu
-          timeout 300 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do sleep 4; done'
+          for i in $(seq 1 90); do
+            if adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then break; fi
+            if ! kill -0 "$(cat "$RUNNER_TEMP/qa-pid")" || [ "$i" = 90 ]; then
+              tail -n 20 "$RUNNER_TEMP/boot.log"; adb devices; exit 1
+            fi
+            sleep 3
+          done
           adb install native/android/app/build/outputs/apk/debug/app-debug.apk
           adb shell pm grant app.edusentia.enterprise.neon android.permission.POST_NOTIFICATIONS
           adb reverse tcp:37918 tcp:37918
