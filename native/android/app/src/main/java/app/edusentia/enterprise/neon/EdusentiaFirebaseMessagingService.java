@@ -30,9 +30,12 @@ public final class EdusentiaFirebaseMessagingService extends FirebaseMessagingSe
     @Override
     public void onNewToken(String token) {
         super.onNewToken(token);
-        // FAIL CLOSED: no token storage, logging, or unverified WebView bridge.
-        // A separately reviewed, authenticated tenant+user registration flow is
-        // required before this service can be activated for any device.
+        // Never store, log or forward raw FCM tokens in the background.
+        // Mark a boolean for next authenticated foreground reconciliation.
+        // The official WebView opt-in bridge fetches the refreshed token and
+        // confirms backend enrollment before clearing this flag.
+        getSharedPreferences("edusentia.native.push.v1", MODE_PRIVATE).edit()
+                .putBoolean("needsRebind", true).apply();
     }
 
     @Override
