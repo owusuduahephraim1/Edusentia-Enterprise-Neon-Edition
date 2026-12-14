@@ -37,6 +37,16 @@ BEGIN
         AND q->>'due'='true') THEN
     RAISE EXCEPTION 'A valid weekday unmarked register must be due after 15:00';
   END IF;
+  INSERT INTO public.academic_period_controls(term_id,attendance_locked) VALUES(termid,true)
+    ON CONFLICT(term_id) DO UPDATE SET attendance_locked=true;
+  IF EXISTS(SELECT FROM jsonb_array_elements(public.smart_reminder_preview_weekday_test()) q WHERE q->>'kind'='attendance') THEN
+    RAISE EXCEPTION 'Locked attendance leaked';
+  END IF;
+  UPDATE public.academic_period_controls SET attendance_locked=false,attendance_deadline=now() WHERE term_id=termid;
+  IF EXISTS(SELECT FROM jsonb_array_elements(public.smart_reminder_preview_weekday_test()) q WHERE q->>'kind'='attendance') THEN
+    RAISE EXCEPTION 'Expired attendance leaked';
+  END IF;
+  UPDATE public.academic_period_controls SET attendance_deadline=null WHERE term_id=termid;
   -- Deterministic Saturday must not produce attendance tasks even while
   -- a real weekday would have an outstanding class register.
   IF EXISTS(SELECT 1 FROM jsonb_array_elements(public.smart_reminder_preview_weekend_test()) q
@@ -79,6 +89,11 @@ BEGIN
   INSERT INTO public.subject_results(report_id,subject_id,scheme_id)
     VALUES(rid,subjectid,'00000000-0000-4000-8000-000000000110')
     RETURNING id INTO srid;
+  UPDATE public.academic_period_controls SET score_entry_deadline=now()+interval '23 hours' WHERE term_id=termid;
+  IF NOT EXISTS(SELECT FROM jsonb_array_elements(public.smart_reminder_preview_weekday_test()) q WHERE q->>'kind'='sba' AND q->>'due'='true') THEN
+    RAISE EXCEPTION 'Unstarted SBA near deadline missing';
+  END IF;
+  UPDATE public.academic_period_controls SET score_entry_deadline=null WHERE term_id=termid;
   PERFORM set_config('app.sba_canonical_write','on',true);
   INSERT INTO public.assessment_score_entries(subject_result_id,component_id,raw_score)
     VALUES(srid,'00000000-0000-4000-8000-000000000111',8);
