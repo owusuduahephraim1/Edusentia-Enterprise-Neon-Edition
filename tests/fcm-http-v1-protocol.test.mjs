@@ -26,6 +26,8 @@ async function credential(){
     SMART_PUSH_DELIVERY_ENABLED:"true",
     SMART_REMINDERS_ENABLED:"true",
     SMART_PUSH_DEVICE_ENROLLMENT_ENABLED:"true",
+    SMART_PUSH_PILOT_TENANT_ID:"10000000-0000-4000-8000-000000000001",
+    SMART_PUSH_PILOT_TEACHER_USER_ID:"10000000-0000-4000-8000-000000000020",
     FIREBASE_FCM_PROJECT_ID:account.project_id,
     FIREBASE_FCM_SERVICE_ACCOUNT_JSON:JSON.stringify(account)
   },pair};
@@ -39,6 +41,21 @@ test("sender is wholly inert while any independent activation flag is off",async
     });
     assert.equal(result.code,"delivery_disabled");
     assert.equal(result.status,0);
+  }
+});
+test("missing exact pilot teacher or school forbids OAuth and FCM sending even when all three flags are true",async()=>{
+  const {env}=await credential();
+  for(const override of [
+    {SMART_PUSH_PILOT_TENANT_ID:""},
+    {SMART_PUSH_PILOT_TEACHER_USER_ID:""},
+    {SMART_PUSH_PILOT_TEACHER_USER_ID:"INVALID"},
+    {SMART_PUSH_PILOT_TENANT_ID:"00000000-0000-0000-0000-000000000000"}
+  ]){
+    const value={...env,...override};
+    const response=await sendFcmTeacherReminder(value,token,"attendance",{
+      fetcher:async()=>{throw Error("Blocked pilot must never make any network request");}
+    });
+    assert.equal(response.code,"delivery_disabled");
   }
 });
 test("missing or mismatched Firebase project and arbitrary OAuth endpoint fail closed",async()=>{
