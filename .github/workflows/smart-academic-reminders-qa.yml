@@ -70,5 +70,9 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -f database/reference-compat/0111_smart_push_optin_devices.sql
           psql -X -v ON_ERROR_STOP=1 -f database/reference-compat/0112_smart_push_fcm_dispatch.sql
           psql -X -v ON_ERROR_STOP=1 -f tests/fixtures/smart-reminder-queue-integration.sql
+          psql -X -v ON_ERROR_STOP=1 -f database/reference-compat/0113_smart_reminder_deadlines.sql
+          sed 's/0110_smart_reminder_preview.sql/0113_smart_reminder_deadlines.sql/' scripts/smart-reminders-qa-clock.mjs > /tmp/deadline-clock.mjs
+          node /tmp/deadline-clock.mjs /tmp/edusentia-smart-reminder-synthetic-clock.sql
+          psql -X -v ON_ERROR_STOP=1 -f /tmp/edusentia-smart-reminder-synthetic-clock.sql
           psql -X -v ON_ERROR_STOP=1 -f tests/fixtures/smart-reminders-acceptance.sql
           node --test tests/smart-reminders-source.test.mjs
