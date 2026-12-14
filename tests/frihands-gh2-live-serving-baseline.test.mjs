@@ -61,7 +61,10 @@ function fakeFetch(log,opts={}){
   log.push({url,method:init.method});
   const response=(result,status=200)=>new Response(JSON.stringify(result),
     {status,headers:{"content-type":"application/json"}});
-  if(url.endsWith("/deployments"))return response({success:true,result:opts.deploy||deploy});
+  if(url.endsWith("/deployments")){
+    const callNumber=log.filter(x=>x.url.endsWith("/deployments")).length;
+    return response({success:true,result:callNumber>1&&opts.moved?opts.moved:(opts.deploy||deploy)});
+  }
   if(url.includes("/versions/"))return response({success:true,result:opts.version||version});
   if(url.endsWith("/secrets"))return response({success:true,result:opts.secrets||secrets});
   if(url.endsWith("/api/billing/paystack/webhook"))
