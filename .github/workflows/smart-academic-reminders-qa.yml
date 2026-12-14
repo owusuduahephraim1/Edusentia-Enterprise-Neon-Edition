@@ -2,6 +2,8 @@ name: Smart Academic Reminders SQL 17 (SYNTHETIC ONLY)
 on:
   pull_request:
     paths:
+      - 'worker/src/smart-push-pilot.ts'
+      - 'tests/smart-push-pilot-scope.test.mjs'
       - 'database/reference-compat/0110_smart_reminder_preview.sql'
       - 'database/reference-compat/install-operational-parity.sh'
       - 'tests/fixtures/smart-reminders-*.sql'
