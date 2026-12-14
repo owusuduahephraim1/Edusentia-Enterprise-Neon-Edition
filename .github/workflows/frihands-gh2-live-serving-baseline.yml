@@ -66,7 +66,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Inspect exact 100% serving Worker: approved OFF or live flags, R2, secrets, webhook GET
+      - name: 'Inspect exact 100% serving Worker: approved OFF or live flags, R2, secrets, webhook GET'
         run: |
           set -euo pipefail
           node scripts/frihands-gh2-live-serving-baseline.mjs
