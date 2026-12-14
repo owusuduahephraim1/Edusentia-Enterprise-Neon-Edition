@@ -61,13 +61,13 @@ BEGIN
           s.assurance_level,m.role
      FROM public.smart_push_devices d
      JOIN authn.sessions s ON s.id=d.session_id AND s.user_id=d.user_id
-       AND s.tenant_id=d.tenant_id AND s.expires_at>now() AND s.revoked_at IS NULL
+       AND s.tenant_id=d.tenant_id AND s.revoked_at IS NULL
      JOIN authn.users u ON u.id=d.user_id AND u.disabled_at IS NULL
      JOIN app.tenant_memberships m ON m.user_id=d.user_id AND m.tenant_id=d.tenant_id
        AND m.status='active' AND m.role=s.role
        AND m.role IN ('class_teacher','subject_teacher')
      JOIN app.tenants t ON t.id=d.tenant_id AND t.status='active'
-    WHERE d.revoked_at IS NULL AND d.consent_at<=now()
+    WHERE d.revoked_at IS NULL AND d.consent_at<=now() AND d.grant_expires_at>now()
     ORDER BY d.last_seen_at DESC,d.id
     LIMIT least(v_limit*8,192)
  LOOP
@@ -140,9 +140,10 @@ BEGIN
         s.assurance_level,m.role INTO v
    FROM public.smart_push_deliveries j
    JOIN public.smart_push_devices d ON d.id=j.device_id AND d.revoked_at IS NULL
+     AND d.grant_expires_at>now()
      AND j.tenant_id=d.tenant_id
    JOIN authn.sessions s ON s.id=d.session_id AND s.user_id=d.user_id
-     AND s.tenant_id=d.tenant_id AND s.expires_at>now() AND s.revoked_at IS NULL
+     AND s.tenant_id=d.tenant_id AND s.revoked_at IS NULL
    JOIN authn.users u ON u.id=d.user_id AND u.disabled_at IS NULL
    JOIN app.tenant_memberships m ON m.user_id=d.user_id AND m.tenant_id=d.tenant_id
      AND m.status='active' AND m.role=s.role AND m.role IN ('class_teacher','subject_teacher')
