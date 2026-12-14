@@ -1,0 +1,79 @@
+name: Payment serving-source and rollback inventory (READ ONLY, NO CHARGE)
+
+on:
+  pull_request:
+    paths:
+      - 'scripts/payment-serving-provenance-readonly.mjs'
+      - 'tests/payment-serving-provenance-readonly.test.mjs'
+      - '.github/workflows/payment-serving-provenance-readonly.yml'
+  workflow_dispatch:
+    inputs:
+      action:
+        description: 'Read Cloudflare metadata and module digest only. NO charge, deployment, or source-parity approval.'
+        required: true
+        type: choice
+        options:
+          - ATTEST_PAYMENT_SERVING_PROVENANCE_READONLY
+      expected_serving_version:
+        description: 'Copy the exact 100%-serving Worker version ID from a separate owner-protected GET audit.'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  synthetic-get-only:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Exercise no-secret, fail-closed synthetic metadata checks
+        run: |
+          set -euo pipefail
+          node --check scripts/payment-serving-provenance-readonly.mjs
+          node --test tests/payment-serving-provenance-readonly.test.mjs
+      - name: Verify no deploy or charge steps
+        run: |
+          set -euo pipefail
+          ! grep -Eq '(wrangler (versions |)deploy|curl .* -X POST|paystack.co/transaction/initialize)' .github/workflows/payment-serving-provenance-readonly.yml
+          echo 'SYNTHETIC_PAYMENT_PROVENANCE_GET_ONLY_PASS'
+
+  owner-protected-cloudflare-get:
+    needs: synthetic-get-only
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.repository == 'owusuduahephraim1/Edusentia-Enterprise-Neon-Edition' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor == 'owusuduahephraim1' &&
+      github.triggering_actor == github.actor &&
+      inputs.action == 'ATTEST_PAYMENT_SERVING_PROVENANCE_READONLY'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment:
+      name: paystack-live-verification
+    env:
+      PAYMENT_PROVENANCE_ACTION: ${{ inputs.action }}
+      EXPECTED_SERVING_VERSION: ${{ inputs.expected_serving_version }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Inspect serving module hashes and the two known rollback descriptors via GET ONLY
+        run: |
+          set -euo pipefail
+          node scripts/payment-serving-provenance-readonly.mjs
+      - name: Record non-release limitations
+        if: always()
+        run: |
+          echo 'Diagnostic only: no Paystack transaction, Neon write, Cloudflare deployment, rollback, merchant payout or webhook POST. Current source-bundle parity and executed rollback remain separately gated.' >> "$GITHUB_STEP_SUMMARY"
