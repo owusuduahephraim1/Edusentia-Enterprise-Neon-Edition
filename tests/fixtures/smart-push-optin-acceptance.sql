@@ -55,6 +55,11 @@ BEGIN
   IF (public.smart_push_preferences(session1)->>'registeredDeviceCount')::int<>0
     OR (public.smart_push_preferences(session2)->>'registeredDeviceCount')::int<>1
     THEN RAISE EXCEPTION 'stale session survived re-enrollment'; END IF;
+  result:=public.smart_push_preferences(session2);
+  IF result->>'attendanceEnabled'<>'false' OR result->>'sbaEnabled'<>'true'
+    OR result->>'quietStart'<>'21:30' OR result->>'quietEnd'<>'06:15' THEN
+    RAISE EXCEPTION 'Firebase token rotation discarded the same teachers notification choices: %',result;
+  END IF;
   changed:=public.smart_push_revoke(session1,NULL);
   IF changed<>0 THEN RAISE EXCEPTION 'stale session revoked new session device'; END IF;
   changed:=public.smart_push_revoke(session2,NULL);
