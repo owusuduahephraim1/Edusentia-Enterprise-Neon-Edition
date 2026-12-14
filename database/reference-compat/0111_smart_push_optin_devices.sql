@@ -8,7 +8,7 @@ CREATE TABLE public.smart_push_devices (
   user_id uuid NOT NULL,
   session_id uuid NOT NULL,
   token_digest text NOT NULL CHECK(token_digest ~ '^[a-f0-9]{64}$'),
-  sealed_token text NOT NULL CHECK (length(sealed_token) BETWEEN 35 AND 8192),
+  sealed_token text NOT NULL CHECK ((revoked_at IS NOT NULL AND sealed_token='REVOKED') OR (revoked_at IS NULL AND length(sealed_token) BETWEEN 35 AND 8192)),
   device_digest text NOT NULL CHECK(device_digest ~ '^[a-f0-9]{64}$'),
   attendance_enabled boolean NOT NULL DEFAULT true,
   sba_enabled boolean NOT NULL DEFAULT true,
