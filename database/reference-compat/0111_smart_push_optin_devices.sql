@@ -46,6 +46,10 @@ DECLARE
   v_tenant uuid := app.current_tenant_id();
   v_user uuid := auth.uid();
   v_role text := public.current_app_role()::text;
+  v_attendance boolean := true;
+  v_sba boolean := true;
+  v_quiet_start time := time '20:00';
+  v_quiet_end time := time '06:00';
 BEGIN
   IF v_tenant IS NULL OR v_user IS NULL OR
      v_role NOT IN ('class_teacher','subject_teacher') THEN
@@ -56,14 +60,28 @@ BEGIN
     OR length(p_sealed_token) NOT BETWEEN 35 AND 8192 THEN
     RAISE EXCEPTION 'PUSH_ENROLL_INVALID_INPUT' USING ERRCODE='22023';
   END IF;
+  -- Keep same-teacher choices when a Firebase token rotates on the same
+  -- physical device. Never import choices from another user or school.
+  SELECT d.attendance_enabled,d.sba_enabled,d.quiet_start,d.quiet_end
+    INTO v_attendance,v_sba,v_quiet_start,v_quiet_end
+    FROM public.smart_push_devices d
+   WHERE d.tenant_id=v_tenant AND d.user_id=v_user
+     AND d.device_digest=p_device_digest AND d.revoked_at IS NULL
+   ORDER BY d.last_seen_at DESC LIMIT 1;
+  v_attendance:=coalesce(v_attendance,true);
+  v_sba:=coalesce(v_sba,true);
+  v_quiet_start:=coalesce(v_quiet_start,time '20:00');
+  v_quiet_end:=coalesce(v_quiet_end,time '06:00');
   -- A previously assigned token/device cannot keep a second active owner
   -- within the same isolated tenant database.
   DELETE FROM public.smart_push_devices d
    WHERE d.tenant_id=v_tenant AND
       (d.token_digest=p_token_digest OR d.device_digest=p_device_digest);
   INSERT INTO public.smart_push_devices(
-    tenant_id,user_id,session_id,token_digest,sealed_token,device_digest
-  ) VALUES(v_tenant,v_user,p_session,p_token_digest,p_sealed_token,p_device_digest);
+    tenant_id,user_id,session_id,token_digest,sealed_token,device_digest,
+    attendance_enabled,sba_enabled,quiet_start,quiet_end
+  ) VALUES(v_tenant,v_user,p_session,p_token_digest,p_sealed_token,p_device_digest,
+    v_attendance,v_sba,v_quiet_start,v_quiet_end);
   RETURN jsonb_build_object('registered',true,'deliveryEnabled',false);
 END $f$;
 
