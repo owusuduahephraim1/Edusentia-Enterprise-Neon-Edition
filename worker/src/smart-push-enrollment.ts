@@ -100,3 +100,48 @@ export async function handleSmartPushDevice(
   }
   return error("method_not_allowed","Unsupported push preference method",405,requestId);
 }
+
+/** Decrypt a token only inside the protected scheduled sender, with exact
+ *  tenant/user/session/device authenticated data and an HMAC lookup match. */
+export async function openSealedPushToken(
+  env:Env,record:{
+    tenantId:string;userId:string;sessionId:string;
+    deviceDigest:string;tokenDigest:string;sealedToken:string;
+  }
+):Promise<string>{
+  if(!/^[0-9a-f]{64}$/.test(record.deviceDigest)||
+     !/^[0-9a-f]{64}$/.test(record.tokenDigest))throw Error("push_context_invalid");
+  const segments=String(record.sealedToken||"").split(".");
+  if(segments.length!==3||segments[0]!=="v1"||
+    !/^[A-Za-z0-9_-]{16}$/.test(segments[1])||
+    !/^[A-Za-z0-9_-]{40,5500}$/.test(segments[2]))throw Error("push_ciphertext_invalid");
+  const bytesFromUrl=(part:string)=>{
+    const binary=atob(part.replace(/-/g,"+").replace(/_/g,"/").padEnd(Math.ceil(part.length/4)*4,"="));
+    const output=new Uint8Array(binary.length);
+    for(let i=0;i<binary.length;i++)output[i]=binary.charCodeAt(i);
+    return output;
+  };
+  const iv=bytesFromUrl(segments[1]),ciphertext=bytesFromUrl(segments[2]);
+  if(iv.length!==12)throw Error("push_ciphertext_invalid");
+  const raw=keyMaterial(env);
+  const key=await crypto.subtle.importKey("raw",raw,{name:"AES-GCM"},false,["decrypt"]);
+  const aad=encoder.encode([
+    record.tenantId,record.userId,record.sessionId,record.deviceDigest
+  ].join(":"));
+  let token:string;
+  try{
+    const decrypted=await crypto.subtle.decrypt({
+      name:"AES-GCM",iv:new Uint8Array(iv),additionalData:aad
+    },key,new Uint8Array(ciphertext));
+    token=new TextDecoder("utf-8",{fatal:true}).decode(decrypted);
+  }catch{throw Error("push_ciphertext_authentication_failed");}
+  if(!FCM.test(token))throw Error("push_plaintext_invalid");
+  const hmac=await crypto.subtle.importKey(
+    "raw",raw,{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+  const digest=new Uint8Array(await crypto.subtle.sign(
+    "HMAC",hmac,encoder.encode("edusentia:push:token:v1:"+token)));
+  const expected=Array.from(digest,x=>x.toString(16).padStart(2,"0")).join("");
+  let mismatch=0;for(let i=0;i<64;i++)mismatch|=expected.charCodeAt(i)^record.tokenDigest.charCodeAt(i);
+  if(mismatch!==0)throw Error("push_token_integrity_failed");
+  return token;
+}
