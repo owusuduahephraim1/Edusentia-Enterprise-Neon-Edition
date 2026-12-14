@@ -97,6 +97,7 @@ DECLARE
  v_tenant uuid:=app.current_tenant_id();
  v_user uuid:=auth.uid();
  v_count integer;
+ v_prefs record;
 BEGIN
  IF v_tenant IS NULL OR v_user IS NULL OR
     public.current_app_role()::text NOT IN ('class_teacher','subject_teacher') THEN
@@ -104,15 +105,54 @@ BEGIN
  END IF;
  SELECT count(*)::integer INTO v_count FROM public.smart_push_devices
   WHERE tenant_id=v_tenant AND user_id=v_user AND session_id=p_session AND revoked_at IS NULL;
- RETURN jsonb_build_object('registeredDeviceCount',v_count,'deliveryEnabled',false);
+ SELECT attendance_enabled,sba_enabled,quiet_start,quiet_end INTO v_prefs
+  FROM public.smart_push_devices
+  WHERE tenant_id=v_tenant AND user_id=v_user AND session_id=p_session AND revoked_at IS NULL
+  ORDER BY last_seen_at DESC LIMIT 1;
+ RETURN jsonb_build_object(
+   'registeredDeviceCount',v_count,'deliveryEnabled',false,
+   'attendanceEnabled',coalesce(v_prefs.attendance_enabled,true),
+   'sbaEnabled',coalesce(v_prefs.sba_enabled,true),
+   'quietStart',coalesce(to_char(v_prefs.quiet_start,'HH24:MI'),'20:00'),
+   'quietEnd',coalesce(to_char(v_prefs.quiet_end,'HH24:MI'),'06:00'));
+END $f$;
+
+-- Preferences are scoped to the current tenant, teacher and active session.
+CREATE FUNCTION public.smart_push_set_preferences(
+  p_session uuid,p_attendance boolean,p_sba boolean,p_quiet_start time,p_quiet_end time
+) RETURNS integer LANGUAGE plpgsql SECURITY DEFINER
+SET search_path TO 'public','auth','app','pg_temp'
+AS $f$
+DECLARE
+ v_tenant uuid:=app.current_tenant_id();
+ v_user uuid:=auth.uid();
+ v_count integer;
+BEGIN
+ IF v_tenant IS NULL OR v_user IS NULL OR
+    public.current_app_role()::text NOT IN ('class_teacher','subject_teacher') THEN
+   RAISE EXCEPTION 'PUSH_PREFERENCES_NOT_AUTHORIZED' USING ERRCODE='42501';
+ END IF;
+ IF p_session IS NULL OR p_attendance IS NULL OR p_sba IS NULL
+   OR p_quiet_start IS NULL OR p_quiet_end IS NULL THEN
+   RAISE EXCEPTION 'PUSH_PREFERENCES_INVALID' USING ERRCODE='22023';
+ END IF;
+ UPDATE public.smart_push_devices SET
+   attendance_enabled=p_attendance,sba_enabled=p_sba,
+   quiet_start=p_quiet_start,quiet_end=p_quiet_end,last_seen_at=now()
+ WHERE tenant_id=v_tenant AND user_id=v_user AND session_id=p_session
+   AND revoked_at IS NULL;
+ GET DIAGNOSTICS v_count=ROW_COUNT;
+ RETURN v_count;
 END $f$;
 
 REVOKE ALL ON FUNCTION public.smart_push_enroll(uuid,text,text,text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.smart_push_revoke(uuid,text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.smart_push_preferences(uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.smart_push_set_preferences(uuid,boolean,boolean,time,time) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.smart_push_enroll(uuid,text,text,text) TO edusentia_worker_runtime;
 GRANT EXECUTE ON FUNCTION public.smart_push_revoke(uuid,text) TO edusentia_worker_runtime;
 GRANT EXECUTE ON FUNCTION public.smart_push_preferences(uuid) TO edusentia_worker_runtime;
+GRANT EXECUTE ON FUNCTION public.smart_push_set_preferences(uuid,boolean,boolean,time,time) TO edusentia_worker_runtime;
 INSERT INTO app.schema_migrations(version) VALUES('0111_smart_push_optin_devices')
   ON CONFLICT DO NOTHING;
 COMMIT;
