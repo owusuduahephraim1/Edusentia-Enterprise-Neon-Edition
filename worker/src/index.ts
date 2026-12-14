@@ -2,6 +2,7 @@ import type { Env } from "./types";
 import { route } from "./routes";
 import { corsHeaders, error, isAllowedAppOrigin, withHeaders } from "./http";
 import { dispatchScheduledNotifications } from "./notification-dispatcher";
+import { dispatchScheduledSmartPush } from "./smart-push-dispatcher";
 import { dispatchPlatformEmails } from "./platform-email-notifications";
 import { dispatchScheduledBackups } from "./backup-service";
 import { platformPackageMaintenance } from "./platform-package-service";
@@ -30,6 +31,11 @@ export default { async fetch(request:Request,env:Env):Promise<Response>{
 },
   async scheduled(controller:ScheduledController,env:Env,ctx:ExecutionContext):Promise<void>{
     ctx.waitUntil(dispatchScheduledNotifications(env));
+    if(env.SMART_PUSH_DELIVERY_ENABLED==="true"&&
+       env.SMART_PUSH_DEVICE_ENROLLMENT_ENABLED==="true"&&
+       env.SMART_REMINDERS_ENABLED==="true"){
+      ctx.waitUntil(dispatchScheduledSmartPush(env));
+    }
     if(env.PLATFORM_EMAIL_NOTIFICATIONS_ENABLED==="true"){
       ctx.waitUntil(dispatchPlatformEmails(env));
     }
