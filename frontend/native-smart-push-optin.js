@@ -47,9 +47,9 @@
     mounting=true;
     const panel=document.createElement("section");
     panel.className="panel pad";panel.id="edusentiaPushPanel";
-    panel.innerHTML='<h4>Android background reminders</h4><p id="edusentiaPushStatus" class="muted" role="status">Checking school notification activation…</p><div class="button-row"><button type="button" class="button secondary small" id="edusentiaPushEnable" hidden>Enable on this device</button><button type="button" class="button outline small" id="edusentiaPushDisable" hidden>Disable on this device</button></div>';
+    panel.innerHTML='<h4>Android background reminders</h4><p id="edusentiaPushStatus" class="muted" role="status">Checking school notification activation…</p><div class="button-row"><button type="button" class="button secondary small" id="edusentiaPushEnable" hidden>Enable on this device</button><button type="button" class="button outline small" id="edusentiaPushDisable" hidden>Disable this session</button></div><form id="edusentiaPushPreferences" class="form-stack" hidden><div class="form-grid"><label class="field"><span><input type="checkbox" name="attendance"> Attendance reminders</span></label><label class="field"><span><input type="checkbox" name="sba"> Incomplete SBA reminders</span></label><label class="field"><span>Quiet hours start (Ghana time)</span><input name="quietStart" type="time" required value="20:00"></label><label class="field"><span>Quiet hours end (Ghana time)</span><input name="quietEnd" type="time" required value="06:00"></label></div><p class="muted">Notifications are suppressed during quiet hours. Your school must separately approve background delivery.</p><div class="button-row"><button class="button secondary small" type="submit">Save notification preferences</button></div></form>';
     main.insertBefore(panel,main.querySelector("section.panel")||null);
-    const status=panel.querySelector("#edusentiaPushStatus"),enable=panel.querySelector("#edusentiaPushEnable"),disable=panel.querySelector("#edusentiaPushDisable");
+    const status=panel.querySelector("#edusentiaPushStatus"),enable=panel.querySelector("#edusentiaPushEnable"),disable=panel.querySelector("#edusentiaPushDisable"),prefsForm=panel.querySelector("#edusentiaPushPreferences");
     try{
       const preferences=await request("GET","/api/smart-push/preferences");
       if(!preferences.enabled){
@@ -60,6 +60,29 @@
         "This Android session is enrolled. Server-side delivery will start only after protected school approval.":
         "Choose Enable to grant permission and enroll only this authenticated device.";
       enable.hidden=false;disable.hidden=!(preferences.registeredDeviceCount>0);
+      prefsForm.hidden=!(preferences.registeredDeviceCount>0);
+      prefsForm.elements.attendance.checked=preferences.attendanceEnabled!==false;
+      prefsForm.elements.sba.checked=preferences.sbaEnabled!==false;
+      prefsForm.elements.quietStart.value=String(preferences.quietStart||"20:00");
+      prefsForm.elements.quietEnd.value=String(preferences.quietEnd||"06:00");
+      prefsForm.addEventListener("submit",async event=>{
+        event.preventDefault();
+        const save=prefsForm.querySelector('button[type="submit"]');
+        if(save.disabled)return;
+        save.disabled=true;
+        try{
+          const payload={
+            attendance:prefsForm.elements.attendance.checked,
+            sba:prefsForm.elements.sba.checked,
+            quietStart:prefsForm.elements.quietStart.value,
+            quietEnd:prefsForm.elements.quietEnd.value
+          };
+          const changed=await request("PUT","/api/smart-push/preferences",payload);
+          if(Number(changed.updated||0)<1)throw Error("No active device was found for these preferences.");
+          status.textContent="Your notification preferences were saved for this authenticated session.";
+        }catch{status.textContent="Notification preferences were not saved. Retry when your device is enrolled.";}
+        finally{save.disabled=false;}
+      });
       enable.addEventListener("click",async()=>{
         enable.disabled=true;
         let reply;
@@ -75,6 +98,7 @@
             "Device enrolled securely. Background delivery remains disabled until the protected release is approved.":
             "Device enrollment was not confirmed.";
           disable.hidden=!outcome.registered;
+          prefsForm.hidden=!outcome.registered;
         }catch{
           status.textContent="Device enrollment did not complete. Notifications remain disabled.";
           await native("disable").catch(()=>{});
@@ -87,7 +111,8 @@
           await request("DELETE","/api/smart-push/device",{});
           await native("disable");
           disable.hidden=true;
-          status.textContent="Android notifications disabled for this signed-in device.";
+          prefsForm.hidden=true;
+          status.textContent="Android notifications revoked for this signed-in session.";
         }catch{status.textContent="Could not confirm revocation. Retry while signed in.";}
         finally{disable.disabled=false;}
       });
@@ -100,5 +125,10 @@
     if(content)observer.observe(content,{childList:true,subtree:false});
     void mount();
   },{once:true});
+  // Server logout revokes token rows. Native token deletion prevents renewed
+  // Firebase registration if a teacher signs into a different school later.
+  document.addEventListener("click",event=>{
+    if(event.target?.closest?.("#logoutButton"))void native("disable").catch(()=>{});
+  },true);
   window.EdusentiaSmartPushUI=Object.freeze({mount});
 })();
