@@ -125,10 +125,12 @@ BEGIN
    RAISE EXCEPTION 'PUSH_PREFERENCES_NOT_AUTHORIZED' USING ERRCODE='42501';
  END IF;
  SELECT count(*)::integer INTO v_count FROM public.smart_push_devices
-  WHERE tenant_id=v_tenant AND user_id=v_user AND session_id=p_session AND revoked_at IS NULL;
+  WHERE tenant_id=v_tenant AND user_id=v_user AND session_id=p_session AND revoked_at IS NULL
+     AND grant_expires_at>now();
  SELECT attendance_enabled,sba_enabled,quiet_start,quiet_end INTO v_prefs
   FROM public.smart_push_devices
   WHERE tenant_id=v_tenant AND user_id=v_user AND session_id=p_session AND revoked_at IS NULL
+     AND grant_expires_at>now()
   ORDER BY last_seen_at DESC LIMIT 1;
  RETURN jsonb_build_object(
    'registeredDeviceCount',v_count,'deliveryEnabled',false,
@@ -162,7 +164,7 @@ BEGIN
    attendance_enabled=p_attendance,sba_enabled=p_sba,
    quiet_start=p_quiet_start,quiet_end=p_quiet_end,last_seen_at=now()
  WHERE tenant_id=v_tenant AND user_id=v_user AND session_id=p_session
-   AND revoked_at IS NULL;
+   AND revoked_at IS NULL AND grant_expires_at>now();
  GET DIAGNOSTICS v_count=ROW_COUNT;
  RETURN v_count;
 END $f$;
