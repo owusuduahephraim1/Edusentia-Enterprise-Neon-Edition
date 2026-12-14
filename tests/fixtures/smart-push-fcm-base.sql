@@ -35,6 +35,9 @@ LANGUAGE sql STABLE AS $f$
       AND app.current_tenant_id()='00000000-0000-4000-8000-000000000010'::uuid
     THEN jsonb_build_array(jsonb_build_object(
       'kind','attendance','due',true,
-      'reminderKey','attendance:00000000-0000-4000-8000-000000000050:synthetic'))
+      'reminderKey','attendance:00000000-0000-4000-8000-000000000050:synthetic'),
+      jsonb_build_object(
+      'kind','attendance','due',true,
+      'reminderKey','attendance:00000000-0000-4000-8000-000000000051:synthetic'))
     ELSE '[]'::jsonb END
 $f$;
