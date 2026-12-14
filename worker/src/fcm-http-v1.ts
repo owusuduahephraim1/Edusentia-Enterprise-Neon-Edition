@@ -5,6 +5,7 @@
  * Zero sends occur unless the separate scheduled dispatcher explicitly calls it.
  */
 import type {Env} from "./types";
+import {smartPushPilotScope} from "./smart-push-pilot";
 
 const OAUTH_TOKEN_URL="https://oauth2.googleapis.com/token";
 const FCM_SCOPE="https://www.googleapis.com/auth/firebase.messaging";
@@ -87,7 +88,8 @@ export async function sendFcmTeacherReminder(
 ):Promise<FcmSendResult>{
   if(env.SMART_PUSH_DELIVERY_ENABLED!=="true"||
       env.SMART_REMINDERS_ENABLED!=="true"||
-      env.SMART_PUSH_DEVICE_ENROLLMENT_ENABLED!=="true")
+      env.SMART_PUSH_DEVICE_ENROLLMENT_ENABLED!=="true"||
+      !smartPushPilotScope(env))
     return {ok:false,permanent:true,code:"delivery_disabled",status:0};
   if(!FCM_DEVICE_TOKEN.test(token)||!["attendance","sba"].includes(category))
     return {ok:false,permanent:true,code:"invalid_target",status:0};
