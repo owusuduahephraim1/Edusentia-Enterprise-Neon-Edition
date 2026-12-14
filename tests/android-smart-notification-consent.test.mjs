@@ -44,6 +44,19 @@ test('web opt-in checks authenticated Worker readiness BEFORE requesting native 
  assert.match(js,/\["class_teacher","subject_teacher"\]/);
  assert.match(html,/native-smart-push-optin\.js\?v=20261214-android-consent-gated/);
 });
+test('FCM rotation stores no token and only re-enrolls after previously consented session',()=>{
+ const receiver=read('native/android/app/src/main/java/app/edusentia/enterprise/neon/EdusentiaFirebaseMessagingService.java');
+ assert.match(receiver,/putBoolean\("needsRebind", true\)/);
+ assert.doesNotMatch(receiver,/putString\([^\n]*token/);
+ assert.match(native,/if \("status"\.equals\(type\)\)/);
+ assert.match(native,/if \("confirm"\.equals\(type\)\)/);
+ assert.match(js,/preferences\.registeredDeviceCount>0/);
+ assert.match(js,/native\("status"\)/);
+ assert.match(js,/nativeState\.status==="refresh_required"/);
+ assert.match(js,/outcome\.registered/);
+ assert.match(js,/native\("confirm"\)/);
+ assert.ok(js.indexOf('if(!outcome.registered)')<js.indexOf('native("confirm")'));
+});
 test('signed-production FCM receiver remains disabled until separate protected release',()=>{
  assert.match(manifest,/firebase_messaging_auto_init_enabled" android:value="false"/);
  assert.match(manifest,/android:enabled="@bool\/edusentia_push_enabled"/);
