@@ -50,3 +50,16 @@ test('signed-production FCM receiver remains disabled until separate protected r
  const settings=read('native/android/app/src/main/res/values/notification_features.xml');
  assert.match(settings,/edusentia_push_enabled">false/);
 });
+
+test('debug-only receiver supports a real test handset, while signed release stays disabled',()=>{
+ const debug=read('native/android/app/src/debug/res/values/notification_features.xml');
+ const release=read('native/android/app/src/main/res/values/notification_features.xml');
+ assert.match(debug,/<bool name="edusentia_push_enabled">true<\/bool>/);
+ assert.match(release,/<bool name="edusentia_push_enabled">false<\/bool>/);
+ assert.match(manifest,/firebase_messaging_auto_init_enabled" android:value="false"/);
+ const service=read('native/android/app/src/main/java/app/edusentia/enterprise/neon/EdusentiaFirebaseMessagingService.java');
+ assert.match(service,/onMessageReceived\(RemoteMessage remoteMessage\)/);
+ assert.match(service,/POST_NOTIFICATIONS/);
+ assert.match(service,/data.get\("category"\)/);
+ assert.doesNotMatch(service,/getNotification\(\)\.getTitle\(\)|Log\.d\([^\n]*token/);
+});
