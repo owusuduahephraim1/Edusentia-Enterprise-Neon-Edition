@@ -24,7 +24,9 @@
     "PAYSTACK_WEBHOOK_SIGNING_MODE": "disabled",
     "PAYSTACK_WEBHOOK_DIAGNOSTIC_ENABLED": "false",
     "PAYSTACK_WEBHOOK_DIAGNOSTIC_EXPIRES_AT": "",
-    "SMART_REMINDERS_ENABLED": "false"
+    "SMART_REMINDERS_ENABLED": "false",
+    "SMART_PUSH_DEVICE_ENROLLMENT_ENABLED": "false",
+    "SMART_PUSH_DELIVERY_ENABLED": "false"
   },
   "ai": {
     "binding": "AI"
@@ -60,7 +62,9 @@
         "TURNSTILE_TEST_MODE": "true",
         "PAYSTACK_WEBHOOK_SIGNING_MODE": "legacy",
         "PAYSTACK_QA_TEST_CONTACT_EMAIL": "edusentia-test+qa-admin@example.com",
-        "SMART_REMINDERS_ENABLED": "false"
+        "SMART_REMINDERS_ENABLED": "false",
+        "SMART_PUSH_DEVICE_ENROLLMENT_ENABLED": "false",
+        "SMART_PUSH_DELIVERY_ENABLED": "false"
       },
       "r2_buckets": [
         {

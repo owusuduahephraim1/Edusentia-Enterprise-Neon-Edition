@@ -158,6 +158,18 @@ else
   echo "Smart reminder schema skipped: protected release approval not present."
 fi
 
+# Separate owner-protected DML gate. Never authorize merely because the
+# read-only smart reminder preview (0110) was approved or installed.
+if [ "${SMART_PUSH_DEVICE_SCHEMA_RELEASE_APPROVED:-false}" = "true" ]; then
+  if ! has_migration "0110_smart_reminder_preview"; then
+    echo "::error::Smart push device enrollment requires read-only reminder schema 0110 first." >&2
+    exit 1
+  fi
+  run_once "0111_smart_push_optin_devices" "$DIR/0111_smart_push_optin_devices.sql"
+else
+  echo "Smart push device schema skipped: protected release approval not present."
+fi
+
 # Schema, row-level security and restricted grants are mandatory even for the
 # empty template. Do not expose the Worker before the post-migration check.
 psql "$TARGET_DATABASE_URL" -X -v ON_ERROR_STOP=1 \

@@ -18,6 +18,7 @@ import { handlePublicDocumentVerification } from "./public-document-verification
 import { handleTeachingLibrary } from "./teaching-library";
 import { handleSbaScores } from "./sba-scores";
 import { handleSmartReminders } from "./smart-reminders";
+import { handleSmartPushDevice } from "./smart-push-enrollment";
 import { handleGhanaStandards } from "./ghana-standards";
 import { schoolAccessForSession, restrictedRouteAllowed } from "./school-access";
 import { licenseActivationWindowFailure } from "./license-activation-window";
@@ -136,6 +137,22 @@ export async function route(request:Request,env:Env,requestId:string):Promise<Re
     return r;
   }
   if(method==="POST"&&p==="/api/auth/logout"){
+    // Best-effort revocation before session invalidation; logout MUST succeed
+    // even when the optional push schema is not yet released to a school.
+    if(env.SMART_PUSH_DEVICE_ENROLLMENT_ENABLED==="true"){
+      try{
+        const teacher=await authenticate(request,env);
+        if(teacher&&(teacher.role==="class_teacher"||teacher.role==="subject_teacher")){
+          const teacherSql=tenantDb(env,teacher.databaseName);
+          await tenantTx<any[]>(teacherSql,teacher,txn=>[
+            txn`select public.smart_push_revoke(${teacher.sessionId}::uuid,null::text) removed`
+          ]);
+        }
+      }catch{
+        // The session revocation below still removes authentication. The
+        // future dispatcher must independently reject revoked sessions.
+      }
+    }
     await logout(request,env);const r=json({ok:true});r.headers.append("set-cookie",clearCookie(env));return r;
   }
   if(method==="GET"&&p==="/api/session"){
@@ -181,6 +198,8 @@ export async function route(request:Request,env:Env,requestId:string):Promise<Re
   if(sbaResponse)return sbaResponse;
   const smartResponse=await handleSmartReminders(request,env,sql,ctx,requestId);
   if(smartResponse)return smartResponse;
+  const pushDeviceResponse=await handleSmartPushDevice(request,env,sql,ctx,requestId);
+  if(pushDeviceResponse)return pushDeviceResponse;
   if(method==="POST"&&p==="/api/compat/functions/tenant-auth-recovery"){
     const body=await readJson<Record<string,unknown>>(request);
     return json(await handleTenantAuthRecovery(env,sql,ctx,body));
