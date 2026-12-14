@@ -57,6 +57,12 @@ export interface Env {
   PLATFORM_EMAIL_NOTIFICATIONS_ENABLED?: string;
   /** Protected school-teacher reminder preview, never activates push by itself. */
   SMART_REMINDERS_ENABLED?: string;
+  /** Teacher device token lifecycle only, disabled until DB/RPC QA and protected release. */
+  SMART_PUSH_DEVICE_ENROLLMENT_ENABLED?: string;
+  /** Base64url 32-byte Worker-only AES-256-GCM and HMAC key, never committed or embedded in APK. */
+  SMART_PUSH_TOKEN_CRYPTO_KEY_B64?: string;
+  /** Independent protected opt-in for future Firebase HTTP v1 dispatch, always off until real-device acceptance. */
+  SMART_PUSH_DELIVERY_ENABLED?: string;
   /** Disabled by default; owner-protected activation needed for school password reset email. */
   SCHOOL_ADMIN_SELF_SERVICE_RESET_ENABLED?: string;
   BACKUP_ENCRYPTION_KEY?: string;
