@@ -13,6 +13,10 @@ test("authenticated teacher-only push routes cannot accept devices when feature 
   assert.match(handler,/SMART_PUSH_DEVICE_ENROLLMENT_ENABLED==="true"&&env.SMART_REMINDERS_ENABLED==="true"/);
   assert.match(handler,/if\(!enabled\)return json\(\{enabled:false,deliveryEnabled:false,registeredDeviceCount:0\}\)/);
   assert.match(handler,/body.consent!==true/);
+  assert.match(handler,/public\\.smart_push_set_preferences/);
+  assert.match(handler,/typeof attendance!=="boolean"\\|\\|typeof sba!=="boolean"/);
+  assert.match(schema,/quiet_start/);
+  assert.match(schema,/smart_push_set_preferences/);
   assert.match(handler,/UUID.test\(deviceId\)/);
   assert.match(handler,/FCM.test\(token\)/);
 });
