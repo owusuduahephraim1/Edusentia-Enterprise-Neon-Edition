@@ -88,6 +88,22 @@ BEGIN
       WHERE q->>'kind'='sba' AND q->>'view'='sba_scores') THEN
     RAISE EXCEPTION 'Partially saved SBA not detected: %',items;
   END IF;
+  INSERT INTO public.academic_period_controls(term_id,score_entry_deadline)
+    VALUES(termid,now()+interval '1 hour')
+    ON CONFLICT(term_id) DO UPDATE SET score_entry_deadline=excluded.score_entry_deadline;
+  IF NOT EXISTS(SELECT FROM jsonb_array_elements(public.smart_reminder_preview_weekday_test()) q
+      WHERE q->>'kind'='sba' AND q->>'due'='true') THEN
+    RAISE EXCEPTION 'Missing near-deadline SBA';
+  END IF;
+  UPDATE public.academic_period_controls SET scores_locked=true WHERE term_id=termid;
+  IF EXISTS(SELECT FROM jsonb_array_elements(public.smart_reminder_preview_weekday_test()) q WHERE q->>'kind'='sba') THEN
+    RAISE EXCEPTION 'Locked SBA leaked';
+  END IF;
+  UPDATE public.academic_period_controls SET scores_locked=false,score_entry_deadline=now()-interval '1 minute' WHERE term_id=termid;
+  IF EXISTS(SELECT FROM jsonb_array_elements(public.smart_reminder_preview_weekday_test()) q WHERE q->>'kind'='sba') THEN
+    RAISE EXCEPTION 'Expired SBA leaked';
+  END IF;
+  UPDATE public.academic_period_controls SET score_entry_deadline=null WHERE term_id=termid;
   -- A foreign enabled tenant with the same class/subject identifiers MUST
   -- not double-count this active tenant's task.
   IF (SELECT count(*) FROM jsonb_array_elements(items) q
