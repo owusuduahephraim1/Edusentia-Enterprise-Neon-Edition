@@ -191,15 +191,16 @@ if(process.argv[1]&&fileURLToPath(import.meta.url)===process.argv[1]){
   console.log("Webhook GET returned 405; actual signed delivery NOT verified.");
   console.log("Source bundle parity, original rollback, DB and merchant checks NOT attested; no release authorized.");
   if(process.env.GITHUB_STEP_SUMMARY)appendFileSync(process.env.GITHUB_STEP_SUMMARY,
-    "### FEC26 real-payment release: live Worker baseline (READ ONLY)\n"+
+    "### Edusentia currently serving Worker (READ ONLY; NO CHARGE)\n"+
     "- Worker: \`"+r.worker+"\`\n"+
     "- Active deployment: \`"+r.deploymentId+"\`\n"+
-    "- **Pinned 100% serving version:** \`"+r.versionId+"\`\n"+
-    "- Applicant login, access gate, R2, secret descriptors and payment OFF: **PASS**\n"+
+    "- **Observed 100% serving version:** \`"+r.versionId+"\`\n"+
+    "- Applicant, live-price (when enabled), R2 and secret descriptors: **PASS**\n"+
+    "- Observed binding profile: "+r.profile+" (NOT a release authorization)\\n"+
     "- Webhook GET denied as required: **PASS**\n"+
     "- Payment, email, traffic changes or Cloudflare writes: **NONE**\n"+
-    "- Cloudflare source bundle parity and tested rollback: **still required**\n"+
-    "- Genuine provider-origin signed event: **not yet certified**\n");
+    "- Source bundle parity, production authorization and tested rollback: **NOT CERTIFIED**\n"+
+    "- Signed provider-origin webhook delivery: **NOT CERTIFIED**\n");
  }catch(e){
   console.error("::error::"+String(e?.message||"FEC_SERVING_READONLY_UNVERIFIED").slice(0,165));
   process.exitCode=1;
