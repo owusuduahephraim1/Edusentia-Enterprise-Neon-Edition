@@ -15,6 +15,9 @@ CREATE TABLE public.smart_push_devices (
   quiet_start time NOT NULL DEFAULT TIME '20:00',
   quiet_end time NOT NULL DEFAULT TIME '06:00',
   consent_at timestamptz NOT NULL DEFAULT now(),
+  -- Explicit opt-in remains valid for 30 days even after an ordinary 8-hour
+  -- web session times out; explicit logout/security revocation still disables it.
+  grant_expires_at timestamptz NOT NULL DEFAULT (now()+interval '30 days'),
   last_seen_at timestamptz NOT NULL DEFAULT now(),
   revoked_at timestamptz,
   UNIQUE(tenant_id,token_digest),
@@ -23,7 +26,7 @@ CREATE TABLE public.smart_push_devices (
 CREATE INDEX smart_push_active_owner_idx ON public.smart_push_devices
   (tenant_id,user_id,session_id) WHERE revoked_at IS NULL;
 CREATE INDEX smart_push_current_consent_idx ON public.smart_push_devices
-  (consent_at) WHERE revoked_at IS NULL;
+  (grant_expires_at) WHERE revoked_at IS NULL;
 ALTER TABLE public.smart_push_devices ENABLE ROW LEVEL SECURITY;
 CREATE POLICY smart_push_self_policy ON public.smart_push_devices
   USING (tenant_id=app.current_tenant_id() AND user_id=auth.uid())
@@ -111,6 +114,7 @@ BEGIN
   ORDER BY last_seen_at DESC LIMIT 1;
  RETURN jsonb_build_object(
    'registeredDeviceCount',v_count,'deliveryEnabled',false,
+   'consentLifetimeDays',30,
    'attendanceEnabled',coalesce(v_prefs.attendance_enabled,true),
    'sbaEnabled',coalesce(v_prefs.sba_enabled,true),
    'quietStart',coalesce(to_char(v_prefs.quiet_start,'HH24:MI'),'20:00'),
