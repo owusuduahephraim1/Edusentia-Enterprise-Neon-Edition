@@ -26,7 +26,9 @@
     "PAYSTACK_WEBHOOK_DIAGNOSTIC_EXPIRES_AT": "",
     "SMART_REMINDERS_ENABLED": "false",
     "SMART_PUSH_DEVICE_ENROLLMENT_ENABLED": "false",
-    "SMART_PUSH_DELIVERY_ENABLED": "false"
+    "SMART_PUSH_DELIVERY_ENABLED": "false",
+    "SMART_PUSH_PILOT_TENANT_ID": "",
+    "SMART_PUSH_PILOT_TEACHER_USER_ID": ""
   },
   "ai": {
     "binding": "AI"
@@ -64,7 +66,9 @@
         "PAYSTACK_QA_TEST_CONTACT_EMAIL": "edusentia-test+qa-admin@example.com",
         "SMART_REMINDERS_ENABLED": "false",
         "SMART_PUSH_DEVICE_ENROLLMENT_ENABLED": "false",
-        "SMART_PUSH_DELIVERY_ENABLED": "false"
+        "SMART_PUSH_DELIVERY_ENABLED": "false",
+    "SMART_PUSH_PILOT_TENANT_ID": "",
+    "SMART_PUSH_PILOT_TEACHER_USER_ID": ""
       },
       "r2_buckets": [
         {
