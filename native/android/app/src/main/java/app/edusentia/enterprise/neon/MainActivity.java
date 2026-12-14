@@ -50,7 +50,8 @@ import com.google.android.play.core.install.model.UpdateAvailability;
 import java.util.Locale;
 
 public class MainActivity extends Activity {
-    private static final String HOME_URL = "https://owusuduahephraim1.github.io/Edusentia-Enterprise-Neon-Edition/";
+    private static final String STAGING_HOST = "edusentia-library-staging.pages.dev";
+    private static final String HOME_URL = BuildConfig.DEBUG ? "https://" + STAGING_HOST + "/" : "https://owusuduahephraim1.github.io/Edusentia-Enterprise-Neon-Edition/";
     private static final int FILE_CHOOSER_REQUEST = 6040;
     private static final int PLAY_UPDATE_REQUEST = 6050;
     private static final int DOCUMENT_SAVE_REQUEST = 6060;
@@ -229,11 +230,11 @@ public class MainActivity extends Activity {
             return;
         }
         WebViewCompat.addWebMessageListener(webView, "EdusentiaAndroidDownloads",
-                Collections.singleton("https://owusuduahephraim1.github.io"),
+                BuildConfig.DEBUG ? Collections.singleton("https://" + STAGING_HOST) : Collections.singleton("https://owusuduahephraim1.github.io"),
                 (view, message, origin, isMainFrame, reply) -> {
                     if (!isMainFrame || origin == null
                             || !"https".equalsIgnoreCase(origin.getScheme())
-                            || !"owusuduahephraim1.github.io".equalsIgnoreCase(origin.getHost())
+                            || !(BuildConfig.DEBUG ? STAGING_HOST : "owusuduahephraim1.github.io").equalsIgnoreCase(origin.getHost())
                             || !isEdusentiaUri(Uri.parse(view.getUrl()))) return;
                     handleDocumentMessage(message, reply);
                 });
@@ -245,11 +246,11 @@ public class MainActivity extends Activity {
     private void configureNativePushConsent() {
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return;
         WebViewCompat.addWebMessageListener(webView, "EdusentiaAndroidPush",
-                Collections.singleton("https://owusuduahephraim1.github.io"),
+                BuildConfig.DEBUG ? Collections.singleton("https://" + STAGING_HOST) : Collections.singleton("https://owusuduahephraim1.github.io"),
                 (view, message, origin, isMainFrame, reply) -> {
                     if (!isMainFrame || origin == null
                             || !"https".equalsIgnoreCase(origin.getScheme())
-                            || !"owusuduahephraim1.github.io".equalsIgnoreCase(origin.getHost())
+                            || !(BuildConfig.DEBUG ? STAGING_HOST : "owusuduahephraim1.github.io").equalsIgnoreCase(origin.getHost())
                             || !isEdusentiaUri(Uri.parse(view.getUrl()))) return;
                     runOnUiThread(() -> handleNativePushRequest(message, reply));
                 });
@@ -538,6 +539,7 @@ public class MainActivity extends Activity {
                 return openExternal(uri);
             }
 
+            if (BuildConfig.DEBUG) return !isEdusentiaUri(uri);
             if ("owusuduahephraim1.github.io".equals(host) && uri.getPath() != null
                     && uri.getPath().startsWith("/Edusentia-Enterprise-Neon-Edition")) {
                 return false;
@@ -581,6 +583,11 @@ public class MainActivity extends Activity {
     }
 
     private boolean isEdusentiaUri(Uri uri) {
+        if (BuildConfig.DEBUG) {
+            return uri != null && "https".equalsIgnoreCase(uri.getScheme())
+                    && STAGING_HOST.equalsIgnoreCase(uri.getHost())
+                    && uri.getUserInfo() == null && (uri.getPort() == -1 || uri.getPort() == 443);
+        }
         if (uri == null || uri.getHost() == null) {
             return false;
         }

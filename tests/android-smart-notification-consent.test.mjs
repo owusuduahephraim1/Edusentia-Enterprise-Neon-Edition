@@ -76,3 +76,11 @@ test('debug-only receiver supports a real test handset, while signed release sta
  assert.match(service,/data.get\("category"\)/);
  assert.doesNotMatch(service,/getNotification\(\)\.getTitle\(\)|Log\.d\([^\n]*token/);
 });
+
+test('debug APK uses only isolated staging for navigation and both message bridges',()=>{
+ assert.ok(native.includes('STAGING_HOST = "edusentia-library-staging.pages.dev"'));
+ assert.ok(native.includes('HOME_URL = BuildConfig.DEBUG ? "https://" + STAGING_HOST'));
+ assert.equal(native.split('BuildConfig.DEBUG ? Collections.singleton("https://" + STAGING_HOST)').length-1,2);
+ assert.ok(native.includes('if (BuildConfig.DEBUG) return !isEdusentiaUri(uri);'));
+ assert.ok(native.includes('uri.getPort() == -1 || uri.getPort() == 443'));
+});
