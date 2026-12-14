@@ -1,0 +1,173 @@
+name: Disposable Android FCM background transport acceptance
+on:
+  pull_request:
+    types: [opened, synchronize]
+    paths: ['.github/workflows/emulator-fcm-qa.yml']
+permissions:
+  contents: read
+concurrency: edusentia-fcm-emulator-only
+jobs:
+  transport:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'qa/isolated-emulator-fcm-20261214' && github.base_ref == 'main' && github.actor == github.repository_owner
+    environment: teacher-library-staging
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ed24332ab1e8f9394c890e13646f7f3537a89e29
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Android 36
+        run: |
+          SDKMANAGER="$(find /usr/local/lib/android/sdk/cmdline-tools -type f -name sdkmanager | head -n 1)"
+          test -n "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" 'platforms;android-36' 'build-tools;36.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+      - name: Start clean Google APIs emulator and add disposable QA activity to debug build only
+        run: |
+          set -eu
+          test -e /dev/kvm || { echo NO_KVM; exit 1; }
+          sudo setfacl -m u:"$USER":rw /dev/kvm
+          IMAGE='system-images;android-33;google_apis;x86_64'
+          sdkmanager emulator "$IMAGE" >/dev/null
+          echo no | avdmanager create avd -n qa -k "$IMAGE" --force
+          nohup "$ANDROID_HOME/emulator/emulator" -avd qa -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -no-metrics >"$RUNNER_TEMP/boot.log" 2>&1 </dev/null &
+          cd native/android/app/src/debug
+          mkdir -p java
+          test ! -f AndroidManifest.xml
+          echo '<manifest xmlns:android="http://schemas.android.com/apk/res/android"><application><activity android:name=".SyntheticDevice" android:exported="true" /></application></manifest>' > AndroidManifest.xml
+          cat >java/SyntheticDevice.java <<'JAVA'
+          package app.edusentia.enterprise.neon;
+          public final class SyntheticDevice extends android.app.Activity {
+            public void onCreate(android.os.Bundle b){
+              super.onCreate(b);
+              if(!BuildConfig.DEBUG || !android.os.Build.FINGERPRINT.contains("generic") && !android.os.Build.MODEL.contains("sdk")){finish();return;}
+              com.google.firebase.messaging.FirebaseMessaging.getInstance().getToken().addOnCompleteListener(task->{
+                if(!task.isSuccessful()){finish();return;}
+                new Thread(()->{
+                  try(java.net.Socket s=new java.net.Socket("127.0.0.1",37918)){
+                    s.getOutputStream().write(task.getResult().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                  }catch(Exception ignored){}
+                }).start();
+              });
+            }
+          }
+          JAVA
+      - name: Compile Android native download bridge
+        working-directory: native/android
+        env:
+          CLIENT_CONFIG: ${{ github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'qa/isolated-emulator-fcm-20261214' && secrets.EDUSENTIA_ANDROID_FIREBASE_CLIENT_JSON || '' }}
+          EXPECT_CONFIG: ${{ github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'qa/isolated-emulator-fcm-20261214' }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, re, subprocess
+          raw = os.environ.pop('CLIENT_CONFIG', '')
+          if not raw and os.getenv('EXPECT_CONFIG') == 'true':
+              raise SystemExit('Android QA client configuration missing')
+          if raw:
+              try:
+                  c = json.loads(raw)
+                  valid = (set(c) == {'appId','senderId','projectId','packageName','apiKey'}
+                      and c['projectId'] == 'edusentia-enterprise-neon'
+                      and c['packageName'] == 'app.edusentia.enterprise.neon'
+                      and re.fullmatch(r'[0-9]{5,20}', c['senderId'])
+                      and re.fullmatch('1:'+c['senderId']+':android:[0-9a-f]+', c['appId'])
+                      and re.fullmatch(r'AIza[\w-]{35}', c['apiKey']))
+              except Exception:
+                  valid = False
+              if not valid:
+                  raise SystemExit('Invalid Android QA client configuration')
+              for suffix, field in [('APP_ID','appId'),('SENDER_ID','senderId'),('PROJECT_ID','projectId'),('API_KEY','apiKey')]:
+                  os.environ['EDUSENTIA_ANDROID_FIREBASE_'+suffix] = c[field]
+          subprocess.run(['gradle',':app:assembleDebug','--no-daemon'],check=True)
+          if raw:
+              from pathlib import Path
+              apk = 'app/build/outputs/apk/debug/app-debug.apk'
+              tool = sorted(Path(os.environ['ANDROID_HOME']).glob('build-tools/*/aapt2'))[-1]
+              dump = subprocess.check_output([tool,'dump','resources',apk],stderr=subprocess.DEVNULL)
+              if any(c[k].encode() not in dump for k in ('appId','senderId','projectId','apiKey')) or b'PRIVATE KEY' in dump:
+                  raise SystemExit('Packaged Firebase resource validation failed')
+          with open(os.environ['GITHUB_ENV'],'a') as out:
+              print('FIREBASE_ANDROID_IDS_CONFIGURED='+str(bool(raw)).lower(),file=out)
+          PY
+      - name: Install ephemeral app and grant synthetic notification permission
+        run: |
+          set -eu
+          timeout 300 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do sleep 4; done'
+          adb install native/android/app/build/outputs/apk/debug/app-debug.apk
+          adb shell pm grant app.edusentia.enterprise.neon android.permission.POST_NOTIFICATIONS
+          adb reverse tcp:37918 tcp:37918
+      - name: Verify a single attendance message on this backgrounded emulator only
+        env:
+          TOKEN: ${{ secrets.TEACHER_STAGING_CF_API_TOKEN }}
+          ACCOUNT: ${{ secrets.TEACHER_STAGING_CF_ACCOUNT_ID }}
+        run: |
+          node --input-type=module <<'NODE'
+          import {stripTypeScriptTypes} from 'node:module';
+          import {randomBytes} from 'node:crypto';
+          const {ACCOUNT,TOKEN}=process.env;
+          if(ACCOUNT!=='a9dfd433b0f91a2e310f6f4efb58db51'||!TOKEN)throw Error('wrong staging environment');
+          const worker='edusentia-enterprise-neon-api-staging';
+          const api=async(path,body)=>{
+            const r=await fetch('https://api.cloudflare.com/client/v4/accounts/'+ACCOUNT+'/workers/scripts/'+worker+path,{method:body?'POST':'GET',body,headers:{Authorization:'Bearer '+TOKEN},redirect:'error'});
+            const v=await r.json();
+            if(!r.ok||!v.success)throw Error('CF_CHECK '+path+' '+r.status+' '+Number(v.errors?.[0]?.code));
+            return v.result;
+          };
+          const current=async()=>(await api('/deployments')).deployments[0].id;
+          const before=await current();
+          const sub=await api('/subdomain');
+          if(!sub.enabled||sub.previews_enabled===false)throw Error('preview unavailable');
+          const bindings=(await api('/settings')).bindings;
+          const names=['FIREBASE_FCM_SERVICE_ACCOUNT_JSON','FIREBASE_FCM_PROJECT_ID','SMART_PUSH_TOKEN_CRYPTO_KEY_B64'];
+          if(!names.every(n=>bindings.some(b=>b.name===n&&b.type==='secret_text')))throw Error('missing secrets');
+          const nonce=randomBytes(32).toString('hex');
+          import {createServer} from 'node:net';
+          import {createHash} from 'node:crypto';
+          import {execFileSync} from 'node:child_process';
+          const adb=(...args)=>execFileSync('adb',args,{stdio:['ignore','pipe','ignore'],encoding:'utf8',timeout:15000,maxBuffer:5000000});
+          const device=await new Promise((resolve,reject)=>{
+            const timer=setTimeout(()=>reject(Error('emulator registration timeout')),125000);
+            const server=createServer(socket=>{
+              let value='';
+              socket.on('data',x=>{value+=x});
+              socket.on('end',()=>{if(/^[A-Za-z0-9:_-]{30,4096}$/.test(value)){server.close();clearTimeout(timer);resolve(value)}});
+            });
+            server.listen(37918,'127.0.0.1',()=>adb('shell','am','start','-n','app.edusentia.enterprise.neon/.SyntheticDevice'));
+          });
+          adb('shell','input','keyevent','KEYCODE_HOME');
+          console.log('EMULATOR_REGISTERED');
+          const digest=createHash('sha256').update(device).digest('hex');
+          const src=stripTypeScriptTypes("\n/**\n * Cloudflare Worker-only Firebase Cloud Messaging HTTP v1 transport.\n * Never import or expose this file from the Android APK or frontend.\n * Zero sends occur unless the separate scheduled dispatcher explicitly calls it.\n */\nimport type {Env} from \"./types\";\n\nconst OAUTH_TOKEN_URL=\"https://oauth2.googleapis.com/token\";\nconst FCM_SCOPE=\"https://www.googleapis.com/auth/firebase.messaging\";\nconst PROJECT_ID=/^[a-z][a-z0-9-]{4,98}[a-z0-9]$/;\nconst FCM_DEVICE_TOKEN=/^[A-Za-z0-9:_-]{20,4096}$/;\nconst base64url=(data:Uint8Array)=>btoa(String.fromCharCode(...data)).replace(/\\+/g,\"-\").replace(/\\//g,\"_\").replace(/=+$/,\"\");\nconst encoded=(value:string)=>base64url(new TextEncoder().encode(value));\nexport type FcmCategory=\"attendance\"|\"sba\";\ntype Account={project_id:string;client_email:string;private_key:string;private_key_id?:string;token_uri?:string};\ntype Transport={fetcher?:typeof fetch;time?:()=>number};\nexport type FcmSendResult={ok:boolean;permanent:boolean;code:string;status:number};\n\n/** Fail closed on missing credentials, cross-project service accounts or arbitrary OAuth origins. */\nexport function parseFirebaseServiceAccount(env:Env):Account {\n  const raw=String(env.FIREBASE_FCM_SERVICE_ACCOUNT_JSON||\"\");\n  const expected=String(env.FIREBASE_FCM_PROJECT_ID||\"\");\n  if(!raw||!PROJECT_ID.test(expected))throw Error(\"firebase_configuration_missing\");\n  let value:Record<string,unknown>;\n  try{value=JSON.parse(raw) as Record<string,unknown>;}catch{throw Error(\"firebase_configuration_invalid\");}\n  if(value.project_id!==expected||typeof value.client_email!==\"string\"||\n      !/^[a-z0-9._-]+@[a-z0-9-]+\\.iam\\.gserviceaccount\\.com$/.test(value.client_email)||\n      typeof value.private_key!==\"string\"||\n      !/^-----BEGIN PRIVATE KEY-----\\n[A-Za-z0-9+/=\\s]+\\n-----END PRIVATE KEY-----\\n?$/.test(value.private_key)||\n      !value.client_email.endsWith(\"@\"+expected+\".iam.gserviceaccount.com\")||\n      (value.token_uri&&value.token_uri!==OAUTH_TOKEN_URL))throw Error(\"firebase_configuration_mismatch\");\n  return value as Account;\n}\n\nasync function signedAssertion(account:Account,now:number):Promise<string>{\n  const header=encoded(JSON.stringify({alg:\"RS256\",typ:\"JWT\",...(account.private_key_id?{kid:account.private_key_id}:{})}));\n  const payload=encoded(JSON.stringify({\n    iss:account.client_email,scope:FCM_SCOPE,aud:OAUTH_TOKEN_URL,\n    iat:Math.floor(now/1000),exp:Math.floor(now/1000)+3000\n  }));\n  const assertion=header+\".\"+payload;\n  const decoded=atob(account.private_key.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\\s/g,\"\"));\n  const bytes=new Uint8Array(decoded.length);\n  for(let i=0;i<decoded.length;i++)bytes[i]=decoded.charCodeAt(i);\n  const signing=await crypto.subtle.importKey(\"pkcs8\",bytes.buffer,{\n    name:\"RSASSA-PKCS1-v1_5\",hash:\"SHA-256\"\n  },false,[\"sign\"]);\n  const signature=await crypto.subtle.sign(\"RSASSA-PKCS1-v1_5\",signing,new TextEncoder().encode(assertion));\n  return assertion+\".\"+base64url(new Uint8Array(signature));\n}\nfunction takeFetcher(transport:Transport){return transport.fetcher||fetch;}\nlet cachedAccess: {identity:string;token:string;expiresAt:number}|null=null;\nasync function oauthToken(account:Account,transport:Transport):Promise<string>{\n  const now=(transport.time||Date.now)();\n  const identity=[account.project_id,account.client_email,account.private_key_id||\"\"].join(\"|\");\n  // Provider-mocked QA calls never reuse a production or previous-test token.\n  if(!transport.fetcher&&cachedAccess?.identity===identity&&cachedAccess.expiresAt>now)\n    return cachedAccess.token;\n  const assertion=await signedAssertion(account,now);\n  const response=await takeFetcher(transport)(OAUTH_TOKEN_URL,{\n    method:\"POST\",headers:{\"content-type\":\"application/x-www-form-urlencoded\"},\n    body:new URLSearchParams({\n      grant_type:\"urn:ietf:params:oauth:grant-type:jwt-bearer\",assertion\n    }).toString(),\n    signal:AbortSignal.timeout(12000)\n  });\n  if(!response.ok)throw Error(\"firebase_oauth_http_\"+response.status);\n  const token=(await response.json()) as {access_token?:unknown;token_type?:unknown;expires_in?:unknown;};\n  if(typeof token.access_token!==\"string\"||token.access_token.length<20||\n    token.access_token.length>4096||token.token_type!==\"Bearer\"||\n    !Number.isFinite(Number(token.expires_in))||Number(token.expires_in)<60)\n    throw Error(\"firebase_oauth_invalid_response\");\n  if(!transport.fetcher){\n    cachedAccess={identity,token:token.access_token,\n      expiresAt:now+Math.max(0,Math.min(3000,Number(token.expires_in))-120)*1000};\n  }\n  return token.access_token;\n}\n/**\n * Explicitly scoped, privacy-neutral data-only FCM notification.\n * No learner identity, marks, school name, URL or arbitrary push payload.\n * Never log token, OAuth credentials or provider response content.\n */\n")+'\n'+"export default {async fetch(req,env){\n if(Date.now()>EXPIRY||req.method!=='POST'||req.headers.get('Authorization')!=='Bearer NONCE')return new Response(null,{status:404});\n const token=await req.text();\n const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token))),x=>x.toString(16).padStart(2,'0')).join('');\n if(hash!=='DIGEST')return new Response(null,{status:403});\n const account=parseFirebaseServiceAccount(env);\n if(account.client_email!=='edusentia-staging-fcm@edusentia-enterprise-neon.iam.gserviceaccount.com')return new Response(null,{status:403});\n const oauth=await oauthToken(account,{});\n const r=await fetch('https://fcm.googleapis.com/v1/projects/edusentia-enterprise-neon/messages:send',{method:'POST',headers:{authorization:'Bearer '+oauth,'content-type':'application/json'},body:JSON.stringify({message:{token,data:{v:'1',category:'attendance'},android:{priority:'NORMAL',ttl:'120s'}}}),redirect:'manual',signal:AbortSignal.timeout(20000)});\n const receipt=await r.json();\n return Response.json({accepted:r.ok&&receipt.name?.startsWith('projects/edusentia-enterprise-neon/messages/'),status:r.status});\n}}".replace('DIGEST',digest).replace('NONCE',nonce).replace('EXPIRY',String(Date.now()+90000));
+          const form=new FormData();
+          form.set('metadata',JSON.stringify({main_module:'check.js',compatibility_date:'2025-09-01',bindings:bindings.map(({name})=>({name,type:'inherit'})),annotations:{'workers/message':'Ephemeral single emulator QA. Never deploy.'}}));
+          form.set('check.js',new Blob([src],{type:'application/javascript+module'}),'check.js');
+          const version=await api('/versions?bindings_inherit=strict',form);
+          if(!/^[a-f0-9]{8}-/.test(version.id))throw Error('unexpected version');
+          const host=version.id.slice(0,8)+'-'+worker+'.edusentia-enterprise-neon.workers.dev';
+          await new Promise(r=>setTimeout(r,12000));
+          if(adb('shell','dumpsys','activity','activities').split('\n').some(x=>x.includes('ResumedActivity')&&x.includes('app.edusentia.enterprise.neon')))throw Error('not backgrounded');
+          const res=await fetch('https://'+host+'/',{method:'POST',headers:{Authorization:'Bearer '+nonce},body:device,redirect:'error'});
+          if(!res.ok)throw Error('preview status '+res.status);
+          const receipt=await res.json();
+          if(!receipt.accepted)throw Error('FCM rejection '+Number(receipt.status));
+          console.log('FCM_ACCEPTED');
+          for(let i=0;i<30;i++){
+            await new Promise(r=>setTimeout(r,3500));
+            const list=adb('shell','cmd','notification','list').split('\n').filter(x=>x.includes('app.edusentia.enterprise.neon')&&x.includes('eds-academic-attendance'));
+            if(list.length===1&&before===await current()){console.log('BACKGROUND_NOTIFICATION_CONFIRMED');process.exit(0)}
+          }
+          throw Error('No posted notification');
+          NODE
+      - if: always()
+        run: |
+          adb uninstall app.edusentia.enterprise.neon >/dev/null 2>&1 || true
+          adb emu kill >/dev/null 2>&1 || true
