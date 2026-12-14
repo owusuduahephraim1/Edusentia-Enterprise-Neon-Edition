@@ -92,7 +92,7 @@ test("genuine RS256-signed OAuth assertion requests exact Firebase scope and pri
         android:{priority:"NORMAL",ttl:"3600s"}
       }});
       assert.equal(JSON.stringify(body).includes("student"),false);
-      return new Response(JSON.stringify({name:"projects/fake/messages/fake"}),{status:200});
+      return new Response(JSON.stringify({name:"projects/edusentia-synthetic-fcm/messages/0:1234%qa"}),{status:200});
     }
   });
   assert.deepEqual(response,{ok:true,permanent:false,code:"accepted",status:200});
@@ -112,6 +112,23 @@ test("provider denial is returned only as safe HTTP classification, never raw pr
   });
   assert.deepEqual(response,{ok:false,permanent:false,code:"fcm_http_403",status:403});
   assert.equal(JSON.stringify(response).includes("secret-bad-error-body"),false);
+});
+test("FCM must return matching project receipt; successful HTTP status alone does not prove accepted",async()=>{
+  const {env}=await credential();
+  let calls=0;
+  const response=await sendFcmTeacherReminder(env,token,"attendance",{
+    fetcher:async()=>{
+      calls++;
+      return calls===1?
+        new Response(JSON.stringify({
+          access_token:"synthetic_OAuth2_token_with_sufficient_length",
+          token_type:"Bearer",expires_in:3600
+        }),{status:200}):
+        new Response(JSON.stringify({name:"projects/wrong-project/messages/fake"}),{status:200});
+    }
+  });
+  assert.deepEqual(response,{ok:false,permanent:false,code:"fcm_invalid_receipt",status:200});
+  assert.equal(calls,2);
 });
 test("queue helper is not reachable through an unauthenticated user route",()=>{
   const dispatcher=source("worker/src/smart-push-dispatcher.ts");
