@@ -17,8 +17,8 @@ function keyMaterial(env:Env){
   if(!/^[A-Za-z0-9_-]{43}=?$/.test(encoded))
     throw Object.assign(new Error("Push encryption key is not configured"),{code:"push_crypto_unavailable",status:503});
   const normalized=encoded.replace(/-/g,"+").replace(/_/g,"/");
-  let raw:Uint8Array;
-  try{raw=Uint8Array.from(atob(normalized.padEnd(44,"=")),x=>x.charCodeAt(0));}
+  let raw:Uint8Array<ArrayBuffer>;
+  try{const decoded=Uint8Array.from(atob(normalized.padEnd(44,"=")),x=>x.charCodeAt(0));raw=new Uint8Array(32);raw.set(decoded);if(decoded.length!==32)throw Error("invalid-key");}
   catch{throw Object.assign(new Error("Push encryption key is invalid"),{code:"push_crypto_unavailable",status:503});}
   if(raw.length!==32)throw Object.assign(new Error("Push encryption key length is invalid"),{code:"push_crypto_unavailable",status:503});
   return raw;
