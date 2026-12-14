@@ -9,6 +9,8 @@ on:
       - 'tests/native-document-downloads.test.mjs'
       - '.github/workflows/verify-native-downloads.yml'
       - 'tests/android-apk-updates.test.mjs'
+      - 'tests/android-smart-notification-consent.test.mjs'
+      - 'frontend/native-smart-push-optin.js'
       - '.github/workflows/publish-public-installers.yml'
       - 'scripts/stage-native-downloads.sh'
   workflow_dispatch:
@@ -36,7 +38,68 @@ jobs:
           gradle-version: '8.14.3'
       - name: Compile Android native download bridge
         working-directory: native/android
-        run: gradle :app:assembleDebug --stacktrace
+        env:
+          CLIENT_CONFIG: ${{ github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'qa/smart-push-combined-off-20261214' && secrets.EDUSENTIA_ANDROID_FIREBASE_CLIENT_JSON || '' }}
+          EXPECT_CONFIG: ${{ github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'qa/smart-push-combined-off-20261214' }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, re, subprocess
+          raw = os.environ.pop('CLIENT_CONFIG', '')
+          if not raw and os.getenv('EXPECT_CONFIG') == 'true':
+              raise SystemExit('Android QA client configuration missing')
+          if raw:
+              try:
+                  c = json.loads(raw)
+                  valid = (set(c) == {'appId','senderId','projectId','packageName','apiKey'}
+                      and c['projectId'] == 'edusentia-enterprise-neon'
+                      and c['packageName'] == 'app.edusentia.enterprise.neon'
+                      and re.fullmatch(r'[0-9]{5,20}', c['senderId'])
+                      and re.fullmatch('1:'+c['senderId']+':android:[0-9a-f]+', c['appId'])
+                      and re.fullmatch(r'AIza[\w-]{35}', c['apiKey']))
+              except Exception:
+                  valid = False
+              if not valid:
+                  raise SystemExit('Invalid Android QA client configuration')
+              for suffix, field in [('APP_ID','appId'),('SENDER_ID','senderId'),('PROJECT_ID','projectId'),('API_KEY','apiKey')]:
+                  os.environ['EDUSENTIA_ANDROID_FIREBASE_'+suffix] = c[field]
+          subprocess.run(['gradle',':app:assembleDebug','--no-daemon'],check=True)
+          if raw:
+              from pathlib import Path
+              apk = 'app/build/outputs/apk/debug/app-debug.apk'
+              tool = sorted(Path(os.environ['ANDROID_HOME']).glob('build-tools/*/aapt2'))[-1]
+              dump = subprocess.check_output([tool,'dump','resources',apk],stderr=subprocess.DEVNULL)
+              if any(c[k].encode() not in dump for k in ('appId','senderId','projectId','apiKey')) or b'PRIVATE KEY' in dump:
+                  raise SystemExit('Packaged Firebase resource validation failed')
+          with open(os.environ['GITHUB_ENV'],'a') as out:
+              print('FIREBASE_ANDROID_IDS_CONFIGURED='+str(bool(raw)).lower(),file=out)
+          PY
+      - name: Verify Android notification consent and staging isolation
+        run: node --test tests/android-smart-notification-consent.test.mjs tests/android-smart-notification-receiver.test.mjs
+      - name: Validate debug-signed test-only APK and mark configuration readiness
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK=native/android/app/build/outputs/apk/debug/app-debug.apk
+          test -s "$APK"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)"
+          test -x "$APKSIGNER"
+          "$APKSIGNER" verify --verbose "$APK" >/dev/null
+          test "$(grep -c 'edusentia_push_enabled">false' native/android/app/src/main/res/values/notification_features.xml)" = 1
+          test "$(grep -c 'edusentia_push_enabled">true' native/android/app/src/debug/res/values/notification_features.xml)" = 1
+          mkdir -p qa-artifact
+          cp "$APK" qa-artifact/Edusentia-Android-SmartNotifications-DEBUG-ONLY.apk
+          (cd qa-artifact && sha256sum *.apk > SHA256SUMS.txt)
+          printf '%s\n' 'DEBUG_QA_ONLY=true' 'PRODUCTION_RELEASE=false' \
+            'FCM_DATA_DELIVERY_NOT_VERIFIED=true' \
+            "ANDROID_FIREBASE_IDS_CONFIGURED=${FIREBASE_ANDROID_IDS_CONFIGURED}" > qa-artifact/QA-NOT-A-PRODUCTION-RELEASE.txt
+          echo "Debug-only consent APK assembled; Firebase IDs configured: ${FIREBASE_ANDROID_IDS_CONFIGURED}" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: edusentia-smart-notifications-debug-qa-only
+          retention-days: 7
+          if-no-files-found: error
+          path: qa-artifact/*
       - name: Verify signed APK updater source and publication contract
         run: node --test tests/android-apk-updates.test.mjs tests/native-public-downloads.test.mjs
 

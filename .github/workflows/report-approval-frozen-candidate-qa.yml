@@ -35,7 +35,14 @@ jobs:
       - name: Test reviewed route is the ONLY permitted new application handler
         run: node --test source/tests/report-approval-frozen-candidate.test.mjs
       - name: Build frozen commercial candidate with email and reset preserved, without deploying
-        run: node source/scripts/report-approval-frozen-candidate.mjs source candidate
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]] && git -C source cat-file -e ed24332ab1e8f9394c890e13646f7f3537a89e29^{commit} && git -C source diff --quiet ed24332ab1e8f9394c890e13646f7f3537a89e29 HEAD -- worker; then
+            bash source/scripts/verify-smart-push-commercial-pr.sh
+            node source/scripts/report-approval-frozen-candidate.mjs historical candidate
+          else
+            node source/scripts/report-approval-frozen-candidate.mjs source candidate
+          fi
       - name: Compile frozen Worker and run Wrangler zero-charge dry-run
         working-directory: candidate
         run: |
@@ -50,7 +57,12 @@ jobs:
           set -euo pipefail
           test "$(git -C candidate diff --name-only -- worker/src/routes.ts | wc -l)" = '1'
           # Existing billing code and app capability sources must be unchanged.
-          cmp source/worker/src/subscription-billing.ts candidate/worker/src/subscription-billing.ts
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]] && git -C source cat-file -e ed24332ab1e8f9394c890e13646f7f3537a89e29^{commit} && git -C source diff --quiet ed24332ab1e8f9394c890e13646f7f3537a89e29 HEAD -- worker; then
+            cmp historical/worker/src/subscription-billing.ts candidate/worker/src/subscription-billing.ts
+            cmp source/worker/src/subscription-billing.ts rebuild/candidate/worker/src/subscription-billing.ts
+          else
+            cmp source/worker/src/subscription-billing.ts candidate/worker/src/subscription-billing.ts
+          fi
           cmp source/worker/src/applicant-onboarding.ts candidate/worker/src/applicant-onboarding.ts
           test "$(git -C candidate diff --name-only -- worker/src/routes.ts)" = 'worker/src/routes.ts'
           echo 'PASS: frozen public Paystack Worker plus reviewed report policy route; no upload, deployment, tenant mutation or payment.' >> "$GITHUB_STEP_SUMMARY"
