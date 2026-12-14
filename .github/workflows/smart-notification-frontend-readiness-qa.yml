@@ -1,0 +1,33 @@
+name: Smart Notifications Frontend Readiness (NO FCM SEND)
+on:
+  pull_request:
+    paths:
+      - 'frontend/index.html'
+      - 'frontend/native-smart-push-optin.js'
+      - 'tests/smart-notification-frontend-readiness.test.mjs'
+      - '.github/workflows/smart-notification-frontend-readiness-qa.yml'
+permissions:
+  contents: read
+jobs:
+  disabled-by-default-android-panel:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify native consent UI with realistic disabled and absent Worker routes
+        run: |
+          set -euo pipefail
+          node --check frontend/native-smart-push-optin.js
+          node --test tests/smart-notification-frontend-readiness.test.mjs
+      - name: Verify frontend compatibility without changing Worker
+        run: |
+          set -euo pipefail
+          npm install --ignore-scripts --no-audit --no-fund
+          npm run verify:pages
+          npm run check:worker
+          echo 'FRONTEND_READINESS_QA_PASS=true; NO_PUSH_SEND=true; NO_WORKER_DEPLOY=true' >> "$GITHUB_STEP_SUMMARY"
