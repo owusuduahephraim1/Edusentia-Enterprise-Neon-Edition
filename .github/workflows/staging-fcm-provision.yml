@@ -31,7 +31,7 @@ jobs:
               conn=http.client.HTTPSConnection('api.cloudflare.com',timeout=25)
               conn.request(method,url+path,json.dumps(obj) if obj else None,{'Authorization':'Bearer '+token,'Content-Type':'application/json'})
               resp=conn.getresponse()
-              if resp.status!=200:
+              if resp.status not in (200,201):
                   raise SystemExit('Staging operation failed '+method+' '+path+' '+str(resp.status))
               data=json.loads(resp.read())
               if data.get('success') is not True: raise SystemExit('Staging operation refused')
@@ -42,7 +42,7 @@ jobs:
           if before.get('SESSION_COOKIE_NAME',{}).get('text')!='__Host-edusentia_staging_session' or before.get('APP_ORIGIN',{}).get('text')!='https://edusentia-library-staging.pages.dev':
               raise SystemExit('Staging identity mismatch')
           names=['FIREBASE_FCM_PROJECT_ID','SMART_PUSH_TOKEN_CRYPTO_KEY_B64','FIREBASE_FCM_SERVICE_ACCOUNT_JSON']
-          if set(names)&set(before) or any(before.get(k,{}).get('text','false')!='false' for k in ['SMART_PUSH_DEVICE_ENROLLMENT_ENABLED','SMART_PUSH_DELIVERY_ENABLED']):
+          if set(names)&set(before) != {names[0]} or before[names[0]]['type']!='secret_text' or any(before.get(k,{}).get('text','false')!='false' for k in ['SMART_PUSH_DEVICE_ENROLLMENT_ENABLED','SMART_PUSH_DELIVERY_ENABLED']):
               raise SystemExit('Existing configuration detected; refusing rotation')
           def openssl(args,source=None):
               return subprocess.run(['openssl']+args,input=source,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,check=True).stdout
@@ -52,7 +52,7 @@ jobs:
           print(cert,flush=True)
           print('Public certificate SHA256',hashlib.sha256(ssl.PEM_cert_to_DER_cert(cert)).hexdigest(),flush=True)
           identity=dict(type='service_account',project_id=project,client_email='edusentia-staging-fcm@'+project+'.iam.gserviceaccount.com',private_key=key.decode(),token_uri='https://oauth2.googleapis.com/token')
-          for name,value in zip(names,[project,secrets.token_urlsafe(32),json.dumps(identity)]):
+          for name,value in zip(names[1:],[secrets.token_urlsafe(32),json.dumps(identity)]):
               if name in inventory(): raise SystemExit('Concurrent change')
               request('PUT','/secrets',dict(name=name,text=value,type='secret_text'))
               print('Stored',name,flush=True)
