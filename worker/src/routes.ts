@@ -19,6 +19,7 @@ import { handleTeachingLibrary } from "./teaching-library";
 import { handleSbaScores } from "./sba-scores";
 import { handleSmartReminders } from "./smart-reminders";
 import { handleSmartPushDevice } from "./smart-push-enrollment";
+import { approvedSmartPushPilotTeacher } from "./smart-push-pilot";
 import { handleGhanaStandards } from "./ghana-standards";
 import { schoolAccessForSession, restrictedRouteAllowed } from "./school-access";
 import { licenseActivationWindowFailure } from "./license-activation-window";
@@ -142,7 +143,8 @@ export async function route(request:Request,env:Env,requestId:string):Promise<Re
     if(env.SMART_PUSH_DEVICE_ENROLLMENT_ENABLED==="true"){
       try{
         const teacher=await authenticate(request,env);
-        if(teacher&&(teacher.role==="class_teacher"||teacher.role==="subject_teacher")){
+        if(teacher&&(teacher.role==="class_teacher"||teacher.role==="subject_teacher")&&
+          approvedSmartPushPilotTeacher(env,teacher.tenantId,teacher.userId)){
           const teacherSql=tenantDb(env,teacher.databaseName);
           await tenantTx<any[]>(teacherSql,teacher,txn=>[
             txn`select public.smart_push_revoke(${teacher.sessionId}::uuid,null::text) removed`
