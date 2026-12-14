@@ -83,27 +83,46 @@
         }catch{status.textContent="Notification preferences were not saved. Retry when your device is enrolled.";}
         finally{save.disabled=false;}
       });
-      enable.addEventListener("click",async()=>{
+      const enroll=async(autoRefresh=false)=>{
+        if(enable.disabled)return;
         enable.disabled=true;
         let reply;
         try{
           reply=await native("enable");
           if(reply.status!=="ok"||!reply.token||!reply.deviceId){
-            status.textContent=reply.status==="denied"?"Android notification permission was denied. No device was enrolled.":"Firebase device registration is unavailable. No school data was changed.";return;
+            status.textContent=reply.status==="denied"?
+              "Android notification permission was denied. No device was enrolled.":
+              "Firebase device registration is unavailable. No school data was changed.";
+            return;
           }
-          // Raw token is never stored in localStorage/DOM/logs.
+          // The original teacher explicitly opted in. Device refresh does not
+          // grant any new school permissions and never stores raw FCM tokens.
           const outcome=await request("POST","/api/smart-push/device",
             {token:reply.token,deviceId:reply.deviceId,consent:true});
-          status.textContent=outcome.registered?
-            "Device enrolled securely. Background delivery remains disabled until the protected release is approved.":
-            "Device enrollment was not confirmed.";
-          disable.hidden=!outcome.registered;
-          prefsForm.hidden=!outcome.registered;
+          if(!outcome.registered)throw Error("No enrollment receipt");
+          // Clear rotation marker ONLY after the authenticated API confirms
+          // registration for the currently signed-in teacher and tenant.
+          await native("confirm").catch(()=>{});
+          status.textContent=autoRefresh?
+            "Firebase device registration refreshed for this school. Background delivery remains under protected approval.":
+            "Device enrolled securely. Background delivery remains disabled until the protected release is approved.";
+          disable.hidden=false;
+          prefsForm.hidden=false;
         }catch{
-          status.textContent="Device enrollment did not complete. Notifications remain disabled.";
-          await native("disable").catch(()=>{});
+          status.textContent="Device enrollment did not complete. Retry when your school is available.";
+          // Do not invalidate an earlier valid registration on a transient
+          // token rotation failure; backend authorization remains authoritative.
+          if(!autoRefresh&&preferences.registeredDeviceCount===0)
+            await native("disable").catch(()=>{});
         }finally{reply=null;enable.disabled=false;}
-      });
+      };
+      enable.addEventListener("click",()=>{void enroll(false);});
+      if(preferences.registeredDeviceCount>0){
+        // Native onNewToken stores a BOOLEAN, never a raw token. Rebind only
+        // with an existing consent and a newly authenticated school session.
+        const nativeState=await native("status").catch(()=>({status:"unavailable"}));
+        if(nativeState.status==="refresh_required")void enroll(true);
+      }
       disable.addEventListener("click",async()=>{
         disable.disabled=true;
         try{
