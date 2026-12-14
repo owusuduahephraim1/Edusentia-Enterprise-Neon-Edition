@@ -38,10 +38,15 @@ export async function dispatchScheduledSmartPush(env:Env):Promise<{
   parseFirebaseServiceAccount(env);
   summary.disabled=false;
   const master=db(env);
+  // Cloudflare cron fires every five minutes. Stable 12-way sharding limits
+  // each tenant to one scheduled evaluation per hour, rather than issuing
+  // costly Neon queries for every school 12 times an hour.
+  const slot=Math.floor(Date.now()/300_000)%12;
   const tenants=await master`select tenant_id,database_name
     from platform.tenant_control
     where status='active' and database_state='isolated_ready'
       and tenant_id is not null and database_name is not null
+      and mod(abs(hashtext(tenant_id::text)::bigint),12)=${slot}
     order by tenant_code limit 500` as unknown as Tenant[];
   const workerId=crypto.randomUUID();
   for(const tenant of tenants){
