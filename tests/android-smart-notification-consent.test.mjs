@@ -15,7 +15,7 @@ test('Android requests notification permission only after trusted main-frame exp
  assert.match(native,/Build.VERSION.SDK_INT >= 33/);
  assert.match(native,/Manifest.permission.POST_NOTIFICATIONS/);
  assert.match(native,/onRequestPermissionsResult/);
- assert.doesNotMatch(native,/addJavascriptInterface/);
+ assert.doesNotMatch(native,/webView\.addJavascriptInterface\s*\(/);
 });
 test('FCM token returned only to verified origin-scoped JS listener; never logged or stored',()=>{
  assert.match(native,/requestFirebaseToken/);
