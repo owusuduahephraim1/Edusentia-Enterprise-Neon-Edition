@@ -8,6 +8,7 @@ import {tenantDb} from "./tenant-db";
 import {schoolAccessForTenantId} from "./school-access";
 import {openSealedPushToken} from "./smart-push-enrollment";
 import {parseFirebaseServiceAccount,sendFcmTeacherReminder} from "./fcm-http-v1";
+import {smartPushPilotScope} from "./smart-push-pilot";
 
 const UUID=/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
 type Tenant={tenant_id:string;database_name:string};
@@ -31,23 +32,21 @@ export async function dispatchScheduledSmartPush(env:Env):Promise<{
   disabled:boolean;tenants:number;accepted:number;failed:number;cancelled:number;
 }>{
   const summary={disabled:true,tenants:0,accepted:0,failed:0,cancelled:0};
+  const pilot=smartPushPilotScope(env);
   if(env.SMART_PUSH_DELIVERY_ENABLED!=="true"||
     env.SMART_PUSH_DEVICE_ENROLLMENT_ENABLED!=="true"||
-    env.SMART_REMINDERS_ENABLED!=="true")return summary;
+    env.SMART_REMINDERS_ENABLED!=="true"||!pilot)return summary;
   // Invalid OAuth/project configuration MUST abort before any queue claims.
   parseFirebaseServiceAccount(env);
   summary.disabled=false;
   const master=db(env);
-  // Cloudflare cron fires every five minutes. Stable 12-way sharding limits
-  // each tenant to one scheduled evaluation per hour, rather than issuing
-  // costly Neon queries for every school 12 times an hour.
-  const slot=Math.floor(Date.now()/300_000)%12;
+  // Strict first-device pilot: never query or claim work for another tenant.
+  // The owner must separately approve a school-wide/multi-tenant rollout.
   const tenants=await master`select tenant_id,database_name
     from platform.tenant_control
     where status='active' and database_state='isolated_ready'
-      and tenant_id is not null and database_name is not null
-      and mod(abs(hashtext(tenant_id::text)::bigint),12)=${slot}
-    order by tenant_code limit 500` as unknown as Tenant[];
+      and tenant_id=${pilot.tenantId}::uuid
+    limit 1` as unknown as Tenant[];
   const workerId=crypto.randomUUID();
   for(const tenant of tenants){
     if(!UUID.test(String(tenant.tenant_id||"")))continue;
@@ -67,7 +66,7 @@ export async function dispatchScheduledSmartPush(env:Env):Promise<{
           const rows=await sql`select public.smart_push_revalidate(
             ${jobId}::uuid,${workerId}::uuid) proof`;
           const proof=(rows[0] as any)?.proof;
-          if(!isProof(proof)||proof.tenantId!==tenant.tenant_id){
+          if(!isProof(proof)||proof.tenantId!==pilot.tenantId||proof.userId!==pilot.userId||proof.tenantId!==tenant.tenant_id){
             // Cancel a claim that has become stale or unauthorized.
             permanent=true;summary.cancelled++;
           }else{
