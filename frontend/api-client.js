@@ -112,6 +112,7 @@
     completeAdminSetup:(payload)=>post("/api/public/admin-setup/complete",payload),
 
     session:()=>request("/api/session"),
+    smartReminders:()=>request("/api/smart-reminders"),
     login:(email,password,tenantCode="",turnstileToken="")=>post("/api/auth/login",{email,password,tenantCode,turnstileToken}),
     completeMfa:(challengeToken,code)=>post("/api/auth/mfa/complete",{challengeToken,code}),
     logout:()=>post("/api/auth/logout"),

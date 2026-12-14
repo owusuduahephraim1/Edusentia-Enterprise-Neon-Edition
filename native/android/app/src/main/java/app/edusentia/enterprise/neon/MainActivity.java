@@ -1,6 +1,9 @@
 package app.edusentia.enterprise.neon;
 
 import android.app.Activity;
+import android.Manifest;
+import android.content.pm.PackageManager;
+import android.os.Build;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.graphics.Color;
@@ -23,6 +26,8 @@ import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
 
 import org.json.JSONObject;
+import com.google.firebase.messaging.FirebaseMessaging;
+import java.util.UUID;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -49,6 +54,7 @@ public class MainActivity extends Activity {
     private static final int FILE_CHOOSER_REQUEST = 6040;
     private static final int PLAY_UPDATE_REQUEST = 6050;
     private static final int DOCUMENT_SAVE_REQUEST = 6060;
+    private static final int PUSH_PERMISSION_REQUEST = 6070;
     private static final long MAX_DOCUMENT_BYTES = 64L * 1024L * 1024L;
     private static final int MAX_BASE64_CHUNK = 48 * 1024;
 
@@ -59,6 +65,8 @@ public class MainActivity extends Activity {
     private final ExecutorService documentIo = Executors.newSingleThreadExecutor();
     private PendingDocument pendingDocument;
     private boolean documentPickerOpen;
+    private JavaScriptReplyProxy pendingPushPermissionReply;
+    private String pendingPushPermissionId;
 
     private static final class PendingDocument {
         final String id;
@@ -153,6 +161,7 @@ public class MainActivity extends Activity {
         settings.setMediaPlaybackRequiresUserGesture(true);
 
         configureNativeDocumentSave();
+        configureNativePushConsent();
 
         CookieManager cookieManager = CookieManager.getInstance();
         cookieManager.setAcceptCookie(true);
@@ -228,6 +237,129 @@ public class MainActivity extends Activity {
                             || !isEdusentiaUri(Uri.parse(view.getUrl()))) return;
                     handleDocumentMessage(message, reply);
                 });
+    }
+
+    // Only this signed application's trusted main-frame web origin can ask for
+    // native consent. The web app must still authenticate before POSTing to
+    // /api/smart-push/device; this transport does not grant school permissions.
+    private void configureNativePushConsent() {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return;
+        WebViewCompat.addWebMessageListener(webView, "EdusentiaAndroidPush",
+                Collections.singleton("https://owusuduahephraim1.github.io"),
+                (view, message, origin, isMainFrame, reply) -> {
+                    if (!isMainFrame || origin == null
+                            || !"https".equalsIgnoreCase(origin.getScheme())
+                            || !"owusuduahephraim1.github.io".equalsIgnoreCase(origin.getHost())
+                            || !isEdusentiaUri(Uri.parse(view.getUrl()))) return;
+                    runOnUiThread(() -> handleNativePushRequest(message, reply));
+                });
+    }
+
+    private void pushReply(JavaScriptReplyProxy reply, String id, String status,
+                           String token, String deviceId) {
+        try {
+            JSONObject payload = new JSONObject();
+            payload.put("id", id);
+            payload.put("status", status);
+            if (token != null && !token.isEmpty()) payload.put("token", token);
+            if (deviceId != null && !deviceId.isEmpty()) payload.put("deviceId", deviceId);
+            reply.postMessage(payload.toString());
+        } catch (Exception ignored) {}
+    }
+
+    private String nativePushDeviceId() {
+        android.content.SharedPreferences prefs =
+                getSharedPreferences("edusentia.native.push.v1", MODE_PRIVATE);
+        String value = prefs.getString("deviceId", "");
+        if (value == null || !value.matches("[0-9a-fA-F-]{36}")) {
+            value = UUID.randomUUID().toString();
+            prefs.edit().putString("deviceId", value).apply();
+        }
+        return value;
+    }
+
+    private void requestFirebaseToken(JavaScriptReplyProxy reply, String id) {
+        // User action only: automatic registration is disabled by the manifest.
+        try {
+            FirebaseMessaging.getInstance().setAutoInitEnabled(true);
+            FirebaseMessaging.getInstance().getToken().addOnCompleteListener(task -> {
+                if (!task.isSuccessful() || task.getResult() == null ||
+                        !task.getResult().matches("[A-Za-z0-9:_-]{20,4096}")) {
+                    FirebaseMessaging.getInstance().setAutoInitEnabled(false);
+                    pushReply(reply, id, "unavailable", "", "");
+                    return;
+                }
+                // The FCM token returns exclusively to the origin-scoped
+                // main frame; only the existing authenticated web API may bind it.
+                pushReply(reply, id, "ok", task.getResult(), nativePushDeviceId());
+            });
+        } catch (Exception error) {
+            pushReply(reply, id, "unavailable", "", "");
+        }
+    }
+
+    private void handleNativePushRequest(WebMessageCompat message,
+                                         JavaScriptReplyProxy reply) {
+        try {
+            JSONObject input = new JSONObject(message.getData());
+            String id = input.optString("id", "");
+            String type = input.optString("type", "");
+            if (!id.matches("[a-zA-Z0-9_-]{8,80}")) return;
+            if ("status".equals(type)) {
+                boolean stale = getSharedPreferences("edusentia.native.push.v1", MODE_PRIVATE)
+                        .getBoolean("needsRebind", false);
+                pushReply(reply, id, stale ? "refresh_required" : "ok", "", "");
+                return;
+            }
+            if ("confirm".equals(type)) {
+                // Only the trusted WebView can request this after the API
+                // positively acknowledges the new scoped device enrollment.
+                getSharedPreferences("edusentia.native.push.v1", MODE_PRIVATE)
+                        .edit().putBoolean("needsRebind", false).apply();
+                pushReply(reply, id, "confirmed", "", "");
+                return;
+            }
+            if ("disable".equals(type)) {
+                FirebaseMessaging.getInstance().setAutoInitEnabled(false);
+                FirebaseMessaging.getInstance().deleteToken().addOnCompleteListener(task ->
+                    pushReply(reply, id, task.isSuccessful() ? "disabled" : "unavailable", "", ""));
+                return;
+            }
+            if (!"enable".equals(type)) return;
+            if (pendingPushPermissionReply != null) {
+                pushReply(reply, id, "busy", "", "");
+                return;
+            }
+            if (Build.VERSION.SDK_INT >= 33 &&
+                    checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                        != PackageManager.PERMISSION_GRANTED) {
+                pendingPushPermissionReply = reply;
+                pendingPushPermissionId = id;
+                requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},
+                        PUSH_PERMISSION_REQUEST);
+                return;
+            }
+            requestFirebaseToken(reply, id);
+        } catch (Exception ignored) {
+            // No tokens or user details are logged by the native bridge.
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode != PUSH_PERMISSION_REQUEST) return;
+        JavaScriptReplyProxy reply = pendingPushPermissionReply;
+        String id = pendingPushPermissionId;
+        pendingPushPermissionReply = null;
+        pendingPushPermissionId = null;
+        if (reply == null || id == null) return;
+        if (grantResults.length == 0 || grantResults[0] != PackageManager.PERMISSION_GRANTED) {
+            FirebaseMessaging.getInstance().setAutoInitEnabled(false);
+            pushReply(reply, id, "denied", "", "");
+            return;
+        }
+        requestFirebaseToken(reply, id);
     }
 
     private void respond(JavaScriptReplyProxy reply, String id, String status,

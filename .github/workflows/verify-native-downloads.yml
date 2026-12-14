@@ -9,6 +9,8 @@ on:
       - 'tests/native-document-downloads.test.mjs'
       - '.github/workflows/verify-native-downloads.yml'
       - 'tests/android-apk-updates.test.mjs'
+      - 'tests/android-smart-notification-consent.test.mjs'
+      - 'frontend/native-smart-push-optin.js'
       - '.github/workflows/publish-public-installers.yml'
       - 'scripts/stage-native-downloads.sh'
   workflow_dispatch:
@@ -36,7 +38,45 @@ jobs:
           gradle-version: '8.14.3'
       - name: Compile Android native download bridge
         working-directory: native/android
-        run: gradle :app:assembleDebug --stacktrace
+        env:
+          # Public app registration identifiers only. NEVER pass a service-account
+          # private key or server OAuth credential to the Android APK.
+          EDUSENTIA_ANDROID_FIREBASE_APP_ID: ${{ vars.EDUSENTIA_ANDROID_FIREBASE_APP_ID }}
+          EDUSENTIA_ANDROID_FIREBASE_SENDER_ID: ${{ vars.EDUSENTIA_ANDROID_FIREBASE_SENDER_ID }}
+          EDUSENTIA_ANDROID_FIREBASE_PROJECT_ID: ${{ vars.EDUSENTIA_ANDROID_FIREBASE_PROJECT_ID }}
+          EDUSENTIA_ANDROID_FIREBASE_API_KEY: ${{ vars.EDUSENTIA_ANDROID_FIREBASE_API_KEY }}
+        run: |
+          set -euo pipefail
+          gradle :app:assembleDebug --stacktrace
+          if [ -n "${EDUSENTIA_ANDROID_FIREBASE_APP_ID:-}" ]; then
+            echo 'FIREBASE_ANDROID_IDS_CONFIGURED=true' >> "$GITHUB_ENV"
+          else
+            echo 'FIREBASE_ANDROID_IDS_CONFIGURED=false' >> "$GITHUB_ENV"
+          fi
+      - name: Validate debug-signed test-only APK and mark configuration readiness
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK=native/android/app/build/outputs/apk/debug/app-debug.apk
+          test -s "$APK"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)"
+          test -x "$APKSIGNER"
+          "$APKSIGNER" verify --verbose "$APK" >/dev/null
+          test "$(grep -c 'edusentia_push_enabled">false' native/android/app/src/main/res/values/notification_features.xml)" = 1
+          test "$(grep -c 'edusentia_push_enabled">true' native/android/app/src/debug/res/values/notification_features.xml)" = 1
+          mkdir -p qa-artifact
+          cp "$APK" qa-artifact/Edusentia-Android-SmartNotifications-DEBUG-ONLY.apk
+          (cd qa-artifact && sha256sum *.apk > SHA256SUMS.txt)
+          printf '%s\n' 'DEBUG_QA_ONLY=true' 'PRODUCTION_RELEASE=false' \
+            'FCM_DATA_DELIVERY_NOT_VERIFIED=true' \
+            "ANDROID_FIREBASE_IDS_CONFIGURED=${FIREBASE_ANDROID_IDS_CONFIGURED}" > qa-artifact/QA-NOT-A-PRODUCTION-RELEASE.txt
+          echo "Debug-only consent APK assembled; Firebase IDs configured: ${FIREBASE_ANDROID_IDS_CONFIGURED}" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: edusentia-smart-notifications-debug-qa-only
+          retention-days: 7
+          if-no-files-found: error
+          path: qa-artifact/*
       - name: Verify signed APK updater source and publication contract
         run: node --test tests/android-apk-updates.test.mjs tests/native-public-downloads.test.mjs
 

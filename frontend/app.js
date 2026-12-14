@@ -1202,8 +1202,13 @@
   async function loadNotificationCount(){
     if(!state.session)return;
     try{
-      const data=await certified("list_notifications",{page_number:1,page_size:5});
-      const count=Number(data?.unread||0),badge=byId("notificationBadge");
+      const [data,reminders]=await Promise.all([
+        certified("list_notifications",{page_number:1,page_size:5}),
+        api().smartReminders().catch(()=>({enabled:false,items:[]}))
+      ]);
+      const due=(reminders?.enabled===true&&Array.isArray(reminders.items))
+        ?reminders.items.filter(item=>item?.due===true).length:0;
+      const count=Number(data?.unread||0)+due,badge=byId("notificationBadge");
       if(badge){badge.textContent=count>99?"99+":String(count);badge.classList.toggle("hidden",count===0);}
     }catch{}
   }
@@ -1215,9 +1220,39 @@
   async function renderNotifications(){
     const data=await certified("list_notifications",{page_number:1,page_size:100});
     const rows=Array.isArray(data?.rows)?data.rows:[],unread=Number(data?.unread||0),total=Number(data?.total??rows.length);
+    // The approved API derives these tasks from live assigned class/subject
+    // state. They are never mistaken for stored notifications or absences.
+    let smart={enabled:false,items:[]},reminderUnavailable=false;
+    if(role()==="class_teacher"||role()==="subject_teacher"){
+      try{smart=await api().smartReminders();}
+      catch{reminderUnavailable=true;}
+    }
+    const attention=smart?.enabled===true&&Array.isArray(smart.items)?smart.items:[];
+    const attentionSection=reminderUnavailable?
+      '<section class="panel pad" role="status"><h4>Academic reminders unavailable</h4><p class="muted">Your existing notifications are still available. Please refresh to check outstanding tasks.</p></section>':
+      smart?.enabled===true?
+      `<section class="panel pad" aria-labelledby="edsAttentionTitle">
+        <div class="section-title"><div><h4 id="edsAttentionTitle">Needs attention</h4>
+          <p class="muted">Live, assigned school tasks. Completing the work removes the reminder on refresh.</p></div></div>
+        <div class="managed-card-list">
+          ${attention.length?attention.map((task,index)=>
+            `<article class="panel-header"><div>
+              <h4>${escapeHtml(task.title||"Outstanding task")}</h4>
+              <p>${escapeHtml(task.body||"Review your assigned academic tasks.")}</p>
+              <p class="muted">${task.due?"Reminder due":"Not yet due for an alert"}</p>
+            </div><div class="button-row"><button type="button" class="button secondary small"
+              data-smart-reminder="${index}">Open workspace</button></div></article>`
+          ).join(""):'<p class="muted">No outstanding assigned tasks.</p>'}
+        </div>
+      </section>`:"";
     byId("content").innerHTML=`
       <div class="page-head"><div><h3>Notifications</h3><p>${escapeHtml(unread)} unread • ${escapeHtml(total)} total</p></div><div class="page-actions">${unread?'<button id="markAllRead" class="button secondary" type="button">Mark all read</button>':""}${rows.length?'<button id="clearNotifications" class="button danger" type="button">Clear notifications</button>':""}</div></div>
+      ${attentionSection}
       <section class="panel"><div class="managed-card-list">${rows.length?rows.map(item=>`<article class="panel-header" data-notification-id="${escapeHtml(item.id)}" style="${item.read_at?"opacity:.72":""}"><div><h4>${escapeHtml(item.title||"Notification")}</h4><p>${escapeHtml(item.body||"")} • ${formatDateTime(item.created_at)}</p></div><div class="button-row">${item.entity_type==="report"&&item.entity_id?`<button class="button outline small" type="button" data-notification-report="${escapeHtml(item.entity_id)}">Open</button>`:""}${item.read_at?"":`<button class="button ghost small" type="button" data-notification-read="${escapeHtml(item.id)}">Mark read</button>`}<button class="button danger small" type="button" data-notification-delete="${escapeHtml(item.id)}">Delete</button></div></article>`).join(""):'<div class="panel-body"><p class="muted">No notifications.</p></div>'}</div></section>`;
+    byId("content").querySelectorAll("[data-smart-reminder]").forEach(button=>button.addEventListener("click",()=>{
+      const item=attention[Number(button.dataset.smartReminder)];
+      if(item?.view==="attendance"||item?.view==="sba_scores")navigate(item.view);
+    }));
     byId("markAllRead")?.addEventListener("click",async()=>{await certified("mark_notifications_read",{notification_ids:null});await loadNotificationCount();await renderNotifications();});
     byId("clearNotifications")?.addEventListener("click",async()=>{if(!await notificationConfirm("Delete all notifications for this account?"))return;try{await certified("delete_notifications",{notification_ids:null});await loadNotificationCount();await renderNotifications();}catch(error){notifyAction("Notifications not cleared",friendly(error),"error");}});
     byId("content").querySelectorAll("[data-notification-report]").forEach(button=>button.addEventListener("click",()=>{state.pendingReportId=button.dataset.notificationReport;navigate("reports");}));
