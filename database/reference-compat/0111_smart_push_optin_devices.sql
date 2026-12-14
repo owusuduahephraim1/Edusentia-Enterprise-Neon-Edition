@@ -1,0 +1,118 @@
+-- Opt-in encrypted FCM device enrollment for teachers. NO push sending or
+-- production rollout by itself. Safe on synthetic school databases only until
+-- independently protected schema approval. Stores no raw FCM token.
+BEGIN;
+CREATE TABLE public.smart_push_devices (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id uuid NOT NULL,
+  user_id uuid NOT NULL,
+  session_id uuid NOT NULL,
+  token_digest text NOT NULL CHECK(token_digest ~ '^[a-f0-9]{64}$'),
+  sealed_token text NOT NULL CHECK (length(sealed_token) BETWEEN 35 AND 8192),
+  device_digest text NOT NULL CHECK(device_digest ~ '^[a-f0-9]{64}$'),
+  attendance_enabled boolean NOT NULL DEFAULT true,
+  sba_enabled boolean NOT NULL DEFAULT true,
+  quiet_start time NOT NULL DEFAULT TIME '20:00',
+  quiet_end time NOT NULL DEFAULT TIME '06:00',
+  consent_at timestamptz NOT NULL DEFAULT now(),
+  last_seen_at timestamptz NOT NULL DEFAULT now(),
+  revoked_at timestamptz,
+  UNIQUE(tenant_id,token_digest),
+  UNIQUE(tenant_id,device_digest)
+);
+CREATE INDEX smart_push_active_owner_idx ON public.smart_push_devices
+  (tenant_id,user_id,session_id) WHERE revoked_at IS NULL;
+CREATE INDEX smart_push_current_consent_idx ON public.smart_push_devices
+  (consent_at) WHERE revoked_at IS NULL;
+ALTER TABLE public.smart_push_devices ENABLE ROW LEVEL SECURITY;
+CREATE POLICY smart_push_self_policy ON public.smart_push_devices
+  USING (tenant_id=app.current_tenant_id() AND user_id=auth.uid())
+  WITH CHECK (tenant_id=app.current_tenant_id() AND user_id=auth.uid());
+REVOKE ALL ON public.smart_push_devices FROM PUBLIC;
+REVOKE ALL ON public.smart_push_devices FROM edusentia_worker_runtime;
+
+-- Same physical device and same FCM token can be rebound to a fresh session
+-- only by the currently authenticated teacher and explicit on-device opt-in.
+-- Never trust user_id, tenant_id or role supplied in a JSON request.
+CREATE FUNCTION public.smart_push_enroll(
+  p_session uuid,p_token_digest text,p_sealed_token text,p_device_digest text
+) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER
+SET search_path TO 'public','auth','app','pg_temp'
+AS $f$
+DECLARE
+  v_tenant uuid := app.current_tenant_id();
+  v_user uuid := auth.uid();
+  v_role text := public.current_app_role()::text;
+BEGIN
+  IF v_tenant IS NULL OR v_user IS NULL OR
+     v_role NOT IN ('class_teacher','subject_teacher') THEN
+    RAISE EXCEPTION 'PUSH_ENROLL_NOT_AUTHORIZED' USING ERRCODE='42501';
+  END IF;
+  IF p_session IS NULL OR p_token_digest !~ '^[a-f0-9]{64}$'
+    OR p_device_digest !~ '^[a-f0-9]{64}$'
+    OR length(p_sealed_token) NOT BETWEEN 35 AND 8192 THEN
+    RAISE EXCEPTION 'PUSH_ENROLL_INVALID_INPUT' USING ERRCODE='22023';
+  END IF;
+  -- A previously assigned token/device cannot keep a second active owner
+  -- within the same isolated tenant database.
+  DELETE FROM public.smart_push_devices d
+   WHERE d.tenant_id=v_tenant AND
+      (d.token_digest=p_token_digest OR d.device_digest=p_device_digest);
+  INSERT INTO public.smart_push_devices(
+    tenant_id,user_id,session_id,token_digest,sealed_token,device_digest
+  ) VALUES(v_tenant,v_user,p_session,p_token_digest,p_sealed_token,p_device_digest);
+  RETURN jsonb_build_object('registered',true,'deliveryEnabled',false);
+END $f$;
+
+CREATE FUNCTION public.smart_push_revoke(p_session uuid,p_token_digest text DEFAULT NULL)
+RETURNS integer LANGUAGE plpgsql SECURITY DEFINER
+SET search_path TO 'public','auth','app','pg_temp'
+AS $f$
+DECLARE
+ v_tenant uuid:=app.current_tenant_id();
+ v_user uuid:=auth.uid();
+ v_removed integer;
+BEGIN
+ IF v_tenant IS NULL OR v_user IS NULL OR
+    public.current_app_role()::text NOT IN ('class_teacher','subject_teacher') THEN
+   RAISE EXCEPTION 'PUSH_REVOKE_NOT_AUTHORIZED' USING ERRCODE='42501';
+ END IF;
+ IF p_session IS NULL OR
+    (p_token_digest IS NOT NULL AND p_token_digest !~ '^[a-f0-9]{64}$') THEN
+   RAISE EXCEPTION 'PUSH_REVOKE_INVALID_INPUT' USING ERRCODE='22023';
+ END IF;
+ UPDATE public.smart_push_devices SET revoked_at=now(),sealed_token='REVOKED'
+   WHERE tenant_id=v_tenant AND user_id=v_user AND session_id=p_session
+     AND revoked_at IS NULL
+     AND (p_token_digest IS NULL OR token_digest=p_token_digest);
+ GET DIAGNOSTICS v_removed=ROW_COUNT;
+ RETURN v_removed;
+END $f$;
+
+CREATE FUNCTION public.smart_push_preferences(p_session uuid)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER
+SET search_path TO 'public','auth','app','pg_temp'
+AS $f$
+DECLARE
+ v_tenant uuid:=app.current_tenant_id();
+ v_user uuid:=auth.uid();
+ v_count integer;
+BEGIN
+ IF v_tenant IS NULL OR v_user IS NULL OR
+    public.current_app_role()::text NOT IN ('class_teacher','subject_teacher') THEN
+   RAISE EXCEPTION 'PUSH_PREFERENCES_NOT_AUTHORIZED' USING ERRCODE='42501';
+ END IF;
+ SELECT count(*)::integer INTO v_count FROM public.smart_push_devices
+  WHERE tenant_id=v_tenant AND user_id=v_user AND session_id=p_session AND revoked_at IS NULL;
+ RETURN jsonb_build_object('registeredDeviceCount',v_count,'deliveryEnabled',false);
+END $f$;
+
+REVOKE ALL ON FUNCTION public.smart_push_enroll(uuid,text,text,text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.smart_push_revoke(uuid,text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.smart_push_preferences(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.smart_push_enroll(uuid,text,text,text) TO edusentia_worker_runtime;
+GRANT EXECUTE ON FUNCTION public.smart_push_revoke(uuid,text) TO edusentia_worker_runtime;
+GRANT EXECUTE ON FUNCTION public.smart_push_preferences(uuid) TO edusentia_worker_runtime;
+INSERT INTO app.schema_migrations(version) VALUES('0111_smart_push_optin_devices')
+  ON CONFLICT DO NOTHING;
+COMMIT;
