@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import {attestMetadata,ownerReadOnlyScope,runReadOnly} from "../scripts/frihands-gh2-live-serving-baseline.mjs";
+import {HASH as APPROVED_PRICE_SHA} from "../scripts/public-ghs-candidate-metadata.mjs";
 
 const ID="aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
 const DEP="11111111-2222-4333-8444-555555555555";
@@ -33,7 +34,23 @@ const plain={
 };
 const version={id:ID,bindings:[
  ...Object.entries(plain).map(([name,text])=>({name,type:"plain_text",text})),
- {name:"OBJECTS",type:"r2_bucket",bucket_name:"edusentia-enterprise-neon"}
+ {name:"OBJECTS",type:"r2_bucket",bucket_name:"edusentia-enterprise-neon"},
+ ...["DATABASE_URL","PROVISIONER_DATABASE_URL","SESSION_PEPPER","RESEND_API_KEY",
+    "EMAIL_FROM","TURNSTILE_SECRET","PAYSTACK_SECRET_KEY","PAYSTACK_WEBHOOK_SECRET"]
+      .map(name=>({name,type:"secret_text"}))
+]};
+const approvedLiveFlags={
+ BILLING_CHECKOUT_ENABLED:"true",PAYSTACK_MODE:"live",
+ PAYSTACK_LIVE_APPROVED:"true",PAYSTACK_WEBHOOK_SIGNING_MODE:"modern",
+ PAYSTACK_COMMERCIAL_RELEASE:"public-ghs-v1",
+ PAYSTACK_COMMERCIAL_PILOT_ACCEPTED:"true",
+ PAYSTACK_COMMERCIAL_PRICE_SHA256:APPROVED_PRICE_SHA,
+ PAYSTACK_WEBHOOK_DIAGNOSTIC_ENABLED:"false",
+ PAYSTACK_WEBHOOK_DIAGNOSTIC_EXPIRES_AT:""
+};
+const liveVersion={...version,bindings:[
+ ...version.bindings.filter(b=>!Object.keys(approvedLiveFlags).includes(b.name)),
+ ...Object.entries(approvedLiveFlags).map(([name,text])=>({name,type:"plain_text",text}))
 ]};
 const secrets=[
  "DATABASE_URL","PROVISIONER_DATABASE_URL","SESSION_PEPPER","RESEND_API_KEY",
@@ -44,7 +61,10 @@ function fakeFetch(log,opts={}){
   log.push({url,method:init.method});
   const response=(result,status=200)=>new Response(JSON.stringify(result),
     {status,headers:{"content-type":"application/json"}});
-  if(url.endsWith("/deployments"))return response({success:true,result:opts.deploy||deploy});
+  if(url.endsWith("/deployments")){
+    const callNumber=log.filter(x=>x.url.endsWith("/deployments")).length;
+    return response({success:true,result:callNumber>1&&opts.moved?opts.moved:(opts.deploy||deploy)});
+  }
   if(url.includes("/versions/"))return response({success:true,result:opts.version||version});
   if(url.endsWith("/secrets"))return response({success:true,result:opts.secrets||secrets});
   if(url.endsWith("/api/billing/paystack/webhook"))
@@ -67,11 +87,46 @@ test("exact active 100% version, payment OFF and applicant access gate attested"
  assert.equal(x.deploymentId,DEP);
  assert.equal(x.percentage,100);
  assert.equal(x.paymentDisabled,true);
+ assert.equal(x.profile,"payment-disabled");
+ assert.equal(x.observedLiveCheckout,false);
  assert.equal(x.applicantLoginEnabled,true);
  assert.equal(x.schoolAccessGateEnabled,true);
  assert.equal(x.protectedSecretsPresent,true);
  assert.equal(x.providerOriginSignedDeliveryVerified,false);
  assert.equal(x.sourceBundleParityVerified,false);
+});
+test("owner-pinned public GHS live Worker is a valid READ-ONLY metadata profile, not an approval to redeploy",()=>{
+ const x=attestMetadata(deploy,liveVersion,secrets);
+ assert.equal(x.profile,"public-live");
+ assert.equal(x.paymentDisabled,false);
+ assert.equal(x.observedLiveCheckout,true);
+ assert.equal(x.approvedPriceBindingPinned,true);
+ assert.equal(x.sourceBundleParityVerified,false);
+ assert.equal(x.liveSourceVersionAuthorized,false);
+ assert.equal(x.productionReleaseApproved,false);
+ assert.equal(x.protectedSecretsPresent,true);
+});
+test("mixed, unauthorized and weaker public-live flags are rejected fail-closed",()=>{
+ for(const [name,text] of [
+   ["PAYSTACK_COMMERCIAL_PRICE_SHA256","f".repeat(64)],
+   ["PAYSTACK_COMMERCIAL_RELEASE","unapproved-v2"],
+   ["PAYSTACK_MODE","test"],
+   ["PAYSTACK_WEBHOOK_SIGNING_MODE","disabled"],
+   ["PAYSTACK_WEBHOOK_DIAGNOSTIC_ENABLED","true"],
+   ["PAYSTACK_WEBHOOK_DIAGNOSTIC_EXPIRES_AT","2030-01-01"],
+   ["SCHOOL_ACCESS_GATE_ENABLED","false"]
+ ]){
+   const altered={...liveVersion,bindings:liveVersion.bindings.map(b=>
+     b.name===name?{...b,text}:b)};
+   assert.throws(()=>attestMetadata(deploy,altered,secrets),
+     /FEC_SERVING_READONLY_/);
+ }
+ const missing={...liveVersion,bindings:liveVersion.bindings.filter(b=>b.name!=="PAYSTACK_COMMERCIAL_PRICE_SHA256")};
+ assert.throws(()=>attestMetadata(deploy,missing,secrets));
+ const unexpected={...liveVersion,bindings:[
+   ...liveVersion.bindings,{name:"PAYSTACK_COMMERCIAL_TENANT",type:"plain_text",text:"FEC-000004"}
+ ]};
+ assert.throws(()=>attestMetadata(deploy,unexpected,secrets));
 });
 test("do not accept missing/double version or split traffic as a rollback baseline",()=>{
  for(const bad of [
@@ -105,11 +160,29 @@ test("full read-only audit uses only GET and refuses calling Paystack payment en
  assert.equal(done.noMutations,true);
  assert.equal(done.noProviderPayment,true);
  assert.equal(done.webhookGet405,true);
- assert.equal(log.length,4);
+ assert.equal(log.length,5);
  assert.ok(log.every(x=>x.method==="GET"));
  assert.ok(log.every(x=>x.url.startsWith("https://api.cloudflare.com/client/v4/")||
    x.url==="https://api.edusentia.com/api/billing/paystack/webhook"));
  assert.ok(!log.some(x=>x.url.includes("api.paystack.co")));
+});
+test("live checkout profile is read-only end to end including 2 deployment GETs",async()=>{
+ const log=[];
+ const output=await runReadOnly(env,{fetcher:fakeFetch(log,{version:liveVersion})});
+ assert.equal(output.profile,"public-live");
+ assert.equal(output.noMutations,true);
+ assert.equal(output.sourceBundleParityVerified,false);
+ assert.equal(output.noProviderPayment,true);
+ assert.equal(log.length,5);
+ assert(log.every(x=>x.method==="GET"));
+ const moved={deployments:[{
+   ...deploy.deployments[0],id:"22222222-3333-4444-8555-666666666666",
+   created_on:"2026-12-12T19:00:00Z"
+ }]};
+ await assert.rejects(
+   runReadOnly(env,{fetcher:fakeFetch([],{version:liveVersion,moved})}),
+   /SERVING_DEPLOYMENT_CHANGED_DURING_READ/
+ );
 });
 test("read-only workflow never uploads/deploys, charges or performs a write",()=>{
  const w=fs.readFileSync(".github/workflows/frihands-gh2-live-serving-baseline.yml","utf8");

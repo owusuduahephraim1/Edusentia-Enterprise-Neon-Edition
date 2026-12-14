@@ -4,6 +4,7 @@
 import {fileURLToPath} from "node:url";
 import {appendFileSync} from "node:fs";
 import {assertServingDeployment} from "./nis-sba-serving-deployment.mjs";
+import {HASH as OWNER_APPROVED_GHS_PRICE_SHA} from "./public-ghs-candidate-metadata.mjs";
 const API="https://api.cloudflare.com/client/v4";
 const WORKER="edusentia-enterprise-neon-api";
 const OWNER="owusuduahephraim1";
@@ -59,31 +60,65 @@ export function attestMetadata(deployments,version,secrets){
    const binding=byName.get(name);
    return binding?.type==="plain_text"?binding.text:undefined;
  };
- for(const [name,value] of Object.entries({
+ // This audit was initially designed for the FEC payment-OFF pilot. The
+ // permanently released public GHS Worker now has live checkout enabled:
+ // recognise BOTH exact approved configurations, never a mixture of flags.
+ // Verification of an observed live binding profile is NOT a code-release
+ // authorization and does not substitute for DB/provider post-release checks.
+ const checkout=plain("BILLING_CHECKOUT_ENABLED");
+ const profile=checkout==="false"?"payment-disabled":
+   checkout==="true"?"public-live":null;
+ if(!profile)deny("UNRECOGNIZED_PAYMENT_PROFILE");
+ const shared={
+   SCHOOL_APPLICANT_LOGIN_ENABLED:"true",
+   SCHOOL_ACCESS_GATE_ENABLED:"true",
+   APPLICANT_SETUP_URL:"https://app.edusentia.com/applicant-setup.html",
+   PAYSTACK_LIVE_PILOT_SCOPE:"disabled",
+   PAYSTACK_LIVE_PILOT_EXPIRES_AT:""
+ };
+ const disabled={
    BILLING_CHECKOUT_ENABLED:"false",
    PAYSTACK_MODE:"disabled",
    PAYSTACK_LIVE_APPROVED:"false",
-   PAYSTACK_LIVE_PILOT_SCOPE:"disabled",
-   PAYSTACK_LIVE_PILOT_EXPIRES_AT:"",
-   PAYSTACK_WEBHOOK_SIGNING_MODE:"disabled",
-   SCHOOL_APPLICANT_LOGIN_ENABLED:"true",
-   SCHOOL_ACCESS_GATE_ENABLED:"true",
-   APPLICANT_SETUP_URL:"https://app.edusentia.com/applicant-setup.html"
+   PAYSTACK_WEBHOOK_SIGNING_MODE:"disabled"
+ };
+ const live={
+   BILLING_CHECKOUT_ENABLED:"true",
+   PAYSTACK_MODE:"live",
+   PAYSTACK_LIVE_APPROVED:"true",
+   PAYSTACK_WEBHOOK_SIGNING_MODE:"modern",
+   PAYSTACK_COMMERCIAL_RELEASE:"public-ghs-v1",
+   PAYSTACK_COMMERCIAL_PILOT_ACCEPTED:"true",
+   PAYSTACK_COMMERCIAL_PRICE_SHA256:OWNER_APPROVED_GHS_PRICE_SHA,
+   PAYSTACK_WEBHOOK_DIAGNOSTIC_ENABLED:"false",
+   PAYSTACK_WEBHOOK_DIAGNOSTIC_EXPIRES_AT:""
+ };
+ for(const [name,value] of Object.entries({
+   ...shared,...(profile==="public-live"?live:disabled)
  })){
-  if(plain(name)!==value)deny("UNEXPECTED_LIVE_BINDING_"+name);
+   if(plain(name)!==value)deny("UNEXPECTED_LIVE_BINDING_"+name);
  }
- if(plain("PAYSTACK_WEBHOOK_DIAGNOSTIC_ENABLED")==="true")
+ if(plain("PAYSTACK_WEBHOOK_DIAGNOSTIC_ENABLED")==="true"||
+    (byName.has("PAYSTACK_WEBHOOK_DIAGNOSTIC_EXPIRES_AT")&&
+     plain("PAYSTACK_WEBHOOK_DIAGNOSTIC_EXPIRES_AT")!==""))
    deny("UNEXPECTED_WEBHOOK_DIAGNOSTIC");
- for(const forbidden of ["PAYSTACK_COMMERCIAL_RELEASE","PAYSTACK_COMMERCIAL_TENANT",
-   "PAYSTACK_COMMERCIAL_PILOT_ACCEPTED","TURNSTILE_TEST_MODE",
-   "APPLICANT_QA_REGISTRATION_SECRET"]){
-   if(byName.has(forbidden)||secretNames.has(forbidden))
-     deny("UNEXPECTED_PRODUCTION_OVERRIDE_"+forbidden);
+ const forbidden=[
+   "PAYSTACK_COMMERCIAL_TENANT","TURNSTILE_TEST_MODE",
+   "APPLICANT_QA_REGISTRATION_SECRET","PAYSTACK_QA_TEST_CHECKOUT_EXPIRES_AT",
+   ...(profile==="payment-disabled"?[
+     "PAYSTACK_COMMERCIAL_RELEASE","PAYSTACK_COMMERCIAL_PILOT_ACCEPTED",
+     "PAYSTACK_COMMERCIAL_PRICE_SHA256"
+   ]:[])
+ ];
+ for(const name of forbidden){
+   if(byName.has(name)||secretNames.has(name))
+     deny("UNEXPECTED_PRODUCTION_OVERRIDE_"+name);
  }
  for(const needed of ["DATABASE_URL","PROVISIONER_DATABASE_URL",
    "SESSION_PEPPER","RESEND_API_KEY","EMAIL_FROM","TURNSTILE_SECRET",
    "PAYSTACK_SECRET_KEY","PAYSTACK_WEBHOOK_SECRET"]){
-   if(!secretNames.has(needed))deny("PROTECTED_BINDING_MISSING_"+needed);
+   if(!secretNames.has(needed)||byName.get(needed)?.type!=="secret_text")
+     deny("PROTECTED_BINDING_MISSING_"+needed);
  }
  const object=byName.get("OBJECTS");
  if(object?.type!=="r2_bucket"||object.bucket_name!=="edusentia-enterprise-neon")
@@ -93,11 +128,16 @@ export function attestMetadata(deployments,version,secrets){
    deny("APP_ORIGIN_MISMATCH");
  // All of these are public identities/statuses. NEVER output a binding object.
  return Object.freeze({...current,worker:WORKER,
-   applicantLoginEnabled:true,schoolAccessGateEnabled:true,
-   paymentDisabled:true,r2Unchanged:true,protectedSecretsPresent:true,
+   profile,applicantLoginEnabled:true,schoolAccessGateEnabled:true,
+   paymentDisabled:profile==="payment-disabled",
+   observedLiveCheckout:profile==="public-live",
+   approvedPriceBindingPinned:profile==="public-live",
+   r2Unchanged:true,protectedSecretsPresent:true,
    webhookDestinationVerified:false,
    providerOriginSignedDeliveryVerified:false,
-   sourceBundleParityVerified:false});
+   sourceBundleParityVerified:false,
+   liveSourceVersionAuthorized:false,
+   productionReleaseApproved:false});
 }
 export async function runReadOnly(env=process.env,{fetcher=fetch}={}){
  ownerReadOnlyScope(env);
@@ -129,28 +169,38 @@ export async function runReadOnly(env=process.env,{fetcher=fetch}={}){
  if(resp?.status!==405)deny("WEBHOOK_GET_ROUTE_NOT_405");
  const value=await resp.json().catch(()=>null);
  if(value?.error?.code!=="method_not_allowed")deny("WEBHOOK_GET_METHOD_REFUSAL_UNEXPECTED");
+ // Second GET prevents a concurrent traffic shift from yielding a misleading
+ // attestation about a version no longer serving at 100 percent.
+ const second=latestServingDeployment(await get("/workers/scripts/"+WORKER+"/deployments"));
+ if(second.versionId!==result.versionId||second.deploymentId!==result.deploymentId)
+   deny("SERVING_DEPLOYMENT_CHANGED_DURING_READ");
  return Object.freeze({...result,webhookGet405:true,
    noMutations:true,noProviderPayment:true,noNewRelease:true});
 }
 if(process.argv[1]&&fileURLToPath(import.meta.url)===process.argv[1]){
  try{
   const r=await runReadOnly();
-  console.log("FEC_SERVING_WORKER_BASELINE_ATTESTED");
+  console.log("FEC_SERVING_WORKER_CURRENT_METADATA_ATTESTED_READONLY");
   console.log("Serving Worker version (100%): "+r.versionId);
   console.log("Deployment ID: "+r.deploymentId);
-  console.log("Applicant login/MFA access gate preserved; payment OFF; exact production R2 and secrets present.");
+  console.log("Observed protected binding profile: "+r.profile);
+  console.log(r.paymentDisabled?
+    "Historical payment-disabled baseline observed.":
+    "Public live GHS checkout flags and approved price-binding digest observed; checkout NOT changed.");
+  console.log("Applicant access gate, R2 and secret descriptors match required names.");
   console.log("Webhook GET returned 405; actual signed delivery NOT verified.");
-  console.log("Source bundle parity and rollback execution NOT yet verified: payment rollout remains blocked.");
+  console.log("Source bundle parity, original rollback, DB and merchant checks NOT attested; no release authorized.");
   if(process.env.GITHUB_STEP_SUMMARY)appendFileSync(process.env.GITHUB_STEP_SUMMARY,
-    "### FEC26 real-payment release: live Worker baseline (READ ONLY)\n"+
+    "### Edusentia currently serving Worker (READ ONLY; NO CHARGE)\n"+
     "- Worker: \`"+r.worker+"\`\n"+
     "- Active deployment: \`"+r.deploymentId+"\`\n"+
-    "- **Pinned 100% serving version:** \`"+r.versionId+"\`\n"+
-    "- Applicant login, access gate, R2, secret descriptors and payment OFF: **PASS**\n"+
+    "- **Observed 100% serving version:** \`"+r.versionId+"\`\n"+
+    "- Applicant, live-price (when enabled), R2 and secret descriptors: **PASS**\n"+
+    "- Observed binding profile: "+r.profile+" (NOT a release authorization)\n"+
     "- Webhook GET denied as required: **PASS**\n"+
     "- Payment, email, traffic changes or Cloudflare writes: **NONE**\n"+
-    "- Cloudflare source bundle parity and tested rollback: **still required**\n"+
-    "- Genuine provider-origin signed event: **not yet certified**\n");
+    "- Source bundle parity, production authorization and tested rollback: **NOT CERTIFIED**\n"+
+    "- Signed provider-origin webhook delivery: **NOT CERTIFIED**\n");
  }catch(e){
   console.error("::error::"+String(e?.message||"FEC_SERVING_READONLY_UNVERIFIED").slice(0,165));
   process.exitCode=1;
