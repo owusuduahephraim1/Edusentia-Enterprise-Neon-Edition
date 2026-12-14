@@ -5,7 +5,7 @@
  * Zero sends occur unless the separate scheduled dispatcher explicitly calls it.
  */
 import type {Env} from "./types";
-import {smartPushPilotScope} from "./smart-push-pilot";
+import {smartPushPilotScope} from "./smart-push-pilot.ts";
 
 const OAUTH_TOKEN_URL="https://oauth2.googleapis.com/token";
 const FCM_SCOPE="https://www.googleapis.com/auth/firebase.messaging";
