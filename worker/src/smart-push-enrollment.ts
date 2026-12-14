@@ -53,7 +53,21 @@ export async function handleSmartPushDevice(
   // A disabled or non-migrated environment cannot silently accept a token.
   if(!enabled)return json({enabled:false,deliveryEnabled:false,registeredDeviceCount:0});
   if(path==="/api/smart-push/preferences"){
-    if(request.method!=="GET")return error("method_not_allowed","Use GET for push preferences",405,requestId);
+    if(request.method==="PUT"){
+      const body=await readJson<{attendance?:unknown;sba?:unknown;quietStart?:unknown;quietEnd?:unknown}>(request);
+      const attendance=body.attendance,sba=body.sba;
+      const quietStart=String(body.quietStart||""),quietEnd=String(body.quietEnd||"");
+      const time=/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/;
+      if(typeof attendance!=="boolean"||typeof sba!=="boolean"||
+         !time.test(quietStart)||!time.test(quietEnd))
+        return error("invalid_push_preferences","Choose valid notification categories and quiet hours",422,requestId);
+      const [updated]=await tenantTx<any[]>(sql,ctx,txn=>[
+        txn`select public.smart_push_set_preferences(${ctx.sessionId}::uuid,${attendance},${sba},
+          ${quietStart}::time,${quietEnd}::time) changed`
+      ]);
+      return json({updated:Number((updated[0] as any)?.changed||0),deliveryEnabled:false});
+    }
+    if(request.method!=="GET")return error("method_not_allowed","Use GET or PUT for push preferences",405,requestId);
     const [rows]=await tenantTx<any[]>(sql,ctx,txn=>[
       txn`select public.smart_push_preferences(${ctx.sessionId}::uuid) result`
     ]);
