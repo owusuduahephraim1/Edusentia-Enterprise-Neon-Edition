@@ -52,7 +52,7 @@ DECLARE
   v_quiet_end time := time '06:00';
 BEGIN
   IF v_tenant IS NULL OR v_user IS NULL OR
-     v_role NOT IN ('class_teacher','subject_teacher') THEN
+     v_role IS NULL OR v_role NOT IN ('class_teacher','subject_teacher') THEN
     RAISE EXCEPTION 'PUSH_ENROLL_NOT_AUTHORIZED' USING ERRCODE='42501';
   END IF;
   IF p_session IS NULL OR p_token_digest !~ '^[a-f0-9]{64}$'
@@ -95,7 +95,7 @@ DECLARE
  v_removed integer;
 BEGIN
  IF v_tenant IS NULL OR v_user IS NULL OR
-    public.current_app_role()::text NOT IN ('class_teacher','subject_teacher') THEN
+    coalesce(public.current_app_role()::text,'') NOT IN ('class_teacher','subject_teacher') THEN
    RAISE EXCEPTION 'PUSH_REVOKE_NOT_AUTHORIZED' USING ERRCODE='42501';
  END IF;
  IF p_session IS NULL OR
@@ -121,7 +121,7 @@ DECLARE
  v_prefs record;
 BEGIN
  IF v_tenant IS NULL OR v_user IS NULL OR
-    public.current_app_role()::text NOT IN ('class_teacher','subject_teacher') THEN
+    coalesce(public.current_app_role()::text,'') NOT IN ('class_teacher','subject_teacher') THEN
    RAISE EXCEPTION 'PUSH_PREFERENCES_NOT_AUTHORIZED' USING ERRCODE='42501';
  END IF;
  SELECT count(*)::integer INTO v_count FROM public.smart_push_devices
@@ -153,7 +153,7 @@ DECLARE
  v_count integer;
 BEGIN
  IF v_tenant IS NULL OR v_user IS NULL OR
-    public.current_app_role()::text NOT IN ('class_teacher','subject_teacher') THEN
+    coalesce(public.current_app_role()::text,'') NOT IN ('class_teacher','subject_teacher') THEN
    RAISE EXCEPTION 'PUSH_PREFERENCES_NOT_AUTHORIZED' USING ERRCODE='42501';
  END IF;
  IF p_session IS NULL OR p_attendance IS NULL OR p_sba IS NULL

@@ -20,7 +20,7 @@ DECLARE
   v_items jsonb := '[]'::jsonb;
   v record;
 BEGIN
-  IF v_actor IS NULL OR v_role NOT IN ('class_teacher','subject_teacher') THEN
+  IF v_actor IS NULL OR v_role IS NULL OR v_role NOT IN ('class_teacher','subject_teacher') THEN
     RETURN v_items;
   END IF;
   -- Unmarked is never interpreted as absent. Class teacher only; no holidays.

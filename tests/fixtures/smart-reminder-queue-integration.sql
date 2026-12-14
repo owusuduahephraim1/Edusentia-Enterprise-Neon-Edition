@@ -38,6 +38,27 @@ DECLARE
 
 BEGIN
  PERFORM app.set_request_context(tenant,teacher,'class_teacher',1::smallint);
+ -- An active request identity without an active profile resolves to NULL on Neon.
+ PERFORM set_config('test.role','',true);
+ IF public.current_app_role() IS NOT NULL THEN RAISE EXCEPTION 'null role fixture invalid'; END IF;
+ IF public.smart_reminder_preview()<>'[]'::jsonb THEN RAISE EXCEPTION 'missing role received reminders'; END IF;
+ BEGIN
+  PERFORM public.smart_push_enroll(session1,digest1,repeat('x',80),dev1);
+  RAISE EXCEPTION 'missing role enrolled';
+ EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ BEGIN
+  PERFORM public.smart_push_preferences(session1);
+  RAISE EXCEPTION 'missing role read preferences';
+ EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ BEGIN
+  PERFORM public.smart_push_set_preferences(session1,true,true,start_time,end_time);
+  RAISE EXCEPTION 'missing role wrote preferences';
+ EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ BEGIN
+  PERFORM public.smart_push_revoke(session1);
+  RAISE EXCEPTION 'missing role revoked device';
+ EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ PERFORM app.set_request_context(tenant,teacher,'class_teacher',1::smallint);
  PERFORM public.smart_push_enroll(session1,digest1,repeat('x',80),dev1);
  PERFORM public.smart_push_set_preferences(session1,true,true,start_time,end_time);
 
