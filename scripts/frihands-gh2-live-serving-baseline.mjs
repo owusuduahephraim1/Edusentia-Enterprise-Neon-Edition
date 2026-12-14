@@ -196,7 +196,7 @@ if(process.argv[1]&&fileURLToPath(import.meta.url)===process.argv[1]){
     "- Active deployment: \`"+r.deploymentId+"\`\n"+
     "- **Observed 100% serving version:** \`"+r.versionId+"\`\n"+
     "- Applicant, live-price (when enabled), R2 and secret descriptors: **PASS**\n"+
-    "- Observed binding profile: "+r.profile+" (NOT a release authorization)\\n"+
+    "- Observed binding profile: "+r.profile+" (NOT a release authorization)\n"+
     "- Webhook GET denied as required: **PASS**\n"+
     "- Payment, email, traffic changes or Cloudflare writes: **NONE**\n"+
     "- Source bundle parity, production authorization and tested rollback: **NOT CERTIFIED**\n"+
