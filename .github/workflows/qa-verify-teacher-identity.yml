@@ -1,3 +1,4 @@
+# Authorized staging verification of #316 and #318
 name: QA teacher profile 318 (staging Pages only)
 on:
   pull_request:
