@@ -1,0 +1,62 @@
+name: Provision staging-only FCM signing identity
+on:
+  pull_request:
+    types: [opened, synchronize]
+    paths: ['.github/workflows/staging-fcm-provision.yml']
+permissions: {}
+concurrency: edusentia-staging-fcm-provision
+jobs:
+  provision:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'qa/staging-fcm-provision-20261214' && github.base_ref == 'main' && github.actor == github.repository_owner
+    runs-on: ubuntu-latest
+    environment: teacher-library-staging
+    timeout-minutes: 5
+    steps:
+      - name: Generate ephemeral key material and store only on the staging Worker
+        env:
+          TOKEN: ${{ secrets.TEACHER_STAGING_CF_API_TOKEN }}
+          ACCOUNT: ${{ secrets.TEACHER_STAGING_CF_ACCOUNT_ID }}
+        run: |
+          set +x
+          python3 - <<'PY'
+          import json,os,subprocess,secrets,ssl,http.client,hashlib
+          token=os.environ.pop('TOKEN')
+          account=os.environ.pop('ACCOUNT')
+          if account!='a9dfd433b0f91a2e310f6f4efb58db51' or not token:
+              raise SystemExit('Missing staging access or incorrect account')
+          worker='edusentia-enterprise-neon-api-staging'
+          project='edusentia-enterprise-neon'
+          url='/client/v4/accounts/'+account+'/workers/scripts/'+worker
+          def request(method,path,obj=None):
+              conn=http.client.HTTPSConnection('api.cloudflare.com',timeout=25)
+              conn.request(method,url+path,json.dumps(obj) if obj else None,{'Authorization':'Bearer '+token,'Content-Type':'application/json'})
+              resp=conn.getresponse()
+              if resp.status!=200:
+                  raise SystemExit('Staging operation failed '+method+' '+path+' '+str(resp.status))
+              data=json.loads(resp.read())
+              if data.get('success') is not True: raise SystemExit('Staging operation refused')
+              return data['result']
+          def inventory():
+              return {b['name']:b for b in request('GET','/settings')['bindings']}
+          before=inventory()
+          if before.get('SESSION_COOKIE_NAME',{}).get('text')!='__Host-edusentia_staging_session' or before.get('APP_ORIGIN',{}).get('text')!='https://edusentia-library-staging.pages.dev':
+              raise SystemExit('Staging identity mismatch')
+          names=['FIREBASE_FCM_PROJECT_ID','SMART_PUSH_TOKEN_CRYPTO_KEY_B64','FIREBASE_FCM_SERVICE_ACCOUNT_JSON']
+          if set(names)&set(before) or any(before.get(k,{}).get('text','false')!='false' for k in ['SMART_PUSH_DEVICE_ENROLLMENT_ENABLED','SMART_PUSH_DELIVERY_ENABLED']):
+              raise SystemExit('Existing configuration detected; refusing rotation')
+          def openssl(args,source=None):
+              return subprocess.run(['openssl']+args,input=source,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,check=True).stdout
+          key=openssl(['genpkey','-algorithm','RSA','-pkeyopt','rsa_keygen_bits:2048'])
+          cert=openssl(['req','-new','-x509','-key','/dev/stdin','-days','90','-subj','/CN=staging-sender','-addext','keyUsage=critical,digitalSignature'],key).decode()
+          if not cert.startswith('-----BEGIN CERTIFICATE-----') or 'PRIVATE' in cert: raise SystemExit('Certificate invalid')
+          print(cert,flush=True)
+          print('Public certificate SHA256',hashlib.sha256(ssl.PEM_cert_to_DER_cert(cert)).hexdigest(),flush=True)
+          identity=dict(type='service_account',project_id=project,client_email='edusentia-staging-fcm@'+project+'.iam.gserviceaccount.com',private_key=key.decode(),token_uri='https://oauth2.googleapis.com/token')
+          for name,value in zip(names,[project,secrets.token_urlsafe(32),json.dumps(identity)]):
+              if name in inventory(): raise SystemExit('Concurrent change')
+              request('PUT','/secrets',dict(name=name,text=value,type='secret_text'))
+              print('Stored',name,flush=True)
+          after=inventory()
+          if not all(after[n]['type']=='secret_text' for n in names) or set(before)-set(after): raise SystemExit('Binding inventory mismatch')
+          print('STAGING_FCM_BINDINGS_VERIFIED_NO_SEND')
+          PY
