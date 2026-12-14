@@ -56,8 +56,14 @@ BEGIN
   RAISE EXCEPTION 'All-day quiet hours failed to suppress claims';
  END IF;
  PERFORM public.smart_push_set_preferences(session1,true,true,start_time,end_time);
+ -- An ordinary browser session expires after hours, but an opted-in native
+ -- device must still receive reminders in the background on later days.
+ -- Explicit revocation, role loss and grant expiration remain fatal.
+ UPDATE authn.sessions SET expires_at=now()-interval '1 hour' WHERE id=session1;
  SELECT job_id INTO next_job FROM public.smart_push_claim_due(worker1,8) LIMIT 1;
- IF next_job IS NULL THEN RAISE EXCEPTION 'New opted-in device should have task'; END IF;
+ IF next_job IS NULL THEN RAISE EXCEPTION 'Expired browser session incorrectly blocked background delivery'; END IF;
+ proof:=public.smart_push_revalidate(next_job,worker1);
+ IF proof IS NULL THEN RAISE EXCEPTION 'Expired browser session invalidated explicit device grant'; END IF;
  -- Current session invalidation must block a previously claimed push.
  UPDATE authn.sessions SET revoked_at=now() WHERE id=session1;
  proof:=public.smart_push_revalidate(next_job,worker1);
@@ -79,6 +85,14 @@ BEGIN
   WHERE tenant_id=tenant AND user_id=teacher;
  IF EXISTS(SELECT 1 FROM public.smart_push_claim_due(worker1,8)) THEN
   RAISE EXCEPTION 'Disabled teacher membership still receives reminders';
+ END IF;
+ -- Device consent expires independently and must never auto-renew silently.
+ UPDATE app.tenant_memberships SET role='class_teacher',status='active'
+  WHERE tenant_id=tenant AND user_id=teacher;
+ UPDATE public.smart_push_devices SET grant_expires_at=now()-interval '1 second'
+  WHERE tenant_id=tenant AND user_id=teacher;
+ IF EXISTS(SELECT 1 FROM public.smart_push_claim_due(worker1,8)) THEN
+  RAISE EXCEPTION 'Expired device consent still generated push claims';
  END IF;
  IF has_table_privilege('edusentia_worker_runtime','public.smart_push_deliveries','SELECT') THEN
   RAISE EXCEPTION 'Worker has direct delivery-log SELECT privileges';
