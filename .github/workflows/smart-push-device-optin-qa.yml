@@ -2,6 +2,8 @@ name: Smart Push Device Enrollment PG17 (SYNTHETIC, NO SEND)
 on:
   pull_request:
     paths:
+      - 'worker/src/smart-push-pilot.ts'
+      - 'tests/smart-push-pilot-scope.test.mjs'
       - 'database/reference-compat/0111_smart_push_optin_devices.sql'
       - 'database/reference-compat/install-operational-parity.sh'
       - 'worker/src/smart-push-enrollment.ts'
