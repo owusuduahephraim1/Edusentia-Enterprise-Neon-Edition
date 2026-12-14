@@ -63,6 +63,10 @@ export interface Env {
   SMART_PUSH_TOKEN_CRYPTO_KEY_B64?: string;
   /** Independent protected opt-in for future Firebase HTTP v1 dispatch, always off until real-device acceptance. */
   SMART_PUSH_DELIVERY_ENABLED?: string;
+  /** First live FCM pilot must match this exact approved school tenant UUID. */
+  SMART_PUSH_PILOT_TENANT_ID?: string;
+  /** First live FCM pilot must match this teacher's authorized account UUID. */
+  SMART_PUSH_PILOT_TEACHER_USER_ID?: string;
   /** Server only: verified Firebase project ID, not the Android application ID. */
   FIREBASE_FCM_PROJECT_ID?: string;
   /** Server-only secret. Google service account PEM JSON never belongs in source, APK or browser. */
