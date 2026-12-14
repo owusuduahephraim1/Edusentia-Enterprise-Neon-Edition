@@ -183,6 +183,16 @@ else
   echo "Firebase push delivery schema skipped: separate owner approval not present."
 fi
 
+if [ "${SMART_REMINDER_DEADLINES_SCHEMA_RELEASE_APPROVED:-false}" = "true" ]; then
+  if ! has_migration "0112_smart_push_fcm_dispatch"; then
+    echo "::error::Deadline preview requires the approved delivery schema." >&2
+    exit 1
+  fi
+  run_once "0113_smart_reminder_deadlines" "$DIR/0113_smart_reminder_deadlines.sql"
+else
+  echo "Academic deadline reminders skipped: separate owner approval not present."
+fi
+
 # Schema, row-level security and restricted grants are mandatory even for the
 # empty template. Do not expose the Worker before the post-migration check.
 psql "$TARGET_DATABASE_URL" -X -v ON_ERROR_STOP=1 \
