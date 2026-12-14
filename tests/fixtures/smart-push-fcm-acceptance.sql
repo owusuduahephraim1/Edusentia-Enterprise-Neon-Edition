@@ -48,6 +48,12 @@ BEGIN
  IF next_job IS NOT NULL THEN
   RAISE EXCEPTION 'Completed task was dispatched twice on same day';
  END IF;
+ PERFORM app.set_request_context(tenant,teacher,'class_teacher',1::smallint);
+ PERFORM public.smart_push_enroll(session1,repeat('e',64),repeat('w',80),dev1);
+ IF NOT EXISTS(SELECT FROM public.smart_push_deliveries WHERE id=job AND sent_at IS NOT NULL)
+    OR EXISTS(SELECT FROM public.smart_push_claim_due(worker1,8)) THEN
+    RAISE EXCEPTION 'Firebase rotation lost daily delivery history';
+ END IF;
  -- Quiet hours suppress otherwise-due work on a freshly enrolled device.
  PERFORM public.smart_push_enroll(session1,digest2,repeat('y',80),dev2);
  PERFORM public.smart_push_set_preferences(session1,true,true,time '00:00',time '00:00');

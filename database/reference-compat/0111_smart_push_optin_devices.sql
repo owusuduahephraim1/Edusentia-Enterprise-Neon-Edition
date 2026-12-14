@@ -72,6 +72,19 @@ BEGIN
   v_sba:=coalesce(v_sba,true);
   v_quiet_start:=coalesce(v_quiet_start,time '20:00');
   v_quiet_end:=coalesce(v_quiet_end,time '06:00');
+  -- Preserve the delivery ledger for this teacher and installation. A delete
+  -- would cascade into the queue and permit a second alert on the same day.
+  DELETE FROM public.smart_push_devices d
+    WHERE d.tenant_id=v_tenant AND d.token_digest=p_token_digest
+      AND d.device_digest<>p_device_digest;
+  UPDATE public.smart_push_devices d SET
+    session_id=p_session,token_digest=p_token_digest,sealed_token=p_sealed_token,
+    consent_at=now(),grant_expires_at=now()+interval '30 days',last_seen_at=now()
+    WHERE d.tenant_id=v_tenant AND d.user_id=v_user AND d.device_digest=p_device_digest
+      AND d.revoked_at IS NULL;
+  IF FOUND THEN
+    RETURN jsonb_build_object('registered',true,'deliveryEnabled',false);
+  END IF;
   -- A previously assigned token/device cannot keep a second active owner
   -- within the same isolated tenant database.
   DELETE FROM public.smart_push_devices d
