@@ -137,6 +137,22 @@ export async function route(request:Request,env:Env,requestId:string):Promise<Re
     return r;
   }
   if(method==="POST"&&p==="/api/auth/logout"){
+    // Best-effort revocation before session invalidation; logout MUST succeed
+    // even when the optional push schema is not yet released to a school.
+    if(env.SMART_PUSH_DEVICE_ENROLLMENT_ENABLED==="true"){
+      try{
+        const teacher=await authenticate(request,env);
+        if(teacher&&(teacher.role==="class_teacher"||teacher.role==="subject_teacher")){
+          const teacherSql=tenantDb(env,teacher.databaseName);
+          await tenantTx<any[]>(teacherSql,teacher,txn=>[
+            txn`select public.smart_push_revoke(${teacher.sessionId}::uuid,null::text) removed`
+          ]);
+        }
+      }catch{
+        // The session revocation below still removes authentication. The
+        // future dispatcher must independently reject revoked sessions.
+      }
+    }
     await logout(request,env);const r=json({ok:true});r.headers.append("set-cookie",clearCookie(env));return r;
   }
   if(method==="GET"&&p==="/api/session"){
