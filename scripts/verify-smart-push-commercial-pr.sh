@@ -3,6 +3,8 @@
 set -euo pipefail
 test "$GITHUB_EVENT_NAME" = pull_request
 test "$GITHUB_REPOSITORY" = owusuduahephraim1/Edusentia-Enterprise-Neon-Edition
+test "$GITHUB_HEAD_REF" = feat/smart-notifications-gated-backend-source-20261214
+test "$GITHUB_BASE_REF" = main
 root="$PWD"
 live=9577ab4ac9457629c94c85e73aefa60c7ffdf79c
 historical=b74806aca62e133a33f7e3014c4696d1f6c4ffbb
