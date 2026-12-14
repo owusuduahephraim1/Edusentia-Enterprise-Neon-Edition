@@ -1,4 +1,4 @@
-name: Frihands GH2 serving Worker baseline (READ ONLY, NO CHARGE)
+name: Edusentia serving Worker payment profile (READ ONLY, NO CHARGE)
 
 on:
   pull_request:
@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       action:
-        description: 'Read-only attestation of the exact serving Worker and safe rollback identity; no deployment or payment.'
+        description: 'GET-only inspection of the 100% serving Worker (historic payment-off or live GHS), its security bindings and version; no deployment or payment.'
         required: true
         type: choice
         options:
@@ -66,7 +66,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Inspect exact 100% serving Worker, bindings and webhook GET only
+      - name: Inspect exact 100% serving Worker: approved OFF or live flags, R2, secrets, webhook GET
         run: |
           set -euo pipefail
           node scripts/frihands-gh2-live-serving-baseline.mjs
@@ -75,7 +75,7 @@ jobs:
         run: |
           {
             echo '### Explicit no-charge acceptance'
-            echo '- Read only: Cloudflare deployments, serving version, protected binding descriptors and webhook GET.'
+            echo '- GET-only: Cloudflare deployments twice, serving version, protected binding descriptors and webhook GET. Confirms no traffic switch during audit.'
             echo '- No Paystack transaction, no payment order, no traffic shift, no Cloudflare, Neon or R2 changes.'
-            echo '- A future single-school release must separately pin the actual bundle and perform a tested rollback.'
+            echo '- Attestation covers observed flags only, not source bundle approval, payments, or rollback; no live charging enable/disable occurs.'
           } >> "${GITHUB_STEP_SUMMARY}"
