@@ -4,6 +4,7 @@ import type {Env,SessionContext} from "./types";
 import type {Sql} from "./db";
 import {tenantTx} from "./db";
 import {error,json,readJson} from "./http";
+import {approvedSmartPushPilotTeacher} from "./smart-push-pilot";
 
 const PREFIX="/api/smart-push/";
 const UUID=/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
@@ -49,7 +50,8 @@ export async function handleSmartPushDevice(
   if(!teacherOnly(ctx))return error("forbidden","Only signed-in teachers can manage their push notifications",403,requestId);
   if(!["/api/smart-push/device","/api/smart-push/preferences"].includes(path))
     return error("not_found","Unknown push preference route",404,requestId);
-  const enabled=env.SMART_PUSH_DEVICE_ENROLLMENT_ENABLED==="true"&&env.SMART_REMINDERS_ENABLED==="true";
+  const enabled=env.SMART_PUSH_DEVICE_ENROLLMENT_ENABLED==="true"&&env.SMART_REMINDERS_ENABLED==="true"&&
+    approvedSmartPushPilotTeacher(env,ctx.tenantId,ctx.userId);
   // A disabled or non-migrated environment cannot silently accept a token.
   if(!enabled)return json({enabled:false,deliveryEnabled:false,registeredDeviceCount:0});
   if(path==="/api/smart-push/preferences"){
