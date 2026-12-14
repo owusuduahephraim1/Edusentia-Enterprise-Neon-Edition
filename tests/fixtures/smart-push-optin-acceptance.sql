@@ -68,6 +68,19 @@ BEGIN
     THEN RAISE EXCEPTION 'revocation retained encrypted token bytes'; END IF;
   IF (public.smart_push_preferences(session2)->>'registeredDeviceCount')::int<>0
     THEN RAISE EXCEPTION 'revoked enrollment remains active'; END IF;
+  -- A grant can expire without an explicit revoke. It must not be counted
+  -- as enrolled or modified through a stale preference request.
+  result:=public.smart_push_enroll(session2,tok,repeat('q',65),dev);
+  UPDATE public.smart_push_devices SET grant_expires_at=now()-interval '1 second'
+    WHERE tenant_id=tenant1 AND user_id=teacher AND revoked_at IS NULL;
+  IF (public.smart_push_preferences(session2)->>'registeredDeviceCount')::int<>0 THEN
+    RAISE EXCEPTION 'Expired device grant remains enabled in preferences';
+  END IF;
+  changed:=public.smart_push_set_preferences(session2,true,true,time '20:00',time '06:00');
+  IF changed<>0 THEN RAISE EXCEPTION 'Expired device grant accepted preference change'; END IF;
+  result:=public.smart_push_enroll(session2,tok,repeat('q',65),dev);
+  IF (public.smart_push_preferences(session2)->>'registeredDeviceCount')::int<>1 THEN
+    RAISE EXCEPTION 'Fresh explicit opt-in did not renew expired grant'; END IF;
 END $qa$;
 -- No runtime table SELECT, INSERT or UPDATE: RPC-only access.
 DO $acl$
