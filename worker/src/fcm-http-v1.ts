@@ -28,6 +28,7 @@ export function parseFirebaseServiceAccount(env:Env):Account {
       !/^[a-z0-9._-]+@[a-z0-9-]+\.iam\.gserviceaccount\.com$/.test(value.client_email)||
       typeof value.private_key!=="string"||
       !/^-----BEGIN PRIVATE KEY-----\n[A-Za-z0-9+/=\s]+\n-----END PRIVATE KEY-----\n?$/.test(value.private_key)||
+      !value.client_email.endsWith("@"+expected+".iam.gserviceaccount.com")||
       (value.token_uri&&value.token_uri!==OAUTH_TOKEN_URL))throw Error("firebase_configuration_mismatch");
   return value as Account;
 }
@@ -49,8 +50,14 @@ async function signedAssertion(account:Account,now:number):Promise<string>{
   return assertion+"."+base64url(new Uint8Array(signature));
 }
 function takeFetcher(transport:Transport){return transport.fetcher||fetch;}
+let cachedAccess: {identity:string;token:string;expiresAt:number}|null=null;
 async function oauthToken(account:Account,transport:Transport):Promise<string>{
-  const assertion=await signedAssertion(account,(transport.time||Date.now)());
+  const now=(transport.time||Date.now)();
+  const identity=[account.project_id,account.client_email,account.private_key_id||""].join("|");
+  // Provider-mocked QA calls never reuse a production or previous-test token.
+  if(!transport.fetcher&&cachedAccess?.identity===identity&&cachedAccess.expiresAt>now)
+    return cachedAccess.token;
+  const assertion=await signedAssertion(account,now);
   const response=await takeFetcher(transport)(OAUTH_TOKEN_URL,{
     method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},
     body:new URLSearchParams({
@@ -64,6 +71,10 @@ async function oauthToken(account:Account,transport:Transport):Promise<string>{
     token.access_token.length>4096||token.token_type!=="Bearer"||
     !Number.isFinite(Number(token.expires_in))||Number(token.expires_in)<60)
     throw Error("firebase_oauth_invalid_response");
+  if(!transport.fetcher){
+    cachedAccess={identity,token:token.access_token,
+      expiresAt:now+Math.max(0,Math.min(3000,Number(token.expires_in))-120)*1000};
+  }
   return token.access_token;
 }
 /**
