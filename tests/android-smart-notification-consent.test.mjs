@@ -33,6 +33,13 @@ test('web opt-in checks authenticated Worker readiness BEFORE requesting native 
  assert.match(js,/native\("enable"\)/);
  assert.match(js,/POST","\/api\/smart-push\/device"/);
  assert.match(js,/DELETE","\/api\/smart-push\/device"/);
+ assert.match(js,/PUT","\/api\/smart-push\/preferences"/);
+ assert.match(js,/quietStart:prefsForm\.elements\.quietStart\.value/);
+ assert.match(js,/quietEnd:prefsForm\.elements\.quietEnd\.value/);
+ assert.match(js,/attendance:prefsForm\.elements\.attendance\.checked/);
+ assert.match(js,/sba:prefsForm\.elements\.sba\.checked/);
+ assert.match(js,/logoutButton/);
+ assert.match(js,/native\("disable"\)\.catch/);
  assert.match(js,/credentials:"include"/);
  assert.match(js,/\["class_teacher","subject_teacher"\]/);
  assert.match(html,/native-smart-push-optin\.js\?v=20261214-android-consent-gated/);
