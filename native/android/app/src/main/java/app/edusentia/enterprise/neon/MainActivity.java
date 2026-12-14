@@ -305,6 +305,20 @@ public class MainActivity extends Activity {
             String id = input.optString("id", "");
             String type = input.optString("type", "");
             if (!id.matches("[a-zA-Z0-9_-]{8,80}")) return;
+            if ("status".equals(type)) {
+                boolean stale = getSharedPreferences("edusentia.native.push.v1", MODE_PRIVATE)
+                        .getBoolean("needsRebind", false);
+                pushReply(reply, id, stale ? "refresh_required" : "ok", "", "");
+                return;
+            }
+            if ("confirm".equals(type)) {
+                // Only the trusted WebView can request this after the API
+                // positively acknowledges the new scoped device enrollment.
+                getSharedPreferences("edusentia.native.push.v1", MODE_PRIVATE)
+                        .edit().putBoolean("needsRebind", false).apply();
+                pushReply(reply, id, "confirmed", "", "");
+                return;
+            }
             if ("disable".equals(type)) {
                 FirebaseMessaging.getInstance().setAutoInitEnabled(false);
                 FirebaseMessaging.getInstance().deleteToken().addOnCompleteListener(task ->
