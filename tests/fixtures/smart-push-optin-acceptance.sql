@@ -25,6 +25,13 @@ BEGIN
      THEN RAISE EXCEPTION 'owner cannot read own enrolled device count'; END IF;
   IF result::text LIKE '%'||tok||'%' OR result::text LIKE '%zzzzzzz%'
      THEN RAISE EXCEPTION 'preferences leaked device token'; END IF;
+  changed:=public.smart_push_set_preferences(session1,false,true,time '21:30',time '06:15');
+  IF changed<>1 THEN RAISE EXCEPTION 'teacher preference update failed'; END IF;
+  result:=public.smart_push_preferences(session1);
+  IF result->>'attendanceEnabled'<>'false' OR result->>'sbaEnabled'<>'true'
+    OR result->>'quietStart'<>'21:30' OR result->>'quietEnd'<>'06:15' THEN
+    RAISE EXCEPTION 'teacher notification preferences not saved correctly: %',result;
+  END IF;
   -- A different tenant must not count or revoke the first tenant's device,
   -- even when actor and session identifiers are identical.
   PERFORM app.set_request_context(tenant2,teacher,'class_teacher',1::smallint);
@@ -65,7 +72,8 @@ BEGIN
      has_table_privilege('edusentia_worker_runtime','public.smart_push_devices','UPDATE') THEN
     RAISE EXCEPTION 'Worker has direct smart push devices table access';
   END IF;
-  IF NOT has_function_privilege('edusentia_worker_runtime','public.smart_push_enroll(uuid,text,text,text)','EXECUTE')
+  IF NOT has_function_privilege('edusentia_worker_runtime','public.smart_push_set_preferences(uuid,boolean,boolean,time,time)','EXECUTE') OR
+     NOT has_function_privilege('edusentia_worker_runtime','public.smart_push_enroll(uuid,text,text,text)','EXECUTE')
     OR NOT has_function_privilege('edusentia_worker_runtime','public.smart_push_revoke(uuid,text)','EXECUTE')
     OR NOT has_function_privilege('edusentia_worker_runtime','public.smart_push_preferences(uuid)','EXECUTE') THEN
     RAISE EXCEPTION 'Worker RPC grant is missing';
