@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- DEVELOPMENT QA ONLY. Allows real test-device FCM receipt after explicit
+     user enrollment, while src/main and signed release keep the receiver OFF.
+     This variant cannot authorize a live Worker, Firebase send or migration. -->
+<resources>
+    <bool name="edusentia_push_enabled">true</bool>
+</resources>
