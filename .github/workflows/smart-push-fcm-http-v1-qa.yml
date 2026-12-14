@@ -2,6 +2,8 @@ name: Firebase FCM HTTP v1 Sender Acceptance (SYNTHETIC, NO SEND)
 on:
   pull_request:
     paths:
+      - 'worker/src/smart-push-pilot.ts'
+      - 'tests/smart-push-pilot-scope.test.mjs'
       - 'worker/src/fcm-http-v1.ts'
       - 'worker/src/smart-push-dispatcher.ts'
       - 'worker/src/smart-push-enrollment.ts'
