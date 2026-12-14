@@ -106,7 +106,16 @@ export async function sendFcmTeacherReminder(
     }),
     signal:AbortSignal.timeout(12000)
   });
-  if(response.ok)return {ok:true,permanent:false,code:"accepted",status:response.status};
+  if(response.ok){
+    // HTTP 200 alone is insufficient. FCM must return a project-scoped
+    // receipt identifying the accepted message. Never log the response.
+    const receipt=await response.json().catch(()=>null) as {name?:unknown}|null;
+    const prefix="projects/"+account.project_id+"/messages/";
+    if(typeof receipt?.name!=="string"||!receipt.name.startsWith(prefix)||
+       receipt.name.length<=prefix.length||receipt.name.length>512)
+      return {ok:false,permanent:false,code:"fcm_invalid_receipt",status:response.status};
+    return {ok:true,permanent:false,code:"accepted",status:response.status};
+  }
   // A 401/403 is a misconfigured service account and MUST NOT revoke a device.
   // A 404 may indicate a wrong project, not necessarily an invalid token.
   // Do not revoke any device without a separately verified FCM UNREGISTERED code.
