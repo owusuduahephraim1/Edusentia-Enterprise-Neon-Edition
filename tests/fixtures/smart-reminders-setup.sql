@@ -49,3 +49,9 @@ INSERT INTO public.sba_entry_scopes(
  '0123456789abcdef0123456789abcdef',
  '00000000-0000-4000-8000-000000000030'
 );
+
+-- Mirror the public term controls in isolated PG17 only.
+CREATE TABLE public.academic_period_controls(
+ term_id uuid PRIMARY KEY REFERENCES public.terms(id),
+ attendance_deadline timestamptz,score_entry_deadline timestamptz,
+ attendance_locked boolean NOT NULL DEFAULT false,scores_locked boolean NOT NULL DEFAULT false);
