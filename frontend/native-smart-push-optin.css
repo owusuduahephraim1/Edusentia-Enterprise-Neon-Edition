@@ -1,0 +1,9 @@
+/* Android Smart Notifications: protect HTML hidden state in Edusentia's
+ * flex/grid design system. Existing .button{display:inline-flex} and
+ * .form-stack{display:grid} override the browser's default [hidden] rule,
+ * exposing inoperable enrollment/preferences on the production Worker.
+ * Visibility remains controlled by authenticated server readiness in JS.
+ */
+#edusentiaPushPanel [hidden] {
+  display: none !important;
+}

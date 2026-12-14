@@ -4,6 +4,7 @@ on:
     paths:
       - 'frontend/index.html'
       - 'frontend/native-smart-push-optin.js'
+      - 'frontend/native-smart-push-optin.css'
       - 'tests/smart-notification-frontend-readiness.test.mjs'
       - '.github/workflows/smart-notification-frontend-readiness-qa.yml'
 permissions:

@@ -5,6 +5,8 @@ import vm from "node:vm";
 const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
 const source=read("frontend/native-smart-push-optin.js");
 const html=read("frontend/index.html");
+const css=read("frontend/native-smart-push-optin.css");
+const baseCss=read("frontend/style.css");
 
 function fixture({role="class_teacher",bridgePresent=true,enabled=false,httpStatus=200}={}){
   let ready=()=>{},panel=null,posted=0;
@@ -99,6 +101,17 @@ test("the production frontend loads the consent UI without changing the Worker o
   assert.ok(html.indexOf("app.js?v=")<html.indexOf("native-smart-push-optin.js"));
   assert.doesNotMatch(html,/FIREBASE_FCM_SERVICE_ACCOUNT_JSON|private_key/);
 });
+test("CSS enforces the hidden attribute for inoperative Android push buttons and form on the production design system",()=>{
+  // Actual regression: Edusentia styles override the user-agent [hidden]
+  // display rule by applying flex to .button and grid to .form-stack.
+  assert.match(baseCss,/\.button,\.icon-button\s*\{[^}]*display:inline-flex/);
+  assert.match(baseCss,/\.form-stack\s*\{\s*display:grid/);
+  assert.equal((html.match(/native-smart-push-optin\.css\?v=20261214-hidden-controls-v1/g)||[]).length,1);
+  assert.match(css,/#edusentiaPushPanel\s+\[hidden\]\s*\{\s*display:\s*none\s*!important\s*;/);
+  assert.match(source,/id="edusentiaPushEnable" hidden/);
+  assert.match(source,/id="edusentiaPushDisable" hidden/);
+  assert.match(source,/id="edusentiaPushPreferences" class="form-stack" hidden/);
+});
 test("regular browser has no native bridge, so it neither requests API nor shows a push control",async()=>{
   const x=fixture({bridgePresent:false});x.ready();await tick();
   assert.equal(x.panel,null);assert.equal(x.calls.length,0);assert.equal(x.nativePosts,0);
@@ -114,6 +127,8 @@ test("a production Worker returning 404 displays a truthful off-state without re
   assert.ok(x.panel);
   assert.match(x.status.textContent,/not yet enabled/i);
   assert.equal(x.enable.hidden,true);
+  assert.equal(x.disable.hidden,true);
+  assert.equal(x.form.hidden,true);
   assert.equal(x.calls.length,1);
   assert.equal(x.calls[0].opts.credentials,"include");
   assert.equal(x.calls[0].opts.method,"GET");
@@ -122,7 +137,10 @@ test("a production Worker returning 404 displays a truthful off-state without re
 test("backend disabled never obtains FCM token even on a signed Android handset",async()=>{
   const x=fixture({enabled:false});x.ready();await tick();
   assert.match(x.status.textContent,/not yet enabled/i);
-  assert.equal(x.enable.hidden,true);assert.equal(x.nativePosts,0);
+  assert.equal(x.enable.hidden,true);
+  assert.equal(x.disable.hidden,true);
+  assert.equal(x.form.hidden,true);
+  assert.equal(x.nativePosts,0);
   assert.equal(x.calls.length,1);
 });
 test("an enabled school still cannot enroll a device until an explicit teacher click",async()=>{
