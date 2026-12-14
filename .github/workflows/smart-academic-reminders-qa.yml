@@ -64,5 +64,9 @@ jobs:
         run: |
           set -euo pipefail
           psql -XAt -v ON_ERROR_STOP=1 -c 'SELECT jsonb_typeof(public.smart_reminder_preview())' | grep -qx 'array'
+          sed '/^-- Deterministic, tiny stand-in/,$d' tests/fixtures/smart-push-fcm-base.sql | psql -X -v ON_ERROR_STOP=1
+          psql -X -v ON_ERROR_STOP=1 -f database/reference-compat/0111_smart_push_optin_devices.sql
+          psql -X -v ON_ERROR_STOP=1 -f database/reference-compat/0112_smart_push_fcm_dispatch.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/fixtures/smart-reminder-queue-integration.sql
           psql -X -v ON_ERROR_STOP=1 -f tests/fixtures/smart-reminders-acceptance.sql
           node --test tests/smart-reminders-source.test.mjs
