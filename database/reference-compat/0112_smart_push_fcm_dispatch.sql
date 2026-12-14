@@ -162,9 +162,9 @@ BEGIN
  PERFORM app.set_request_context(v.tenant_id,v.user_id,v.role,v.assurance_level);
  v_items:=public.smart_reminder_preview();
  IF jsonb_typeof(v_items)<>'array' OR NOT EXISTS(
-    SELECT 1 FROM jsonb_array_elements(v_items) x
-    WHERE x->>'kind'=v.category AND x->>'reminderKey'=v.reminder_key
-      AND x->>'due'='true'
+    SELECT 1 FROM jsonb_array_elements(v_items) AS x(value)
+    WHERE x.value->>'kind'=v.category AND x.value->>'reminderKey'=v.reminder_key
+      AND x.value->>'due'='true'
  ) THEN RETURN NULL; END IF;
  RETURN jsonb_build_object(
    'tenantId',v.tenant_id,'userId',v.user_id,'sessionId',v.session_id,
