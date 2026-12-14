@@ -28,7 +28,7 @@ CREATE TABLE public.smart_push_deliveries (
  sent_at timestamptz,
  failed_at timestamptz,
  created_at timestamptz NOT NULL DEFAULT now(),
- UNIQUE(device_id,reminder_key,task_day)
+ UNIQUE(device_id,category,task_day)
 );
 CREATE INDEX smart_push_claim_idx ON public.smart_push_deliveries
   (claim_expires_at,next_attempt_at)
@@ -37,6 +37,8 @@ ALTER TABLE public.smart_push_deliveries ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.smart_push_deliveries FROM PUBLIC;
 REVOKE ALL ON public.smart_push_deliveries FROM edusentia_worker_runtime;
 
+-- Aggregate at most ONE reminder per category per device per Ghana local day;
+-- an SBA teacher with many incomplete subjects must not get spammed.
 -- This RPC is internal to the protected Worker cron. Users cannot invoke it
 -- through the certified-RPC route. Session, membership, disabled-user checks
 -- and the approved teacher-only reminder RPC are re-evaluated for every claim.
@@ -99,10 +101,10 @@ BEGIN
        device_id,tenant_id,reminder_key,category,task_day,
        attempts,claim_owner,claim_expires_at,next_attempt_at
      ) VALUES(
-       v_device.id,v_device.tenant_id,v_item->>'reminderKey',
+       v_device.id,v_device.tenant_id,'daily:'||(v_item->>'kind')||':all-pending',
        v_item->>'kind',v_day,1,p_worker,now()+interval '2 minutes',now()
      )
-     ON CONFLICT(device_id,reminder_key,task_day)
+     ON CONFLICT(device_id,category,task_day)
      DO UPDATE SET claim_owner=excluded.claim_owner,
        claim_expires_at=excluded.claim_expires_at,
        attempts=public.smart_push_deliveries.attempts+1
@@ -121,7 +123,8 @@ BEGIN
  END LOOP;
 END $func$;
 
--- Re-evaluate the exact task just before the HTTP POST, after rechecking
+-- Re-evaluate ANY still-due task in the aggregate category immediately
+-- before HTTP POST, after rechecking
 -- current membership, user status, school status and session validity.
 -- Returns encrypted token bytes only to the protected Worker runtime.
 CREATE FUNCTION public.smart_push_revalidate(p_job uuid,p_worker uuid)
@@ -164,7 +167,8 @@ BEGIN
  v_items:=public.smart_reminder_preview();
  IF jsonb_typeof(v_items)<>'array' OR NOT EXISTS(
     SELECT 1 FROM jsonb_array_elements(v_items) AS x(value)
-    WHERE x.value->>'kind'=v.category AND x.value->>'reminderKey'=v.reminder_key
+    WHERE x.value->>'kind'=v.category
+      AND length(x.value->>'reminderKey') BETWEEN 12 AND 240
       AND x.value->>'due'='true'
  ) THEN RETURN NULL; END IF;
  RETURN jsonb_build_object(
