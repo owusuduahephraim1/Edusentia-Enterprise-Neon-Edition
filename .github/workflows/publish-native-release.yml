@@ -1,13 +1,10 @@
 name: Publish Signed Neon Native Release
+# Legacy native publisher is private/diagnostic-only.
+# Native code changes may never silently replace public v7.5.14 APK.
 on:
   workflow_dispatch: {}
-  push:
-    branches: [main]
-    paths:
-      - 'native/**'
-      - '.github/workflows/publish-native-release.yml'
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   signing-readiness:
@@ -167,7 +164,8 @@ jobs:
 
   publish:
     needs: [signing-readiness, windows, android]
-    if: needs.signing-readiness.outputs.ready == 'true'
+    # Only exact previously accepted signed candidate can be promoted elsewhere.
+    if: false
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
