@@ -1,0 +1,110 @@
+name: Smart Push hosted staging release preflight (READ ONLY)
+on:
+  pull_request:
+    branches: [qa/disposable-smart-push-rollback-20261215]
+    paths:
+      - '.github/workflows/smart-push-hosted-staging-preflight.yml'
+permissions:
+  contents: read
+concurrency:
+  group: smart-push-staging-preflight-get-only
+  cancel-in-progress: false
+
+jobs:
+  source-contract:
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.actor == 'owusuduahephraim1' &&
+      github.head_ref == 'qa/hosted-smart-push-20261215' &&
+      github.event.pull_request.number == 322
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Validate exact Smart Push source and staging defaults
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import assert from 'node:assert/strict';
+          const cfg=JSON.parse(fs.readFileSync('worker/wrangler.jsonc','utf8'));
+          assert.equal(cfg.name,'edusentia-enterprise-neon-api');
+          assert.equal(cfg.env?.staging?.vars?.PAYSTACK_MODE,'disabled');
+          assert.equal(cfg.env?.staging?.vars?.BILLING_CHECKOUT_ENABLED,'false');
+          assert.equal(cfg.env?.staging?.vars?.PAYSTACK_LIVE_APPROVED,'false');
+          assert.equal(cfg.env?.staging?.r2_buckets?.find(x=>x.binding==='OBJECTS')?.bucket_name,'edusentia-teacher-library-staging');
+          assert.deepEqual(cfg.env?.staging?.triggers?.crons,[]);
+          for (const vars of [cfg.vars,cfg.env.staging.vars]) {
+            for (const k of ['SMART_REMINDERS_ENABLED','SMART_PUSH_DEVICE_ENROLLMENT_ENABLED','SMART_PUSH_DELIVERY_ENABLED'])
+              assert.equal(vars[k],'false',k);
+            for (const k of ['SMART_PUSH_PILOT_TENANT_ID','SMART_PUSH_PILOT_TEACHER_USER_ID'])
+              assert.equal(vars[k]??'','',k);
+          }
+          for (const p of ['database/reference-compat/0110_smart_reminder_preview.sql',
+              'database/reference-compat/0111_smart_push_optin_devices.sql',
+              'database/reference-compat/0112_smart_push_fcm_dispatch.sql',
+              'database/reference-compat/0113_smart_reminder_deadlines.sql',
+              'worker/src/smart-push-pilot.ts','worker/src/smart-push-enrollment.ts',
+              'worker/src/smart-push-dispatcher.ts','worker/src/fcm-http-v1.ts'])
+            assert.ok(fs.existsSync(p),'Missing pinned source: '+p);
+          console.log('Staging source: exactly scoped OFF-only academic reminder and FCM prerequisites.');
+          NODE
+      - name: Verify Worker quality and build without any upload
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --ignore-scripts --no-audit --no-fund
+          npm run check:worker
+          node --test tests/smart-push-pilot-scope.test.mjs tests/smart-push-optin-source.test.mjs tests/fcm-http-v1-protocol.test.mjs
+          (cd worker && npx --no-install wrangler deploy --env staging --dry-run --outdir "$RUNNER_TEMP/edusentia-smart-push-staging")
+          test -n "$(find "$RUNNER_TEMP/edusentia-smart-push-staging" -type f -name '*.js' -print -quit)"
+          echo 'PASS: Source and TS/FCM acceptance compiled locally; no Worker or school database deployment.' >> "$GITHUB_STEP_SUMMARY"
+
+  protected-staging-inventory:
+    needs: source-contract
+    if: needs.source-contract.result == 'success'
+    environment: teacher-library-staging
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.TEACHER_STAGING_CF_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.TEACHER_STAGING_CF_ACCOUNT_ID }}
+    steps:
+      - name: Inspect only the existing isolated staging Worker and R2 metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${CLOUDFLARE_API_TOKEN:?Missing protected staging API token}"
+          [[ "$CLOUDFLARE_ACCOUNT_ID" =~ ^[a-f0-9]{32}$ ]] || { echo 'Missing staging account identity'; exit 1; }
+          umask 077
+          # Never print the settings response, secret values or account ID.
+          curl --fail --silent --show-error --max-time 20 \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/edusentia-enterprise-neon-api-staging/settings" \
+            -o "$RUNNER_TEMP/staging-settings.json"
+          SETTINGS="$RUNNER_TEMP/staging-settings.json" node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const x=JSON.parse(fs.readFileSync(process.env.SETTINGS,'utf8'));
+          if(x.success!==true || !x.result || typeof x.result!=='object')
+            throw Error('Isolated staging Worker not available');
+          const bindings=x.result.bindings||[];
+          if(!Array.isArray(bindings))throw Error('Malformed staging bindings');
+          const r2=bindings.filter(x=>x.type==='r2_bucket'&&x.name==='OBJECTS');
+          if(r2.length!==1 || r2[0].bucket_name!=='edusentia-teacher-library-staging')
+            throw Error('Staging R2 binding identity mismatch');
+          const plain=(name)=>bindings.find(x=>x.name===name&&x.type==='plain_text')?.text;
+          if(plain('PAYSTACK_MODE')!=='disabled'||plain('BILLING_CHECKOUT_ENABLED')!=='false'||
+             plain('PAYSTACK_LIVE_APPROVED')!=='false')
+            throw Error('Staging payments must remain disabled');
+          for (const name of ['SMART_PUSH_DELIVERY_ENABLED','SMART_PUSH_DEVICE_ENROLLMENT_ENABLED','SMART_REMINDERS_ENABLED'])
+            if(!['false',undefined].includes(plain(name)))
+              throw Error('Existing staging Smart Push must remain OFF');
+          console.log('PASS: Existing staging Worker isolated, dedicated R2 and commercial collection OFF. No writes.');
+          NODE
+          echo 'Protected Cloudflare staging settings verified through GET only. No uploads, traffic changes, FCM sends, Neon writes or payments.' >> "$GITHUB_STEP_SUMMARY"
