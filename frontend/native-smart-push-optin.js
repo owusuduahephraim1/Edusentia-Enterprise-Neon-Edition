@@ -4,7 +4,7 @@
 (() => {
   "use strict";
   const bridge=window.EdusentiaAndroidPush;
-  if(!bridge||typeof bridge.postMessage!=="function")return;
+  const android=!!bridge&&typeof bridge.postMessage==="function";
   const pending=new Map();
   const apiBase=String(window.EDS_MASTER_CONFIG?.apiBaseUrl||"").replace(/\/+$/,"");
   if(!/^https:\/\//i.test(apiBase))return;
@@ -25,8 +25,8 @@
     pending.delete(p.id);clearTimeout(action.timeout);
     action.resolve(p);
   };
-  if(typeof bridge.addEventListener==="function")bridge.addEventListener("message",receive);
-  else bridge.onmessage=receive;
+  if(typeof bridge?.addEventListener==="function")bridge.addEventListener("message",receive);
+  else if(android)bridge.onmessage=receive;
   function native(type){
     const id=crypto.randomUUID().replace(/-/g,"");
     return new Promise((resolve,reject)=>{
@@ -36,19 +36,88 @@
       catch(error){clearTimeout(timeout);pending.delete(id);reject(error);}
     });
   }
+  async function family(main,role){
+    if(document.getElementById("familyUpdates"))return;
+    const admin=role==="system_admin";
+    const box=document.createElement("section");
+    box.className="panel pad";box.id="familyUpdates";
+    main.insertBefore(box,main.querySelector("section.panel")||null);
+    const el=(parent,tag,value)=>{
+      const n=document.createElement(tag);n.textContent=value;parent.appendChild(n);return n;
+    };
+    const call=(op,data={})=>request("POST","/api/smart-push/family",{...data,op});
+    el(box,"h3",admin?"Family notification settings":"Family updates");
+    const info=el(box,"p","Checking verified links…");info.setAttribute("role","status");
+    const action=(parent,label,fn)=>{
+      const b=el(parent,"button",label);b.type="button";b.className="button secondary small";
+      b.onclick=async()=>{if(b.disabled)return;b.disabled=true;
+        try{await fn();}catch{info.textContent="Could not save. Verify MFA and your school access, then retry.";}
+        finally{b.disabled=false;}};
+    };
+    const toggle=(name,value)=>{
+      const l=el(box,"label"," "+name+" ");l.className="field";
+      const c=document.createElement("input");c.type="checkbox";c.checked=value;l.prepend(c);return c;
+    };
+    try{
+      if(admin){
+        const links=await call("links");
+        info.textContent=links.length?"Confirm guardian identity and permission for each child before verification.":"Link a parent login to a student in User Management first.";
+        for(const row of links){
+          const line=el(box,"p",row.child+" · "+row.guardian+(row.reports?" · Report access":" · No report access")+" ");
+          action(line,row.verified?"Revoke alerts":"Verify guardian",async()=>{
+            if(typeof window.EdusentiaConfirm!=="function"){info.textContent="Secure confirmation is unavailable. Reload the school workspace.";return;}
+            if(!await window.EdusentiaConfirm((row.verified?"Revoke this link’s alerts?":"I verified this guardian’s identity and permission to receive alerts for this child.")+"\n"+row.child+" · "+row.guardian))return;
+            await call(row.verified?"revoke":"verify",row);box.remove();await family(main,role);
+          });
+        }
+        el(box,"h4","School-wide family notice");
+        const msg=el(box,"textarea","");msg.placeholder="General notices only. Do not include student details.";msg.maxLength=500;
+        const when=el(box,"input","");when.type="datetime-local";when.setAttribute("aria-label","Delivery time in Ghana");
+        el(box,"p","Delivery time in Ghana. Leave blank to publish now.");
+        let key=crypto.randomUUID();
+        for(const op of ["announcement","exam"])action(box,op==="exam"?"Publish exam reminder":"Publish announcement",async()=>{
+          if(!msg.value.trim())return;
+          if(typeof window.EdusentiaConfirm!=="function"){info.textContent="Secure confirmation is unavailable. Reload the school workspace.";return;}
+          if(!await window.EdusentiaConfirm("Send this notice to all verified, subscribed families in this school?"))return;
+          await call(op,{message:msg.value.trim(),id:key,due:when.value?when.value+":00Z":null});
+          key=crypto.randomUUID();msg.value="";info.textContent="Notice saved for eligible families.";
+        });
+        return;
+      }
+      const data=await call("inbox");
+      info.textContent=data.eligible?"Choose the updates you want to receive.":"Ask your school to verify your guardian link.";
+      const groups={report:"Published reports",attendance:"Attendance and corrections",invoice:"Fee invoices",payment:"Payment receipts",announcement:"Announcements",exam:"Exam reminders"};
+      const choices=Object.entries(groups).map(([k,v])=>[k,toggle(v,data.settings?.categories?.includes(k)??true)]);
+      const email=toggle("Email me when a new update is posted",data.settings?.email_enabled===true);
+      action(box,"Save family preferences",async()=>{
+        await call("settings",{categories:choices.filter(([,c])=>c.checked).map(([k])=>k),email:email.checked});
+        box.remove();await family(main,role);
+      });
+      action(box,"Refresh updates",async()=>{box.remove();await family(main,role);});
+      for(const item of data.items){
+        el(box,"h4",item.child+" · "+groups[item.kind]);
+        el(box,"p",item.detail);el(box,"small",new Date(item.due_at).toLocaleString("en-GB",{timeZone:"Africa/Accra"}));
+      }
+      if(!data.items.length)el(box,"p","No new updates.");
+    }catch{info.textContent="Family updates are unavailable. Check your MFA session and school access.";}
+  }
   let mounting=false;
   async function mount(){
     if(mounting||document.getElementById("edusentiaPushPanel"))return;
     const main=document.getElementById("content"),title=main?.querySelector(".page-head h3");
     const role=String(window.EdusentiaShell?.state?.session?.membership?.role||"").toLowerCase();
-    if(!main||title?.textContent?.trim()!=="Notifications"||
-       !["class_teacher","subject_teacher"].includes(role))return;
+    if(!main)return;
+    const notifications=title?.textContent?.trim()==="Notifications";
+    const guardian=role==="parent_guardian";
+    if((guardian&&(notifications||!title||/dashboard|portal|home/i.test(title.textContent)))||(notifications&&role==="system_admin"))void family(main,role);
+    if(!android||(!notifications&&!guardian)||(!guardian&&!["class_teacher","subject_teacher"].includes(role)))return;
     mounting=true;
     const panel=document.createElement("section");
     panel.className="panel pad";panel.id="edusentiaPushPanel";
     panel.innerHTML='<h4>Android background reminders</h4><p id="edusentiaPushStatus" class="muted" role="status">Checking school notification activation…</p><div class="button-row"><button type="button" class="button secondary small" id="edusentiaPushEnable" hidden>Enable on this device</button><button type="button" class="button outline small" id="edusentiaPushDisable" hidden>Disable this session</button></div><form id="edusentiaPushPreferences" class="form-stack" hidden><div class="form-grid"><label class="field"><span><input type="checkbox" name="attendance"> Attendance reminders</span></label><label class="field"><span><input type="checkbox" name="sba"> Incomplete SBA reminders</span></label><label class="field"><span>Quiet hours start (Ghana time)</span><input name="quietStart" type="time" required value="20:00"></label><label class="field"><span>Quiet hours end (Ghana time)</span><input name="quietEnd" type="time" required value="06:00"></label></div><p class="muted">Notifications are suppressed during quiet hours. Reminders require an active school licence and a verified teacher session.</p><div class="button-row"><button class="button secondary small" type="submit">Save notification preferences</button></div></form>';
     main.insertBefore(panel,main.querySelector("section.panel")||null);
     const status=panel.querySelector("#edusentiaPushStatus"),enable=panel.querySelector("#edusentiaPushEnable"),disable=panel.querySelector("#edusentiaPushDisable"),prefsForm=panel.querySelector("#edusentiaPushPreferences");
+    if(guardian){for(const name of ["attendance","sba"])prefsForm.elements[name].closest("label").hidden=true;}
     try{
       // The current production Worker may not yet provide the protected
       // device-enrollment route. A 404 means OFF, not an Android/Firebase error.
@@ -148,7 +217,7 @@
         }catch{status.textContent="Could not confirm revocation. Retry while signed in.";}
         finally{disable.disabled=false;}
       });
-    }catch{status.textContent="Android reminder enrollment is awaiting its protected server release. Your existing school notifications are unchanged.";}
+    }catch{status.textContent="Check your MFA session and school access. Your existing school notifications are unchanged.";}
     finally{mounting=false;}
   }
   const observer=new MutationObserver(()=>{void mount();});
