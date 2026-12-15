@@ -11,7 +11,7 @@ const app=read("frontend/app.js");
 const manifest=read("native/android/app/src/main/AndroidManifest.xml");
 
 test("Android supplies standard launcher badge semantics, without OEM-specific hacks",()=>{
-  assert.match(badge,/NotificationChannel\.IMPORTANCE_LOW/);
+  assert.match(badge,/NotificationManager\.IMPORTANCE_LOW/);
   assert.match(badge,/channel\.setShowBadge\(true\)/);
   assert.match(badge,/\.setNumber\(count\)/);
   assert.match(badge,/\.setBadgeIconType\(NotificationCompat\.BADGE_ICON_SMALL\)/);
