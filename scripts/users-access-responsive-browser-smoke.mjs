@@ -1,0 +1,132 @@
+// Exercise production Users and Access renderer in real Chromium, with
+// synthetic accounts only. No live login, API mutations or school data.
+import assert from "node:assert/strict";
+import {readFileSync,mkdirSync} from "node:fs";
+import path from "node:path";
+import http from "node:http";
+import {chromium} from "playwright";
+
+const root=path.resolve("frontend");
+const source=readFileSync(path.join(root,"parity-enterprise-workspaces.js"),"utf8");
+const start=source.indexOf("  async function renderUsers(){");
+const end=source.indexOf("\n  async function createPrivacyRequest(){",start);
+assert(start>0&&end>start,"Missing real Users and Access renderer");
+const render=source.slice(start,end);
+const assets=["style.css","enterprise-design-system.css","enterprise-sticky-headers-v7.css","enterprise-sticky-headers-v8.css","users-access-responsive-v1.css","enterprise-sticky-headers-v8.js","assets/edusentia-mark.svg"];
+const qaUsers=Array.from({length:32},(_,i)=>({
+ id:"00000000-0000-4000-8000-"+String(i+1).padStart(12,"0"),
+ full_name:"Synthetic QA User "+String(i+1).padStart(2,"0"),
+ email:"synthetic"+i+"@qa.invalid",phone:"000000"+i,staff_no:"QA-"+i,
+ role:["system_admin","class_teacher","subject_teacher","parent_guardian"][i%4],
+ active:i%9!==0,mfa_required:i%3!==0,must_change_password:i%5===0,
+ access:Array.from({length:6},(_,j)=>({class_name:"Basic "+(j+1),subject_name:"Creative Arts and Computing"})),
+ last_seen_at:"2026-12-14T11:30:00Z"
+}));
+function installMocks(){
+ window.byId=id=>document.getElementById(id);
+ window.arr=x=>Array.isArray(x)?x:[];
+ window.firstArray=x=>Array.isArray(x)?x:[];
+ window.local={users:{}};
+ window.ROLE_LABELS={system_admin:"System Administrator",principal:"Principal",class_teacher:"Class Teacher",subject_teacher:"Subject Teacher",parent_guardian:"Parent / Guardian",accountant:"Accountant",student:"Student"};
+ window.esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+ window.title=x=>String(x||"").replaceAll("_"," ").replace(/\b\w/g,c=>c.toUpperCase());
+ window.sectionHead=(name,subtitle,actions="")=>'<div class="page-head"><div><h3>'+esc(name)+'</h3><p>'+esc(subtitle)+'</p></div><div class="page-actions">'+actions+'</div></div>';
+ window.loading=()=>'<section class="panel pad">Loading users</section>';
+ window.empty=x=>'<p class="empty">'+esc(x)+'</p>';
+ window.pageError=x=>'<p class="error">'+esc(x?.message||x)+'</p>';
+ window.formatDateTime=x=>x?new Date(x).toLocaleString("en-GB",{timeZone:"Africa/Accra"}):"—";
+ window.generatedPassword=()=>"SyntheticPass123!";
+ window.formValues=()=>({});
+ window.friendly=e=>String(e?.message||e);
+ window.showMessage=()=>{};
+ window.notify=()=>{};
+ window.role=()=>"system_admin";
+ window.closeModal=()=>document.getElementById("qaDialog")?.remove();
+ window.openModal=(name,subtitle,body,footer="")=>{
+   closeModal();
+   const d=document.createElement("dialog");d.id="qaDialog";
+   d.innerHTML='<h2>'+esc(name)+'</h2><p>'+esc(subtitle)+'</p><div class="modal-body">'+body+'</div><footer>'+footer+'</footer>';
+   document.body.appendChild(d);d.showModal();
+ };
+ window.EdusentiaShell={state:{session:{user:{id:"00000000-0000-4000-8000-000000000001"}}}};
+ window.EdusentiaConfirm=async()=>false;
+ window.certified=async name=>{
+   await new Promise(resolve=>setTimeout(resolve,55));
+   if(name==="list_profiles_with_access")return {profiles:window.qaRows,student_records:[],accountant_records:[],classes:[],teacher_records:[],headteacher_records:[]};
+   if(name==="list_guardian_portal_accounts")return {rows:[]};
+   if(name==="generate_nip_user_email")return "qa@qa.invalid";
+   throw Error("Unexpected test RPC "+name);
+ };
+ window.api=()=>({guardianAccountRecords:async()=>({rows:[]}),
+   adminUserManagement:async()=>{throw Error("Synthetic QA account mutation not allowed");}});
+}
+const styles=assets.filter(x=>x.endsWith(".css")).map(x=>'<link rel="stylesheet" href="/asset/'+x+'">').join("");
+const boot="window.qaRows="+JSON.stringify(qaUsers)+";("+installMocks.toString()+")();"+render+"\nwindow.runUsers=renderUsers;";
+const fixture='<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'+styles+
+ '<style>body{margin:0}.topbar{min-height:70px}dialog{width:min(670px,calc(100vw - 24px));max-height:84vh;overflow:auto;border:0;border-radius:16px;padding:18px}dialog footer{display:flex;gap:12px;margin-top:12px}</style></head><body class="eds-enterprise-ui">'+
+ '<div id="appShell" class="app-shell"><aside class="sidebar">Synthetic QA school</aside><section class="workspace"><header class="topbar">Synthetic Users and Access, NO LIVE DATA</header><main id="content" class="content"></main></section></div>'+
+ '<script>'+boot+'</script><script src="/asset/enterprise-sticky-headers-v8.js"></script></body></html>';
+const server=http.createServer((req,res)=>{
+ const url=new URL(req.url,"http://localhost").pathname;
+ if(url==="/fixture"){res.writeHead(200,{"content-type":"text/html"});res.end(fixture);return;}
+ if(url.startsWith("/asset/")){
+   const name=url.slice(7);
+   if(!assets.includes(name)){res.writeHead(404);res.end();return;}
+   res.writeHead(200,{"content-type":name.endsWith(".css")?"text/css":name.endsWith(".js")?"text/javascript":"image/svg+xml"});
+   res.end(readFileSync(path.join(root,name)));return;
+ }
+ res.writeHead(404);res.end();
+});
+await new Promise(ok=>server.listen(0,"127.0.0.1",ok));
+const browser=await chromium.launch({headless:true});
+try{
+ mkdirSync("artifacts/users-access-responsive",{recursive:true});
+ for(const [width,height] of [[1728,900],[1440,900],[1024,768],[768,900],[390,844],[320,640]]){
+   const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1});
+   const errors=[];page.on("pageerror",e=>errors.push(String(e)));
+   await page.goto("http://127.0.0.1:"+server.address().port+"/fixture",{waitUntil:"networkidle"});
+   const request=page.evaluate(()=>window.runUsers());
+   await page.waitForTimeout(12);
+   assert.equal(await page.locator("#userAdd").count(),0,"Loading header must not duplicate action IDs");
+   await request;
+   await page.waitForFunction(()=>document.querySelector(".eds-banner-dock #userAdd"));
+   assert.equal(await page.locator("#userAdd").count(),1);
+   assert.equal(await page.locator("#userCredentials").count(),1);
+   assert.equal(await page.locator("#userResults tbody tr").count(),32);
+   const list=page.locator("#userResults .table-wrap");
+   const box=await list.evaluate(e=>({height:e.clientHeight,scrollHeight:e.scrollHeight,width:e.clientWidth,scrollWidth:e.scrollWidth,bottom:e.getBoundingClientRect().bottom}));
+   assert(box.height>=335,"User list height "+box.height+" on "+width);
+   assert(box.scrollHeight>box.height+80,"User list must scroll vertically on "+width);
+   assert(box.scrollWidth<=box.width+3,"Lateral scrolling detected on "+width);
+   await list.evaluate(e=>e.scrollTop=300);
+   assert((await list.evaluate(e=>e.scrollTop))>100);
+   const overflow=await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
+   assert(overflow<=4,"Page horizontal overflow "+overflow+" at "+width);
+   if(width>=1024)assert(height-box.bottom<180,"User list does not extend toward footer on "+width);
+   await page.locator("#userAdd").click();
+   await page.locator("#userForm").waitFor();
+   assert.equal(await page.locator("#qaDialog h2").textContent(),"Create User Account");
+   await page.locator("#userCancel").click();
+   await page.locator("#userCredentials").click();
+   await page.locator("#credentialRows").waitFor();
+   await page.locator("#credentialClose").click();
+   await page.locator("#userSearch").fill("Synthetic QA User 02");
+   assert.equal(await page.locator("#userResults tbody tr").count(),1);
+   assert.match(await page.locator("#userDirectoryCount").textContent(),/Showing 1 of 32/);
+   await page.locator("#userSearch").fill("");
+   await page.locator("#userRoleFilter").selectOption("class_teacher");
+   assert.equal(await page.locator("#userResults tbody tr").count(),8);
+   await page.locator("#userRoleFilter").selectOption("");
+   await page.locator("#userResults [data-user-edit]").first().click();
+   await page.locator("#userForm").waitFor();
+   assert.equal(await page.locator("#qaDialog h2").textContent(),"Edit User Account");
+   await page.locator("#userCancel").click();
+   if(width===1728||width===390)await page.screenshot({path:"artifacts/users-access-responsive/"+width+".png"});
+   assert.deepEqual(errors,[],"Users and Access script errors at "+width);
+   console.log("PASS "+width+"x"+height+": Create user, Credentials, Edit, 32 users, filters, full-height vertical-only list");
+   await page.close();
+ }
+}finally{
+ await browser.close();
+ await new Promise(ok=>server.close(ok));
+}
