@@ -26,7 +26,7 @@ jobs:
           log=$(mktemp)
           exec 3>&1
           exec >"$log" 2>&1
-          trap 'rc=$?; if [ "$rc" != 0 ]; then echo "QA bootstrap failed (exit $rc); sanitized SQL diagnostics:" >&3; grep -E "psql:database/[a-zA-Z0-9_/-]+\\.sql:[0-9]+: (ERROR|FATAL):" "$log" | cut -c1-240 | tail -12 >&3 || :; fi; rm -f "$log"' EXIT
+          trap 'rc=$?; if [ "$rc" != 0 ]; then echo "QA bootstrap failed (exit $rc); sanitized SQL diagnostics:" >&3; grep -E "psql:database/[a-zA-Z0-9_/-]+\.sql:[0-9]+: (ERROR|FATAL):" "$log" | cut -c1-240 | tail -12 >&3 || :; fi; rm -f "$log"' EXIT
           echo 'Validating dedicated host and Neon identity' >&3
           node -e '
           const u=new URL(process.env.OWNER_DATABASE_URL);
@@ -165,10 +165,10 @@ jobs:
           if [ "$(tenant "select count(*) from app.schema_migrations where version='0072_grading_scale_interpretation_parity'")" = 0 ]; then
             echo "Applying tenant-only RLS-safe 0072 backfill (policy never commits)" >&3
             {
-              printf 'begin;\\n'
-              printf 'create policy smart_push_qa_backfill_temp on public.grading_scales for all to edusentia_owner using (true) with check (true);\\n'
+              printf 'begin;\n'
+              printf 'create policy smart_push_qa_backfill_temp on public.grading_scales for all to edusentia_owner using (true) with check (true);\n'
               sed -E '/^[[:space:]]*begin;[[:space:]]*$/Id; /^[[:space:]]*commit;[[:space:]]*$/Id' database/reference-compat/0072_grading_scale_interpretation_parity.sql
-              printf 'drop policy smart_push_qa_backfill_temp on public.grading_scales;\\ncommit;\\n'
+              printf 'drop policy smart_push_qa_backfill_temp on public.grading_scales;\ncommit;\n'
             } | psql "$QA_TENANT_URL" -X -q -v ON_ERROR_STOP=1 >/dev/null
           fi
           test "$(tenant "select count(*) from pg_policies where schemaname='public' and tablename='grading_scales' and policyname='smart_push_qa_backfill_temp'")" = 0
