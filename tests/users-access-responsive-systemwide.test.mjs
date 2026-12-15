@@ -42,6 +42,11 @@ test("Directory alone uses vertical scrolling and responsive table-as-card layou
  assert.match(css,/grid-area:access/);
  assert.match(css,/@media\(max-width:780px\)/);
  assert.match(css,/@media\(max-width:450px\)/);
+ assert.match(css,/\.eds-user-access-details/);
+ assert.match(css,/\.eds-user-details-toggle/);
+ assert.match(css,/eds-user-row-expanded/);
+ assert.match(render,/data-user-toggle/);
+ assert.match(render,/renderClassAccess/);
  assert.doesNotMatch(css,/#studentResults|#teacherResults|#reportResults|\.score-grid/);
 });
 test("Global school frontend and offline PWA expose matching versioned assets",()=>{
