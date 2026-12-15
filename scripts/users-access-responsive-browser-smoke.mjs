@@ -103,6 +103,25 @@ try{
    const overflow=await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
    assert(overflow<=4,"Page horizontal overflow "+overflow+" at "+width);
    if(width>=1024)assert(height-box.bottom<180,"User list does not extend toward footer on "+width);
+   // Class allocation previews remain compact until the user expands
+   // them. On phones, the account-security fields can also be toggled.
+   const access=page.locator("#userResults .eds-user-access-details").first();
+   assert.equal(await access.getAttribute("open"),null);
+   await access.locator("summary").click();
+   assert.equal(await access.getAttribute("open"),"");
+   assert.equal(await access.locator(".eds-user-access-all .chip").count(),6);
+   await access.locator("summary").click();
+   if(width<=780){
+     const row=page.locator("#userResults tbody tr").first();
+     const toggle=row.locator("[data-user-toggle]");
+     assert.equal(await toggle.getAttribute("aria-expanded"),"false");
+     assert.equal(await row.locator("td").nth(2).isVisible(),false);
+     await toggle.click();
+     assert.equal(await toggle.getAttribute("aria-expanded"),"true");
+     assert.equal(await row.locator("td").nth(2).isVisible(),true);
+     await toggle.click();
+     assert.equal(await toggle.getAttribute("aria-expanded"),"false");
+   }
    await page.locator("#userAdd").click();
    await page.locator("#userForm").waitFor();
    assert.equal(await page.locator("#qaDialog h2").textContent(),"Create User Account");
