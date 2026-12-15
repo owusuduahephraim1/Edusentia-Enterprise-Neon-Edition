@@ -45,9 +45,13 @@ test("Android APK and updater remain exactly the already published signed v7.5.1
  assert.match(production,/1e07ed4484846addc16a050cbc3d857a6520d7db69d780ee137801fc49fc1dcf/);
  assert.match(production,/Edusentia-Enterprise-Neon-Previous-Setup-x64\.exe/);
  assert.doesNotMatch(production,/gradle.*assembleRelease|EDUSENTIA_NEON_ANDROID_KEYSTORE_BASE64|npm run build:android/);
- assert.match(legacy,/- 'native\/android\/\*\*'/);
+ // The legacy Android publisher must remain non-public until the exact
+ // permanently signed APK has passed physical-device acceptance.
+ assert.doesNotMatch(legacy,/- 'native\/android\/\*\*'/);
  assert.doesNotMatch(legacy,/- 'native\/\*\*'/);
- assert.doesNotMatch(legacy,/- '\.github\/workflows\/publish-public-installers\.yml'/);
+ assert.match(legacy,/workflow_dispatch: \{\}/);
+ assert.match(legacy,/permissions:\s*\n\s*contents: read/);
+ assert.match(legacy,/\n\s*publish:\s*\n[\s\S]*?\n\s*if: false/);
 });
 test("Cloudflare site shows EXE/MSI and previous installer with checked hashes and first-party download",()=>{
  for(const file of ["Edusentia-Enterprise-Neon-Setup-x64.exe","Edusentia-Enterprise-Neon-Windows-x64.msi","Edusentia-Enterprise-Neon-Previous-Setup-x64.exe"]){
