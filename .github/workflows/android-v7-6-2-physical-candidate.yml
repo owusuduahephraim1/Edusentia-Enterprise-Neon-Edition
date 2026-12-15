@@ -182,9 +182,9 @@ jobs:
           EOF
           apk_hash=$(sha256sum private-pilot-artifact/Edusentia-Android-v7.6.2-PERMANENT-SIGNED-PHYSICAL-ACCEPTANCE.apk | cut -d ' ' -f1)
           apk_bytes=$(stat -c %s private-pilot-artifact/Edusentia-Android-v7.6.2-PERMANENT-SIGNED-PHYSICAL-ACCEPTANCE.apk)
-          jq -n --arg sha "$apk_hash" --argjson bytes "$apk_bytes"             --arg name "$PILOT_VERSION_NAME" --argjson code "$PILOT_VERSION_CODE"             --arg head "$GITHUB_SHA" --argjson run "$GITHUB_RUN_ID"             '{status:"PRIVATE_PHYSICAL_DEVICE_ACCEPTANCE_ONLY",publicRelease:false,
+          jq -n --arg sha "$apk_hash" --argjson bytes "$apk_bytes"             --arg name "$PILOT_VERSION_NAME" --argjson code "$PILOT_VERSION_CODE"             --arg head "${{ github.event.pull_request.head.sha }}" --arg checkout "$GITHUB_SHA" --argjson run "$GITHUB_RUN_ID"             '{status:"PRIVATE_PHYSICAL_DEVICE_ACCEPTANCE_ONLY",publicRelease:false,
               packageName:"app.edusentia.enterprise.neon",versionName:$name,versionCode:$code,
-              apkSha256:$sha,apkSizeBytes:$bytes,gitHeadSha:$head,githubRunId:$run,
+              apkSha256:$sha,apkSizeBytes:$bytes,gitHeadSha:$head,githubCheckoutSha:$checkout,githubRunId:$run,
               requiresRealHardwareAcceptance:true}'             > private-pilot-artifact/acceptance-provenance.json
           echo "Permanent-signed private Android v7.6.2 candidate SHA-256: $apk_hash (NOT PUBLISHED)." >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
