@@ -1,0 +1,75 @@
+name: Nipe Smart Push frozen commercial Worker candidate (DRY RUN, NO DEPLOY)
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'scripts/nipe-smart-push-frozen-builder.mjs'
+      - '.github/workflows/nipe-smart-push-frozen-candidate-qa.yml'
+permissions:
+  contents: read
+concurrency:
+  group: nipe-smart-push-frozen-candidate-pr
+  cancel-in-progress: false
+
+jobs:
+  signed-source-commercial-parity:
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.head_ref == 'feat/nipe-smart-push-frozen-worker-20261215' &&
+      github.actor == 'owusuduahephraim1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 28
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: release
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/checkout@v4
+        with:
+          path: source
+          ref: dc949bddbb7a1bde6e8034ec1cb82a251b137f40
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/checkout@v4
+        with:
+          path: candidate
+          ref: a99447274d9ddabd3a925049c6926878c095fe02
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/checkout@v4
+        with:
+          path: baseline
+          ref: 832bda7638826700313c18996e1357ca3efa62f5
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Rebuild frozen approved production commercial Worker
+        run: |
+          set -euo pipefail
+          node release/scripts/nipe-smart-push-frozen-builder.mjs baseline
+          cd candidate
+          npm install --ignore-scripts --no-audit --no-fund
+          npm run check:worker
+          (cd worker && npx --yes wrangler@4.151.3 deploy --dry-run --outdir "$RUNNER_TEMP/pinned-baseline")
+          cd ..
+          node release/scripts/nipe-smart-push-frozen-builder.mjs fingerprint "$RUNNER_TEMP/pinned-baseline"
+      - name: Apply only notification source delta onto frozen Live Worker
+        run: |
+          set -euo pipefail
+          node release/scripts/nipe-smart-push-frozen-builder.mjs overlay
+      - name: Compile notification-added commercial Worker without touching Cloudflare
+        run: |
+          set -euo pipefail
+          cd candidate
+          npm run check:worker
+          (cd worker && npx --yes wrangler@4.151.3 deploy --dry-run --outdir "$RUNNER_TEMP/nipe-smart-notifications-candidate")
+          test -n "$(find "$RUNNER_TEMP/nipe-smart-notifications-candidate" -type f -name '*.js' -print -quit)"
+      - name: Verify transport, consent and exact teacher-only pilot guards
+        run: |
+          set -euo pipefail
+          cd source
+          node --test tests/smart-push-pilot-scope.test.mjs tests/smart-push-optin-source.test.mjs tests/fcm-http-v1-protocol.test.mjs tests/smart-reminders-source.test.mjs
+          echo 'PASS: Pinned Live Paystack Worker reconstructed byte-for-byte, guarded Smart Push-only overlay built and typechecked, OAuth/FCM unit tests passed.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'NO Cloudflare upload, traffic promotion, Firebase delivery, Paystack action or production DB write.' >> "$GITHUB_STEP_SUMMARY"
