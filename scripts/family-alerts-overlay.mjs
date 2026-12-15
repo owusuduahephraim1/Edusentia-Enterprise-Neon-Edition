@@ -44,6 +44,20 @@ edit('fcm-http-v1',[
 edit('smart-push-dispatcher',[
  ['const jobs=await sql',`if((env as Env & {FAMILY_ALERTS?:string}).FAMILY_ALERTS==="verified-v1"){
        try{
+        if(env.PLATFORM_EMAIL_NOTIFICATIONS_ENABLED==="true"&&env.EMAIL_FROM&&env.RESEND_API_KEY){
+          const messages=await sql\`select * from public.family_mail_claim()\`;
+          for(const item of messages){
+            const {job,school,address}=item as any;
+            if(school!==tenant.tenant_id||!UUID.test(job)||typeof address!=="string"||!/^[^\\\\s,;<>@]+@[^\\\\s,;<>@]+$/.test(address))continue;
+            try{
+              const sent=await fetch("https://api.resend.com/emails",{method:"POST",redirect:"error",signal:AbortSignal.timeout(7000),
+                headers:{"Content-Type":"application/json","Authorization":"Bearer "+env.RESEND_API_KEY,"Idempotency-Key":"school-update-"+job},
+                body:JSON.stringify({from:env.EMAIL_FROM,to:[address],subject:"Edusentia school update",text:"A school update is available. Sign in to Edusentia to view your family updates."})});
+              if(sent.ok&&typeof ((await sent.json()) as any)?.id==="string")await sql\`select public.family_mail_done(\${job}::uuid)\`;
+              else summary.failed++;
+            }catch{summary.failed++;}
+          }
+        }
         const familyJobs=await sql\`select job_id from public.family_claim(\${workerId}::uuid)\`;
         for(const j of familyJobs){
          const id=String((j as any).job_id);
