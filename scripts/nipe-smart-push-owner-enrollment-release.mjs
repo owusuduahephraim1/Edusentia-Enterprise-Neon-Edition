@@ -254,21 +254,25 @@ async function attest(){
  gha('NIPE_SMART_PUSH_CANDIDATE_VERIFIED','true');
  console.log('PASS: 0% Smart Push candidate has exact historical Live commercial descriptors, new encrypted token secret, owner-only school/teacher, FCM OFF.');
 }
-async function smoke(){
+async function smokeBase(){
  const health=await fetch('https://api.edusentia.com/api/health',{redirect:'error',signal:AbortSignal.timeout(15000)});
  if(health.status!==200)stop('HEALTH_NOT_200');
  const body=await health.json().catch(()=>null);
  if(body?.ok!==true||body?.database!==true||body?.storage!==true||
     body?.service!=='edusentia-neon-api')stop('PRODUCTION_WORKER_HEALTH_INVALID');
+ const webhook=await fetch('https://api.edusentia.com/api/billing/paystack/webhook',{
+   method:'GET',redirect:'error',signal:AbortSignal.timeout(15000)});
+ if(webhook.status!==405)stop('PAYSTACK_WEBHOOK_SAFE_GET_CHANGED');
+ return true;
+}
+async function smoke(){
+ await smokeBase();
  for(const route of ['/api/smart-reminders','/api/smart-push/preferences']){
    const r=await fetch('https://api.edusentia.com'+route,{redirect:'error',
      headers:{Accept:'application/json'},signal:AbortSignal.timeout(15000)});
    if(![401,403].includes(r.status))
      stop('UNAUTHENTICATED_PUSH_ROUTE_NOT_DENIED');
  }
- const webhook=await fetch('https://api.edusentia.com/api/billing/paystack/webhook',{
-   method:'GET',redirect:'error',signal:AbortSignal.timeout(15000)});
- if(webhook.status!==405)stop('PAYSTACK_WEBHOOK_SAFE_GET_CHANGED');
  return true;
 }
 async function promote(){
@@ -292,13 +296,14 @@ async function promote(){
    gha('NIPE_SMART_PUSH_ENROLLMENT_SERVING','true');
  }catch{
    if(started){
+     let rollbackVerified=false;
      try{
        deploy(EXPECTED_LIVE,'Automatic Nipe Smart Push rollback to original 100% Live Paystack');
        const restored=versionMatchesDeployment(await get(deployment),EXPECTED_LIVE);
-       if(!restored.deploymentId)stop('ROLLBACK_MISSING');
-       await smoke();
-       stop('PROMOTION_FAILED_ORIGINAL_ROLLBACK_VERIFIED');
-     }catch{stop('CRITICAL_ROLLBACK_UNVERIFIED_OWNER_INTERVENTION_REQUIRED');}
+       if(restored.deploymentId){await smokeBase();rollbackVerified=true;}
+     }catch{rollbackVerified=false;}
+     if(rollbackVerified)stop('PROMOTION_FAILED_ORIGINAL_ROLLBACK_VERIFIED');
+     stop('CRITICAL_ROLLBACK_UNVERIFIED_OWNER_INTERVENTION_REQUIRED');
    }
    stop('PROMOTION_REFUSED_BEFORE_TRAFFIC_CHANGE');
  }
