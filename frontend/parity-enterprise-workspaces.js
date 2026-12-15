@@ -820,7 +820,9 @@
   }
 
   async function renderUsers(){
-    byId("content").innerHTML=sectionHead("Users and Access","Accounts, credentials, roles, classes, and security",'<button class="button secondary" id="userCredentials">Credentials</button><button class="button primary" id="userAdd">Create user</button>')+loading("Loading users");
+    // The sticky dock retains the loading banner until the next observer callback.
+    // Only the completed banner may own the account action IDs.
+    byId("content").innerHTML=sectionHead("Users and Access","Accounts, credentials, roles, classes, and security","")+loading("Loading users");
     try{
       const [data,guardianDirectory,portalGuardians]=await Promise.all([
         certified("list_profiles_with_access",{}),
