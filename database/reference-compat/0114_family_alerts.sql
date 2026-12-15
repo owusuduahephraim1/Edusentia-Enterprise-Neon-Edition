@@ -173,7 +173,7 @@ CREATE FUNCTION public.family_complete(job uuid,worker uuid,ok boolean) RETURNS 
  UPDATE public.family_delivery SET claim=NULL,accepted_at=CASE WHEN ok THEN now() END WHERE id=job AND claim=worker AND accepted_at IS NULL
 $$;
 CREATE FUNCTION public.family_mail_claim() RETURNS TABLE(job uuid,school uuid,address text)
-LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $
+LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $mail$
  WITH eligible AS (
  SELECT a.id,u.email::text address FROM public.family_alerts a
  JOIN public.family_visible v ON v.id=a.id
@@ -185,10 +185,10 @@ LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $
  ORDER BY a.email_retry,a.id LIMIT 5 FOR UPDATE OF a SKIP LOCKED)
  UPDATE public.family_alerts a SET email_retry=now()+interval '10 minutes',email_attempts=email_attempts+1
  FROM eligible e WHERE a.id=e.id RETURNING a.id,a.tenant_id,e.address
-$;
-CREATE FUNCTION public.family_mail_done(job uuid) RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $
+$mail$;
+CREATE FUNCTION public.family_mail_done(job uuid) RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $mail$
  UPDATE public.family_alerts SET email_accepted=now() WHERE id=job AND email_requested AND email_attempts>0 AND email_accepted IS NULL
-$;
+$mail$;
 DO $acl$
 DECLARE f regprocedure;
 BEGIN
