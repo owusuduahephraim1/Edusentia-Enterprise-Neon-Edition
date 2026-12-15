@@ -1,0 +1,64 @@
+name: Android unread launcher badge (PRIVATE QA, NO PUBLIC APK)
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'native/android/**'
+      - 'frontend/native-smart-push-optin.js'
+      - 'frontend/app.js'
+      - 'tests/android-unread-launcher-badges.test.mjs'
+      - 'tests/android-smart-notification-receiver.test.mjs'
+      - 'tests/android-smart-notification-consent.test.mjs'
+      - '.github/workflows/android-unread-launcher-badge-qa.yml'
+permissions:
+  contents: read
+jobs:
+  badges-and-privacy:
+    if: >-
+      github.repository == 'owusuduahephraim1/Edusentia-Enterprise-Neon-Edition' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+      - name: Check authenticated unread bridge, child privacy and legacy FCM contracts
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --check frontend/app.js
+          node --check frontend/native-smart-push-optin.js
+          node --test tests/android-unread-launcher-badges.test.mjs \
+            tests/android-smart-notification-consent.test.mjs \
+            tests/android-smart-notification-receiver.test.mjs \
+            tests/android-apk-updates.test.mjs
+      - name: Compile genuine Android native code WITHOUT production signer or a Firebase server credential
+        working-directory: native/android
+        shell: bash
+        run: |
+          set -euo pipefail
+          gradle :app:compileDebugJavaWithJavac --no-daemon
+          echo 'PASS: Android badge Java compiled, no production signer touched, no APK published.' >> "$GITHUB_STEP_SUMMARY"
+      - name: Prove public v7.6.2 published release and first-party download remain unchanged
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)"
+          test "$tag" = 'edusentia-native-v7.6.2'
+          apk_digest="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" \
+            --jq '.assets[]|select(.name=="Edusentia-Enterprise-Neon-Android.apk")|.digest')"
+          test "$apk_digest" = 'sha256:584f9e9c955f26d6de8c2ab52fe9ff438e676ec5000a8692636fe1e321a387ef'
+          echo 'PASS: private badge QA preserved publicly approved exact v7.6.2 APK.' >> "$GITHUB_STEP_SUMMARY"

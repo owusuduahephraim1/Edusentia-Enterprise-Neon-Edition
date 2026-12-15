@@ -306,6 +306,21 @@ public class MainActivity extends Activity {
             String id = input.optString("id", "");
             String type = input.optString("type", "");
             if (!id.matches("[a-zA-Z0-9_-]{8,80}")) return;
+            if ("badge".equals(type)) {
+                // Only trusted-origin main-frame JS receives this bridge. Its
+                // count comes from the current authenticated list_notifications
+                // RPC; never from an FCM payload or arbitrary remote URL.
+                int unread = input.has("count") ? input.optInt("count", -2) : -1;
+                boolean acknowledge = input.optBoolean("acknowledgePush", false);
+                if (unread < -1 || unread > 999) {
+                    pushReply(reply, id, "invalid", "", "");
+                    return;
+                }
+                EdusentiaNotificationBadge.setServerUnread(
+                        this, unread, acknowledge);
+                pushReply(reply, id, "ok", "", "");
+                return;
+            }
             if ("status".equals(type)) {
                 boolean stale = getSharedPreferences("edusentia.native.push.v1", MODE_PRIVATE)
                         .getBoolean("needsRebind", false);
@@ -321,6 +336,9 @@ public class MainActivity extends Activity {
                 return;
             }
             if ("disable".equals(type)) {
+                // A revoked device or signed-out account cannot retain its
+                // unread launcher badge from the previous school or user.
+                EdusentiaNotificationBadge.clear(this);
                 FirebaseMessaging.getInstance().setAutoInitEnabled(false);
                 FirebaseMessaging.getInstance().deleteToken().addOnCompleteListener(task ->
                     pushReply(reply, id, task.isSuccessful() ? "disabled" : "unavailable", "", ""));

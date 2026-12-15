@@ -1205,6 +1205,9 @@
       const data=await certified("list_notifications",{page_number:1,page_size:5});
       const count=Number(data?.unread||0),badge=byId("notificationBadge");
       if(badge){badge.textContent=count>99?"99+":String(count);badge.classList.toggle("hidden",count===0);}
+      // Android launchers display the unread count as a dot or number.
+      // Keep the local FCM queue until the user actually opens Notifications.
+      void window.EdusentiaSmartPushUI?.syncUnreadCount?.(count);
     }catch{}
   }
 
@@ -1215,6 +1218,9 @@
   async function renderNotifications(){
     const data=await certified("list_notifications",{page_number:1,page_size:100});
     const rows=Array.isArray(data?.rows)?data.rows:[],unread=Number(data?.unread||0),total=Number(data?.total??rows.length);
+    // Viewing the authenticated Notification inbox acknowledges FCM reminders;
+    // server-side unread messages remain counted until explicitly marked read.
+    void window.EdusentiaSmartPushUI?.syncUnreadCount?.(unread,{acknowledgePush:true});
     byId("content").innerHTML=`
       <div class="page-head"><div><h3>Notifications</h3><p>${escapeHtml(unread)} unread • ${escapeHtml(total)} total</p></div><div class="page-actions">${unread?'<button id="markAllRead" class="button secondary" type="button">Mark all read</button>':""}${rows.length?'<button id="clearNotifications" class="button danger" type="button">Clear notifications</button>':""}</div></div>
       <section class="panel"><div class="managed-card-list">${rows.length?rows.map(item=>`<article class="panel-header" data-notification-id="${escapeHtml(item.id)}" style="${item.read_at?"opacity:.72":""}"><div><h4>${escapeHtml(item.title||"Notification")}</h4><p>${escapeHtml(item.body||"")} • ${formatDateTime(item.created_at)}</p></div><div class="button-row">${item.entity_type==="report"&&item.entity_id?`<button class="button outline small" type="button" data-notification-report="${escapeHtml(item.entity_id)}">Open</button>`:""}${item.read_at?"":`<button class="button ghost small" type="button" data-notification-read="${escapeHtml(item.id)}">Mark read</button>`}<button class="button danger small" type="button" data-notification-delete="${escapeHtml(item.id)}">Delete</button></div></article>`).join(""):'<div class="panel-body"><p class="muted">No notifications.</p></div>'}</div></section>`;
