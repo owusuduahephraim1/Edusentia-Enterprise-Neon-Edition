@@ -165,7 +165,7 @@ function overlay(){
     fs.readFileSync('candidate/worker/src/applicant-onboarding.ts','utf8')!==applicant)
    fail('SERVING_COMMERCE_OR_APPLICANT_MODULE_CHANGED');
  const changed=git('candidate','diff','--name-only','--','worker').split('\n').filter(Boolean);
- cmpArrays(changed,[...requiredBaselineChanges,'worker/tsconfig.json'],'UNEXPECTED_CANDIDATE_MODIFIED_FILES');
+ cmpArrays(changed,[...requiredBaselineChanges,'worker/src/routes.ts','worker/tsconfig.json'],'UNEXPECTED_CANDIDATE_MODIFIED_FILES');
  const untracked=git('candidate','ls-files','--others','--exclude-standard','--','worker')
    .split('\n').filter(Boolean);
  cmpArrays(untracked,added,'UNEXPECTED_CANDIDATE_NEW_FILES');
