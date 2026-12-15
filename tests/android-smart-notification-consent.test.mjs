@@ -42,7 +42,7 @@ test('web opt-in checks authenticated Worker readiness BEFORE requesting native 
  assert.match(js,/native\("disable"\)\.catch/);
  assert.match(js,/credentials:"include"/);
  assert.match(js,/\["class_teacher","subject_teacher"\]/);
- assert.match(html,/native-smart-push-optin\\.js\\?v=/);
+ assert.match(html,/native-smart-push-optin\.js\?v=/);
 });
 test('FCM rotation stores no token and only re-enrolls after previously consented session',()=>{
  const receiver=read('native/android/app/src/main/java/app/edusentia/enterprise/neon/EdusentiaFirebaseMessagingService.java');
