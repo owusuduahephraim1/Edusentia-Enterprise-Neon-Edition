@@ -1,0 +1,118 @@
+name: Disposable smart push handler and Worker rollback
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/smart-push-disposable.yml'
+      - 'tests/fixtures/push-handler-pg17.mjs'
+      - 'tests/fixtures/push-rollback-local.mjs'
+permissions:
+  contents: read
+jobs:
+  isolated-handler:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: edusentia_smart_qa
+          POSTGRES_USER: qa_owner
+          POSTGRES_PASSWORD: synthetic_only
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U qa_owner -d edusentia_smart_qa"
+          --health-interval 4s --health-timeout 3s --health-retries 16
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: '5432'
+      PGUSER: qa_owner
+      PGPASSWORD: synthetic_only
+      PGDATABASE: edusentia_smart_qa
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Ensure PostgreSQL client
+        run: |
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq postgresql-client
+          fi
+      - name: Install disposable reference and five-column SBA foundation
+        run: |
+          set -euo pipefail
+          psql -X -v ON_ERROR_STOP=1 -f tests/fixtures/teacher-library-postgres-base.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/fixtures/sba-postgres-base.sql
+          psql -X -v ON_ERROR_STOP=1 -f database/reference-compat/0100_sba_scores_entry_foundation.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/fixtures/smart-reminders-setup.sql
+      - name: Install read-only smart reminder migration and verify privileges
+        run: |
+          set -euo pipefail
+          psql -X -v ON_ERROR_STOP=1 -f database/reference-compat/0110_smart_reminder_preview.sql
+          test "$(psql -XAt -c "select has_function_privilege('edusentia_worker_runtime','public.smart_reminder_preview()','EXECUTE')")" = "t"
+          test "$(psql -XAt -c "select has_table_privilege('edusentia_worker_runtime','public.assessment_score_entries','SELECT')")" = "f"
+          test "$(psql -XAt -c "select count(*) from app.schema_migrations where version='0110_smart_reminder_preview'")" = "1"
+      - name: Generate temporary fixed-clock SQL variants (QA database only)
+        run: |
+          set -euo pipefail
+          node scripts/smart-reminders-qa-clock.mjs /tmp/edusentia-smart-reminder-synthetic-clock.sql
+          psql -X -v ON_ERROR_STOP=1 -f /tmp/edusentia-smart-reminder-synthetic-clock.sql
+      - name: Verify real and deterministic reminder SQL, role, calendar and completeness
+        run: |
+          set -euo pipefail
+          psql -XAt -v ON_ERROR_STOP=1 -c 'SELECT jsonb_typeof(public.smart_reminder_preview())' | grep -qx 'array'
+          sed '/^-- Deterministic, tiny stand-in/,$d' tests/fixtures/smart-push-fcm-base.sql | psql -X -v ON_ERROR_STOP=1
+          psql -X -v ON_ERROR_STOP=1 -f database/reference-compat/0111_smart_push_optin_devices.sql
+          psql -X -v ON_ERROR_STOP=1 -f database/reference-compat/0112_smart_push_fcm_dispatch.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/fixtures/smart-reminder-queue-integration.sql
+          psql -X -v ON_ERROR_STOP=1 -f database/reference-compat/0113_smart_reminder_deadlines.sql
+          sed 's/0110_smart_reminder_preview.sql/0113_smart_reminder_deadlines.sql/' scripts/smart-reminders-qa-clock.mjs > /tmp/deadline-clock.mjs
+          node /tmp/deadline-clock.mjs /tmp/edusentia-smart-reminder-synthetic-clock.sql
+          psql -X -v ON_ERROR_STOP=1 -f /tmp/edusentia-smart-reminder-synthetic-clock.sql
+          # Re-run the same claim/revoke/complete suite on 0113. No changes may survive.
+          psql -X -v ON_ERROR_STOP=1 -f tests/fixtures/smart-reminder-queue-integration.sql
+          test "$(psql -XAt -c 'select (select count(*) from public.smart_push_devices)+(select count(*) from public.smart_push_deliveries)')" = 0
+      - name: Run handler against loopback PostgreSQL only
+        run: |
+          set -euo pipefail
+          npm install --ignore-scripts --no-audit --no-fund
+          mkdir -p "$RUNNER_TEMP/handler"
+          cp tests/fixtures/push-handler-pg17.mjs "$RUNNER_TEMP/handler/"
+          npx --no-install esbuild worker/src/smart-push-enrollment.ts --bundle --format=esm --platform=node --outfile="$RUNNER_TEMP/handler/enrollment.mjs"
+          cd "$RUNNER_TEMP/handler"
+          npm install --ignore-scripts --no-audit --no-fund pg@8.16.3
+          node push-handler-pg17.mjs
+  isolated-rollback:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: proposed-source
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Reconstruct the immutable commercial baseline and stage the proposed build
+        run: |
+          set -euo pipefail
+          git -C proposed-source worktree add --detach "$PWD/source" 9577ab4ac9457629c94c85e73aefa60c7ffdf79c
+          git -C proposed-source worktree add --detach "$PWD/baseline" 832bda7638826700313c18996e1357ca3efa62f5
+          git -C proposed-source worktree add --detach "$PWD/candidate" a99447274d9ddabd3a925049c6926878c095fe02
+          cmp source/worker/src/subscription-billing.ts proposed-source/worker/src/subscription-billing.ts
+          cmp source/worker/src/applicant-onboarding.ts proposed-source/worker/src/applicant-onboarding.ts
+          (cd source && npm install --ignore-scripts --no-audit --no-fund)
+          node --input-type=module -e "import {buildReviewedRouteCandidate} from './source/scripts/sba-schoolwide-owner-route-release.mjs';buildReviewedRouteCandidate()"
+          root="$PWD"
+          for item in candidate:frozen proposed-source:proposed; do
+            dir=$(echo "$item" | cut -d: -f1)
+            out=$(echo "$item" | cut -d: -f2)
+            (cd "$dir" && npm install --ignore-scripts --no-audit --no-fund && cd worker && npx --yes wrangler@4.151.3 deploy --dry-run --outdir "$root/$out")
+          done
+          cp proposed-source/tests/fixtures/push-rollback-local.mjs .
+          npm install --ignore-scripts --no-audit --no-fund wrangler@4.151.3
+          node push-rollback-local.mjs
