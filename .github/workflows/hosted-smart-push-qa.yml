@@ -37,7 +37,24 @@ jobs:
           test "$(db "select count(*) from pg_database where datname like 'edusentia_%' and datname<>'edusentia_qa_000001'")" = 0
           echo 'Installing control schema and service role restrictions' >&3
           test "$(db "select count(*) from pg_roles where rolname='edusentia_runtime' and not rolcanlogin and not rolbypassrls and not rolcreaterole and not rolcreatedb")" = 1
-          bash database/production-owner-bootstrap.sh
+          # The dedicated QA environment was already bootstrapped in the first
+          # approved run. Neon forbids ALTER ROLE from a non-role-admin owner on
+          # replay, and role changes are unnecessary when release identity,
+          # least-privilege flags and every wrapper membership are intact.
+          # Reverify all attributes before reusing the existing setup.
+          if [ "$(db "select to_regclass('app.release_identity') is not null")" = t ]; then
+            test "$(db "select count(*) from app.release_identity where edition='Edusentia Enterprise Neon Edition' and schema_version::text='0025' and version='neon-v1.0.0-r42'")" = 1
+            test "$(db "select count(*) from pg_roles where rolname in ('edusentia_worker_login','edusentia_provisioner_login') and rolcanlogin and not rolsuper and not rolcreaterole and not rolbypassrls and rolinherit and (rolname='edusentia_worker_login' and not rolcreatedb or rolname='edusentia_provisioner_login' and rolcreatedb)")" = 2
+            test "$(db "select count(*) from pg_auth_members m join pg_roles granted on granted.oid=m.roleid join pg_roles member on member.oid=m.member where member.rolname='edusentia_runtime' and granted.rolname in ('edusentia_worker_login','edusentia_provisioner_login') and m.admin_option and not m.inherit_option and not m.set_option")" = 2
+            test "$(db "select count(*) from pg_auth_members m join pg_roles granted on granted.oid=m.roleid join pg_roles member on member.oid=m.member where (granted.rolname='edusentia_worker_runtime' and member.rolname='edusentia_worker_login' or granted.rolname='edusentia_provisioner' and member.rolname='edusentia_provisioner_login') and not m.admin_option and m.inherit_option and m.set_option")" = 2
+            echo "Dedicated QA control bootstrap already verified. Skipping prohibited ALTER ROLE replay." >&3
+          else
+            # On an entirely new QA project, the pinned original bootstrap
+            # remains authoritative. Never repair partially configured roles
+            # by weakening permissions or changing production bootstrap files.
+            test "$(db "select count(*) from pg_roles where rolname in ('edusentia_worker_login','edusentia_provisioner_login')")" = 0
+            bash database/production-owner-bootstrap.sh
+          fi
           test "$(db 'select count(*) from app.tenants')" = 0
           echo 'Installing isolated tenant foundation' >&3
           if [ "$(db "select count(*) from pg_database where datname='edusentia_qa_000001'")" = 0 ]; then
@@ -174,7 +191,22 @@ jobs:
           test "$(tenant "select count(*) from pg_policies where schemaname='public' and tablename='grading_scales' and policyname='smart_push_qa_backfill_temp'")" = 0
           test "$(tenant "select relforcerowsecurity from pg_class where oid='public.grading_scales'::regclass")" = t
           test "$(tenant "select count(*) from app.schema_migrations where version='0072_grading_scale_interpretation_parity'")" = 1
-                    TARGET_DATABASE_URL="$QA_TENANT_URL" bash database/reference-compat/install-operational-parity.sh
+          # QA-only shim: the original 0072 parity SQL was already run
+          # transactionally under a temporary policy above. The certified
+          # production installer calls it unconditionally on each run, which
+          # would redo a protected backfill without its temporary policy.
+          # Copy the pinned installer inside this disposable runner only,
+          # replacing exactly one unconditional 0072 call with run_once.
+          INSTALLER_ORIGINAL=database/reference-compat/install-operational-parity.sh
+          INSTALLER_QA=database/reference-compat/install-operational-parity-smart-push-qa.sh
+          original_0072='reconcile_once_recorded "0072_grading_scale_interpretation_parity" "$DIR/0072_grading_scale_interpretation_parity.sql"'
+          qa_0072='run_once "0072_grading_scale_interpretation_parity" "$DIR/0072_grading_scale_interpretation_parity.sql"'
+          test "$(grep -Fxc "$original_0072" "$INSTALLER_ORIGINAL")" = 1
+          sed 's/^reconcile_once_recorded "0072_grading_scale_interpretation_parity"/run_once "0072_grading_scale_interpretation_parity"/' "$INSTALLER_ORIGINAL" > "$INSTALLER_QA"
+          test "$(grep -Fxc "$qa_0072" "$INSTALLER_QA")" = 1
+          test "$(grep -Fxc "$original_0072" "$INSTALLER_QA")" = 0
+          TARGET_DATABASE_URL="$QA_TENANT_URL" bash "$INSTALLER_QA"
+          rm -f "$INSTALLER_QA"
           psql "$QA_TENANT_URL" -v ON_ERROR_STOP=1 -f database/tenant-template/runtime-role.sql
           
           # A clean synthetic tenant may contain reference rows but cannot contain users.
