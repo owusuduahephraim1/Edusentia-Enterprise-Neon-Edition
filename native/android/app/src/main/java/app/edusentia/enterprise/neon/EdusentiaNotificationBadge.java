@@ -50,7 +50,10 @@ public final class EdusentiaNotificationBadge {
      * Acknowledge only when that user has actually opened Notifications.
      */
     static synchronized void setServerUnread(Context context, int unread, boolean acknowledgePush) {
-        SharedPreferences.Editor change = prefs(context).edit().putInt(WEB_COUNT, clamp(unread));
+        SharedPreferences.Editor change = prefs(context).edit();
+        // -1 means keep the most recently certified API count, used when
+        // viewing family alerts whose separate inbox has no read_at column.
+        if (unread >= 0) change.putInt(WEB_COUNT, clamp(unread));
         if (acknowledgePush) change.putInt(PUSH_COUNT, 0);
         change.apply();
         if (acknowledgePush) clearShownPushNotifications(context);
