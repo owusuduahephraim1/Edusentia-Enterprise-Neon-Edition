@@ -1,0 +1,71 @@
+-- Disposable GitHub runner only. No credentials, sockets to Neon or message sends.
+BEGIN;
+CREATE ROLE edusentia_worker_runtime;
+CREATE SCHEMA app; CREATE SCHEMA auth; CREATE SCHEMA authn;
+CREATE TABLE app.schema_migrations(version text primary key);
+CREATE TABLE app.tenants(id uuid,status text);
+CREATE TABLE app.tenant_memberships(tenant_id uuid,user_id uuid,role text,status text);
+CREATE TABLE authn.users(id uuid,email text,disabled_at timestamptz);
+CREATE TABLE authn.sessions(id uuid,tenant_id uuid,user_id uuid,role text,assurance_level int,revoked_at timestamptz,expires_at timestamptz);
+CREATE FUNCTION app.current_tenant_id() RETURNS uuid LANGUAGE sql AS $$SELECT current_setting('test.tenant')::uuid$$;
+CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql AS $$SELECT current_setting('test.uid')::uuid$$;
+CREATE FUNCTION public.current_app_role() RETURNS text LANGUAGE sql AS $$SELECT current_setting('test.role')$$;
+CREATE FUNCTION public.is_system_admin() RETURNS boolean LANGUAGE sql AS $$SELECT current_setting('test.role')='system_admin'$$;
+CREATE FUNCTION public.require_sensitive_access() RETURNS void LANGUAGE plpgsql AS $$BEGIN RETURN; END$$;
+CREATE TABLE students(id uuid,status text,deleted_at timestamptz,first_name text,last_name text);
+CREATE TABLE guardian_links(id uuid,student_id uuid,guardian_id uuid,auth_user_id uuid,verified_at timestamptz,can_view_reports boolean,can_receive_notifications boolean);
+CREATE TABLE enrollments(id uuid,student_id uuid,class_id uuid);
+CREATE TABLE class_attendance_registers(id uuid,class_id uuid,attendance_date date);
+CREATE TABLE student_attendance_entries(id uuid,enrollment_id uuid,register_id uuid,attendance_status text);
+CREATE TYPE report_status AS ENUM ('published','draft');
+CREATE TABLE student_reports(id uuid,enrollment_id uuid,version int,status report_status,deleted_at timestamptz);
+CREATE TABLE finance_fee_invoices(id uuid,student_id uuid);
+CREATE TABLE finance_fee_transactions(id uuid,student_id uuid,entry_type text,credit_amount numeric,reversal_of_id uuid);
+CREATE TABLE notification_outbox(recipient_id uuid,recipient_email text,channel text,template_key text,payload jsonb);
+CREATE FUNCTION create_workflow_notifications(target_report_id uuid,target_status report_status) RETURNS void LANGUAGE plpgsql AS $$
+begin if target_status='draft' then return; elsif target_status='published' then -- gl.can_receive_notifications
+return; end if; end $$;
+CREATE TABLE smart_push_devices(id uuid PRIMARY KEY,tenant_id uuid,user_id uuid,session_id uuid,device_digest text,token_digest text,sealed_token text,consent_at timestamptz,grant_expires_at timestamptz,revoked_at timestamptz,quiet_start time,quiet_end time);
+\ir ../database/reference-compat/0114_family_alerts.sql
+DO $test$
+DECLARE t uuid:=gen_random_uuid(); u uuid:=gen_random_uuid(); c uuid:=gen_random_uuid(); l uuid:=gen_random_uuid(); e uuid:=gen_random_uuid(); r uuid:=gen_random_uuid(); d uuid:=gen_random_uuid(); sid uuid:=gen_random_uuid(); w uuid:=gen_random_uuid(); j uuid;
+BEGIN
+ PERFORM set_config('test.tenant',t::text,true),set_config('test.uid',u::text,true),set_config('test.role','parent_guardian',true);
+ INSERT INTO app.tenants VALUES(t,'active');
+ INSERT INTO app.tenant_memberships VALUES(t,u,'parent_guardian','active');
+ INSERT INTO authn.users VALUES(u,'synthetic@example.invalid',null);
+ INSERT INTO authn.sessions VALUES(sid,t,u,'parent_guardian',2,null,now()+interval '1 hour');
+ INSERT INTO students VALUES(c,'active',null,'Synthetic','Student');
+ INSERT INTO guardian_links VALUES(l,c,gen_random_uuid(),u,null,true,true);
+ INSERT INTO enrollments VALUES(e,c,c);
+ INSERT INTO class_attendance_registers VALUES(r,c,current_date);
+ INSERT INTO student_attendance_entries VALUES(gen_random_uuid(),e,r,'present');
+ IF EXISTS(SELECT FROM family_alerts) THEN RAISE EXCEPTION 'unverified recipient'; END IF;
+ UPDATE guardian_links SET verified_at=now();
+ INSERT INTO smart_push_devices VALUES(d,t,u,sid,'digest','test','sealed',now(),now()+interval '1 day',null,'00:00','00:00');
+ UPDATE student_attendance_entries SET attendance_status='absent';
+ UPDATE student_attendance_entries SET attendance_status='absent';
+ IF (SELECT count(*) FROM family_alerts)<>1 OR EXISTS(SELECT FROM family_claim(w)) THEN RAISE EXCEPTION 'repeat or quiet'; END IF;
+ UPDATE smart_push_devices SET quiet_start=(now() at time zone 'Africa/Accra')::time+interval '1 hour',quiet_end=(now() at time zone 'Africa/Accra')::time+interval '2 hours';
+ SELECT job_id INTO j FROM family_claim(w);
+ IF family_proof(j,w) IS NULL THEN RAISE EXCEPTION 'missing proof'; END IF;
+ UPDATE authn.sessions SET assurance_level=1;
+ IF family_proof(j,w) IS NOT NULL THEN RAISE EXCEPTION 'MFA bypass'; END IF;
+ UPDATE authn.sessions SET assurance_level=2;
+ PERFORM family_complete(j,w,true);
+ INSERT INTO student_reports VALUES(gen_random_uuid(),e,1,'draft',null);
+ UPDATE student_reports SET status='published';
+ UPDATE student_reports SET status='published';
+ INSERT INTO finance_fee_invoices VALUES(gen_random_uuid(),c);
+ INSERT INTO finance_fee_transactions VALUES(gen_random_uuid(),c,'payment',10,null);
+ IF jsonb_array_length(family_portal('inbox','{}')->'items')<>4 THEN RAISE EXCEPTION 'events'; END IF;
+ PERFORM set_config('test.uid',gen_random_uuid()::text,true);
+ IF jsonb_array_length(family_portal('inbox','{}')->'items')<>0 THEN RAISE EXCEPTION 'other guardian'; END IF;
+ PERFORM set_config('test.uid',u::text,true);
+ PERFORM set_config('test.tenant',gen_random_uuid()::text,true);
+ IF jsonb_array_length(family_portal('inbox','{}')->'items')<>0 THEN RAISE EXCEPTION 'other tenant'; END IF;
+ PERFORM set_config('test.tenant',t::text,true);
+ UPDATE guardian_links SET can_receive_notifications=false;
+ IF EXISTS(SELECT FROM family_ready) OR EXISTS(SELECT FROM family_visible) THEN RAISE EXCEPTION 'revocation'; END IF;
+END $test$;
+ROLLBACK;
