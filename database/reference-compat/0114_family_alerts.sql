@@ -4,7 +4,8 @@ CREATE TABLE public.family_alerts(
  id uuid PRIMARY KEY DEFAULT gen_random_uuid(), tenant_id uuid NOT NULL,
  link_id uuid NOT NULL, recipient uuid NOT NULL, student_id uuid NOT NULL,
  kind text NOT NULL CHECK(kind IN ('attendance','report','invoice','payment','announcement','exam')),
- detail text NOT NULL, source_id uuid NOT NULL, revision text NOT NULL,
+ email_requested boolean NOT NULL DEFAULT false, email_attempts int NOT NULL DEFAULT 0, email_accepted timestamptz,
+ email_retry timestamptz NOT NULL DEFAULT now(), detail text NOT NULL, source_id uuid NOT NULL, revision text NOT NULL,
  created_at timestamptz NOT NULL DEFAULT now(), due_at timestamptz NOT NULL DEFAULT now(),
  UNIQUE(tenant_id,recipient,student_id,kind,source_id,revision));
 CREATE INDEX family_inbox ON public.family_alerts(tenant_id,recipient,created_at DESC);
@@ -49,15 +50,10 @@ BEGIN
  FOR g IN SELECT DISTINCT ON (recipient) * FROM public.family_eligible
  WHERE student_id=child AND tenant_id=app.current_tenant_id() AND k=ANY(categories)
  AND (k<>'report' OR can_view_reports) ORDER BY recipient,link_id LOOP
- INSERT INTO public.family_alerts(tenant_id,link_id,recipient,student_id,kind,detail,source_id,revision,due_at)
- VALUES(g.tenant_id,g.link_id,g.recipient,child,k,info,source,rev,due)
+ INSERT INTO public.family_alerts(tenant_id,link_id,recipient,student_id,kind,detail,source_id,revision,due_at,email_requested)
+ VALUES(g.tenant_id,g.link_id,g.recipient,child,k,info,source,rev,due,g.email_enabled)
  ON CONFLICT DO NOTHING RETURNING id INTO a;
  IF a IS NULL THEN CONTINUE; END IF;
- IF g.email_enabled AND due<=now() THEN
- INSERT INTO public.notification_outbox(recipient_id,recipient_email,channel,template_key,payload)
- SELECT g.recipient,email,'email','family_update',jsonb_build_object('title','Edusentia school update','body','Sign in to Edusentia to view a new school update.')
- FROM authn.users WHERE id=g.recipient AND email IS NOT NULL AND disabled_at IS NULL;
- END IF;
  INSERT INTO public.family_delivery(alert_id,device_id,retry_at)
  SELECT a,d.id,due FROM public.smart_push_devices d JOIN authn.sessions s ON s.id=d.session_id
  AND s.role='parent_guardian' AND s.user_id=d.user_id AND s.tenant_id=d.tenant_id AND s.assurance_level>=2 AND s.revoked_at IS NULL AND s.expires_at>now()
@@ -176,12 +172,29 @@ $$;
 CREATE FUNCTION public.family_complete(job uuid,worker uuid,ok boolean) RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $$
  UPDATE public.family_delivery SET claim=NULL,accepted_at=CASE WHEN ok THEN now() END WHERE id=job AND claim=worker AND accepted_at IS NULL
 $$;
+CREATE FUNCTION public.family_mail_claim() RETURNS TABLE(job uuid,school uuid,address text)
+LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $
+ WITH eligible AS (
+ SELECT a.id,u.email::text address FROM public.family_alerts a
+ JOIN public.family_visible v ON v.id=a.id
+ JOIN public.family_settings f ON f.tenant_id=a.tenant_id AND f.recipient=a.recipient AND f.email_enabled
+ JOIN authn.users u ON u.id=a.recipient AND u.disabled_at IS NULL
+ WHERE a.email_requested AND a.email_accepted IS NULL AND a.email_attempts<3 AND a.email_retry<=now()
+ AND a.due_at>now()-interval '24 hours' AND u.email IS NOT NULL
+ AND (now() at time zone 'Africa/Accra')::time>=time '06:00' AND (now() at time zone 'Africa/Accra')::time<time '20:00'
+ ORDER BY a.email_retry,a.id LIMIT 5 FOR UPDATE OF a SKIP LOCKED)
+ UPDATE public.family_alerts a SET email_retry=now()+interval '10 minutes',email_attempts=email_attempts+1
+ FROM eligible e WHERE a.id=e.id RETURNING a.id,a.tenant_id,e.address
+$;
+CREATE FUNCTION public.family_mail_done(job uuid) RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $
+ UPDATE public.family_alerts SET email_accepted=now() WHERE id=job AND email_requested AND email_attempts>0 AND email_accepted IS NULL
+$;
 DO $acl$
 DECLARE f regprocedure;
 BEGIN
- FOR f IN SELECT oid::regprocedure FROM pg_proc WHERE pronamespace='public'::regnamespace AND proname IN ('family_event','family_reset_link','family_enqueue','family_portal','family_claim','family_proof','family_complete') LOOP
+ FOR f IN SELECT oid::regprocedure FROM pg_proc WHERE pronamespace='public'::regnamespace AND proname IN ('family_mail_claim','family_mail_done','family_event','family_reset_link','family_enqueue','family_portal','family_claim','family_proof','family_complete') LOOP
  EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC,edusentia_worker_runtime',f);
  END LOOP;
 END $acl$;
-GRANT EXECUTE ON FUNCTION public.family_portal(text,jsonb),public.family_claim(uuid),public.family_proof(uuid,uuid),public.family_complete(uuid,uuid,boolean) TO edusentia_worker_runtime;
+GRANT EXECUTE ON FUNCTION public.family_mail_claim(),public.family_mail_done(uuid),public.family_portal(text,jsonb),public.family_claim(uuid),public.family_proof(uuid,uuid),public.family_complete(uuid,uuid,boolean) TO edusentia_worker_runtime;
 INSERT INTO app.schema_migrations(version) VALUES('0114_family_alerts');
