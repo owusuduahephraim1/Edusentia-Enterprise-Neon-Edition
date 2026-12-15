@@ -205,7 +205,41 @@ jobs:
           sed 's/^reconcile_once_recorded "0072_grading_scale_interpretation_parity"/run_once "0072_grading_scale_interpretation_parity"/' "$INSTALLER_ORIGINAL" > "$INSTALLER_QA"
           test "$(grep -Fxc "$qa_0072" "$INSTALLER_QA")" = 1
           test "$(grep -Fxc "$original_0072" "$INSTALLER_QA")" = 0
-          TARGET_DATABASE_URL="$QA_TENANT_URL" bash "$INSTALLER_QA"
+          # 0105 is another historical new-school initializer, and the
+          # certified FORCE RLS means the migration owner cannot insert the
+          # 5-component default without a temporary owner policy. Run the
+          # PINNED SQL in one transaction, revoke both temporary policies
+          # BEFORE COMMIT and preserve all existing production SQL unchanged.
+          if [ "$(tenant "select count(*) from app.schema_migrations where version='0105_universal_five_component_sba'")" = 0 ]; then
+            test "$(tenant "select count(*) from app.tenants where code='QA_SMART_PUSH' and id='10000000-0000-4000-8000-000000000001' and settings->>'synthetic'='true'")" = 1
+            test "$(tenant 'select count(*) from authn.users')" = 0
+            test "$(tenant 'select count(*) from app.students')" = 0
+            test "$(tenant 'select count(*) from public.student_reports')" = 0
+            test "$(tenant 'select count(*) from public.subject_results')" = 0
+            test "$(tenant 'select count(*) from public.assessment_score_entries')" = 0
+            test "$(tenant 'select count(*) from public.sba_entry_scopes')" = 0
+            for tbl in assessment_schemes assessment_components; do
+              test "$(tenant "select relforcerowsecurity from pg_class where oid='public.$tbl'::regclass")" = t
+              test "$(tenant "select count(*) from pg_policies where schemaname='public' and tablename='$tbl' and policyname='smart_push_qa_0105_temp'")" = 0
+            done
+            echo 'Applying pinned 0105 default-only SQL with transaction-scoped QA owner policies' >&3
+            {
+              printf 'BEGIN;\n'
+              printf 'CREATE POLICY smart_push_qa_0105_temp ON public.assessment_schemes FOR ALL TO edusentia_owner USING (true) WITH CHECK (true);\n'
+              printf 'CREATE POLICY smart_push_qa_0105_temp ON public.assessment_components FOR ALL TO edusentia_owner USING (true) WITH CHECK (true);\n'
+              sed -E '/^[[:space:]]*BEGIN;[[:space:]]*$/Id; /^[[:space:]]*COMMIT;[[:space:]]*$/Id' database/reference-compat/0105_universal_five_component_sba.sql
+              printf "INSERT INTO app.schema_migrations(version) VALUES ('0105_universal_five_component_sba') ON CONFLICT DO NOTHING;\n"
+              printf 'DROP POLICY smart_push_qa_0105_temp ON public.assessment_components;\n'
+              printf 'DROP POLICY smart_push_qa_0105_temp ON public.assessment_schemes;\n'
+              printf 'COMMIT;\n'
+            } | psql "$QA_TENANT_URL" -X -q -v ON_ERROR_STOP=1 >/dev/null
+          fi
+          for tbl in assessment_schemes assessment_components; do
+            test "$(tenant "select count(*) from pg_policies where schemaname='public' and tablename='$tbl' and policyname='smart_push_qa_0105_temp'")" = 0
+            test "$(tenant "select relforcerowsecurity from pg_class where oid='public.$tbl'::regclass")" = t
+          done
+          test "$(tenant "select count(*) from app.schema_migrations where version='0105_universal_five_component_sba'")" = 1
+                    TARGET_DATABASE_URL="$QA_TENANT_URL" bash "$INSTALLER_QA"
           rm -f "$INSTALLER_QA"
           psql "$QA_TENANT_URL" -v ON_ERROR_STOP=1 -f database/tenant-template/runtime-role.sql
           
