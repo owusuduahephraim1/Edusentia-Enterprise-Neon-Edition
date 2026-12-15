@@ -149,6 +149,15 @@ run_once "0107_sba_existing_report_write_guard" "$DIR/0107_sba_existing_report_w
 # future-school default. Existing scored schools are never auto-converted.
 run_once "0105_universal_five_component_sba" "$DIR/0105_universal_five_component_sba.sql"
 
+# Explicit per-run authorization only; never enabled by a default tenant build.
+# The function has no write path and is installed only after isolated PG17 QA.
+# This also covers future school templates once the release owner approves it.
+if [ "${SMART_REMINDERS_SCHEMA_RELEASE_APPROVED:-false}" = "true" ]; then
+  run_once "0110_smart_reminder_preview" "$DIR/0110_smart_reminder_preview.sql"
+else
+  echo "Smart reminder schema skipped: protected release approval not present."
+fi
+
 # Schema, row-level security and restricted grants are mandatory even for the
 # empty template. Do not expose the Worker before the post-migration check.
 psql "$TARGET_DATABASE_URL" -X -v ON_ERROR_STOP=1 \

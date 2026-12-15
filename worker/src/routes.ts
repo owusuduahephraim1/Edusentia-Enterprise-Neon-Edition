@@ -17,6 +17,7 @@ import { handlePublicIdCardVerification } from "./public-id-verification";
 import { handlePublicDocumentVerification } from "./public-document-verification";
 import { handleTeachingLibrary } from "./teaching-library";
 import { handleSbaScores } from "./sba-scores";
+import { handleSmartReminders } from "./smart-reminders";
 import { handleGhanaStandards } from "./ghana-standards";
 import { schoolAccessForSession, restrictedRouteAllowed } from "./school-access";
 import { licenseActivationWindowFailure } from "./license-activation-window";
@@ -178,6 +179,8 @@ export async function route(request:Request,env:Env,requestId:string):Promise<Re
   if(teachingLibraryResponse)return teachingLibraryResponse;
   const sbaResponse=await handleSbaScores(request,sql,ctx,requestId);
   if(sbaResponse)return sbaResponse;
+  const smartResponse=await handleSmartReminders(request,env,sql,ctx,requestId);
+  if(smartResponse)return smartResponse;
   if(method==="POST"&&p==="/api/compat/functions/tenant-auth-recovery"){
     const body=await readJson<Record<string,unknown>>(request);
     return json(await handleTenantAuthRecovery(env,sql,ctx,body));
