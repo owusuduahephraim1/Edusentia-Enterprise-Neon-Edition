@@ -67,6 +67,9 @@ public final class EdusentiaFirebaseMessagingService extends FirebaseMessagingSe
             NotificationChannel channel = new NotificationChannel(CHANNEL_ID,
                     CHANNEL_NAME, NotificationManager.IMPORTANCE_DEFAULT);
             channel.setDescription("School work assigned to your signed-in Edusentia account");
+            // Android 8+ launcher support; an existing channel's user-chosen
+            // badge setting cannot be overridden by an app update.
+            channel.setShowBadge(true);
             manager.createNotificationChannel(channel);
         }
 
@@ -83,5 +86,8 @@ public final class EdusentiaFirebaseMessagingService extends FirebaseMessagingSe
                 .setContentIntent(pending)
                 .build();
         manager.notify("eds-academic-"+category, 1001, message);
+        // The launcher icon's unread count is maintained separately from
+        // actual in-app unread records. Never trust remote payload numbers.
+        EdusentiaNotificationBadge.newPush(this);
     }
 }
