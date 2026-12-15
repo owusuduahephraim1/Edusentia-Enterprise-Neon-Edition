@@ -1,18 +1,15 @@
 name: Publish Android APK and Windows EXE Downloads
 
+# Legacy v7.5.x build retained only for non-public diagnostic builds.
+# Public Android promotion must consume the EXACT physical-device accepted,
+# permanently signed candidate, never silently rebuild and substitute it.
+# In particular, merging native/android/** must not mutate the public APK,
+# release latest pointer, update manifest, or first-party website downloads.
 on:
-  push:
-    branches: [main]
-    paths:
-      # Android releases retain their existing signed, self-updating process.
-      # Native Windows promotions use the separate owner-protected EXE+MSI
-      # release pipeline; merging an approved WebView2 change must not
-      # silently rebuild or version-bump Android.
-      - 'native/android/**'
   workflow_dispatch: {}
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: edusentia-public-native-downloads
@@ -183,10 +180,12 @@ jobs:
           retention-days: 30
 
   publish:
-    name: Publish publicly downloadable files
+    name: LEGACY PUBLICATION DISABLED, physical-device acceptance required
     runs-on: ubuntu-latest
     needs: [android, windows]
-    if: github.ref == 'refs/heads/main'
+    # Never publish a rebuilt artifact without real Android acceptance.
+    # Use a separate signed-candidate verification/promotion owner workflow.
+    if: false
     steps:
       - uses: actions/download-artifact@v4
         with:
