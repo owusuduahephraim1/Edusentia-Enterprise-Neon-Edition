@@ -8,7 +8,7 @@ const db=new pg.Client({host:'127.0.0.1',port:5432,database:'edusentia_smart_qa'
 await db.connect();
 const uid=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
 const ctx={tenantId:uid(10),userId:uid(20),sessionId:uid(1),role:'class_teacher',assuranceLevel:1};
-const env={SMART_PUSH_TOKEN_CRYPTO_KEY_B64:randomBytes(32).toString('base64'),SMART_PUSH_PILOT_TENANT_ID:ctx.tenantId,SMART_PUSH_PILOT_TEACHER_USER_ID:ctx.userId,SMART_PUSH_DELIVERY_ENABLED:'false',SMART_REMINDERS_ENABLED:'true',SMART_PUSH_DEVICE_ENROLLMENT_ENABLED:'true'};
+const env={SMART_PUSH_TOKEN_CRYPTO_KEY_B64:randomBytes(32).toString('base64url'),SMART_PUSH_PILOT_TENANT_ID:ctx.tenantId,SMART_PUSH_PILOT_TEACHER_USER_ID:ctx.userId,SMART_PUSH_DELIVERY_ENABLED:'false',SMART_REMINDERS_ENABLED:'true',SMART_PUSH_DEVICE_ENROLLMENT_ENABLED:'true'};
 const sql={async transaction(build){
   const statements=build((strings,...values)=>[strings.reduce((s,x,i)=>s+(i?'$'+i:'')+x,''),values]);
   const results=[];
