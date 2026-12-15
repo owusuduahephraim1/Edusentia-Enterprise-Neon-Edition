@@ -152,6 +152,37 @@
   font-size:10px;
   padding:4px 7px;
 }
+.eds-enterprise-ui #userResults .eds-user-access-details{
+  width:100%;
+  min-width:0;
+}
+.eds-enterprise-ui #userResults .eds-user-access-details > summary{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:5px 7px;
+  list-style:none;
+  cursor:pointer;
+  max-width:100%;
+}
+.eds-enterprise-ui #userResults .eds-user-access-details > summary::-webkit-details-marker{display:none}
+.eds-enterprise-ui #userResults .eds-user-access-details > summary:focus-visible{
+  outline:2px solid #1e6bb6;
+  outline-offset:3px;
+  border-radius:7px;
+}
+.eds-enterprise-ui #userResults .eds-user-access-more{
+  color:#175ba1;
+  font-size:11px;
+  font-weight:800;
+  white-space:nowrap;
+}
+.eds-enterprise-ui #userResults .eds-user-access-all{
+  margin-top:7px;
+  padding:7px 0 0;
+  border-top:1px solid var(--line,#dce5f0);
+}
+.eds-enterprise-ui #userResults .eds-user-details-toggle{display:none}
 .eds-enterprise-ui #userResults .table-actions{
   display:flex;
   justify-content:flex-start;
@@ -202,6 +233,20 @@
     height:clamp(340px,calc(100dvh - 270px),950px);
     padding:7px 8px 10px;
   }
+  .eds-enterprise-ui #userResults table tbody > tr > td:nth-child(3),
+  .eds-enterprise-ui #userResults table tbody > tr > td:nth-child(4),
+  .eds-enterprise-ui #userResults table tbody > tr > td:nth-child(5),
+  .eds-enterprise-ui #userResults table tbody > tr > td:nth-child(7){
+    display:none;
+  }
+  .eds-enterprise-ui #userResults table tbody > tr.eds-user-row-expanded > td:nth-child(3),
+  .eds-enterprise-ui #userResults table tbody > tr.eds-user-row-expanded > td:nth-child(4),
+  .eds-enterprise-ui #userResults table tbody > tr.eds-user-row-expanded > td:nth-child(5),
+  .eds-enterprise-ui #userResults table tbody > tr.eds-user-row-expanded > td:nth-child(7){
+    display:flex;
+  }
+  .eds-enterprise-ui #userResults .eds-user-details-toggle{display:inline-flex}
+
   .eds-enterprise-ui #userResults table tbody > tr{
     grid-template-columns:minmax(0,1fr) minmax(0,1fr);
     grid-template-areas:
