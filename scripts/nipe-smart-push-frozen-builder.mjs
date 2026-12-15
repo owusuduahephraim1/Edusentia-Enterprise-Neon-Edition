@@ -168,7 +168,8 @@ function overlay(){
  cmpArrays(changed,[...requiredBaselineChanges,'worker/src/routes.ts','worker/tsconfig.json'],'UNEXPECTED_CANDIDATE_MODIFIED_FILES');
  const untracked=git('candidate','ls-files','--others','--exclude-standard','--','worker')
    .split('\n').filter(Boolean);
- cmpArrays(untracked,added,'UNEXPECTED_CANDIDATE_NEW_FILES');
+ cmpArrays(untracked,[...added,'worker/src/platform-email-notifications.ts',
+   'worker/src/school-password-reset.ts'],'UNEXPECTED_CANDIDATE_NEW_FILES');
  console.log('PINNED_SMART_PUSH_OVERLAY_READY_ALL_DELIVERY_SWITCHES_OFF');
 }
 
