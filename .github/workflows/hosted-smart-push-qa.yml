@@ -156,7 +156,25 @@ jobs:
           QA_SQL
           
           # Retains the normal Stage 3 single-school, privacy, RLS and audit checks.
-          TARGET_DATABASE_URL="$QA_TENANT_URL" bash database/reference-compat/install-operational-parity.sh
+          # A fresh PG17 tenant carries FORCE RLS from the certified 0048g
+          # installer. The historical 0072 grading backfill runs as the object
+          # owner, which sees zero rows under FORCE RLS; its NOT NULL assertion
+          # therefore fails. Reuse the *unaltered pinned 0072 SQL*, granting
+          # the migration owner a transactional-only policy with no persistent
+          # security relaxation. This affects only the dedicated empty QA DB.
+          if [ "$(tenant "select count(*) from app.schema_migrations where version='0072_grading_scale_interpretation_parity'")" = 0 ]; then
+            echo "Applying tenant-only RLS-safe 0072 backfill (policy never commits)" >&3
+            {
+              printf 'begin;\\n'
+              printf 'create policy smart_push_qa_backfill_temp on public.grading_scales for all to edusentia_owner using (true) with check (true);\\n'
+              sed -E '/^[[:space:]]*begin;[[:space:]]*$/Id; /^[[:space:]]*commit;[[:space:]]*$/Id' database/reference-compat/0072_grading_scale_interpretation_parity.sql
+              printf 'drop policy smart_push_qa_backfill_temp on public.grading_scales;\\ncommit;\\n'
+            } | psql "$QA_TENANT_URL" -X -q -v ON_ERROR_STOP=1 >/dev/null
+          fi
+          test "$(tenant "select count(*) from pg_policies where schemaname='public' and tablename='grading_scales' and policyname='smart_push_qa_backfill_temp'")" = 0
+          test "$(tenant "select relforcerowsecurity from pg_class where oid='public.grading_scales'::regclass")" = t
+          test "$(tenant "select count(*) from app.schema_migrations where version='0072_grading_scale_interpretation_parity'")" = 1
+                    TARGET_DATABASE_URL="$QA_TENANT_URL" bash database/reference-compat/install-operational-parity.sh
           psql "$QA_TENANT_URL" -v ON_ERROR_STOP=1 -f database/tenant-template/runtime-role.sql
           
           # A clean synthetic tenant may contain reference rows but cannot contain users.
