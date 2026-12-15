@@ -65,7 +65,8 @@
         for(const row of links){
           const line=el(box,"p",row.child+" · "+row.guardian+(row.reports?" · Report access":" · No report access")+" ");
           action(line,row.verified?"Revoke alerts":"Verify guardian",async()=>{
-            if(!window.confirm((row.verified?"Revoke this link’s alerts?":"I verified this guardian’s identity and permission to receive alerts for this child.")+"\n"+row.child+" · "+row.guardian))return;
+            if(typeof window.EdusentiaConfirm!=="function"){info.textContent="Secure confirmation is unavailable. Reload the school workspace.";return;}
+            if(!await window.EdusentiaConfirm((row.verified?"Revoke this link’s alerts?":"I verified this guardian’s identity and permission to receive alerts for this child.")+"\n"+row.child+" · "+row.guardian))return;
             await call(row.verified?"revoke":"verify",row);box.remove();await family(main,role);
           });
         }
@@ -75,7 +76,9 @@
         el(box,"p","Delivery time in Ghana. Leave blank to publish now.");
         let key=crypto.randomUUID();
         for(const op of ["announcement","exam"])action(box,op==="exam"?"Publish exam reminder":"Publish announcement",async()=>{
-          if(!msg.value.trim()||!window.confirm("Send this notice to all verified, subscribed families in this school?"))return;
+          if(!msg.value.trim())return;
+          if(typeof window.EdusentiaConfirm!=="function"){info.textContent="Secure confirmation is unavailable. Reload the school workspace.";return;}
+          if(!await window.EdusentiaConfirm("Send this notice to all verified, subscribed families in this school?"))return;
           await call(op,{message:msg.value.trim(),id:key,due:when.value?when.value+":00Z":null});
           key=crypto.randomUUID();msg.value="";info.textContent="Notice saved for eligible families.";
         });
