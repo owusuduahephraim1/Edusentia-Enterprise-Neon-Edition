@@ -88,6 +88,6 @@ public final class EdusentiaFirebaseMessagingService extends FirebaseMessagingSe
         manager.notify("eds-academic-"+category, 1001, message);
         // The launcher icon's unread count is maintained separately from
         // actual in-app unread records. Never trust remote payload numbers.
-        EdusentiaNotificationBadge.newPush(this);
+        EdusentiaNotificationBadge.newPush(this, remoteMessage.getMessageId());
     }
 }
