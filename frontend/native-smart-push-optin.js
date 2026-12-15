@@ -27,14 +27,25 @@
   };
   if(typeof bridge?.addEventListener==="function")bridge.addEventListener("message",receive);
   else if(android)bridge.onmessage=receive;
-  function native(type){
+  function native(type,fields={}){
     const id=crypto.randomUUID().replace(/-/g,"");
     return new Promise((resolve,reject)=>{
       const timeout=setTimeout(()=>{pending.delete(id);reject(Error("Android notification request timed out"));},30000);
       pending.set(id,{resolve,timeout});
-      try{bridge.postMessage(JSON.stringify({id,type}));}
+      try{bridge.postMessage(JSON.stringify({id,type,...fields}));}
       catch(error){clearTimeout(timeout);pending.delete(id);reject(error);}
     });
+  }
+  // Launcher badges are never based on untrusted push payload numbers.
+  // Only the authenticated list_notifications RPC supplies the server count.
+  // A family inbox has no read_at fields yet, so viewing it acknowledges the
+  // locally pending FCM updates without erasing separate school inbox counts.
+  function syncUnreadCount(count,{acknowledgePush=false}={}){
+    if(!android)return Promise.resolve({status:"unavailable"});
+    const fields={acknowledgePush:Boolean(acknowledgePush)};
+    if(Number.isFinite(Number(count))&&count!==null&&count!==undefined)
+      fields.count=Math.max(0,Math.min(999,Math.floor(Number(count))));
+    return native("badge",fields).catch(()=>({status:"unavailable"}));
   }
   async function family(main,role){
     if(document.getElementById("familyUpdates"))return;
@@ -85,6 +96,9 @@
         return;
       }
       const data=await call("inbox");
+      // Clearing the local family FCM badge happens only AFTER the parent
+      // successfully opens their authenticated, guardian-scoped inbox.
+      void syncUnreadCount(null,{acknowledgePush:true});
       info.textContent=data.eligible?"Choose the updates you want to receive.":"Ask your school to verify your guardian link.";
       const groups={report:"Published reports",attendance:"Attendance and corrections",invoice:"Fee invoices",payment:"Payment receipts",announcement:"Announcements",exam:"Exam reminders"};
       const choices=Object.entries(groups).map(([k,v])=>[k,toggle(v,data.settings?.categories?.includes(k)??true)]);
@@ -231,5 +245,5 @@
   document.addEventListener("click",event=>{
     if(event.target?.closest?.("#logoutButton"))void native("disable").catch(()=>{});
   },true);
-  window.EdusentiaSmartPushUI=Object.freeze({mount});
+  window.EdusentiaSmartPushUI=Object.freeze({mount,syncUnreadCount});
 })();
