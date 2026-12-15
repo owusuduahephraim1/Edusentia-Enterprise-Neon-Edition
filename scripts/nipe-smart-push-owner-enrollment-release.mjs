@@ -131,6 +131,7 @@ async function preflight(){
  if(moduleFingerprint(modules,EXPECTED_LIVE).observedFingerprint!==FINGERPRINT)
    stop('SERVING_PAYMENT_SOURCE_FINGERPRINT_DRIFT');
  attestRollbackInventory(paymentOff,prior);
+ await smokeBase(); // Baseline health and webhook GET must already work before any promotion.
  const after=await live();
  if(before.deploymentId!==after.deploymentId)stop('SERVING_TRAFFIC_CHANGED_DURING_AUDIT');
  const teacher=attestTeacher();
