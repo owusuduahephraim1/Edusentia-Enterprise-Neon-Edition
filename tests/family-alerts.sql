@@ -65,6 +65,14 @@ BEGIN
  PERFORM set_config('test.tenant',gen_random_uuid()::text,true);
  IF jsonb_array_length(family_portal('inbox','{}')->'items')<>0 THEN RAISE EXCEPTION 'other tenant'; END IF;
  PERFORM set_config('test.tenant',t::text,true);
+ PERFORM family_portal('settings','{"categories":["announcement","exam"],"email":true}');
+ PERFORM set_config('test.role','system_admin',true);
+ PERFORM family_portal('announcement',jsonb_build_object('message','School notice','id',gen_random_uuid()));
+ PERFORM family_portal('exam',jsonb_build_object('message','Exam notice','id',gen_random_uuid(),'due',now()+interval '1 day'));
+ IF (SELECT count(*) FROM family_visible)<>1 OR (SELECT count(*) FROM family_alerts WHERE email_requested)<>2 THEN RAISE EXCEPTION 'schedule or consent'; END IF;
+ PERFORM set_config('test.role','parent_guardian',true);
+ PERFORM family_portal('settings','{"categories":["announcement","exam"],"email":false}');
+ IF EXISTS(SELECT FROM family_mail_claim()) THEN RAISE EXCEPTION 'email opt-out'; END IF;
  UPDATE guardian_links SET can_receive_notifications=false;
  IF EXISTS(SELECT FROM family_ready) OR EXISTS(SELECT FROM family_visible) THEN RAISE EXCEPTION 'revocation'; END IF;
 END $test$;
