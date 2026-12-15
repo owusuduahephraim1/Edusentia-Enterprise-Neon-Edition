@@ -75,7 +75,8 @@ function sourceSpan(file,begin,end,label){
 function overlay(){
  preflight();
  const before=git('candidate','diff','--name-only','--','worker').split('\\n').filter(Boolean);
- cmpArrays(before,requiredBaselineChanges,'COMMERCIAL_CANDIDATE_NOT_READY');
+ try{cmpArrays(before,requiredBaselineChanges,'COMMERCIAL_CANDIDATE_NOT_READY');}
+ catch(e){console.error('Tracked Worker file delta: '+before.join(', '));throw e;}
  const old=JSON.parse(fs.readFileSync('candidate/worker/wrangler.jsonc','utf8'));
  const bill=fs.readFileSync('candidate/worker/src/subscription-billing.ts','utf8');
  const applicant=fs.readFileSync('candidate/worker/src/applicant-onboarding.ts','utf8');
