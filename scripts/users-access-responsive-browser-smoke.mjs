@@ -12,7 +12,7 @@ const start=source.indexOf("  async function renderUsers(){");
 const end=source.indexOf("\n  async function createPrivacyRequest(){",start);
 assert(start>0&&end>start,"Missing real Users and Access renderer");
 const render=source.slice(start,end);
-const assets=["style.css","enterprise-design-system.css","enterprise-sticky-headers-v7.css","enterprise-sticky-headers-v8.css","users-access-responsive-v1.css","enterprise-sticky-headers-v8.js","assets/edusentia-mark.svg"];
+const assets=["style.css","enterprise-design-system.css","enterprise-accessibility-v5.css","enterprise-sticky-headers-v7.css","enterprise-sticky-headers-v8.css","users-access-responsive-v1.css","enterprise-workspace-sky-theme.css","enterprise-sticky-headers-v8.js","assets/edusentia-mark.svg"];
 const qaUsers=Array.from({length:32},(_,i)=>({
  id:"00000000-0000-4000-8000-"+String(i+1).padStart(12,"0"),
  full_name:"Synthetic QA User "+String(i+1).padStart(2,"0"),
