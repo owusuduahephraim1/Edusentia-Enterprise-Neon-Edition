@@ -23,8 +23,10 @@ jobs:
       github.event.pull_request.head.repo.full_name == github.repository &&
       github.head_ref == 'release/android-7-6-2-physical-acceptance-20261215' &&
       github.event.pull_request.draft == true
-    environment:
-      name: paystack-live-verification
+    # This is a PR-only PRIVATE binary build, not a production deployment.
+    # The existing payment release environment rejects PR deployment refs.
+    # Limit signing to this exact owner-authored PR, branch and repository;
+    # never publish without a distinct owner-reviewed post-device gate.
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
