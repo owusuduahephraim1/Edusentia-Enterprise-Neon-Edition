@@ -36,6 +36,7 @@ jobs:
           test "$(db "select current_setting('neon.project_id'),current_setting('neon.branch_id'),current_database(),current_user,session_user")" = 'autumn-recipe-11665568|br-cold-queen-bdy48bgz|edusentia|edusentia_owner|edusentia_push_qa_owner'
           test "$(db "select count(*) from pg_database where datname like 'edusentia_%' and datname<>'edusentia_qa_000001'")" = 0
           echo 'Installing control schema and service role restrictions' >&3
+          test "$(db "select count(*) from pg_roles where rolname='edusentia_runtime' and not rolcanlogin and not rolbypassrls and not rolcreaterole and not rolcreatedb")" = 1
           bash database/production-owner-bootstrap.sh
           test "$(db 'select count(*) from app.tenants')" = 0
           echo 'Installing isolated tenant foundation' >&3
