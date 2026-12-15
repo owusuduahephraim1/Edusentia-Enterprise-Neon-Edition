@@ -14,6 +14,11 @@ import android.os.Build;
 import androidx.core.app.NotificationCompat;
 import androidx.core.content.ContextCompat;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.List;
+
 /**
  * Launcher icon badge projection for the current Edusentia device.
  *
@@ -32,6 +37,7 @@ public final class EdusentiaNotificationBadge {
     private static final String PREFS = "edusentia.native.unread.v1";
     private static final String WEB_COUNT = "serverUnread";
     private static final String PUSH_COUNT = "pendingPush";
+    private static final String RECENT_PUSH_IDS = "recentFcmMessageIds";
     private static final int MAX_UNREAD = 999;
 
     private EdusentiaNotificationBadge() {}
@@ -60,15 +66,42 @@ public final class EdusentiaNotificationBadge {
         render(context);
     }
 
-    static synchronized void newPush(Context context) {
+    static synchronized void newPush(Context context, String fcmMessageId) {
         SharedPreferences store = prefs(context);
+        SharedPreferences.Editor edit = store.edit();
+        // FCM can retry a previously delivered message. Keep only a bounded
+        // list of hashes, never raw payloads, student IDs or device tokens.
+        if (fcmMessageId != null && !fcmMessageId.isEmpty()) {
+            try {
+                byte[] bytes = MessageDigest.getInstance("SHA-256")
+                        .digest(fcmMessageId.getBytes(StandardCharsets.UTF_8));
+                StringBuilder hash = new StringBuilder();
+                for (int i = 0; i < 12; i++) {
+                    hash.append(Character.forDigit((bytes[i] >>> 4) & 15, 16));
+                    hash.append(Character.forDigit(bytes[i] & 15, 16));
+                }
+                String digest = hash.toString();
+                String previous = store.getString(RECENT_PUSH_IDS, "");
+                List<String> recent = new ArrayList<>();
+                for (String value : previous.split(",")) {
+                    if (digest.equals(value)) return; // duplicate FCM delivery
+                    if (value.matches("[0-9a-f]{24}")) recent.add(value);
+                }
+                recent.add(digest);
+                while (recent.size() > 32) recent.remove(0);
+                edit.putString(RECENT_PUSH_IDS, String.join(",", recent));
+            } catch (Exception ignored) {
+                // A missing SHA provider must not block genuine reminders.
+            }
+        }
         int pending = clamp(store.getInt(PUSH_COUNT, 0));
-        store.edit().putInt(PUSH_COUNT, clamp(pending + 1)).apply();
+        edit.putInt(PUSH_COUNT, clamp(pending + 1)).apply();
         render(context);
     }
 
     static synchronized void clear(Context context) {
-        prefs(context).edit().putInt(WEB_COUNT, 0).putInt(PUSH_COUNT, 0).apply();
+        prefs(context).edit().putInt(WEB_COUNT, 0).putInt(PUSH_COUNT, 0)
+                .remove(RECENT_PUSH_IDS).apply();
         clearShownPushNotifications(context);
         NotificationManager manager =
                 (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
