@@ -7,6 +7,7 @@ const render=source.slice(source.indexOf("async function renderUsers(){"),source
 const css=read("frontend/users-access-responsive-v1.css");
 const html=read("frontend/index.html");
 const sw=read("frontend/service-worker.js");
+const liveAudit=read("scripts/verify-enterprise-ui-release-assets.mjs");
 test("Create user is absent from loading banner and bound to final sticky-docked header only",()=>{
   const pending=render.indexOf("await Promise.all");
   assert(pending>0);
@@ -58,4 +59,7 @@ test("Global school frontend and offline PWA expose matching versioned assets",(
  }
  assert.match(html,/enterprise-sticky-headers-v8\.js/);
  assert.match(render,/class="panel eds-users-directory"/);
+ assert.match(liveAudit,/"parity-enterprise-workspaces.js"/);
+ assert.match(liveAudit,/"users-access-responsive-v1.css"/);
+ assert.match(liveAudit,/async function verifyLive/);
 });
