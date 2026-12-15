@@ -1,0 +1,168 @@
+# Owner-gated promotion of the EXACT Android APK installed on a physical device.
+# Never builds Android or re-signs/repackages the accepted APK.
+name: Publish Edusentia Android v7.6.2 after physical acceptance (OWNER-PROTECTED)
+on:
+  workflow_dispatch:
+    inputs:
+      candidate_run_id:
+        description: Completed PRIVATE signed APK acceptance workflow run ID
+        required: true
+        type: string
+      accepted_apk_sha256:
+        description: The SHA256 checksum of the exact APK accepted on a real Android phone
+        required: true
+        type: string
+      physical_acceptance:
+        description: Enter ACCEPT_EDUSENTIA_V762_REAL_ANDROID_AND_FAMILY_PRIVACY
+        required: true
+        type: string
+      acceptance_reference:
+        description: Redacted owner acceptance reference without child or parent identity
+        required: true
+        type: string
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: edusentia-public-native-downloads
+  cancel-in-progress: false
+jobs:
+  publish-exact-accepted-apk:
+    if: >-
+      github.repository == 'owusuduahephraim1/Edusentia-Enterprise-Neon-Edition' &&
+      github.actor == 'owusuduahephraim1' &&
+      github.triggering_actor == github.actor &&
+      github.ref == 'refs/heads/main' &&
+      inputs.physical_acceptance == 'ACCEPT_EDUSENTIA_V762_REAL_ANDROID_AND_FAMILY_PRIVACY'
+    environment:
+      name: edusentia-public-site
+      url: https://edusentia.com/downloads/
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      GH_TOKEN: ${{ github.token }}
+      CANDIDATE_RUN: ${{ inputs.candidate_run_id }}
+      ACCEPTED_SHA: ${{ inputs.accepted_apk_sha256 }}
+      ACCEPTANCE_REFERENCE: ${{ inputs.acceptance_reference }}
+      SOURCE_BRANCH: release/android-7-6-2-physical-acceptance-20261215
+      PREVIOUS_TAG: edusentia-native-v7.6.0
+      NEW_TAG: edusentia-native-v7.6.2
+      CERT_SHA: 7B85FC220ACF4C96532B90DE72B3B05D85266696EDB0E9E3BBBF52CEAF334D8C
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Fail closed on unaccepted or previously released binaries
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_ACTOR" = owusuduahephraim1 && test "$GITHUB_REF" = refs/heads/main
+          [[ "$CANDIDATE_RUN" =~ ^[0-9]{8,20}$ ]] || exit 1
+          [[ "$ACCEPTED_SHA" =~ ^[a-f0-9]{64}$ ]] || exit 1
+          test "$(printf %s "$ACCEPTANCE_REFERENCE" | wc -c)" -ge 12 || exit 1
+          test "$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)" = "$PREVIOUS_TAG"
+          ! gh release view "$NEW_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || exit 1
+      - name: Pin successful PRIVATE candidate and confirm its native source is merged unchanged
+        shell: bash
+        run: |
+          set -euo pipefail
+          run="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CANDIDATE_RUN")"
+          printf '%s' "$run" | jq -e --arg branch "$SOURCE_BRANCH" \
+            '.event=="pull_request" and .conclusion=="success" and .head_branch==$branch and .actor.login=="owusuduahephraim1"' >/dev/null
+          source_sha="$(printf '%s' "$run" | jq -er .head_sha)"
+          [[ "$source_sha" =~ ^[a-f0-9]{40}$ ]]
+          pr="$(gh api "repos/$GITHUB_REPOSITORY/pulls/332")"
+          printf '%s' "$pr" | jq -e --arg sha "$source_sha" \
+            '.merged_at!=null and .head.sha==$sha and .base.ref=="main"' >/dev/null
+          # GitHub may auto-delete merged PR source branches. The immutable PR
+          # head reference remains available after squash merge.
+          git fetch --no-tags origin "refs/pull/332/head"
+          test "$(git rev-parse FETCH_HEAD)" = "$source_sha"
+          git diff --quiet "$source_sha" HEAD -- native/android/ || {
+            echo "::error::Mismatched APK source; new physical device test is required."; exit 1;
+          }
+          echo "ACCEPTED_SOURCE_SHA=$source_sha" >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ inputs.candidate_run_id }}
+          name: edusentia-android-v7-6-2-permanent-signed-private-acceptance
+          github-token: ${{ github.token }}
+          path: accepted-apk
+      - name: Independently attest exact accepted APK bytes, original signing certificate and provenance
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk=accepted-apk/Edusentia-Android-v7.6.2-PERMANENT-SIGNED-PHYSICAL-ACCEPTANCE.apk
+          test -s "$apk"
+          (cd accepted-apk && sha256sum --check SHA256SUMS.txt)
+          test "$(sha256sum "$apk" | cut -d ' ' -f1)" = "$ACCEPTED_SHA" || exit 1
+          jq -e --arg sha "$ACCEPTED_SHA" --arg head "$ACCEPTED_SOURCE_SHA" \
+            --argjson run "$CANDIDATE_RUN" \
+            '.publicRelease==false and .requiresRealHardwareAcceptance==true and
+             .packageName=="app.edusentia.enterprise.neon" and .versionName=="7.6.2" and
+             .versionCode==706002 and .apkSha256==$sha and .gitHeadSha==$head and .githubRunId==$run' \
+            accepted-apk/acceptance-provenance.json >/dev/null || exit 1
+          signer="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)"
+          aapt="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -1)"
+          test -x "$signer" && test -x "$aapt"
+          "$signer" verify --verbose --print-certs "$apk" > "$RUNNER_TEMP/accepted-signer.txt"
+          cert="$(sed -n 's/^.*certificate SHA-256 digest: //p' "$RUNNER_TEMP/accepted-signer.txt" | head -1 | tr -d ':' | tr '[:lower:]' '[:upper:]')"
+          test "$cert" = "$CERT_SHA" || exit 1
+          "$aapt" dump badging "$apk" > "$RUNNER_TEMP/accepted-badging.txt"
+          grep -Fq "package: name='app.edusentia.enterprise.neon'" "$RUNNER_TEMP/accepted-badging.txt"
+          grep -Fq "versionCode='706002'" "$RUNNER_TEMP/accepted-badging.txt"
+          grep -Fq "versionName='7.6.2'" "$RUNNER_TEMP/accepted-badging.txt"
+          echo "PASS: physically accepted original-signed APK exact SHA $ACCEPTED_SHA." >> "$GITHUB_STEP_SUMMARY"
+      - name: Preserve v7.6.0 Windows binaries and generate matching v7.6.2 Android update manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release-stage
+          gh release download "$PREVIOUS_TAG" --repo "$GITHUB_REPOSITORY" --dir release-stage \
+            --pattern 'Edusentia-Enterprise-Neon-Setup-x64.exe' \
+            --pattern 'Edusentia-Enterprise-Neon-Windows-x64.msi' \
+            --pattern 'Edusentia-Enterprise-Neon-Previous-Setup-x64.exe' \
+            --pattern 'SHA256SUMS.txt'
+          grep -E '  Edusentia-Enterprise-Neon-(Setup-x64.exe|Windows-x64.msi|Previous-Setup-x64.exe)$' \
+            release-stage/SHA256SUMS.txt > "$RUNNER_TEMP/windows-sha256.txt"
+          test "$(wc -l < "$RUNNER_TEMP/windows-sha256.txt")" -eq 3
+          (cd release-stage && sha256sum --check "$RUNNER_TEMP/windows-sha256.txt")
+          cp accepted-apk/Edusentia-Android-v7.6.2-PERMANENT-SIGNED-PHYSICAL-ACCEPTANCE.apk \
+             release-stage/Edusentia-Enterprise-Neon-Android.apk
+          test "$(sha256sum release-stage/Edusentia-Enterprise-Neon-Android.apk | cut -d ' ' -f1)" = "$ACCEPTED_SHA"
+          bytes="$(stat -c %s release-stage/Edusentia-Enterprise-Neon-Android.apk)"
+          jq -n --arg sha "$ACCEPTED_SHA" --argjson sizeBytes "$bytes" \
+            '{schemaVersion:1,packageName:"app.edusentia.enterprise.neon",
+              versionCode:706002,versionName:"7.6.2",
+              apkUrl:"https://edusentia.com/downloads/Edusentia-Enterprise-Neon-Android.apk",
+              sizeBytes:$sizeBytes,sha256:$sha}' > release-stage/android-update.json
+          (cd release-stage && sha256sum \
+            Edusentia-Enterprise-Neon-Android.apk Edusentia-Enterprise-Neon-Setup-x64.exe \
+            Edusentia-Enterprise-Neon-Windows-x64.msi \
+            Edusentia-Enterprise-Neon-Previous-Setup-x64.exe > SHA256SUMS-new.txt &&
+            mv SHA256SUMS-new.txt SHA256SUMS.txt && sha256sum --check SHA256SUMS.txt)
+      - name: Create reviewed public release from identical signed APK, never rebuild
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)" = "$PREVIOUS_TAG"
+          cat > "$RUNNER_TEMP/accepted-native-notes.txt" <<'NOTES'
+          Edusentia Android v7.6.2, owner-accepted on a genuine Android device.
+          The Android APK is byte-for-byte identical to the certificate-verified
+          physical-device candidate; package ID, permanent signer and user data
+          continuity are preserved. FCM is consent-based and child privacy safe.
+          The Windows v7.6.0 EXE/MSI and older recovery EXE are unchanged.
+          NOTES
+          cd release-stage
+          gh release create "$NEW_TAG" \
+            Edusentia-Enterprise-Neon-Android.apk \
+            Edusentia-Enterprise-Neon-Setup-x64.exe \
+            Edusentia-Enterprise-Neon-Windows-x64.msi \
+            Edusentia-Enterprise-Neon-Previous-Setup-x64.exe \
+            android-update.json SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" \
+            --title 'Edusentia Android v7.6.2 (Windows v7.6.0 unchanged)' \
+            --notes-file "$RUNNER_TEMP/accepted-native-notes.txt" --latest
+          test "$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)" = "$NEW_TAG"
+          echo "PROMOTED EXACT PHYSICALLY ACCEPTED APK SHA-256 $ACCEPTED_SHA; Cloudflare site workflow will verify current first-party files." >> "$GITHUB_STEP_SUMMARY"
