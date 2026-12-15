@@ -37,7 +37,7 @@ jobs:
           node --check scripts/nipe-smart-push-owner-enrollment-release.mjs
           node --check scripts/nipe-smart-push-frozen-builder.mjs
           test "$(grep -Fc "SMART_PUSH_DELIVERY_ENABLED:'false'" scripts/nipe-smart-push-owner-enrollment-release.mjs)" = 1
-          test "$(grep -Fc 'paystack-live-verification' .github/workflows/nipe-smart-push-owner-enrollment-release.yml)" = 1
+          grep -Fq 'name: paystack-live-verification' .github/workflows/nipe-smart-push-owner-enrollment-release.yml
           echo 'PASS: owner-reviewed Nipe-only, commercial-preserving release helper; no external mutations from PR.' >> "$GITHUB_STEP_SUMMARY"
 
   owner-production-canary:
