@@ -1,0 +1,95 @@
+name: Nipe Smart Push serving-source attestation (MAIN, GET ONLY)
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/nipe-smart-push-serving-getonly-main.yml'
+permissions:
+  contents: read
+concurrency:
+  group: edusentia-nipe-smart-push-commercial-get-only
+  cancel-in-progress: false
+
+jobs:
+  current-commercial-inventory:
+    if: >-
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      github.repository == 'owusuduahephraim1/Edusentia-Enterprise-Neon-Edition' &&
+      github.actor == 'owusuduahephraim1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    environment: paystack-live-verification
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      # Historical approved state: hard PIN, never silently accept drift.
+      EXPECTED_SERVING_VERSION: ac9058cf-62d0-4569-b3f0-d5bb2fbbacc5
+      EXPECTED_JS_SOURCE_SHA256: 3fd5cd9c4c421ead386835c4086f6d6b9f0450f8633b2f7dd9dc45e5a5f51470
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 0ab9b1504be8267f583b8a8a293739c2795e6f2d
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: GET-only serving Worker and original rollback evidence
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_ACTOR" = owusuduahephraim1
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_REF" = refs/heads/main
+          test "${#CLOUDFLARE_API_TOKEN}" -ge 20
+          [[ "$CLOUDFLARE_ACCOUNT_ID" =~ ^[0-9a-f]{32}$ ]]
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import fs from 'node:fs';
+          import {versionMatchesDeployment,moduleFingerprint,attestRollbackInventory}
+            from './scripts/payment-serving-provenance-readonly.mjs';
+          import {attestMetadata} from './scripts/frihands-gh2-live-serving-baseline.mjs';
+          import {BASELINE_VERSION} from './scripts/frihands-gh2-build-frozen-candidate.mjs';
+          import {APPROVED_VERSION} from './scripts/public-ghs-postrelease-audit.mjs';
+          const expected=process.env.EXPECTED_SERVING_VERSION;
+          const expectedHash=process.env.EXPECTED_JS_SOURCE_SHA256;
+          const base='https://api.cloudflare.com/client/v4/accounts/'+process.env.CLOUDFLARE_ACCOUNT_ID;
+          async function get(path) {
+            const response=await fetch(base+path,{method:'GET',redirect:'error',
+              headers:{Authorization:'Bearer '+process.env.CLOUDFLARE_API_TOKEN,Accept:'application/json'},
+              signal:AbortSignal.timeout(20000)});
+            if(!response.ok)throw Error('Protected Cloudflare GET failed HTTP '+response.status);
+            const payload=await response.json();
+            if(payload?.success!==true || !payload.result)
+              throw Error('Untrusted Cloudflare read-only response');
+            return payload.result;
+          }
+          const root='/workers/scripts/edusentia-enterprise-neon-api';
+          const version=(id)=>'/workers/workers/edusentia-enterprise-neon-api/versions/'+id;
+          const first=await get(root+'/deployments');
+          const current=versionMatchesDeployment(first,expected);
+          const [live,liveModules,off,prior,secrets]=await Promise.all([
+            get(version(expected)),get(version(expected)+'?include=modules'),
+            get(version(BASELINE_VERSION)),get(version(APPROVED_VERSION)),
+            get(root+'/secrets')
+          ]);
+          const status=attestMetadata(first,live,secrets);
+          assert.equal(status.versionId,expected);
+          assert.equal(status.observedLiveCheckout,true);
+          assert.equal(status.approvedPriceBindingPinned,true);
+          const js=moduleFingerprint(liveModules,expected);
+          assert.equal(js.observedFingerprint,expectedHash,'Approved serving JS bundle drift');
+          const rollback=attestRollbackInventory(off,prior);
+          assert.equal(rollback.paymentOffVersionPresent,true);
+          assert.equal(rollback.priorLiveVersionPresent,true);
+          const again=versionMatchesDeployment(await get(root+'/deployments'),expected);
+          assert.equal(current.deploymentId,again.deploymentId,'Serving traffic changed during attestation');
+          console.log('PASS: 100% serving Worker, pinned JavaScript digest, commercial payment profile, rollback inventory.');
+          console.log('No Cloudflare mutation, no payment request, no tenant data access, no release authorized.');
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,
+            '### Nipe Smart Push prerequisite, GET-only protected commercial attestation\n'+
+            '- Serving version pinned at 100%: \`'+expected+'\`\n'+
+            '- JS source inventory fingerprint matched historical certified build.\n'+
+            '- Current Live commercial profile and rollback inventory read back unchanged.\n'+
+            '- No production deploy, migrations, payment, Firebase or device write.\n'+
+            '- Physical Nipe pilot is NOT activated by this check.\n');
+          NODE
