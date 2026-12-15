@@ -59,7 +59,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          npm ci --ignore-scripts --no-audit --no-fund
+          npm install --ignore-scripts --no-audit --no-fund
           npm run check:worker
           node --test tests/smart-push-pilot-scope.test.mjs tests/smart-push-optin-source.test.mjs tests/fcm-http-v1-protocol.test.mjs
           (cd worker && npx --no-install wrangler deploy --env staging --dry-run --outdir "$RUNNER_TEMP/edusentia-smart-push-staging")
