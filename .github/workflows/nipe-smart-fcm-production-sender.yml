@@ -1,0 +1,148 @@
+name: Nipe Firebase background reminder delivery (ONE DEVICE, OWNER-PROTECTED)
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'scripts/nipe-smart-fcm-owner-activation.mjs'
+      - '.github/workflows/nipe-smart-fcm-production-sender.yml'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/nipe-smart-fcm-production-sender.yml'
+permissions:
+  contents: read
+concurrency:
+  group: cloudflare-worker-production
+  cancel-in-progress: false
+
+jobs:
+  source-security-qa:
+    if: >-
+      github.repository == 'owusuduahephraim1/Edusentia-Enterprise-Neon-Edition' &&
+      github.actor == 'owusuduahephraim1' &&
+      (github.event_name == 'push' ||
+        (github.event_name == 'pull_request' &&
+         github.event.pull_request.head.repo.full_name == github.repository &&
+         github.head_ref == 'release/nipe-smart-fcm-sender-20261215'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Validate real-owner, sender, rollback and credential security contracts (NO SEND)
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --check scripts/nipe-smart-fcm-owner-activation.mjs
+          node --check scripts/nipe-smart-push-frozen-builder.mjs
+          test "$(grep -Fc 'validate_only:true' scripts/nipe-smart-fcm-owner-activation.mjs)" = 1
+          test "$(grep -Fc "new Error" scripts/nipe-smart-fcm-owner-activation.mjs)" = 0
+          grep -Fq "SMART_PUSH_TOKEN_CRYPTO_KEY_B64" scripts/nipe-smart-fcm-owner-activation.mjs
+          grep -Fq "cloudflare-worker-production" .github/workflows/nipe-smart-fcm-production-sender.yml
+          grep -Fq "name: paystack-live-verification" .github/workflows/nipe-smart-fcm-production-sender.yml
+          echo 'PASS: new sender has no auto-send in PR; production requires owner protection and provider validation.' >> "$GITHUB_STEP_SUMMARY"
+
+  owner-fcm-sender:
+    needs: source-security-qa
+    if: >-
+      github.event_name == 'push' &&
+      github.repository == 'owusuduahephraim1/Edusentia-Enterprise-Neon-Edition' &&
+      github.actor == 'owusuduahephraim1' &&
+      github.triggering_actor == github.actor &&
+      github.ref == 'refs/heads/main'
+    environment:
+      name: paystack-live-verification
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      BOOTSTRAP_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL || secrets.DATABASE_URL }}
+      NIPE_FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.EDUSENTIA_FIREBASE_FCM_SERVICE_ACCOUNT_JSON || secrets.FIREBASE_FCM_SERVICE_ACCOUNT_JSON }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          path: release
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          path: source
+          ref: dc949bddbb7a1bde6e8034ec1cb82a251b137f40
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          path: candidate
+          ref: a99447274d9ddabd3a925049c6926878c095fe02
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          path: baseline
+          ref: 832bda7638826700313c18996e1357ca3efa62f5
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Verify protected source and install read-only PostgreSQL client
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_REF" = refs/heads/main
+          test "$GITHUB_ACTOR" = owusuduahephraim1
+          test "$GITHUB_TRIGGERING_ACTOR" = "$GITHUB_ACTOR"
+          test "$(git -C release rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C release ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
+          test -n "$CLOUDFLARE_API_TOKEN" && test -n "$CLOUDFLARE_ACCOUNT_ID"
+          test -n "$BOOTSTRAP_DATABASE_URL"
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
+          fi
+      - name: GET-only production consent verification and GOOGLE OAuth + FCM validate_only, NO ACTUAL SEND
+        shell: bash
+        run: |
+          set -euo pipefail
+          node release/scripts/nipe-smart-fcm-owner-activation.mjs verify
+      - name: Rebuild exact serving Paystack bundle and verified Nipe Smart Push code
+        shell: bash
+        run: |
+          set -euo pipefail
+          node release/scripts/nipe-smart-push-frozen-builder.mjs baseline
+          cd candidate
+          npm install --ignore-scripts --no-audit --no-fund
+          npm run check:worker
+          (cd worker && npx --yes wrangler@4.151.3 deploy --dry-run --outdir "$RUNNER_TEMP/fcm-existing-live-base")
+          cd ..
+          node release/scripts/nipe-smart-push-frozen-builder.mjs fingerprint "$RUNNER_TEMP/fcm-existing-live-base"
+          node release/scripts/nipe-smart-push-frozen-builder.mjs overlay
+          cd candidate
+          npm run check:worker
+          (cd worker && npx --yes wrangler@4.151.3 deploy --dry-run --outdir "$RUNNER_TEMP/fcm-reviewed-push-overlay")
+          test -n "$(find "$RUNNER_TEMP/fcm-reviewed-push-overlay" -name '*.js' -print -quit)"
+      - name: Upload identical-JS Firebase service key and ONE-TEACHER sender flag at ZERO TRAFFIC
+        shell: bash
+        run: |
+          set -euo pipefail
+          node release/scripts/nipe-smart-fcm-owner-activation.mjs upload
+      - name: Prove existing Paystack, tenant, R2, MFA and push TOKEN ENCRYPTION key bindings unchanged
+        shell: bash
+        run: |
+          set -euo pipefail
+          node release/scripts/nipe-smart-fcm-owner-activation.mjs attest
+      - name: Protected one-teacher FCM activation with 100% rollback on smoke regression
+        shell: bash
+        run: |
+          set -euo pipefail
+          node release/scripts/nipe-smart-fcm-owner-activation.mjs promote
+      - name: Record real-device acceptance still requiring physical notification
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${NIPE_FCM_SERVING:-}" = true
+          echo 'FCM HTTP v1 production sender enabled for exactly one already-consented Nipe Class Teacher. Google provider validated OAuth + validate_only before release; no test topic was sent.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Existing signed Android APK and encrypted token key preserved; payment Worker, original rollback version and private school academic data unchanged.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'NEXT: genuine scheduled due reminder receipt must be observed on physical Android and matched to protected Neon delivery ledger.' >> "$GITHUB_STEP_SUMMARY"
