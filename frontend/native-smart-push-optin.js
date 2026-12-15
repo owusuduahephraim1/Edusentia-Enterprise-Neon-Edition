@@ -46,7 +46,7 @@
     mounting=true;
     const panel=document.createElement("section");
     panel.className="panel pad";panel.id="edusentiaPushPanel";
-    panel.innerHTML='<h4>Android background reminders</h4><p id="edusentiaPushStatus" class="muted" role="status">Checking school notification activation…</p><div class="button-row"><button type="button" class="button secondary small" id="edusentiaPushEnable" hidden>Enable on this device</button><button type="button" class="button outline small" id="edusentiaPushDisable" hidden>Disable this session</button></div><form id="edusentiaPushPreferences" class="form-stack" hidden><div class="form-grid"><label class="field"><span><input type="checkbox" name="attendance"> Attendance reminders</span></label><label class="field"><span><input type="checkbox" name="sba"> Incomplete SBA reminders</span></label><label class="field"><span>Quiet hours start (Ghana time)</span><input name="quietStart" type="time" required value="20:00"></label><label class="field"><span>Quiet hours end (Ghana time)</span><input name="quietEnd" type="time" required value="06:00"></label></div><p class="muted">Notifications are suppressed during quiet hours. Your school must separately approve background delivery.</p><div class="button-row"><button class="button secondary small" type="submit">Save notification preferences</button></div></form>';
+    panel.innerHTML='<h4>Android background reminders</h4><p id="edusentiaPushStatus" class="muted" role="status">Checking school notification activation…</p><div class="button-row"><button type="button" class="button secondary small" id="edusentiaPushEnable" hidden>Enable on this device</button><button type="button" class="button outline small" id="edusentiaPushDisable" hidden>Disable this session</button></div><form id="edusentiaPushPreferences" class="form-stack" hidden><div class="form-grid"><label class="field"><span><input type="checkbox" name="attendance"> Attendance reminders</span></label><label class="field"><span><input type="checkbox" name="sba"> Incomplete SBA reminders</span></label><label class="field"><span>Quiet hours start (Ghana time)</span><input name="quietStart" type="time" required value="20:00"></label><label class="field"><span>Quiet hours end (Ghana time)</span><input name="quietEnd" type="time" required value="06:00"></label></div><p class="muted">Notifications are suppressed during quiet hours. Reminders require an active school licence and a verified teacher session.</p><div class="button-row"><button class="button secondary small" type="submit">Save notification preferences</button></div></form>';
     main.insertBefore(panel,main.querySelector("section.panel")||null);
     const status=panel.querySelector("#edusentiaPushStatus"),enable=panel.querySelector("#edusentiaPushEnable"),disable=panel.querySelector("#edusentiaPushDisable"),prefsForm=panel.querySelector("#edusentiaPushPreferences");
     try{
@@ -69,11 +69,12 @@
         return;
       }
       status.textContent=preferences.registeredDeviceCount>0?
-        "This Android session is enrolled. Server-side delivery will start only after protected school approval.":
+        (preferences.deliveryEnabled===true?"This session is enrolled for background reminders.":"This session is enrolled. Background delivery is paused."):
         "Choose Enable to grant permission and enroll only this authenticated device.";
       enable.hidden=false;disable.hidden=!(preferences.registeredDeviceCount>0);
       prefsForm.hidden=!(preferences.registeredDeviceCount>0);
-      prefsForm.elements.attendance.checked=preferences.attendanceEnabled!==false;
+      prefsForm.elements.attendance.checked=role==="class_teacher"&&preferences.attendanceEnabled!==false;
+      prefsForm.elements.attendance.disabled=role!=="class_teacher";
       prefsForm.elements.sba.checked=preferences.sbaEnabled!==false;
       prefsForm.elements.quietStart.value=String(preferences.quietStart||"20:00");
       prefsForm.elements.quietEnd.value=String(preferences.quietEnd||"06:00");
@@ -115,13 +116,13 @@
           // Clear rotation marker ONLY after the authenticated API confirms
           // registration for the currently signed-in teacher and tenant.
           await native("confirm").catch(()=>{});
-          status.textContent=autoRefresh?
-            "Firebase device registration refreshed for this school. Background delivery remains under protected approval.":
-            "Device enrolled securely. Background delivery remains disabled until the protected release is approved.";
+          status.textContent=outcome.deliveryEnabled===true?
+            "Device enrolled. Due reminders can appear in the background.":
+            "Device enrolled. Background delivery is paused.";
           disable.hidden=false;
           prefsForm.hidden=false;
         }catch{
-          status.textContent="Device enrollment did not complete. Retry when your school is available.";
+          status.textContent="Enrollment incomplete. Verify MFA, check school access and retry.";
           // Do not invalidate an earlier valid registration on a transient
           // token rotation failure; backend authorization remains authoritative.
           if(!autoRefresh&&preferences.registeredDeviceCount===0)
