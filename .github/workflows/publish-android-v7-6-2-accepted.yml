@@ -75,8 +75,10 @@ jobs:
           pr="$(gh api "repos/$GITHUB_REPOSITORY/pulls/332")"
           printf '%s' "$pr" | jq -e --arg sha "$source_sha" \
             '.merged_at!=null and .head.sha==$sha and .base.ref=="main"' >/dev/null
-          git fetch --no-tags origin "refs/heads/$SOURCE_BRANCH:refs/remotes/origin/accepted-candidate"
-          test "$(git rev-parse refs/remotes/origin/accepted-candidate)" = "$source_sha"
+          # GitHub may auto-delete merged PR source branches. The immutable PR
+          # head reference remains available after squash merge.
+          git fetch --no-tags origin "refs/pull/332/head"
+          test "$(git rev-parse FETCH_HEAD)" = "$source_sha"
           git diff --quiet "$source_sha" HEAD -- native/android/ || {
             echo "::error::Mismatched APK source; new physical device test is required."; exit 1;
           }
