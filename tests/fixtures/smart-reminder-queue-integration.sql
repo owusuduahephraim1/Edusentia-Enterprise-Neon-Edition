@@ -99,6 +99,24 @@ BEGIN
   SELECT job_id INTO STRICT next_job FROM public.smart_push_claim_due(worker2,8);
   IF public.smart_push_revalidate(next_job,worker2)->>'category' IS DISTINCT FROM 'sba' THEN RAISE EXCEPTION 'Missing overdue SBA claim'; END IF;
   IF EXISTS(SELECT FROM public.smart_push_claim_due(worker1,8)) THEN RAISE EXCEPTION 'Duplicate claim'; END IF;
+  -- A queued reminder must become unsendable immediately on opt-out.
+  -- Roll back just the test revocation so the submission check below remains independent.
+  BEGIN
+    PERFORM app.set_request_context(tenant,teacher,'class_teacher',1::smallint);
+    PERFORM public.smart_push_revoke(session1);
+    IF EXISTS(SELECT FROM public.smart_push_devices WHERE session_id=session1 AND
+      (revoked_at IS NULL OR sealed_token<>'REVOKED')) THEN
+      RAISE EXCEPTION 'Grant rollback did not clear device credentials';
+    END IF;
+    IF public.smart_push_revalidate(next_job,worker2) IS NOT NULL THEN
+      RAISE EXCEPTION 'Revoked grant still deliverable';
+    END IF;
+    RAISE SQLSTATE 'ZQ001';
+  EXCEPTION WHEN SQLSTATE 'ZQ001' THEN NULL;
+  END;
+  IF public.smart_push_revalidate(next_job,worker2)->>'category' IS DISTINCT FROM 'sba' THEN
+    RAISE EXCEPTION 'Synthetic transaction did not restore pre-revoke state';
+  END IF;
   INSERT INTO public.sba_score_submissions(
     tenant_id,term_id,class_id,subject_id,scheme_id,status
   ) VALUES(
