@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Owner-reviewed private physical-device acceptance candidate.
+     FCM registration/auto-init stays OFF until the user explicitly opts in;
+     the production server revalidates MFA, licence, tenant and guardian link.
+     Do not merge this native feature until hardware receipt is accepted. -->
+<resources>
+    <bool name="edusentia_push_enabled">true</bool>
+</resources>
