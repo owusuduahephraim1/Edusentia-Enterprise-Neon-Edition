@@ -1,0 +1,66 @@
+name: Smart Push Device Enrollment PG17 (SYNTHETIC, NO SEND)
+on:
+  pull_request:
+    paths:
+      - 'worker/src/smart-push-pilot.ts'
+      - 'tests/smart-push-pilot-scope.test.mjs'
+      - 'database/reference-compat/0111_smart_push_optin_devices.sql'
+      - 'database/reference-compat/install-operational-parity.sh'
+      - 'worker/src/smart-push-enrollment.ts'
+      - 'worker/src/routes.ts'
+      - 'worker/src/types.ts'
+      - 'worker/wrangler.jsonc'
+      - 'tests/smart-push-optin-source.test.mjs'
+      - 'tests/fixtures/smart-push-optin-acceptance.sql'
+      - '.github/workflows/smart-push-device-optin-qa.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  synthetic-device-enrollment:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: edusentia_push_synthetic
+          POSTGRES_USER: qa_owner
+          POSTGRES_PASSWORD: synthetic_only
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U qa_owner -d edusentia_push_synthetic"
+          --health-interval 4s --health-timeout 3s --health-retries 16
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: '5432'
+      PGUSER: qa_owner
+      PGPASSWORD: synthetic_only
+      PGDATABASE: edusentia_push_synthetic
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Ensure PostgreSQL client
+        run: |
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq postgresql-client
+          fi
+      - name: Exercise only synthetic school schema and secure RPCs
+        run: |
+          set -euo pipefail
+          psql -X -v ON_ERROR_STOP=1 -f tests/fixtures/teacher-library-postgres-base.sql
+          psql -X -v ON_ERROR_STOP=1 -f database/reference-compat/0111_smart_push_optin_devices.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/fixtures/smart-push-optin-acceptance.sql
+          test "$(psql -XAt -c "select count(*) from app.schema_migrations where version='0111_smart_push_optin_devices'")" = 1
+      - name: Check that no client/server token leakage or push dispatch exists
+        run: |
+          set -euo pipefail
+          node --test tests/smart-push-optin-source.test.mjs
+          npm install --ignore-scripts --no-audit --no-fund
+          npm run check:worker
+          echo 'SMART_PUSH_SYNTHETIC_ENROLLMENT_QA_PASS: NO FCM SEND; NO REAL DEVICE REGISTRATION' >> "$GITHUB_STEP_SUMMARY"

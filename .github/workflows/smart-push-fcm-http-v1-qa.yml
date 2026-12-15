@@ -1,0 +1,73 @@
+name: Firebase FCM HTTP v1 Sender Acceptance (SYNTHETIC, NO SEND)
+on:
+  pull_request:
+    paths:
+      - 'worker/src/smart-push-pilot.ts'
+      - 'tests/smart-push-pilot-scope.test.mjs'
+      - 'worker/src/fcm-http-v1.ts'
+      - 'worker/src/smart-push-dispatcher.ts'
+      - 'worker/src/smart-push-enrollment.ts'
+      - 'worker/src/index.ts'
+      - 'worker/src/types.ts'
+      - 'database/reference-compat/0112_smart_push_fcm_dispatch.sql'
+      - 'database/reference-compat/install-operational-parity.sh'
+      - 'tests/fixtures/smart-push-fcm-*.sql'
+      - 'tests/fcm-http-v1-protocol.test.mjs'
+      - '.github/workflows/smart-push-fcm-http-v1-qa.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  pg17-transport-protocol:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: edusentia_fcm_synthetic
+          POSTGRES_USER: qa_owner
+          POSTGRES_PASSWORD: synthetic_only
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U qa_owner -d edusentia_fcm_synthetic"
+          --health-interval 4s --health-timeout 3s --health-retries 16
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: '5432'
+      PGUSER: qa_owner
+      PGPASSWORD: synthetic_only
+      PGDATABASE: edusentia_fcm_synthetic
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Ensure PostgreSQL 17 psql client
+        run: |
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq postgresql-client
+          fi
+      - name: Exercise only disposable encrypted-device and FCM queue contracts
+        run: |
+          set -euo pipefail
+          psql -X -v ON_ERROR_STOP=1 -f tests/fixtures/teacher-library-postgres-base.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/fixtures/smart-push-fcm-base.sql
+          psql -X -v ON_ERROR_STOP=1 -f database/reference-compat/0111_smart_push_optin_devices.sql
+          psql -X -v ON_ERROR_STOP=1 -f database/reference-compat/0112_smart_push_fcm_dispatch.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/fixtures/smart-push-fcm-acceptance.sql
+          test "$(psql -XAt -c "select count(*) from app.schema_migrations where version in ('0111_smart_push_optin_devices','0112_smart_push_fcm_dispatch')")" = 2
+      - name: Verify synthetic OAuth RSA signing and FCM HTTP request with no Firebase contact
+        run: |
+          set -euo pipefail
+          node --experimental-strip-types --test tests/fcm-http-v1-protocol.test.mjs
+      - name: Verify Cloudflare Worker type safety and release flags
+        run: |
+          set -euo pipefail
+          npm install --ignore-scripts --no-audit --no-fund
+          npm run check:worker
+          node --test tests/smart-push-optin-source.test.mjs
+          echo 'FCM_HTTP_V1_SYNTHETIC_ACCEPTED: no Firebase tokens, messages, real tenant changes or production release' >> "$GITHUB_STEP_SUMMARY"
