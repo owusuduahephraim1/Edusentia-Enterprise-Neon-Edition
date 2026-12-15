@@ -8,7 +8,7 @@ const options=dir=>{
  const files=readdirSync(dir,{recursive:true}).filter(f=>/\.m?js$/.test(f)).sort((a,b)=>a.localeCompare(b));
  const digest=sha(JSON.stringify(files.map(f=>[f,sha(readFileSync(dir+'/'+f))])));
  assert.equal(files.length,1);
- return {digest,opts:{modules:true,script:readFileSync(dir+'/'+files[0],'utf8'),compatibilityDate:'2026-09-20',bindings:{APP_ORIGIN:'https://qa.invalid',SMART_PUSH_DELIVERY_ENABLED:'false',SMART_PUSH_DEVICE_ENROLLMENT_ENABLED:'false',SMART_REMINDERS_ENABLED:'false'},outboundService:()=>new Response(null,{status:502})}};
+ return {digest,opts:{workers:[{name:"pilot",modules:true,script:readFileSync(dir+'/'+files[0],'utf8'),compatibilityDate:'2026-09-20',bindings:{APP_ORIGIN:'https://qa.invalid',SMART_PUSH_DELIVERY_ENABLED:'false',SMART_PUSH_DEVICE_ENROLLMENT_ENABLED:'false',SMART_REMINDERS_ENABLED:'false'},outboundService:()=>new Response(null,{status:502})}]}};
 };
 const baseline=options('frozen'),candidate=options('proposed');
 assert.equal(baseline.digest,expected);
