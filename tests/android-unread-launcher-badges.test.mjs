@@ -39,7 +39,10 @@ test("FCM attendance SBA and family generic messages update unread launcher summ
   assert.match(service,/!"attendance"\.equals\(category\)/);
   assert.match(service,/!"sba"\.equals\(category\)/);
   assert.match(service,/channel\.setShowBadge\(true\)/);
-  assert.match(service,/EdusentiaNotificationBadge\.newPush\(this\)/);
+  assert.match(service,/EdusentiaNotificationBadge\.newPush\(this, remoteMessage\.getMessageId\(\)\)/);
+  assert.match(badge,/MessageDigest\.getInstance\("SHA-256"\)/);
+  assert.match(badge,/if \(digest\.equals\(value\)\) return/);
+  assert.match(badge,/while \(recent\.size\(\) > 32\)/);
   assert.match(service,/A school update is available\. Sign in to view it\./);
   assert.match(service,/POST_NOTIFICATIONS/);
   assert.doesNotMatch(service,/data\.get\("studentId"\)|data\.get\("score"\)/);
