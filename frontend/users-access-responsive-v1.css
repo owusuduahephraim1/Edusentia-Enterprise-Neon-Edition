@@ -1,0 +1,283 @@
+/*
+ * Edusentia Users and Access, system-wide tenant UI.
+ * Preserve the existing table, account permissions, credential controls and
+ * semantic column headers while arranging rows as responsive no-x-scroll
+ * cards. All tenants (including future onboarding) share this frontend.
+ * Other enterprise registers retain their original tables and scrollbars.
+ */
+.eds-enterprise-ui #content .eds-users-directory{
+  min-width:0;
+  overflow:hidden;
+}
+.eds-enterprise-ui #content .eds-users-directory .eds-users-toolbar{
+  display:grid;
+  grid-template-columns:minmax(220px,1fr) minmax(140px,200px) minmax(140px,190px);
+  align-items:center;
+  gap:10px;
+  padding:12px 15px;
+  min-width:0;
+}
+.eds-enterprise-ui #content .eds-users-toolbar .search,
+.eds-enterprise-ui #content .eds-users-toolbar :is(input,select){
+  min-width:0;
+  width:100%;
+  max-width:100%;
+}
+.eds-enterprise-ui #userResults{
+  display:block;
+  width:100%;
+  min-width:0;
+  overflow:hidden;
+}
+.eds-enterprise-ui #userResults .table-wrap{
+  width:100%;
+  min-width:0;
+  box-sizing:border-box;
+  height:clamp(360px,calc(100dvh - 320px),1300px);
+  max-height:none;
+  overflow-x:hidden;
+  overflow-y:auto;
+  overscroll-behavior:contain;
+  scrollbar-gutter:stable;
+  padding:8px clamp(8px,1vw,14px) 12px;
+}
+.eds-enterprise-ui #appShell #userResults .table-wrap > table{
+  display:block;
+  width:100%;
+  min-width:0;
+  max-width:100%;
+  border-collapse:separate;
+  table-layout:auto;
+}
+.eds-enterprise-ui #userResults table thead{
+  /* Retain accessible semantic table headings without forcing 8 columns. */
+  position:absolute;
+  width:1px;
+  height:1px;
+  overflow:hidden;
+  clip:rect(0 0 0 0);
+  clip-path:inset(50%);
+  white-space:nowrap;
+}
+.eds-enterprise-ui #userResults table tbody{
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:9px;
+  width:100%;
+}
+.eds-enterprise-ui #userResults table tbody > tr{
+  display:grid;
+  grid-template-columns:minmax(160px,1.15fr) minmax(100px,.7fr) minmax(180px,1.25fr) minmax(210px,1.4fr);
+  grid-template-areas:
+    "identity role access actions"
+    "account mfa password seen";
+  column-gap:10px;
+  row-gap:3px;
+  width:100%;
+  min-width:0;
+  box-sizing:border-box;
+  border:1px solid var(--line,#dce5f0);
+  border-radius:13px;
+  padding:10px 12px;
+  background:var(--surface,#fff);
+  box-shadow:0 2px 9px rgba(22,46,89,.035);
+}
+.eds-enterprise-ui #userResults table tbody > tr:hover{
+  border-color:#bbd5ed;
+  background:#f9fcff;
+}
+.eds-enterprise-ui #userResults table tbody > tr > td{
+  display:flex;
+  flex-direction:column;
+  align-items:flex-start;
+  justify-content:center;
+  width:auto;
+  min-width:0;
+  max-width:100%;
+  box-sizing:border-box;
+  padding:4px 5px;
+  border:0;
+  background:none;
+  overflow-wrap:anywhere;
+  white-space:normal;
+  font-size:12px;
+  line-height:1.35;
+}
+.eds-enterprise-ui #userResults table tbody > tr > td:nth-child(1){grid-area:identity}
+.eds-enterprise-ui #userResults table tbody > tr > td:nth-child(2){grid-area:role}
+.eds-enterprise-ui #userResults table tbody > tr > td:nth-child(3){grid-area:account}
+.eds-enterprise-ui #userResults table tbody > tr > td:nth-child(4){grid-area:mfa}
+.eds-enterprise-ui #userResults table tbody > tr > td:nth-child(5){grid-area:password}
+.eds-enterprise-ui #userResults table tbody > tr > td:nth-child(6){grid-area:access}
+.eds-enterprise-ui #userResults table tbody > tr > td:nth-child(7){grid-area:seen}
+.eds-enterprise-ui #userResults table tbody > tr > td:nth-child(8){grid-area:actions}
+.eds-enterprise-ui #userResults table tbody > tr > td:nth-child(2)::before{content:"Role"}
+.eds-enterprise-ui #userResults table tbody > tr > td:nth-child(3)::before{content:"Account"}
+.eds-enterprise-ui #userResults table tbody > tr > td:nth-child(4)::before{content:"MFA"}
+.eds-enterprise-ui #userResults table tbody > tr > td:nth-child(5)::before{content:"Password"}
+.eds-enterprise-ui #userResults table tbody > tr > td:nth-child(6)::before{content:"Class access"}
+.eds-enterprise-ui #userResults table tbody > tr > td:nth-child(7)::before{content:"Last seen"}
+.eds-enterprise-ui #userResults table tbody > tr > td:nth-child(8)::before{content:"Actions"}
+.eds-enterprise-ui #userResults table tbody > tr > td::before{
+  color:#667790;
+  font-size:10px;
+  font-weight:800;
+  letter-spacing:.055em;
+  text-transform:uppercase;
+  margin-bottom:4px;
+}
+.eds-enterprise-ui #userResults .cell-copy{
+  display:grid;
+  min-width:0;
+  gap:4px;
+}
+.eds-enterprise-ui #userResults .cell-copy strong{
+  font-size:13px;
+  overflow-wrap:anywhere;
+}
+.eds-enterprise-ui #userResults .cell-copy small{
+  font-size:11px;
+  overflow-wrap:anywhere;
+}
+.eds-enterprise-ui #userResults .chip-list{
+  display:flex;
+  flex-wrap:wrap;
+  max-width:100%;
+  gap:4px;
+}
+.eds-enterprise-ui #userResults .chip{
+  max-width:100%;
+  white-space:normal;
+  overflow-wrap:anywhere;
+  font-size:10px;
+  padding:4px 7px;
+}
+.eds-enterprise-ui #userResults .eds-user-access-details{
+  width:100%;
+  min-width:0;
+}
+.eds-enterprise-ui #userResults .eds-user-access-details > summary{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:5px 7px;
+  list-style:none;
+  cursor:pointer;
+  max-width:100%;
+}
+.eds-enterprise-ui #userResults .eds-user-access-details > summary::-webkit-details-marker{display:none}
+.eds-enterprise-ui #userResults .eds-user-access-details > summary:focus-visible{
+  outline:2px solid #1e6bb6;
+  outline-offset:3px;
+  border-radius:7px;
+}
+.eds-enterprise-ui #userResults .eds-user-access-more{
+  color:#175ba1;
+  font-size:11px;
+  font-weight:800;
+  white-space:nowrap;
+}
+.eds-enterprise-ui #userResults .eds-user-access-all{
+  margin-top:7px;
+  padding:7px 0 0;
+  border-top:1px solid var(--line,#dce5f0);
+}
+.eds-enterprise-ui #userResults .eds-user-details-toggle{display:none}
+.eds-enterprise-ui #userResults .table-actions{
+  display:flex;
+  justify-content:flex-start;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:5px;
+  width:100%;
+}
+.eds-enterprise-ui #userResults .table-actions .button{
+  min-height:28px;
+  padding:5px 8px;
+  font-size:11px;
+  line-height:1.25;
+  white-space:normal;
+}
+.eds-enterprise-ui #content .eds-users-directory-footer{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:8px 18px;
+  flex-wrap:wrap;
+  border-top:1px solid var(--line,#dce5f0);
+  background:#f8fbff;
+  padding:10px 16px;
+  color:var(--muted,#5d6f87);
+  font-size:11px;
+}
+.eds-enterprise-ui #content .eds-users-directory-footer small{
+  color:#163d70;
+  font-weight:750;
+  font-size:12px;
+}
+@media(max-width:1250px){
+  .eds-enterprise-ui #userResults table tbody > tr{
+    grid-template-columns:minmax(150px,1.2fr) minmax(100px,.85fr) minmax(180px,1.25fr);
+    grid-template-areas:
+      "identity role access"
+      "account mfa password"
+      "seen actions actions";
+  }
+}
+@media(max-width:780px){
+  .eds-enterprise-ui #content .eds-users-directory .eds-users-toolbar{
+    grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+  }
+  .eds-enterprise-ui #content .eds-users-toolbar .search{grid-column:1/-1}
+  .eds-enterprise-ui #userResults .table-wrap{
+    height:clamp(340px,calc(100dvh - 270px),950px);
+    padding:7px 8px 10px;
+  }
+  .eds-enterprise-ui #userResults table tbody > tr > td:nth-child(3),
+  .eds-enterprise-ui #userResults table tbody > tr > td:nth-child(4),
+  .eds-enterprise-ui #userResults table tbody > tr > td:nth-child(5),
+  .eds-enterprise-ui #userResults table tbody > tr > td:nth-child(7){
+    display:none;
+  }
+  .eds-enterprise-ui #userResults table tbody > tr.eds-user-row-expanded > td:nth-child(3),
+  .eds-enterprise-ui #userResults table tbody > tr.eds-user-row-expanded > td:nth-child(4),
+  .eds-enterprise-ui #userResults table tbody > tr.eds-user-row-expanded > td:nth-child(5),
+  .eds-enterprise-ui #userResults table tbody > tr.eds-user-row-expanded > td:nth-child(7){
+    display:flex;
+  }
+  .eds-enterprise-ui #userResults .eds-user-details-toggle{display:inline-flex}
+
+  .eds-enterprise-ui #userResults table tbody > tr{
+    grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+    grid-template-areas:
+      "identity identity"
+      "role access"
+      "account mfa"
+      "password seen"
+      "actions actions";
+    padding:11px;
+  }
+}
+@media(max-width:450px){
+  .eds-enterprise-ui #content .eds-users-directory .eds-users-toolbar{
+    grid-template-columns:minmax(0,1fr);
+  }
+  .eds-enterprise-ui #content .eds-users-toolbar .search{grid-column:auto}
+  .eds-enterprise-ui #userResults table tbody > tr{
+    grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+    grid-template-areas:
+      "identity identity"
+      "role role"
+      "access access"
+      "account mfa"
+      "password seen"
+      "actions actions";
+  }
+  .eds-enterprise-ui #userResults .table-actions .button{
+    flex:1 1 auto;
+    min-height:38px;
+  }
+}
+@media(prefers-reduced-motion:reduce){
+  .eds-enterprise-ui #userResults table tbody > tr{scroll-behavior:auto}
+}
