@@ -23,7 +23,7 @@ jobs:
       (github.event_name == 'push' ||
         (github.event_name == 'pull_request' &&
          github.event.pull_request.head.repo.full_name == github.repository &&
-         github.head_ref == 'release/nipe-smart-fcm-sender-20261215'))
+         github.head_ref == 'release/nipe-smart-fcm-sender-20261215-bindings'))
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
@@ -124,6 +124,10 @@ jobs:
           (cd worker && npx --yes wrangler@4.151.3 deploy --dry-run --outdir "$RUNNER_TEMP/fcm-reviewed-push-overlay")
           test -n "$(find "$RUNNER_TEMP/fcm-reviewed-push-overlay" -name '*.js' -print -quit)"
       - name: Upload identical-JS Firebase service key and ONE-TEACHER sender flag at ZERO TRAFFIC
+        # The shared buildConfig validates both live credentials. Never upload them here.
+        env:
+          PAYSTACK_LIVE_PILOT_SECRET_KEY: ${{ secrets.PAYSTACK_LIVE_PILOT_SECRET_KEY }}
+          PAYSTACK_LIVE_PILOT_WEBHOOK_SECRET: ${{ secrets.PAYSTACK_LIVE_PILOT_WEBHOOK_SECRET }}
         shell: bash
         run: |
           set -euo pipefail
