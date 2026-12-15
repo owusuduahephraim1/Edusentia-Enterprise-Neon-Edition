@@ -36,9 +36,9 @@ function installMocks(){
  window.pageError=x=>'<p class="error">'+esc(x?.message||x)+'</p>';
  window.formatDateTime=x=>x?new Date(x).toLocaleString("en-GB",{timeZone:"Africa/Accra"}):"—";
  window.generatedPassword=()=>"SyntheticPass123!";
- window.formValues=()=>({});
+ window.formValues=form=>Object.fromEntries(new FormData(form));
  window.friendly=e=>String(e?.message||e);
- window.showMessage=()=>{};
+ window.showMessage=(id,msg)=>{byId(id).textContent=msg;};
  window.notify=()=>{};
  window.role=()=>"system_admin";
  window.closeModal=()=>document.getElementById("qaDialog")?.remove();
@@ -57,7 +57,14 @@ function installMocks(){
    if(name==="generate_nip_user_email")return "qa@qa.invalid";
    throw Error("Unexpected test RPC "+name);
  };
- window.api=()=>({guardianAccountRecords:async()=>({rows:[]}),
+ window.calls=[];
+ window.api=window.EdusentiaShell.api=()=>({guardianAccountRecords:async()=>({rows:[{id:"guardian-qa",full_name:"Synthetic Guardian",children:[{full_name:"Synthetic Student"}]}]}),
+   directoryUserManagement:async(action,payload)=>{
+     window.calls.push([action,payload.role,payload.guardian_record_id,payload.user_id??null]);
+     if(window.calls.length===1)throw Error("Synthetic directory conflict");
+     await new Promise(resolve=>setTimeout(resolve,100));
+     return {email:"qa@qa.invalid"};
+   },
    adminUserManagement:async()=>{throw Error("Synthetic QA account mutation not allowed");}});
 }
 const styles=assets.filter(x=>x.endsWith(".css")).map(x=>'<link rel="stylesheet" href="/asset/'+x+'">').join("");
@@ -122,10 +129,19 @@ try{
      await toggle.click();
      assert.equal(await toggle.getAttribute("aria-expanded"),"false");
    }
+   await page.addScriptTag({path:path.join(root,"tenant-user-access-linkage-v4.js")});
    await page.locator("#userAdd").click();
    await page.locator("#userForm").waitFor();
    assert.equal(await page.locator("#qaDialog h2").textContent(),"Create User Account");
-   await page.locator("#userCancel").click();
+   await page.selectOption("#userStaffSelect","guardian-qa");
+   await page.fill("#adminUserPassword","SyntheticOnly123!");
+   await page.click("#userSave");
+   assert.equal(await page.textContent("#userFormMessage"),"Synthetic directory conflict");
+   await page.press("#adminUserPassword","Enter");
+   await page.evaluate(()=>document.querySelector("#userSave")?.click());
+   await page.waitForSelector("#createdCredentialEmail",{timeout:4000});
+   assert.deepEqual(await page.evaluate(()=>window.calls),Array(2).fill(["create","parent_guardian","guardian-qa",null]));
+   await page.click("#createdCredentialClose");
    await page.locator("#userCredentials").click();
    await page.locator("#credentialRows").waitFor();
    await page.locator("#credentialClose").click();

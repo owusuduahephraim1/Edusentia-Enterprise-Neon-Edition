@@ -7,7 +7,7 @@ const sw=fs.readFileSync("frontend/service-worker.js","utf8");
 const shell=fs.readFileSync("frontend/app.js","utf8");
 const workspace=fs.readFileSync("frontend/parity-enterprise-workspaces.js","utf8");
 const revision="20261126-history-nav2";
-const workspaceRevision="20261215-user-actions-responsive-v1";
+const workspaceRevision="20261215-user-actions-responsive-v2";
   const appRevision="20261203-mobile-nav-v6-native-turnstile-20261211-v3-desktop";
 
 test("school app loads versioned shell and Academic History modules instead of old cached URLs",()=>{

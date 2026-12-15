@@ -70,7 +70,7 @@
   function loadUserAccessLinkageV4() {
     if (window.EDS_USER_ACCESS_LINKAGE_V4 || document.querySelector('script[data-edusentia-user-access-linkage-v4]')) return;
     const script = document.createElement("script");
-    script.src = "tenant-user-access-linkage-v4.js?edusentia=r40-user-access-linkage-v4";
+    script.src = "tenant-user-access-linkage-v4.js?edusentia=neon-directory-20261215-v2";
     script.defer = true;
     script.dataset.edusentiaUserAccessLinkageV4 = "1";
     script.addEventListener("error", () => console.error("user_access_linkage_v4_load_failed"), { once: true });

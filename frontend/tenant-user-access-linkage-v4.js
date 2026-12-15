@@ -79,10 +79,10 @@
 
   async function loadGuardianData(force = false) {
     if (!force && guardianDataCache && Date.now() - guardianDataLoadedAt < USER_DATA_TTL_MS) return guardianDataCache;
-    const api = window.EdusentiaShell?.api;
-    const data = typeof api?.guardianAccountRecords === "function"
-      ? await api.guardianAccountRecords()
-      : await rpc("admin_guardian_account_records");
+    const source = window.EdusentiaShell?.api;
+    const api = (typeof source === "function" ? source() : source) || window.EdusentiaApi;
+    if (typeof api?.guardianAccountRecords !== "function") throw new Error("Guardian directory unavailable. Refresh Edusentia and try again.");
+    const data = await api.guardianAccountRecords();
     guardianDataCache = Array.isArray(data) ? data : Array.isArray(data?.rows) ? data.rows : [];
     guardianDataLoadedAt = Date.now();
     return guardianDataCache;
@@ -170,6 +170,8 @@
     const staffLabel = byId("userStaffLabel");
     if (!(form instanceof HTMLFormElement) || !(roleSelect instanceof HTMLSelectElement) || !staffField || !(staffSelect instanceof HTMLSelectElement) || !staffLabel) return;
 
+    // The Neon editor owns directory selection, validation and credentials.
+    if (form.dataset.neonDirectory) return;
     const myToken = ++applyToken;
     activeUserForm = form;
     const [data, guardians] = await Promise.all([loadUserData(force), loadGuardianData(force)]);
@@ -267,7 +269,8 @@
   }
 
   async function invokeDirectoryUser(action, payload) {
-    const api = window.EdusentiaShell?.api;
+    const source = window.EdusentiaShell?.api;
+    const api = (typeof source === "function" ? source() : source) || window.EdusentiaApi;
     if (typeof api?.directoryUserManagement === "function") {
       return api.directoryUserManagement(action, payload);
     }
@@ -431,7 +434,7 @@
     if (target.closest('[data-view="users"],#userCreateButton,#createUserButton,[data-user-create],[data-user-edit]')) {
       setTimeout(() => scheduleApply(true), 20);
     }
-    if (target.closest("#userSave") && String(byId("userRoleSelect")?.value || "") === "parent_guardian") {
+    if (!byId("userForm")?.dataset.neonDirectory && target.closest("#userSave") && String(byId("userRoleSelect")?.value || "") === "parent_guardian") {
       event.preventDefault();
       event.stopImmediatePropagation();
       const form = byId("userForm");
@@ -444,7 +447,7 @@
 
   document.addEventListener("submit", (event) => {
     const form = event.target;
-    if (!(form instanceof HTMLFormElement) || form.id !== "userForm") return;
+    if (!(form instanceof HTMLFormElement) || form.id !== "userForm" || form.dataset.neonDirectory) return;
     if (String(byId("userRoleSelect")?.value || "") !== "parent_guardian") return;
     event.preventDefault();
     event.stopImmediatePropagation();
