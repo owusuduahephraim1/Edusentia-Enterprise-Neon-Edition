@@ -89,7 +89,12 @@ public final class EdusentiaNotificationBadge {
                 }
                 recent.add(digest);
                 while (recent.size() > 32) recent.remove(0);
-                edit.putString(RECENT_PUSH_IDS, String.join(",", recent));
+                StringBuilder compact = new StringBuilder();
+                for (String value : recent) {
+                    if (compact.length() > 0) compact.append(',');
+                    compact.append(value);
+                }
+                edit.putString(RECENT_PUSH_IDS, compact.toString());
             } catch (Exception ignored) {
                 // A missing SHA provider must not block genuine reminders.
             }
