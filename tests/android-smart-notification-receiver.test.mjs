@@ -48,7 +48,7 @@ test("Firebase Android project options have a four-field protected build contrac
 
 test("owner-reviewed release receiver is enabled with the same app identity and no server keys",()=>{
  const release=src("native/android/app/src/release/res/values/notification_features.xml");
- assert.match(release,/<bool name="edusentia_push_enabled">true<\\/bool>/);
+ assert.match(release,/<bool name="edusentia_push_enabled">true<\/bool>/);
  assert.match(manifest,/firebase_messaging_auto_init_enabled" android:value="false"/);
  assert.match(manifest,/android:enabled="@bool\\/edusentia_push_enabled"/);
  assert.doesNotMatch(gradle,/GOOGLE_APPLICATION_CREDENTIALS|BEGIN PRIVATE KEY|FIREBASE_FCM_SERVICE_ACCOUNT_JSON/);
