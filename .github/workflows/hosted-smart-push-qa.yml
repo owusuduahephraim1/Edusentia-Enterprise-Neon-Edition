@@ -26,7 +26,7 @@ jobs:
           log=$(mktemp)
           exec 3>&1
           exec >"$log" 2>&1
-          trap 'rc=$?; if [ "$rc" != 0 ]; then grep -oE "database/[a-zA-Z0-9_/-]+\.sql:[0-9]+|ERROR:  (permission denied|must be owner|role|relation|cannot|function|schema|extension|syntax error)|FATAL:  [a-zA-Z ]{1,30}" "$log" | tail -5 >&3 || :; fi; rm -f "$log"' EXIT
+          trap 'rc=$?; if [ "$rc" != 0 ]; then echo "QA bootstrap failed (exit $rc); sanitized SQL diagnostics:" >&3; grep -E "psql:database/[a-zA-Z0-9_/-]+\\.sql:[0-9]+: (ERROR|FATAL):" "$log" | cut -c1-240 | tail -12 >&3 || :; fi; rm -f "$log"' EXIT
           echo 'Validating dedicated host and Neon identity' >&3
           node -e '
           const u=new URL(process.env.OWNER_DATABASE_URL);
