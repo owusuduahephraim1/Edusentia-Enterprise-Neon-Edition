@@ -74,7 +74,7 @@ function sourceSpan(file,begin,end,label){
 }
 function overlay(){
  preflight();
- const before=git('candidate','diff','--name-only','--','worker').split('\\n').filter(Boolean);
+ const before=git('candidate','diff','--name-only','--','worker').split('\n').filter(Boolean);
  try{cmpArrays(before,requiredBaselineChanges,'COMMERCIAL_CANDIDATE_NOT_READY');}
  catch(e){console.error('Tracked Worker file delta: '+before.join(', '));throw e;}
  const old=JSON.parse(fs.readFileSync('candidate/worker/wrangler.jsonc','utf8'));
@@ -93,11 +93,11 @@ function overlay(){
  let idx=fs.readFileSync('candidate/worker/src/index.ts','utf8');
  idx=replaceOnce(idx,
    'import { dispatchScheduledNotifications } from "./notification-dispatcher";',
-   'import { dispatchScheduledNotifications } from "./notification-dispatcher";\\n'+importLine,
+   'import { dispatchScheduledNotifications } from "./notification-dispatcher";\n'+importLine,
    'INDEX_IMPORT');
  idx=replaceOnce(idx,
-   '    ctx.waitUntil(dispatchScheduledNotifications(env));\\n',
-   '    ctx.waitUntil(dispatchScheduledNotifications(env));\\n'+scheduled,
+   '    ctx.waitUntil(dispatchScheduledNotifications(env));\n',
+   '    ctx.waitUntil(dispatchScheduledNotifications(env));\n'+scheduled,
    'INDEX_SCHEDULE');
  fs.writeFileSync('candidate/worker/src/index.ts',idx);
  // Minimal route splice preserves frozen Paystack, MFA, applicant and SBA
@@ -116,14 +116,14 @@ function overlay(){
  if(!logout.includes('approvedSmartPushPilotTeacher')||!smart.includes('handleSmartPushDevice'))
    fail('SOURCE_ROUTE_SECURITY_GUARDS_INCOMPLETE');
  let routes=fs.readFileSync('candidate/worker/src/routes.ts','utf8');
- routes=replaceOnce(routes,'import { handleSbaScores } from "./sba-scores";\\n',
-   'import { handleSbaScores } from "./sba-scores";\\n'+newImports,'ROUTE_IMPORT');
+ routes=replaceOnce(routes,'import { handleSbaScores } from "./sba-scores";\n',
+   'import { handleSbaScores } from "./sba-scores";\n'+newImports,'ROUTE_IMPORT');
  routes=replaceOnce(routes,
-   '  if(method==="POST"&&p==="/api/auth/logout"){\\n',
-   '  if(method==="POST"&&p==="/api/auth/logout"){\\n'+logout,'ROUTE_LOGOUT');
+   '  if(method==="POST"&&p==="/api/auth/logout"){\n',
+   '  if(method==="POST"&&p==="/api/auth/logout"){\n'+logout,'ROUTE_LOGOUT');
  routes=replaceOnce(routes,
-   '  if(sbaResponse)return sbaResponse;\\n',
-   '  if(sbaResponse)return sbaResponse;\\n'+smart,'ROUTE_POST_AUTH');
+   '  if(sbaResponse)return sbaResponse;\n',
+   '  if(sbaResponse)return sbaResponse;\n'+smart,'ROUTE_POST_AUTH');
  fs.writeFileSync('candidate/worker/src/routes.ts',routes);
  // Type-only addition, while retaining every previously serving binding.
  const typesAdd=sourceSpan('worker/src/types.ts',
@@ -132,8 +132,8 @@ function overlay(){
  if(!typesAdd.includes('FIREBASE_FCM_SERVICE_ACCOUNT_JSON?: string;'))
    fail('SOURCE_ENV_BINDINGS_INCOMPLETE');
  let types=fs.readFileSync('candidate/worker/src/types.ts','utf8');
- types=replaceOnce(types,'  PLATFORM_EMAIL_NOTIFICATIONS_ENABLED?: string;\\n',
-   '  PLATFORM_EMAIL_NOTIFICATIONS_ENABLED?: string;\\n'+typesAdd,'TYPE_INSERT');
+ types=replaceOnce(types,'  PLATFORM_EMAIL_NOTIFICATIONS_ENABLED?: string;\n',
+   '  PLATFORM_EMAIL_NOTIFICATIONS_ENABLED?: string;\n'+typesAdd,'TYPE_INSERT');
  fs.writeFileSync('candidate/worker/src/types.ts',types);
  // Add only new OFF-by-default flags and exact empty scoped selectors.
  const next=structuredClone(old);
@@ -148,14 +148,14 @@ function overlay(){
      dst[key]=src[key];
    }
  }
- fs.writeFileSync('candidate/worker/wrangler.jsonc',JSON.stringify(next,null,2)+'\\n');
+ fs.writeFileSync('candidate/worker/wrangler.jsonc',JSON.stringify(next,null,2)+'\n');
  const ts=JSON.parse(fs.readFileSync('candidate/worker/tsconfig.json','utf8'));
  const sourced=JSON.parse(fs.readFileSync('source/worker/tsconfig.json','utf8'));
  if(ts.compilerOptions?.allowImportingTsExtensions!==false||
     sourced.compilerOptions?.allowImportingTsExtensions!==true)
    fail('TYPE_SCRIPT_CONFIGURATION_DRIFT');
  ts.compilerOptions.allowImportingTsExtensions=true;
- fs.writeFileSync('candidate/worker/tsconfig.json',JSON.stringify(ts)+'\\n');
+ fs.writeFileSync('candidate/worker/tsconfig.json',JSON.stringify(ts)+'\n');
  for(const file of added)fs.copyFileSync(path.join('source',file),path.join('candidate',file));
  for(const [key,value] of Object.entries(old.vars))
    if(next.vars[key]!==value)fail('PROTECTED_PRODUCTION_BINDING_WAS_CHANGED_'+key);
@@ -164,10 +164,10 @@ function overlay(){
  if(fs.readFileSync('candidate/worker/src/subscription-billing.ts','utf8')!==bill||
     fs.readFileSync('candidate/worker/src/applicant-onboarding.ts','utf8')!==applicant)
    fail('SERVING_COMMERCE_OR_APPLICANT_MODULE_CHANGED');
- const changed=git('candidate','diff','--name-only','--','worker').split('\\n').filter(Boolean);
+ const changed=git('candidate','diff','--name-only','--','worker').split('\n').filter(Boolean);
  cmpArrays(changed,[...requiredBaselineChanges,'worker/tsconfig.json'],'UNEXPECTED_CANDIDATE_MODIFIED_FILES');
  const untracked=git('candidate','ls-files','--others','--exclude-standard','--','worker')
-   .split('\\n').filter(Boolean);
+   .split('\n').filter(Boolean);
  cmpArrays(untracked,added,'UNEXPECTED_CANDIDATE_NEW_FILES');
  console.log('PINNED_SMART_PUSH_OVERLAY_READY_ALL_DELIVERY_SWITCHES_OFF');
 }
