@@ -62,56 +62,115 @@ function fingerprint(outdir){
  if(actual!==APPROVED_JS)fail('COMMERCIAL_SERVING_FINGERPRINT_MISMATCH');
  console.log('FROZEN_COMMERCIAL_JAVASCRIPT_100_PERCENT_SERVING_PARITY_PASS');
 }
+function replaceOnce(input,needle,replacement,reason){
+ if(input.split(needle).length!==2)fail(reason+'_ANCHOR_MISSING_OR_AMBIGUOUS');
+ return input.replace(needle,replacement);
+}
+function sourceSpan(file,begin,end,label){
+ const text=fs.readFileSync('source/'+file,'utf8');
+ const a=text.indexOf(begin),b=text.indexOf(end,a+begin.length);
+ if(a<0||b<a||text.indexOf(begin,a+begin.length)!==-1)fail('SOURCE_'+label+'_UNREVIEWED');
+ return text.slice(a,b);
+}
 function overlay(){
  preflight();
- const before=git('candidate','diff','--name-only','--','worker').split('\n').filter(Boolean);
+ const before=git('candidate','diff','--name-only','--','worker').split('\\n').filter(Boolean);
  cmpArrays(before,requiredBaselineChanges,'COMMERCIAL_CANDIDATE_NOT_READY');
  const old=JSON.parse(fs.readFileSync('candidate/worker/wrangler.jsonc','utf8'));
  const bill=fs.readFileSync('candidate/worker/src/subscription-billing.ts','utf8');
  const applicant=fs.readFileSync('candidate/worker/src/applicant-onboarding.ts','utf8');
- const patch=git('source','diff','--binary',B,'HEAD','--',...edited);
- if(!patch.trim()||patch.includes('worker/src/subscription-billing.ts')||
-    patch.includes('worker/src/applicant-onboarding.ts'))fail('NOTIFICATION_PATCH_UNEXPECTED');
- for (const mode of ['--check','']) {
-   const args=['-C','candidate','apply',...(mode?[mode]:[]),'-'];
-   const result=spawnSync('git',args,{input:patch,encoding:'utf8',timeout:25000,
-     stdio:['pipe','pipe','pipe']});
-   if(result.status!==0)fail(mode?'NOTIFICATION_PATCH_DOES_NOT_APPLY':'NOTIFICATION_PATCH_FAILED');
+ // Guard the exact source diff against the independently attested baseline.
+ // The frozen Worker has later commerce/emails/academic changes, so a generic
+ // git apply is unsafe; merge only the exact notification anchors below.
+ const sourceIndex=fs.readFileSync('source/worker/src/index.ts','utf8');
+ const importLine='import { dispatchScheduledSmartPush } from "./smart-push-dispatcher";';
+ const scheduled=sourceSpan('worker/src/index.ts',
+   '    if(env.SMART_PUSH_DELIVERY_ENABLED==="true"&&',
+   '    if(env.PLATFORM_EMAIL_NOTIFICATIONS_ENABLED==="true"){','SCHEDULE');
+ if(!sourceIndex.includes(importLine)||!scheduled.includes('ctx.waitUntil(dispatchScheduledSmartPush(env));'))
+   fail('SOURCE_SCHEDULED_DISPATCH_NOT_REVIEWED');
+ let idx=fs.readFileSync('candidate/worker/src/index.ts','utf8');
+ idx=replaceOnce(idx,
+   'import { dispatchScheduledNotifications } from "./notification-dispatcher";',
+   'import { dispatchScheduledNotifications } from "./notification-dispatcher";\\n'+importLine,
+   'INDEX_IMPORT');
+ idx=replaceOnce(idx,
+   '    ctx.waitUntil(dispatchScheduledNotifications(env));\\n',
+   '    ctx.waitUntil(dispatchScheduledNotifications(env));\\n'+scheduled,
+   'INDEX_SCHEDULE');
+ fs.writeFileSync('candidate/worker/src/index.ts',idx);
+ // Minimal route splice preserves frozen Paystack, MFA, applicant and SBA
+ // handlers byte-for-byte. Never copy the full development routes module.
+ const newImports=sourceSpan('worker/src/routes.ts',
+   'import { handleSmartReminders } from "./smart-reminders";',
+   'import { handleGhanaStandards } from "./ghana-standards";','ROUTE_IMPORTS');
+ if(!newImports.includes('handleSmartPushDevice')||!newImports.includes('approvedSmartPushPilotTeacher'))
+   fail('SOURCE_ROUTE_IMPORTS_INCOMPLETE');
+ const logout=sourceSpan('worker/src/routes.ts',
+   '    // Best-effort revocation before session invalidation',
+   '    await logout(request,env);','LOGOUT_REVOKE');
+ const smart=sourceSpan('worker/src/routes.ts',
+   '  const smartResponse=await handleSmartReminders(',
+   '  if(method==="POST"&&p==="/api/compat/functions/tenant-auth-recovery"){','SMART_HANDLERS');
+ if(!logout.includes('approvedSmartPushPilotTeacher')||!smart.includes('handleSmartPushDevice'))
+   fail('SOURCE_ROUTE_SECURITY_GUARDS_INCOMPLETE');
+ let routes=fs.readFileSync('candidate/worker/src/routes.ts','utf8');
+ routes=replaceOnce(routes,'import { handleSbaScores } from "./sba-scores";\\n',
+   'import { handleSbaScores } from "./sba-scores";\\n'+newImports,'ROUTE_IMPORT');
+ routes=replaceOnce(routes,
+   '  if(method==="POST"&&p==="/api/auth/logout"){\\n',
+   '  if(method==="POST"&&p==="/api/auth/logout"){\\n'+logout,'ROUTE_LOGOUT');
+ routes=replaceOnce(routes,
+   '  if(sbaResponse)return sbaResponse;\\n',
+   '  if(sbaResponse)return sbaResponse;\\n'+smart,'ROUTE_POST_AUTH');
+ fs.writeFileSync('candidate/worker/src/routes.ts',routes);
+ // Type-only addition, while retaining every previously serving binding.
+ const typesAdd=sourceSpan('worker/src/types.ts',
+   '  /** Protected school-teacher reminder preview',
+   '  /** Disabled by default; owner-protected activation needed for school password reset email. */','TYPE_ENV');
+ if(!typesAdd.includes('FIREBASE_FCM_SERVICE_ACCOUNT_JSON?: string;'))
+   fail('SOURCE_ENV_BINDINGS_INCOMPLETE');
+ let types=fs.readFileSync('candidate/worker/src/types.ts','utf8');
+ types=replaceOnce(types,'  PLATFORM_EMAIL_NOTIFICATIONS_ENABLED?: string;\\n',
+   '  PLATFORM_EMAIL_NOTIFICATIONS_ENABLED?: string;\\n'+typesAdd,'TYPE_INSERT');
+ fs.writeFileSync('candidate/worker/src/types.ts',types);
+ // Add only new OFF-by-default flags and exact empty scoped selectors.
+ const next=structuredClone(old);
+ const dev=JSON.parse(fs.readFileSync('source/worker/wrangler.jsonc','utf8'));
+ for(const [dst,src] of [[next.vars,dev.vars],[next.env?.staging?.vars,dev.env?.staging?.vars]]){
+   if(!dst||!src)fail('STAGING_CONFIG_OR_SOURCE_MISSING');
+   for(const key of ['SMART_REMINDERS_ENABLED','SMART_PUSH_DEVICE_ENROLLMENT_ENABLED',
+       'SMART_PUSH_DELIVERY_ENABLED','SMART_PUSH_PILOT_TENANT_ID','SMART_PUSH_PILOT_TEACHER_USER_ID']){
+     if(Object.hasOwn(dst,key))fail('SMART_PUSH_PREEXISTING_BINDING_COLLISION');
+     if(src[key]!==((key.startsWith('SMART_PUSH_PILOT_'))?'':'false'))
+       fail('SOURCE_SMART_PUSH_SWITCH_UNSAFE');
+     dst[key]=src[key];
+   }
  }
- for(const f of added)fs.copyFileSync(path.join('source',f),path.join('candidate',f));
- const next=JSON.parse(fs.readFileSync('candidate/worker/wrangler.jsonc','utf8'));
+ fs.writeFileSync('candidate/worker/wrangler.jsonc',JSON.stringify(next,null,2)+'\\n');
+ const ts=JSON.parse(fs.readFileSync('candidate/worker/tsconfig.json','utf8'));
+ const sourced=JSON.parse(fs.readFileSync('source/worker/tsconfig.json','utf8'));
+ if(ts.compilerOptions?.allowImportingTsExtensions!==false||
+    sourced.compilerOptions?.allowImportingTsExtensions!==true)
+   fail('TYPE_SCRIPT_CONFIGURATION_DRIFT');
+ ts.compilerOptions.allowImportingTsExtensions=true;
+ fs.writeFileSync('candidate/worker/tsconfig.json',JSON.stringify(ts)+'\\n');
+ for(const file of added)fs.copyFileSync(path.join('source',file),path.join('candidate',file));
  for(const [key,value] of Object.entries(old.vars))
    if(next.vars[key]!==value)fail('PROTECTED_PRODUCTION_BINDING_WAS_CHANGED_'+key);
  for(const [key,value] of Object.entries(old.env?.staging?.vars||{}))
    if(next.env?.staging?.vars?.[key]!==value)fail('PROTECTED_STAGING_BINDING_WAS_CHANGED_'+key);
- for(const vars of [next.vars,next.env?.staging?.vars]){
-   if(!vars)fail('PILOT_SWITCH_CONFIG_MISSING');
-   for(const key of ['SMART_REMINDERS_ENABLED','SMART_PUSH_DEVICE_ENROLLMENT_ENABLED','SMART_PUSH_DELIVERY_ENABLED'])
-     if(vars[key]!=='false')fail('SMART_SENDER_MUST_REMAIN_OFF');
-   for(const key of ['SMART_PUSH_PILOT_TENANT_ID','SMART_PUSH_PILOT_TEACHER_USER_ID'])
-     if((vars[key]??'')!=='')fail('PREMATURE_PILOT_ALLOWLIST');
- }
  if(fs.readFileSync('candidate/worker/src/subscription-billing.ts','utf8')!==bill||
     fs.readFileSync('candidate/worker/src/applicant-onboarding.ts','utf8')!==applicant)
    fail('SERVING_COMMERCE_OR_APPLICANT_MODULE_CHANGED');
- const changed=git('candidate','diff','--name-only','--','worker').split('\n').filter(Boolean);
+ const changed=git('candidate','diff','--name-only','--','worker').split('\\n').filter(Boolean);
  cmpArrays(changed,[...requiredBaselineChanges,'worker/tsconfig.json'],'UNEXPECTED_CANDIDATE_MODIFIED_FILES');
  const untracked=git('candidate','ls-files','--others','--exclude-standard','--','worker')
-   .split('\n').filter(Boolean);
+   .split('\\n').filter(Boolean);
  cmpArrays(untracked,added,'UNEXPECTED_CANDIDATE_NEW_FILES');
- for(const required of [
-   'dispatchScheduledSmartPush(env)',
-   'SMART_PUSH_DELIVERY_ENABLED',
-   'handleSmartPushDevice',
-   'handleSmartReminders',
-   'approvedSmartPushPilotTeacher'
- ]){
-   const match=['index.ts','routes.ts','smart-push-enrollment.ts','smart-reminders.ts','smart-push-dispatcher.ts','smart-push-pilot.ts']
-     .some(name=>fs.readFileSync('candidate/worker/src/'+name,'utf8').includes(required));
-   if(!match)fail('PILOT_GUARD_MISSING');
- }
  console.log('PINNED_SMART_PUSH_OVERLAY_READY_ALL_DELIVERY_SWITCHES_OFF');
 }
+
 const mode=process.argv[2];
 try{
  if(mode==='baseline')baseline();
