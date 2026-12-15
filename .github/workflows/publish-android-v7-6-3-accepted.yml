@@ -45,7 +45,7 @@ jobs:
       ACCEPTED_SHA: ${{ inputs.accepted_apk_sha256 }}
       ACCEPTANCE_REFERENCE: ${{ inputs.acceptance_reference }}
       SOURCE_BRANCH: feature/android-unread-launcher-badges-20261215
-      PREVIOUS_TAG: edusentia-native-v7.6.3
+      PREVIOUS_TAG: edusentia-native-v7.6.2
       NEW_TAG: edusentia-native-v7.6.3
       CERT_SHA: 7B85FC220ACF4C96532B90DE72B3B05D85266696EDB0E9E3BBBF52CEAF334D8C
     steps:
@@ -114,7 +114,7 @@ jobs:
           grep -Fq "versionCode='706003'" "$RUNNER_TEMP/accepted-badging.txt"
           grep -Fq "versionName='7.6.3'" "$RUNNER_TEMP/accepted-badging.txt"
           echo "PASS: physically accepted original-signed APK exact SHA $ACCEPTED_SHA." >> "$GITHUB_STEP_SUMMARY"
-      - name: Preserve v7.6.0 Windows binaries and generate matching v7.6.2 Android update manifest
+      - name: Preserve unchanged Windows v7.6.0 binaries and create exact v7.6.3 APK manifest
         shell: bash
         run: |
           set -euo pipefail
