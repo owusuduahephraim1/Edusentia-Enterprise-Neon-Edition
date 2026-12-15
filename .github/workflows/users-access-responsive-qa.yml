@@ -1,0 +1,53 @@
+name: Users and Access system-wide dialog and responsive directory QA
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'frontend/parity-enterprise-workspaces.js'
+      - 'frontend/users-access-responsive-v1.css'
+      - 'frontend/index.html'
+      - 'frontend/service-worker.js'
+      - 'tests/users-access-responsive-systemwide.test.mjs'
+      - 'scripts/users-access-responsive-browser-smoke.mjs'
+      - '.github/workflows/users-access-responsive-qa.yml'
+permissions:
+  contents: read
+jobs:
+  source-and-responsive-chromium:
+    if: >-
+      github.repository == 'owusuduahephraim1/Edusentia-Enterprise-Neon-Edition' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Check real production renderer, PWA script/CSS delivery and role-safe action binding
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --check frontend/parity-enterprise-workspaces.js
+          node --check scripts/users-access-responsive-browser-smoke.mjs
+          node --test tests/users-access-responsive-systemwide.test.mjs
+      - name: Install pinned synthetic Chromium QA runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --no-save --ignore-scripts playwright@1.65.1
+          npx playwright install --with-deps chromium
+      - name: Test exact Users and Access renderer through sticky docking at six screen widths
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/users-access-responsive-browser-smoke.mjs
+          echo 'PASS: synthetic role-safe Create user, Credentials and Edit dialogs, vertical scrolling, filters and no horizontal scrollbar.' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: edusentia-users-access-responsive-synthetic-qa
+          path: artifacts/users-access-responsive/*.png
+          retention-days: 10
+          if-no-files-found: ignore
