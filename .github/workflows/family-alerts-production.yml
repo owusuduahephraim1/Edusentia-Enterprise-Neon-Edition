@@ -62,8 +62,10 @@ jobs:
           node release/scripts/family-alerts-schema.mjs test
           node --check release/frontend/native-smart-push-optin.js
           sudo systemctl start postgresql
-          sudo -u postgres psql -X -v ON_ERROR_STOP=1 < <(sed '/^\\\\ir /r release/database/reference-compat/0114_family_alerts.sql
-          /^\\\\ir /d' release/tests/family-alerts.sql)
+          { sed '/^.*0114_family_alerts.sql/,$d' release/tests/family-alerts.sql
+            cat release/database/reference-compat/0114_family_alerts.sql
+            sed '1,/0114_family_alerts.sql/d' release/tests/family-alerts.sql
+          } | sudo -u postgres psql -X -v ON_ERROR_STOP=1
           node release/scripts/nipe-smart-push-frozen-builder.mjs baseline
           cd candidate
           npm install --ignore-scripts --no-audit --no-fund
