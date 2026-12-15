@@ -28,8 +28,6 @@ jobs:
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with: {path: release, persist-credentials: false, fetch-depth: 0}
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           path: release
           persist-credentials: false
@@ -135,7 +133,7 @@ jobs:
           if ! command -v psql >/dev/null 2>&1; then
             sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
           fi
-      - name: GET-only production consent verification and GOOGLE OAuth + FCM validate_only, NO ACTUAL SEND
+      - name: GET-only production baseline verification and GOOGLE OAuth + FCM validate_only, NO ACTUAL SEND
         shell: bash
         run: |
           set -euo pipefail
