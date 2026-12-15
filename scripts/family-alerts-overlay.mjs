@@ -48,7 +48,7 @@ edit('smart-push-dispatcher',[
           const messages=await sql\`select * from public.family_mail_claim()\`;
           for(const item of messages){
             const {job,school,address}=item as any;
-            if(school!==tenant.tenant_id||!UUID.test(job)||typeof address!=="string"||!/^[^\\\\s,;<>@]+@[^\\\\s,;<>@]+$/.test(address))continue;
+            if(school!==tenant.tenant_id||!UUID.test(job)||typeof address!=="string"||!/^[^\\s,;<>@]+@[^\\s,;<>@]+$/.test(address))continue;
             try{
               const sent=await fetch("https://api.resend.com/emails",{method:"POST",redirect:"error",signal:AbortSignal.timeout(7000),
                 headers:{"Content-Type":"application/json","Authorization":"Bearer "+env.RESEND_API_KEY,"Idempotency-Key":"school-update-"+job},
