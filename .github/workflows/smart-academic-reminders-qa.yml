@@ -5,6 +5,8 @@ on:
       - 'worker/src/smart-push-pilot.ts'
       - 'tests/smart-push-pilot-scope.test.mjs'
       - 'database/reference-compat/0110_smart_reminder_preview.sql'
+      - 'database/reference-compat/0113_smart_reminder_deadlines.sql'
+      - 'tests/fixtures/smart-reminder-queue-integration.sql'
       - 'database/reference-compat/install-operational-parity.sh'
       - 'tests/fixtures/smart-reminders-*.sql'
       - 'worker/src/smart-reminders.ts'
@@ -74,5 +76,8 @@ jobs:
           sed 's/0110_smart_reminder_preview.sql/0113_smart_reminder_deadlines.sql/' scripts/smart-reminders-qa-clock.mjs > /tmp/deadline-clock.mjs
           node /tmp/deadline-clock.mjs /tmp/edusentia-smart-reminder-synthetic-clock.sql
           psql -X -v ON_ERROR_STOP=1 -f /tmp/edusentia-smart-reminder-synthetic-clock.sql
+          # Re-run the same claim/revoke/complete suite on 0113. No changes may survive.
+          psql -X -v ON_ERROR_STOP=1 -f tests/fixtures/smart-reminder-queue-integration.sql
+          test "$(psql -XAt -c 'select (select count(*) from public.smart_push_devices)+(select count(*) from public.smart_push_deliveries)')" = 0
           psql -X -v ON_ERROR_STOP=1 -f tests/fixtures/smart-reminders-acceptance.sql
           node --test tests/smart-reminders-source.test.mjs
