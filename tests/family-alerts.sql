@@ -4,7 +4,16 @@ CREATE ROLE edusentia_worker_runtime;
 CREATE SCHEMA app; CREATE SCHEMA auth; CREATE SCHEMA authn;
 CREATE TABLE app.schema_migrations(version text primary key);
 CREATE TABLE app.tenants(id uuid,status text);
-CREATE TABLE app.tenant_memberships(tenant_id uuid,user_id uuid,role text,status text);
+CREATE TABLE app.tenant_memberships(tenant_id uuid,user_id uuid,role text,status text,mfa_required boolean default false);
+CREATE TABLE authn.mfa_totp_factors(user_id uuid,verified_at timestamptz,disabled_at timestamptz);
+CREATE TABLE profiles(id uuid,role text,mfa_required boolean);
+CREATE FUNCTION current_aal() RETURNS text LANGUAGE sql AS $ SELECT 'aal1'::text $;
+CREATE TABLE classes(id uuid,name text,class_teacher_record_id uuid,deleted_at timestamptz);
+CREATE TABLE teachers(id uuid,first_name text,last_name text,active boolean,deleted_at timestamptz);
+CREATE TABLE academic_years(id uuid,name text,deleted_at timestamptz);
+CREATE TABLE terms(id uuid,academic_year_id uuid,name text,start_date date,end_date date,is_active boolean,deleted_at timestamptz,sequence int);
+CREATE TABLE class_timetable_entries(day_of_week int,period_start time,period_end time,academic_year_id uuid,subject_id uuid,class_id uuid,active boolean);
+CREATE TABLE subjects(id uuid,name text,active boolean,deleted_at timestamptz);
 CREATE TABLE authn.users(id uuid,email text,disabled_at timestamptz);
 CREATE TABLE authn.sessions(id uuid,tenant_id uuid,user_id uuid,role text,assurance_level int,revoked_at timestamptz,expires_at timestamptz);
 CREATE FUNCTION app.current_tenant_id() RETURNS uuid LANGUAGE sql AS $$SELECT current_setting('test.tenant')::uuid$$;
@@ -26,6 +35,9 @@ CREATE FUNCTION create_workflow_notifications(target_report_id uuid,target_statu
 begin if target_status='draft' then return; elsif target_status='published' then -- gl.can_receive_notifications
 return; end if; end $$;
 CREATE TABLE smart_push_devices(id uuid PRIMARY KEY,tenant_id uuid,user_id uuid,session_id uuid,device_digest text,token_digest text,sealed_token text,consent_at timestamptz,grant_expires_at timestamptz,revoked_at timestamptz,quiet_start time,quiet_end time);
+ALTER TABLE students ADD COLUMN middle_name text, ADD COLUMN admission_no text;
+ALTER TABLE enrollments ADD COLUMN active boolean default true, ADD COLUMN deleted_at timestamptz, ADD COLUMN updated_at timestamptz, ADD COLUMN academic_year_id uuid;
+ALTER TABLE class_attendance_registers ADD COLUMN term_id uuid;
 \ir ../database/reference-compat/0114_family_alerts.sql
 DO $test$
 DECLARE t uuid:=gen_random_uuid(); u uuid:=gen_random_uuid(); c uuid:=gen_random_uuid(); l uuid:=gen_random_uuid(); e uuid:=gen_random_uuid(); r uuid:=gen_random_uuid(); d uuid:=gen_random_uuid(); sid uuid:=gen_random_uuid(); w uuid:=gen_random_uuid(); j uuid;
@@ -50,7 +62,15 @@ BEGIN
  SELECT job_id INTO j FROM family_claim(w);
  IF family_proof(j,w) IS NULL THEN RAISE EXCEPTION 'missing proof'; END IF;
  UPDATE authn.sessions SET assurance_level=1;
- IF family_proof(j,w) IS NOT NULL THEN RAISE EXCEPTION 'MFA bypass'; END IF;
+ IF family_proof(j,w) IS NULL THEN RAISE EXCEPTION 'ordinary guardian blocked'; END IF;
+ UPDATE app.tenant_memberships SET mfa_required=true;
+ IF family_proof(j,w) IS NOT NULL THEN RAISE EXCEPTION 'voluntary MFA bypass'; END IF;
+ UPDATE app.tenant_memberships SET mfa_required=false;
+ UPDATE authn.sessions SET revoked_at=now();
+ IF family_proof(j,w) IS NOT NULL THEN RAISE EXCEPTION 'revoked session'; END IF;
+ UPDATE authn.sessions SET revoked_at=null;
+ IF jsonb_array_length(guardian_workspace('workspace','{}')->'children')<>1 THEN RAISE EXCEPTION 'child'; END IF;
+ IF guardian_workspace('read','{"id":"all"}')->>'unread'<>'0' THEN RAISE EXCEPTION 'read'; END IF;
  UPDATE authn.sessions SET assurance_level=2;
  PERFORM family_complete(j,w,true);
  INSERT INTO student_reports VALUES(gen_random_uuid(),e,1,'draft',null);
@@ -60,6 +80,9 @@ BEGIN
  INSERT INTO finance_fee_transactions VALUES(gen_random_uuid(),c,'payment',10,null);
  IF jsonb_array_length(family_portal('inbox','{}')->'items')<>4 THEN RAISE EXCEPTION 'events'; END IF;
  PERFORM set_config('test.uid',gen_random_uuid()::text,true);
+ BEGIN
+ PERFORM guardian_workspace('workspace','{}'); RAISE EXCEPTION 'unknown guardian';
+ EXCEPTION WHEN insufficient_privilege THEN NULL; END;
  IF jsonb_array_length(family_portal('inbox','{}')->'items')<>0 THEN RAISE EXCEPTION 'other guardian'; END IF;
  PERFORM set_config('test.uid',u::text,true);
  PERFORM set_config('test.tenant',gen_random_uuid()::text,true);
