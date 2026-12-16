@@ -66,6 +66,34 @@ BEGIN
 END $function$
 ;
 CREATE TRIGGER archive_publication AFTER INSERT ON report_publications FOR EACH ROW EXECUTE FUNCTION archive_on_event();
+ALTER TABLE students ADD COLUMN profile_id uuid;
+ALTER TABLE student_reports ADD COLUMN days_present integer, ADD COLUMN days_school_opened integer;
+ALTER TABLE subjects ADD COLUMN display_order integer;
+ALTER TABLE academic_years ADD COLUMN name text;
+ALTER TABLE subject_results ADD COLUMN grade text, ADD COLUMN remark text, ADD COLUMN grade_point numeric, ADD COLUMN teacher_initials text;
+CREATE FUNCTION finance_student_hold_status(uuid) RETURNS jsonb LANGUAGE sql AS $$ SELECT '{}'::jsonb $$;
+CREATE TABLE guardian_links(student_id uuid,auth_user_id uuid,can_view_reports boolean);
+CREATE OR REPLACE FUNCTION public.finance_portal_report_detail(target_report_id uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public', 'extensions'
+AS $function$
+declare sid uuid; h jsonb; rrole text:=public.current_app_role()::text;
+begin
+ if rrole not in ('student','parent_guardian') then raise exception 'Student or guardian access required' using errcode='42501'; end if;
+ select e.student_id into sid from public.student_reports r join public.enrollments e on e.id=r.enrollment_id where r.id=target_report_id and r.status='published' and r.deleted_at is null;
+ if sid is null then raise exception 'Published report was not found'; end if;
+ if rrole='student' and not exists(select 1 from public.students where id=sid and profile_id=auth.uid() and deleted_at is null) then raise exception 'Access denied' using errcode='42501'; end if;
+ if rrole='parent_guardian' and not exists(select 1 from public.guardian_links where student_id=sid and auth_user_id=auth.uid() and can_view_reports) then raise exception 'Access denied' using errcode='42501'; end if;
+ h:=public.finance_student_hold_status(sid); if coalesce((h->>'block_grade_details')::boolean,false) then return jsonb_build_object('locked',true,'hold',h,'report_id',target_report_id); end if;
+ return jsonb_build_object('locked',false,'hold',h,
+  'report',(select jsonb_build_object('id',r.id,'report_number',r.report_number,'status',r.status,'published_at',r.published_at,'student_id',s.id,'student',concat_ws(' ',s.first_name,nullif(s.middle_name,''),s.last_name),'admission_no',s.admission_no,'class_name',c.name,'term_name',t.name,'academic_year_name',y.name,'teacher_comment',r.teacher_comment,'head_comment',r.head_comment,'attendance_present',r.attendance_present,'attendance_total',r.attendance_total,'position',public.report_position(r.id)) from public.student_reports r join public.enrollments e on e.id=r.enrollment_id join public.students s on s.id=e.student_id join public.classes c on c.id=e.class_id join public.terms t on t.id=r.term_id join public.academic_years y on y.id=t.academic_year_id where r.id=target_report_id),
+  'subjects',coalesce((select jsonb_agg(jsonb_build_object('subject_id',sub.id,'subject',sub.name,'total_score',sr.total_score,'grade',sr.grade,'remark',sr.remark,'grade_point',sr.grade_point,'teacher_initials',sr.teacher_initials) order by sub.display_order,sub.name) from public.subject_results sr join public.subjects sub on sub.id=sr.subject_id where sr.report_id=target_report_id),'[]'::jsonb),
+  'average',coalesce((select round(avg(sr.total_score),2) from public.subject_results sr where sr.report_id=target_report_id),0)
+ );
+end $function$
+;
 -- MIGRATION
 
 
@@ -102,6 +130,10 @@ BEGIN
  ASSERT (SELECT head_comment IS NULL AND approved_at IS NULL AND direct_principal_comment LIKE 'Very good%' FROM student_reports WHERE id=a);
  ASSERT EXISTS(SELECT FROM report_revisions WHERE report_id=a AND snapshot->>'direct_principal_comment' LIKE 'Very good%');
  ASSERT EXISTS(SELECT FROM academic_archive WHERE payload->>'signature'='synthetic.png' AND payload->>'signer_name'='School Principal' AND payload->>'publication_method'='teacher_direct');
+ SET LOCAL qa.role='student';
+ UPDATE students SET profile_id=teacher WHERE id=a;
+ ASSERT finance_portal_report_detail(a)#>>'{report,direct_principal_comment}' LIKE 'Very good%';
+ SET LOCAL qa.role='class_teacher';
  UPDATE assessment_score_entries SET raw_score=NULL WHERE subject_result_id=b;
  ASSERT report_position(a) @> '{"position":0,"ready":false}'::jsonb;
  UPDATE assessment_score_entries SET raw_score=0 WHERE subject_result_id=b;
