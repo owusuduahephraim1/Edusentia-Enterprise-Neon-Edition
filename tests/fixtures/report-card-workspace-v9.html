@@ -74,6 +74,7 @@ window.EdusentiaParity={
   }
   if(name==="save_report_card"){
     window.qaSaves.push(params);
+    if(window.qaEditor.report.status==="returned")window.qaEditor.allowed_transitions=["submitted","published"];
     window.qaEditor.report.teacher_comment=params.payload.fields.teacher_comment;
     window.qaEditor.report.attitude=params.payload.fields.attitude;
     window.qaEditor.report.version++;
@@ -81,6 +82,12 @@ window.EdusentiaParity={
   }
   if(name==="transition_report_status"){
     window.qaTransitions.push(params);
+    const e=window.qaEditor;
+    e.workflow.unshift({from_status:e.report.status,to_status:params.target_status,comment:params.comment_text});
+    const returned=params.target_status==="returned";
+    Object.assign(e,{can_edit:returned,can_edit_fields:returned,can_edit_teacher_comment:returned,
+      allowed_transitions:returned?["submitted"]:["returned"]});
+    if(returned)e.publications[0].revoked_at="2026-12-08";
     window.qaEditor.report.status=params.target_status;
     window.qaEditor.report.version++;
     return copy(window.qaEditor);
