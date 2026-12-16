@@ -7,7 +7,7 @@ CREATE TABLE app.tenants(id uuid,status text);
 CREATE TABLE app.tenant_memberships(tenant_id uuid,user_id uuid,role text,status text,mfa_required boolean default false);
 CREATE TABLE authn.mfa_totp_factors(user_id uuid,verified_at timestamptz,disabled_at timestamptz);
 CREATE TABLE profiles(id uuid,role text,mfa_required boolean);
-CREATE FUNCTION current_aal() RETURNS text LANGUAGE sql AS $ SELECT 'aal1'::text $;
+CREATE FUNCTION current_aal() RETURNS text LANGUAGE sql AS $aal$ SELECT 'aal1'::text $aal$;
 CREATE TABLE classes(id uuid,name text,class_teacher_record_id uuid,deleted_at timestamptz);
 CREATE TABLE teachers(id uuid,first_name text,last_name text,active boolean,deleted_at timestamptz);
 CREATE TABLE academic_years(id uuid,name text,deleted_at timestamptz);
