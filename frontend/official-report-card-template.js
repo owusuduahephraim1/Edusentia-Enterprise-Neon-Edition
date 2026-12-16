@@ -38,7 +38,8 @@
     // These are the canonical stored weighted scores, already computed by the
     // assessment scheme (including the SBA 40+40+20 -> 50% conversion).
     const components=Array.isArray(subject?.components)?subject.components:[];
-    const exam=components.filter(examComponent),continuous=components.filter(item=>!examComponent(item));
+    const marked=components.filter(item=>item.entered!==false&&validNumber(item.weighted_score));
+    const exam=marked.filter(examComponent),continuous=marked.filter(item=>!examComponent(item));
     const sum=items=>items.reduce((value,item)=>value+Number(item.weighted_score||0),0);
     return {classScore:continuous.length?score(sum(continuous)):"",
       examScore:exam.length?score(sum(exam)):""};
@@ -118,12 +119,14 @@
   }
   function drawScores(ctx,editor,subjectPositions){
     const positions=new Map((Array.isArray(subjectPositions)?subjectPositions:[]).map(row=>[String(row.subject_id),row]));
-    const items=canonicalSubjectRows(editor.subjects);
-    for(let i=0;i<items.length;i++){
+    const items=(editor.subjects||[]).map(record=>({record,name:record.subject_name||record.name}));
+    if(items.length>10)throw Error("This design cannot fit more than ten recorded subjects.");
+    for(let i=0;i<10;i++){
       // Real horizontal boundaries measured from the approved A4 PDF, in PDF points.
       const lines=[190.70,209.78,228.02,245.90,263.69,281.93,299.69,318.05,335.81,354.05,373.25];
-      const current=items[i],s=current.record,top=lines[i]+1.8,height=lines[i+1]-lines[i]-3.6;
-      if(i===9)drawCellText(ctx,20,top,129,height,current.name,{size:9.2,min:6.7});
+      const current=items[i]||{},s=current.record,top=lines[i]+1.8,height=lines[i+1]-lines[i]-3.6;
+      for(let k=0;k<7;k++)cover(ctx,[20,154.8,240.4,327.5,375.8,420.5,483.5][k],top,[129,82.7,84.4,45.5,42.2,60.5,92.3][k],height);
+      if(current.name)drawCellText(ctx,20,top,129,height,current.name,{size:9.2,min:6.7});
       if(!s?.result_id)continue; // No fabricated zero or failing grade for unrecorded work.
       const parts=classExam(s),rank=positions.get(String(s.subject_id));
       const cells=[
@@ -133,7 +136,7 @@
         [483.5,92.3,clean(s.remark)]
       ];
       cells.forEach(([x,width,value],j)=>{
-        drawCellText(ctx,x,top,width,height,value,{size:j===5?8.1:9.5,min:j===5?6.8:7.0});
+        drawCellText(ctx,x,top,width,height,value,{size:j===5?8.1:9.5,min:j===5?6.8:7.0,color:j===5?window.EdusentiaCanonicalA4?.palette(s.grade,s.remark):j===2||j===4?"#ad001b":"#003c91"});
       });
     }
     return items;
@@ -348,6 +351,8 @@
   }
   async function generate(editor,deps){
     const report=editor?.report||{},student=editor?.student||{},school=deps?.school||{};
+    const recorded=window.EdusentiaCanonicalA4?.recorded;
+    if(recorded)editor={...editor,subjects:(editor.subjects||[]).filter(recorded)};
     const range=rangeForClass(student.class_name);
     if(!range)return null; // Unrecognized class: existing built-in layout remains available.
     // System-wide canonical A4 visual standard for Basic 1-9, across all
@@ -356,42 +361,19 @@
     if((range==="basic_1_6"||range==="basic_7_9") &&
        typeof window.EdusentiaCanonicalA4?.generate==="function"){
       const nipeBasic=/nipe international school/i.test(clean(school.name))&&range==="basic_1_6";
-      let legacyAssigned=false,footer=null;
+      let footer=null;
       if(nipeBasic){
-        // Read-only metadata preflight. Preserve the school's previously
-        // approved, versioned PDF until the replacement is deliberately
-        // assigned through School Settings. Never delete or alter the file.
-        const listResult=await deps.certified("list_report_card_templates",{});
-        const list=Array.isArray(listResult)?listResult:listResult?.rows||[];
-        const assigned=list.find(row=>row?.active!==false&&row.range_key==="basic_1_6");
-        const storedHash=clean(assigned?.checksum).toLowerCase().replace(/^sha256:/,"");
-        if(assigned&&storedHash!==OWNER_NIPE_BASIC_A4_SHA){
-          // Empty legacy checksum is also an unverified older design.
-          // It must not make existing school report printing unavailable.
-          legacyAssigned=true;
-        }else{
-          // If the registered checksum claims to match, independently verify
-          // the actual protected bytes. Never fall back on integrity failure.
+        const result=await deps.certified("list_report_card_templates",{});
+        const assigned=(Array.isArray(result)?result:result?.rows||[]).find(row=>row.active!==false&&row.range_key===range);
+        if(clean(assigned?.checksum).toLowerCase().replace(/^sha256:/,"")===OWNER_NIPE_BASIC_A4_SHA)
           footer=await verifiedNipeReferenceFooter(deps);
-        }
       }
-      if(!legacyAssigned){
-        return await window.EdusentiaCanonicalA4.generate(editor,{
-          ...deps,verifiedReferenceFooter:footer
-        });
-      }
-      // The older approved design remains printable via the existing
-      // audited renderer until the owner chooses "Replace uploaded design".
-      // This deliberately does not claim that the new exact layout is live.
+      return await window.EdusentiaCanonicalA4.generate(editor,{...deps,verifiedReferenceFooter:footer});
     }
     const active=await deps.certified("list_report_card_templates",{});
     const list=Array.isArray(active)?active:active?.rows||[];
     const item=list.find(row=>row?.active!==false&&row.range_key===range);
-    if(!item){
-      if(range==="basic_1_6"&&/nipe international school/i.test(clean(school.name)))
-        throw new Error("The Nipe Basic 1–6 report-card PDF is not assigned in protected storage. Go to School Settings → Uploaded Report Card Designs, select Basic 1 to Basic 6, and upload the supplied PDF. The system will not silently substitute another design.");
-      return null;
-    }
+    if(!item)return null;
     if(item.mime_type!=="application/pdf")
       throw new Error("The selected "+range.replaceAll("_"," ")+" report-card design is DOCX. Convert it to A4 PDF and replace the assigned design in School Settings to preserve the exact formatting.");
     if(!/^tenants\/[0-9a-f-]{36}\/report-card-templates\/(early_years|basic_1_6|basic_7_9)\//i.test(String(item.storage_path||"")))
