@@ -172,7 +172,7 @@ try{
    window.EdusentiaShell={state,role:()=>"parent_guardian",featureEnabled:()=>true,escapeHtml:s=>String(s).replaceAll("<","&lt;"),
     navigate:async id=>{state.view=id;await window.EdusentiaFamily.menu().find(m=>m.id===id).render()},
     certified:async name=>name==="finance_portal_report_detail"?{report:{status:"published",student_id:"hidden-id",id:"r"},subjects:[{subject:"Arts",grade:"A",total_score:90}]}:
-    {children:[{id:"hidden-id",reports:[{status:"draft",term_name:"Internal draft"},{id:"r",status:"published",term_name:"Term one",average:90}],statement:{accounts:[],payments:[]}}]}};
+    {children:[{id:"hidden-id",reports:[{status:"draft",term_name:"Internal draft"},{id:"r",status:"published",term_name:"Term one",average:90}],statement:{accounts:[],payments:[{receipt_no:'G-01',amount:20,transaction_date:'2026-12-15'}]}}]}};
    let unread=1;
    window.fetch=async(url,opts)=>{
     const {op}=JSON.parse(opts.body);if(op==="read")unread=0;
@@ -192,7 +192,8 @@ try{
     await page.selectOption("#gw-child","0");await page.getByText("An overview for Alex").waitFor();
    }
    if(name==="family_results")assert.match(visible,/Arts/);
-   if(name==="family_attendance"){assert.match(visible,/100%/);assert.match(visible,/Unmarked/);}
+   if(name==="family_attendance"){assert.match(visible,/100%/);assert.match(visible,/Unmarked/);await page.selectOption("#gw-period","2026-12");assert.equal(await page.locator(".gw-month [data-mark=present]").count(),1);}
+   if(name==="family_fees"){await page.click('[data-gw="receipt"]');assert.match(await page.locator("dialog").innerText(),/G-01/);await page.click('[data-gw="close"]');}
    if(name==="notifications"){await page.click('[data-gw="read"]');await page.waitForFunction(()=>document.querySelector("#notificationBadge").textContent==="0");}
   }
   await page.evaluate(()=>{EdusentiaShell.featureEnabled=()=>false});
