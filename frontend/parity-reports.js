@@ -433,22 +433,106 @@
     }catch(error){if(dialog.isConnected)box.innerHTML=pageError(error);}
   }
 
+  // Role-specific drafts only. These bands do not determine official grades.
+  const commentBands=[
+    {min:90,teacher:[
+      "Outstanding work. Try solving problems in more than one way.",
+      "Excellent results. Challenge yourself with more advanced tasks.",
+      "Outstanding results. Explain your solutions to deepen your understanding."
+    ],principal:[
+      "An exceptional academic performance. Well done!",
+      "Outstanding achievement. Keep setting ambitious goals.",
+      "Congratulations on these exceptional results."
+    ]},
+    {min:80,teacher:[
+      "Excellent work. Check your answers to catch small errors.",
+      "Strong results. Practise applying ideas to unfamiliar questions.",
+      "Excellent performance. Keep testing yourself on new topics."
+    ],principal:[
+      "Excellent results. Maintain this high standard.",
+      "A commendable achievement. Aim even higher next term.",
+      "Congratulations on a strong academic performance."
+    ]},
+    {min:70,teacher:[
+      "Very good work. Revisit questions you found difficult.",
+      "Very good results. Practise explaining each step clearly.",
+      "Strong performance. Review corrected exercises each week."
+    ],principal:[
+      "Very good results. Keep striving for excellence.",
+      "A very good performance. Aim higher next term.",
+      "Commendable results. Keep building on your strengths."
+    ]},
+    {min:60,teacher:[
+      "Good results. Review difficult topics after each lesson.",
+      "Good work. Practise questions that need more than one step.",
+      "Good performance. Use corrections to guide your revision."
+    ],principal:[
+      "Good academic performance. Aim for greater consistency.",
+      "A good result. Build on it next term.",
+      "Good work. Set a higher target for next term."
+    ]},
+    {min:50,teacher:[
+      "Fair results. Revise one topic at a time.",
+      "Fair performance. Ask for help with difficult questions.",
+      "Practise regularly and correct mistakes after each lesson."
+    ],principal:[
+      "Fair results. A regular study routine will support progress.",
+      "There is room to improve. Set clear goals for next term.",
+      "Fair performance. Make time for study each day."
+    ]},
+    {min:40,teacher:[
+      "Review the basics and practise with worked examples.",
+      "Repeat difficult exercises with guidance from your teacher.",
+      "Practise core skills daily and ask questions in class."
+    ],principal:[
+      "Regular academic support is recommended next term.",
+      "Improvement is needed. Arrange regular revision with your teacher.",
+      "A structured study plan can help strengthen these results."
+    ]},
+    {min:0,teacher:[
+      "Work with your teacher to practise essential skills daily.",
+      "Start with short, guided exercises and review each correction.",
+      "Revisit basic concepts with your teacher before tackling harder tasks."
+    ],principal:[
+      "Focused support and frequent progress checks are needed.",
+      "An individual learning plan is recommended next term.",
+      "Regular support from school and home is strongly recommended."
+    ]}
+  ];
   function suggestedReportComments(editor){
     const subjects=Array.isArray(editor?.subjects)?editor.subjects:[];
-    const recorded=subjects.filter(s=>s.result_id&&hasSavedMark(s)&&Number.isFinite(Number(s.total_score)));
-    if(!recorded.length)return {teacher:"",principal:"",note:"Enter subject assessment results and save the report before generating academic comments."};
+    const recorded=subjects.filter(s=>s.result_id&&hasSavedMark(s)&&
+      (typeof s.total_score==="number"||typeof s.total_score==="string")&&
+      String(s.total_score).trim()!==""&&Number.isFinite(Number(s.total_score))&&
+      Number(s.total_score)>=0&&Number(s.total_score)<=100);
+    if(!recorded.length)return {teacher:"",principal:"",note:"Save subject scores to get academic suggestions."};
     const average=recorded.reduce((n,s)=>n+Number(s.total_score),0)/recorded.length;
-    const displayAverage=average.toFixed(1);
-    const name=String(editor?.student?.first_name||"The learner").trim();
-    const evidence=recorded.length+" recorded subject result(s)";
-    const completeness=recorded.length<subjects.length?" Some subjects have no saved results, so this suggestion is provisional.":"";
-    const level=average>=80?"excellent":average>=70?"very good":average>=60?"good":average>=50?"developing": "below the expected threshold";
-    const guidance=average>=80?"Maintain this high standard through continued independent practice.":average>=70?"Continued practice can strengthen consistency across subjects.":average>=60?"Targeted revision should help consolidate the areas needing improvement.":average>=50?"A structured revision plan and additional support are recommended.":"Focused academic support and close monitoring of progress are recommended.";
-    return {
-      teacher:name+" has an average of "+displayAverage+"% across "+evidence+", reflecting "+level+" academic performance. "+guidance,
-      principal:"The recorded assessment results show an average of "+displayAverage+"% across "+evidence+". "+guidance,
-      note:"Suggested from saved scores in "+evidence+". Review and edit before saving."+completeness
-    };
+    const band=commentBands.find(item=>average>=item.min);
+    // Stable per learner and term. Reopening a draft never randomizes its text.
+    const report=editor.report||{};
+    const key=[report.enrollment_id||editor.student?.id||report.id,report.term_id||editor.student?.term_id].join("/");
+    let seed=0;
+    for(const char of key)seed=(Math.imul(31,seed)+char.charCodeAt(0))>>>0;
+    const teacher=band.teacher[seed%band.teacher.length];
+    const principal=band.principal[(seed>>>8)%band.principal.length];
+    const note="Suggestions use "+recorded.length+" saved subject "+(recorded.length===1?"result":"results")+
+      " ("+average.toFixed(1)+"% average). "+(recorded.length<subjects.length?"Some subjects have no recorded score. ":"")+"Review before saving.";
+    return {teacher,principal,band,note};
+  }
+  function bindCommentSuggestion(button,field,options,initial){
+    if(!button||!options)return;
+    const label=()=>{button.textContent=options.includes(field.value)?"Try another suggestion":"Use academic suggestion";};
+    label();
+    field.addEventListener("input",label);
+    button.addEventListener("click",async()=>{
+      const current=field.value,index=options.indexOf(current);
+      if(current.trim()&&index<0){
+        const replace=await window.EdusentiaConfirm("Replace your current comment with an academic suggestion? The saved report will stay unchanged until you save.");
+        if(!replace||!field.isConnected||field.value!==current)return;
+      }
+      field.value=index<0?initial:options[(index+1)%options.length];
+      field.dispatchEvent(new Event("input",{bubbles:true}));
+    });
   }
   function renderReportEditor(editor){
     const box=byId("reportWorkspace");if(!box)return;
@@ -498,8 +582,8 @@
         <label class="field"><span>Attitude</span><input name="attitude" value="${esc(report.attitude||"")}" ${editor.can_edit_fields?"":"disabled"}></label>
         <label class="field"><span>Conduct</span><input name="conduct" value="${esc(report.conduct||"")}" ${editor.can_edit_fields?"":"disabled"}></label>
         <label class="field full"><span>Interest / talent</span><input name="interest" value="${esc(report.interest||"")}" ${editor.can_edit_fields?"":"disabled"}></label>
-        <label class="field full"><span>Class teacher comment ${canTeacherComment?'<button id="reportSuggestTeacher" type="button" class="button ghost small">Use academic suggestion</button>':""}</span><textarea name="teacher_comment" ${canTeacherComment?"":"disabled"}>${esc(proposedTeacher)}</textarea></label>
-        <label class="field full"><span>Principal comment ${canPrincipalComment?'<button id="reportSuggestPrincipal" type="button" class="button ghost small">Use academic suggestion</button>':""}</span><textarea name="head_comment" ${canPrincipalComment?"":"disabled"}>${esc(proposedPrincipal)}</textarea></label><p class="muted" style="grid-column:1/-1">${esc(suggestions.note)} Principal comments must be saved separately before approval.</p>
+        <label class="field full"><span>Class teacher comment ${canTeacherComment&&suggestions.teacher?'<button id="reportSuggestTeacher" type="button" class="button ghost small">Use academic suggestion</button>':""}</span><textarea name="teacher_comment" ${canTeacherComment?"":"disabled"}>${esc(proposedTeacher)}</textarea></label>
+        <label class="field full"><span>Principal comment ${canPrincipalComment&&suggestions.principal?'<button id="reportSuggestPrincipal" type="button" class="button ghost small">Use academic suggestion</button>':""}</span><textarea name="head_comment" ${canPrincipalComment?"":"disabled"}>${esc(proposedPrincipal)}</textarea></label><p class="muted" style="grid-column:1/-1">${canTeacherComment||canPrincipalComment?esc(suggestions.note):""}${canPrincipalComment?" Save the principal’s comment separately before approval.":""}</p>
       </div>
       <div class="section-title"><h4>Subject results</h4><span class="chip">${subjects.filter(hasSavedMark).length} recorded</span></div>
       ${hasSbaSubjects?'<div class="panel pad" style="margin:8px 0;background:#eff6ff;border-left:3px solid #2563a8"><strong>Marks managed in SBA Scores Entry</strong><p class="muted">These columns show weighted contributions, not the original raw marks. Open SBA Scores Entry to view or correct raw marks. Report comments and conduct fields can still be saved without rewriting scores.</p></div>':""}
@@ -543,8 +627,9 @@
       return {report_id:report.id||null,enrollment_id:report.enrollment_id,term_id:report.term_id,fields:editor.can_edit_fields?{attitude:v.attitude||"",conduct:v.conduct||"",interest:v.interest||"",teacher_comment:canTeacherComment?v.teacher_comment||"":report.teacher_comment||"",promoted_to_class_id:report.promoted_to_class_id||null}:{},subjects:scored,reason:"Report assessment updated from Neon testing workspace"};
     };
     byId("reportEditorForm").onsubmit=async e=>{e.preventDefault();const button=byId("reportSaveAdvanced");if(button)button.disabled=true;try{const saved=await certified("save_report_card",{payload:collect(),expected_version:Number(report.version||0)});renderReportEditor(saved);}catch(error){showMessage("reportEditorMessage",friendly(error));}finally{if(button)button.disabled=false;}};
-    byId("reportSuggestTeacher")?.addEventListener("click",()=>{if(suggestions.teacher)byId("reportEditorForm").elements.teacher_comment.value=suggestions.teacher;else showMessage("reportEditorMessage",suggestions.note);});
-    byId("reportSuggestPrincipal")?.addEventListener("click",()=>{if(suggestions.principal)byId("reportEditorForm").elements.head_comment.value=suggestions.principal;else showMessage("reportEditorMessage",suggestions.note);});
+    const fields=byId("reportEditorForm").elements;
+    bindCommentSuggestion(byId("reportSuggestTeacher"),fields.teacher_comment,suggestions.band?.teacher,suggestions.teacher);
+    bindCommentSuggestion(byId("reportSuggestPrincipal"),fields.head_comment,suggestions.band?.principal,suggestions.principal);
     byId("reportSavePrincipalComment")?.addEventListener("click",async()=>{
       const button=byId("reportSavePrincipalComment");button.disabled=true;
       try{
