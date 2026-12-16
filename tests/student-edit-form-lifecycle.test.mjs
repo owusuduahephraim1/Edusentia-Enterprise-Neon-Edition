@@ -41,6 +41,7 @@ test("existing student save completes after event.currentTarget expires during p
     id:studentId,
     student:{id:studentId, admission_no:values.admission_no, photo_url:studentId+"/previous.jpg"},
     studentForm:form, teacherEdit:false, localPhotoPreview:"",
+    guardian:{}, guardians:[], directoryReady:true, previousPortal:"",
     byId:key=>key==="studentCertifiedSave"?button:key==="studentPhotoFile"?{files:[file]}:null,
     formValues:given=>{assert.equal(given,form);return values;},
     canEditStudent:async target=>{
@@ -105,4 +106,22 @@ test("failed permission check blocks writes and keeps the edit dialog open", asy
   assert.equal(button.disabled,false);
   assert.equal(failures.length,1);
   assert.match(failures[0].message,/not assigned/i);
+});
+
+test("linking a sibling requires confirmation and a failed lookup preserves the original account",async()=>{
+  const saved=[],errors=[];
+  const context={
+    id:"second", student:{admission_no:"T2"},studentForm:{elements:{}},teacherEdit:false,localPhotoPreview:"",
+    guardian:{can_view_reports:false},guardians:[{id:"family",full_name:"Parent"}],directoryReady:true,previousPortal:"",
+    window:{EdusentiaConfirm:async()=>false},byId:()=>({}),canEditStudent:async()=>true,
+    formValues:()=>({guardian_name:"Parent",guardian_auth_user_id:"family",first_name:"Second"}),
+    certified:async(method,{payload})=>{assert.equal(method,"save_student");saved.push(payload.guardian);return {};},
+    closeModal(){},loadCertifiedStudents:async()=>{},friendly:String,showMessage:(_,message)=>errors.push(message)
+  };
+  const submit=()=>studentSubmitHandler(context)({preventDefault(){}});
+  await submit();assert.equal(saved.length,0);
+  context.window.EdusentiaConfirm=async()=>true;
+  await submit();assert.equal(saved[0].auth_user_id,"family");assert.equal(saved[0].can_view_reports,false);
+  context.previousPortal="original";context.directoryReady=false;
+  await submit();assert.equal(saved[1].auth_user_id,"original");assert.deepEqual(errors,[]);
 });
