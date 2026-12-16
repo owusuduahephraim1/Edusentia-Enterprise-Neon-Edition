@@ -9,6 +9,7 @@ import {createHash} from "node:crypto";
 const origin="https://app.edusentia.com/";
 const schoolPage="index.html",platformPage="platform-saas-admin.html",applicantPage="applicant-status.html",adminSetupPage="admin-setup.html",registrationPage="register.html",applicantSetupPage="applicant-setup.html";
 const schoolAssets=[
+  "guardian-workspace.js","guardian-workspace.css","native-smart-push-optin.js","tenant-student-services-v1.js",
   "app.js",
   // System-wide Users and Access must be verified on the actual live
   // Cloudflare custom domain, not inferred from a successful GitHub merge.
