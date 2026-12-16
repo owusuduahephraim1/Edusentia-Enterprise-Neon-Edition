@@ -150,6 +150,7 @@
     return EXTERNAL_NAV_VIEW_PREFIX+externalNavKey(identity);
   }
   function externalNavForCurrentSession(view){
+    if(state.session?.membership?.role==="parent_guardian")return null;
     const item=externalNavRegistry.get(String(view||""));
     const userId=String(state.session?.user?.id||"");
     return item&&item.userId===userId?item:null;
@@ -668,7 +669,7 @@
       return;
     }
     renderNav();
-    if(role()!=="parent_guardian")void loadNotificationCount();
+    void loadNotificationCount();
     await navigate("dashboard");
   }
 
@@ -796,7 +797,7 @@
       return;
     }
     const revision=++navigationRevision;
-    const external=role()==="parent_guardian"?null:externalNavForCurrentSession(id);
+    const external=externalNavForCurrentSession(id);
     if(external){
       state.view=external.view;
       beginExternalWorkspaceLoading(external.label);
@@ -1202,6 +1203,7 @@
   }
 
   async function loadNotificationCount(){
+    if(state.session?.membership?.role==="parent_guardian")return;
     if(!state.session)return;
     try{
       const data=await certified("list_notifications",{page_number:1,page_size:5});
