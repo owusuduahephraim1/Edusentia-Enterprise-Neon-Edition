@@ -188,9 +188,15 @@ try{
    assert.doesNotMatch(visible,/hidden-id|Internal draft|Operational access|MFA session/);
    assert((await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)),name+" overflows at "+width);
    if(name==="dashboard"){
+    assert.equal(await page.locator(".gw-profile").count(),2);
+    await page.locator('[data-arg="1|family_results"]').click();
+    await page.getByText("There are no published reports for this child yet.").waitFor({timeout:4000});
+    assert.doesNotMatch(await page.locator("#content").innerText(),/Arts|90%/);
+    await page.evaluate(()=>EdusentiaShell.navigate("dashboard"));
     await page.selectOption("#gw-child","1");await page.getByText("An overview for Jo").waitFor();
     await page.selectOption("#gw-child","0");await page.getByText("An overview for Alex").waitFor();
    }
+   if(name==="children")assert.equal(await page.locator(".gw-profile").count(),2);
    if(name==="family_results")assert.match(visible,/Arts/);
    if(name==="family_attendance"){assert.match(visible,/100%/);assert.match(visible,/Unmarked/);await page.selectOption("#gw-period","2026-12");assert.equal(await page.locator(".gw-month [data-mark=present]").count(),1);}
    if(name==="family_fees"){await page.click('[data-gw="receipt"]');assert.match(await page.locator("dialog").innerText(),/G-01/);await page.click('[data-gw="close"]');}
