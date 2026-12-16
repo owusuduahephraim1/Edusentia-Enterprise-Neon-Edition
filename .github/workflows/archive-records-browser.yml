@@ -1,0 +1,26 @@
+name: Archive Records browser acceptance
+on:
+  pull_request:
+    paths:
+      - 'frontend/archive-records.*'
+      - 'tests/archive-records-browser.mjs'
+      - '.github/workflows/archive-records-browser.yml'
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - run: |
+          mkdir sandbox
+          cp -r frontend tests sandbox/
+          cd sandbox
+          echo '{"private":true}' > package.json
+          npm install --ignore-scripts --no-audit --no-fund playwright@1.55.1 jszip@3.10.1
+          npx playwright install chromium
+          node tests/archive-records-browser.mjs
