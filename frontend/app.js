@@ -96,6 +96,7 @@
     byId("openUpgradePlan")?.addEventListener("click",()=>navigate("plan_upgrade"));
   }
   function orderedNavItems(){
+    if(role()==="parent_guardian"&&window.EdusentiaFamily)return window.EdusentiaFamily.menu();
     let order=ROLE_NAV_IDS[role()]||["dashboard"];
     if(["class_teacher","subject_teacher"].includes(role())){
       // Place this teaching feature directly after My Subjects, as proposed.
@@ -667,7 +668,7 @@
       return;
     }
     renderNav();
-    void loadNotificationCount();
+    if(role()!=="parent_guardian")void loadNotificationCount();
     await navigate("dashboard");
   }
 
@@ -760,6 +761,7 @@
     sync();
   }
   function renderNav(){
+    byId("mainNav")?.classList?.toggle("gw-nav",role()==="parent_guardian");
     const nav=byId("mainNav");
     const items=orderedNavItems();
     if(state.access?.mode==="restricted"){
@@ -794,7 +796,7 @@
       return;
     }
     const revision=++navigationRevision;
-    const external=externalNavForCurrentSession(id);
+    const external=role()==="parent_guardian"?null:externalNavForCurrentSession(id);
     if(external){
       state.view=external.view;
       beginExternalWorkspaceLoading(external.label);
