@@ -534,6 +534,43 @@
       field.dispatchEvent(new Event("input",{bubbles:true}));
     });
   }
+  // Display only. The workbook uses saved contributions, except for the
+  // original exam mark. Never submit these values as assessment inputs.
+  function sbaWorkbookReference(subject){
+    if(!hasSavedMark(subject)||!Array.isArray(subject.components))return "";
+    const number=value=>(typeof value==="number"||typeof value==="string")&&
+      String(value).trim()!==""&&Number.isFinite(Number(value))?Number(value):null;
+    const components=subject.components.map(c=>{
+      const raw=c.entered===false?null:number(c.raw_score);
+      const weighted=raw===null?null:number(c.weighted_score);
+      const code=String(c.code||"").toUpperCase().replace(/[\s_-]/g,"");
+      const exam=/exam|end.?term|end.?of.?term|final.?assessment|final.?test/i.test(code+" "+(c.name||""));
+      const label=({TEST1:"Test1",TEST2:"Test2",GROUP:"Group",PROJECT:"Project"})[code]||c.name||c.code||"Classwork";
+      return {raw,weighted,exam,label,weight:number(c.weight)};
+    });
+    const coursework=components.filter(c=>!c.exam),exams=components.filter(c=>c.exam);
+    if(!coursework.length||!exams.length)return "";
+    const sum=(rows,key,scale=100)=>rows.every(c=>c[key]!==null)?
+      rows.reduce((n,c)=>n+Math.round(c[key]*scale),0)/scale:null;
+    const a=sum(coursework,"weighted"),b=sum(exams,"weighted");
+    const label=(rows,letter)=>{
+      const weight=sum(rows,"weight",1000);
+      return weight===null?letter:weight+"% "+letter;
+    };
+    const item=(title,value,red=false)=>'<span class="eds-workbook-item'+(red?' eds-workbook-total':'')+'">'+
+      esc(title)+' <b>('+(value===null?"—":value)+')</b></span>';
+    const total=a===null||b===null?null:number(subject.total_score);
+    const values=[
+      ...coursework.map(c=>item(c.label,c.weighted)),
+      item("= "+label(coursework,"A"),a,true),
+      ...exams.map(c=>item(exams.length===1?"Term Exams":c.label,c.raw)),
+      item(label(exams,"B"),b),
+      item("Total A+B",total,true)
+    ];
+    return '<div class="eds-workbook-reference" role="group" aria-label="SBA Workbook Reference">'+
+      '<strong>SBA Workbook Reference <small>(for manual entry)</small></strong>'+
+      '<div class="eds-workbook-values">'+values.join("")+'</div></div>';
+  }
   function renderReportEditor(editor){
     const box=byId("reportWorkspace");if(!box)return;
     const report=editor?.report||{},student=editor?.student||{},subjects=Array.isArray(editor?.subjects)?editor.subjects:[],publication=(editor?.publications||[]).find(p=>!p.revoked_at);
@@ -546,6 +583,7 @@
       String(scope.subject_id)===String(subject.subject_id));
     const visibleSubjects=subjects.filter(s=>hasSavedMark(s)||(s.can_score&&!sbaSubjectMode(s)));
     const hasSbaSubjects=visibleSubjects.some(sbaSubjectMode);
+    const showWorkbook=["class_teacher","subject_teacher"].includes(currentRole());
     // SBA report columns show canonical weighted contributions, not raw
     // marks. Only manually managed subjects use editable raw-score controls.
     // Never send displayed weighted values back as raw assessment entries.
@@ -596,6 +634,7 @@
           <div class="eds-report-subject-body">
             <div class="eds-report-component-grid" role="group" aria-label="${esc(s.subject_name||"Subject")} assessment components">
               ${(s.components||[]).length?(s.components||[]).map(c=>renderReportComponent(c,i,sbaSubjectMode(s),s.can_score)).join(""):'<p class="muted">No assessment components configured for this subject.</p>'}
+              ${showWorkbook&&sbaSubjectMode(s)?sbaWorkbookReference(s):""}
             </div>
             <div class="eds-report-subject-summary" aria-label="Final subject results">
               <div class="eds-report-subject-summary-item"><span>Total</span><strong>${esc(hasSavedMark(s)?s.total_score??"—":"—")}</strong></div>
