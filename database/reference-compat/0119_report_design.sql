@@ -48,4 +48,13 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION public.guard_removed_design() FROM PUBLIC,edusentia_worker_runtime;
 CREATE TRIGGER guard_removed_design BEFORE INSERT OR UPDATE ON public.report_card_templates FOR EACH ROW EXECUTE FUNCTION public.guard_removed_design();
+CREATE FUNCTION public.pending_report_design_erasure() RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $$
+BEGIN
+ IF auth.uid() IS NULL OR public.current_app_role()::text IS DISTINCT FROM 'system_admin' OR public.is_system_admin() IS NOT TRUE THEN RAISE insufficient_privilege; END IF;
+ PERFORM public.require_sensitive_access();
+ RETURN (SELECT coalesce(jsonb_agg(x),'[]'::jsonb) FROM (SELECT object_key,range_key,revision FROM public.report_design_removals
+   WHERE tenant_id=app.current_tenant_id() AND erased_at IS NULL AND removed_at<now()-interval '10 seconds' ORDER BY removed_at LIMIT 8) x);
+END $$;
+REVOKE ALL ON FUNCTION public.pending_report_design_erasure() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.pending_report_design_erasure() TO edusentia_worker_runtime;
 INSERT INTO app.schema_migrations(version) VALUES('0119_report_design');
