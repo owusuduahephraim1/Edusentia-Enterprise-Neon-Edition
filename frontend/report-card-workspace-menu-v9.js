@@ -206,6 +206,8 @@
     const info=$(form,":scope > .panel.pad");
     const table=$(form,":scope > .table-wrap");
     for(const node of [heading,info,table])if(node)screens.subjects.append(node);
+    screens.subjects.tabIndex=0;
+    screens.subjects.setAttribute("aria-label","Scroll subject results");
     const workflow=$(box,":scope > section.panel.pad");
     if(workflow)screens.history.append(workflow);
     else{
