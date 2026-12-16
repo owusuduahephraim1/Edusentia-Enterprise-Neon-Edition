@@ -25,7 +25,14 @@ CREATE OR REPLACE FUNCTION public.report_position(target_report_id uuid) RETURNS
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $$
 DECLARE result jsonb;
 BEGIN
- IF auth.uid() IS NULL OR public.can_view_report(target_report_id) IS NOT TRUE THEN RAISE insufficient_privilege; END IF;
+ IF auth.uid() IS NULL THEN RAISE insufficient_privilege; END IF;
+ IF public.can_view_report(target_report_id) IS NOT TRUE AND NOT EXISTS(
+    SELECT FROM public.student_reports r JOIN public.enrollments e ON e.id=r.enrollment_id
+    JOIN public.students s ON s.id=e.student_id
+    WHERE r.id=target_report_id AND public.current_app_role()='student' AND s.profile_id=auth.uid()
+      AND s.deleted_at IS NULL AND r.status='published' AND r.deleted_at IS NULL
+      AND NOT coalesce((public.finance_student_hold_status(s.id)->>'block_grade_details')::boolean,false))
+ THEN RAISE insufficient_privilege; END IF;
  WITH target AS (
   SELECT e.class_id,r.term_id,e.academic_year_id FROM public.student_reports r
   JOIN public.enrollments e ON e.id=r.enrollment_id
@@ -98,6 +105,14 @@ BEGIN
     FROM public.headteachers h WHERE h.active AND h.deleted_at IS NULL AND h.employment_status='active'
     ORDER BY CASE WHEN btrim(coalesce(h.signature_path,''))<>'' THEN 0 ELSE 1 END,h.updated_at DESC,h.created_at DESC LIMIT 1
    ) signer ON true WHERE r.id=NEW.report_id;$new$);
+  EXECUTE src;
+
+  SELECT pg_get_functiondef(oid),md5(prosrc) INTO STRICT src,digest FROM pg_proc
+    WHERE pronamespace='public'::regnamespace AND proname='finance_portal_report_detail' AND prosecdef;
+  IF digest<>'b64da3e3520515909a676fa2114278bf' THEN RAISE EXCEPTION 'SOURCE_DRIFT_FINANCE_PORTAL_REPORT_DETAIL'; END IF;
+  src:=replace(src,$old$'head_comment',r.head_comment,$old$,$new$'head_comment',r.head_comment,'direct_principal_comment',r.direct_principal_comment,$new$);
+  src:=replace(src,$old$r.attendance_present$old$,$new$r.days_present$new$);
+  src:=replace(src,$old$r.attendance_total$old$,$new$r.days_school_opened$new$);
   EXECUTE src;
 
 END $patch$;
