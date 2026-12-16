@@ -109,15 +109,17 @@
     if(!main)return;
     const notifications=title?.textContent?.trim()==="Notifications";
     const guardian=role==="parent_guardian";
-    if((guardian&&(notifications||!title||/dashboard|portal|home/i.test(title.textContent)))||(notifications&&role==="system_admin"))void family(main,role);
+    if(guardian&&window.EdusentiaFamily){
+      if(window.EdusentiaShell.state.view!=="notifications"||!main.querySelector(".gw"))return;
+    }else if((guardian||role==="system_admin")&&notifications)void family(main,role);
     if(!android||(!notifications&&!guardian)||(!guardian&&!["class_teacher","subject_teacher"].includes(role)))return;
     mounting=true;
     const panel=document.createElement("section");
     panel.className="panel pad";panel.id="edusentiaPushPanel";
     panel.innerHTML='<h4>Android background reminders</h4><p id="edusentiaPushStatus" class="muted" role="status">Checking school notification activation…</p><div class="button-row"><button type="button" class="button secondary small" id="edusentiaPushEnable" hidden>Enable on this device</button><button type="button" class="button outline small" id="edusentiaPushDisable" hidden>Disable this session</button></div><form id="edusentiaPushPreferences" class="form-stack" hidden><div class="form-grid"><label class="field"><span><input type="checkbox" name="attendance"> Attendance reminders</span></label><label class="field"><span><input type="checkbox" name="sba"> Incomplete SBA reminders</span></label><label class="field"><span>Quiet hours start (Ghana time)</span><input name="quietStart" type="time" required value="20:00"></label><label class="field"><span>Quiet hours end (Ghana time)</span><input name="quietEnd" type="time" required value="06:00"></label></div><p class="muted">Notifications are suppressed during quiet hours. Reminders require an active school licence and a verified teacher session.</p><div class="button-row"><button class="button secondary small" type="submit">Save notification preferences</button></div></form>';
-    main.insertBefore(panel,main.querySelector("section.panel")||null);
+    if(guardian)main.appendChild(panel);else main.insertBefore(panel,main.querySelector("section.panel")||null);
     const status=panel.querySelector("#edusentiaPushStatus"),enable=panel.querySelector("#edusentiaPushEnable"),disable=panel.querySelector("#edusentiaPushDisable"),prefsForm=panel.querySelector("#edusentiaPushPreferences");
-    if(guardian){for(const name of ["attendance","sba"])prefsForm.elements[name].closest("label").hidden=true;}
+    if(guardian){panel.querySelector("h4").textContent="Android family alerts";prefsForm.querySelector("p").textContent="Quiet hours follow Ghana time. Only verified links receive alerts.";for(const name of ["attendance","sba"])prefsForm.elements[name].closest("label").hidden=true;}
     try{
       // The current production Worker may not yet provide the protected
       // device-enrollment route. A 404 means OFF, not an Android/Firebase error.
@@ -191,7 +193,7 @@
           disable.hidden=false;
           prefsForm.hidden=false;
         }catch{
-          status.textContent="Enrollment incomplete. Verify MFA, check school access and retry.";
+          status.textContent=guardian?"Check school verification and device permission, then retry.":"Enrollment incomplete. Verify MFA, check school access and retry.";
           // Do not invalidate an earlier valid registration on a transient
           // token rotation failure; backend authorization remains authoritative.
           if(!autoRefresh&&preferences.registeredDeviceCount===0)
@@ -217,7 +219,7 @@
         }catch{status.textContent="Could not confirm revocation. Retry while signed in.";}
         finally{disable.disabled=false;}
       });
-    }catch{status.textContent="Check your MFA session and school access. Your existing school notifications are unchanged.";}
+    }catch{status.textContent=guardian?"Check your connection and guardian link.":"Check your MFA session and school access. Your existing school notifications are unchanged.";}
     finally{mounting=false;}
   }
   const observer=new MutationObserver(()=>{void mount();});
