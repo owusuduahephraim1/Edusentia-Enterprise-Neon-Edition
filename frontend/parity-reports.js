@@ -99,7 +99,9 @@
         node.hidden=false;
         node.dataset.kind="error";
         node.textContent="This report could not be prepared.\n\n"+message+
-          "\n\nReturn to Report Cards and refresh the report. If this continues, share the error with your school administrator.";
+          "\n\n"+(/(?:template|uploaded design).*(?:unavailable|not found|missing)/i.test(message)
+            ?"Ask your administrator to check School Settings → Uploaded Report Card Designs for this class."
+            :"Return to Report Cards and refresh the report. If this continues, share the error with your school administrator.");
       }else{
         popup.document.body.textContent="Report preview error: "+message;
       }
