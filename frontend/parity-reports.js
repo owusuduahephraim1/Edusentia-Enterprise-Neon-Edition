@@ -255,7 +255,7 @@
     const box=byId("reportResults");if(!box)return;box.innerHTML=loading("Loading report cards");
     try{
       const data=await certified("list_report_cards_v6",{target_term_id:byId("reportTerm")?.value||null,target_class_id:byId("reportClass")?.value||null,target_status:byId("reportStatus")?.value||null,search_text:byId("reportSearch")?.value?.trim()||"",archive_filter:"active",page_number:reportPage,page_size:50}),rows=Array.isArray(data?.rows)?data.rows:[],total=Number(data?.total??rows.length),start=total?(reportPage-1)*50+1:0,end=Math.min(reportPage*50,total);
-      box.innerHTML=(rows.length?`<div class="table-wrap"><table><thead><tr><th>Student</th><th>Class</th><th>Term</th><th>Average</th><th>Status</th><th>Updated</th><th></th></tr></thead><tbody>${rows.map(row=>`<tr><td><div class="cell-copy"><strong>${esc(row.student_name||"Student")}</strong><small>${esc(row.report_number||row.admission_no||"")}</small></div></td><td>${esc(row.class_name||"—")}</td><td>${esc(row.term_name||"—")}</td><td><strong>${Number(row.average||0).toFixed(1)}%</strong></td><td>${status(row.status||"draft")}</td><td>${formatDateTime(row.updated_at)}</td><td><button class="button secondary small" data-report-open="${esc(row.id)}">Open</button>${["draft","returned"].includes(String(row.status||""))&&currentRole()!=="principal"?'<button class="button danger small" data-report-delete="'+esc(row.id)+'">Delete</button>':""}</td></tr>`).join("")}</tbody></table></div>`:empty("No report cards match the current filters."))+`<div class="panel-footer"><span>${start}–${end} of ${total}</span><div class="button-row"><button class="button ghost small" id="reportPrevious" type="button" ${reportPage<=1?"disabled":""}>Previous</button><button class="button ghost small" id="reportNext" type="button" ${end>=total?"disabled":""}>Next</button></div></div>`;
+      box.innerHTML=(rows.length?`<div class="table-wrap"><table><thead><tr><th>Student</th><th>Class</th><th>Term</th><th>Average</th><th>Status</th><th>Updated</th><th></th></tr></thead><tbody>${rows.map(row=>`<tr><td><div class="cell-copy"><strong>${esc(row.student_name||"Student")}</strong><small>${esc(row.report_number||row.admission_no||"")}</small></div></td><td>${esc(row.class_name||"—")}</td><td>${esc(row.term_name||"—")}</td><td><strong>${Number(row.average||0).toFixed(1)}%</strong></td><td>${status(row.status||"draft")}</td><td>${formatDateTime(row.updated_at)}</td><td><button class="button secondary small" data-report-open="${esc(row.id)}">Open</button>${["draft","returned"].includes(String(row.status||""))&&!row.published_at&&currentRole()!=="principal"?'<button class="button danger small" data-report-delete="'+esc(row.id)+'">Delete</button>':""}</td></tr>`).join("")}</tbody></table></div>`:empty("No report cards match the current filters."))+`<div class="panel-footer"><span>${start}–${end} of ${total}</span><div class="button-row"><button class="button ghost small" id="reportPrevious" type="button" ${reportPage<=1?"disabled":""}>Previous</button><button class="button ghost small" id="reportNext" type="button" ${end>=total?"disabled":""}>Next</button></div></div>`;
       byId("reportPrevious")?.addEventListener("click",()=>{if(reportPage>1){reportPage-=1;loadReportList();}});
       byId("reportNext")?.addEventListener("click",()=>{if(end<total){reportPage+=1;loadReportList();}});
       box.querySelectorAll("[data-report-open]").forEach(b=>b.onclick=()=>openReportEditor(b.dataset.reportOpen,null,null));
@@ -571,6 +571,47 @@
       '<strong>SBA Workbook Reference <small>(for manual entry)</small></strong>'+
       '<div class="eds-workbook-values">'+values.join("")+'</div></div>';
   }
+  // A second native dialog keeps focus and Escape inside the confirmation,
+  // above the report workspace in the browser and Windows WebView.
+  function confirmReportCorrection(student,republish=false){
+    return new Promise(resolve=>{
+      const dialog=document.createElement("dialog");
+      dialog.className="eds-correction-dialog";
+      dialog.setAttribute("aria-labelledby","edsCorrectionTitle");
+      dialog.setAttribute("aria-describedby","edsCorrectionImpact");
+      dialog.innerHTML=`<form method="dialog">
+        <h3 id="edsCorrectionTitle">${republish?"Republish corrected report?":"Undo publication for correction?"}</h3>
+        <strong>${esc([student.full_name,student.class_name,student.term_name].filter(Boolean).join(" · "))}</strong>
+        <p id="edsCorrectionImpact">${republish?
+          "The saved version will be available to linked guardians again. Edusentia will record you as its publisher and queue the usual family alert.":
+          "Only this report will be hidden from guardians. Edusentia keeps the previous version and records your reason in History. Copies already downloaded cannot be recalled."}</p>
+        ${republish?"":`<label class="field"><span>Reason for correction</span>
+          <textarea name="reason" rows="3" minlength="10" maxlength="500" required autofocus aria-describedby="edsReasonHint"></textarea>
+          <small id="edsReasonHint">Use 10 to 500 characters. Your reason will appear in the workflow history.</small></label>`}
+        <div class="page-actions">
+          <button type="button" class="button secondary" data-cancel>Cancel</button>
+          <button type="submit" class="button ${republish?"success":"danger"}">${republish?"Republish Report":"Undo Publication"}</button>
+        </div></form>`;
+      const reason=dialog.querySelector("textarea");
+      const confirm=dialog.querySelector('[type="submit"]');
+      if(reason){
+        confirm.disabled=true;
+        reason.oninput=()=>{confirm.disabled=reason.value.trim().replace(/\s+/g," ").length<10;};
+      }
+      let result=null;
+      dialog.querySelector("[data-cancel]").onclick=()=>dialog.close();
+      dialog.querySelector("form").onsubmit=event=>{
+        event.preventDefault();
+        if(confirm.disabled)return;
+        result=reason?"Teacher correction: "+reason.value.trim():"Corrected report republished";
+        dialog.close();
+      };
+      dialog.onclose=()=>{dialog.remove();resolve(result);};
+      document.body.append(dialog);
+      dialog.showModal();
+    });
+  }
+
   function renderReportEditor(editor){
     const box=byId("reportWorkspace");if(!box)return;
     const report=editor?.report||{},student=editor?.student||{},subjects=Array.isArray(editor?.subjects)?editor.subjects:[],publication=(editor?.publications||[]).find(p=>!p.revoked_at);
@@ -583,6 +624,10 @@
       String(scope.subject_id)===String(subject.subject_id));
     const visibleSubjects=subjects.filter(s=>hasSavedMark(s)||(s.can_score&&!sbaSubjectMode(s)));
     const hasSbaSubjects=visibleSubjects.some(sbaSubjectMode);
+    const classTeacher=currentRole()==="class_teacher";
+    const teacherRecall=classTeacher&&report.status==="published";
+    const correction=report.status==="returned"&&(editor.workflow||[]).some((entry,index)=>
+      index===0&&entry.from_status==="published"&&entry.to_status==="returned"&&String(entry.comment||"").startsWith("Teacher correction: "));
     const showWorkbook=["class_teacher","subject_teacher"].includes(currentRole());
     // SBA report columns show canonical weighted contributions, not raw
     // marks. Only manually managed subjects use editable raw-score controls.
@@ -613,7 +658,7 @@
     const proposedTeacher=canTeacherComment&&!String(report.teacher_comment||"").trim()?suggestions.teacher:report.teacher_comment||"";
     const proposedPrincipal=canPrincipalComment&&!String(report.head_comment||"").trim()?suggestions.principal:report.head_comment||"";
     const reportPhoto=student.photo_url?`<span class="staff-avatar-photo"><img id="reportStudentPhoto" alt="Student photograph"><span>${esc(reportStudentInitials(student))}</span></span>`:`<span class="avatar">${esc(reportStudentInitials(student))}</span>`;
-    box.innerHTML=`<div class="panel-header"><div class="cell-main">${reportPhoto}<span class="cell-copy"><h3>${esc(student.full_name||"Student report")}</h3><p>${esc(student.admission_no||"")} • ${esc(student.class_name||"")} • ${esc(student.term_name||"")} • ${status(report.status||"draft")}</p></span></div><div class="page-actions">${report.id?'<button id="reportRefresh" class="button ghost small" type="button">Refresh</button><button id="reportPrintLatest" class="button outline small" type="button">Print / Save PDF</button>':""}${publication?'<button id="reportPdfDownload" class="button secondary small" type="button">Download official PDF</button>':""}${report.id&&report.status==="published"?'<button id="reportPdfUpload" class="button secondary small" type="button">Upload official PDF</button>':""}</div></div>
+    box.innerHTML=`<div class="panel-header"><div class="cell-main">${reportPhoto}<span class="cell-copy"><h3>${esc(student.full_name||"Student report")}</h3><p>${esc(student.admission_no||"")} • ${esc(student.class_name||"")} • ${esc(student.term_name||"")} • ${status(report.status||"draft")}${correction?" • Hidden from guardians during correction":""}</p></span></div><div class="page-actions">${report.id?'<button id="reportRefresh" class="button ghost small" type="button">Refresh</button><button id="reportPrintLatest" class="button outline small" type="button">Print / Save PDF</button>':""}${publication?'<button id="reportPdfDownload" class="button secondary small" type="button">Download official PDF</button>':""}${report.id&&report.status==="published"?'<button id="reportPdfUpload" class="button secondary small" type="button">Upload official PDF</button>':""}</div></div>
       <div class="panel-body"><form id="reportEditorForm" class="form-stack"><div class="form-grid">
         <label class="field"><span>Days school opened</span><input name="days_school_opened" type="number" min="0" readonly aria-readonly="true" value="${esc(report.days_school_opened??0)}"></label>
         <label class="field"><span>Days present</span><input name="days_present" type="number" min="0" readonly aria-readonly="true" value="${esc(report.days_present??0)}"></label><p class="muted form-grid full" style="grid-column:1/-1">Automatically calculated from saved class attendance for this student and term. Present and late count as days present; attendance cannot be edited through report cards.</p>
@@ -646,9 +691,17 @@
           </div>
         </article>`).join("")}
       </div>
-      <div class="page-actions">${editor.can_edit?'<button id="reportSaveAdvanced" class="button primary" type="submit">Save report</button>':""}${canPrincipalComment?'<button id="reportSavePrincipalComment" class="button primary" type="button">Save principal comment</button>':""}${(editor.allowed_transitions||[]).map(t=>{const direct=t==="published"&&["draft","returned"].includes(String(report.status||""));const label=t==="submitted"?"Submit for Principal approval":direct?"Publish directly (no approval)":t==="published"?"Publish approved report":String(t).replaceAll("_"," ");return `<button class="button ${direct?"success":"secondary"} report-transition" type="button" data-transition="${esc(t)}">${esc(label)}</button>`;}).join("")}${report.id&&["draft","returned"].includes(report.status||"")?'<button id="reportDeleteDraft" class="button danger" type="button">Delete draft</button>':""}</div><p id="reportEditorMessage" class="form-message hidden" role="alert"></p></form></div>
+      <div class="page-actions">${editor.can_edit?'<button id="reportSaveAdvanced" class="button primary" type="submit">Save report</button>':""}${canPrincipalComment?'<button id="reportSavePrincipalComment" class="button primary" type="button">Save principal comment</button>':""}${(editor.allowed_transitions||[]).map(t=>{const direct=t==="published"&&["draft","returned"].includes(String(report.status||""));const label=teacherRecall&&t==="returned"?"Undo Publication & Correct Report":correction&&direct?"Republish Report":t==="submitted"?"Submit for Principal approval":direct?"Publish directly (no approval)":t==="published"?"Publish approved report":String(t).replaceAll("_"," ");return `<button class="button ${teacherRecall&&t==="returned"?"danger":direct?"success":"secondary"} report-transition" type="button" data-transition="${esc(t)}">${esc(label)}</button>`;}).join("")}${report.id&&!report.published_at&&!editor.publications?.length&&["draft","returned"].includes(report.status||"")?'<button id="reportDeleteDraft" class="button danger" type="button">Delete draft</button>':""}</div><p id="reportEditorMessage" class="form-message hidden" role="alert"></p></form></div>
       ${report.id?`<section class="panel pad"><h4>Workflow history</h4><div class="timeline">${(editor.workflow||[]).slice(0,10).map(w=>`<div class="timeline-item"><span class="timeline-dot"></span><div class="timeline-copy"><strong>${esc(w.to_status||w.action||"Update")}</strong><small>${formatDateTime(w.created_at)}${w.comment?` • ${esc(w.comment)}`:""}</small></div></div>`).join("")||'<p class="muted">No workflow events.</p>'}</div></section>`:""}`;
     window.EdusentiaReportWorkspaceMenu?.enhance?.(box,editor);
+    if(correction&&classTeacher){
+      const note=document.createElement("p");
+      note.className="eds-correction-note";
+      note.textContent=(editor.allowed_transitions||[]).includes("published")?
+        "Review the saved changes, then choose Republish Report.":
+        "Save corrections here or in SBA Scores Entry. Refresh after SBA changes. Republication requires a saved revision and an open publication window.";
+      box.querySelector('[data-report-pane="comments"]')?.prepend(note);
+    }
     const collect=()=>{
       const v=formValues(byId("reportEditorForm"));
       const scored=subjects.filter(s=>s.can_score&&!sbaSubjectMode(s)).flatMap(s=>{
@@ -681,13 +734,28 @@
       try{
         const next=button.dataset.transition,direct=next==="published"&&["draft","returned"].includes(String(report.status||""));
         if(next==="approved"&&canPrincipalComment&&byId("reportEditorForm").elements.head_comment.value!==String(report.head_comment||""))throw new Error("Save the Principal comment before approving the report.");
-        if(next==="published"){
+        const undo=teacherRecall&&next==="returned",reissue=correction&&direct;
+        let confirmation;
+        if(undo||reissue){
+          if(box.closest("dialog")?.dataset.dirty==="true"){
+            showMessage("reportEditorMessage","Save your changes before continuing.");
+            return;
+          }
+          confirmation=await confirmReportCorrection(student,reissue);
+          if(!confirmation||!button.isConnected)return;
+        }else if(next==="published"){
           const question=direct?"Publish this report directly without Principal approval? It must have complete marks and a saved Class Teacher comment. This action will permanently record you as its publisher.":"Publish this Principal-approved report?";
           if(!await window.EdusentiaConfirm(question))return;
         }
         const commentText=direct?"Direct publication by assigned Class Teacher":next==="submitted"?"Submitted for Principal approval":next==="published"?"Published after Principal approval":"Report workflow transition";
-        const updated=await certified("transition_report_status",{target_report_id:report.id,target_status:next,comment_text:commentText,expected_version:Number(report.version||0)});
+        const updated=await certified("transition_report_status",{target_report_id:report.id,target_status:next,comment_text:confirmation||commentText,expected_version:Number(report.version||0)});
         renderReportEditor(updated);
+        if(undo||reissue){
+          if(undo)window.EdusentiaReportWorkspaceMenu?.activeTab?.(box.closest("dialog"),"comments");
+          window.EdusentiaNotify?.(undo?"Publication undone":"Report republished",
+            undo?"Save the correction here or in SBA Scores Entry. Refresh after an SBA change, then republish.":"The corrected version is now available to linked guardians.","success");
+        }
+        await loadReportList();
       }catch(error){showMessage("reportEditorMessage",friendly(error));}
       finally{button.disabled=false;}
     });
