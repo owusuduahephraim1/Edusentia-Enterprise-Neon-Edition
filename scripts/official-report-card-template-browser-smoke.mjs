@@ -131,16 +131,15 @@ try{
  await page.route(url=>url.pathname.endsWith("/pdfjs-3.11.174.min.js")&&url.searchParams.has("recovery"),route=>route.abort("failed"));
  await assert.rejects(()=>render("draft"),/could not load its built-in PDF renderer/i);
  await page.unrouteAll();
- const failure=await page.evaluate(async key=>{
+ await page.addScriptTag({path:path.join(frontend,"canonical-report-card-v1.js")});
+ const master=await page.evaluate(async key=>{
   const input={report:{id:"22222222-2222-4222-8222-222222222222",status:"draft"},student:{class_name:"Basic 3"},subjects:[]};
-  try{
-   await window.EdusentiaReportTemplate.generate(input,{school:{name:"NIPE INTERNATIONAL SCHOOL"},
+  const result=await window.EdusentiaReportTemplate.generate(input,{school:{name:"NIPE INTERNATIONAL SCHOOL"},
     api:{downloadFile:async()=>{throw Error("Should never fetch without template")}},
     certified:async()=>[]});
-   return false;
-  }catch(e){return /not assigned in protected storage/i.test(String(e.message));}
+  return result.type==="application/pdf" && result.size>12000;
  },key);
- assert(failure,"A missing Nipe template must fail closed, never print the generic layout");
+ assert(master,"Unassigned Basic 3 must render the built-in A4 master");
  assert.deepEqual(errors,[]);
  console.log("PASS actual browser PDF.js: protected A4 template renders as one-page PDF, safe draft and signed published QR variants; "+draft.size+"/"+official.size+" bytes");
 }finally{
