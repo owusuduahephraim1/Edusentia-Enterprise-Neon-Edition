@@ -60,6 +60,7 @@
   }
   const data=ws.value,kids=data.children,selected=kids.find(x=>x.id===selections.get(session))||kids[0];
   const badge=document.getElementById("notificationBadge");
+  document.getElementById("notificationButton")?.classList.toggle("hidden",!allowed("notifications"));
   if(badge){badge.textContent=data.unread>99?"99+":String(data.unread);badge.classList.toggle("hidden",!data.unread||!allowed("notifications"));}
   const reports=k=>academic.value?.children?.find(x=>x.id===k.id);
   const list=k=>(reports(k)?.reports||[]).filter(r=>r.status==="published");
@@ -91,7 +92,7 @@
    body='<div class="gw-grid">'+(Array.from(new Set(selected.timetable.map(r=>r.day))).map(d=>card(days[d]||d,selected.timetable.filter(r=>r.day===d).map(r=>line(r.start.slice(0,5)+" – "+r.end.slice(0,5),r.subject)).join(""))).join("")||card("Weekly timetable",empty("The school has not added active periods for this class.")))+'</div>';
   }else if(id==="family_fees"){
    const statement=fees.value?.children?.find(x=>x.id===selected.id)?.statement;
-   body=statement?card("Fee statements",statement.accounts.map(a=>line(period(a)+" · "+(a.invoice_no||"Term fees"),money(a.balance_remaining??a.balance)+" due")+line("Paid",money(a.paid))).join("")||empty("No fee statements yet."))+card("Payment history",statement.payments.map(p=>line(date(p.transaction_date)+" · "+(p.receipt_no||p.method),money(p.amount)+(p.reversed?" · Reversed":""))).join("")||empty("No payments recorded."))+action("Print statement","print"):card("Fees & Payments",empty("The school statement is unavailable. Please try again later."));
+   body=statement?card("Fee statements",statement.accounts.map(a=>line(period(a)+" · "+(a.invoice_no||"Term fees"),money(a.balance_remaining??a.balance)+" due")+line("Paid",money(a.paid))).join("")||empty("No fee statements yet."))+card("Payment history",statement.payments.map((p,i)=>line(date(p.transaction_date)+" · "+(p.receipt_no||p.method),money(p.amount)+(p.reversed?" · Reversed":""))+(p.receipt_no&&!p.reversed?action("View receipt","receipt",i):"")).join("")||empty("No payments recorded."))+action("Print statement","print"):card("Fees & Payments",empty("The school statement is unavailable. Please try again later."));
   }
   else if(id==="family_attendance"){
    body=card("Attendance register",'<div class="gw-actions"><label>Period <select id="gw-period"><option value="">Term to date</option></select></label>'+action("Download CSV","csv")+action("Print","print")+'</div><div id="gw-register"></div>');
@@ -129,12 +130,26 @@
   if(find("#gw-period")){
    const select=find("#gw-period"),source=selected.attendance;
    const monday=day=>{const d=new Date(day+"T00:00:00Z");d.setUTCDate(d.getUTCDate()-(d.getUTCDay()+6)%7);return d.toISOString().slice(0,10);};
+   const months=new Set(source.map(r=>r.date.slice(0,7)));
+   for(const month of months)select.add(new Option(new Date(month+"-01").toLocaleDateString("en-GB",{month:"long",year:"numeric",timeZone:"UTC"}),month));
+   function calendar(month){
+    const start=new Date(month+"-01T00:00:00Z");
+    const days=new Date(Date.UTC(start.getUTCFullYear(),start.getUTCMonth()+1,0)).getUTCDate();
+    const marks=new Map(register.map(r=>[r.date,r.status||"Unmarked"]));
+    const label=start.toLocaleString("en-GB",{month:"long",year:"numeric",timeZone:"UTC"});
+    return '<h5>'+esc(label)+'</h5><div class="gw-month">'+["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].map(name=>'<strong>'+name+'</strong>').join("")+
+     '<span></span>'.repeat((start.getUTCDay()+6)%7)+Array.from({length:days},(_,i)=>{
+      const key=month+"-"+String(i+1).padStart(2,"0"),mark=marks.get(key);
+      return '<span data-mark="'+esc(mark)+'" title="'+esc(mark||"No register")+'">'+(i+1)+'<small>'+esc(mark?mark[0].toUpperCase():"")+'</small></span>';
+     }).join("")+'</div>';
+   }
    for(const w of new Set(source.map(a=>monday(a.date))))select.add(new Option("Week of "+date(w),w));
    const paint=()=>{
-    register=source.filter(r=>!select.value||monday(r.date)===select.value);
+    register=source.filter(r=>!select.value||r.date.startsWith(select.value+"-")||monday(r.date)===select.value);
     const a=summary(register);
     find("#gw-register").innerHTML=line("Attendance",a.rate)+empty("Present and late marks count toward attendance. Excused and unmarked days are excluded.")+
      '<div class="gw-grid">'+line("Present",a.present)+line("Late",a.late)+line("Absent",a.absent)+line("Excused",a.excused)+line("Unmarked",a.unknown)+'</div>'+
+     (select.value.length===7?calendar(select.value):"")+
      (register.map(r=>line(date(r.date),r.status||"Unmarked")).join("")||empty("No attendance register is available for this period."));
    };
    select.onchange=paint;paint();
@@ -147,6 +162,13 @@
     if(gw==="child"){const [i,key]=arg.split("|");selections.set(session,kids[i].id);await go(key);}
     if(gw==="read"){await call("read",{id:arg});await go(id);}
     if(gw==="results")await grades(arg,find("#gw-report-"+arg));
+    if(gw==="receipt"){
+     const p=fees.value.children.find(x=>x.id===selected.id).statement.payments[arg];
+     const dialog=document.createElement("dialog");dialog.className="gw-receipt";
+     dialog.innerHTML=card("Payment receipt",line("School",H.state.boot.tenant.name)+line("Student",selected.full_name)+line("Receipt number",p.receipt_no)+line("Paid",money(p.amount))+line("Payment date",date(p.transaction_date))+line("Method",p.method||"—")+action("Print","print")+action("Close","close"));
+     root.appendChild(dialog);dialog.onclose=()=>dialog.remove();dialog.showModal();
+    }
+    if(gw==="close")b.closest("dialog").close();
     if(gw==="print")window.print();
     if(gw==="csv"){
      const csv=["Date,Status",...register.map(a=>a.date+","+(/^(present|absent|late|excused)$/.test(a.status)?a.status:"Unmarked"))].join("\r\n");
