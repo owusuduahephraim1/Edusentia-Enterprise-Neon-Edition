@@ -314,3 +314,6 @@
  #reportWorkspaceDialog[data-windows-report][data-active-tab="subjects"] .eds-report-metrics{grid-row:2}
  #reportWorkspaceDialog[data-windows-report][data-active-tab="subjects"] .eds-report-student-heading{grid-row:1}
 }
+@media screen and (max-height:800px) {
+ #reportWorkspaceDialog[data-windows-report][data-active-tab="subjects"] .eds-report-metrics{display:none!important}
+}
