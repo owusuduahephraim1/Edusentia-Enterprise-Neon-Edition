@@ -120,7 +120,7 @@
       '<label class="field"><span>Reason for intervention</span><select id="sbaReason"><option value="">Choose a reason</option>'+
       ['Teacher absent','Teacher on leave','Medical emergency','Teacher no longer employed','Other'].map(x=>'<option>'+x+'</option>').join("")+'</select></label>'+
       '<div id="sbaOtherWrap" hidden><label class="field"><span>Other reason</span><input id="sbaOther" maxlength="140" placeholder="Brief reason without personal details"></label></div>'+
-      '<label><input type="checkbox" id="sbaAbsent"> I confirm that the assigned class or subject teacher is unavailable.</label>'+
+      '<label class="sba-absence-confirm" for="sbaAbsent"><input type="checkbox" id="sbaAbsent"><span>I confirm that the assigned class or subject teacher is unavailable.</span></label>'+
       '<p role="alert" id="sbaEntryError"></p>',
       '<button type="button" class="button secondary" id="sbaCancelEntry">Cancel</button>'+
       '<button type="button" class="button primary" id="sbaConfirmEntry" disabled>Confirm and Enable Entry</button>');
