@@ -325,3 +325,45 @@
  }
  #reportWorkspaceDialog[data-windows-report] .eds-results-paging button:focus-visible{outline:2px solid #005ca8;outline-offset:1px}
 }
+
+/* Copying aid for the teacher's physical SBA workbook. */
+#reportWorkspaceDialog .eds-workbook-reference{
+  grid-column:1/-1;
+  min-width:0;
+  color:#203952;
+  background:#fff;
+  font-size:12px;
+  line-height:1.45;
+  font-variant-numeric:tabular-nums;
+  user-select:text;
+}
+#reportWorkspaceDialog .eds-workbook-reference small{font-size:inherit;font-weight:500}
+#reportWorkspaceDialog .eds-workbook-values{
+  display:flex;
+  flex-wrap:wrap;
+  gap:5px 0;
+  margin-top:5px;
+  margin-inline-start:-8px;
+}
+#reportWorkspaceDialog .eds-workbook-item{
+  max-width:100%;
+  box-sizing:border-box;
+  padding-inline:8px;
+  border-inline-start:1px solid #ccdae6;
+  font-weight:600;
+  color:#003c91;
+  overflow-wrap:anywhere;
+}
+#reportWorkspaceDialog .eds-workbook-item:first-child{border-color:transparent}
+#reportWorkspaceDialog .eds-workbook-total{color:#ad001b;font-weight:700}
+@media screen and (max-width:600px){
+  #reportWorkspaceDialog .eds-workbook-values{
+    display:grid;
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    margin-inline-start:0;
+  }
+  #reportWorkspaceDialog .eds-workbook-item:nth-child(odd){padding-inline-start:0;border:0}
+}
+@media print{
+  .eds-workbook-reference{display:none!important}
+}
