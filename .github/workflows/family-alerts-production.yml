@@ -6,6 +6,8 @@ on:
       - 'scripts/family-alerts-*.mjs'
       - 'database/reference-compat/0114_family_alerts.sql'
       - 'tests/family-alerts.sql'
+      - 'database/reference-compat/0115_guardian_workspace.sql'
+      - 'frontend/guardian-workspace.js'
       - 'frontend/native-smart-push-optin.js'
       - '.github/workflows/family-alerts-production.yml'
   push:
