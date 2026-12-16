@@ -308,11 +308,28 @@ try{
     await page.locator("dialog.eds-correction-dialog").waitFor({state:"detached"});
     assert.equal(await count(),1);
     await reissue.click();
+    const automatic=prompt.locator('input[name="include_auto"]');
+    assert(await automatic.isChecked());
+    await automatic.uncheck();
+    assert(await prompt.locator("[data-preview]").isHidden());
     await proceed.click();
     await undo.waitFor({state:"visible",timeout:5000});
     const result=await page.evaluate(()=>window.qaTransitions[1]);
     assert.equal(result.target_status,"published");
     assert.equal(result.expected_version,9);
+    assert.match(result.comment_text,/\[omit automatic principal comment\]$/);
+    await dialog.locator("[data-report-close]").click();
+    await page.evaluate(()=>{
+      Object.assign(window.qaEditor.report,{status:"draft",head_comment:"",published_at:null});
+      Object.assign(window.qaEditor,{allowed_transitions:["published"],publications:[],workflow:[]});
+    });
+    await open.click();
+    await dialog.locator('[data-transition="published"]').click();
+    assert(await automatic.isChecked());
+    assert(await prompt.locator("[data-preview]").isVisible());
+    await proceed.click();
+    await page.waitForFunction(()=>window.qaTransitions.length===3);
+    assert.doesNotMatch(await page.evaluate(()=>window.qaTransitions[2].comment_text),/omit automatic/);
     await dialog.locator("[data-report-close]").click();
     console.log("PASS confirmed teacher correction and republication "+width+"px");
   }
