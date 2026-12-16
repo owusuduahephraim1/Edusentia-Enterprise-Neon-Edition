@@ -40,7 +40,7 @@
     catch(error){console.warn("report_student_photo_print_failed",error);return "";}
   }
   const hasSavedMark=s=>window.EdusentiaCanonicalA4?.recorded?.(s)??Boolean(s.result_id&&s.has_score_entry!==false);
-  function printableReportHtml(editor,photoData=""){
+  function printableReportHtml(editor,photoData="",signer=null){
     const report=editor?.report||{},student=editor?.student||{},subjects=(editor?.subjects||[]).filter(hasSavedMark),school=window.EdusentiaShell?.state?.boot?.tenant||window.EdusentiaShell?.state?.boot?.school||{};
     const studentName=student.full_name||[student.first_name,student.middle_name,student.last_name].filter(Boolean).join(" ")||"Student";
     const reportNumber=report.report_number||"";
@@ -56,7 +56,8 @@
       <section class="meta"><div><b>Student</b>${esc(studentName)}</div><div><b>Admission No.</b>${esc(student.admission_no||"—")}</div><div><b>Report No.</b>${esc(reportNumber||"—")}</div><div><b>Class</b>${esc(student.class_name||"—")}</div><div><b>Academic Year</b>${esc(student.academic_year_name||"—")}</div><div><b>Term</b>${esc(student.term_name||"—")}</div></section>
       <table><thead><tr><th>#</th><th>Subject</th><th>Total</th><th>Grade</th><th>Remark</th></tr></thead><tbody>${subjectRows||'<tr><td colspan="5">No subject results available.</td></tr>'}</tbody></table>
       <section class="summary"><div><b>Average</b><strong>${average?average+"%":"—"}</strong></div><div><b>Days present</b><strong>${esc(report.days_present??"—")}</strong></div><div><b>Days school opened</b><strong>${esc(report.days_school_opened??"—")}</strong></div></section>
-      <section class="comments"><section><h3>Class Teacher Comment</h3>${esc(report.teacher_comment||"")}</section><section><h3>Principal Comment</h3>${esc(report.head_comment||"")}</section><section><h3>Conduct</h3>${esc(report.conduct||"")}</section><section><h3>Attitude / Interest</h3>${esc([report.attitude,report.interest].filter(Boolean).join(" • "))}</section></section>
+      <section class="comments"><section><h3>Class Teacher Comment</h3>${esc(report.teacher_comment||"")}</section><section><h3>Principal Comment${report.direct_principal_comment?" (automatic)":""}</h3>${esc(report.head_comment||report.direct_principal_comment||"")}</section><section><h3>Conduct</h3>${esc(report.conduct||"")}</section><section><h3>Attitude / Interest</h3>${esc([report.attitude,report.interest].filter(Boolean).join(" • "))}</section></section>
+      ${signer?`<section style="text-align:center;break-inside:avoid">${signer.image?`<img style="max-height:48px;max-width:150px" src="${esc(signer.image)}" alt="Principal signature"><br>`:""}<b>${esc(signer.full_name||"Principal")}</b><br>Principal · School signatory</section>`:""}
       <footer class="footer"><span>Status: ${esc(String(report.status||"draft").replaceAll("_"," "))}${report.status==="published"&&(editor.publications||[]).some(p=>!p.revoked_at&&p.approval_method==="teacher_direct")?" (Class Teacher direct publication)":""}</span><span>Generated from the current protected school record</span></footer>
       </main></article></body></html>`;
   }
@@ -154,8 +155,11 @@
       }
       // Use HTML only for classes outside the supported PDF ranges.
       const photoData=await reportStudentPhotoDataUrl(current?.student||{});
+      const signer=reportId&&["approved","published"].includes(current.report?.status)?
+        await certified("get_report_headteacher_signature",{target_report_id:reportId}):null;
+      if(signer?.signature_path)signer.image=await blobDataUrl(await api().downloadFile(signer.signature_path));
       if(popup.closed)return;
-      popup.document.open();popup.document.write(printableReportHtml(current,photoData));popup.document.close();
+      popup.document.open();popup.document.write(printableReportHtml(current,photoData,signer));popup.document.close();
     }catch(error){
       const reason=friendly(error);
       showReportPreviewProblem(popup,reason);
@@ -393,9 +397,12 @@
       :targetStatus==="submitted"
         ?"Submit completed class reports for Principal approval? Incomplete reports remain unchanged."
         :"Approve eligible submitted class reports? Incomplete or ineligible reports remain unchanged.";
-    if(!await window.EdusentiaConfirm(confirmation))return;
+    const comment=targetStatus==="published"&&currentRole()==="class_teacher"
+      ?await confirmReportCorrection({class_name:byId("reportClass").selectedOptions[0]?.textContent,term_name:byId("reportTerm").selectedOptions[0]?.textContent},false,{direct:true,bulk:true,impact:confirmation})
+      :await window.EdusentiaConfirm(confirmation)?"Bulk "+targetStatus+" from Report Cards workspace":null;
+    if(!comment)return;
     try{
-      const result=await certified("bulk_transition_class_reports",{target_term_id:termId,target_class_id:classId,target_status:targetStatus,comment_text:"Bulk "+targetStatus+" from Report Cards workspace"});
+      const result=await certified("bulk_transition_class_reports",{target_term_id:termId,target_class_id:classId,target_status:targetStatus,comment_text:comment});
       const success=Number(result?.transitioned_reports||0),failed=Number(result?.failed_reports||0);
       const firstError=(result?.failures||[])[0]?.error;
       alert(success+" report(s) "+targetStatus+"."+(failed?" "+failed+" could not be processed."+(firstError?" First error: "+firstError:""):""));
@@ -573,25 +580,36 @@
   }
   // A second native dialog keeps focus and Escape inside the confirmation,
   // above the report workspace in the browser and Windows WebView.
-  function confirmReportCorrection(student,republish=false){
+  function confirmReportCorrection(student,republish=false,options={}){
+    const issuing=republish||options.direct;
+    const title=republish?"Republish corrected report?":options.bulk?"Publish class reports?":options.direct?"Publish report directly?":"Undo publication for correction?";
+    const action=republish?"Republish Report":options.bulk?"Publish class reports":options.direct?"Publish directly":"Undo Publication";
     return new Promise(resolve=>{
       const dialog=document.createElement("dialog");
       dialog.className="eds-correction-dialog";
       dialog.setAttribute("aria-labelledby","edsCorrectionTitle");
       dialog.setAttribute("aria-describedby","edsCorrectionImpact");
       dialog.innerHTML=`<form method="dialog">
-        <h3 id="edsCorrectionTitle">${republish?"Republish corrected report?":"Undo publication for correction?"}</h3>
+        <h3 id="edsCorrectionTitle">${title}</h3>
         <strong>${esc([student.full_name,student.class_name,student.term_name].filter(Boolean).join(" · "))}</strong>
-        <p id="edsCorrectionImpact">${republish?
+        <p id="edsCorrectionImpact">${options.direct&&!republish?esc(options.impact):republish?
           "The saved version will be available to linked guardians again. Edusentia will record you as its publisher and queue the usual family alert.":
           "Only this report will be hidden from guardians. Edusentia keeps the previous version and records your reason in History. Copies already downloaded cannot be recalled."}</p>
-        ${republish?"":`<label class="field"><span>Reason for correction</span>
+        ${issuing?options.authored?"<small>The saved Principal comment will be retained.</small>":`
+          <label class="eds-direct-choice">
+            <input type="checkbox" name="include_auto" checked>
+            <span>Include automatic Principal’s comment</span>
+          </label>
+          <small data-preview>${esc(options.preview||"Edusentia calculates an academic remark for each learner from the saved marks. Existing Principal comments stay unchanged.")}</small>
+          <small>The Principal is the school signatory. Direct publication records you as the publisher.</small>`:`<label class="field"><span>Reason for correction</span>
           <textarea name="reason" rows="3" minlength="10" maxlength="500" required autofocus aria-describedby="edsReasonHint"></textarea>
           <small id="edsReasonHint">Use 10 to 500 characters. Your reason will appear in the workflow history.</small></label>`}
         <div class="page-actions">
           <button type="button" class="button secondary" data-cancel>Cancel</button>
-          <button type="submit" class="button ${republish?"success":"danger"}">${republish?"Republish Report":"Undo Publication"}</button>
+          <button type="submit" class="button ${issuing?"success":"danger"}">${action}</button>
         </div></form>`;
+      const choice=dialog.querySelector('[name="include_auto"]');
+      if(choice)choice.onchange=()=>{dialog.querySelector("[data-preview]").hidden=!choice.checked;};
       const reason=dialog.querySelector("textarea");
       const confirm=dialog.querySelector('[type="submit"]');
       if(reason){
@@ -603,7 +621,9 @@
       dialog.querySelector("form").onsubmit=event=>{
         event.preventDefault();
         if(confirm.disabled)return;
-        result=reason?"Teacher correction: "+reason.value.trim():"Corrected report republished";
+        result=reason?"Teacher correction: "+reason.value.trim():
+          (republish?"Corrected report republished":options.bulk?"Bulk published from Report Cards workspace":"Direct publication by assigned Class Teacher")+
+          (choice&&!choice.checked?" [omit automatic principal comment]":"");
         dialog.close();
       };
       dialog.onclose=()=>{dialog.remove();resolve(result);};
@@ -656,7 +676,7 @@
     const canPrincipalComment=Boolean(editor?.can_edit_principal_comment);
     const suggestions=suggestedReportComments(editor);
     const proposedTeacher=canTeacherComment&&!String(report.teacher_comment||"").trim()?suggestions.teacher:report.teacher_comment||"";
-    const proposedPrincipal=canPrincipalComment&&!String(report.head_comment||"").trim()?suggestions.principal:report.head_comment||"";
+    const proposedPrincipal=canPrincipalComment&&!String(report.head_comment||"").trim()?suggestions.principal:report.head_comment||report.direct_principal_comment||"";
     const reportPhoto=student.photo_url?`<span class="staff-avatar-photo"><img id="reportStudentPhoto" alt="Student photograph"><span>${esc(reportStudentInitials(student))}</span></span>`:`<span class="avatar">${esc(reportStudentInitials(student))}</span>`;
     box.innerHTML=`<div class="panel-header"><div class="cell-main">${reportPhoto}<span class="cell-copy"><h3>${esc(student.full_name||"Student report")}</h3><p>${esc(student.admission_no||"")} • ${esc(student.class_name||"")} • ${esc(student.term_name||"")} • ${status(report.status||"draft")}${correction?" • Hidden from guardians during correction":""}</p></span></div><div class="page-actions">${report.id?'<button id="reportRefresh" class="button ghost small" type="button">Refresh</button><button id="reportPrintLatest" class="button outline small" type="button">Print / Save PDF</button>':""}${publication?'<button id="reportPdfDownload" class="button secondary small" type="button">Download official PDF</button>':""}${report.id&&report.status==="published"?'<button id="reportPdfUpload" class="button secondary small" type="button">Upload official PDF</button>':""}</div></div>
       <div class="panel-body"><form id="reportEditorForm" class="form-stack"><div class="form-grid">
@@ -666,7 +686,7 @@
         <label class="field"><span>Conduct</span><input name="conduct" value="${esc(report.conduct||"")}" ${editor.can_edit_fields?"":"disabled"}></label>
         <label class="field full"><span>Interest / talent</span><input name="interest" value="${esc(report.interest||"")}" ${editor.can_edit_fields?"":"disabled"}></label>
         <label class="field full"><span>Class teacher comment ${canTeacherComment&&suggestions.teacher?'<button id="reportSuggestTeacher" type="button" class="button ghost small">Use academic suggestion</button>':""}</span><textarea name="teacher_comment" ${canTeacherComment?"":"disabled"}>${esc(proposedTeacher)}</textarea></label>
-        <label class="field full"><span>Principal comment ${canPrincipalComment&&suggestions.principal?'<button id="reportSuggestPrincipal" type="button" class="button ghost small">Use academic suggestion</button>':""}</span><textarea name="head_comment" ${canPrincipalComment?"":"disabled"}>${esc(proposedPrincipal)}</textarea></label><p class="muted" style="grid-column:1/-1">${canTeacherComment||canPrincipalComment?esc(suggestions.note):""}${canPrincipalComment?" Save the principal’s comment separately before approval.":""}</p>
+        <label class="field full"><span>Principal comment ${report.direct_principal_comment?"(automatic)":""} ${canPrincipalComment&&suggestions.principal?'<button id="reportSuggestPrincipal" type="button" class="button ghost small">Use academic suggestion</button>':""}</span><textarea name="head_comment" ${canPrincipalComment?"":"disabled"}>${esc(proposedPrincipal)}</textarea></label><p class="muted" style="grid-column:1/-1">${canTeacherComment||canPrincipalComment?esc(suggestions.note):""}${canPrincipalComment?" Save the principal’s comment separately before approval.":""}</p>
       </div>
       <div class="section-title"><h4>Subject results</h4><span class="chip">${subjects.filter(hasSavedMark).length} recorded</span></div>
       ${hasSbaSubjects?'<div class="panel pad" style="margin:8px 0;background:#eff6ff;border-left:3px solid #2563a8"><strong>Marks managed in SBA Scores Entry</strong><p class="muted">These columns show weighted contributions, not the original raw marks. Open SBA Scores Entry to view or correct raw marks. Report comments and conduct fields can still be saved without rewriting scores.</p></div>':""}
@@ -736,15 +756,19 @@
         if(next==="approved"&&canPrincipalComment&&byId("reportEditorForm").elements.head_comment.value!==String(report.head_comment||""))throw new Error("Save the Principal comment before approving the report.");
         const undo=teacherRecall&&next==="returned",reissue=correction&&direct;
         let confirmation;
-        if(undo||reissue){
+        if(undo||direct){
           if(box.closest("dialog")?.dataset.dirty==="true"){
             showMessage("reportEditorMessage","Save your changes before continuing.");
             return;
           }
-          confirmation=await confirmReportCorrection(student,reissue);
+          confirmation=await confirmReportCorrection(student,reissue,{
+            direct,authored:Boolean(String(report.head_comment||"").trim()),
+            preview:suggestions.band?.principal?.[0],
+            impact:"Publish this saved report without Principal approval? Complete marks and a saved Class Teacher comment are required."
+          });
           if(!confirmation||!button.isConnected)return;
         }else if(next==="published"){
-          const question=direct?"Publish this report directly without Principal approval? It must have complete marks and a saved Class Teacher comment. This action will permanently record you as its publisher.":"Publish this Principal-approved report?";
+          const question="Publish this Principal-approved report?";
           if(!await window.EdusentiaConfirm(question))return;
         }
         const commentText=direct?"Direct publication by assigned Class Teacher":next==="submitted"?"Submitted for Principal approval":next==="published"?"Published after Principal approval":"Report workflow transition";
