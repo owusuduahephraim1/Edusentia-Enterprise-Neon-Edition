@@ -201,20 +201,25 @@
   }
   function grid(ctx,records,positions,logo,finalized,legend){
     rect(ctx,18.5,161.1,558.5,27.6,HEADCELL);
-    if(logo){ctx.save();ctx.globalAlpha=.065;imageContain(ctx,logo,212,209,170,174);ctx.restore();}
+    // Keep the A4 header and summary anchors. Spend available space on real rows only.
+    const count=records.length;
+    const height=Math.min(38,238/Math.max(1,count));
+    const edges=count===PER_PAGE?ROWS:Array.from({length:count+1},(_,i)=>189+i*height);
+    const bottom=edges[count];
+    if(logo&&count){ctx.save();ctx.globalAlpha=.065;imageContain(ctx,logo,212,189,170,bottom-189);ctx.restore();}
     const headers=[["SUBJECT",86],["CLASS SCORE",196.5],["EXAMS SCORE",283],["TOTAL",350.3],["GRADE",396.8],["POSITION",450.8],["REMARKS",529.5]];
     headers.forEach(([h,x])=>put(ctx,h,x,173,130,9.7,{align:"center",bold:true}));
     put(ctx,"50%",196.5,182,70,9.5,{align:"center",bold:true,color:BLUE});
     put(ctx,"50%",283,182,70,9.5,{align:"center",bold:true,color:BLUE});
     put(ctx,"100%",350.3,182,46,9.5,{align:"center",bold:true,color:RED});
-    for(const x of COLS)rule(ctx,x,161.1,x,427,"#121826",.78);
+    for(const x of COLS)rule(ctx,x,161.1,x,bottom,"#121826",.78);
     rule(ctx,COLS[0],161.1,COLS[COLS.length-1],161.1,"#121826",.78);
     rule(ctx,COLS[0],189,COLS[COLS.length-1],189,"#121826",.78);
-    for(const y of ROWS.slice(1))rule(ctx,COLS[0],y,COLS[COLS.length-1],y,"#121826",.78);
+    for(const y of edges.slice(1))rule(ctx,COLS[0],y,COLS[COLS.length-1],y,"#121826",.78);
     const reportTools=window.EdusentiaReportTemplate;
-    for(let i=0;i<PER_PAGE;i++){
+    for(let i=0;i<count;i++){
       const sub=records[i];if(!sub)continue;
-      const mid=(ROWS[i]+ROWS[i+1])/2;
+      const mid=(edges[i]+edges[i+1])/2;
       const cells=[[COLS[0]+2,COLS[1]-COLS[0]-5,sub.subject_name||sub.name||"Subject"],
         [196.5,77,""],[283,77,""],[350.3,43,score(sub.total_score)],
         [396.6,42,safe(sub.grade)],[450.7,57,""],[529.4,90,safe(sub.remark)]];
@@ -248,6 +253,7 @@
     const overall=extra.overall||{},status=safe(report.status).toLowerCase();
     if(["approved","published"].includes(status)&&Number(overall.position)>0&&Number(overall.class_size)>0)
       put(ctx,ordinal(overall.position)+" / "+Number(overall.class_size),525,436,49,9.1);
+    else if(["approved","published"].includes(status))put(ctx,"Pending",525,436,49,9.1);
     put(ctx,report.attitude,75,463,126,9.4);
     put(ctx,report.conduct,284,463,130,9.4);
     put(ctx,report.interest,472,463,101,9.4);
@@ -257,21 +263,33 @@
     // for genuinely blank remarks, never behind recorded comments.
     for(let x=x1;x<x2;x+=2.8)rect(ctx,x,y,.83,.55,"#343434");
   }
+  function confirmedPromotion(student,promotion,report){
+    const sequence=Number(student?.term_sequence||promotion?.term_sequence);
+    if(sequence!==3||promotion?.term3!==true||!promotion.next_class_name)return "";
+    const applied=promotion.promotion_applied===true||
+      (report?.promoted_to_class_id&&report.promoted_to_class_id===promotion.next_class_id);
+    return applied?promotion.next_class_name:"";
+  }
   function drawComments(ctx,editor,extra,last){
     const report=editor.report||{},status=safe(report.status).toLowerCase();
     const finalized=["approved","published"].includes(status),published=status==="published";
     const publication=(editor.publications||[]).find(x=>!x.revoked_at)||null;
     const direct=published&&(publication?.approval_method==="teacher_direct"||!report.approved_at);
     put(ctx,"Class Teacher's Comment",18,486,324,9.5,{bold:true});
-    put(ctx,"Principal's Comment",18,521,324,9.5,{bold:true});
+    const automatic=!safe(report.head_comment)&&safe(report.direct_principal_comment);
+    const comment=safe(report.head_comment)||automatic;
+    if(!direct||comment)put(ctx,automatic?"Principal's Comment (automatic)":"Principal's Comment",18,521,324,9.5,{bold:true});
     if(last){
       if(!safe(report.teacher_comment)){dottedBlank(ctx,499);dottedBlank(ctx,511);}
-      if(!safe(report.head_comment)){dottedBlank(ctx,533);dottedBlank(ctx,545);}
+      if(!comment&&!direct){dottedBlank(ctx,533);dottedBlank(ctx,545);}
       lines(ctx,report.teacher_comment,18,499,327,2,8.4,11.3);
-      lines(ctx,report.head_comment,18,533,328,2,8.4,11.3);
+      lines(ctx,comment||"",18,533,328,2,8.4,11.3);
     }
-    put(ctx,"Promoted To",18,554,83,9.4,{bold:true});
-    if(finalized&&last)put(ctx,extra.promotion?.next_class_name||"",105,554,135,8.9);
+    const promoted=confirmedPromotion(editor.student,extra.promotion,report);
+    if(finalized&&last&&promoted){
+      put(ctx,"Promoted To",18,554,83,9.4,{bold:true});
+      put(ctx,promoted,105,554,135,8.9);
+    }
     put(ctx,"Next Term Reopens:",18,576,105,9.4,{bold:true});
     if(last)put(ctx,formatDate(editor.student?.next_term_begins),125,576,95,8.9);
     // Do not render the sample's demonstration QR or signature.
@@ -281,13 +299,15 @@
       lines(ctx,"Verification: "+safe(report.report_number),455,563,119,2,8.3,11,{color:"#536884"});
     }
     rule(ctx,220,581,376,581,"#2d415c",1);
-    if(last&&finalized&&!direct&&extra.signature)imageContain(ctx,extra.signature,252,547,87,35);
-    const name=direct?"Class Teacher publication":
-      finalized?safe(extra.principal?.full_name||"Principal"):"Principal approval pending";
-    put(ctx,last?name:"Continuation page",298,589,154,9,{align:"center",bold:last&&finalized});
-    if(last&&direct)put(ctx,"No Principal approval required",298,601,179,7.6,{align:"center",color:"#526681"});
-    else if(last&&finalized&&extra.signature)put(ctx,"Digitally signed by the Principal",298,601,179,7.6,{align:"center",color:"#526681"});
-    else if(last&&finalized)put(ctx,"Signature not configured",298,601,179,7.6,{align:"center",color:"#526681"});
+    const signature=extra.assets.signature;
+    if(last&&finalized&&signature)imageContain(ctx,signature,252,547,87,33);
+    const name=finalized?safe(extra.principal?.full_name||"Principal"):"Principal approval pending";
+    put(ctx,last?name:"Continuation page",298,589,185,9,{align:"center",bold:last&&finalized});
+    if(last&&finalized){
+      const issuer=publication?.approval_method==="admin_direct"?"School Administrator":direct?"Class Teacher":"";
+      const label=signature?"Principal":"Principal · Signature not configured";
+      put(ctx,label+(issuer?" · Issued by "+issuer:""),298,601,230,7.6,{align:"center",color:"#526681"});
+    }
     put(ctx,"Report No.:",12,616,62,8.9,{bold:true});
     if(last)put(ctx,report.report_number,75,616,242,8.9);
     else put(ctx,"Continued",75,616,135,8.8);
@@ -446,7 +466,6 @@
     editor={...editor,subjects};
     const status=safe(report.status).toLowerCase(),finalized=["approved","published"].includes(status);
     const publication=(editor.publications||[]).find(p=>!p.revoked_at)||null;
-    const direct=status==="published"&&(publication?.approval_method==="teacher_direct"||!report.approved_at);
     if(status==="published"&&!publication?.verification_token)
       throw new Error("A published report requires a valid verification token.");
     // get_report_grading_guide() enforces report viewing permissions and
@@ -474,9 +493,9 @@
       report.id?deps.certified("report_subject_positions",{target_report_id:report.id}).catch(()=>[]):[],
       report.id?deps.certified("report_position",{target_report_id:report.id}).catch(()=>({})):({}),
       report.id?deps.certified("report_promotion_canonical",{target_report_id:report.id}).catch(()=>({})):({}),
-      report.id?deps.certified("get_report_headteacher_signature",{target_report_id:report.id}).catch(()=>({})):({})
+      finalized&&report.id?deps.certified("get_report_headteacher_signature",{target_report_id:report.id}):({})
     ]);
-    const loaded=await assets(student,school,deps,principal,finalized&&!direct);
+    const loaded=await assets(student,school,deps,principal,finalized);
     const qr=status==="published"?await verifiedQr(publication.verification_token,school):null;
     const pageCount=Math.max(1,Math.ceil(subjects.length/PER_PAGE));
     const extra={assets:loaded,positions:new Map((Array.isArray(subjectPositions)?subjectPositions:[]).map(x=>[String(x.subject_id),x])),
