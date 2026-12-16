@@ -15,7 +15,7 @@ test("the protected Nipe Basic PDF is verified in situ, not removed",()=>{
   assert.match(settings,/api\(\)\.downloadFile\(item\.storage_path\)/);
   assert.match(settings,/Download a backup/);
   assert.match(settings,/Replace uploaded design/);
-  assert.match(settings,/Do not remove/);
+  assert.match(settings,/permanent removal/);
 });
 
 test("A4 verification is read-only and restricted to the correct tenant and range",()=>{
@@ -31,24 +31,13 @@ test("A4 verification is read-only and restricted to the correct tenant and rang
   assert.match(verify,/button\.disabled=false/);
 });
 
-test("previously approved Nipe template remains printable until owner replaces it",()=>{
-  assert.match(renderer,/storedHash!==OWNER_NIPE_BASIC_A4_SHA/);
-  assert.match(renderer,/legacyAssigned=true/);
-  assert.match(renderer,/if\(!legacyAssigned\)/);
-  assert.match(renderer,/verifiedNipeReferenceFooter/);
-  assert.match(renderer,/const active=await deps\.certified\("list_report_card_templates"/);
-  assert.match(renderer,/await page\.render\(\{canvasContext:ctx,viewport\}\)\.promise/);
+test("school administrators confirm deletion of the specific uploaded version",()=>{
+  const handler=settings.slice(settings.indexOf('byId("content").querySelectorAll("[data-template-remove]")'));
+  assert.match(handler,/EdusentiaConfirm/);
+  assert.match(handler,/path:item.storage_path,version:item.version/);
+  assert.match(handler,/api\/reports\/template\/remove/);
+  assert.doesNotMatch(handler.slice(0,1000),/nipe international school/i);
   assert.doesNotMatch(renderer,/remove_report_card_template|save_report_card_template|uploadFile/);
-});
-
-test("the Nipe Basic protected template cannot be removed from school settings by accident",()=>{
-  // Nipe's Basic 1–6 card deliberately hides Remove design while retaining
-  // the normal, administrator-authorized Replace uploaded design workflow.
-  assert.match(settings,/key==="basic_1_6"&&\/nipe international school\/i\.test/);
-  assert.match(settings,/\?"":'<button class="button danger small" type="button" data-template-remove=/);
-  assert.match(settings,/Approved PDF preserved/);
-  assert.match(settings,/Download a backup and use Replace uploaded design/);
-  assert.match(settings,/if\(key==="basic_1_6"&&\/nipe international school\/i\.test/);
 });
 test("metadata integrity mismatch is not silently treated as an approved new template",()=>{
   assert.match(settings,/stored&&stored!==digest/);
