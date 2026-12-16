@@ -408,7 +408,7 @@
       ["Missing",rows.length-completed,"Learners awaiting entries"],
       ["Assessment scheme",displaySchemeName,"Weights are school configured"]
     ];
-    let headerContent=header("Enter each raw mark once. The existing Report Card engine calculates the official total.");
+    let headerContent=header(role()==="system_admin"?"Enter marks for any enabled class and subject. Saves are recorded under your administrator account.":"Enter each raw mark once. The existing Report Card engine calculates the official total.");
     headerContent+='<section class="panel pad sba-filters"><div class="sba-filter-row">'+
       '<label class="field"><span>Academic year</span><select id="sbaYear">'+options(years,"id","name",state.year)+'</select></label>'+
       '<label class="field"><span>Term</span><select id="sbaTerm">'+options(terms,"id","name",state.term)+'</select></label>'+
@@ -444,7 +444,7 @@
       '<tbody>'+rowHtml+'</tbody></table></div>'+
       '<div class="sba-bottom"><div><span class="sba-footnote">Raw scores are preserved as entered. Weighted values are calculated on the server.</span></div>'+
       '<div class="sba-footer-actions"><button id="sbaSaveAll" class="button primary" '+(!writable?"disabled":"")+'>Save changed rows</button>'+
-      (writable?'<button id="sbaSubmit" class="button secondary" '+(!allReady?"disabled":"")+'>Submit for review</button>':"")+
+      (writable&&role()!=="system_admin"?'<button id="sbaSubmit" class="button secondary" '+(!allReady?"disabled":"")+'>Submit for review</button>':"")+
       (isLeader()&&submission.status==="submitted"?'<button id="sbaReturn" class="button secondary">Request changes</button><button id="sbaApprove" class="button primary">Approve scores</button>':"")+
       (role()==="system_admin"?'<button id="sbaAddScope" class="button secondary">Add pilot scope</button><button id="sbaStandardize" class="button secondary">Apply school-wide five-column SBA standard</button><button id="sbaDisable" class="button ghost">Disable SBA Entry</button>':"")+
       '</div></div></section><p id="sbaMessage" class="form-message hidden" role="status"></p>';
@@ -458,6 +458,10 @@
     byId("sbaFilter").value=state.statusFilter;
     byId("sbaFilter").onchange=e=>{state.statusFilter=e.target.value;filterTable();};
     byId("sbaExport").onclick=exportTemplate;
+    if(role()==="system_admin"){
+      byId("sbaImport").hidden=true;
+      byId("sbaExport").hidden=true;
+    }
     byId("sbaImport").onclick=()=>byId("sbaImportFile").click();
     byId("sbaImportFile").onchange=importCsv;
     byId("sbaSaveAll")?.addEventListener("click",saveAll);
@@ -499,7 +503,7 @@
     state.busy=true;tr.querySelector("[data-sba-save]").disabled=true;
     try{
       const result=await call("save",{...scope(),enrollment_id:row.enrollment_id,expected_version:Number(row.report_version||0),
-        request_id:crypto.randomUUID(),components:changes,reason:"Teacher SBA Scores Entry"});
+        request_id:crypto.randomUUID(),components:changes,reason:role()==="system_admin"?"School administrator SBA entry":"Teacher SBA Scores Entry"});
       if(!result.saved)throw new Error("The database did not confirm this save.");
       row.report_version=result.report_version;
       row.report_id=result.report_id;
