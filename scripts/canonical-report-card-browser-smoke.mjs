@@ -32,12 +32,17 @@ try{
   const errors=[];
   page.on("pageerror",e=>errors.push(String(e)));
   await page.goto(base,{waitUntil:"networkidle"});
-  async function render({tenant,studentPhoto=false,count=9,status="draft"}){
+  async function render({tenant,studentPhoto=false,count=9,status="draft",method="principal_approved",term=1,applied=false}){
     const result=await page.evaluate(async params=>{
       const published=params.status==="published";
+      const direct=published&&params.method!=="principal_approved";
+      const words=[],rules=[];
+      const proto=CanvasRenderingContext2D.prototype,write=proto.fillText,edge=proto.lineTo;
+      proto.fillText=function(v,...rest){words.push(String(v));return write.call(this,v,...rest)};
+      proto.lineTo=function(x,y){if(x===576.75&&y>189&&y<=427)rules.push(y);return edge.call(this,x,y)};
       const student={id:"00000000-0000-4000-8000-000000000011",
         full_name:"Synthetic Learner",admission_no:"DEMO-STU-001",
-        class_name:"Basic 3",academic_year_name:"2026/2027",term_name:"Term 1",
+        class_name:"Basic 3",academic_year_name:"2026/2027",term_name:"Term "+params.term,term_sequence:params.term,
         next_term_begins:"2027-01-11",photo_url:params.studentPhoto?"tenants/synthetic/photo.png":""};
       const subjects=Array.from({length:params.count},(_,i)=>({
         subject_id:"subject-"+i,subject_name:["English Language","Mathematics","History",
@@ -54,19 +59,19 @@ try{
       }));
       const editor={student,subjects,report:{
         id:"00000000-0000-4000-8000-000000000020",report_number:"SYN-20262027-0001",
-        status:params.status,approved_at:published?"2026-12-12T11:00:00Z":null,
+        status:params.status,approved_at:published&&!direct?"2026-12-12T11:00:00Z":null,
         days_present:63,days_school_opened:65,teacher_comment:"Focused learning and steady improvement.",
-        head_comment:"Continue the excellent progress.",attitude:"Very Good",
+        head_comment:direct?"":"Continue the excellent progress.",direct_principal_comment:direct?"Excellent results. Maintain this high standard.":null,attitude:"Very Good",
         conduct:"Good",interest:"Science"
       },publications:published?[{
         verification_token:"6c622ff5-82a8-4db8-8c78-d441522a16f3",
-        published_at:"2026-12-12T12:00:00Z",approval_method:"principal",revoked_at:null
+        published_at:"2026-12-12T12:00:00Z",approval_method:params.method,revoked_at:null
       }]:[]};
       const deps={
         school:{name:params.tenant,code:"SYN-000001",motto:"Learning for tomorrow",
           address:"Synthetic Road, Accra",phone:"+233 000 000 000",website:"school.example.test"},
         api:{downloadStudentPhoto:async()=>{const response=await fetch("/passport.png");return response.blob();},
-          downloadFile:async()=>{throw Error("No private download should be needed for this synthetic school");}},
+          downloadFile:async path=>{if(path!=="synthetic-signature")throw Error("Unexpected asset");return (await fetch("/passport.png")).blob()}},
         certified:async operation=>{
           if(operation==="get_report_grading_guide")
             return {rows:window.EdusentiaCanonicalA4.grades.map(g=>({
@@ -76,12 +81,18 @@ try{
             })),subject_exceptions:[]};
           if(operation==="report_subject_positions")return subjects.map((s,i)=>({subject_id:s.subject_id,position:i+1}));
           if(operation==="report_position")return{position:3,class_size:24};
-          if(operation==="report_promotion_canonical")return{next_class_name:"Basic 4"};
-          if(operation==="get_report_headteacher_signature")return{full_name:"Synthetic Principal"};
+          if(operation==="report_promotion_canonical")return{term3:params.term===3,promotion_applied:params.applied,next_class_name:"Basic 4"};
+          if(operation==="get_report_headteacher_signature")return{full_name:"Synthetic Principal",signature_path:"synthetic-signature"};
           throw Error("Unexpected protected RPC "+operation);
         }
       };
       const pdf=await window.EdusentiaReportTemplate.generate(editor,deps);
+      proto.fillText=write;proto.lineTo=edge;
+      if(rules.length!==params.count)throw Error("Unexpected score grid boundaries: "+JSON.stringify(rules));
+      if(published&&!words.includes("Synthetic Principal"))throw Error("School signatory missing");
+      if(direct&&!words.some(v=>v.includes("Issued by "+(params.method==="admin_direct"?"School Administrator":"Class Teacher"))))throw Error("Direct publisher missing");
+      if(direct&&!words.includes("Excellent results. Maintain this high standard."))throw Error("Computed comment missing");
+      if(words.includes("Basic 4")!==(published&&params.term===3&&params.applied))throw Error("Incorrect promotion");
       if(!pdf||pdf.type!=="application/pdf"||pdf.size<2000)throw Error("No valid report PDF was created");
       const bytes=new Uint8Array(await pdf.arrayBuffer());
       // PDF.js transfers the provided ArrayBuffer to its worker. Always pass
@@ -100,13 +111,13 @@ try{
           return Array.from(rgba.slice(0,3));
         };
         results.push({header:sample(120,30),grade1:sample(39,670),grade2:sample(39,687),
-          photoSpace:sample(537,47),summary:sample(30,444)});
+          signature:sample(295,562),photoSpace:sample(537,47),summary:sample(30,444)});
       }
       await doc.destroy();
       const blocks=[];
       for(let i=0;i<bytes.length;i+=0x8000)blocks.push(String.fromCharCode(...bytes.slice(i,i+0x8000)));
       return {pdfBase64:btoa(blocks.join("")),pageCount:results.length,colors:results,size:pdf.size};
-    },{tenant,studentPhoto,count,status});
+    },{tenant,studentPhoto,count,status,method,term,applied});
     const name=tenant.replace(/[^a-z0-9]+/gi,"-").toLowerCase()+(studentPhoto?"-photo":"-no-photo")+(count>10?"-multipage":"");
     const preserved=Buffer.from(result.pdfBase64,"base64");
     assert(preserved.length>15000,"Saved visual acceptance PDF must not be empty after PDF.js inspection");
@@ -125,6 +136,13 @@ try{
   const beta=await render({tenant:"Synthetic School Beta",studentPhoto:true,status:"published"});
   assert.notDeepEqual(alpha.colors[0].photoSpace,beta.colors[0].photoSpace,
     "Photo-present case must change the otherwise blank header region");
+  const direct=await render({tenant:"Synthetic School Gamma",count:7,status:"published",method:"teacher_direct",applied:true});
+  const admin=await render({tenant:"Synthetic School Delta",count:6,status:"published",method:"admin_direct",term:3,applied:true});
+  await render({tenant:"Synthetic School Epsilon",count:5,status:"published",term:3,applied:false});
+  for(const result of [beta,direct,admin]){
+    assert.notDeepEqual(result.colors[0].signature,alpha.colors[0].signature,"Signature missing in rendered PDF");
+  }
+  console.log("PASS signed direct and approved PDFs, promotion gating and exact row boundaries");
   const extended=await render({tenant:"Synthetic Academy Alpha",count:12});
   assert.equal(extended.pageCount,2,"11+ subjects must generate continuation pages");
   assert.deepEqual(errors,[],"Browser encountered an unexpected rendering exception");
