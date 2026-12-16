@@ -1,0 +1,50 @@
+#mainNav.gw-nav{display:flex!important;flex-direction:column!important;justify-content:flex-start!important;gap:5px!important;overflow-y:auto;align-items:stretch}
+#mainNav.gw-nav .nav-item{height:auto!important;min-height:45px!important;flex:0 0 auto!important;padding:9px 11px!important}
+#mainNav.gw-nav .nav-item:not([data-view]),#mainNav.gw-nav #studentServicesNav{display:none!important}
+.gw{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;color:#162e48;max-width:1400px;margin:auto;overflow-wrap:anywhere}
+.gw *{min-width:0;box-sizing:border-box}
+.gw-card,.gw-strip,.gw-stats button{background:rgba(255,255,255,.97);border:1px solid #d9e5ef;border-radius:17px;padding:clamp(15px,2vw,25px);box-shadow:0 5px 18px #11356709}
+.gw-strip,.gw-actions,.gw-row,.gw-profile,.gw-strip label{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.gw-strip,.gw-row{justify-content:space-between}
+.gw-strip{padding:12px 18px;color:#22527a;font-size:14px}
+.gw .gw-welcome{background:linear-gradient(112deg,#0b2755,#11578b 70%,#116a73);padding:24px 28px;border-radius:18px;color:white}
+.gw .gw-welcome h2{font-size:clamp(22px,3vw,32px);color:white;margin:8px 0 4px;line-height:1.2}
+.gw .gw-welcome small{letter-spacing:.15em;color:#a4e8dc;font-weight:750}
+.gw .gw-welcome p{color:#e4f5ff;margin:0}
+.gw-grid,.gw-stats{display:grid;gap:15px;align-items:start}
+.gw-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.gw-stats{grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));align-items:stretch}
+.gw-stats button{text-align:left;font:inherit;color:#34546e;cursor:pointer;border-top:4px solid #1264ad}
+.gw-stats button:nth-child(even){border-top-color:#00877d}
+.gw-stats button:hover{background:#f1fbff}
+.gw-stats b{display:block;font-size:26px;color:#0b3260;margin-top:8px}
+.gw-card h4{font-size:18px;margin:0 0 15px;color:#102e50}
+.gw-row,.gw-update{padding:13px 0;border-bottom:1px solid #e2ebf1;font-size:14px}
+.gw-row span,.gw-note,.gw-update small,.gw-profile p{color:#48617a}
+.gw-update p,.gw-profile p{margin:5px 0}
+.gw-new{border-left:3px solid #008679;padding-left:14px;background:#effbf9}
+.gw-photo{display:grid;place-items:center;width:62px;height:62px;border-radius:50%;background:#dceefc;color:#14538b;font-size:22px;overflow:hidden}
+.gw-photo img{width:100%;height:100%;object-fit:cover}
+.gw-actions,.gw-card>.button{margin-top:14px}
+.gw form,.gw label{display:grid;gap:10px}
+.gw form label:has([type=checkbox]){display:flex;align-items:center;gap:10px;padding:6px 0}
+.gw input[type=checkbox]{width:18px;height:18px}
+.gw select,.gw input[type=password]{padding:10px;background:white;border:1px solid #bacfe1;max-width:100%;border-radius:9px;font:inherit;color:#123352}
+.gw button{min-height:40px;white-space:normal}
+.gw meter{width:100%;height:15px}
+.gw iframe{height:75vh;width:100%;border:0}
+.gw-feedback:empty{display:none}
+.gw-feedback{background:#fff3df;padding:13px;color:#703302}
+@media(max-width:780px){.gw-grid{grid-template-columns:minmax(0,1fr)}.gw-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.gw-stats button{padding:12px;font-size:13px}.gw-strip label,.gw-strip select{width:100%}.gw-actions button{flex:auto}}
+@media print{body:has(.gw) :is(.sidebar,.topbar,.page-head,.gw button,#edusentiaPushPanel){display:none!important}body:has(.gw) :is(.workspace,.app-shell,#content,.gw){display:block!important;height:auto!important;overflow:visible!important;margin:0!important}.gw-row{break-inside:avoid}}
+
+.gw-month{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center;font-size:12px}
+.gw-month span{padding:8px 0;border-radius:8px;background:#f3f7fa}
+.gw-month small{display:block;font-weight:800}
+.gw-month [data-mark=present]{background:#d2f6ea;color:#005947}
+.gw-month [data-mark=absent]{background:#ffdfdf;color:#902022}
+.gw-month [data-mark=late]{background:#fff0cc;color:#6c4603}
+.gw-month [data-mark=excused]{background:#d9ebfc;color:#123f72}
+.gw-receipt{border:0;border-radius:18px;padding:0;width:min(92vw,500px)}
+.gw-receipt::backdrop{background:#0a25487a}
+@media print{body:has(.gw-receipt) .gw>*:not(.gw-receipt){display:none!important}.gw-receipt{position:static;overflow:visible}}
