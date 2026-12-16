@@ -115,6 +115,9 @@
       order=index<0?[...order,"ghana_standards"]:
         [...order.slice(0,index+1),"ghana_standards",...order.slice(index+1)];
     }
+    if(order.includes("reports")&&["system_admin","principal","class_teacher","subject_teacher"].includes(role())){
+      order=order.flatMap(item=>item==="reports"?[item,"archive_records"]:[item]);
+    }
     const byIdMap=new Map(NAV.map(item=>[item.id,item]));
     return order.map(id=>byIdMap.get(id)).filter(item=>item&&item.nav!==false&&can(item));
   }
