@@ -207,10 +207,10 @@
     put(ctx,"50%",196.5,182,70,9.5,{align:"center",bold:true,color:BLUE});
     put(ctx,"50%",283,182,70,9.5,{align:"center",bold:true,color:BLUE});
     put(ctx,"100%",350.3,182,46,9.5,{align:"center",bold:true,color:RED});
-    for(const x of COLS)rule(ctx,x,161.1,x,427,"#3c424a",.55);
-    rule(ctx,COLS[0],161.1,COLS[COLS.length-1],161.1,"#3c424a",.55);
-    rule(ctx,COLS[0],189,COLS[COLS.length-1],189,"#3c424a",.55);
-    for(const y of ROWS.slice(1))rule(ctx,COLS[0],y,COLS[COLS.length-1],y,"#3c424a",.55);
+    for(const x of COLS)rule(ctx,x,161.1,x,427,"#121826",.78);
+    rule(ctx,COLS[0],161.1,COLS[COLS.length-1],161.1,"#121826",.78);
+    rule(ctx,COLS[0],189,COLS[COLS.length-1],189,"#121826",.78);
+    for(const y of ROWS.slice(1))rule(ctx,COLS[0],y,COLS[COLS.length-1],y,"#121826",.78);
     const reportTools=window.EdusentiaReportTemplate;
     for(let i=0;i<PER_PAGE;i++){
       const sub=records[i];if(!sub)continue;
@@ -224,7 +224,7 @@
       // Rank is an official, verified outcome only after approval/publication.
       cells[5][2]=finalized?ordinal(pos?.position):"";
       if(!sub.result_id){cells[1][2]="";cells[2][2]="";cells[3][2]="";cells[4][2]="";cells[5][2]="";cells[6][2]="";}
-      cells.forEach((cell,j)=>put(ctx,cell[2],cell[0],mid,cell[1],j===0?10.8:j===6?9:10.5,{
+      cells.forEach((cell,j)=>put(ctx,cell[2],cell[0],mid,cell[1],j===0?11.6:j===6?10.2:11.1,{
         align:j===0?"left":"center",min:j===0?6.7:6.5,bold:j>0,
         color:j===1||j===2||j===4?BLUE:j===3||j===5?RED:j===6?palette(sub.grade,sub.remark,legend):DARK
       }));
@@ -335,12 +335,21 @@
     ];
     notices.forEach((v,i)=>{
       const y=654+i*29.1;
-      ctx.fillStyle=v[1];ctx.beginPath();ctx.arc(439.8,y+4,6.8,0,Math.PI*2);ctx.fill();
-      put(ctx,v[0],439.8,y+4,12,7,{align:"center",color:"#fff",bold:true});
+      // Vector reading guide symbols, independent of the installed emoji fonts.
+      if(typeof Path2D!=="undefined"){
+        ctx.save();ctx.translate(440,y+5);ctx.fillStyle=v[1];ctx.strokeStyle=v[1];ctx.lineWidth=1.4;
+        const circle=(x,y,r,outline=false)=>{ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);outline?ctx.stroke():ctx.fill()};
+        if(i===0){circle(0,0,8);ctx.strokeStyle="#fff";ctx.lineWidth=2;ctx.stroke(new Path2D("M-4 0L-1 3L5 -4"))}
+        if(i===1){circle(0,0,7.4,true);circle(0,0,4,true);ctx.stroke(new Path2D("M0 0L8 -8M4 -8V-4H8"))}
+        if(i===2){for(const x of [-6,6,0]){circle(x,x?-1:-4,2.5);ctx.fillRect(x-2.6,x?2:-1,5.2,5)}}
+        if(i===3)ctx.fill(new Path2D("M0 -8L2 -2H8L3 1L5 7L0 3L-5 7L-3 1L-8 -2H-2Z"));
+        if(i===4){for(let n=0;n<4;n++)ctx.fillRect(n*4-7,3-n*3,2.3,4+n*3);ctx.stroke(new Path2D("M-8 0L6 -9H2M6 -9V-5"))}
+        ctx.restore();
+      }else put(ctx,v[0],439.8,y+4,12,9,{align:"center",color:v[1],bold:true});
       const words=v[2].split(" "),out=[];let current="";
-      ctx.font="6.5px Arial";
+      ctx.font="bold 6.5px Arial";
       for(const word of words){const next=current?current+" "+word:word;
-        if(current&&ctx.measureText(next).width>105){out.push(current);current=word;}else current=next;
+        if(current&&ctx.measureText(next).width>80){out.push(current);current=word;}else current=next;
       }
       if(current)out.push(current);
       out.slice(0,3).forEach((text,j)=>{ctx.fillStyle=v[1];ctx.textAlign="left";ctx.textBaseline="middle";ctx.font="bold 6.5px Arial";ctx.fillText(text,461,y+j*8,105);});
@@ -352,11 +361,12 @@
       297,820.7,550,9.8,{align:"center",bold:true,italic:true});
     rect(ctx,16,827.5,559.5,3.5,"#1f487c");
   }
-  function sortSubjects(subjects,school){
+  function sortSubjects(subjects,school,className=""){
     const rows=Array.isArray(subjects)?subjects.slice():[];
-    if(/nipe international school/i.test(safe(school.name))){
-      const order=["english language","mathematics","history","rme","science","computing",
-        "creative arts","ghanaian language","french"];
+    if(className||/nipe international school/i.test(safe(school.name))){
+      const upper=window.EdusentiaReportTemplate?.rangeForClass?.(className)==="basic_7_9"||/\b(?:jhs\s*[1-3]|basic\s*[789])\b/i.test(className);
+      const order=["english language","mathematics",upper?"social studies":"history","rme","science","computing",
+        "creative arts","ghanaian language","french",...(upper?["career technology"]:[])];
       const key=window.EdusentiaReportTemplate?.subjectKey||((x)=>safe(x).toLowerCase());
       rows.sort((a,b)=>{
         const ai=order.indexOf(key(a.subject_name||a.name)),bi=order.indexOf(key(b.subject_name||b.name));
@@ -432,7 +442,7 @@
     if(!editor?.student||!deps?.api||!deps?.certified)throw new Error("Authorized school report data is unavailable.");
     const report=editor.report||{},student=editor.student,school=deps.school||{};
     if(!safe(school.name))throw new Error("The authenticated school identity is unavailable for this report.");
-    const subjects=sortSubjects((editor.subjects||[]).filter(recorded),school);
+    const subjects=sortSubjects((editor.subjects||[]).filter(recorded),school,student.class_name);
     editor={...editor,subjects};
     const status=safe(report.status).toLowerCase(),finalized=["approved","published"].includes(status);
     const publication=(editor.publications||[]).find(p=>!p.revoked_at)||null;
