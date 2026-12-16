@@ -37,9 +37,11 @@ try{
       const published=params.status==="published";
       const direct=published&&params.method!=="principal_approved";
       const words=[],rules=[];
-      const proto=CanvasRenderingContext2D.prototype,write=proto.fillText,edge=proto.lineTo;
+      const proto=CanvasRenderingContext2D.prototype,write=proto.fillText,edge=proto.lineTo,move=proto.moveTo;
+      let startX;
+      proto.moveTo=function(x,y){startX=x;return move.call(this,x,y)};
       proto.fillText=function(v,...rest){words.push(String(v));return write.call(this,v,...rest)};
-      proto.lineTo=function(x,y){if(x===576.75&&y>189&&y<=427)rules.push(y);return edge.call(this,x,y)};
+      proto.lineTo=function(x,y){if(startX===18.5&&x===576.75&&y>189&&y<=427)rules.push(y);return edge.call(this,x,y)};
       const student={id:"00000000-0000-4000-8000-000000000011",
         full_name:"Synthetic Learner",admission_no:"DEMO-STU-001",
         class_name:"Basic 3",academic_year_name:"2026/2027",term_name:"Term "+params.term,term_sequence:params.term,
@@ -87,7 +89,7 @@ try{
         }
       };
       const pdf=await window.EdusentiaReportTemplate.generate(editor,deps);
-      proto.fillText=write;proto.lineTo=edge;
+      proto.fillText=write;proto.lineTo=edge;proto.moveTo=move;
       if(rules.length!==params.count)throw Error("Unexpected score grid boundaries: "+JSON.stringify(rules));
       if(published&&!words.includes("Synthetic Principal"))throw Error("School signatory missing");
       if(direct&&!words.some(v=>v.includes("Issued by "+(params.method==="admin_direct"?"School Administrator":"Class Teacher"))))throw Error("Direct publisher missing");
