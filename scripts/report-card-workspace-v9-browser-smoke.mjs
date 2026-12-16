@@ -279,11 +279,15 @@ try{
     await prompt.locator("textarea").fill("    too    short   ");
     assert(await proceed.isDisabled());
     await prompt.locator("[data-cancel]").click();
+    await page.locator("dialog.eds-correction-dialog").waitFor({state:"detached"});
     assert.equal(await count(),0);
     await undo.click();
     assert(await prompt.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     await prompt.locator("textarea").fill("Correct the teacher feedback");
     await proceed.click();
+    // Comments may already be visible when a previous editor tab was restored.
+    // Wait for the native dialog close event and the actual transition.
+    await page.waitForFunction(()=>window.qaTransitions.length===1,null,{timeout:5000});
     await teacher.waitFor({state:"visible",timeout:5000});
     assert.deepEqual(await page.evaluate(()=>window.qaTransitions[0]),{
       target_report_id:"report1",target_status:"returned",expected_version:7,
@@ -301,7 +305,7 @@ try{
     await dialog.locator("#reportRefresh").click();
     await reissue.click();
     await page.keyboard.press("Escape");
-    await prompt.waitFor({state:"hidden"});
+    await page.locator("dialog.eds-correction-dialog").waitFor({state:"detached"});
     assert.equal(await count(),1);
     await reissue.click();
     await proceed.click();
