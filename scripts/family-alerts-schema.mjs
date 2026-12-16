@@ -39,10 +39,12 @@ function install(db,code){
  const transaction="BEGIN; SET LOCAL lock_timeout='4s'; SET LOCAL statement_timeout='30s';\n"+
  (grant?wrap('GRANT CREATE ON SCHEMA public TO edusentia_runtime'):'')+
  (sql(db,"select count(*) from app.schema_migrations where version='0114_family_alerts'")==='0'?fs.readFileSync("release/database/reference-compat/0114_family_alerts.sql","utf8"):"")+'\n'+
+ (sql(db,"select count(*) from app.schema_migrations where version='0115_guardian_workspace'")==='0'?fs.readFileSync("release/database/reference-compat/0115_guardian_workspace.sql","utf8"):"")+'\n'+
  (grant?wrap('REVOKE CREATE ON SCHEMA public FROM edusentia_runtime'):'')+
  "DO $$ BEGIN IF ("+state+")<>4 OR ("+attest+")<>2 THEN RAISE EXCEPTION 'UNSAFE_TABLES'; END IF; END $$;\n";
  sql(db,transaction+'ROLLBACK;');
  sql(db,transaction+'COMMIT;');
+ check(sql(db,"select has_function_privilege('edusentia_worker_runtime','public.guardian_workspace(text,jsonb)','EXECUTE')")==='t','WORKSPACE_MISSING');
  check(sql(db,"select count(*) from pg_class where oid in ('public.family_alerts'::regclass,'public.family_settings'::regclass,'public.family_delivery'::regclass) and relrowsecurity and not has_table_privilege('edusentia_worker_runtime',oid,'SELECT')")==='3','FAMILY_RLS');
  check(sql(db,state)==='4'&&sql(db,attest)==='2','VERIFY_TABLES');
  check(sql(db,"select count(*) from pg_proc where pronamespace='public'::regnamespace and proname in ('smart_push_claim_due','smart_push_revalidate') and prosrc like '%s.assurance_level>=2%' and prosrc like '%s.expires_at>now()%' and prosecdef") ==='2','VERIFY_MFA');

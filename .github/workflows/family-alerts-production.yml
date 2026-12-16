@@ -6,6 +6,8 @@ on:
       - 'scripts/family-alerts-*.mjs'
       - 'database/reference-compat/0114_family_alerts.sql'
       - 'tests/family-alerts.sql'
+      - 'database/reference-compat/0115_guardian_workspace.sql'
+      - 'frontend/guardian-workspace.js'
       - 'frontend/native-smart-push-optin.js'
       - '.github/workflows/family-alerts-production.yml'
   push:
@@ -26,7 +28,7 @@ jobs:
       (github.event_name == 'push' ||
         (github.event_name == 'pull_request' &&
          github.event.pull_request.head.repo.full_name == github.repository &&
-         github.head_ref == 'feat/verified-guardian-notifications-20261215'))
+         github.head_ref == 'fix/guardian-portal-20261216'))
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
@@ -64,6 +66,8 @@ jobs:
           sudo systemctl start postgresql
           { sed '/^.*0114_family_alerts.sql/,$d' release/tests/family-alerts.sql
             cat release/database/reference-compat/0114_family_alerts.sql
+            cat release/database/reference-compat/0115_guardian_workspace.sql
+            echo
             sed '1,/0114_family_alerts.sql/d' release/tests/family-alerts.sql
           } | sudo -u postgres psql -X -v ON_ERROR_STOP=1
           node release/scripts/nipe-smart-push-frozen-builder.mjs baseline
@@ -88,6 +92,11 @@ jobs:
           cd candidate
           npm run check:worker
           (cd worker && npx --yes wrangler@4.151.3 deploy --dry-run --outdir "$RUNNER_TEMP/family-fcm")
+          cd ..
+          node release/scripts/family-alerts-workspace.mjs
+          cd candidate
+          npm run check:worker
+          (cd worker && npx --yes wrangler@4.151.3 deploy --dry-run --outdir "$RUNNER_TEMP/guardian-v2")
 
   owner-fcm-sender:
     needs: source-security-qa
@@ -178,6 +187,11 @@ jobs:
           cd candidate
           npm run check:worker
           (cd worker && npx --yes wrangler@4.151.3 deploy --dry-run --outdir "$RUNNER_TEMP/family-fcm")
+          cd ..
+          node release/scripts/family-alerts-workspace.mjs
+          cd candidate
+          npm run check:worker
+          (cd worker && npx --yes wrangler@4.151.3 deploy --dry-run --outdir "$RUNNER_TEMP/guardian-v2")
       - name: Prepare opt-in school Worker at zero traffic
         # The shared buildConfig validates both live credentials. Never upload them here.
         env:
@@ -194,7 +208,7 @@ jobs:
           node release/scripts/family-alerts-release.mjs attest
       - name: Verify and migrate isolated schools and relock template
         run: node release/scripts/family-alerts-schema.mjs apply
-      - name: Protected licensed teacher FCM activation with 100% rollback on smoke regression
+      - name: Protected guardian portal activation with 100% rollback on smoke regression
         shell: bash
         run: |
           set -euo pipefail

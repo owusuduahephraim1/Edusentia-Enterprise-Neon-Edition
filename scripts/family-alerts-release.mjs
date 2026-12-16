@@ -69,7 +69,7 @@ function scope(bindings){
   'SMART_PUSH_TOKEN_CRYPTO_KEY_B64']){
   if(b.get(k)?.type!=='secret_text')fail('EXISTING_SECRET_MISSING_'+k);
  }
- if(b.get('FIREBASE_FCM_SERVICE_ACCOUNT_JSON')?.type!=='secret_text'||b.get('SMART_PUSH_SCOPE')?.text!=='licensed-consent-v1'||b.has('FAMILY_ALERTS'))fail('UNEXPECTED_FCM_BASE');
+ if(b.get('FIREBASE_FCM_SERVICE_ACCOUNT_JSON')?.type!=='secret_text'||b.get('SMART_PUSH_SCOPE')?.text!=='licensed-consent-v1'||b.get('FAMILY_ALERTS')?.text!=='verified-v1')fail('UNEXPECTED_FCM_BASE');
  const tenant=b.get('SMART_PUSH_PILOT_TENANT_ID')?.text;
  const teacher=b.get('SMART_PUSH_PILOT_TEACHER_USER_ID')?.text;
  if(!UUID.test(String(tenant))||!UUID.test(String(teacher))||
@@ -123,7 +123,7 @@ async function googleValidateOnly(){
 }
 async function verify(){
  env();realGoogleKey();
- CURRENT=findNewVersion(JSON.parse(cmd('versions','list','--json')),'schools-fcm-49530555942-1');
+ CURRENT=findNewVersion(JSON.parse(cmd('versions','list','--json')),'family-fcm-49586442731-1');
  record('SCHOOL_BASE',CURRENT);
  const first=await serving();
  const descriptor=await get(ver(CURRENT));
@@ -150,7 +150,7 @@ async function upload(){
  if((await serving()).versionId!==CURRENT)fail('LIVE_VERSION_CHANGED_BEFORE_UPLOAD');
  const cfg=buildConfig(JSON.parse(fs.readFileSync('candidate/worker/wrangler.jsonc','utf8')),e);
  for(const b of prev.bindings)if(b.type==='plain_text')cfg.vars[b.name]=b.text;
- if(fingerprint('schools-fcm')!==e.NIPE_FCM_BASELINE_FINGERPRINT)fail('SERVING_FINGERPRINT_DRIFT');
+ if(fingerprint('family-fcm')!==e.NIPE_FCM_BASELINE_FINGERPRINT)fail('SERVING_FINGERPRINT_DRIFT');
  cfg.vars.FAMILY_ALERTS='verified-v1';
  if(cfg.vars.PAYSTACK_MODE!=='live'||cfg.vars.BILLING_CHECKOUT_ENABLED!=='true'||
   cfg.vars.SMART_REMINDERS_ENABLED!=='true'||
@@ -164,7 +164,7 @@ async function upload(){
   fail('APPROVED_COMMERCE_OR_PILOT_CONFIGURATION_CHANGED');
  const file='candidate/worker/wrangler-nipe-fcm-private.jsonc';
 
- const tag='family-fcm-'+e.GITHUB_RUN_ID+'-'+(e.GITHUB_RUN_ATTEMPT||'1');
+ const tag='guardian-v2-'+e.GITHUB_RUN_ID+'-'+(e.GITHUB_RUN_ATTEMPT||'1');
  try{
   fs.writeFileSync(file,JSON.stringify(cfg,null,2)+'\n',{mode:0o600});
   // Omitting existing secret names is intentional. Cloudflare preserves them.
@@ -196,7 +196,7 @@ async function attest(){
   get(ver(CURRENT)),get(ver(id)),get(ver(CURRENT)+'?include=modules'),get(ver(id)+'?include=modules')
  ]);
  const a=indexed(old.bindings),b=indexed(newer.bindings);
- if(newer.id!==id||b.size!==a.size+1)fail('UNREVIEWED_NEW_BINDINGS');
+ if(newer.id!==id||b.size!==a.size)fail('UNREVIEWED_NEW_BINDINGS');
  for(const [k,v] of a){
   if(!identical(v,b.get(k)))fail('EXISTING_LIVE_SECRET_OR_BINDING_CHANGED_'+k);
  }
@@ -205,11 +205,11 @@ async function attest(){
  if(b.get('FIREBASE_FCM_SERVICE_ACCOUNT_JSON')?.type!=='secret_text')
   fail('FCM_SERVICE_ACCOUNT_NOT_IN_CLOUDFLARE_SECRET');
  if(moduleFingerprint(oldCode,CURRENT).observedFingerprint!==e.NIPE_FCM_BASELINE_FINGERPRINT||
-   moduleFingerprint(newCode,id).observedFingerprint!==fingerprint('family-fcm'))
+   moduleFingerprint(newCode,id).observedFingerprint!==fingerprint('guardian-v2'))
   fail('EXACT_FCM_WORKER_SOURCE_DRIFT');
  if((await serving()).versionId!==CURRENT)fail('SERVING_CHANGED_DURING_MODULE_AUDIT');
  record('NIPE_FCM_INACTIVE_APPROVED','true');
- console.log('PASS: both bundles match, all historical bindings preserved, only family feature flag added.');
+ console.log('PASS: both bundles match, all historical bindings preserved, guardian scope retained.');
 }
 async function smoke(){
  const health=await fetch('https://api.edusentia.com/api/health',{redirect:'error',signal:AbortSignal.timeout(16000)});
