@@ -132,6 +132,13 @@ try{
   await page.keyboard.press("ArrowRight");
   assert.equal(await dialog.locator('[data-report-tab="comments"]').getAttribute("aria-selected"),"true");
   assert.equal(await dialog.locator('[data-report-pane="comments"]').isVisible(),true);
+  const teacher=dialog.locator('textarea[name="teacher_comment"]');
+  const principal=dialog.locator('textarea[name="head_comment"]');
+  assert.equal(await teacher.inputValue(),"A promising learner.");
+  assert(await principal.isDisabled());
+  assert.equal(await principal.inputValue(),"");
+  await dialog.locator("#reportSuggestTeacher").click();
+  assert.equal(await teacher.inputValue(),"A promising learner.","Declining must keep manual text");
   await dialog.locator('textarea[name="teacher_comment"]').fill("Revised school progress comment.");
   await dialog.locator('[data-report-close]').click();
   assert(await dialog.evaluate(el=>el.open),
@@ -153,6 +160,43 @@ try{
   await dialog.locator('[data-report-close]').click();
   await page.waitForFunction(()=>!document.querySelector("#reportWorkspaceDialog")?.open);
   assert(await open.isVisible(),"List remains present after closing report");
+  if(width===1440||width===390){
+    const comments=async()=>{
+      await open.click();
+      await dialog.locator('[data-report-tab="comments"]').click();
+    };
+    const close=()=>dialog.locator('[data-report-close]').click();
+    await page.evaluate(()=>{window.qaEditor.report.teacher_comment="";});
+    await comments();
+    const auto=await teacher.inputValue();
+    assert(auto&&auto.split(/\s+/).length<=12);
+    await dialog.locator("#reportSuggestTeacher").click();
+    assert.notEqual(await teacher.inputValue(),auto);
+    assert.equal(await dialog.getAttribute("data-dirty"),"true");
+    await close();
+    await page.evaluate(()=>{
+      Object.assign(window.qaEditor,{can_edit:false,can_edit_fields:false,can_edit_teacher_comment:false,can_edit_principal_comment:true,allowed_transitions:["approved"]});
+      Object.assign(window.qaEditor.report,{teacher_comment:"Saved teacher feedback.",status:"submitted"});
+    });
+    await comments();
+    assert(await teacher.isDisabled());
+    assert.equal(await teacher.inputValue(),"Saved teacher feedback.");
+    const initial=await principal.inputValue();
+    assert(initial&&initial!==auto);
+    await dialog.locator("#reportSuggestPrincipal").click();
+    const choice=await principal.inputValue();
+    assert.notEqual(choice,initial);
+    await dialog.locator("#reportSavePrincipalComment").click();
+    await page.waitForFunction(()=>window.qaPrincipalSave);
+    assert.equal(await page.evaluate(()=>window.qaPrincipalSave.head_comment_text),choice);
+    assert.equal(await teacher.inputValue(),"Saved teacher feedback.");
+    await close();
+    await page.evaluate(()=>{window.qaEditor.subjects=[];window.qaEditor.report.head_comment=""});
+    await comments();
+    assert.equal(await principal.inputValue(),"");
+    assert.equal(await dialog.locator("#reportSuggestPrincipal").count(),0);
+    await close();
+  }
   assert.deepEqual(errors,[],"Browser errors at "+width+": "+errors.join("; "));
   console.log("PASS report dialog "+width+"px: native popup, tabs, protected SBA, save, keyboard, unsaved guard");
   await page.close();

@@ -224,3 +224,45 @@ test("Primary and JHS A4 forms order only supplied subjects",()=>{
  assert.deepEqual(names("Basic 8"),["Mathematics","Social Studies","Science","French","Career Technology","History"]);
  assert.deepEqual(names("Basic 3").slice(0,4),["Mathematics","History","Science","French"]);
 });
+
+test("teacher and principal suggestions use saved marks and fit the A4 comment area",async()=>{
+ const source=read("frontend/parity-reports.js");
+ const start=source.indexOf("const commentBands=");
+ const end=source.indexOf("function bindCommentSuggestion",start);
+ assert(start>0&&end>start);
+ const suggest=vm.runInNewContext(source.slice(start,end)+"\nsuggestedReportComments",
+   {hasSavedMark:engine().api.recorded});
+ const mark=total_score=>({result_id:"result",has_score_entry:true,total_score});
+ const comment=(score,id="student")=>suggest({subjects:[mark(score)],student:{id}});
+ for(const [score,expected] of [[100,90],[90,90],[89.99,80],[80,80],[79.9,70],[70,70],[69.9,60],[60,60],[59.9,50],[50,50],[49.9,40],[40,40],[39.99,0],[0,0]]){
+   assert.equal(comment(score).band.min,expected);
+ }
+ for(const value of [null,undefined,"","  ",false,"bad",-1,101]){
+   assert.equal(comment(value).teacher,"");
+   assert.equal(comment(value).principal,"");
+ }
+ const empty=suggest({subjects:[{...mark(0),has_score_entry:false},{...mark(100),result_id:null}]});
+ assert.equal(empty.teacher,"");assert.equal(empty.principal,"");
+ assert.equal(suggest({subjects:[mark("0"),mark(100),{...mark(0),has_score_entry:false}]}).band.min,50);
+ const ids=Array.from({length:30},(_,i)=>"learner-"+i);
+ for(const role of ["teacher","principal"]){
+   assert.equal(comment(91)[role],comment(91)[role]);
+   assert(new Set(ids.map(id=>comment(91,id)[role])).size>1);
+ }
+ const all=new Set();
+ for(const score of [90,80,70,60,50,40,0]){
+   const {band}=comment(score);
+   for(const [i,teacherComment] of band.teacher.entries()){
+     const headComment=band.principal[i];
+     for(const line of [teacherComment,headComment]){
+       assert(line.trim()&&line.split(/\s+/).length<=12,line);
+       assert(!all.has(line),line);
+       all.add(line);
+     }
+     const e=engine();
+     await e.generate({},[subject(1)],undefined,{teacherComment,headComment});
+     assert.equal(e.pages.length,1);
+   }
+ }
+ assert.equal(all.size,42);
+});
