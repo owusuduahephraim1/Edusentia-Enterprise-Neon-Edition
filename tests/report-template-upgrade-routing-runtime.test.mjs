@@ -38,20 +38,13 @@ function harness({name="Nipe International School",className="Basic 3",row=null,
 }
 function entry(checksum){return {range_key:"basic_1_6",storage_path:"tenants/00000000-0000-4000-8000-000000000111/report-card-templates/basic_1_6/approved.pdf",mime_type:"application/pdf",active:true,checksum};}
 
-test("different approved checksum preserves legacy PDF path rather than activating the new design",async()=>{
-  const h=harness({row:entry("0".repeat(64))});
-  await assert.rejects(h.generate(),/LEGACY_DESIGN_DOWNLOADER_REACHED/);
-  assert.equal(h.stats().canonicalCalls,0);
-  assert.equal(h.stats().downloads,1);
-  assert.equal(h.stats().templateReads,2);
+test("absent and superseded uploads always use the built-in A4 master",async()=>{
+ for(const row of [null,entry(""),entry("a".repeat(64))]){
+  const h=harness({row});
+  assert.equal((await h.generate()).type,"application/pdf");
+  assert.deepEqual(h.stats(),{canonicalCalls:1,downloads:0,templateReads:1,mutations:0});
+ }
 });
-
-test("missing legacy metadata checksum also preserves prior Nipe rendering",async()=>{
-  const h=harness({row:entry("")});
-  await assert.rejects(h.generate(),/LEGACY_DESIGN_DOWNLOADER_REACHED/);
-  assert.equal(h.stats().canonicalCalls,0);
-});
-
 test("claimed owner master checksum still verifies real bytes and fails closed on tampering",async()=>{
   const h=harness({row:entry(targetHash),bytes:"wrong content"});
   await assert.rejects(h.generate(),/stored Nipe PDF does not match the newly approved A4 reference/);
