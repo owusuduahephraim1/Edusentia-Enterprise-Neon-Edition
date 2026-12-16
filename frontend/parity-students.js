@@ -183,8 +183,18 @@
     if(id){if(!await canEditStudent(id))throw new Error("Only the assigned main class teacher or School System Administrator may edit this student.");record=await certified("get_student_record_v5",{target_student_id:id});}
     if(!id&&!isSystemAdmin())throw new Error("Only the School System Administrator may register students.");
     const teacherEdit=currentRole()==="class_teacher";
-    let guardians=[];if(isSystemAdmin()){try{guardians=await certified("list_guardian_portal_accounts",{search_text:""});}catch{}}
+    let guardians=[],directoryReady=false;
+    if(isSystemAdmin()){
+      try{
+        const accounts=await certified("list_guardian_portal_accounts",{search_text:""});
+        if(Array.isArray(accounts)){guardians=accounts;directoryReady=true;}
+      }catch{ /* Preserve existing links until the directory can be reloaded. */ }
+    }
     const student=record.student||{},latest=record.enrollments?.[0]||{},guardian=record.guardians?.find(g=>g.is_primary)||record.guardians?.[0]||{};
+    const previousPortal=String(guardian.auth_user_id||"");
+    if(previousPortal&&!guardians.some(g=>String(g.id)===previousPortal)){
+      guardians.push({id:previousPortal,full_name:"Existing account (preserve link)"});
+    }
     const admission=student.admission_no||"";
     let photoUrl="";if(student.id&&student.photo_url){try{photoUrl=await studentPhotoUrl(student.id,student.photo_url);}catch(_){}}
     const initials=studentInitials(student);
@@ -207,7 +217,7 @@
         <label class="field"><span>Relationship</span><input name="relationship" value="${esc(guardian.relationship||"Guardian")}"></label>
         <label class="field"><span>Telephone</span><input name="guardian_phone" value="${esc(guardian.phone||student.guardian_phone||"")}"></label>
         <label class="field"><span>Email</span><input type="email" name="guardian_email" value="${esc(guardian.email||student.guardian_email||"")}"></label>
-        <label class="field"><span>Portal account</span><select name="guardian_auth_user_id"><option value="">No linked account</option>${(Array.isArray(guardians)?guardians:[]).map(item=>'<option value="'+esc(item.id||"")+'" '+(String(item.id||"")===String(guardian.auth_user_id||"")?"selected":"")+'>'+esc(item.full_name||item.email||"Guardian")+(item.email?" • "+esc(item.email):"")+'</option>').join("")}</select></label>
+        <label class="field"><span>Portal account</span><select name="guardian_auth_user_id" ${directoryReady?"":"disabled"}><option value="">No linked account</option>${(Array.isArray(guardians)?guardians:[]).map(item=>'<option value="'+esc(item.id||"")+'" '+(String(item.id||"")===String(guardian.auth_user_id||"")?"selected":"")+'>'+esc(item.full_name||item.email||"Guardian")+(item.email?" • "+esc(item.email):"")+'</option>').join("")}</select><small>${directoryReady?"For siblings, select the same verified parent account on each student record.":"Account list unavailable. The current link will be preserved."}</small></label>
         <label class="field"><span>Address</span><input name="guardian_address" value="${esc(guardian.address||"")}"></label>
         <label class="check-field"><input type="checkbox" name="guardian_notify" ${guardian.can_receive_notifications!==false?"checked":""}><span>Receive notifications</span></label>
       </div></fieldset><p id="studentCertifiedMessage" class="form-message hidden" role="alert"></p></form>`,
@@ -242,7 +252,18 @@
         if(id&&!await canEditStudent(id))throw new Error("You are not assigned as this student’s main class teacher.");
         if(Boolean(v.academic_year_id)!==Boolean(v.class_id))throw new Error("Academic year and class must be selected together.");
         if(!id&&(!v.academic_year_id||!v.class_id))throw new Error("Academic year and class are required for a new student so the admission number can be generated.");
-        const payload={student:{id:v.id||"",updated_at:v.updated_at||"",admission_no:student.admission_no||"",first_name:String(v.first_name||"").trim(),middle_name:String(v.middle_name||"").trim(),last_name:String(v.last_name||"").trim(),gender:v.gender,date_of_birth:v.date_of_birth||"",status:v.status||"active",photo_url:student.photo_url||""},enrollment:teacherEdit?{}:v.academic_year_id&&v.class_id?{academic_year_id:v.academic_year_id,class_id:v.class_id,roll_number:v.roll_number||"",active:true}:{},guardian:teacherEdit?{}:{id:v.guardian_id||"",full_name:String(v.guardian_name||"").trim(),relationship:String(v.relationship||"Guardian").trim(),phone:String(v.guardian_phone||"").trim(),email:String(v.guardian_email||"").trim(),address:String(v.guardian_address||"").trim(),auth_user_id:v.guardian_auth_user_id||"",is_primary:true,can_view_reports:true,can_receive_notifications:studentForm.elements.guardian_notify?.checked!==false},reason:id?"Student record updated":"Student registered"};
+        if(!teacherEdit){
+          const target=directoryReady?String(v.guardian_auth_user_id??previousPortal):previousPortal;
+          if(target!==previousPortal){
+            const account=guardians.find(g=>String(g.id)===target);
+            if(target&&(!account||!String(v.guardian_name||"").trim()))throw new Error("Enter the guardian name and select an active account.");
+            const child=[v.first_name,v.last_name,student.admission_no].filter(Boolean).join(" ");
+            const change=target?"I verified that "+[account.full_name,account.email].filter(Boolean).join(" • ")+" is authorised to access "+child+" in the family portal.":"Remove family portal access through this guardian record for "+child+"?";
+            if(!await window.EdusentiaConfirm(change+(previousPortal&&target?" This replaces the existing link for this student.":"")))return;
+          }
+          v.guardian_auth_user_id=target;
+        }
+        const payload={student:{id:v.id||"",updated_at:v.updated_at||"",admission_no:student.admission_no||"",first_name:String(v.first_name||"").trim(),middle_name:String(v.middle_name||"").trim(),last_name:String(v.last_name||"").trim(),gender:v.gender,date_of_birth:v.date_of_birth||"",status:v.status||"active",photo_url:student.photo_url||""},enrollment:teacherEdit?{}:v.academic_year_id&&v.class_id?{academic_year_id:v.academic_year_id,class_id:v.class_id,roll_number:v.roll_number||"",active:true}:{},guardian:teacherEdit?{}:{id:v.guardian_id||"",full_name:String(v.guardian_name||"").trim(),relationship:String(v.relationship||"Guardian").trim(),phone:String(v.guardian_phone||"").trim(),email:String(v.guardian_email||"").trim(),address:String(v.guardian_address||"").trim(),auth_user_id:v.guardian_auth_user_id||"",is_primary:true,can_view_reports:guardian.can_view_reports!==false,can_receive_notifications:studentForm.elements.guardian_notify?.checked!==false},reason:id?"Student record updated":"Student registered"};
         let saved=await certified("save_student",{payload}),file=byId("studentPhotoFile")?.files?.[0];
         if(file){
           const savedStudent=saved?.student||saved;
