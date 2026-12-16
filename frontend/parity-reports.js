@@ -164,6 +164,58 @@
 
   // ---------- Reports ----------
   let reportConfig=null,reportPage=1;
+  let releaseRequest=0;
+  async function schoolReadiness(note=""){
+    const host=byId("schoolReadiness"),select=byId("reportTerm");
+    if(!host||!select||!isSystemAdmin())return;
+    const term=select.value,sequence=++releaseRequest;
+    const current=()=>sequence===releaseRequest&&byId("schoolReadiness")===host&&select.value===term&&isSystemAdmin();
+    if(!term){host.textContent="Choose one term to check all classes for publication.";return;}
+    const termName=select.selectedOptions[0].textContent;
+    host.innerHTML=loading("Checking all classes for "+esc(termName));
+    const retry=()=>{host.querySelector("[data-recheck]").onclick=()=>schoolReadiness();};
+    const refresh='<button type="button" class="button secondary small" data-recheck>Refresh readiness</button>';
+    try{
+      const {result:r}=await api().request("/api/sba/school-readiness?term_id="+encodeURIComponent(term));
+      if(!current())return;
+      const pending=r.learners-r.published,ready=r.ready===true&&pending>0&&r.blocked===0;
+      const label=!r.learners?"No active learners":!pending?"All published":!r.writable?"School licence is read-only":ready?"Ready to publish":"Entries needed";
+      const details=r.issues.map(i=>`<li><strong>${esc(i.class_name)} · ${esc(i.subject_name||"Class report")}</strong>
+        <span>${esc(i.issue)} (${Number(i.affected)})</span>
+        <div>Class teacher · ${esc(i.class_teacher)}${i.subject_name?" · Responsible teacher · "+esc(i.teacher):""}</div></li>`).join("");
+      host.innerHTML=`<div class="panel-footer" style="flex-wrap:wrap;gap:12px">
+        <div><h4>School publication · ${esc(termName)}</h4>
+        <strong role="status">${esc(label)}</strong> · ${Number(r.classes)} classes · ${Number(r.learners)} learners
+        <p>${Number(r.published)} published · ${pending-r.blocked} ready · ${Number(r.blocked)} incomplete</p></div>
+        <div class="button-row" style="flex-wrap:wrap">${refresh}
+        <button type="button" class="button primary" data-release ${ready?"":"disabled"}>Publish all school reports${ready?" ("+pending+")":""}</button></div></div>
+        <div style="padding:0 18px 14px">${note?"<p role='status'>"+esc(note)+"</p>":""}
+        <small>Includes every class in this term, regardless of list filters. Previously published reports stay unchanged.</small>
+        ${details?'<details open><summary>Outstanding work by teacher</summary><ul style="max-height:15rem;overflow:auto;line-height:1.6">'+details+'</ul></details>':""}</div>`;
+      retry();
+      if(!ready)return;
+      host.querySelector("[data-release]").onclick=async e=>{
+        const button=e.currentTarget;
+        button.disabled=true;
+        try{
+          if(!await window.EdusentiaConfirm("Publish "+pending+" reports across all classes for "+termName+"? Families will be able to see released reports. This bypasses principal approval."))return;
+          if(!current())return;
+          select.disabled=true;
+          host.innerHTML=loading("Publishing school reports");
+          const {result}=await api().request("/api/sba/publish-school",{method:"POST",body:{term_id:term,expected_snapshot:r.snapshot}});
+          if(!current())return;
+          await schoolReadiness(result.refresh?"Readiness changed. Nothing was published. Review the latest figures.":Number(result.released)+" reports published.");
+          if(byId("schoolReadiness")===host)await loadReportList();
+        }catch(error){
+          if(current())await schoolReadiness("Publication could not be confirmed. Check the refreshed totals before retrying. "+friendly(error));
+        }finally{select.disabled=false;button.disabled=false;}
+      };
+    }catch(error){
+      if(!current())return;
+      host.innerHTML='<p role="alert">'+esc(note+" Readiness unavailable. "+friendly(error))+'</p>'+refresh;
+      retry();
+    }
+  }
   async function renderReports(){
     byId("content").innerHTML=`<div class="page-head"><div><h3>Report Cards</h3><p>Transactional assessment, review, approval, and publication</p></div></div>${loading("Loading report cards")}`;
     try{
@@ -173,7 +225,8 @@
       byId("content").innerHTML=`
         <div class="page-head"><div><h3>Report Cards</h3><p>Transactional assessment, review, approval, and publication</p></div>
           <div class="page-actions">${isSystemAdmin()?'<button id="reportTemplate" class="button outline" type="button">Manage template</button>':currentRole()==="principal"?'<button id="reportManualTemplate" class="button outline" type="button">Manual template</button>':""}<button id="reportExport" class="button outline" type="button">Export list</button>${currentRole()==="principal"?'<button id="reportBulkApprove" class="button success" type="button">Approve class reports</button>':'<button id="reportBulkDownload" class="button secondary" type="button">Bulk class PDFs</button>'}${currentRole()==="class_teacher"?'<button id="reportBulkSubmit" class="button outline" type="button">Submit class reports for approval</button>':""}${["system_admin","class_teacher"].includes(currentRole())?'<button id="reportBulkPublish" class="button success" type="button">Publish class reports</button>':""}${["system_admin","class_teacher","subject_teacher"].includes(currentRole())?'<button id="reportNew" class="button primary" type="button">New report</button>':""}</div></div>
-        <section class="panel"><div class="toolbar"><label class="search"><input id="reportSearch" type="search" placeholder="Search student or report number"></label><select id="reportTerm"><option value="">All terms</option>${terms.map(x=>`<option value="${esc(x.id)}" ${String(x.id)===String(activeTerm)?"selected":""}>${esc(x.name)}</option>`).join("")}</select><select id="reportClass"><option value="">${["class_teacher","subject_teacher"].includes(currentRole())?"All assigned classes":"All classes"}</option>${classes.map(x=>`<option value="${esc(x.id)}" ${String(x.id)===String(requestedClass)?"selected":""}>${esc(x.name)}</option>`).join("")}</select><select id="reportStatus"><option value="">All statuses</option>${["draft","submitted","class_reviewed","approved","published","returned","withdrawn"].map(v=>`<option value="${v}">${esc(v.replaceAll("_"," "))}</option>`).join("")}</select></div><div id="reportResults">${loading("Loading report cards")}</div></section>
+        ${isSystemAdmin()?'<section class="panel" id="schoolReadiness" aria-label="School publication"></section>':""}
+        <section class="panel"><div class="toolbar"><label class="search"><input id="reportSearch" type="search" placeholder="Search student or report number"></label><select id="reportTerm"><option value="">All terms</option>${terms.map(x=>`<option value="${esc(x.id)}" ${String(x.id)===String(activeTerm)?"selected":""}>${esc(isSystemAdmin()?[reportConfig.academic_years?.find(y=>y.id===x.academic_year_id)?.name,x.name].filter(Boolean).join(" · "):x.name)}</option>`).join("")}</select><select id="reportClass"><option value="">${["class_teacher","subject_teacher"].includes(currentRole())?"All assigned classes":"All classes"}</option>${classes.map(x=>`<option value="${esc(x.id)}" ${String(x.id)===String(requestedClass)?"selected":""}>${esc(x.name)}</option>`).join("")}</select><select id="reportStatus"><option value="">All statuses</option>${["draft","submitted","class_reviewed","approved","published","returned","withdrawn"].map(v=>`<option value="${v}">${esc(v.replaceAll("_"," "))}</option>`).join("")}</select></div><div id="reportResults">${loading("Loading report cards")}</div></section>
         `;
       byId("reportTemplate")?.addEventListener("click",()=>window.EdusentiaShell?.navigate?.("settings"));
       byId("reportManualTemplate")?.addEventListener("click",openManualReportTemplate);
@@ -185,6 +238,10 @@
       byId("reportNew")?.addEventListener("click",openNewReportPicker);
       let timer;byId("reportSearch").oninput=()=>{clearTimeout(timer);timer=setTimeout(()=>{reportPage=1;loadReportList();},250);};
       ["reportTerm","reportStatus"].forEach(id=>byId(id).onchange=()=>{reportPage=1;loadReportList();});byId("reportClass").onchange=()=>{reportPage=1;shellState().reportClassFilter=byId("reportClass").value;loadReportList();};
+      if(isSystemAdmin()){
+        byId("reportTerm").addEventListener("change",()=>schoolReadiness());
+        void schoolReadiness();
+      }
       await loadReportList();
       const pendingReportId=String(shellState().pendingReportId||""),pendingEnrollmentId=String(shellState().pendingReportEnrollmentId||"");
       delete shellState().pendingReportId;delete shellState().pendingReportEnrollmentId;
