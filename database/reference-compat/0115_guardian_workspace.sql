@@ -64,7 +64,7 @@ BEGIN
  FROM public.family_visible a JOIN public.students s ON s.id=a.student_id WHERE a.tenant_id=tid AND a.recipient=uid
  ORDER BY (a.read_at IS NULL) DESC,a.due_at DESC LIMIT 100)q),'[]'::jsonb),
  'children',coalesce((SELECT jsonb_agg(q ORDER BY q.full_name) FROM (
- SELECT s.id,concat_ws(' ',s.first_name,nullif(s.middle_name,''),s.last_name) full_name,s.admission_no,c.name class_name,
+ SELECT s.id,concat_ws(' ',s.first_name,nullif(s.middle_name,''),s.last_name) full_name,s.admission_no,to_jsonb(s)->>'photo_url' photo_url,c.name class_name,
  concat_ws(' ',tr.first_name,tr.last_name) teacher,y.name school_year,t.name term,t.start_date,t.end_date,
  EXISTS(SELECT FROM public.guardian_links g WHERE g.student_id=s.id AND g.auth_user_id=uid AND g.can_view_reports) reports_allowed,
  coalesce((SELECT jsonb_agg(jsonb_build_object('date',r.attendance_date,'status',a.attendance_status) ORDER BY r.attendance_date DESC)
