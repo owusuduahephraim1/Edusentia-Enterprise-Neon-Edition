@@ -367,3 +367,22 @@
 @media print{
   .eds-workbook-reference{display:none!important}
 }
+
+dialog.eds-correction-dialog{
+  width:min(460px,94vw);max-height:90dvh;overflow:auto;margin:auto;
+  border:0;border-radius:16px;padding:0;color:#183452;background:#fff;
+  box-shadow:0 18px 60px #051b3940;
+}
+.eds-correction-dialog::backdrop{background:#071b39a6}
+.eds-correction-dialog form{display:grid;gap:14px;padding:clamp(16px,4vw,24px);overflow-wrap:anywhere}
+.eds-correction-dialog :is(h3,p){margin:0;line-height:1.45}
+.eds-correction-dialog .field{display:grid;gap:6px}
+.eds-correction-dialog textarea{width:100%;resize:vertical;min-height:90px;font-size:16px}
+.eds-correction-dialog .page-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px}
+.eds-correction-dialog .button{min-height:42px}
+.eds-correction-note{grid-column:1/-1;margin:0 0 8px;padding:10px;border-radius:8px;background:#eff6ff;color:#123b69}
+
+@media screen and (max-width:600px){
+  #reportWorkspaceDialog .eds-report-actions-footer button.report-transition:only-child{grid-column:1/-1}
+  .eds-correction-dialog .page-actions .button{width:auto;max-width:100%;white-space:normal}
+}

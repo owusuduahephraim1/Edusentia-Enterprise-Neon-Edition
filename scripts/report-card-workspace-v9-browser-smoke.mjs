@@ -255,6 +255,67 @@ try{
     assert.equal(await dialog.locator("#reportSuggestPrincipal").count(),0);
     await close();
   }
+  if([320,390,1440].includes(width)){
+    await page.evaluate(()=>{
+      window.qaRole="class_teacher";
+      window.qaTransitions=[];
+      Object.assign(window.qaEditor,{can_edit:false,can_edit_fields:false,can_edit_teacher_comment:false,
+        can_edit_principal_comment:false,allowed_transitions:[],workflow:[],
+        publications:[{approval_method:"teacher_direct",revoked_at:null}]});
+      Object.assign(window.qaEditor.report,{status:"published",version:7,published_at:"2026-12-07"});
+    });
+    const undo=dialog.getByRole("button",{name:"Undo Publication & Correct Report",exact:true});
+    const reissue=dialog.getByRole("button",{name:"Republish Report",exact:true});
+    const prompt=page.locator("dialog.eds-correction-dialog[open]");
+    const proceed=prompt.locator('button[type="submit"]');
+    const count=()=>page.evaluate(()=>window.qaTransitions.length);
+    await open.click();
+    assert.equal(await undo.count(),0);
+    await dialog.locator("[data-report-close]").click();
+    await page.evaluate(()=>{window.qaEditor.allowed_transitions=["returned"]});
+    await open.click();
+    await undo.click({timeout:5000});
+    assert(await proceed.isDisabled());
+    await prompt.locator("textarea").fill("    too    short   ");
+    assert(await proceed.isDisabled());
+    await prompt.locator("[data-cancel]").click();
+    await page.locator("dialog.eds-correction-dialog").waitFor({state:"detached"});
+    assert.equal(await count(),0);
+    await undo.click();
+    assert(await prompt.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    await prompt.locator("textarea").fill("Correct the teacher feedback");
+    await proceed.click();
+    // Comments may already be visible when a previous editor tab was restored.
+    // Wait for the native dialog close event and the actual transition.
+    await page.waitForFunction(()=>window.qaTransitions.length===1,null,{timeout:5000});
+    await teacher.waitFor({state:"visible",timeout:5000});
+    assert.deepEqual(await page.evaluate(()=>window.qaTransitions[0]),{
+      target_report_id:"report1",target_status:"returned",expected_version:7,
+      comment_text:"Teacher correction: Correct the teacher feedback"
+    });
+    assert.equal(await dialog.locator("#reportDeleteDraft").count(),0);
+    assert.equal(await reissue.count(),0);
+    await teacher.fill("Corrected teacher feedback.");
+    await dialog.locator("#reportSaveAdvanced").click();
+    await reissue.waitFor({state:"visible",timeout:5000});
+    await teacher.fill("An unsaved change");
+    await reissue.click();
+    assert.equal(await count(),1);
+    assert.equal(await prompt.count(),0);
+    await dialog.locator("#reportRefresh").click();
+    await reissue.click();
+    await page.keyboard.press("Escape");
+    await page.locator("dialog.eds-correction-dialog").waitFor({state:"detached"});
+    assert.equal(await count(),1);
+    await reissue.click();
+    await proceed.click();
+    await undo.waitFor({state:"visible",timeout:5000});
+    const result=await page.evaluate(()=>window.qaTransitions[1]);
+    assert.equal(result.target_status,"published");
+    assert.equal(result.expected_version,9);
+    await dialog.locator("[data-report-close]").click();
+    console.log("PASS confirmed teacher correction and republication "+width+"px");
+  }
   assert.deepEqual(errors,[],"Browser errors at "+width+": "+errors.join("; "));
   console.log("PASS report dialog "+width+"px: native popup, tabs, protected SBA, save, keyboard, unsaved guard");
   await page.close();
