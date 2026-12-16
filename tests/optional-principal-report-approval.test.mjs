@@ -57,10 +57,15 @@ test("only a school administrator with MFA can change approval policy, with an a
   assert.ok(settings.includes("reportApprovalPolicyMode"));
   assert.ok(settings.includes("saveReportPublicationPolicy"));
 });
-test("direct report PDFs never display or load the Principal's digital signature",()=>{
-  assert.ok(pdf.includes('directPublication=published&&(publication?.approval_method==="teacher_direct"'));
-  assert.ok(pdf.includes("finalized&&!directPublication&&extra.signature"));
-  assert.ok(pdf.includes("No Principal approval required"));
-  assert.ok(pdf.includes("Class Teacher publication"));
-  assert.ok(pdf.includes('approval_method==="teacher_direct"||!report.approved_at'));
+test("school signatory is independent of publication authority in both renderers",()=>{
+  for(const code of [pdf,read("frontend/canonical-report-card-v1.js")]){
+    assert.ok(code.includes("Issued by "));
+    assert.ok(code.includes("admin_direct"));
+    assert.ok(code.includes("teacher_direct"));
+    assert.ok(code.includes("principal?.full_name"));
+    assert.ok(!code.includes("Digitally signed by the Principal"));
+    assert.ok(!code.includes("finalized&&!direct"));
+    assert.ok(code.includes("promotion.promotion_applied===true"));
+  }
+  assert.ok(pdf.includes("finalized&&principal?.signature_path"));
 });
