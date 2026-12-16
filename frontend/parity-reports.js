@@ -434,7 +434,7 @@
 
   function suggestedReportComments(editor){
     const subjects=Array.isArray(editor?.subjects)?editor.subjects:[];
-    const recorded=subjects.filter(s=>hasSavedMark(s)&&Number.isFinite(Number(s.total_score)));
+    const recorded=subjects.filter(s=>s.result_id&&hasSavedMark(s)&&Number.isFinite(Number(s.total_score)));
     if(!recorded.length)return {teacher:"",principal:"",note:"Enter subject assessment results and save the report before generating academic comments."};
     const average=recorded.reduce((n,s)=>n+Number(s.total_score),0)/recorded.length;
     const displayAverage=average.toFixed(1);
@@ -466,7 +466,7 @@
     // Never send displayed weighted values back as raw assessment entries.
     const renderReportComponent=(component,index,fromSba,canEditManual)=>{
       const label=String(component.code||component.name||"Component");
-      const source=component.entered===false?"":component.raw_score??"";
+      const source=component.entered===false||!subjects[index].result_id?"":component.raw_score??"";
       const maximum=component.maximum_score??0;
       const weighted=component.weighted_score;
       const converted=weighted===null||weighted===undefined?
@@ -524,7 +524,7 @@
       </div>
       <div class="page-actions">${editor.can_edit?'<button id="reportSaveAdvanced" class="button primary" type="submit">Save report</button>':""}${canPrincipalComment?'<button id="reportSavePrincipalComment" class="button primary" type="button">Save principal comment</button>':""}${(editor.allowed_transitions||[]).map(t=>{const direct=t==="published"&&["draft","returned"].includes(String(report.status||""));const label=t==="submitted"?"Submit for Principal approval":direct?"Publish directly (no approval)":t==="published"?"Publish approved report":String(t).replaceAll("_"," ");return `<button class="button ${direct?"success":"secondary"} report-transition" type="button" data-transition="${esc(t)}">${esc(label)}</button>`;}).join("")}${report.id&&["draft","returned"].includes(report.status||"")?'<button id="reportDeleteDraft" class="button danger" type="button">Delete draft</button>':""}</div><p id="reportEditorMessage" class="form-message hidden" role="alert"></p></form></div>
       ${report.id?`<section class="panel pad"><h4>Workflow history</h4><div class="timeline">${(editor.workflow||[]).slice(0,10).map(w=>`<div class="timeline-item"><span class="timeline-dot"></span><div class="timeline-copy"><strong>${esc(w.to_status||w.action||"Update")}</strong><small>${formatDateTime(w.created_at)}${w.comment?` • ${esc(w.comment)}`:""}</small></div></div>`).join("")||'<p class="muted">No workflow events.</p>'}</div></section>`:""}`;
-    window.EdusentiaReportWorkspaceMenu?.enhance?.(box,{...editor,subjects:visibleSubjects.filter(hasSavedMark)});
+    window.EdusentiaReportWorkspaceMenu?.enhance?.(box,editor);
     const collect=()=>{
       const v=formValues(byId("reportEditorForm"));
       const scored=subjects.filter(s=>s.can_score&&!sbaSubjectMode(s)).flatMap(s=>{
