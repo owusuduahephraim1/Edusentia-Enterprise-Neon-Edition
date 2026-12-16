@@ -37,7 +37,7 @@ test("Windows release retains a genuine checksum-verified installer while downlo
   assert.doesNotMatch(site,/Windows EXE · Browser-backed desktop setup/);
   assert.match(site,/responsive Edusentia native Windows application/);
   assert.match(site,/Download Windows MSI/);
-  assert.match(site,/Download previous Windows EXE v7\.5\.14/);
+  assert.doesNotMatch(site,/Download previous Windows EXE v7\.5\.14/);
   assert.doesNotMatch(site,/Windows SmartScreen may display an unverified publisher warning/);
   assert.doesNotMatch(site,/Signed with Edusentia's permanent Android release certificate/);
   assert.match(docs,/Native WebView2 preview/);

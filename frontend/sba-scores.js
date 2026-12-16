@@ -8,8 +8,18 @@
   const scope=()=>({term_id:state.term,class_id:state.classId,subject_id:state.subject});
   const isLeader=()=>["principal","system_admin"].includes(role());
   const options=(rows,valueField,labelField,current)=>rows.map(r=>'<option value="'+esc(text(r[valueField]))+'"'+(text(r[valueField])===text(current)?' selected':'')+'>'+esc(text(r[labelField]))+'</option>').join("");
+  let dismissSuccess;
   const notify=(message,kind="info")=>{
     const el=byId("sbaMessage");
+    if(dismissSuccess)clearTimeout(dismissSuccess);
+    if(el?.style){el.style.transition="none";el.style.opacity="1";}
+    if(el && kind==="success" && typeof setTimeout==="function"){
+      dismissSuccess=setTimeout(()=>{
+        const delay=window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches?0:350;
+        if(el.style){el.style.transition="opacity "+delay+"ms ease-out";el.style.opacity="0";}
+        dismissSuccess=setTimeout(()=>{el.hidden=true;el.textContent="";},delay);
+      },3200);
+    }
     if(el){el.textContent=message;el.dataset.kind=kind;el.hidden=false;el.classList.remove("hidden");}
     // Do not silently swallow API failures just because the inline message
     // is below the fold on the SBA setup screen.
