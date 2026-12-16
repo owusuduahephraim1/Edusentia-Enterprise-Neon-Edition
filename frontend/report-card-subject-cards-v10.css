@@ -317,3 +317,11 @@
 @media screen and (max-height:800px) {
  #reportWorkspaceDialog[data-windows-report][data-active-tab="subjects"] .eds-report-metrics{display:none!important}
 }
+
+/* Keep all Windows grid tracks inside the dialog for long school and subject names. */
+@media screen {
+ #reportWorkspaceDialog[data-windows-report][data-active-tab="subjects"] :is(.eds-report-shell,#reportWorkspace,.eds-report-body,#reportEditorForm) {
+   grid-template-columns:minmax(0,1fr)!important;min-width:0!important
+ }
+ #reportWorkspaceDialog[data-windows-report] .eds-results-paging button:focus-visible{outline:2px solid #005ca8;outline-offset:1px}
+}
