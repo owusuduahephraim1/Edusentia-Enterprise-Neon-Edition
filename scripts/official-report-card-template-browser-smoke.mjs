@@ -134,6 +134,7 @@ try{
  await page.addScriptTag({path:path.join(frontend,"canonical-report-card-v1.js")});
  const master=await page.evaluate(async key=>{
   const input={report:{id:"22222222-2222-4222-8222-222222222222",status:"draft"},student:{class_name:"Basic 3"},subjects:[]};
+  input.report_grading_scales=window.EdusentiaCanonicalA4.grades.map(({grade,remark,from})=>{const [min_mark,max_mark]=from.split(" - ").map(Number);return {grade,remark,min_mark,max_mark}});
   const result=await window.EdusentiaReportTemplate.generate(input,{school:{name:"NIPE INTERNATIONAL SCHOOL"},
     api:{downloadFile:async()=>{throw Error("Should never fetch without template")}},
     certified:async()=>[]});
