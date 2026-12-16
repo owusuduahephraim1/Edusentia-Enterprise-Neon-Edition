@@ -35,6 +35,13 @@ CREATE OR REPLACE VIEW public.family_ready AS
  AND CASE WHEN d.quiet_start<d.quiet_end THEN (now() AT TIME ZONE 'Africa/Accra')::time<d.quiet_start OR (now() AT TIME ZONE 'Africa/Accra')::time>=d.quiet_end
  ELSE (now() AT TIME ZONE 'Africa/Accra')::time>=d.quiet_end AND (now() AT TIME ZONE 'Africa/Accra')::time<d.quiet_start END;
 REVOKE ALL ON public.family_ready FROM PUBLIC,edusentia_worker_runtime;
+CREATE OR REPLACE VIEW public.family_visible AS
+ SELECT a.* FROM public.family_alerts a JOIN public.family_eligible g USING(tenant_id,link_id,recipient,student_id)
+ WHERE g.verified_at<=a.created_at AND a.kind=ANY(g.categories) AND a.due_at<=now()
+ AND (a.kind<>'report' OR (g.can_view_reports AND EXISTS(SELECT 1 FROM public.student_reports r JOIN public.enrollments e ON e.id=r.enrollment_id
+ WHERE r.id=a.source_id AND r.version::text=a.revision AND r.status='published' AND r.deleted_at IS NULL AND e.student_id=a.student_id)));
+REVOKE ALL ON public.family_visible FROM PUBLIC,edusentia_worker_runtime;
+
 CREATE FUNCTION public.guardian_workspace(op text,p jsonb) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER
  SET search_path=pg_catalog,public,pg_temp AS $$
 DECLARE tid uuid:=app.current_tenant_id(); uid uuid:=auth.uid(); result jsonb; opt boolean;
