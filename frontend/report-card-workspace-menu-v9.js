@@ -132,7 +132,7 @@
       body=$(box,":scope > .panel-body");
     if(!form||!grid||!header||!body)return false;
     const report=editor?.report||{},student=editor?.student||{},
-      subjects=Array.isArray(editor?.subjects)?editor.subjects:[],
+      subjects=(Array.isArray(editor?.subjects)?editor.subjects:[]).filter(s=>window.EdusentiaCanonicalA4?.recorded?.(s)??Boolean(s.result_id)),
       recorded=subjects.filter(subject=>subject.result_id&&Number.isFinite(Number(subject.total_score)));
     const mean=recorded.length?
       (recorded.reduce((total,subject)=>total+Number(subject.total_score),0)/recorded.length).toFixed(1)+"%":"Not recorded";
@@ -206,6 +206,8 @@
     const info=$(form,":scope > .panel.pad");
     const table=$(form,":scope > .table-wrap");
     for(const node of [heading,info,table])if(node)screens.subjects.append(node);
+    screens.subjects.tabIndex=0;
+    screens.subjects.setAttribute("aria-label","Scroll subject results");
     const workflow=$(box,":scope > section.panel.pad");
     if(workflow)screens.history.append(workflow);
     else{

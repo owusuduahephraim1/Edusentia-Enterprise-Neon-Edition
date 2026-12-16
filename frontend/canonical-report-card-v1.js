@@ -6,7 +6,7 @@
 (() => {
   "use strict";
   const W=595.56,H=842.04,SCALE=3.15,PER_PAGE=10;
-  const NAVY="#123979",DARK="#17233b",BLUE="#0070c0",RED="#ee0000",
+  const NAVY="#123979",DARK="#17233b",BLUE="#003c91",RED="#ad001b",
     PALE="#edf4fa",HEADCELL="#dce8f6",BORDER="#555c68";
   const FIXED_GRADES=Object.freeze([
     {grade:"1",from:"90.00 - 100.00",remark:"Excellent",color:"#2caf4a",info:"Outstanding performance. Keep it up!"},
@@ -421,11 +421,19 @@
     add("trailer\n<< /Size "+(n+1)+" /Root 1 0 R >>\nstartxref\n"+xref+"\n%%EOF\n");
     return new Blob(chunks,{type:"application/pdf"});
   }
+  // A configured subject or a calculated placeholder is not an assessment.
+  function recorded(s){
+    if(!s?.result_id)return false;
+    if(typeof s.has_score_entry==="boolean")return s.has_score_entry;
+    return Array.isArray(s.components)&&s.components.some(c=>c.entered!==false&&
+      (num(c.raw_score)||(!("raw_score" in c)&&num(c.weighted_score))));
+  }
   async function generate(editor,deps){
     if(!editor?.student||!deps?.api||!deps?.certified)throw new Error("Authorized school report data is unavailable.");
     const report=editor.report||{},student=editor.student,school=deps.school||{};
     if(!safe(school.name))throw new Error("The authenticated school identity is unavailable for this report.");
-    const subjects=sortSubjects(editor.subjects,school);
+    const subjects=sortSubjects((editor.subjects||[]).filter(recorded),school);
+    editor={...editor,subjects};
     const status=safe(report.status).toLowerCase(),finalized=["approved","published"].includes(status);
     const publication=(editor.publications||[]).find(p=>!p.revoked_at)||null;
     const direct=status==="published"&&(publication?.approval_method==="teacher_direct"||!report.approved_at);
@@ -474,6 +482,6 @@
     }
     return await pdfFromCanvases(pages);
   }
-  window.EdusentiaCanonicalA4=Object.freeze({generate,palette,gradeLegendFor,ordinal,sortSubjects,
+  window.EdusentiaCanonicalA4=Object.freeze({generate,recorded,palette,gradeLegendFor,ordinal,sortSubjects,
     grades:FIXED_GRADES.map(x=>({...x})),page:{width:W,height:H,columns:COLS.slice(),rows:ROWS.slice()}});
 })();

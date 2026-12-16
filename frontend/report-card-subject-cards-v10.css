@@ -245,3 +245,45 @@
     overflow:visible;
   }
 }
+
+/* Keep one scroll owner, even under the global table and modal rules. */
+@media screen{
+ .eds-enterprise-ui #reportWorkspaceDialog[open] {display:block!important;overflow:hidden!important;height:calc(100dvh - 20px)!important;max-height:calc(100dvh - 20px)!important}
+ #reportWorkspaceDialog .eds-report-shell,#reportWorkspaceDialog #reportEditorForm{height:100%!important;min-height:0!important;display:flex!important;flex-direction:column!important;overflow:hidden!important}
+ #reportWorkspaceDialog #reportWorkspace,#reportWorkspaceDialog .panel-body.eds-report-body{display:flex!important;flex-direction:column;flex:1 1 0%!important;min-height:0!important;overflow:hidden!important;padding:0!important}
+ #reportWorkspaceDialog #reportEditorForm [data-report-pane]:not([hidden]){display:block!important;flex:1 1 0%!important;min-height:0!important;height:auto!important;max-height:none!important;overflow-y:auto!important;overscroll-behavior-y:contain;touch-action:pan-y;scrollbar-gutter:stable;scrollbar-width:auto;padding:12px 16px 20px}
+ #reportWorkspaceDialog #reportEditorForm .table-wrap.eds-report-subjects-list{max-height:none!important;height:auto!important;overflow:visible!important;contain:none!important}
+ #reportWorkspaceDialog .eds-report-actions-footer{flex:none!important;padding:8px 12px!important}
+ #reportWorkspaceDialog .eds-report-subject-card .score-input,#reportWorkspaceDialog .eds-report-subject-summary-item strong{color:#003c91!important;-webkit-text-fill-color:#003c91;opacity:1}
+ #reportWorkspaceDialog .eds-report-subject-summary-item:first-child strong{color:#ad001b!important;-webkit-text-fill-color:#ad001b}
+}
+@media screen and (max-width:760px),screen and (max-height:660px){
+ #reportWorkspaceDialog[data-active-tab="subjects"] .eds-report-metrics,
+ #reportWorkspaceDialog[data-active-tab="subjects"] .eds-report-student-heading .cell-main,
+ #reportWorkspaceDialog[data-active-tab="subjects"] [data-report-pane="subjects"]>.section-title{display:none!important}
+ #reportWorkspaceDialog .eds-report-shell-head{padding:6px 10px!important;min-height:0!important}
+ #reportWorkspaceDialog .eds-report-brand img{width:32px;height:32px;flex-basis:32px}
+ #reportWorkspaceDialog .eds-report-brand h2{font-size:15px!important}
+ #reportWorkspaceDialog[data-active-tab="subjects"] .eds-report-student-heading{padding:3px 10px!important;min-height:0!important}
+ #reportWorkspaceDialog[data-active-tab="subjects"] .eds-report-student-heading .page-actions{display:flex!important;flex-flow:row nowrap!important;justify-content:flex-end!important;gap:6px;margin:0!important}
+ #reportWorkspaceDialog .eds-report-tabs{display:flex!important;flex-wrap:nowrap!important;padding:0 4px!important;gap:0!important;overflow-x:auto}
+ #reportWorkspaceDialog .eds-report-tab{padding:8px 5px!important;font-size:12px!important;min-height:36px!important;min-width:0!important;white-space:nowrap!important;width:auto!important;flex:1 0 auto!important}
+ #reportWorkspaceDialog .eds-report-tab-count{display:none!important}
+ #reportWorkspaceDialog #reportEditorForm [data-report-pane]:not([hidden]){padding:6px 8px 14px}
+ #reportWorkspaceDialog [data-report-pane="subjects"]>.panel.pad{padding:7px 9px!important;margin:2px 0!important;font-size:12px}
+ #reportWorkspaceDialog [data-report-pane="subjects"]>.panel.pad p{margin:2px 0!important;font-size:11px;line-height:1.35}
+ #reportWorkspaceDialog .eds-report-actions-footer{padding:5px 7px!important}
+ #reportWorkspaceDialog .eds-report-actions-footer .page-actions{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:4px!important;margin:0!important;max-height:24dvh;overflow-y:auto!important}
+ #reportWorkspaceDialog .eds-report-actions-footer .page-actions .button,#reportWorkspaceDialog .eds-report-student-heading .page-actions .button{font-size:12px!important;min-height:36px!important;height:auto!important;line-height:1.15!important;padding:5px 4px!important;margin:0!important;white-space:normal!important;min-width:0!important}
+ #reportWorkspaceDialog .eds-report-student-heading .page-actions .button{width:auto!important;padding-inline:10px!important}
+ #reportWorkspaceDialog .eds-report-subjects-list.table-wrap{padding:3px!important;gap:7px}
+ #reportWorkspaceDialog .eds-report-subject-card{padding:9px!important}
+}
+@media screen and (max-height:450px){
+ #reportWorkspaceDialog[data-active-tab="subjects"] .eds-report-student-heading{display:none!important}
+ #reportWorkspaceDialog .eds-report-actions-footer .page-actions{grid-template-columns:repeat(4,minmax(0,1fr))!important}
+}
+
+@media screen and (max-width:360px){
+ #reportWorkspaceDialog .eds-report-tab{padding-inline:2px!important;font-size:11px!important}
+}
