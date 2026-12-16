@@ -163,7 +163,7 @@ test("Settings separates uploaded report-card design files from class-range summ
   assert.match(enterprise,/Report Card Templates by Class Range/);
   assert.match(enterprise,/Manage this file in Uploaded Report Card Designs above/);
   assert.match(enterprise,/save_report_card_template/);
-  assert.match(enterprise,/remove_report_card_template/);
+  assert.match(enterprise,/api\/reports\/template\/remove/);
 });
 
 test("System Administrator operational workspaces preserve blueprint UI actions",()=>{
