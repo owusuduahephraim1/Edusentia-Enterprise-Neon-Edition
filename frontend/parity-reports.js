@@ -39,8 +39,9 @@
     try{return await blobDataUrl(await api().downloadStudentPhoto(id,path));}
     catch(error){console.warn("report_student_photo_print_failed",error);return "";}
   }
+  const hasSavedMark=s=>window.EdusentiaCanonicalA4?.recorded?.(s)??Boolean(s.result_id&&s.has_score_entry!==false);
   function printableReportHtml(editor,photoData=""){
-    const report=editor?.report||{},student=editor?.student||{},subjects=Array.isArray(editor?.subjects)?editor.subjects:[],school=window.EdusentiaShell?.state?.boot?.tenant||window.EdusentiaShell?.state?.boot?.school||{};
+    const report=editor?.report||{},student=editor?.student||{},subjects=(editor?.subjects||[]).filter(hasSavedMark),school=window.EdusentiaShell?.state?.boot?.tenant||window.EdusentiaShell?.state?.boot?.school||{};
     const studentName=student.full_name||[student.first_name,student.middle_name,student.last_name].filter(Boolean).join(" ")||"Student";
     const reportNumber=report.report_number||"";
     const subjectRows=subjects.map((subject,index)=>`<tr><td>${index+1}</td><td>${esc(subject.subject_name||subject.name||"Subject")}</td><td>${esc(subject.total_score??"")}</td><td>${esc(subject.grade||"")}</td><td>${esc(subject.remark||"")}</td></tr>`).join("");
@@ -433,7 +434,7 @@
 
   function suggestedReportComments(editor){
     const subjects=Array.isArray(editor?.subjects)?editor.subjects:[];
-    const recorded=subjects.filter(s=>s.result_id&&Number.isFinite(Number(s.total_score)));
+    const recorded=subjects.filter(s=>hasSavedMark(s)&&Number.isFinite(Number(s.total_score)));
     if(!recorded.length)return {teacher:"",principal:"",note:"Enter subject assessment results and save the report before generating academic comments."};
     const average=recorded.reduce((n,s)=>n+Number(s.total_score),0)/recorded.length;
     const displayAverage=average.toFixed(1);
@@ -458,19 +459,20 @@
       String(scope.term_id)===String(report.term_id)&&
       String(scope.class_id)===String(student.class_id)&&
       String(scope.subject_id)===String(subject.subject_id));
-    const hasSbaSubjects=subjects.some(sbaSubjectMode);
+    const visibleSubjects=subjects.filter(s=>hasSavedMark(s)||(s.can_score&&!sbaSubjectMode(s)));
+    const hasSbaSubjects=visibleSubjects.some(sbaSubjectMode);
     // SBA report columns show canonical weighted contributions, not raw
     // marks. Only manually managed subjects use editable raw-score controls.
     // Never send displayed weighted values back as raw assessment entries.
     const renderReportComponent=(component,index,fromSba,canEditManual)=>{
       const label=String(component.code||component.name||"Component");
-      const source=component.raw_score??0;
+      const source=component.entered===false?"":component.raw_score??"";
       const maximum=component.maximum_score??0;
       const weighted=component.weighted_score;
       const converted=weighted===null||weighted===undefined?
         (Number(maximum)>0?Math.round(Number(source)/Number(maximum)*Number(component.weight||0)*100)/100:0):
         Number(weighted);
-      const shown=fromSba?converted:source;
+      const shown=source===''?'':fromSba?converted:source;
       const cap=fromSba?component.weight:maximum;
       const description=fromSba?
         label+" weighted contribution: "+shown+" of "+cap+
@@ -498,10 +500,11 @@
         <label class="field full"><span>Class teacher comment ${canTeacherComment?'<button id="reportSuggestTeacher" type="button" class="button ghost small">Use academic suggestion</button>':""}</span><textarea name="teacher_comment" ${canTeacherComment?"":"disabled"}>${esc(proposedTeacher)}</textarea></label>
         <label class="field full"><span>Principal comment ${canPrincipalComment?'<button id="reportSuggestPrincipal" type="button" class="button ghost small">Use academic suggestion</button>':""}</span><textarea name="head_comment" ${canPrincipalComment?"":"disabled"}>${esc(proposedPrincipal)}</textarea></label><p class="muted" style="grid-column:1/-1">${esc(suggestions.note)} Principal comments must be saved separately before approval.</p>
       </div>
-      <div class="section-title"><h4>Subject results</h4><span class="chip">${subjects.length} subjects</span></div>
+      <div class="section-title"><h4>Subject results</h4><span class="chip">${subjects.filter(hasSavedMark).length} recorded</span></div>
       ${hasSbaSubjects?'<div class="panel pad" style="margin:8px 0;background:#eff6ff;border-left:3px solid #2563a8"><strong>Marks managed in SBA Scores Entry</strong><p class="muted">These columns show weighted contributions, not the original raw marks. Open SBA Scores Entry to view or correct raw marks. Report comments and conduct fields can still be saved without rewriting scores.</p></div>':""}
       <div class="table-wrap eds-report-subjects-list" role="list" aria-label="Subject assessment results">
-        ${subjects.map((s,i)=>`<article class="eds-report-subject-card${sbaSubjectMode(s)?" eds-report-subject-card--sba":""}" role="listitem" aria-label="${esc(s.subject_name||"Subject")} assessment results">
+        ${visibleSubjects.length?"":'<p class="muted">No recorded subject marks yet.</p>'}
+          ${subjects.map((s,i)=>!visibleSubjects.includes(s)?"":`<article class="eds-report-subject-card${sbaSubjectMode(s)?" eds-report-subject-card--sba":""}" role="listitem" aria-label="${esc(s.subject_name||"Subject")} assessment results">
           <header class="eds-report-subject-heading"><div class="eds-report-subject-name">
             <h5>${esc(s.subject_name||"Subject")}</h5><small>${esc(s.subject_code||"")}</small>
           </div><span class="eds-report-subject-kind">${sbaSubjectMode(s)?"SBA weighted marks":"Report assessment"}</span></header>
@@ -510,8 +513,8 @@
               ${(s.components||[]).length?(s.components||[]).map(c=>renderReportComponent(c,i,sbaSubjectMode(s),s.can_score)).join(""):'<p class="muted">No assessment components configured for this subject.</p>'}
             </div>
             <div class="eds-report-subject-summary" aria-label="Final subject results">
-              <div class="eds-report-subject-summary-item"><span>Total</span><strong>${esc(s.total_score??0)}</strong></div>
-              <div class="eds-report-subject-summary-item"><span>Grade</span><strong>${esc(s.grade||"—")}</strong></div>
+              <div class="eds-report-subject-summary-item"><span>Total</span><strong>${esc(hasSavedMark(s)?s.total_score??"—":"—")}</strong></div>
+              <div class="eds-report-subject-summary-item"><span>Grade</span><strong>${esc(hasSavedMark(s)?s.grade||"—":"—")}</strong></div>
               <label class="eds-report-subject-summary-item eds-report-subject-initials"><span>Teacher initials</span>
                 <input class="score-input" data-report-initials="${i}" aria-label="${esc(s.subject_name||"Subject")} teacher initials" value="${esc(s.teacher_initials||"")}" ${s.can_score&&!sbaSubjectMode(s)?"":"disabled"}>
               </label>
@@ -521,10 +524,21 @@
       </div>
       <div class="page-actions">${editor.can_edit?'<button id="reportSaveAdvanced" class="button primary" type="submit">Save report</button>':""}${canPrincipalComment?'<button id="reportSavePrincipalComment" class="button primary" type="button">Save principal comment</button>':""}${(editor.allowed_transitions||[]).map(t=>{const direct=t==="published"&&["draft","returned"].includes(String(report.status||""));const label=t==="submitted"?"Submit for Principal approval":direct?"Publish directly (no approval)":t==="published"?"Publish approved report":String(t).replaceAll("_"," ");return `<button class="button ${direct?"success":"secondary"} report-transition" type="button" data-transition="${esc(t)}">${esc(label)}</button>`;}).join("")}${report.id&&["draft","returned"].includes(report.status||"")?'<button id="reportDeleteDraft" class="button danger" type="button">Delete draft</button>':""}</div><p id="reportEditorMessage" class="form-message hidden" role="alert"></p></form></div>
       ${report.id?`<section class="panel pad"><h4>Workflow history</h4><div class="timeline">${(editor.workflow||[]).slice(0,10).map(w=>`<div class="timeline-item"><span class="timeline-dot"></span><div class="timeline-copy"><strong>${esc(w.to_status||w.action||"Update")}</strong><small>${formatDateTime(w.created_at)}${w.comment?` • ${esc(w.comment)}`:""}</small></div></div>`).join("")||'<p class="muted">No workflow events.</p>'}</div></section>`:""}`;
-    window.EdusentiaReportWorkspaceMenu?.enhance?.(box,editor);
+    window.EdusentiaReportWorkspaceMenu?.enhance?.(box,{...editor,subjects:visibleSubjects.filter(hasSavedMark)});
     const collect=()=>{
       const v=formValues(byId("reportEditorForm"));
-      const scored=subjects.filter(s=>s.can_score&&!sbaSubjectMode(s)).map(s=>({subject_id:s.subject_id,scheme_id:s.scheme_id,teacher_initials:byId("reportWorkspace").querySelector(`[data-report-initials="${subjects.indexOf(s)}"]`)?.value?.trim()||"",components:(s.components||[]).map(c=>({component_id:c.component_id,raw_score:Number(byId("reportWorkspace").querySelector(`[data-report-subject="${subjects.indexOf(s)}"][data-component-id="${c.component_id}"]`)?.value||0)}))}));
+      const scored=subjects.filter(s=>s.can_score&&!sbaSubjectMode(s)).flatMap(s=>{
+        const i=subjects.indexOf(s);
+        const components=(s.components||[]).flatMap(c=>{
+          const field=byId("reportWorkspace").querySelector(`[data-report-subject="${i}"][data-component-id="${c.component_id}"]`);
+          if(!field||field.value.trim()===""){
+            if(c.entered===true)throw Error("Enter a score for "+s.subject_name+" or refresh to keep the saved mark.");
+            return [];
+          }
+          return [{component_id:c.component_id,raw_score:Number(field.value)}];
+        });
+        return components.length?[{subject_id:s.subject_id,scheme_id:s.scheme_id,teacher_initials:byId("reportWorkspace").querySelector(`[data-report-initials="${i}"]`)?.value?.trim()||"",components}]:[];
+      });
       return {report_id:report.id||null,enrollment_id:report.enrollment_id,term_id:report.term_id,fields:editor.can_edit_fields?{attitude:v.attitude||"",conduct:v.conduct||"",interest:v.interest||"",teacher_comment:canTeacherComment?v.teacher_comment||"":report.teacher_comment||"",promoted_to_class_id:report.promoted_to_class_id||null}:{},subjects:scored,reason:"Report assessment updated from Neon testing workspace"};
     };
     byId("reportEditorForm").onsubmit=async e=>{e.preventDefault();const button=byId("reportSaveAdvanced");if(button)button.disabled=true;try{const saved=await certified("save_report_card",{payload:collect(),expected_version:Number(report.version||0)});renderReportEditor(saved);}catch(error){showMessage("reportEditorMessage",friendly(error));}finally{if(button)button.disabled=false;}};
