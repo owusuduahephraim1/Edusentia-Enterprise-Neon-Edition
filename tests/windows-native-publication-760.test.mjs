@@ -53,16 +53,16 @@ test("Android APK and updater remain exactly the already published signed v7.5.1
  assert.match(legacy,/permissions:\s*\n\s*contents: read/);
  assert.match(legacy,/\n\s*publish:\s*\n[\s\S]*?\n\s*if: false/);
 });
-test("Cloudflare site shows EXE/MSI and previous installer with checked hashes and first-party download",()=>{
+test("Cloudflare site shows EXE/MSI only with checked hashes and first-party download",()=>{
  for(const file of ["Edusentia-Enterprise-Neon-Setup-x64.exe","Edusentia-Enterprise-Neon-Windows-x64.msi","Edusentia-Enterprise-Neon-Previous-Setup-x64.exe"]){
-  assert.ok(html.includes('href="/downloads/'+file+'" download="'+file+'"'));
+  assert.equal(!file.includes("Previous"),html.includes('href="/downloads/'+file+'" download="'+file+'"'));
   assert.ok(staging.includes(file));
   assert.ok(header.includes('/downloads/'+file));
   assert.ok(pages.includes('$page/downloads/$asset'));
  }
  assert.match(html,/Native desktop v7\.6\.0/);
  assert.match(html,/Download Windows MSI/);
- assert.match(html,/Download previous Windows EXE v7\.5\.14/);
+ assert.doesNotMatch(html,/earlier browser-backed|Download previous Windows EXE v7\.5\.14/);
  assert.match(staging,/msi_magic.*d0cf11e0a1b11ae1/);
  assert.match(staging,/sha256sum --check/);
  assert.match(staging,/MAX_ASSET_BYTES/);
