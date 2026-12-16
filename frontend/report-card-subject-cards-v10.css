@@ -283,3 +283,7 @@
  #reportWorkspaceDialog[data-active-tab="subjects"] .eds-report-student-heading{display:none!important}
  #reportWorkspaceDialog .eds-report-actions-footer .page-actions{grid-template-columns:repeat(4,minmax(0,1fr))!important}
 }
+
+@media screen and (max-width:360px){
+ #reportWorkspaceDialog .eds-report-tab{padding-inline:2px!important;font-size:11px!important}
+}
