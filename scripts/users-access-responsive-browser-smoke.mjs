@@ -161,6 +161,44 @@ try{
    console.log("PASS "+width+"x"+height+": Create user, Credentials, Edit, 32 users, filters, full-height vertical-only list");
    await page.close();
  }
+ for(const width of [1440,390,320]){
+  const page=await browser.newPage({viewport:{width,height:860}});
+  const errors=[];page.on("pageerror",e=>errors.push(e.message));
+  await page.setContent('<meta name="viewport" content="width=device-width"><nav id="mainNav" class="gw-nav"></nav><span id="notificationBadge"></span><main id="content"></main>');
+  await page.addStyleTag({path:path.join(root,"guardian-workspace.css")});
+  await page.evaluate(()=>{
+   const state={view:"dashboard",session:{user:{displayName:"Test parent",email:"test@school.invalid"}},boot:{tenant:{name:"Test school"}}};
+   window.EDS_MASTER_CONFIG={apiBaseUrl:"https://school.invalid"};
+   window.EdusentiaShell={state,role:()=>"parent_guardian",featureEnabled:()=>true,escapeHtml:s=>String(s).replaceAll("<","&lt;"),
+    navigate:async id=>{state.view=id;await window.EdusentiaFamily.menu().find(m=>m.id===id).render()},
+    certified:async name=>name==="finance_portal_report_detail"?{report:{status:"published",student_id:"hidden-id",id:"r"},subjects:[{subject:"Arts",grade:"A",total_score:90}]}:
+    {children:[{id:"hidden-id",reports:[{status:"draft",term_name:"Internal draft"},{id:"r",status:"published",term_name:"Term one",average:90}],statement:{accounts:[],payments:[]}}]}};
+   let unread=1;
+   window.fetch=async(url,opts)=>{
+    const {op}=JSON.parse(opts.body);if(op==="read")unread=0;
+    return Response.json({eligible:true,unread,updates:[{id:"n",kind:"attendance",detail:"Attendance recorded",due_at:"2026-12-15",read_at:unread?null:"done"}],
+     children:["Alex","Jo"].map((full_name,i)=>({full_name,id:i?"b":"hidden-id",class_name:"Basic 5",timetable:[{day:1,start:"08:00",end:"09:00",subject:"Arts"}],attendance:[{date:"2026-12-14",status:"present"},{date:"2026-12-15",status:null}]}))});
+   };
+  });
+  await page.addScriptTag({path:path.join(root,"guardian-workspace.js")});
+  const names=await page.evaluate(()=>EdusentiaFamily.menu().map(x=>x.id));assert.equal(names.length,9);
+  for(const name of names){
+   await page.evaluate(n=>EdusentiaShell.navigate(n),name);
+   const visible=await page.locator("#content").innerText();
+   assert.doesNotMatch(visible,/hidden-id|Internal draft|Operational access|MFA session/);
+   assert((await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)),name+" overflows at "+width);
+   if(name==="dashboard"){
+    await page.selectOption("#gw-child","1");await page.getByText("An overview for Jo").waitFor();
+    await page.selectOption("#gw-child","0");await page.getByText("An overview for Alex").waitFor();
+   }
+   if(name==="family_results")assert.match(visible,/Arts/);
+   if(name==="family_attendance"){assert.match(visible,/100%/);assert.match(visible,/Unmarked/);}
+   if(name==="notifications"){await page.click('[data-gw="read"]');await page.waitForFunction(()=>document.querySelector("#notificationBadge").textContent==="0");}
+  }
+  await page.evaluate(()=>{EdusentiaShell.featureEnabled=()=>false});
+  assert.equal(await page.evaluate(()=>EdusentiaFamily.menu().some(x=>x.id==="family_fees")),false);
+  assert.deepEqual(errors,[]);await page.close();console.log("PASS guardian workspace",width);
+ }
 }finally{
  await browser.close();
  await new Promise(ok=>server.close(ok));
