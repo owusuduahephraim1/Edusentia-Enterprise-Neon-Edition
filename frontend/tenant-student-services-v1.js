@@ -48,7 +48,7 @@ async function render(){try{const fn={overview,admissions,wellbeing,health,commu
 async function openFromShell(){css();$("sidebar")?.classList.remove("open");if(!S.s)await boot();if(!S.s)throw new Error("Student Services access could not be initialized");await render()}
 function nav(){
   const n=$("mainNav");if(!n)return;
-  if(SHELL_ROLES.has(role())){$("studentServicesNav")?.remove();return}
+  if(role()==="parent_guardian"||SHELL_ROLES.has(role())){$("studentServicesNav")?.remove();return}
   let b=$("studentServicesNav");
   if(!b){b=document.createElement("button");b.type="button";b.id="studentServicesNav";b.className="nav-item ssnav";b.setAttribute("data-student-services","1");b.innerHTML='<span aria-hidden="true">◎</span><span>Student Services</span>';b.onclick=()=>{S.t="overview";$("sidebar")?.classList.remove("open");render()}}
   const operations=n.querySelector('[data-view="operations"]');
@@ -56,6 +56,7 @@ function nav(){
   else if(b.parentElement!==n)n.appendChild(b);
 }
 async function boot(){
+  if(window.EdusentiaShell?.role?.()==="parent_guardian"){clearAccess();return}
   const c=cli();if(!c)return;
   const version=++bootVersion;
   const current=()=>version===bootVersion&&S.c===c;
