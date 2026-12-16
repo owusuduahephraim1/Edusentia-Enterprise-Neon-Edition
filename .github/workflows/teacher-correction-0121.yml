@@ -1,0 +1,56 @@
+name: Individual teacher report correction (OWNER-PROTECTED)
+on:
+  pull_request:
+    branches: [main]
+    paths: ['.github/workflows/teacher-correction-0121.yml','database/reference-compat/0121_teacher_correction.sql','tests/teacher-correction-0121.sql','scripts/teacher-correction-schools.mjs']
+  push:
+    branches: [main]
+    paths: ['.github/workflows/teacher-correction-0121.yml']
+permissions:
+  contents: read
+concurrency:
+  group: cloudflare-worker-production
+  cancel-in-progress: false
+jobs:
+  source-security-qa:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Exercise direct publication, recall, save, reissue, scope and locking
+        run: |
+          set -euo pipefail
+          node --check scripts/teacher-correction-schools.mjs
+          sudo systemctl start postgresql
+          { sed '/^-- MIGRATION/,$d' tests/teacher-correction-0121.sql
+            cat database/reference-compat/0121_teacher_correction.sql
+            echo
+            sed '1,/^-- MIGRATION/d' tests/teacher-correction-0121.sql
+          } | sudo -u postgres psql -X -v ON_ERROR_STOP=1
+  owner-school-release:
+    needs: source-security-qa
+    if: >-
+      github.event_name == 'push' &&
+      github.repository == 'owusuduahephraim1/Edusentia-Enterprise-Neon-Edition' &&
+      github.actor == 'owusuduahephraim1' &&
+      github.triggering_actor == github.actor &&
+      github.ref == 'refs/heads/main'
+    environment:
+      name: paystack-live-verification
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Check database client
+        run: command -v psql || (sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client)
+      - name: Install teacher correction controls in existing schools and relock future template
+        env:
+          BOOTSTRAP_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL || secrets.DATABASE_URL }}
+        run: node scripts/teacher-correction-schools.mjs
