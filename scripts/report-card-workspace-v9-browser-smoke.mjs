@@ -75,7 +75,7 @@ try{
     ".eds-report-tabs",'[data-report-pane="subjects"]',
     ".eds-report-subjects-list",".eds-report-subject-card",
     ".eds-report-subject-body",".eds-report-component-grid",
-    ".eds-report-subject-summary"
+    ".eds-report-subject-summary",".eds-workbook-reference",".eds-workbook-values"
   ]){
     const geometries=await dialog.locator(selector).evaluateAll(nodes=>
       nodes.map(el=>({
@@ -108,6 +108,27 @@ try{
   assert(await dialog.locator(".eds-report-subject-summary").first().innerText()
     .then(text=>/Total/.test(text)&&/Grade/.test(text)&&/Teacher initials/.test(text)),
     "Total, grade and teacher initials must remain in view");
+  const strip=dialog.locator(".eds-workbook-reference");
+  const items=strip.locator(".eds-workbook-item");
+  assert.equal(await strip.count(),1,"Only the SBA-managed subject gets a reference");
+  assert.equal(await strip.locator("input,button,select,textarea,[contenteditable]").count(),0);
+  assert.deepEqual(await items.allTextContents(),[
+    "Test1 (10)","Test2 (10)","Group (19)","Project (6.5)","= 50% A (45.5)",
+    "Term Exams (0)","50% B (0)","Total A+B (45.5)"
+  ]);
+  const blue="rgb(0, 60, 145)",red="rgb(173, 0, 27)";
+  assert.deepEqual(await items.evaluateAll(nodes=>nodes.map(n=>getComputedStyle(n).color)),
+    [blue,blue,blue,blue,red,blue,blue,red]);
+  assert(await strip.evaluate(node=>{
+    const rect=node.closest(".eds-report-subject-card").getBoundingClientRect();
+    return [...node.querySelectorAll(".eds-workbook-item")].every(item=>{
+      const r=item.getBoundingClientRect();
+      return r.left>=rect.left&&r.right<=rect.right&&r.width>0;
+    });
+  }));
+  await page.emulateMedia({media:"print"});
+  assert.equal(await strip.isVisible(),false);
+  await page.emulateMedia({media:"screen"});
   // Weighted values are a display-only view of canonical SBA data.
   // Raw teacher marks (20/20, 38/40, 13/20) must remain unmodified.
   for(const [id,value,max] of [
@@ -160,6 +181,43 @@ try{
   await dialog.locator('[data-report-close]').click();
   await page.waitForFunction(()=>!document.querySelector("#reportWorkspaceDialog")?.open);
   assert(await open.isVisible(),"List remains present after closing report");
+  if(width===1440){
+    const reopen=async()=>{
+      await open.click();
+      await dialog.locator('[data-report-tab="subjects"]').click();
+    };
+    const closeReport=()=>dialog.locator('[data-report-close]').click();
+    await page.evaluate(()=>{
+      window.qaRole="subject_teacher";
+      const s=window.qaEditor.subjects[0];
+      s.total_score=90;
+      s.components.forEach((c,i)=>{
+        c.entered=true;
+        c.raw_score=[20,20,40,20,80][i];
+        c.weighted_score=[10,10,20,10,40][i];
+      });
+    });
+    await reopen();
+    assert.deepEqual(await items.allTextContents(),[
+      "Test1 (10)","Test2 (10)","Group (20)","Project (10)","= 50% A (50)",
+      "Term Exams (80)","50% B (40)","Total A+B (90)"
+    ]);
+    await closeReport();
+    await page.evaluate(()=>{
+      Object.assign(window.qaEditor.subjects[0].components[2],{entered:false,raw_score:0,weighted_score:0});
+    });
+    await reopen();
+    assert.deepEqual((await items.allTextContents()).slice(2),
+      ["Group (—)","Project (10)","= 50% A (—)","Term Exams (80)","50% B (40)","Total A+B (—)"]);
+    await closeReport();
+    for(const name of ["parent_guardian","student","system_admin","principal"]){
+      await page.evaluate(role=>{window.qaRole=role},name);
+      await reopen();
+      assert.equal(await strip.count(),0);
+      await closeReport();
+    }
+  }
+  await page.evaluate(()=>{window.qaRole="class_teacher"});
   if(width===1440||width===390){
     const comments=async()=>{
       await open.click();
