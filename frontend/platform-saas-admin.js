@@ -323,12 +323,31 @@ function renderLicensing(m){
   $("#paContent").innerHTML=`${pageHead("Licensing","Academic-term and academic-year licence authorization codes","","licensing")}
   <section class="pa-panel"><header class="pa-panel-head"><h4>School licence register</h4></header><div class="pa-panel-body">${tenantRows.length?table(["School","Plan","Status","Period","Expires","Actions"],tenantRows):empty("No isolated tenant licences are ready.")}</div></section>
   <div id="paRenewalPanel" style="margin-top:16px"><section class="pa-panel"><div class="pa-panel-body">Loading renewal proposals…</div></section></div>
-  <section class="pa-panel pa-upgrade-register"><header class="pa-panel-head"><div><h4>Licence authorizations</h4><small>Plaintext codes are shown once; only hashes and the last four characters are retained.</small></div></header><div class="pa-panel-body">${authRows.length?table(["School","Type","Plan","Code","Status","Valid until","Actions"],authRows):empty("No licence authorization codes have been issued.")}</div></section><div id="paBillingPanel" style="margin-top:16px"><section class="pa-panel"><div class="pa-panel-body">Loading subscription payments…</div></section></div>`;
+  <section class="pa-panel pa-upgrade-register"><header class="pa-panel-head"><div><h4>Licence authorizations</h4><small>Codes appear once. Paid purchases use encrypted email delivery. Check each payment for its delivery history.</small></div></header><div class="pa-panel-body">${authRows.length?table(["School","Type","Plan","Code","Status","Valid until","Actions"],authRows):empty("No licence authorization codes have been issued.")}</div></section><div id="paBillingPanel" style="margin-top:16px"><section class="pa-panel"><div class="pa-panel-body">Loading subscription payments…</div></section></div>`;
   void window.EdusentiaRenewalCenter?.mount($("#paRenewalPanel"),m);
   void renderBillingConsole();
 }
 
 function billingGhs(minor){return new Intl.NumberFormat("en-GH",{style:"currency",currency:"GHS"}).format(Number(minor||0)/100);}
+function activationHistory(o){
+  const jobs=Array.isArray(o.activation_emails)?o.activation_emails:[];
+  const current=jobs.find(j=>j.current);
+  const redeemed=["used","redeemed","redeemed_pending_activation"].includes(o.activation_status)||o.status==="active";
+  const title=redeemed?"Code redeemed":["expired","revoked"].includes(o.activation_status)?"Code "+o.activation_status:"";
+  const label={pending:"Queued",sending:"Sending",sent:"Sent",delivered:"Delivered",failed:"Failed",held:"Held",cancelled:"Cancelled"};
+  const detail={verify_registered_address:"Verify the registration, payment and school administrator emails before replacing this code.",status_unavailable:"The provider accepted the email. Delivery is unconfirmed.",bounced:"Address bounced",suppressed:"Address suppressed",complained:"Recipient complaint",integrity_error:"Replace the unused code",provider_rejected:"Rejected by email provider",retry_limit:"Retry limit reached",retry:"Temporary delivery failure"};
+  let out=title?"<br><strong>"+esc(title)+"</strong>":"";
+  if(!jobs.length)return out+(o.activation_status?"<br><small>No email history</small>":"");
+  out+='<details><summary style="cursor:pointer">Email · '+esc(label[current?.status]||"History")+'</summary>';
+  for(const job of jobs){
+    out+='<div style="margin:8px 0;white-space:normal;max-width:26em"><strong>'+esc((job.current?"":"Earlier code · ")+(job.resend?"Resend":"Original"))+'</strong> · '+esc(label[job.status]||"Unknown")+
+    '<br><small>'+fmt(job.at)+' · Attempts '+esc(job.attempts)+'<br>Updated '+fmt(job.updated)+'</small>';
+    if(detail[job.detail])out+='<br><small>'+esc(detail[job.detail])+'</small>';
+    if(job===current&&job.canResend&&!title)out+='<br><button type="button" class="pa-btn secondary small" data-action="activation-resend" data-order="'+esc(o.id)+'" data-job="'+esc(job.id)+'">Resend code</button>';
+    out+='</div>';
+  }
+  return out+'</details>';
+}
 async function renderBillingConsole(){
   const shell=$("#paBillingPanel");if(!shell)return;
   try{
@@ -364,7 +383,7 @@ async function renderBillingConsole(){
       const canReconcile=["initiating","pending_payment","failed"].includes(String(o.status||""));
       return `<tr><td><strong>${esc(o.school_name||"School")}</strong><br><code>${esc(o.tenant_code||"")}</code></td>
         <td>${esc(o.reference)}</td><td>${esc(o.plan_code)}<br><small>${o.period_type==="academic_term"?"Academic Term":"Academic Year"}</small></td>
-        <td>${esc(billingGhs(o.amount_minor))}</td><td>${badge(o.status)}</td><td>${fmt(o.verified_at||o.created_at)}</td>
+        <td>${esc(billingGhs(o.amount_minor))}</td><td>${badge(o.status)}${activationHistory(o)}</td><td>${fmt(o.verified_at||o.created_at)}</td>
         <td>${canApprove?`<button class="pa-btn secondary small" type="button" data-action="billing-authorize" data-order="${esc(o.id)}">Approve &amp; issue code</button>`:canReissue?`<button class="pa-btn secondary small" type="button" data-action="billing-reissue" data-order="${esc(o.id)}">Replace unused code</button>`:canReconcile?`<button class="pa-btn secondary small" type="button" data-action="billing-reconcile" data-order="${esc(o.id)}">Recheck provider</button>`:esc(o.activation_status||"—")}</td></tr>`;
     });
     const report=reconciliation?.report||null;
@@ -384,7 +403,7 @@ async function renderBillingConsole(){
     const addonRows=addOns.map(a=>`<tr><td><strong>${esc(a.name)}</strong><br><small>${esc(a.description)}</small></td>
       <td>${esc(billingGhs(a.amount_minor))}</td><td>${a.fulfilment_ready?badge(a.enabled?"active":"disabled"):'<span class="pa-badge">Not yet available</span>'}</td>
       <td><button class="pa-btn secondary small" type="button" data-action="billing-addon" data-addon="${esc(a.code)}">Configure proposal</button></td></tr>`);
-    shell.innerHTML=`<section class="pa-panel"><header class="pa-panel-head"><div><h4>Verified subscription purchases</h4><small>Payment verification precedes manual authorization. SMS and WhatsApp delivery require a connected messaging provider.</small></div><span class="pa-billing-state">${billing.checkoutReady?"Merchant checkout configured":"Checkout currently disabled"}</span></header>
+    shell.innerHTML=`<section class="pa-panel"><header class="pa-panel-head"><div><h4>Verified subscription purchases</h4><small>Approving a verified purchase queues email to the registered administrator when addresses match. Sent means provider acceptance. Refresh after two minutes for eligible resends.</small><br><button type="button" class="pa-btn secondary small" data-action="activation-refresh">Refresh delivery status</button></div><span class="pa-billing-state">${billing.checkoutReady?"Merchant checkout configured":"Checkout currently disabled"}</span></header>
       <div class="pa-panel-body">${rows.length?table(["School","Reference","Plan","Amount","Payment status","Updated","Action"],rows):empty("No subscription purchases have been recorded.")}</div></section>
       <section class="pa-panel" style="margin-top:16px"><header class="pa-panel-head"><div><h4>GHS subscription prices and controlled approval</h4><small>Active prices remain in effect while revisions are drafted. Future price approvals do not require GitHub Actions once this feature is released.</small></div></header>
       <div class="pa-panel-body">${pricingSummary}${table(["Plan","Licence duration","Active price","Draft price","Availability","Action"],pricesHtml)}</div></section>
@@ -483,7 +502,7 @@ function openBillingAddOnPrice(code){
   };
 }
 function showPaidAuthorizationCode(result,o){
-      openModal("Paid licence authorization issued",`<div class="pa-info success"><strong>Approved and generated</strong><span>Copy this secure code now. Edusentia stores only its hash. Prepare a verified WhatsApp or SMS draft, then open it using the displayed link. Messages are never sent automatically. Codes expire 72 hours after issuance; if coverage starts later, replace the unused code closer to the start date.</span></div>
+      openModal("Paid licence authorization issued",`<div class="pa-info success"><strong>Approved and generated</strong><span>${result.emailState==="held"?"Email held. Verify the registration, payment and school administrator addresses before replacing the code.":result.emailState==="pending"?"Email queued for the verified school administrator. Check delivery under Verified subscription purchases.":"Check delivery history before sharing this code manually."} This code appears only once and expires in 72 hours.</span></div>
         <label class="pa-field"><span>One-time licence code</span><div class="pa-copy-field"><input id="paPaidGeneratedCode" readonly value="${esc(result.authorizationCode||"")}"><button id="paCopyPaidCode" type="button" class="pa-btn secondary">Copy code</button></div></label>
         <label class="pa-field"><span>Verified school recipient telephone (international format)</span><input id="paPaidRecipientPhone" type="tel" autocomplete="off" placeholder="+233XXXXXXXXX"></label>
         <div class="pa-actions"><button id="paPaidWhatsApp" class="pa-btn secondary" type="button">Prepare WhatsApp draft</button><button id="paPaidSms" class="pa-btn secondary" type="button">Prepare SMS draft</button></div>
@@ -563,7 +582,7 @@ function openBillingApproval(orderId){
         <label class="pa-field"><span>Coverage ends</span><input name="expiresAt" type="date" value="${end}" required></label></div>
       <label class="pa-field"><span>Grace period</span><select name="graceDays">${[...new Set([0,7,14,30,60,grace])].filter(n=>Number.isInteger(n)&&n>=0&&n<=90).map(n=>`<option ${n===grace?"selected":""}>${n}</option>`).join("")}</select></label>
       <label class="pa-field"><span>Authorization reason</span><textarea name="reason" minlength="5" maxlength="500" required>Verified school subscription payment ${esc(o.reference)}</textarea></label>
-      <div class="pa-info warning"><strong>One-time code delivery</strong><span>After approval, copy the displayed code and deliver it to the school's verified administrator. Automated WhatsApp/SMS requires separate provider activation.</span></div>
+      <div class="pa-info warning"><strong>One-time code delivery</strong><span>Approval queues email from info@edusentia.com to the verified school administrator. Mismatched or unverified addresses will be held for review.</span></div>
       <div class="pa-modal-actions"><button type="button" class="pa-btn ghost" data-modal-close>Cancel</button><button class="pa-primary" type="submit">Approve and issue activation code</button></div>
     </form>`);
   $("#paPaidLicenseForm").onsubmit=async e=>{
@@ -590,7 +609,7 @@ function openBillingReissue(orderId){
       <span>Purchase ${esc(o.reference)} · ${esc(billingGhs(o.amount_minor))}</span>
     </div>
     <div class="pa-info warning"><strong>This invalidates the previous unused code.</strong>
-      <span>No additional payment is collected. The replacement preserves the approved plan and academic coverage dates. An activation already claimed or completed cannot be replaced.</span></div>
+      <span>No additional payment is collected. The replacement will be emailed if the registered address matches the verified purchase. It preserves the approved plan and academic coverage dates. An activation already claimed or completed cannot be replaced.</span></div>
     <form class="pa-form" id="paPaidReissueForm">
       <label class="pa-field"><span>Reason for replacing the code</span>
         <textarea name="reason" minlength="10" maxlength="300" required placeholder="Example: Original code expired before school administrator redeemed it"></textarea></label>
@@ -731,7 +750,7 @@ function openLicense(t){
   <div class="pa-form-grid"><label class="pa-field"><span>Coverage starts</span><input name="startsAt" type="date" value="${start}" required></label><label class="pa-field"><span>Coverage ends</span><input name="expiresAt" type="date" value="${end}" required></label></div>
   <label class="pa-field"><span>Grace period</span><select name="graceDays"><option>0</option><option>7</option><option selected>14</option><option>30</option><option>60</option></select></label>
   <label class="pa-field"><span>Commercial authorization note</span><textarea name="reason" required minlength="5" maxlength="500"></textarea></label>
-  <div class="pa-info"><strong>Manual delivery only</strong><span>The plaintext authorization code is returned once and is never stored by Edusentia.</span></div>
+  <div class="pa-info"><strong>Manual delivery only</strong><span>This manual authorization has no linked payment. Copy the code now for verified manual delivery.</span></div>
   <div class="pa-modal-actions"><button class="pa-btn ghost" data-modal-close type="button">Cancel</button><button class="pa-primary" type="submit">Generate secure code</button></div></form>`);
   const form=$("#paLicenseForm"),type=form.elements.periodType,label=form.elements.periodLabel;type.addEventListener("change",()=>label.innerHTML=periodLabelOptions(type.value));
   form.addEventListener("submit",async e=>{e.preventDefault();const b=form.querySelector('button[type="submit"]'),v=Object.fromEntries(new FormData(form));b.disabled=true;try{
@@ -828,6 +847,17 @@ async function action(event){
   if(action==="billing-price"){openBillingPrice(b.dataset.plan,b.dataset.period);return;}
   if(action==="billing-activate-prices"){openPricingApproval();return;}
   if(action==="billing-addon"){openBillingAddOnPrice(b.dataset.addon);return;}
+  if(action==="activation-refresh"){b.disabled=true;await renderBillingConsole();return;}
+  if(action==="activation-resend"){
+    const order=state.billing?.orders?.find(o=>o.id===b.dataset.order);
+    if(!order||!confirm("Resend the same unused code to the verified registered administrator for "+order.school_name+"? No additional payment will be taken."))return;
+    b.disabled=true;
+    try{
+      await api().request("/api/platform/billing/orders/"+encodeURIComponent(order.id)+"/activation-email/"+encodeURIComponent(b.dataset.job)+"/resend",{method:"POST",body:{}});
+      status("Resend queued. Check the payment for delivery status.","success");
+    }catch(err){status(err?.message||"Resend unavailable. Check payment and code status.","error");}
+    await renderBillingConsole();return;
+  }
   if(action==="billing-authorize"){openBillingApproval(b.dataset.order);return;}
   if(action==="billing-reissue"){openBillingReissue(b.dataset.order);return;}
   if(action==="billing-reconcile"){
