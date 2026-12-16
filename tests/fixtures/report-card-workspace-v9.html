@@ -88,7 +88,7 @@ window.EdusentiaParity={
   throw Error("Unexpected protected RPC: "+name);
  },
  role:()=> "class_teacher",
- currentRole:()=> "class_teacher",
+ currentRole:()=>window.qaRole||"class_teacher",
  isSystemAdmin:()=>false,
  esc:escapeHtml,status:val=>'<span class="chip">'+escapeHtml(val)+'</span>',
  formatDate:()=> "04 Dec 2026",formatDateTime:()=> "04 Dec 2026",
