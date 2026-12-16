@@ -66,6 +66,12 @@ window.EdusentiaParity={
     class_name:"Basic 3",term_name:"Term 1",average:45.5,status:window.qaEditor.report.status,
     updated_at:"2026-12-04T10:00:00Z"}]};
   if(name==="get_report_editor")return copy(window.qaEditor);
+  if(name==="save_report_comments"){
+    window.qaPrincipalSave=params;
+    window.qaEditor.report.head_comment=params.head_comment_text;
+    window.qaEditor.report.version++;
+    return copy(window.qaEditor);
+  }
   if(name==="save_report_card"){
     window.qaSaves.push(params);
     window.qaEditor.report.teacher_comment=params.payload.fields.teacher_comment;
