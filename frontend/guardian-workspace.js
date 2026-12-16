@@ -65,17 +65,17 @@
   const reports=k=>academic.value?.children?.find(x=>x.id===k.id);
   const list=k=>(reports(k)?.reports||[]).filter(r=>r.status==="published");
   const blocked=k=>reports(k)?.financial_hold?.block_grade_details;
-  const tools=selected&&id!=="notifications"&&id!=="family_account"?'<div class="gw-strip"><label>Student <select id="gw-child">'+kids.map((k,i)=>'<option value="'+i+'" '+(k===selected?"selected":"")+'>'+esc(k.full_name)+'</option>').join("")+'</select></label><strong>'+esc([selected.class_name,selected.school_year,selected.term].filter(Boolean).join(" · "))+'</strong></div>':"";
+  const tools=selected&&id!=="notifications"&&id!=="family_account"&&id!=="children"?'<div class="gw-strip"><label>Student <select id="gw-child">'+kids.map((k,i)=>'<option value="'+i+'" '+(k===selected?"selected":"")+'>'+esc([k.full_name,k.class_name,k.admission_no].filter(Boolean).join(' · '))+'</option>').join("")+'</select></label><strong>'+esc([selected.class_name,selected.school_year,selected.term].filter(Boolean).join(" · "))+'</strong></div>':"";
   const updates=(limit,read)=>data.updates.slice(0,limit).map(u=>'<article class="gw-update '+(u.read_at?"":"gw-new")+'"><small>'+esc(u.child)+' · '+date(u.due_at)+'</small><p>'+esc(u.detail)+'</p>'+(read&&!u.read_at?action("Mark read","read",u.id):"")+'</article>').join("")||empty("No family updates yet.");
   const noChild=empty("No student records are linked for viewing. Ask your school to check your guardian access.");
   const profile=k=>card(k.full_name,'<div class="gw-profile"><span class="gw-photo" data-pic="'+kids.indexOf(k)+'">'+esc(k.full_name.charAt(0))+'</span><div><strong>'+esc(k.class_name||"Class pending")+'</strong><p>'+esc(k.admission_no)+'</p></div></div>'+
    line("Class teacher",k.teacher||"Not assigned")+line("Attendance",summary(k.attendance).rate)+line("Latest average",pct(list(k)[0]?.average))+
-   '<div class="gw-actions">'+["family_results","family_reports","family_attendance"].map((key,i)=>action(["Results","Reports","Attendance"][i],"child",kids.indexOf(k)+"|"+key)).join("")+'</div>');
+   '<div class="gw-actions">'+(kids.length>1&&id==="dashboard"?(k===selected?'<strong>Selected</strong>':action("Show overview","child",kids.indexOf(k)+"|dashboard")):"")+["family_results","family_reports","family_attendance"].map((key,i)=>action(["Results","Reports","Attendance"][i],"child",kids.indexOf(k)+"|"+key)).join("")+'</div>');
   const rows=selected?list(selected):[];
   let body="";
   if(id==="dashboard"){
    const stats=[["Linked children",kids.length,"children"],["Term attendance",selected?summary(selected.attendance).rate:"—","family_attendance"],["Reports",academic.value?rows.length:"—","family_reports"],["Unread",data.unread,"notifications"]];
-   body='<div class="gw-welcome"><small>FAMILY OVERVIEW</small><h2>Welcome, '+esc(session.user.displayName||"Guardian")+'</h2><p>'+esc(selected?"An overview for "+selected.full_name:"Your school connections")+'</p></div><div class="gw-stats">'+stats.filter(s=>allowed(s[2])).map(([title,value,key])=>'<button data-gw="go" data-arg="'+key+'"><span>'+title+'</span><b>'+value+'</b></button>').join("")+'</div><div class="gw-grid">'+(selected?profile(selected):card("My Children",noChild))+(allowed("notifications")?card("Recent updates",updates(3,false)+goto("Open inbox","notifications")):"")+'</div>';
+   body='<div class="gw-welcome"><small>FAMILY OVERVIEW</small><h2>Welcome, '+esc(session.user.displayName||"Guardian")+'</h2><p>'+esc(selected?"An overview for "+selected.full_name:"Your school connections")+'</p></div><div class="gw-stats">'+stats.filter(s=>allowed(s[2])).map(([title,value,key])=>'<button data-gw="go" data-arg="'+key+'"><span>'+title+'</span><b>'+value+'</b></button>').join("")+'</div><div class="gw-grid">'+(selected?kids.map(profile).join(""):card("My Children",noChild))+(allowed("notifications")?card("Recent updates",updates(3,false)+goto("Open inbox","notifications")):"")+'</div>';
   }else if(id==="children")body='<div class="gw-grid">'+(kids.map(profile).join("")||noChild)+'</div>';
   else if(id==="notifications"){
    const preferences=inbox.value?.settings;
