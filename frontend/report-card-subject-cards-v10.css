@@ -287,3 +287,33 @@
 @media screen and (max-width:360px){
  #reportWorkspaceDialog .eds-report-tab{padding-inline:2px!important;font-size:11px!important}
 }
+
+@media screen {
+ #reportWorkspaceDialog .eds-results-paging{display:none!important}
+ #reportWorkspaceDialog[data-windows-report][data-active-tab="subjects"] .eds-report-shell {
+   position:absolute!important;inset:0!important;display:grid!important;grid-template-rows:auto minmax(0,1fr);height:auto!important
+ }
+ #reportWorkspaceDialog[data-windows-report][data-active-tab="subjects"] #reportWorkspace {
+   display:grid!important;grid-template-rows:auto auto auto auto minmax(0,1fr);height:auto!important;max-height:none!important;min-width:0
+ }
+ #reportWorkspaceDialog[data-windows-report][data-active-tab="subjects"] .eds-results-paging {
+   display:flex!important;justify-content:flex-end;gap:6px;padding:3px 16px;background:#f2f7fc;grid-row:4
+ }
+ #reportWorkspaceDialog .eds-results-paging button{border:1px solid #c6d7ea;background:white;font:600 12px system-ui;color:#123979;border-radius:6px;padding:5px 11px;cursor:pointer}
+ #reportWorkspaceDialog[data-windows-report][data-active-tab="subjects"] .eds-report-body {
+   grid-row:5;display:grid!important;grid-template-rows:minmax(0,1fr);height:auto!important;max-height:none!important
+ }
+ #reportWorkspaceDialog[data-windows-report][data-active-tab="subjects"] #reportEditorForm {
+   display:grid!important;grid-template-rows:minmax(0,1fr) auto;height:auto!important;max-height:none!important;gap:0!important
+ }
+ #reportWorkspaceDialog[data-windows-report] #reportEditorForm [data-report-pane="subjects"]:not([hidden]){
+   grid-row:1;overflow-y:scroll!important;overflow-x:hidden!important;scroll-behavior:auto!important;scrollbar-color:#517597 #e4ecf6
+ }
+ #reportWorkspaceDialog[data-windows-report][data-active-tab="subjects"] .eds-report-actions-footer{grid-row:2}
+ #reportWorkspaceDialog[data-windows-report][data-active-tab="subjects"] .eds-report-tabs{grid-row:3}
+ #reportWorkspaceDialog[data-windows-report][data-active-tab="subjects"] .eds-report-metrics{grid-row:2}
+ #reportWorkspaceDialog[data-windows-report][data-active-tab="subjects"] .eds-report-student-heading{grid-row:1}
+}
+@media screen and (max-height:800px) {
+ #reportWorkspaceDialog[data-windows-report][data-active-tab="subjects"] .eds-report-metrics{display:none!important}
+}

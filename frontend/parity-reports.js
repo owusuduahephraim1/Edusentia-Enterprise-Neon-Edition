@@ -86,7 +86,7 @@
       <header><div><h1>Student Terminal Report</h1><small>Protected school PDF preview</small></div>
         <div class="actions"><button id="reportPreviewSave" type="button" hidden>Save PDF</button>
         <button id="reportPreviewPrint" type="button" hidden>Print</button></div></header>
-      <p id="reportPreviewMessage" role="status" aria-live="polite">Preparing the latest report and the assigned school template…</p>
+      <p id="reportPreviewMessage" role="status" aria-live="polite">Preparing the latest report and grading guide…</p>
       <iframe id="reportPdfFrame" title="Generated student terminal report PDF" hidden></iframe>
       </body></html>`);
     popup.document.close();
@@ -99,7 +99,9 @@
         node.hidden=false;
         node.dataset.kind="error";
         node.textContent="This report could not be prepared.\n\n"+message+
-          "\n\nReturn to the Report Cards workspace. If the school's A4 report-card design is missing, the System Administrator can check School Settings → Uploaded Report Card Designs → Basic 1 to Basic 6.";
+          "\n\n"+(/(?:template|uploaded design).*(?:unavailable|not found|missing)/i.test(message)
+            ?"Ask your administrator to check School Settings → Uploaded Report Card Designs for this class."
+            :"Return to Report Cards and refresh the report. If this continues, share the error with your school administrator.");
       }else{
         popup.document.body.textContent="Report preview error: "+message;
       }
@@ -150,8 +152,7 @@
           return;
         }
       }
-      // Existing built-in layout remains unchanged for class ranges without
-      // an uploaded design (Nipe Basic 1–6 refuses silent fallback upstream).
+      // Use HTML only for classes outside the supported PDF ranges.
       const photoData=await reportStudentPhotoDataUrl(current?.student||{});
       if(popup.closed)return;
       popup.document.open();popup.document.write(printableReportHtml(current,photoData));popup.document.close();

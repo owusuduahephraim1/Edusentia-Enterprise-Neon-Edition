@@ -216,3 +216,11 @@ test("all Basic ranges use canonical master in the protected report print flow",
   assert(read("frontend/parity-reports.js").includes('assigned.generate(current,{api:api(),certified,school:'));
   assert.doesNotMatch(read("frontend/parity-reports.js"),/STUDENT<br>PHOTO/);
 });
+
+test("Primary and JHS A4 forms order only supplied subjects",()=>{
+ const {api}=engine();
+ const rows=["French","Career Technology","Science","Social Studies","Mathematics","History"].map(subject_name=>({subject_name}));
+ const names=c=>Array.from(api.sortSubjects(rows,{name:"Test School"},c),s=>s.subject_name);
+ assert.deepEqual(names("Basic 8"),["Mathematics","Social Studies","Science","French","Career Technology","History"]);
+ assert.deepEqual(names("Basic 3").slice(0,4),["Mathematics","History","Science","French"]);
+});

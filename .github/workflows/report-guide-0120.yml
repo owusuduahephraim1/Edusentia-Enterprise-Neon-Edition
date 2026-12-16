@@ -1,0 +1,56 @@
+name: Report grading guide compatibility (OWNER-PROTECTED)
+on:
+  pull_request:
+    branches: [main]
+    paths: ['.github/workflows/report-guide-0120.yml','database/reference-compat/0120_report_guide.sql','tests/report-guide-0120.sql','scripts/report-guide-schools.mjs']
+  push:
+    branches: [main]
+    paths: ['.github/workflows/report-guide-0120.yml']
+permissions:
+  contents: read
+concurrency:
+  group: cloudflare-worker-production
+  cancel-in-progress: false
+jobs:
+  source-security-qa:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Reproduce missing field and verify drafts, publications, snapshots and access
+        run: |
+          set -euo pipefail
+          node --check scripts/report-guide-schools.mjs
+          sudo systemctl start postgresql
+          { sed '/^-- MIGRATION/,$d' tests/report-guide-0120.sql
+            cat database/reference-compat/0120_report_guide.sql
+            echo
+            sed '1,/^-- MIGRATION/d' tests/report-guide-0120.sql
+          } | sudo -u postgres psql -X -v ON_ERROR_STOP=1
+  owner-school-release:
+    needs: source-security-qa
+    if: >-
+      github.event_name == 'push' &&
+      github.repository == 'owusuduahephraim1/Edusentia-Enterprise-Neon-Edition' &&
+      github.actor == 'owusuduahephraim1' &&
+      github.triggering_actor == github.actor &&
+      github.ref == 'refs/heads/main'
+    environment:
+      name: paystack-live-verification
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Check database client
+        run: command -v psql || (sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client)
+      - name: Repair authorized report guide resolution in existing schools and relock future template
+        env:
+          BOOTSTRAP_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL || secrets.DATABASE_URL }}
+        run: node scripts/report-guide-schools.mjs

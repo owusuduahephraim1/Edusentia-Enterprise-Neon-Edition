@@ -206,6 +206,33 @@
     const info=$(form,":scope > .panel.pad");
     const table=$(form,":scope > .table-wrap");
     for(const node of [heading,info,table])if(node)screens.subjects.append(node);
+    // WebView2 can clip a nested percentage-height form. Keep a single bounded
+    // pane and explicit paging controls, including for non-wheel input devices.
+    if(window.__EDUSENTIA_WINDOWS_DESKTOP__===true || window.EdusentiaNativeDownloads?.windowsHost){
+      dialog.dataset.windowsReport="true";
+      const results=screens.subjects,controls=document.createElement("div");
+      controls.className="eds-results-paging";
+      const move=delta=>{results.scrollTop+=delta;};
+      for(const direction of [-1,1]){
+        const button=document.createElement("button");
+        button.type="button";
+        button.setAttribute("aria-controls",results.id);
+        button.textContent=direction<0?"↑ Page up":"↓ Page down";
+        button.onclick=()=>move(direction*Math.max(64,results.clientHeight-36));
+        controls.append(button);
+      }
+      tabBar.after(controls);
+      results.addEventListener("wheel",event=>{
+        if(event.ctrlKey||event.shiftKey||!event.deltaY||!event.cancelable||results.scrollHeight<=results.clientHeight)return;
+        event.preventDefault();
+        move(event.deltaY*(event.deltaMode===1?18:event.deltaMode===2?results.clientHeight:1));
+      },{passive:false,capture:true});
+      results.addEventListener("keydown",event=>{
+        if(event.target!==results||event.altKey||event.ctrlKey)return;
+        const distance={PageDown:results.clientHeight-32,PageUp:32-results.clientHeight,Home:-results.scrollHeight,End:results.scrollHeight}[event.key];
+        if(typeof distance==="number"){event.preventDefault();move(distance);}
+      });
+    }
     screens.subjects.tabIndex=0;
     screens.subjects.setAttribute("aria-label","Scroll subject results");
     const workflow=$(box,":scope > section.panel.pad");
