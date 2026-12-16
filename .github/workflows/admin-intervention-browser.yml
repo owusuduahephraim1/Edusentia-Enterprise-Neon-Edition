@@ -1,0 +1,31 @@
+name: Admin intervention safeguard in Chromium
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'frontend/sba-scores.js'
+      - 'scripts/admin-intervention-browser.mjs'
+      - '.github/workflows/admin-intervention-browser.yml'
+permissions:
+  contents: read
+jobs:
+  source-and-responsive-chromium:
+    if: >-
+      github.repository == 'owusuduahephraim1/Edusentia-Enterprise-Neon-Edition' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Install pinned synthetic Chromium QA runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --no-save --ignore-scripts playwright@1.65.1
+          npx playwright install --with-deps chromium
+      - name: Test temporary score entry with synthetic data
+        run: node scripts/admin-intervention-browser.mjs
