@@ -49,7 +49,131 @@
         Number(c.weight)===weight&&c.required===true;
     });
   };
-  const editable=()=>Boolean(state.roster?.writable)&&!["submitted","approved"].includes(state.roster?.submission?.status);
+  // Only the currently mounted register may hold the server-issued key.
+  const idleLimit=15*60*1000;
+  let entry=null,registerEpoch=0;
+  const sameScope=x=>x.term_id===state.term&&x.class_id===state.classId&&x.subject_id===state.subject;
+  const activeEntry=()=>entry&&entry.grid===byId("sbaGrid")&&sameScope(entry.scope)&&Date.now()<entry.until;
+  function retire(key){
+    if(key)void api().request("/api/sba/intervention-end",{method:"POST",body:{entry_key:key},keepalive:true}).catch(()=>{});
+  }
+  function lockEntry(){
+    ++registerEpoch;
+    const old=entry;entry=null;
+    if(!old)return;
+    clearTimeout(old.timer);clearTimeout(old.touch);
+    old.observer.disconnect();
+    old.grid.removeEventListener("input",recordActivity);
+    old.grid.querySelectorAll("[data-sba-component],[data-sba-save]").forEach(x=>x.disabled=true);
+    if(byId("sbaGrid")===old.grid){
+      byId("sbaSaveAll").disabled=true;
+      byId("sbaGate").innerHTML=entryControls();
+      bindEntry();
+    }
+    retire(old.key);
+  }
+  function expire(reason){
+    if(!entry)return;
+    lockEntry();
+    notify(reason+" Unsaved changes remain locked until you confirm again.","error");
+  }
+  function recordActivity(){
+    const grant=entry;
+    if(!grant)return;
+    if(!activeEntry()){expire("Administrator entry expired.");return;}
+    grant.until=Date.now()+idleLimit;
+    clearTimeout(grant.timer);
+    grant.timer=setTimeout(()=>{if(entry===grant)expire("Administrator entry expired.");},idleLimit);
+    if(!grant.touch)grant.touch=setTimeout(async()=>{
+      grant.touch=null;
+      if(entry!==grant)return;
+      try{
+        const status=await call("intervention-touch",{...grant.scope,entry_key:grant.key});
+        if(entry===grant&&!status.active)expire("Administrator entry ended.");
+      }catch{if(entry===grant)expire("Unable to verify access.");}
+    },5000);
+  }
+  function entryControls(){
+    const active=!!activeEntry(),allowed=state.roster?.can_intervene===true;
+    return '<div style="display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:14px 18px;background:'+
+      (active?'#fff5df;color:#784500':'#edf5ff;color:#103c70')+'"><div role="status"><strong>'+
+      (active?'Administrator entry active':'Read-only mode')+'</strong><br><small>'+
+      (active?'Entering marks for an unavailable teacher. Automatic lock after 15 minutes without score activity.':
+       allowed?'Confirm teacher unavailability to enter marks for this class and subject.':'This register is locked. Check the submission status and term settings.')+
+      '</small></div>'+(active?'<button type="button" class="button secondary" id="sbaFinish">Finish Entry</button>':
+      allowed?'<button type="button" class="button primary" id="sbaEnableAdmin">Enable Administrator Score Entry</button>':'')+'</div>';
+  }
+  function bindEntry(){
+    byId("sbaEnableAdmin")?.addEventListener("click",confirmIntervention);
+    byId("sbaFinish")?.addEventListener("click",async()=>{
+      if(state.busy)return notify("Wait for the current save to finish.","error");
+      if(unsaved()&&!await confirmChange("Discard unsaved marks and finish administrator entry?"))return;
+      lockEntry();await loadRoster();
+    });
+  }
+  function confirmIntervention(){
+    if(role()!=="system_admin"||!state.roster?.can_intervene||entry)return;
+    const epoch=registerEpoch,target=scope();let grid=byId("sbaGrid");
+    const caption=["sbaYear","sbaTerm","sbaClass","sbaSubject"].map(id=>byId(id).selectedOptions[0]?.textContent).join(" · ");
+    P.openModal("Enable Administrator Score Entry?",caption,
+      '<p>Your account and changes will appear in the audit trail. Access applies only to this register.</p>'+
+      '<label class="field"><span>Reason for intervention</span><select id="sbaReason"><option value="">Choose a reason</option>'+
+      ['Teacher absent','Teacher on leave','Medical emergency','Teacher no longer employed','Other'].map(x=>'<option>'+x+'</option>').join("")+'</select></label>'+
+      '<div id="sbaOtherWrap" hidden><label class="field"><span>Other reason</span><input id="sbaOther" maxlength="140" placeholder="Brief reason without personal details"></label></div>'+
+      '<label><input type="checkbox" id="sbaAbsent"> I confirm that the assigned class or subject teacher is unavailable.</label>'+
+      '<p role="alert" id="sbaEntryError"></p>',
+      '<button type="button" class="button secondary" id="sbaCancelEntry">Cancel</button>'+
+      '<button type="button" class="button primary" id="sbaConfirmEntry" disabled>Confirm and Enable Entry</button>');
+    const reason=byId("sbaReason"),other=byId("sbaOther"),absent=byId("sbaAbsent"),button=byId("sbaConfirmEntry");
+    const note=()=>reason.value==="Other"?other.value.trim():reason.value;
+    const valid=()=>absent.checked&&note().length>=4&&/[\p{L}\p{N}]/u.test(note());
+    let pending=false;
+    reason.onchange=other.oninput=absent.onchange=()=>{
+      byId("sbaOtherWrap").hidden=reason.value!=="Other";
+      button.disabled=pending||!valid();
+    };
+    byId("sbaCancelEntry").onclick=P.closeModal;
+    button.onclick=async()=>{
+      if(pending||!valid()||epoch!==registerEpoch||byId("sbaGrid")!==grid)return;
+      pending=true;button.disabled=true;
+      try{
+        const grant=await call("intervention-start",{...target,confirmed:true,reason:note()});
+        if(!grant.entry_key||grant.roster?.writable!==true)throw Error("Register access was not confirmed.");
+        if(epoch!==registerEpoch||!sameScope(target)||byId("sbaGrid")!==grid||!button.isConnected||!P.modal()?.open||role()!=="system_admin"){
+          retire(grant.entry_key);return;
+        }
+        P.closeModal();
+        // Preserve locked edits after expiry, retaining their original optimistic versions.
+        const dirty=unsaved();
+        if(!dirty){
+          state.roster={...grant.roster,can_intervene:true};
+          renderTable();
+          grid=byId("sbaGrid");
+        }
+        const observer=new MutationObserver(()=>{if(entry?.observer===observer&&byId("sbaGrid")!==grid)lockEntry();});
+        entry={scope:target,key:grant.entry_key,grid,observer,until:Date.now()+idleLimit};
+        observer.observe(byId("content"),{childList:true,subtree:true});
+        grid.addEventListener("input",recordActivity);
+        grid.querySelectorAll("tr[data-enrollment]").forEach(tr=>{
+          const row=rowById(tr.dataset.enrollment);
+          formInputs(tr).forEach(input=>{
+            input.disabled=!row||!canScore(row);
+          });
+        });
+        byId("sbaGate").innerHTML=entryControls();bindEntry();
+        byId("sbaSaveAll").disabled=false;
+        byId("sbaMessage").hidden=true;
+        recordActivity();filterTable();
+      }catch(e){
+        if(entry)lockEntry();
+        if(button.isConnected)byId("sbaEntryError").textContent=P.friendly(e);
+        else notify(P.friendly(e),"error");
+      }finally{pending=false;button.disabled=!valid();}
+    };
+  }
+  window.addEventListener?.("pagehide",lockEntry);
+  window.addEventListener?.("pageshow",()=>{if(entry&&!activeEntry())expire("Administrator entry expired.");});
+  const editable=()=>(role()==="system_admin"?Boolean(activeEntry()):Boolean(state.roster?.writable))&&!["submitted","approved"].includes(state.roster?.submission?.status);
   const canScore=row=>editable()&&["draft","returned"].includes(row.report_status)&&!row.scheme_conflict;
   const formInputs=rowElement=>Array.from(rowElement.querySelectorAll("[data-sba-component]"));
   const rowById=id=>arr(state.roster?.rows).find(r=>r.enrollment_id===id);
@@ -96,6 +220,7 @@
       state.subject=assignments.find(x=>x.class_id===state.classId)?.subject_id||"";
   }
   async function renderSba(){
+    lockEntry();
     setContent('<div class="page-head"><div><h3>SBA Scores Entry</h3><p>Validated classroom assessment and examination marks</p></div></div>'+loading("Loading SBA Scores Entry"));
     try{
       const response=await api().request("/api/sba/context");
@@ -318,9 +443,11 @@
   }
 
   async function loadRoster(){
+    lockEntry();const epoch=registerEpoch;
     setContent(header("Preparing your assigned class and subject marks.")+loading("Loading enrolled learners and assessments"));
     const query=new URLSearchParams(scope()).toString();
     const response=await api().request("/api/sba/roster?"+query);
+    if(epoch!==registerEpoch)return;
     state.roster=response?.result||{};
     renderTable();
   }
@@ -367,7 +494,11 @@
       .some(row=>assessmentPreview(row,rowById(row.dataset.enrollment)).dirty);
   }
   async function changeScope(updates){
-    if(unsaved()&&!await confirmChange("Unsaved marks will be discarded when you change class, subject or term. Continue?")){renderTable();return;}
+    if(unsaved()&&!await confirmChange("Unsaved marks will be discarded when you change class, subject or term. Continue?")){
+      byId("sbaYear").value=state.year;byId("sbaTerm").value=state.term;
+      byId("sbaClass").value=state.classId;byId("sbaSubject").value=state.subject;return;
+    }
+    lockEntry();
     Object.assign(state,updates);
     if(state.context?.enabled){
       if("year" in updates)state.term="";
@@ -408,7 +539,7 @@
       ["Missing",rows.length-completed,"Learners awaiting entries"],
       ["Assessment scheme",displaySchemeName,"Weights are school configured"]
     ];
-    let headerContent=header(role()==="system_admin"?"Enter marks for any enabled class and subject. Saves are recorded under your administrator account.":"Enter each raw mark once. The existing Report Card engine calculates the official total.");
+    let headerContent=header(role()==="system_admin"?"Review marks by class and subject. Confirm teacher unavailability before making changes.":"Enter each raw mark once. The existing Report Card engine calculates the official total.");
     headerContent+='<section class="panel pad sba-filters"><div class="sba-filter-row">'+
       '<label class="field"><span>Academic year</span><select id="sbaYear">'+options(years,"id","name",state.year)+'</select></label>'+
       '<label class="field"><span>Term</span><select id="sbaTerm">'+options(terms,"id","name",state.term)+'</select></label>'+
@@ -422,7 +553,7 @@
     headerContent+='<div class="sba-components">'+components.map(c=>
       '<div class="sba-component"><span>'+esc(c.name)+'</span><strong>'+esc(fmt(c.maximum_score))+' marks</strong><small>Weight '+esc(fmt(c.weight))+'%</small></div>'
     ).join("")+'</div>';
-    const stateLabel=reviewed?"Entry temporarily locked ("+submission.status+")":!state.roster.writable?"Read-only: term closed, restricted role, or assessment deadline reached":submission.status==="changes_requested"?"Correction requested: "+text(submission.review_note):"Entry window open";
+    const stateLabel=role()==="system_admin"?"Administrator saves are recorded in the audit trail.":reviewed?"Entry temporarily locked ("+submission.status+")":!state.roster.writable?"Read-only: term closed, restricted role, or assessment deadline reached":submission.status==="changes_requested"?"Correction requested: "+text(submission.review_note):"Entry window open";
     const rowHtml=rows.map((r,i)=>{
       const inputs=components.map(c=>'<td>'+rowInput(r,c)+'</td>').join("");
       return '<tr data-enrollment="'+esc(r.enrollment_id)+'" data-index="'+i+'">'+
@@ -431,7 +562,8 @@
         '<td>'+esc(r.grade||"—")+'</td><td><span data-sba-progress>'+(r.complete?"Complete":"Missing marks")+'</span></td>'+
         '<td><button class="button secondary small" data-sba-save="'+esc(r.enrollment_id)+'" type="button" disabled>Save</button></td></tr>';
     }).join("");
-    headerContent+='<section class="panel sba-grid-panel"><div class="sba-grid-toolbar"><div><h4>Score entry register</h4><p>'+esc(stateLabel)+'</p></div>'+
+    headerContent+='<section class="panel sba-grid-panel">'+
+      (role()==="system_admin"?'<div id="sbaGate">'+entryControls()+'</div>':'')+'<div class="sba-grid-toolbar"><div><h4>Score entry register</h4><p>'+esc(stateLabel)+'</p></div>'+
       '<div class="sba-grid-actions"><input id="sbaSearch" aria-label="Find learner" placeholder="Search learner" value="'+esc(state.search)+'">'+
       '<select id="sbaFilter" aria-label="Filter learners"><option value="all">All learners</option><option value="missing">Missing marks</option><option value="ready">Complete</option></select>'+
       '<button class="button secondary" id="sbaExport" type="button">Export CSV template</button>'+
@@ -457,13 +589,16 @@
     byId("sbaSearch").oninput=e=>{state.search=e.target.value;filterTable();};
     byId("sbaFilter").value=state.statusFilter;
     byId("sbaFilter").onchange=e=>{state.statusFilter=e.target.value;filterTable();};
-    byId("sbaExport").onclick=exportTemplate;
     if(role()==="system_admin"){
-      byId("sbaImport").hidden=true;
-      byId("sbaExport").hidden=true;
+      bindEntry();
+      for(const id of ["sbaImport","sbaExport","sbaImportFile"]){
+        const control=byId(id);if(control){control.disabled=true;control.hidden=true;control.remove?.();}
+      }
+    }else{
+      byId("sbaExport").onclick=exportTemplate;
+      byId("sbaImport").onclick=()=>byId("sbaImportFile").click();
+      byId("sbaImportFile").onchange=importCsv;
     }
-    byId("sbaImport").onclick=()=>byId("sbaImportFile").click();
-    byId("sbaImportFile").onchange=importCsv;
     byId("sbaSaveAll")?.addEventListener("click",saveAll);
     byId("sbaSubmit")?.addEventListener("click",submit);
     byId("sbaApprove")?.addEventListener("click",()=>review("approved"));
@@ -500,10 +635,15 @@
     }));
     if(changes.some(x=>!Number.isFinite(x.raw_score)))return notify("Missing and invalid marks cannot be saved.","error");
     if(!changes.length)return;
+    const originals=new Map(formInputs(tr).map(input=>[input,input.value.trim()]));
+    const grant=entry;
+    if(grant)recordActivity();
     state.busy=true;tr.querySelector("[data-sba-save]").disabled=true;
     try{
       const result=await call("save",{...scope(),enrollment_id:row.enrollment_id,expected_version:Number(row.report_version||0),
-        request_id:crypto.randomUUID(),components:changes,reason:role()==="system_admin"?"School administrator SBA entry":"Teacher SBA Scores Entry"});
+        ...(grant?{entry_key:grant.key}:{}),request_id:crypto.randomUUID(),components:changes,reason:role()==="system_admin"?"School administrator SBA entry":"Teacher SBA Scores Entry"});
+      if(grant&&grant!==entry)return;
+      if(result.entry_locked){expire("Entry expired or the assignment changed.");return;}
       if(!result.saved)throw new Error("The database did not confirm this save.");
       row.report_version=result.report_version;
       row.report_id=result.report_id;
@@ -511,15 +651,17 @@
       row.grade=result.grade;
       row.raw_scores=row.raw_scores||{};
       for(const change of changes)row.raw_scores[change.component_id]=change.raw_score;
-      for(const input of formInputs(tr))input.dataset.rawOriginal=input.value.trim();
+      for(const [input,value] of originals)input.dataset.rawOriginal=value;
       const grade=tr.querySelector("td:nth-last-child(3)");if(grade)grade.textContent=result.grade||"—";
       notify("Saved "+row.student_name+" successfully. Report Cards use these same marks.","success");
     }catch(e){notify(P.friendly(e),"error");}
-    finally{state.busy=false;refreshRow(tr);filterTable();}
+    finally{state.busy=false;if(!grant||grant===entry){refreshRow(tr);filterTable();}}
   }
   async function saveAll(){
     const rows=Array.from(byId("sbaGrid")?.querySelectorAll("tbody tr[data-enrollment]")||[]);
+    const original=entry;
     for(const row of rows){
+      if(original&&original!==entry)break;
       if(assessmentPreview(row,rowById(row.dataset.enrollment)).dirty){
         await saveRow(row);
         if(assessmentPreview(row,rowById(row.dataset.enrollment)).dirty)break;
