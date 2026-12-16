@@ -1,3 +1,4 @@
+import {readFileSync} from 'node:fs';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
 const b=await chromium.launch({headless:true});
@@ -18,7 +19,7 @@ try{
     rows:[{enrollment_id:"learner",student_name:"Synthetic learner",report_status:"draft",raw_scores:{test:10},report_version:1}]};
   const modal=()=>document.getElementById('modal');
   window.EdusentiaConfirm=async()=>true;
-  window.EdusentiaParity={modal,closeModal:()=>modal().close(),openModal:(_,caption,body,buttons)=>{modal().innerHTML=body+buttons;modal().showModal()},
+  window.EdusentiaParity={modal,closeModal:()=>modal().close(),openModal:(_,caption,body,buttons)=>{modal().innerHTML='<section id="modalBody" class="modal-body">'+body+'</section>'+buttons;modal().showModal()},
     registerView:x=>window.render=x.render,byId:id=>document.getElementById(id),role:()=>window.admin?'system_admin':'class_teacher',
     esc:String,loading:String,pageError:String,friendly:String,api:()=>({request:async(path,o)=>{
       const action=path.split('/').pop().split('?')[0];
@@ -43,7 +44,26 @@ try{
  await locked();
  await p.click('#sbaEnableAdmin');
  assert.ok(await p.isDisabled('#sbaConfirmEntry'));
- await p.check('#sbaAbsent');
+ // Exercise the production stylesheet cascade, including full-width form fields.
+ const styles=[];
+ for(const [,file] of readFileSync('frontend/index.html','utf8').matchAll(/href="([\w.-]+\.css)[^"]*"/g)){
+  styles.push(await p.addStyleTag({path:'frontend/'+file}));
+ }
+ for(const width of [1280,360]){
+  await p.setViewportSize({width,height:800});
+  const geometry=await p.locator('#sbaAbsent').evaluate(box=>{
+   const label=box.labels[0],range=document.createRange();
+   range.selectNodeContents(label.querySelector('span'));
+   const line=range.getClientRects()[0],rect=box.getBoundingClientRect();
+   return {gap:line.left-rect.right,offset:Math.abs(line.top+line.height/2-rect.top-rect.height/2),overflows:label.scrollWidth>label.clientWidth+1};
+  });
+  assert.ok(geometry.gap>=4&&geometry.gap<=12&&geometry.offset<=5&&!geometry.overflows,JSON.stringify({width,geometry}));
+  console.log('PASS checkbox alignment',width,geometry);
+ }
+ await p.locator('label[for="sbaAbsent"] span').click();
+ assert.ok(await p.isChecked('#sbaAbsent'));
+ for(const style of styles)await style.evaluate(node=>node.remove());
+ await p.setViewportSize({width:1280,height:800});
  await p.selectOption('#sbaReason','Other');
  assert.ok(await p.isDisabled('#sbaConfirmEntry'));
  await p.click('#sbaCancelEntry');
