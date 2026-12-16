@@ -69,7 +69,8 @@ try{
   // Regression: no left/right scrolling or clipped component/total fields
   // at narrow phones, tablets, standard laptops or desktop resolutions.
   assert.equal(await dialog.locator(".eds-report-subject-card").count(),2,
-    "Each subject must occupy its own responsive accessible card");
+    "Each recorded subject must occupy its own responsive accessible card");
+  assert.doesNotMatch(await dialog.locator('[data-report-pane="subjects"]').innerText(),/Mathematics/,"Unrecorded subject must be omitted");
   for(const selector of [
     ".eds-report-tabs",'[data-report-pane="subjects"]',
     ".eds-report-subjects-list",".eds-report-subject-card",
