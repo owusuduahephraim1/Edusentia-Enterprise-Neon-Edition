@@ -14,15 +14,15 @@ const msi="Edusentia-Enterprise-Neon-Windows-x64.msi";
 const previous="Edusentia-Enterprise-Neon-Previous-Setup-x64.exe";
 const section=page.slice(page.indexOf('<section class="install-section"'),page.indexOf("</section>",page.indexOf('<section class="install-section"')));
 
-test("official first-party links download Android APK, native Windows EXE/MSI and previous Windows installer",()=>{
+test("official first-party links download Android APK, native Windows EXE/MSI only",()=>{
   assert.match(section,/id="downloads"/);
   assert.match(page,/href="#downloads">Downloads<\/a>/);
   assert.match(section,/Download Android APK/);
   assert.match(section,/Download Windows EXE/);
   assert.match(section,/Download Windows MSI/);
-  assert.match(section,/Download previous Windows EXE v7\.5\.14/);
+  assert.doesNotMatch(section,/Previous-Setup|Download previous Windows EXE v7\.5\.14/);
   assert.ok(section.includes('href="/downloads/'+apk+'" download="'+apk+'"'));
-  for(const asset of [exe,msi,previous])assert.ok(section.includes('href="/downloads/'+asset+'" download="'+asset+'"'));
+  for(const asset of [exe,msi])assert.ok(section.includes('href="/downloads/'+asset+'" download="'+asset+'"'));
   assert.doesNotMatch(section,/github\.com|githubusercontent\.com|releases\/latest/);
   assert.doesNotMatch(section,/Verify download checksums|Files are hosted in/);
   assert.match(releaseWorkflow,/gh release create/);
