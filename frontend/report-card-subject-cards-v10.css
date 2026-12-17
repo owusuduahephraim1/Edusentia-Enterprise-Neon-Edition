@@ -290,24 +290,26 @@
 
 @media screen {
  #reportWorkspaceDialog .eds-results-paging{display:none!important}
- #reportWorkspaceDialog[data-windows-report][data-active-tab="subjects"] .eds-report-shell {
-   position:absolute!important;inset:0!important;display:grid!important;grid-template-rows:auto minmax(0,1fr);height:auto!important
- }
- #reportWorkspaceDialog[data-windows-report][data-active-tab="subjects"] #reportWorkspace {
-   display:grid!important;grid-template-rows:auto auto auto auto minmax(0,1fr);height:auto!important;max-height:none!important;min-width:0
- }
- #reportWorkspaceDialog[data-windows-report][data-active-tab="subjects"] .eds-results-paging {
-   display:flex!important;justify-content:flex-end;gap:6px;padding:3px 16px;background:#f2f7fc;grid-row:4
+ /* WebView2: keep the shell in normal flow on every tab. Older runtimes can
+   ignore dvh and a positioned, out-of-flow shell leaves just the border. */
+#reportWorkspaceDialog[open][data-windows-report] {
+  --report-window-height:calc(100vh - 20px);
+  height:var(--report-window-height)!important;
+  min-height:var(--report-window-height)!important;
+  max-height:var(--report-window-height)!important;
+}
+@supports(height:100dvh){
+  #reportWorkspaceDialog[open][data-windows-report]{--report-window-height:calc(100dvh - 20px)}
+}
+#reportWorkspaceDialog[data-windows-report] :is(.eds-report-shell,#reportWorkspace,.eds-report-body,#reportEditorForm){
+  min-width:0!important;
+}
+#reportWorkspaceDialog[data-windows-report][data-active-tab="subjects"] .eds-results-paging {
+   display:flex!important;justify-content:flex-end;gap:6px;padding:3px 16px;background:#f2f7fc;flex:0 0 auto
  }
  #reportWorkspaceDialog .eds-results-paging button{border:1px solid #c6d7ea;background:white;font:600 12px system-ui;color:#123979;border-radius:6px;padding:5px 11px;cursor:pointer}
- #reportWorkspaceDialog[data-windows-report][data-active-tab="subjects"] .eds-report-body {
-   grid-row:5;display:grid!important;grid-template-rows:minmax(0,1fr);height:auto!important;max-height:none!important
- }
- #reportWorkspaceDialog[data-windows-report][data-active-tab="subjects"] #reportEditorForm {
-   display:grid!important;grid-template-rows:minmax(0,1fr) auto;height:auto!important;max-height:none!important;gap:0!important
- }
  #reportWorkspaceDialog[data-windows-report] #reportEditorForm [data-report-pane="subjects"]:not([hidden]){
-   grid-row:1;overflow-y:scroll!important;overflow-x:hidden!important;scroll-behavior:auto!important;scrollbar-color:#517597 #e4ecf6
+   overflow-y:scroll!important;overflow-x:hidden!important;scroll-behavior:auto!important;scrollbar-color:#517597 #e4ecf6
  }
  #reportWorkspaceDialog[data-windows-report][data-active-tab="subjects"] .eds-report-actions-footer{grid-row:2}
  #reportWorkspaceDialog[data-windows-report][data-active-tab="subjects"] .eds-report-tabs{grid-row:3}
@@ -318,12 +320,8 @@
  #reportWorkspaceDialog[data-windows-report][data-active-tab="subjects"] .eds-report-metrics{display:none!important}
 }
 
-/* Keep all Windows grid tracks inside the dialog for long school and subject names. */
 @media screen {
- #reportWorkspaceDialog[data-windows-report][data-active-tab="subjects"] :is(.eds-report-shell,#reportWorkspace,.eds-report-body,#reportEditorForm) {
-   grid-template-columns:minmax(0,1fr)!important;min-width:0!important
- }
- #reportWorkspaceDialog[data-windows-report] .eds-results-paging button:focus-visible{outline:2px solid #005ca8;outline-offset:1px}
+#reportWorkspaceDialog[data-windows-report] .eds-results-paging button:focus-visible{outline:2px solid #005ca8;outline-offset:1px}
 }
 
 /* Copying aid for the teacher's physical SBA workbook. */
