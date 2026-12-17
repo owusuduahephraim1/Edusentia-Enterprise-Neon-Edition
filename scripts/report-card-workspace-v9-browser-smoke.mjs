@@ -57,6 +57,12 @@ try{
   assert.match(await dialog.locator(".eds-report-metrics").innerText(),/59 \/ 60/);
   assert.equal(await dialog.locator('[data-report-pane="overview"]').isVisible(),true);
   assert.equal(await dialog.locator('[data-report-pane="subjects"]').isVisible(),false);
+  const preset=dialog.locator('[data-remark="attitude"]');
+  await preset.selectOption("Works well independently");
+  assert.equal(await dialog.locator('[name="attitude"]').inputValue(),"Works well independently");
+  await dialog.locator('[name="attitude"]').fill("Works well in small groups");
+  assert.equal(await preset.inputValue(),"");
+  await dialog.locator('[data-remark="conduct"]').selectOption("Respectful and hardworking");
   const rect=await dialog.boundingBox();
   assert(rect.x>=0&&rect.x+rect.width<=width+2,"Dialog horizontal bounds "+width);
   assert(rect.y>=0&&rect.y+rect.height<=902,"Dialog vertical bounds "+width);
@@ -169,6 +175,8 @@ try{
   assert.equal(await dialog.locator('[data-report-tab="comments"]').getAttribute("aria-selected"),"true",
     "Saving should preserve current report tab");
   const saved=await page.evaluate(()=>window.qaSaves[0]);
+  assert.equal(saved.payload.fields.attitude,"Works well in small groups");
+  assert.equal(saved.payload.fields.conduct,"Respectful and hardworking");
   assert.equal(saved.payload.fields.teacher_comment,"Revised school progress comment.");
   assert.deepEqual(saved.payload.subjects,[],
     "SBA-managed marks must not be resubmitted through the report editor");
@@ -332,6 +340,59 @@ try{
     assert.doesNotMatch(await page.evaluate(()=>window.qaTransitions[2].comment_text),/omit automatic/);
     await dialog.locator("[data-report-close]").click();
     console.log("PASS confirmed teacher correction and republication "+width+"px");
+  }
+  if([320,390,1440].includes(width)){
+    await page.evaluate(async()=>{
+      window.qaRole="class_teacher";
+      window.qaBatchWrites=[];window.qaReads=[];
+      window.qaClassRows=["draft","returned","unchosen","complete","locked","published","submitted","archived","other","past"].map(id=>({
+        id,term_id:id==="past"?"term2":"term1",class_id:id==="other"?"class2":"class1",
+        status:["returned","published","submitted"].includes(id)?id:"draft",archived:id==="archived",
+        version:4,student_name:"Learner "+id,enrollment_id:"e-"+id,
+        conduct:id==="complete"?"Polite":"",attitude:["complete","draft"].includes(id)?"Individual observation":""
+      }));
+      await window.qaReportView.render();
+    });
+    await page.locator("#reportBatchRemarks").click();
+    const batch=page.locator("#reportRemarksDialog");
+    const button=name=>batch.getByRole("button",{name,exact:true});
+    await button("Load reports").click();
+    const all=batch.locator("[data-all]");
+    await all.waitFor();
+    assert.equal(await batch.locator("[data-learner]").count(),4);
+    assert.deepEqual(await page.evaluate(()=>window.qaReads.sort()),["complete","draft","locked","returned","unchosen"]);
+    assert.deepEqual(await page.evaluate(()=>window.qaBatchScope),{target_term_id:"term1",target_class_id:"class1",target_status:null,search_text:"",archive_filter:"active"});
+    const attitude="Shows interest in learning",conduct="Needs to improve on punctuality";
+    await batch.locator('[data-pick="attitude"]').selectOption(attitude);
+    await batch.locator('[data-pick="conduct"]').selectOption(conduct);
+    await all.check();
+    await batch.locator('[data-learner="2"]').uncheck();
+    assert(await batch.locator(".remark-body").evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    await button("Review selection (3)").click();
+    assert.equal(await batch.locator(".remark-row").count(),2);
+    assert.doesNotMatch(await batch.innerText(),/Individual observation/);
+    await button("Back").click();
+    await batch.locator("[data-replace]").check();
+    await button("Review selection (3)").click();
+    assert.equal(await batch.locator(".remark-row").count(),3);
+    assert.match(await batch.innerText(),/Individual observation/);
+    assert.deepEqual(await page.evaluate(()=>window.qaBatchWrites),[]);
+    await button("Back").click();
+    await batch.locator("[data-replace]").uncheck();
+    await button("Review selection (3)").click();
+    await page.evaluate(()=>{window.qaClassRows[1].version++;});
+    await button("Apply to 2 reports").click();
+    await button("Done").waitFor();
+    assert.match(await batch.innerText(),/Saved 1 of 2 reports/);
+    assert.match(await batch.innerText(),/Learner returned: Changed since preview/);
+    const writes=await page.evaluate(()=>window.qaBatchWrites);
+    assert.equal(writes.length,2);
+    assert.deepEqual(writes[0],{payload:{report_id:"draft",enrollment_id:"e-draft",term_id:"term1",fields:{conduct},subjects:[],reason:"Class teacher batch remarks"},expected_version:4});
+    assert.deepEqual(writes[1].payload.fields,{attitude,conduct});
+    await button("Done").click();
+    await page.evaluate(async()=>{window.qaRole="subject_teacher";await window.qaReportView.render();});
+    assert.equal(await page.locator("#reportBatchRemarks").count(),0);
+    console.log("PASS class remarks, preview, selected fields, role and stale version "+width+"px");
   }
   assert.deepEqual(errors,[],"Browser errors at "+width+": "+errors.join("; "));
   console.log("PASS report dialog "+width+"px: native popup, tabs, protected SBA, save, keyboard, unsaved guard");
