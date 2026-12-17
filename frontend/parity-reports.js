@@ -232,7 +232,7 @@
         <div class="page-head"><div><h3>Report Cards</h3><p>Transactional assessment, review, approval, and publication</p></div>
           <div class="page-actions">${isSystemAdmin()?'<button id="reportTemplate" class="button outline" type="button">Manage template</button>':currentRole()==="principal"?'<button id="reportManualTemplate" class="button outline" type="button">Manual template</button>':""}<button id="reportExport" class="button outline" type="button">Export list</button>${currentRole()==="principal"?'<button id="reportBulkApprove" class="button success" type="button">Approve class reports</button>':'<button id="reportBulkDownload" class="button secondary" type="button">Bulk class PDFs</button>'}${currentRole()==="class_teacher"?'<button id="reportBulkSubmit" class="button outline" type="button">Submit class reports for approval</button>':""}${["system_admin","class_teacher"].includes(currentRole())?'<button id="reportBulkPublish" class="button success" type="button">Publish class reports</button>':""}${["system_admin","class_teacher","subject_teacher"].includes(currentRole())?'<button id="reportNew" class="button primary" type="button">New report</button>':""}</div></div>
         ${isSystemAdmin()?'<section class="panel" id="schoolReadiness" aria-label="School publication"></section>':""}
-        <section class="panel"><div class="toolbar"><label class="search"><input id="reportSearch" type="search" placeholder="Search student or report number"></label><select id="reportTerm"><option value="">All terms</option>${terms.map(x=>`<option value="${esc(x.id)}" ${String(x.id)===String(activeTerm)?"selected":""}>${esc(isSystemAdmin()?[reportConfig.academic_years?.find(y=>y.id===x.academic_year_id)?.name,x.name].filter(Boolean).join(" · "):x.name)}</option>`).join("")}</select><select id="reportClass"><option value="">${["class_teacher","subject_teacher"].includes(currentRole())?"All assigned classes":"All classes"}</option>${classes.map(x=>`<option value="${esc(x.id)}" ${String(x.id)===String(requestedClass)?"selected":""}>${esc(x.name)}</option>`).join("")}</select><select id="reportStatus"><option value="">All statuses</option>${["draft","submitted","class_reviewed","approved","published","returned","withdrawn"].map(v=>`<option value="${v}">${esc(v.replaceAll("_"," "))}</option>`).join("")}</select></div><div id="reportResults">${loading("Loading report cards")}</div></section>
+        <section class="panel"><div class="toolbar"><label class="search"><input id="reportSearch" type="search" placeholder="Search student or report number"></label><select id="reportTerm"><option value="">All terms</option>${terms.map(x=>`<option value="${esc(x.id)}" ${String(x.id)===String(activeTerm)?"selected":""}>${esc(isSystemAdmin()?[reportConfig.academic_years?.find(y=>y.id===x.academic_year_id)?.name,x.name].filter(Boolean).join(" · "):x.name)}</option>`).join("")}</select><select id="reportClass"><option value="">${["class_teacher","subject_teacher"].includes(currentRole())?"All assigned classes":"All classes"}</option>${classes.map(x=>`<option value="${esc(x.id)}" ${String(x.id)===String(requestedClass)?"selected":""}>${esc(x.name)}</option>`).join("")}</select><select id="reportStatus"><option value="">All statuses</option>${["draft","submitted","class_reviewed","approved","published","returned","withdrawn"].map(v=>`<option value="${v}">${esc(v.replaceAll("_"," "))}</option>`).join("")}</select></div>${currentRole()==="class_teacher"?'<div class="eds-remark-launch"><button id="reportBatchRemarks" type="button" class="button outline">Batch attitude and conduct</button></div>':""}<div id="reportResults">${loading("Loading report cards")}</div></section>
         `;
       byId("reportTemplate")?.addEventListener("click",()=>window.EdusentiaShell?.navigate?.("settings"));
       byId("reportManualTemplate")?.addEventListener("click",openManualReportTemplate);
@@ -240,6 +240,7 @@
       byId("reportBulkDownload")?.addEventListener("click",bulkDownloadPublishedReports);
       byId("reportBulkApprove")?.addEventListener("click",()=>bulkTransitionReports("approved"));
       byId("reportBulkSubmit")?.addEventListener("click",()=>bulkTransitionReports("submitted"));
+      byId("reportBatchRemarks")?.addEventListener("click",openBatchRemarks);
       byId("reportBulkPublish")?.addEventListener("click",()=>bulkTransitionReports("published"));
       byId("reportNew")?.addEventListener("click",openNewReportPicker);
       let timer;byId("reportSearch").oninput=()=>{clearTimeout(timer);timer=setTimeout(()=>{reportPage=1;loadReportList();},250);};
@@ -383,6 +384,213 @@
       };
     }catch(error){alert(friendly(error));}
   }
+  // Teacher-selected observations only. Never infer behaviour from marks or attendance.
+  const remarkChoices={
+    attitude:[
+      "Shows interest in learning","Works hard and takes initiative","Works well independently",
+      "Perseveres with difficult tasks","Participates actively in class","Asks thoughtful questions",
+      "Responds well to feedback","Takes pride in neat work","Completes tasks on time",
+      "Needs to stay focused in class","Needs to participate more often","Needs to finish assigned tasks"
+    ],
+    conduct:[
+      "Respectful and hardworking","Honest and trustworthy","Polite and considerate",
+      "Follows school rules","Shows respect for others","Works well with classmates",
+      "Takes care of school property","Punctual and dependable","Helps others willingly",
+      "Needs to improve on punctuality","Needs to listen to others","Needs to take turns in class"
+    ]
+  };
+  const remarkLabels={attitude:"Attitude",conduct:"Conduct"};
+  function remarkOptions(key,placeholder,current=""){
+    return `<option value="">${esc(placeholder)}</option>`+remarkChoices[key].map(text=>
+      `<option value="${esc(text)}" ${current===text?"selected":""}>${esc(text)}</option>`).join("");
+  }
+  function remarkField(key,report,editable,teacher){
+    const label=remarkLabels[key],value=report[key]||"";
+    return `<div class="field eds-remark-field"><label for="report-${key}">${label}</label>
+      ${editable&&teacher?`<select data-remark="${key}" aria-label="${label} suggestions">${remarkOptions(key,"Choose a remark or type below",value)}</select>`:""}
+      <input id="report-${key}" name="${key}" value="${esc(value)}" ${editable?"": "disabled"} placeholder="${editable?"Enter your own remark":""}"></div>`;
+  }
+  function bindRemarkFields(form){
+    form.querySelectorAll("select[data-remark]").forEach(select=>{
+      const input=form.elements[select.dataset.remark];
+      select.onchange=()=>{
+        if(!select.value){input.focus();return;}
+        input.value=select.value;
+        input.dispatchEvent(new Event("input",{bubbles:true}));
+      };
+      input.addEventListener("input",()=>{
+        select.value=remarkChoices[input.name].includes(input.value)?input.value:"";
+      });
+    });
+  }
+
+  async function openBatchRemarks(){
+    const view=byId("reportResults");
+    if(currentRole()!=="class_teacher"||!view||byId("reportRemarksDialog"))return;
+    const dialog=document.createElement("dialog");
+    dialog.id="reportRemarksDialog";
+    dialog.setAttribute("aria-labelledby","batchRemarksTitle");
+    dialog.innerHTML=`<header><h3 id="batchRemarksTitle">Class remarks</h3>
+      <button type="button" class="button ghost small" data-close>Close</button></header>
+      <div class="remark-body"><div role="status" aria-live="polite">Finding your assigned classes…</div>
+      <div data-step></div></div><footer></footer>`;
+    document.body.append(dialog);
+    const find=selector=>dialog.querySelector(selector);
+    const step=find("[data-step]"),footer=find("footer"),notice=find('[role="status"]'),close=find("[data-close]");
+    const valid=()=>dialog.open&&view.isConnected&&currentRole()==="class_teacher";
+    close.onclick=()=>dialog.close();
+    dialog.oncancel=event=>{if(close.disabled)event.preventDefault();};
+    dialog.onclose=()=>dialog.remove();
+    dialog.showModal();
+    function action(label,handler,primary=true){
+      const btn=document.createElement("button");
+      btn.type="button";
+      btn.className="button "+(primary?"primary":"outline");
+      btn.textContent=label;
+      btn.onclick=handler;
+      footer.append(btn);
+      return btn;
+    }
+    function message(text){
+      notice.textContent=text;
+      notice.parentElement.scrollTop=0;
+    }
+    const terms=reportConfig?.terms||[],years=reportConfig?.academic_years||[];
+    let classes;
+    try{
+      classes=await certified("list_my_attendance_classes",{target_term_id:byId("reportTerm")?.value||null});
+    }catch(error){message(friendly(error));return;}
+    if(!valid())return;
+    if(!classes?.length||!terms.length){message("No assigned class or term is available.");return;}
+    const termName=t=>[years.find(y=>y.id===t.academic_year_id)?.name,t.name].filter(Boolean).join(" · ");
+    const options=(items,current,label)=>items.map(x=>
+      `<option value="${esc(x.id)}" ${String(x.id)===current?"selected":""}>${esc(label(x))}</option>`).join("");
+    const scope=document.createElement("div");
+    scope.className="remark-grid";
+    scope.innerHTML=`<label class="field">Term<select data-term><option value="">Choose term</option>${options(terms,byId("reportTerm").value,termName)}</select></label>
+      <label class="field">Class<select data-class><option value="">Choose class</option>${options(classes,classes.length===1?String(classes[0].id):byId("reportClass").value,c=>c.name)}</select></label>`;
+    function chooseClass(){
+      message("Load all editable draft and returned reports in one class. Report list filters do not limit this selection.");
+      step.replaceChildren(scope);
+      footer.replaceChildren();
+      action("Load reports",load);
+    }
+    chooseClass();
+    async function load(){
+      const term=find("[data-term]"),group=find("[data-class]");
+      const termId=term.value,classId=group.value;
+      if(!termId||!classId){message("Choose a term and class first.");return;}
+      const title=group.selectedOptions[0].textContent+" · "+term.selectedOptions[0].textContent;
+      step.replaceChildren();
+      footer.replaceChildren();
+      message("Loading "+title+"…");
+      let list;
+      try{
+        list=await certifiedAllRows("list_report_cards_v6",{target_term_id:termId,target_class_id:classId,target_status:null,search_text:"",archive_filter:"active"});
+        if(!Array.isArray(list?.rows))throw Error("Could not read the class list.");
+      }catch(error){chooseClass();message(friendly(error));return;}
+      if(!valid())return;
+      const eligible=r=>r.id&&r.term_id===termId&&!r.deleted_at&&!r.archived&&!r.archived_status&&["draft","returned"].includes(r.status);
+      const rows=[...new Map(list.rows.filter(r=>r.class_id===classId&&eligible(r)).map(r=>[r.id,r])).values()];
+      const records=new Array(rows.length),unread=[];
+      let next=0,done=0;
+      // Limit simultaneous reads and retain only the identifiers, version and two remarks.
+      async function read(){
+        while(valid()&&next<rows.length){
+          const index=next++,row=rows[index];
+          try{
+            const editor=await certified("get_report_editor",{target_report_id:row.id,target_enrollment_id:null,target_term_id:null});
+            const r=editor.report;
+            if(editor.can_edit&&editor.can_edit_fields&&editor.student?.class_id===classId&&
+               r?.id===row.id&&eligible(r)&&r.enrollment_id&&Number.isInteger(r.version)&&r.version>0){
+              records[index]={id:r.id,enrollment:r.enrollment_id,version:r.version,
+                name:[editor.student.full_name,editor.student.admission_no].filter(Boolean).join(" · "),
+                attitude:r.attitude||"",conduct:r.conduct||""};
+            }
+          }catch{unread.push(row.student_name);}
+          notice.textContent=`Checking ${++done} of ${rows.length} reports…`;
+        }
+      }
+      await Promise.all(Array.from({length:Math.min(rows.length,3)},read));
+      if(!valid())return;
+      const learners=records.filter(Boolean);
+      const summary=`${title} · ${learners.length} editable of ${list.rows.length} reports.`+
+        (unread.length?" Could not load: "+unread.join(", ")+".":"");
+      if(!learners.length){chooseClass();message(summary+" Check the term or create drafts first.");return;}
+      const picker=document.createElement("div");
+      picker.innerHTML=`<div class="remark-grid">${Object.keys(remarkLabels).map(key=>
+        `<label class="field">${remarkLabels[key]}<select data-pick="${key}">${remarkOptions(key,"Leave unchanged")}</select></label>`).join("")}</div>
+        <label class="remark-check"><input type="checkbox" data-replace>Replace existing remarks in the chosen fields</label>
+        <label class="remark-check"><input type="checkbox" data-all><strong>Select all editable reports</strong></label>
+        ${learners.map((r,i)=>`<label class="remark-check remark-row"><input type="checkbox" data-learner="${i}">
+          <span><strong>${esc(r.name)}</strong><small>Attitude: ${esc(r.attitude||"—")} · Conduct: ${esc(r.conduct||"—")}</small></span></label>`).join("")}`;
+      const checks=[...picker.querySelectorAll("[data-learner]")],all=picker.querySelector("[data-all]");
+      all.onchange=()=>checks.forEach(c=>{c.checked=all.checked;});
+      function chooseLearners(){
+        message(summary+" Choose remarks based on your observations. Existing remarks are kept by default.");
+        step.replaceChildren(picker);
+        footer.replaceChildren();
+        action("Change class",chooseClass,false);
+        const preview=action("Review changes",review);
+        function update(){
+          const count=checks.filter(c=>c.checked).length;
+          all.checked=count===checks.length;
+          all.indeterminate=count>0&&!all.checked;
+          preview.textContent=`Review selection (${count})`;
+          preview.disabled=!count||!picker.querySelector("[data-pick] option:checked:not([value=''])");
+        }
+        picker.onchange=update;
+        update();
+      }
+      chooseLearners();
+      function review(){
+        const replace=find("[data-replace]").checked;
+        const plan=[];
+        checks.forEach((check,i)=>{
+          if(!check.checked)return;
+          const r=learners[i],fields={};
+          for(const key of Object.keys(remarkLabels)){
+            const value=find(`[data-pick="${key}"]`).value;
+            if(value&&value!==r[key]&&(replace||!r[key].trim()))fields[key]=value;
+          }
+          if(Object.keys(fields).length)plan.push({r,fields});
+        });
+        if(!plan.length){message("No changes. Selected remarks are already filled or identical.");return;}
+        const skipped=checks.filter(c=>c.checked).length-plan.length;
+        message(`${title} · ${plan.length} to update, ${skipped} unchanged. Review each change before saving. Nothing will be published.`);
+        step.innerHTML=plan.map(({r,fields})=>`<div class="remark-row"><strong>${esc(r.name)}</strong>`+
+          Object.entries(fields).map(([key,value])=>`<small>${remarkLabels[key]}: ${esc(r[key]||"Blank")} → <b>${esc(value)}</b></small>`).join("")+"</div>").join("");
+        footer.replaceChildren();
+        action("Back",chooseLearners,false);
+        action(`Apply to ${plan.length} ${plan.length===1?"report":"reports"}`,()=>apply(plan));
+      }
+      async function apply(plan){
+        if(!valid()||close.disabled)return;
+        close.disabled=true;
+        footer.replaceChildren();
+        const failures=[];
+        let saved=0;
+        for(const {r,fields} of plan){
+          if(!valid())break;
+          message(`Saving ${saved+failures.length+1} of ${plan.length}…`);
+          try{
+            const result=await certified("save_report_card",{payload:{report_id:r.id,enrollment_id:r.enrollment,term_id:termId,
+              fields,subjects:[],reason:"Class teacher batch remarks"},expected_version:r.version});
+            if(result?.report?.id!==r.id||Object.keys(fields).some(key=>result.report[key]!==fields[key]))
+              throw Error("Check the saved report before trying again.");
+            saved++;
+          }catch(error){failures.push(`${r.name}: ${friendly(error)}`);}
+        }
+        close.disabled=false;
+        if(!valid()){dialog.close();return;}
+        message(`${title} · Saved ${saved} of ${plan.length} reports.`+(failures.length?" Check the reports below before retrying.":""));
+        step.innerHTML=failures.map(f=>`<div class="remark-row">${esc(f)}</div>`).join("");
+        action("Done",()=>dialog.close());
+        if(saved||failures.length)await loadReportList();
+      }
+    }
+  }
+
   async function exportReportList(){
     try{
       const data=await certifiedAllRows("list_report_cards_v6",{target_term_id:byId("reportTerm")?.value||null,target_class_id:byId("reportClass")?.value||null,target_status:byId("reportStatus")?.value||null,search_text:byId("reportSearch")?.value?.trim()||"",archive_filter:"active"}),rows=Array.isArray(data?.rows)?data.rows:[],cell=v=>'"'+String(v??"").replaceAll('"','""')+'"',lines=["report_number,student,class,term,average,status,updated_at"];
@@ -682,8 +890,8 @@
       <div class="panel-body"><form id="reportEditorForm" class="form-stack"><div class="form-grid">
         <label class="field"><span>Days school opened</span><input name="days_school_opened" type="number" min="0" readonly aria-readonly="true" value="${esc(report.days_school_opened??0)}"></label>
         <label class="field"><span>Days present</span><input name="days_present" type="number" min="0" readonly aria-readonly="true" value="${esc(report.days_present??0)}"></label><p class="muted form-grid full" style="grid-column:1/-1">Automatically calculated from saved class attendance for this student and term. Present and late count as days present; attendance cannot be edited through report cards.</p>
-        <label class="field"><span>Attitude</span><input name="attitude" value="${esc(report.attitude||"")}" ${editor.can_edit_fields?"":"disabled"}></label>
-        <label class="field"><span>Conduct</span><input name="conduct" value="${esc(report.conduct||"")}" ${editor.can_edit_fields?"":"disabled"}></label>
+        ${remarkField("attitude",report,editor.can_edit_fields,classTeacher)}
+        ${remarkField("conduct",report,editor.can_edit_fields,classTeacher)}
         <label class="field full"><span>Interest / talent</span><input name="interest" value="${esc(report.interest||"")}" ${editor.can_edit_fields?"":"disabled"}></label>
         <label class="field full"><span>Class teacher comment ${canTeacherComment&&suggestions.teacher?'<button id="reportSuggestTeacher" type="button" class="button ghost small">Use academic suggestion</button>':""}</span><textarea name="teacher_comment" ${canTeacherComment?"":"disabled"}>${esc(proposedTeacher)}</textarea></label>
         <label class="field full"><span>Principal comment ${report.direct_principal_comment?"(automatic)":""} ${canPrincipalComment&&suggestions.principal?'<button id="reportSuggestPrincipal" type="button" class="button ghost small">Use academic suggestion</button>':""}</span><textarea name="head_comment" ${canPrincipalComment?"":"disabled"}>${esc(proposedPrincipal)}</textarea></label><p class="muted" style="grid-column:1/-1">${canTeacherComment||canPrincipalComment?esc(suggestions.note):""}${canPrincipalComment?" Save the principal’s comment separately before approval.":""}</p>
@@ -739,6 +947,7 @@
       return {report_id:report.id||null,enrollment_id:report.enrollment_id,term_id:report.term_id,fields:editor.can_edit_fields?{attitude:v.attitude||"",conduct:v.conduct||"",interest:v.interest||"",teacher_comment:canTeacherComment?v.teacher_comment||"":report.teacher_comment||"",promoted_to_class_id:report.promoted_to_class_id||null}:{},subjects:scored,reason:"Report assessment updated from Neon testing workspace"};
     };
     byId("reportEditorForm").onsubmit=async e=>{e.preventDefault();const button=byId("reportSaveAdvanced");if(button)button.disabled=true;try{const saved=await certified("save_report_card",{payload:collect(),expected_version:Number(report.version||0)});renderReportEditor(saved);}catch(error){showMessage("reportEditorMessage",friendly(error));}finally{if(button)button.disabled=false;}};
+    bindRemarkFields(byId("reportEditorForm"));
     const fields=byId("reportEditorForm").elements;
     bindCommentSuggestion(byId("reportSuggestTeacher"),fields.teacher_comment,suggestions.band?.teacher,suggestions.teacher);
     bindCommentSuggestion(byId("reportSuggestPrincipal"),fields.head_comment,suggestions.band?.principal,suggestions.principal);
