@@ -764,70 +764,6 @@
     new MutationObserver(sync).observe(sidebar,{attributes:true,attributeFilter:["class"]});
     sync();
   }
-  function personalMfaRole(){
-    return ["principal","class_teacher","subject_teacher","teacher"].includes(role());
-  }
-  async function openPersonalMfa(){
-    if(!personalMfaRole()||byId("staffMfaDialog"))return;
-    setSchoolMobileNav(false);
-    const dialog=document.createElement("dialog");
-    dialog.id="staffMfaDialog";
-    dialog.className="eds-correction-dialog";
-    dialog.setAttribute("aria-labelledby","staffSecurityTitle");
-    dialog.innerHTML=`<form class="form-stack">
-      <h3 id="staffSecurityTitle">Sign-in security</h3>
-      <p role="status">Checking your sign-in settings…</p>
-      <label class="field hidden"><span>Current password</span>
-        <input name="current" type="password" autocomplete="current-password" maxlength="128" required></label>
-      <p role="alert" class="form-message hidden"></p>
-      <div class="page-actions"><button class="button ghost" type="button">Cancel</button>
-        <button class="button primary hidden" type="submit" disabled></button></div>
-    </form>`;
-    const form=dialog.querySelector("form"),password=form.elements.current;
-    const cancel=form.querySelector('[type="button"]'),save=form.querySelector('[type="submit"]');
-    const status=form.querySelector('[role="status"]'),message=form.querySelector('[role="alert"]');
-    const path="/api/security/personal-mfa",session=state.session;
-    let busy=false;
-    cancel.onclick=()=>dialog.close();
-    dialog.oncancel=e=>{if(busy)e.preventDefault();};
-    dialog.onclose=()=>{form.reset();dialog.remove();};
-    document.body.append(dialog);
-    dialog.showModal();
-    form.onsubmit=e=>e.preventDefault();
-    try{
-      const data=await api().request(path,{cache:"no-store"});
-      if(!dialog.open||state.session!==session)return;
-      if(typeof data?.enabled!=="boolean")throw Error("Unavailable");
-      const enabled=!data.enabled;
-      status.textContent=enabled?
-        "Two-step sign-in is off. You can keep using your password alone. Turning it on signs you out of all devices. Have your authenticator ready for your next sign-in.":
-        "Two-step sign-in is on. Turning it off disconnects your authenticator, cancels recovery codes and signs you out of all devices. You can then sign in with your password.";
-      password.closest("label").classList.remove("hidden");
-      save.textContent=enabled?"Turn on and sign out":"Turn off and sign out";
-      save.classList.remove("hidden");
-      save.disabled=false;
-      form.onsubmit=async e=>{
-        e.preventDefault();
-        if(busy||!dialog.open||!personalMfaRole()||session!==state.session)return;
-        busy=save.disabled=cancel.disabled=true;
-        message.classList.add("hidden");
-        try{
-          const result=await api().request(path,{method:"POST",body:{enabled,current:password.value}});
-          if(result?.ok!==true)throw Error("Unable to confirm the change.");
-          form.reset();
-          location.replace(tenantLoginUrl(session));
-        }catch(error){
-          password.value="";
-          message.textContent=friendly(error);
-          message.classList.remove("hidden");
-          busy=save.disabled=cancel.disabled=false;
-          password.focus();
-        }
-      };
-    }catch{
-      status.textContent="Your sign-in settings could not be loaded. Close this window and try again.";
-    }
-  }
   function renderNav(){
     byId("mainNav")?.classList?.toggle("gw-nav",role()==="parent_guardian");
     const nav=byId("mainNav");
@@ -846,15 +782,6 @@
     }
     nav.innerHTML=items.map(item=>`<button class="nav-item ${planUpgradeRequired(item)?"upgrade-required":""}" type="button" data-view="${item.id}" title="${escapeHtml(item.subtitle||item.label)}${planUpgradeRequired(item)?" • Plan upgrade required":""}"><span class="nav-icon" aria-hidden="true">${item.icon}</span><span class="nav-label">${escapeHtml(navLabel(item))}${planUpgradeRequired(item)?'<small class="nav-upgrade-badge">Plan upgrade required</small>':""}</span><span class="nav-active-dot" aria-hidden="true"></span></button>`).join("");
     nav.querySelectorAll("[data-view]").forEach(button=>button.addEventListener("click",()=>navigate(button.dataset.view)));
-    if(personalMfaRole()){
-      const security=document.createElement("button");
-      security.className="nav-item";
-      security.type="button";
-      security.id="staffSignInSecurity";
-      security.innerHTML='<span class="nav-icon" aria-hidden="true">◎</span><span class="nav-label">Sign-in security</span>';
-      security.onclick=openPersonalMfa;
-      nav.append(security);
-    }
     installExternalNavigationController();
     scheduleExternalNavScan();
   }
@@ -1309,7 +1236,7 @@
     state.authScope=scope;mfaChallenge=String(result.challengeToken||"");showAuthStep("mfaPanel");
     const enrolling=result.mode==="enroll";
     byId("mfaTitle").textContent=enrolling?"Set up two-step verification":"Two-step verification";
-    byId("mfaHelp").textContent=enrolling?"Set up two-step sign-in for your account. Add the setup key to your authenticator app, then enter the current six-digit code.":"Enter the current six-digit code from your authenticator app, or a saved recovery code.";
+    byId("mfaHelp").textContent=enrolling?"Your administrator account requires MFA. Add the setup key to your authenticator app, then enter the current six-digit code.":"Enter the current six-digit code from your authenticator app, or a saved recovery code.";
     byId("mfaSetup").classList.toggle("hidden",!enrolling);byId("mfaSecret").textContent=enrolling?String(result.setup?.secret||""):"";
     byId("mfaCode").value="";byId("mfaCode").focus();
   }
