@@ -8,7 +8,8 @@ import {chromium} from "playwright";
 
 const root=path.resolve("frontend");
 const fixture=readFileSync("tests/fixtures/report-card-workspace-v9.html");
-const allowed=new Set(["style.css","enterprise-design-system.css",
+const allowed=new Set(["enterprise-sticky-headers-v7.css","enterprise-sticky-headers-v8.css",
+ "enterprise-sticky-headers-v7.js","enterprise-sticky-headers-v8.js","style.css","enterprise-design-system.css",
  "enterprise-academic-roles-v3.css","enterprise-accessibility-v5.css",
  "report-card-workspace-menu-v9.css","report-card-subject-cards-v10.css","report-card-workspace-menu-v9.js",
  "parity-reports.js","assets/edusentia-mark.svg"]);
@@ -45,6 +46,10 @@ try{
   await open.waitFor({state:"visible"});
   assert.equal(await page.locator('#content > section#reportWorkspace').count(),0,
     "The report editor must no longer expand underneath the list");
+  const banner=page.locator("#appShell .eds-banner-dock > .page-head");
+  assert(await banner.isVisible(),"Report Cards banner should start above the toolbar");
+  const original=await banner.elementHandle();
+  const actions=["reportExport","reportBulkDownload","reportBulkSubmit","reportBulkPublish","reportNew"];
   await open.click();
   const dialog=page.locator("#reportWorkspaceDialog");
   await dialog.waitFor({state:"visible"});
@@ -189,6 +194,18 @@ try{
   await dialog.locator('[data-report-close]').click();
   await page.waitForFunction(()=>!document.querySelector("#reportWorkspaceDialog")?.open);
   assert(await open.isVisible(),"List remains present after closing report");
+  assert(await original.evaluate(node=>node.isConnected),"Opening a report must keep the original banner");
+  await open.click();
+  await dialog.waitFor({state:"visible"});
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({state:"hidden"});
+  assert(await banner.isVisible());
+  assert.equal(await banner.count(),1);
+  for(const id of actions)assert(await banner.locator("#"+id).isVisible(),"Missing report action "+id);
+  await banner.locator("#reportExport").click();
+  assert.deepEqual(await page.evaluate(()=>window.qaExports),["report-cards.csv"]);
+  assert(await original.evaluate(node=>node.isConnected&&node.getBoundingClientRect().height>0));
+  console.log("PASS live Report Cards banner after close and Escape",width);
   if(width===1440){
     const reopen=async()=>{
       await open.click();
@@ -432,6 +449,19 @@ try{
    assert(await pane.evaluate(el=>{const end=el.querySelector(".eds-report-subject-card:last-child")||[...el.querySelectorAll(".eds-report-subject-card")].pop();return end.getBoundingClientRect().bottom<=el.getBoundingClientRect().bottom+1;}));
    console.log("PASS Windows host report height, resize, wheel and paging",width,height);
  }
+ await win.locator("[data-report-close]").click();
+ await win.waitFor({state:"hidden"});
+ const dock=desktop.locator("#appShell .eds-banner-dock");
+ assert(await dock.locator("#reportNew").isVisible());
+ await desktop.evaluate(()=>document.querySelector("#reportWorkspaceDialog").remove());
+ assert(await dock.locator("#reportNew").isVisible(),"Removing only the dialog must keep the banner");
+ await desktop.evaluate(()=>{
+   const main=document.querySelector("#content");
+   main.append(document.createElement("dialog"));
+   main.replaceChildren(document.createElement("section"));
+ });
+ assert(await dock.isHidden(),"A real navigation in the same batch must clear old actions");
+ console.log("PASS Windows report banner and fresh navigation");
  await desktop.close();
 }finally{
  await browser.close();
