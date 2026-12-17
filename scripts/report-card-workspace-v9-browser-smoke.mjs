@@ -398,6 +398,41 @@ try{
   console.log("PASS report dialog "+width+"px: native popup, tabs, protected SBA, save, keyboard, unsaved guard");
   await page.close();
  }
+ // Exercise both Windows packages' WebView2 host flag, including a shell
+ // whose automatic dialog sizing would otherwise collapse on tab switch.
+ const desktop=await browser.newPage({viewport:{width:1920,height:986},deviceScaleFactor:1.25});
+ await desktop.addInitScript(()=>Object.defineProperty(window,"__EDUSENTIA_WINDOWS_DESKTOP__",{value:true}));
+ await desktop.goto("http://127.0.0.1:"+server.address().port);
+ await desktop.evaluate(async()=>{
+   const subject=window.qaEditor.subjects[0];
+   window.qaEditor.subjects=Array.from({length:10},(_,i)=>({...subject,subject_id:"s"+i,result_id:"r"+i,subject_name:"Subject "+(i+1)}));
+   await window.qaReportView.render();
+ });
+ await desktop.locator("[data-report-open]").first().click();
+ const win=desktop.locator("#reportWorkspaceDialog[data-windows-report]");
+ const pane=win.locator('[data-report-pane="subjects"]');
+ await desktop.addStyleTag({content:"dialog#reportWorkspaceDialog[open][data-active-tab=subjects]{height:auto!important}"});
+ for(const [width,height] of [[1920,986],[1280,720],[1000,620],[1600,900]]){
+   await desktop.setViewportSize({width,height});
+   await win.locator('[data-report-tab="overview"]').click();
+   await win.locator('[data-report-tab="subjects"]').click();
+   assert((await win.boundingBox()).height>=height-40);
+   assert(await pane.evaluate(el=>el.clientHeight>175&&el.scrollHeight>el.clientHeight&&el.scrollWidth<=el.clientWidth+1));
+   assert(await win.locator(".eds-report-actions-footer").isVisible());
+   await pane.focus();
+   await desktop.keyboard.press("Home");
+   await pane.hover();
+   await desktop.mouse.wheel(0,300);
+   await desktop.waitForFunction(()=>document.querySelector('[data-report-pane="subjects"]').scrollTop>0);
+   const y=await pane.evaluate(el=>el.scrollTop);
+   await win.locator(".eds-results-paging button").last().click();
+   assert(await pane.evaluate(el=>el.scrollTop)>y);
+   await pane.focus();
+   await desktop.keyboard.press("End");
+   assert(await pane.evaluate(el=>{const end=el.querySelector(".eds-report-subject-card:last-child")||[...el.querySelectorAll(".eds-report-subject-card")].pop();return end.getBoundingClientRect().bottom<=el.getBoundingClientRect().bottom+1;}));
+   console.log("PASS Windows host report height, resize, wheel and paging",width,height);
+ }
+ await desktop.close();
 }finally{
  await browser.close();
  await new Promise(resolve=>server.close(resolve));
