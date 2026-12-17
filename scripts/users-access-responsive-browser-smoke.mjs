@@ -133,6 +133,13 @@ try{
    await page.locator("#userAdd").click();
    await page.locator("#userForm").waitFor();
    assert.equal(await page.locator("#qaDialog h2").textContent(),"Create User Account");
+   for(const role of ["class_teacher","subject_teacher","principal","accountant","parent_guardian"]){
+     await page.selectOption("#userRoleSelect",role);
+     const required=page.locator('#userForm [name="mfa_required"]');
+     assert.equal(await required.isVisible(),role==="accountant",role);
+     assert(await required.isDisabled());
+     assert.equal(await required.isChecked(),role==="accountant");
+   }
    await page.selectOption("#userStaffSelect","guardian-qa");
    await page.fill("#adminUserPassword","SyntheticOnly123!");
    await page.click("#userSave");
@@ -205,6 +212,43 @@ try{
   await page.evaluate(()=>{EdusentiaShell.featureEnabled=()=>false});
   assert.equal(await page.evaluate(()=>EdusentiaFamily.menu().some(x=>x.id==="family_fees")),false);
   assert.deepEqual(errors,[]);await page.close();console.log("PASS guardian workspace",width);
+ }
+ const app=readFileSync(path.join(root,"app.js"),"utf8");
+ const choice=app.slice(app.indexOf("  function personalMfaRole("),app.indexOf("  function renderNav("));
+ assert(choice.includes("openPersonalMfa"));
+ for(const [role,width,enabled] of [["class_teacher",320,false],["subject_teacher",390,true],["principal",1366,false],["system_admin",1024,true]]){
+   const page=await browser.newPage({viewport:{width,height:768}});
+   await page.setContent('<meta name="viewport" content="width=device-width">');
+   for(const file of ["style.css","report-card-subject-cards-v10.css"])await page.addStyleTag({path:path.join(root,file)});
+   await page.evaluate(({role,enabled})=>{
+     window.role=()=>role;
+     window.state={session:{}};
+     window.byId=id=>document.getElementById(id);
+     window.setSchoolMobileNav=()=>{};
+     window.friendly=e=>e.message;
+     window.testWrites=[];
+     window.api=()=>({request:async(path,options)=>{
+       if(!options.method)return {enabled};
+       window.testWrites.push([path,options.body.enabled]);
+       throw Error("Confirm your current password");
+     }});
+   },{role,enabled});
+   await page.addScriptTag({content:choice});
+   await page.evaluate(()=>window.openPersonalMfa());
+   const dialog=page.locator("#staffMfaDialog");
+   if(role==="system_admin")assert.equal(await dialog.count(),0);
+   else{
+     assert(await dialog.isVisible());
+     assert(await dialog.evaluate(node=>node.scrollWidth<=node.clientWidth+1));
+     await dialog.locator("input").fill("TestOnly123!");
+     await dialog.locator("[type=submit]").click();
+     assert.deepEqual(await page.evaluate(()=>window.testWrites),[["/api/security/personal-mfa",!enabled]]);
+     assert.equal(await dialog.locator("input").inputValue(),"");
+     await dialog.locator("[type=button]").click();
+     await dialog.waitFor({state:"detached"});
+   }
+   await page.close();
+   console.log("PASS staff sign-in security",role,width);
  }
 }finally{
  await browser.close();
