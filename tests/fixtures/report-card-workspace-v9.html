@@ -59,8 +59,27 @@ const escapeHtml=s=>String(s??"").replace(/[&<>"']/g,c=>({
 const copy=o=>JSON.parse(JSON.stringify(o));
 window.EdusentiaParity={
  registerView:view=>{window.qaReportView=view},
- api:()=>({}),certifiedAllRows:async()=>[],
+ api:()=>({}),certifiedAllRows:async(name,params)=>{
+   if(name!=="list_report_cards_v6"||!window.qaClassRows)return [];
+   window.qaBatchScope=params;
+   return {rows:copy(window.qaClassRows)};
+ },
  certified:async(name,params)=>{
+  if(name==="list_my_attendance_classes")return [{id:"class1",name:"Basic 3"}];
+  if(window.qaClassRows&&name==="get_report_editor"){
+    const row=window.qaClassRows.find(r=>r.id===params.target_report_id);
+    window.qaReads.push(row.id);
+    return {report:copy(row),student:{full_name:row.student_name,class_id:row.class_id},
+      can_edit:true,can_edit_fields:row.id!=="locked"};
+  }
+  if(window.qaClassRows&&name==="save_report_card"){
+    const row=window.qaClassRows.find(r=>r.id===params.payload.report_id);
+    window.qaBatchWrites.push(copy(params));
+    if(params.expected_version!==row.version)throw Error("Changed since preview");
+    Object.assign(row,params.payload.fields);
+    row.version++;
+    return {report:copy(row)};
+  }
   if(name==="list_report_cards_v6")return {total:1,rows:[{
     id:"report1",student_name:"Synthetic Learner",report_number:"SCH-2026-TEST-001",
     class_name:"Basic 3",term_name:"Term 1",average:45.5,status:window.qaEditor.report.status,

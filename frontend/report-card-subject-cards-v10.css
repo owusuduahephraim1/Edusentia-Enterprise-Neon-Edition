@@ -395,3 +395,44 @@ dialog.eds-correction-dialog .eds-direct-choice input[type=checkbox]{
   flex:0 0 18px;width:18px!important;min-width:18px!important;height:18px!important;
   min-height:18px!important;margin:1px 0 0!important;padding:0;accent-color:#064fa6;
 }
+
+/* Report editor and class teacher batch selection */
+.eds-remark-launch{display:flex;justify-content:flex-end;padding:8px 16px}
+#reportEditorForm .eds-remark-field,#reportRemarksDialog .field{
+  display:grid;grid-template-columns:minmax(0,1fr);gap:6px;min-width:0;
+}
+#reportEditorForm .eds-remark-field :is(input,select),#reportRemarksDialog select{
+  width:100%;min-width:0;max-width:100%;box-sizing:border-box;text-overflow:ellipsis;
+}
+#reportRemarksDialog{
+  width:min(740px,calc(100vw - 20px));max-width:100%;padding:0;border:0;
+  max-height:92vh;max-height:92dvh;margin:auto;overflow:hidden;
+  border-radius:16px;color:#142e4a;background:white;box-shadow:0 22px 70px #06193840;
+}
+#reportRemarksDialog[open]{display:flex;flex-direction:column}
+#reportRemarksDialog::backdrop{background:rgba(8,24,53,.55)}
+#reportRemarksDialog :is(header,footer){
+  display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;
+  flex:none;padding:12px 18px;border-bottom:1px solid #dae6f2;
+}
+#reportRemarksDialog h3{margin:0;font-size:18px}
+#reportRemarksDialog footer{justify-content:flex-end;border:0;border-top:1px solid #dae6f2}
+#reportRemarksDialog footer:empty{display:none}
+#reportRemarksDialog .remark-body{
+  padding:16px 18px;min-height:0;overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere;
+}
+#reportRemarksDialog [role=status]{color:#365577;line-height:1.5;margin-bottom:12px}
+#reportRemarksDialog .remark-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+#reportRemarksDialog .remark-check{display:flex;align-items:flex-start;gap:10px;cursor:pointer;padding:10px 0;line-height:1.5}
+#reportRemarksDialog .remark-check input[type=checkbox]{
+  flex:0 0 18px;width:18px!important;min-width:18px!important;height:18px!important;
+  min-height:18px!important;margin:2px 0 0!important;padding:0;accent-color:#064fa6;
+}
+#reportRemarksDialog .remark-row{border-top:1px solid #e1eaf4;padding:11px 0}
+#reportRemarksDialog .remark-row small{display:block;font-size:13px;color:#415a76;line-height:1.6}
+#reportRemarksDialog .remark-row b{color:#064b93}
+@media(max-width:620px){
+  #reportRemarksDialog .remark-grid{grid-template-columns:minmax(0,1fr)}
+  #reportRemarksDialog :is(header,footer),#reportRemarksDialog .remark-body{padding:10px 12px}
+  #reportRemarksDialog .button{font-size:13px;min-height:40px;padding:8px 10px;width:auto;white-space:normal}
+}
