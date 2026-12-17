@@ -31,7 +31,7 @@ async function pdf(r,t){
  if(r.file)return original(r.file,r.checksum);
  const W=595,Ht=842,SCALE=2,canvases=[];
  const lines=[["Subject","Score","Grade"],...(r.results||[]).map(x=>[x.subject_name,score(x.total_score),score(x.grade)])];
- for(const [label,v] of [["Class teacher",r.report?.teacher_comment],["Headteacher",r.report?.head_comment]]){
+ for(const [label,v] of [["Class teacher",r.report?.teacher_comment],[r.report?.head_comment?"Principal":"Principal (automatic)",r.report?.head_comment||r.report?.direct_principal_comment]]){
   if(v)for(const s of (label+" · "+v).match(/.{1,65}(?:\s|$)|.{1,65}/g)||[])lines.push([s]);
  }
  const artwork=async path=>{
@@ -54,6 +54,7 @@ async function pdf(r,t){
    write(a,43,y,11,b==null?504:340);write(b,405,y,11,65);write(c,490,y,11,60);
   });
   if(!lines.length&&signature)ctx.drawImage(signature,395,699,126,50);
+  if(!lines.length&&r.details.signer_name)write(r.details.signer_name+" · Principal",344,761,10,215,true);
   write("Reconstructed from the published revision · "+(r.report?.report_number||""),38,776,10);
   write("Edusentia Enterprise   /   "+(canvases.length+1),38,798,10);
   canvases.push(canvas);
@@ -233,7 +234,7 @@ function draw(){
    if(key.startsWith("view")){
     const box=at("row"+i);if(!box.hidden){box.hidden=true;b.textContent="Preview";return}
     await audit("preview");box.hidden=false;b.textContent="Hide";
-    box.innerHTML=(r.results||[]).map(x=>line(`<b>${E(x.subject_name)}</b>`,E(score(x.total_score))+" · "+E(score(x.grade)),(x.components||[]).map(c=>`${E(c.name)} ${E(score(c.raw_score))}/${E(c.maximum_score)}`).join(" · "))).join("")+`<p>${E(r.report?.teacher_comment)} ${E(r.report?.head_comment)}</p>`;
+    box.innerHTML=(r.results||[]).map(x=>line(`<b>${E(x.subject_name)}</b>`,E(score(x.total_score))+" · "+E(score(x.grade)),(x.components||[]).map(c=>`${E(c.name)} ${E(score(c.raw_score))}/${E(c.maximum_score)}`).join(" · "))).join("")+`<p>${E(r.report?.teacher_comment)} ${E(r.report?.head_comment||r.report?.direct_principal_comment)}</p>`;
     if(!box.textContent.trim())box.textContent="No saved marks in this checkpoint.";return;
    }
    await audit("download");

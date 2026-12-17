@@ -139,7 +139,20 @@
         drawCellText(ctx,x,top,width,height,value,{size:j===5?8.1:9.5,min:j===5?6.8:7.0,color:j===5?window.EdusentiaCanonicalA4?.palette(s.grade,s.remark):j===2||j===4?"#ad001b":"#003c91"});
       });
     }
+    if(items.length<10){
+      const edge=[190.70,209.78,228.02,245.90,263.69,281.93,299.69,318.05,335.81,354.05][items.length];
+      cover(ctx,16,edge,564,373.3-edge);
+      ctx.beginPath();ctx.moveTo(18,edge);ctx.lineTo(577,edge);
+      ctx.strokeStyle="#17233b";ctx.lineWidth=.8;ctx.stroke();
+    }
     return items;
+  }
+  function confirmedPromotion(student,promotion,report){
+    const sequence=Number(student?.term_sequence||promotion?.term_sequence);
+    if(sequence!==3||promotion?.term3!==true||!promotion.next_class_name)return "";
+    const applied=promotion.promotion_applied===true||
+      (report?.promoted_to_class_id&&report.promoted_to_class_id===promotion.next_class_id);
+    return applied?promotion.next_class_name:"";
   }
   function compose(ctx,editor,extra){
     const report=editor?.report||{},student=editor?.student||{},status=clean(report.status||"draft").toLowerCase(),
@@ -161,15 +174,19 @@
     const opened=(report.days_school_opened??"")!==""?String(report.days_school_opened):"";
     text(ctx,278.5,373.3,125,17,attended||opened?attended+" / "+opened:"",{size:10,bg:"#eef4fb"});
     const position=finalized&&Number(overall.position)>0&&Number(overall.class_size)>0?
-      String(overall.position)+"/"+String(overall.class_size):"";
+      String(overall.position)+"/"+String(overall.class_size):finalized?"Pending":"";
     text(ctx,494,373.3,87,17,position,{size:9.4,bg:"#eef4fb"});
     text(ctx,63,400.1,138,18,report.attitude,{size:9.2,bg:"#eef4fb"});
     text(ctx,267.2,400.1,136,18,report.conduct,{size:9.2,bg:"#eef4fb"});
     text(ctx,458.7,400.1,122,18,report.interest,{size:9.2,bg:"#eef4fb"});
     wrapped(ctx,18,438.0,324,22.0,report.teacher_comment,{size:7.9,lineH:10.0});
-    wrapped(ctx,18,472.1,325,22.1,report.head_comment,{size:7.9,lineH:10.0});
+    const automatic=!clean(report.head_comment)&&clean(report.direct_principal_comment);
+    if(directPublication&&!clean(report.head_comment))text(ctx,17,458,324,14,automatic?"Principal's Comment (automatic)":"",{size:9,bold:true});
+    wrapped(ctx,18,472.1,325,22.1,clean(report.head_comment)||automatic||"",{size:7.9,lineH:10.0});
     const promotion=extra.promotion||{};
-    text(ctx,77,493,163,15,finalized?promotion.next_class_name:"",{size:9.8});
+    const destination=finalized?confirmedPromotion(student,promotion,report):"";
+    if(!destination)cover(ctx,16,495,145,13);
+    text(ctx,77,493,163,15,destination,{size:9.8});
     text(ctx,111,527.0,105,15,dateText(student.next_term_begins),{size:9.6});
     // The uploaded PDF contains a DEMO QR and a DEMO signature. Neither may
     // be misrepresented as genuine verification or Principal approval.
@@ -188,17 +205,15 @@
     cover(ctx,218,505.3,183,65.2);
     ctx.strokeStyle="#8896ae";ctx.lineWidth=.65;
     ctx.beginPath();ctx.moveTo(226,540);ctx.lineTo(377,540);ctx.stroke();
-    if(finalized&&!directPublication&&extra.signature){
+    if(finalized&&extra.signature){
       ctx.drawImage(extra.signature,258.5,506.4,77.7,32.3);
     }
-    const principalName=directPublication?"Class Teacher publication":finalized?clean(extra.principal?.full_name||"Principal"):"Principal approval pending";
+    const principalName=finalized?clean(extra.principal?.full_name||"Principal"):"Principal approval pending";
     text(ctx,241,541.2,132,13,principalName,{size:9.4,min:7.5,align:"center",bold:finalized});
-    if(directPublication){
-      text(ctx,234,554,142,12,"No Principal approval required",{size:8,align:"center",color:"#53627e"});
-    }else if(finalized&&extra.signature){
-      text(ctx,234,554,142,12,"Digitally signed by the Principal",{size:8,align:"center",color:"#53627e"});
-    }else if(finalized){
-      text(ctx,238,554,139,12,"Signature not configured",{size:7.8,align:"center",color:"#64748b"});
+    if(finalized){
+      const issuer=publication?.approval_method==="admin_direct"?"School Administrator":directPublication?"Class Teacher":"";
+      const label=extra.signature?"Principal":"Principal · Signature not configured";
+      text(ctx,218,554,183,12,label+(issuer?" · Issued by "+issuer:""),{size:8,align:"center",color:"#53627e"});
     }
     text(ctx,66.4,572,170,18,report.report_number,{size:9.2,min:7.4});
     const publishedDate=published?dateText(publication?.published_at||report.published_at):"";
@@ -404,12 +419,12 @@
         report.id?deps.certified("report_subject_positions",{target_report_id:report.id}).catch(()=>[]):[],
         report.id?deps.certified("report_position",{target_report_id:report.id}).catch(()=>({})):({}),
         report.id?deps.certified("report_promotion_canonical",{target_report_id:report.id}).catch(()=>({})):({}),
-        report.id?deps.certified("get_report_headteacher_signature",{target_report_id:report.id}).catch(()=>({})):({})
+        ["approved","published"].includes(clean(report.status).toLowerCase())&&report.id?deps.certified("get_report_headteacher_signature",{target_report_id:report.id}):({})
       ]);
       const status=clean(report.status).toLowerCase(),finalized=["approved","published"].includes(status);
       const publication=(editor?.publications||[]).find(row=>!row.revoked_at)||null;
       let signature=null,qr=null;
-      if(finalized&&!(status==="published"&&(publication?.approval_method==="teacher_direct"||!report.approved_at))&&principal?.signature_path){
+      if(finalized&&principal?.signature_path){
         try{signature=await asImage(await deps.api.downloadFile(principal.signature_path));}
         catch(error){throw new Error("The current Principal signature could not be retrieved. "+(error?.message||""));}
       }
