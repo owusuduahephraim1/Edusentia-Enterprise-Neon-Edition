@@ -213,8 +213,8 @@ try{
   assert.equal(await page.evaluate(()=>EdusentiaFamily.menu().some(x=>x.id==="family_fees")),false);
   assert.deepEqual(errors,[]);await page.close();console.log("PASS guardian workspace",width);
  }
- const app=readFileSync(path.join(root,"app.js"),"utf8");
- const choice=app.slice(app.indexOf("  function personalMfaRole("),app.indexOf("  function renderNav("));
+ const app=source;
+ const choice=app.slice(app.indexOf("  function personalMfaRole("),app.indexOf("  // End personal MFA controls"));
  assert(choice.includes("openPersonalMfa"));
  for(const [role,width,enabled] of [["class_teacher",320,false],["subject_teacher",390,true],["principal",1366,false],["system_admin",1024,true]]){
    const page=await browser.newPage({viewport:{width,height:768}});
@@ -222,9 +222,9 @@ try{
    for(const file of ["style.css","report-card-subject-cards-v10.css"])await page.addStyleTag({path:path.join(root,file)});
    await page.evaluate(({role,enabled})=>{
      window.role=()=>role;
-     window.state={session:{}};
+     window.EdusentiaShell={state:{session:{}}};
      window.byId=id=>document.getElementById(id);
-     window.setSchoolMobileNav=()=>{};
+     document.body.innerHTML='<nav id="mainNav"><button data-view="dashboard">Dashboard</button></nav>';
      window.friendly=e=>e.message;
      window.testWrites=[];
      window.api=()=>({request:async(path,options)=>{
@@ -234,7 +234,8 @@ try{
      }});
    },{role,enabled});
    await page.addScriptTag({content:choice});
-   await page.evaluate(()=>window.openPersonalMfa());
+   assert.equal(await page.locator("#staffSignInSecurity").count(),role==="system_admin"?0:1);
+   if(role!=="system_admin")await page.locator("#staffSignInSecurity").click();
    const dialog=page.locator("#staffMfaDialog");
    if(role==="system_admin")assert.equal(await dialog.count(),0);
    else{
