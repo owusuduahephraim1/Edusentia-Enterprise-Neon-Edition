@@ -5,6 +5,8 @@
 <link rel="stylesheet" href="/asset/enterprise-design-system.css">
 <link rel="stylesheet" href="/asset/enterprise-academic-roles-v3.css">
 <link rel="stylesheet" href="/asset/enterprise-accessibility-v5.css">
+<link rel="stylesheet" href="/asset/enterprise-sticky-headers-v7.css">
+<link rel="stylesheet" href="/asset/enterprise-sticky-headers-v8.css">
 <link rel="stylesheet" href="/asset/report-card-workspace-menu-v9.css">
 <link rel="stylesheet" href="/asset/report-card-subject-cards-v10.css">
 <title>Edusentia Synthetic Report Card Popup QA</title>
@@ -131,7 +133,7 @@ window.EdusentiaParity={
   const node=document.getElementById(id);
   if(node){node.textContent=message;node.classList.remove("hidden")}
  },
- downloadBlob:async()=>({saved:true}),
+ downloadBlob:async name=>{window.qaExports=(window.qaExports||[]).concat(name);return {saved:true};},
  safeName:value=>String(value).replace(/[^a-z0-9]+/gi,"-"),
  sha256:async()=>"",csvParse:()=>[],
  academicConfig:async()=>({
@@ -142,4 +144,6 @@ window.EdusentiaParity={
 </script>
 <script src="/asset/report-card-workspace-menu-v9.js"></script>
 <script src="/asset/parity-reports.js"></script>
+<script src="/asset/enterprise-sticky-headers-v7.js"></script>
+<script src="/asset/enterprise-sticky-headers-v8.js"></script>
 </body></html>

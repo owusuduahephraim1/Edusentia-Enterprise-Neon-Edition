@@ -48,11 +48,13 @@
       syncHeight();
     };
     const observer=new MutationObserver(records=>{
-      // Moving the banner itself removes one direct child from <main>.
-      // Ignore only that self-generated mutation to avoid clearing the dock.
-      const onlySelfMove=records.every(r=>
-        r.addedNodes.length===0&&r.removedNodes.length===1&&r.removedNodes[0]===active);
-      if(!onlySelfMove)synchronize();
+      // Moving the header into the dock and mounting or removing a dialog
+      // leave the current workspace intact. If the same batch also replaces
+      // page content, still reconcile the banner for the new route.
+      const overlayOnly=records.every(({addedNodes,removedNodes})=>
+        Array.from(addedNodes).every(node=>node.localName==="dialog")&&
+        Array.from(removedNodes).every(node=>node===active||node.localName==="dialog"));
+      if(!overlayOnly)synchronize();
     });
     observer.observe(content,{childList:true});
     synchronize();
