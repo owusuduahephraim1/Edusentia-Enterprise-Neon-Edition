@@ -419,7 +419,7 @@
         report.id?deps.certified("report_subject_positions",{target_report_id:report.id}).catch(()=>[]):[],
         report.id?deps.certified("report_position",{target_report_id:report.id}).catch(()=>({})):({}),
         report.id?deps.certified("report_promotion_canonical",{target_report_id:report.id}).catch(()=>({})):({}),
-        report.id&&["approved","published"].includes(clean(report.status).toLowerCase())?deps.certified("get_report_headteacher_signature",{target_report_id:report.id}):({})
+        ["approved","published"].includes(clean(report.status).toLowerCase())&&report.id?deps.certified("get_report_headteacher_signature",{target_report_id:report.id}):({})
       ]);
       const status=clean(report.status).toLowerCase(),finalized=["approved","published"].includes(status);
       const publication=(editor?.publications||[]).find(row=>!row.revoked_at)||null;
