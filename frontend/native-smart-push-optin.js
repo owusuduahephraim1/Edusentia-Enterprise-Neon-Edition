@@ -99,7 +99,7 @@
         el(box,"p",item.detail);el(box,"small",new Date(item.due_at).toLocaleString("en-GB",{timeZone:"Africa/Accra"}));
       }
       if(!data.items.length)el(box,"p","No new updates.");
-    }catch{info.textContent="Family updates are unavailable. Check your MFA session and school access.";}
+    }catch{info.textContent="Family updates are unavailable. Check your connection and school access.";}
   }
   let mounting=false;
   async function mount(){
@@ -193,7 +193,7 @@
           disable.hidden=false;
           prefsForm.hidden=false;
         }catch{
-          status.textContent=guardian?"Check school verification and device permission, then retry.":"Enrollment incomplete. Verify MFA, check school access and retry.";
+          status.textContent=guardian?"Check school verification and device permission, then retry.":"Check your device permissions and school access, then retry.";
           // Do not invalidate an earlier valid registration on a transient
           // token rotation failure; backend authorization remains authoritative.
           if(!autoRefresh&&preferences.registeredDeviceCount===0)
@@ -219,7 +219,7 @@
         }catch{status.textContent="Could not confirm revocation. Retry while signed in.";}
         finally{disable.disabled=false;}
       });
-    }catch{status.textContent=guardian?"Check your connection and guardian link.":"Check your MFA session and school access. Your existing school notifications are unchanged.";}
+    }catch{status.textContent=guardian?"Check your connection and guardian link.":"Check your connection and school access. Your existing school notifications are unchanged.";}
     finally{mounting=false;}
   }
   const observer=new MutationObserver(()=>{void mount();});

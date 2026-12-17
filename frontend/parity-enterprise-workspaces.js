@@ -3,6 +3,97 @@
   const P=window.EdusentiaParity;
   if(!P)return;
   const {registerView,api,certified,certifiedAllRows,role,esc,status,formatDate,formatDateTime,formatAmount,loading,empty,pageError,byId,academicConfig,openModal,closeModal,formValues,showMessage,friendly,downloadBlob,sha256}=P;
+  function personalMfaRole(){
+    return ["principal","class_teacher","subject_teacher","teacher"].includes(role());
+  }
+  async function openPersonalMfa(){
+    if(!personalMfaRole()||byId("staffMfaDialog"))return;
+    const state=window.EdusentiaShell.state;
+    if(byId("sidebar")?.classList.contains("open"))byId("menuButton")?.click();
+    const dialog=document.createElement("dialog");
+    dialog.id="staffMfaDialog";
+    dialog.className="eds-correction-dialog";
+    dialog.setAttribute("aria-labelledby","staffSecurityTitle");
+    dialog.innerHTML=`<form class="form-stack">
+      <h3 id="staffSecurityTitle">Sign-in security</h3>
+      <p role="status">Checking your sign-in settings…</p>
+      <label class="field hidden"><span>Current password</span>
+        <input name="current" type="password" autocomplete="current-password" maxlength="128" required></label>
+      <p role="alert" class="form-message hidden"></p>
+      <div class="page-actions"><button class="button ghost" type="button">Cancel</button>
+        <button class="button primary hidden" type="submit" disabled></button></div>
+    </form>`;
+    const form=dialog.querySelector("form"),password=form.elements.current;
+    const cancel=form.querySelector('[type="button"]'),save=form.querySelector('[type="submit"]');
+    const status=form.querySelector('[role="status"]'),message=form.querySelector('[role="alert"]');
+    const path="/api/security/personal-mfa",session=state.session;
+    let busy=false;
+    cancel.onclick=()=>dialog.close();
+    dialog.oncancel=e=>{if(busy)e.preventDefault();};
+    dialog.onclose=()=>{form.reset();dialog.remove();};
+    document.body.append(dialog);
+    dialog.showModal();
+    form.onsubmit=e=>e.preventDefault();
+    try{
+      const data=await api().request(path,{cache:"no-store"});
+      if(!dialog.open||state.session!==session)return;
+      if(typeof data?.enabled!=="boolean")throw Error("Unavailable");
+      const enabled=!data.enabled;
+      status.textContent=enabled?
+        "Two-step sign-in is off. You can keep using your password alone. Turning it on signs you out of all devices. Have your authenticator ready for your next sign-in.":
+        "Two-step sign-in is on. Turning it off disconnects your authenticator, cancels recovery codes and signs you out of all devices. You can then sign in with your password.";
+      password.closest("label").classList.remove("hidden");
+      save.textContent=enabled?"Turn on and sign out":"Turn off and sign out";
+      save.classList.remove("hidden");
+      save.disabled=false;
+      form.onsubmit=async e=>{
+        e.preventDefault();
+        if(busy||!dialog.open||!personalMfaRole()||session!==state.session)return;
+        busy=save.disabled=cancel.disabled=true;
+        message.classList.add("hidden");
+        try{
+          const result=await api().request(path,{method:"POST",body:{enabled,current:password.value}});
+          if(result?.ok!==true)throw Error("Unable to confirm the change.");
+          form.reset();
+          const target=new URL(location.pathname,location.origin);
+          const code=session?.membership?.tenantCode||state.boot?.tenant?.code;
+          if(code)target.searchParams.set("school",code);
+          location.replace(target.toString());
+        }catch(error){
+          password.value="";
+          message.textContent=friendly(error);
+          message.classList.remove("hidden");
+          busy=save.disabled=cancel.disabled=false;
+          password.focus();
+        }
+      };
+    }catch{
+      status.textContent="Your sign-in settings could not be loaded. Close this window and try again.";
+    }
+  }
+  function mountStaffMfa(){
+    const nav=byId("mainNav"),state=window.EdusentiaShell?.state;
+    if(!nav||!state?.session||state.access?.mode==="restricted"||!personalMfaRole()||byId("staffSignInSecurity")||!nav.querySelector("[data-view]"))return;
+    const security=document.createElement("button");
+    security.className="nav-item";
+    security.type="button";
+    security.id="staffSignInSecurity";
+    security.innerHTML='<span class="nav-icon" aria-hidden="true">◎</span><span class="nav-label">Sign-in security</span>';
+    security.onclick=openPersonalMfa;
+    nav.append(security);
+  }
+  const staffNav=byId("mainNav");
+  if(staffNav){
+    new MutationObserver(mountStaffMfa).observe(staffNav,{childList:true});
+    mountStaffMfa();
+  }
+  const enrollmentHelp=byId("mfaHelp");
+  if(enrollmentHelp)new MutationObserver(()=>{
+    if(enrollmentHelp.textContent.startsWith("Your administrator account requires MFA."))
+      enrollmentHelp.textContent=enrollmentHelp.textContent.replace("Your administrator account requires MFA.","Set up two-step sign-in for your account.");
+  }).observe(enrollmentHelp,{childList:true});
+  // End personal MFA controls
+
   const local={attendance:{},history:{},insights:{},prospectus:{},delegations:{},certificates:{},idCards:{},users:{},compliance:{},backup:{},license:{}};
   const arr=value=>Array.isArray(value)?value:[];
   const obj=value=>value&&typeof value==="object"&&!Array.isArray(value)?value:{};
@@ -849,7 +940,7 @@
       const renderRows=()=>{
         const q=(byId("userSearch")?.value||"").trim().toLowerCase(),rf=byId("userRoleFilter")?.value||"",sf=byId("userStatusFilter")?.value||"";
         const rows=profiles.filter(u=>(!q||((u.full_name||"")+" "+(u.email||"")+" "+(u.phone||"")).toLowerCase().includes(q))&&(!rf||u.role===rf)&&(!sf||(sf==="active"?u.active!==false:u.active===false)));
-        byId("userResults").innerHTML=rows.length?'<div class="table-wrap"><table class="eds-users-responsive-grid"><thead><tr><th>User</th><th>Role</th><th>Account</th><th>MFA</th><th>Password</th><th>Class Access</th><th>Last Seen</th><th></th></tr></thead><tbody>'+rows.map(u=>'<tr><td><div class="cell-copy"><strong>'+esc(u.full_name||"Unnamed user")+'</strong><small>'+esc(u.email||u.phone||"")+(u.staff_no?" • "+esc(u.staff_no):"")+'</small></div></td><td>'+esc(ROLE_LABELS[u.role]||title(u.role))+'</td><td>'+(u.active!==false?'<span class="status published">Active</span>':'<span class="status withdrawn">Inactive</span>')+'</td><td>'+(u.mfa_required?'<span class="status approved">Required</span>':'<span class="status draft">Optional</span>')+'</td><td>'+(u.must_change_password?'<span class="status withdrawn">Change required</span>':'<span class="status published">Current</span>')+'</td><td>'+renderClassAccess(u.access)+'</td><td>'+formatDateTime(u.last_seen_at||u.last_sign_in_at)+'</td><td><div class="table-actions"><button class="button ghost small" data-user-edit="'+esc(u.id)+'">Edit</button><button class="button secondary small" data-user-reset="'+esc(u.id)+'">Reset password</button><button class="button ghost small eds-user-details-toggle" type="button" aria-expanded="false" data-user-toggle="'+esc(u.id)+'">More details</button>'+(String(u.id)!==currentUserId()?'<button class="button danger small" data-user-delete="'+esc(u.id)+'">Delete</button>':"")+'</div></td></tr>').join("")+'</tbody></table></div>':empty("No users found");
+        byId("userResults").innerHTML=rows.length?'<div class="table-wrap"><table class="eds-users-responsive-grid"><thead><tr><th>User</th><th>Role</th><th>Account</th><th>MFA</th><th>Password</th><th>Class Access</th><th>Last Seen</th><th></th></tr></thead><tbody>'+rows.map(u=>'<tr><td><div class="cell-copy"><strong>'+esc(u.full_name||"Unnamed user")+'</strong><small>'+esc(u.email||u.phone||"")+(u.staff_no?" • "+esc(u.staff_no):"")+'</small></div></td><td>'+esc(ROLE_LABELS[u.role]||title(u.role))+'</td><td>'+(u.active!==false?'<span class="status published">Active</span>':'<span class="status withdrawn">Inactive</span>')+'</td><td>'+(u.mfa_required?'<span class="status approved">'+(["parent_guardian","principal","class_teacher","subject_teacher","teacher"].includes(u.role)?"Enabled":"Required")+'</span>':'<span class="status draft">Optional</span>')+'</td><td>'+(u.must_change_password?'<span class="status withdrawn">Change required</span>':'<span class="status published">Current</span>')+'</td><td>'+renderClassAccess(u.access)+'</td><td>'+formatDateTime(u.last_seen_at||u.last_sign_in_at)+'</td><td><div class="table-actions"><button class="button ghost small" data-user-edit="'+esc(u.id)+'">Edit</button><button class="button secondary small" data-user-reset="'+esc(u.id)+'">Reset password</button><button class="button ghost small eds-user-details-toggle" type="button" aria-expanded="false" data-user-toggle="'+esc(u.id)+'">More details</button>'+(String(u.id)!==currentUserId()?'<button class="button danger small" data-user-delete="'+esc(u.id)+'">Delete</button>':"")+'</div></td></tr>').join("")+'</tbody></table></div>':empty("No users found");
         byId("userDirectoryCount").textContent="Showing "+rows.length+" of "+profiles.length+" school users";
         byId("userResults").querySelectorAll("[data-user-edit]").forEach(b=>b.onclick=()=>openUserEditor(b.dataset.userEdit));
         byId("userResults").querySelectorAll("[data-user-reset]").forEach(b=>b.onclick=()=>openUserPasswordReset(b.dataset.userReset));
@@ -878,7 +969,7 @@
       };
       const openCredentialsWorkspace=()=>{
         openModal("Credentials","Issue temporary passwords and review account security without exposing stored passwords.",'<div class="toolbar"><label class="search"><input id="credentialSearch" type="search" placeholder="Search user"></label><select id="credentialRole"><option value="">All roles</option>'+roleOptions.map(r=>'<option value="'+r+'">'+esc(ROLE_LABELS[r]||title(r))+'</option>').join("")+'</select></div><div id="credentialRows" style="margin-top:12px"></div>','<button class="button primary" id="credentialClose">Close</button>');
-        const draw=()=>{const q=(byId("credentialSearch").value||"").trim().toLowerCase(),rf=byId("credentialRole").value||"",rows=profiles.filter(p=>(!q||((p.full_name||"")+" "+(p.email||"")).toLowerCase().includes(q))&&(!rf||p.role===rf));byId("credentialRows").innerHTML=rows.length?'<div class="table-wrap"><table><thead><tr><th>User</th><th>Role</th><th>MFA</th><th>Password state</th><th></th></tr></thead><tbody>'+rows.map(p=>'<tr><td><strong>'+esc(p.full_name||"User")+'</strong><small class="table-subtext">'+esc(p.email||"")+'</small></td><td>'+esc(ROLE_LABELS[p.role]||title(p.role))+'</td><td>'+(p.mfa_required?"Required":"Optional")+'</td><td>'+(p.must_change_password?"Change required":"Current")+'</td><td><button class="button secondary small" data-credential-reset="'+esc(p.id)+'">Issue temporary password</button></td></tr>').join("")+'</tbody></table></div>':empty("No users found");byId("credentialRows").querySelectorAll("[data-credential-reset]").forEach(b=>b.onclick=()=>{closeModal();openUserPasswordReset(b.dataset.credentialReset);});};byId("credentialSearch").oninput=draw;byId("credentialRole").onchange=draw;byId("credentialClose").onclick=closeModal;draw();
+        const draw=()=>{const q=(byId("credentialSearch").value||"").trim().toLowerCase(),rf=byId("credentialRole").value||"",rows=profiles.filter(p=>(!q||((p.full_name||"")+" "+(p.email||"")).toLowerCase().includes(q))&&(!rf||p.role===rf));byId("credentialRows").innerHTML=rows.length?'<div class="table-wrap"><table><thead><tr><th>User</th><th>Role</th><th>MFA</th><th>Password state</th><th></th></tr></thead><tbody>'+rows.map(p=>'<tr><td><strong>'+esc(p.full_name||"User")+'</strong><small class="table-subtext">'+esc(p.email||"")+'</small></td><td>'+esc(ROLE_LABELS[p.role]||title(p.role))+'</td><td>'+(p.mfa_required?(["parent_guardian","principal","class_teacher","subject_teacher","teacher"].includes(p.role)?"Enabled":"Required"):"Optional")+'</td><td>'+(p.must_change_password?"Change required":"Current")+'</td><td><button class="button secondary small" data-credential-reset="'+esc(p.id)+'">Issue temporary password</button></td></tr>').join("")+'</tbody></table></div>':empty("No users found");byId("credentialRows").querySelectorAll("[data-credential-reset]").forEach(b=>b.onclick=()=>{closeModal();openUserPasswordReset(b.dataset.credentialReset);});};byId("credentialSearch").oninput=draw;byId("credentialRole").onchange=draw;byId("credentialClose").onclick=closeModal;draw();
       };
       const openUserEditor=(id="")=>{
         const user=id?profiles.find(x=>String(x.id)===String(id)):{role:"parent_guardian",active:true,mfa_required:false,must_change_password:false,access:[]};if(!user)return;
@@ -888,9 +979,15 @@
         const syncEmail=async()=>{if(id)return;const base=accountEmailBase(form.elements.full_name.value);if(!base){form.elements.email.value="";return;}const actorId=currentUserId();if(actorId){try{form.elements.email.value=String(await certified("generate_nip_user_email",{actor_id:actorId,requested_base:base,target_user_id:null})||"");return;}catch{}}const domain=String(window.EdusentiaShell?.state?.boot?.tenant?.settings?.user_email_domain||"").trim();form.elements.email.value=domain?base+"@"+domain:"";};
         const applyRecord=record=>{const directory=["parent_guardian","student","accountant"].includes(roleSelect.value);form.elements.full_name.readOnly=directory&&Boolean(record);form.elements.phone.readOnly=directory&&Boolean(record);if(record){form.elements.full_name.value=record.full_name||"";form.elements.phone.value=record.phone||"";if(!id)syncEmail();}else if(directory&&!id){form.elements.full_name.value="";form.elements.phone.value="";form.elements.email.value="";}};
         const syncStaff=()=>{
-          const familyRole=roleSelect.value==="parent_guardian";
+          const personalMfa=["parent_guardian","principal","class_teacher","subject_teacher","teacher"].includes(roleSelect.value);
           const mfaControl=form.elements.mfa_required;
-          if(mfaControl){mfaControl.closest("label").hidden=familyRole;mfaControl.disabled=familyRole;}
+          if(mfaControl){
+            const mandatory=["accountant","system_admin","admin","platform_super_admin"].includes(roleSelect.value);
+            mfaControl.closest("label").hidden=personalMfa;
+            mfaControl.closest("label").classList.toggle("hidden",personalMfa);
+            mfaControl.disabled=personalMfa||mandatory;
+            mfaControl.checked=mandatory||Boolean(id&&user.role===roleSelect.value&&user.mfa_required);
+          }
           const r=roleSelect.value,directory=["parent_guardian","student","accountant"].includes(r),staffRequired=["principal","class_teacher","subject_teacher","parent_guardian","accountant","student"].includes(r),selectedDirectory=directoryRecordFor(r,id),selectedGeneric=user.headteacher_id||user.teacher_id||user.accountant_id||user.staff_record_id||"";
           classField.classList.toggle("hidden",r!=="student");classSelect.required=r==="student";staffField.classList.toggle("hidden",!staffRequired);staffSelect.required=staffRequired;staffSelect.disabled=false;teaching.classList.toggle("hidden",!["class_teacher","subject_teacher"].includes(r));
           form.elements.full_name.readOnly=false;form.elements.phone.readOnly=false;
@@ -908,9 +1005,9 @@
             staffLabel.textContent="Accounts Office Staff record";recordHelp.textContent="Choose the existing Accounts Office Staff directory record.";
             const rows=staffForRole(r,id),selected=selectedDirectory?.id||selectedGeneric||"";staffSelect.innerHTML='<option value="">Select Accounts Office Staff</option>'+rows.map(x=>'<option value="'+esc(x.id)+'" '+(String(x.id)===String(selected)?"selected":"")+'>'+esc(x.label||x.full_name||x.staff_no||x.id)+'</option>').join("");applyRecord(rows.find(x=>String(x.id)===String(staffSelect.value))||selectedDirectory||null);form.elements.mfa_required.checked=true;form.elements.mfa_required.disabled=true;
           }else if(["principal","class_teacher","subject_teacher"].includes(r)){
-            const rows=staffForRole(r,id),selected=staffSelect.value||selectedGeneric||"";staffLabel.textContent=r==="principal"?"Principal record":"Teacher record";recordHelp.textContent="Select the matching school staff record.";staffSelect.innerHTML='<option value="">Select linked record</option>'+rows.map(x=>'<option value="'+esc(x.id)+'" '+(String(x.id)===String(selected)?"selected":"")+'>'+esc(x.label||x.full_name||x.staff_no||x.id)+'</option>').join("");const record=rows.find(x=>String(x.id)===String(staffSelect.value));if(record){form.elements.full_name.value=record.full_name||form.elements.full_name.value;if(record.phone)form.elements.phone.value=record.phone;if(!id)syncEmail();}form.elements.mfa_required.disabled=false;
+            const rows=staffForRole(r,id),selected=staffSelect.value||selectedGeneric||"";staffLabel.textContent=r==="principal"?"Principal record":"Teacher record";recordHelp.textContent="Select the matching school staff record.";staffSelect.innerHTML='<option value="">Select linked record</option>'+rows.map(x=>'<option value="'+esc(x.id)+'" '+(String(x.id)===String(selected)?"selected":"")+'>'+esc(x.label||x.full_name||x.staff_no||x.id)+'</option>').join("");const record=rows.find(x=>String(x.id)===String(staffSelect.value));if(record){form.elements.full_name.value=record.full_name||form.elements.full_name.value;if(record.phone)form.elements.phone.value=record.phone;if(!id)syncEmail();}
           }else{
-            staffSelect.innerHTML='<option value="">Not applicable</option>';recordHelp.textContent="";form.elements.mfa_required.disabled=false;if(!id)syncEmail();
+            staffSelect.innerHTML='<option value="">Not applicable</option>';recordHelp.textContent="";if(!id)syncEmail();
           }
         };
         roleSelect.onchange=()=>{staffSelect.value="";classSelect.value="";syncStaff();};
