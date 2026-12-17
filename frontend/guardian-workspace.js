@@ -122,7 +122,7 @@
     if(!current())return;
     if(d?.locked||d?.report?.status!=="published"||d.report.student_id!==selected.id||d.report.id!==r.id)throw Error();
     target.innerHTML=d.subjects.map(s=>line(s.subject,pct(s.total_score)+" · "+(s.grade||"")+(s.remark?" · "+s.remark:""))).join("")+
-      line("Teacher's remarks",d.report.teacher_comment||"—")+line(d.report.direct_principal_comment?"Principal’s comment (automatic)":"Principal’s comment",d.report.head_comment||d.report.direct_principal_comment||"—");
+      line("Teacher's remarks",d.report.teacher_comment||"—")+line("Principal’s comment",d.report.head_comment||d.report.direct_principal_comment||"—");
    }catch{if(current())target.textContent="These results are unavailable. Refresh or contact your school.";}
   }
   if(find("#gw-term")){find("#gw-term").onchange=e=>grades(e.target.value,find("#gw-grades"));void grades(0,find("#gw-grades"));}
