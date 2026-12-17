@@ -3,6 +3,97 @@
   const P=window.EdusentiaParity;
   if(!P)return;
   const {registerView,api,certified,certifiedAllRows,role,esc,status,formatDate,formatDateTime,formatAmount,loading,empty,pageError,byId,academicConfig,openModal,closeModal,formValues,showMessage,friendly,downloadBlob,sha256}=P;
+  function personalMfaRole(){
+    return ["principal","class_teacher","subject_teacher","teacher"].includes(role());
+  }
+  async function openPersonalMfa(){
+    if(!personalMfaRole()||byId("staffMfaDialog"))return;
+    const state=window.EdusentiaShell.state;
+    if(byId("sidebar")?.classList.contains("open"))byId("menuButton")?.click();
+    const dialog=document.createElement("dialog");
+    dialog.id="staffMfaDialog";
+    dialog.className="eds-correction-dialog";
+    dialog.setAttribute("aria-labelledby","staffSecurityTitle");
+    dialog.innerHTML=`<form class="form-stack">
+      <h3 id="staffSecurityTitle">Sign-in security</h3>
+      <p role="status">Checking your sign-in settings…</p>
+      <label class="field hidden"><span>Current password</span>
+        <input name="current" type="password" autocomplete="current-password" maxlength="128" required></label>
+      <p role="alert" class="form-message hidden"></p>
+      <div class="page-actions"><button class="button ghost" type="button">Cancel</button>
+        <button class="button primary hidden" type="submit" disabled></button></div>
+    </form>`;
+    const form=dialog.querySelector("form"),password=form.elements.current;
+    const cancel=form.querySelector('[type="button"]'),save=form.querySelector('[type="submit"]');
+    const status=form.querySelector('[role="status"]'),message=form.querySelector('[role="alert"]');
+    const path="/api/security/personal-mfa",session=state.session;
+    let busy=false;
+    cancel.onclick=()=>dialog.close();
+    dialog.oncancel=e=>{if(busy)e.preventDefault();};
+    dialog.onclose=()=>{form.reset();dialog.remove();};
+    document.body.append(dialog);
+    dialog.showModal();
+    form.onsubmit=e=>e.preventDefault();
+    try{
+      const data=await api().request(path,{cache:"no-store"});
+      if(!dialog.open||state.session!==session)return;
+      if(typeof data?.enabled!=="boolean")throw Error("Unavailable");
+      const enabled=!data.enabled;
+      status.textContent=enabled?
+        "Two-step sign-in is off. You can keep using your password alone. Turning it on signs you out of all devices. Have your authenticator ready for your next sign-in.":
+        "Two-step sign-in is on. Turning it off disconnects your authenticator, cancels recovery codes and signs you out of all devices. You can then sign in with your password.";
+      password.closest("label").classList.remove("hidden");
+      save.textContent=enabled?"Turn on and sign out":"Turn off and sign out";
+      save.classList.remove("hidden");
+      save.disabled=false;
+      form.onsubmit=async e=>{
+        e.preventDefault();
+        if(busy||!dialog.open||!personalMfaRole()||session!==state.session)return;
+        busy=save.disabled=cancel.disabled=true;
+        message.classList.add("hidden");
+        try{
+          const result=await api().request(path,{method:"POST",body:{enabled,current:password.value}});
+          if(result?.ok!==true)throw Error("Unable to confirm the change.");
+          form.reset();
+          const target=new URL(location.pathname,location.origin);
+          const code=session?.membership?.tenantCode||state.boot?.tenant?.code;
+          if(code)target.searchParams.set("school",code);
+          location.replace(target.toString());
+        }catch(error){
+          password.value="";
+          message.textContent=friendly(error);
+          message.classList.remove("hidden");
+          busy=save.disabled=cancel.disabled=false;
+          password.focus();
+        }
+      };
+    }catch{
+      status.textContent="Your sign-in settings could not be loaded. Close this window and try again.";
+    }
+  }
+  function mountStaffMfa(){
+    const nav=byId("mainNav"),state=window.EdusentiaShell?.state;
+    if(!nav||!state?.session||state.access?.mode==="restricted"||!personalMfaRole()||byId("staffSignInSecurity")||!nav.querySelector("[data-view]"))return;
+    const security=document.createElement("button");
+    security.className="nav-item";
+    security.type="button";
+    security.id="staffSignInSecurity";
+    security.innerHTML='<span class="nav-icon" aria-hidden="true">◎</span><span class="nav-label">Sign-in security</span>';
+    security.onclick=openPersonalMfa;
+    nav.append(security);
+  }
+  const staffNav=byId("mainNav");
+  if(staffNav){
+    new MutationObserver(mountStaffMfa).observe(staffNav,{childList:true});
+    mountStaffMfa();
+  }
+  const enrollmentHelp=byId("mfaHelp");
+  if(enrollmentHelp)new MutationObserver(()=>{
+    if(enrollmentHelp.textContent.startsWith("Your administrator account requires MFA."))
+      enrollmentHelp.textContent=enrollmentHelp.textContent.replace("Your administrator account requires MFA.","Set up two-step sign-in for your account.");
+  }).observe(enrollmentHelp,{childList:true});
+  // End personal MFA controls
+
   const local={attendance:{},history:{},insights:{},prospectus:{},delegations:{},certificates:{},idCards:{},users:{},compliance:{},backup:{},license:{}};
   const arr=value=>Array.isArray(value)?value:[];
   const obj=value=>value&&typeof value==="object"&&!Array.isArray(value)?value:{};
