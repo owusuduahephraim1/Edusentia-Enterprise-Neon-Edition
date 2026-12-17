@@ -31,7 +31,7 @@ async function pdf(r,t){
  if(r.file)return original(r.file,r.checksum);
  const W=595,Ht=842,SCALE=2,canvases=[];
  const lines=[["Subject","Score","Grade"],...(r.results||[]).map(x=>[x.subject_name,score(x.total_score),score(x.grade)])];
- for(const [label,v] of [["Class teacher",r.report?.teacher_comment],[r.report?.head_comment?"Principal":"Principal (automatic)",r.report?.head_comment||r.report?.direct_principal_comment]]){
+ for(const [label,v] of [["Class teacher",r.report?.teacher_comment],["Principal's Comment",r.report?.head_comment||r.report?.direct_principal_comment]]){
   if(v)for(const s of (label+" · "+v).match(/.{1,65}(?:\s|$)|.{1,65}/g)||[])lines.push([s]);
  }
  const artwork=async path=>{

@@ -7,7 +7,7 @@ import {chromium} from "playwright";
 const root=path.resolve("frontend");
 const photo=Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScL+SAAAAABJRU5ErkJggg==","base64");
 const permitted=new Set([
-  "canonical-report-card-v1.js","official-report-card-template.js",
+  "canonical-report-card-v1.js","official-report-card-template.js","parity-reports.js","assets/vendor/jszip-3.10.1.min.js",
   "assets/vendor/pdfjs-3.11.174.min.js","assets/vendor/pdfjs-3.11.174.worker.min.js",
   "assets/vendor/qrcode-1.0.0.min.js"
 ]);
@@ -88,9 +88,11 @@ try{
           throw Error("Unexpected protected RPC "+operation);
         }
       };
+      if(params.method==="teacher_direct")window.classFixture={editor,deps};
       const pdf=await window.EdusentiaReportTemplate.generate(editor,deps);
       proto.fillText=write;proto.lineTo=edge;proto.moveTo=move;
       if(rules.length!==params.count)throw Error("Unexpected score grid boundaries: "+JSON.stringify(rules));
+      if(!words.includes("Principal's Comment")||words.some(s=>/\(automatic\)/i.test(s)))throw Error("Wrong principal comment heading");
       if(published&&!words.includes("Synthetic Principal"))throw Error("School signatory missing");
       if(direct&&!words.some(v=>v.includes("Issued by "+(params.method==="admin_direct"?"School Administrator":"Class Teacher"))))throw Error("Direct publisher missing");
       if(direct&&!words.includes("Excellent results. Maintain this high standard."))throw Error("Computed comment missing");
@@ -147,6 +149,103 @@ try{
   console.log("PASS signed direct and approved PDFs, promotion gating and exact row boundaries");
   const extended=await render({tenant:"Synthetic Academy Alpha",count:12});
   assert.equal(extended.pageCount,2,"11+ subjects must generate continuation pages");
+  // Use the real Report Cards button, JSZip and A4 generator, without an
+  // upload service. Exercise both a complete class and correction races.
+  await page.evaluate(()=>{
+    const {editor,deps}=window.classFixture;
+    const byId=id=>document.getElementById(id);
+    document.body.insertAdjacentHTML("beforeend",'<main id="content"></main>');
+    const records=["one","two","three","four","five","six"].map((id,i)=>({
+      id,term_id:"t",class_id:"c",report_number:"SYN-"+i,status:"published",version:3
+    }));
+    window.batch={reads:[],lists:0,alerts:[],downloads:[],records};
+    window.alert=s=>batch.alerts.push(s);
+    window.EdusentiaShell={state:{boot:{tenant:deps.school},reportClassFilter:"c"}};
+    window.EdusentiaParity={
+      registerView:v=>window.reportView=v,api:()=>deps.api,byId,
+      openModal:(title,message,body,footer)=>{
+        const dialog=document.createElement("dialog");
+        dialog.innerHTML=footer;
+        document.body.append(dialog);
+        dialog.addEventListener("close",()=>dialog.remove(),{once:true});
+        dialog.showModal();
+        return dialog;
+      },
+      closeModal:()=>document.querySelector("dialog[open]").close(),
+      academicConfig:async()=>({terms:[{id:"t",name:"Term 1",is_active:true}],classes:[{id:"c",name:"Basic 3"}]}),
+      currentRole:()=>"class_teacher",isSystemAdmin:()=>false,esc:String,status:String,formatDateTime:String,
+      loading:String,empty:String,friendly:e=>e.message,safeName:s=>s.replace(/\s/g,"-"),pageError:e=>{throw e},
+      certifiedAllRows:async(op,args)=>{
+        if(op!=="list_report_cards_v6"||args.target_term_id!=="t"||args.target_class_id!=="c"||
+           args.target_status!=="published"||args.archive_filter!=="active")throw Error("Wrong scope");
+        batch.lists++;
+        return {rows:structuredClone(batch.records)};
+      },
+      certified:async(op,args)=>{
+        if(op==="list_report_cards_v6")return {rows:[],total:0};
+        if(op!=="get_report_editor")return deps.certified(op,args);
+        const row=batch.records.find(r=>r.id===args.target_report_id);
+        batch.reads.push(row.id);
+        const entry=structuredClone(editor);
+        Object.assign(entry.report,row);
+        entry.student.class_id="c";
+        if(row.id==="revoked")entry.publications[0].revoked_at="2026-12-10";
+        if(row.id==="changed")row.version++;
+        return entry;
+      },
+      downloadBlob:async(name,blob)=>{
+        const zip=await JSZip.loadAsync(blob,{checkCRC32:true});
+        const names=Object.keys(zip.files);
+        for(const file of names.filter(n=>n.endsWith(".pdf"))){
+          const data=await zip.file(file).async("uint8array");
+          const doc=await pdfjsLib.getDocument({data}).promise;
+          if(doc.numPages!==1)throw Error("Invalid class PDF");
+          await doc.destroy();
+        }
+        batch.downloads.push({name,names});
+        return {saved:true};
+      }
+    };
+  });
+  await page.addScriptTag({url:"/assets/vendor/jszip-3.10.1.min.js"});
+  await page.addScriptTag({url:"/parity-reports.js"});
+  await page.evaluate(()=>window.reportView.render());
+  async function downloadClass(){
+    await page.click("#reportBulkDownload");
+    await page.waitForFunction(()=>!document.getElementById("reportBulkDownload").disabled);
+    return page.evaluate(()=>batch);
+  }
+  const first=await downloadClass();
+  assert.deepEqual(first.alerts,[]);
+  assert.equal(first.downloads.length,1);
+  assert.equal(first.downloads[0].name,"Reports-Basic-3-Term-1.zip");
+  assert.equal(first.downloads[0].names.filter(n=>n.endsWith(".pdf")).length,6);
+  assert.equal(first.lists,2);
+  await page.evaluate(()=>{
+    const row=batch.records[0];
+    batch.reads=[];
+    batch.records=[{...row,id:"other",class_id:"other"},{...row,id:"draft",status:"draft"},
+      {...row,id:"returned",status:"returned"},{...row,id:"revoked"},{...row,id:"changed"},row];
+  });
+  const mixed=await downloadClass();
+  assert.deepEqual(mixed.reads,["revoked","changed","one"]);
+  assert.equal(mixed.downloads[1].names.filter(n=>n.endsWith(".pdf")).length,1);
+  assert(mixed.downloads[1].names.includes("Skipped reports.txt"));
+  assert.match(mixed.alerts[0],/1 of 3/);
+  await page.evaluate(()=>{batch.records=[];});
+  const none=await downloadClass();
+  assert.equal(none.downloads.length,2);
+  assert.match(none.alerts.at(-1),/No published reports/);
+  await page.evaluate(()=>{
+    window.EdusentiaNativeDownloads={supported:true,windowsPickerAvailable:true};
+    batch.records=[{id:"one",class_id:"c",term_id:"t",report_number:"WIN-01",version:3,status:"published"}];
+  });
+  await page.click("#reportBulkDownload");
+  await page.click("#saveClassZip");
+  await page.waitForFunction(()=>batch.downloads.length===3&&!document.getElementById("reportBulkDownload").disabled);
+  assert.equal(await page.evaluate(()=>batch.downloads.at(-1).names.length),1);
+  console.log("PASS Windows class ZIP save button");
+  console.log("PASS six generated class PDFs without stored files, scope, withdrawal, revision and empty class");
   assert.deepEqual(errors,[],"Browser encountered an unexpected rendering exception");
   console.log("PASS canonical A4: two tenants, with/without passport, published QR and 12 subjects");
 }finally{

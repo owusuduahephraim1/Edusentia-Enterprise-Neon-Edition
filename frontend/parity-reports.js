@@ -56,7 +56,7 @@
       <section class="meta"><div><b>Student</b>${esc(studentName)}</div><div><b>Admission No.</b>${esc(student.admission_no||"—")}</div><div><b>Report No.</b>${esc(reportNumber||"—")}</div><div><b>Class</b>${esc(student.class_name||"—")}</div><div><b>Academic Year</b>${esc(student.academic_year_name||"—")}</div><div><b>Term</b>${esc(student.term_name||"—")}</div></section>
       <table><thead><tr><th>#</th><th>Subject</th><th>Total</th><th>Grade</th><th>Remark</th></tr></thead><tbody>${subjectRows||'<tr><td colspan="5">No subject results available.</td></tr>'}</tbody></table>
       <section class="summary"><div><b>Average</b><strong>${average?average+"%":"—"}</strong></div><div><b>Days present</b><strong>${esc(report.days_present??"—")}</strong></div><div><b>Days school opened</b><strong>${esc(report.days_school_opened??"—")}</strong></div></section>
-      <section class="comments"><section><h3>Class Teacher Comment</h3>${esc(report.teacher_comment||"")}</section><section><h3>Principal Comment${report.direct_principal_comment?" (automatic)":""}</h3>${esc(report.head_comment||report.direct_principal_comment||"")}</section><section><h3>Conduct</h3>${esc(report.conduct||"")}</section><section><h3>Attitude / Interest</h3>${esc([report.attitude,report.interest].filter(Boolean).join(" • "))}</section></section>
+      <section class="comments"><section><h3>Class Teacher Comment</h3>${esc(report.teacher_comment||"")}</section><section><h3>Principal's Comment</h3>${esc(report.head_comment||report.direct_principal_comment||"")}</section><section><h3>Conduct</h3>${esc(report.conduct||"")}</section><section><h3>Attitude / Interest</h3>${esc([report.attitude,report.interest].filter(Boolean).join(" • "))}</section></section>
       ${signer?`<section style="text-align:center;break-inside:avoid">${signer.image?`<img style="max-height:48px;max-width:150px" src="${esc(signer.image)}" alt="Principal signature"><br>`:""}<b>${esc(signer.full_name||"Principal")}</b><br>Principal · School signatory</section>`:""}
       <footer class="footer"><span>Status: ${esc(String(report.status||"draft").replaceAll("_"," "))}${report.status==="published"&&(editor.publications||[]).some(p=>!p.revoked_at&&p.approval_method==="teacher_direct")?" (Class Teacher direct publication)":""}</span><span>Generated from the current protected school record</span></footer>
       </main></article></body></html>`;
@@ -617,19 +617,122 @@
       await loadReportList();
     }catch(error){alert(friendly(error));}
   }
-  async function bulkDownloadPublishedReports(){
-    const termId=byId("reportTerm")?.value||"",classId=byId("reportClass")?.value||"";if(!termId||!classId){alert("Select one term and one class before downloading a class package.");return;}
+  async function bulkDownloadPublishedReports(event){
+    const button=event.currentTarget,term=byId("reportTerm"),group=byId("reportClass");
+    const termId=term?.value,classId=group?.value;
+    if(!termId||!classId){alert("Select one term and one class before downloading a class package.");return;}
+    if(button.disabled)return;
+    const boot=shellState().boot,school=boot?.tenant,initialRole=currentRole();
+    const current=()=>button.isConnected&&term.isConnected&&group.isConnected&&
+      shellState().boot===boot&&currentRole()===initialRole&&term.value===termId&&group.value===classId;
+    const original=button.textContent;
+    const scope={target_term_id:termId,target_class_id:classId,target_status:"published",search_text:"",archive_filter:"active"};
+    const eligible=r=>r?.id&&r.status==="published"&&r.term_id===termId&&!r.archived&&!r.deleted_at&&!r.archived_status;
+    async function publishedRows(){
+      const data=await certifiedAllRows("list_report_cards_v6",scope);
+      if(!Array.isArray(data?.rows))throw Error("The published class list could not be loaded.");
+      return new Map(data.rows.filter(r=>eligible(r)&&r.class_id===classId).map(r=>[r.id,r]));
+    }
+    button.disabled=true;
+    button.setAttribute("aria-busy","true");
+    button.textContent="Preparing PDFs…";
     try{
-      const data=await certifiedAllRows("list_report_cards_v6",{target_term_id:termId,target_class_id:classId,target_status:"published",search_text:"",archive_filter:"active"}),rows=Array.isArray(data?.rows)?data.rows:[];
-      if(!rows.length){alert("No published reports are available for this class and term.");return;}
-      for(const row of rows){
+      if(!window.JSZip||!window.EdusentiaReportTemplate?.generate||!school?.name)
+        throw Error("Reload the school workspace to prepare class PDFs.");
+      const base=("Reports-"+safeName(group.selectedOptions[0].textContent)+"-"+safeName(term.selectedOptions[0].textContent)).slice(0,110);
+      const rows=await publishedRows();
+      if(!current())return;
+      if(!rows.size){alert("No published reports are available for this class and term.");return;}
+      const failures=[],included=[];
+      const deps={api:api(),certified,school};
+      let index=0;
+      // Render sequentially so only one learner's A4 canvases are in memory.
+      for(const row of rows.values()){
+        if(!current())return;
+        button.textContent="PDF "+(++index)+" of "+rows.size;
+        const number=safeName(row.report_number||row.id);
         try{
-          const result=await downloadBlob(`${safeName(row.report_number||row.student_name||"report")}.pdf`,await api().downloadReportPdf(row.id));
-          if(!result?.saved)throw new Error(result?.message||"Report download was not saved.");
-          await new Promise(r=>setTimeout(r,120));
-        }catch(error){alert(friendly(error));break;}
+          const editor=await certified("get_report_editor",{target_report_id:row.id,target_enrollment_id:null,target_term_id:null});
+          if(!current())return;
+          const report=editor?.report;
+          if(!eligible(report)||report.id!==row.id||editor.student?.class_id!==classId||
+             !editor.publications?.some(p=>!p.revoked_at&&p.verification_token))
+            throw Error("No active publication for this class and term.");
+          // The same authorized renderer as Print / Save PDF. A class without
+          // a mapped design can still use the built-in A4 renderer.
+          const pdf=await window.EdusentiaReportTemplate.generate(editor,deps)
+            ??await window.EdusentiaCanonicalA4.generate(editor,deps);
+          if(!current())return;
+          if(pdf?.type!=="application/pdf"||!pdf.size)throw Error("Invalid report PDF.");
+          const path=String(index).padStart(3,"0")+"-"+number+"-"+safeName(editor.student.full_name||"Student")+".pdf";
+          included.push({id:row.id,version:report.version,path,number,pdf});
+        }catch(error){failures.push(number+" · "+friendly(error));}
       }
-    }catch(error){alert(friendly(error));}
+      if(!current())return;
+      button.textContent="Checking reports…";
+      // A teacher may have withdrawn or revised a report during the export.
+      const latest=included.length?await publishedRows():new Map();
+      if(!current())return;
+      // Stay below the native 64 MiB per-file limit, allowing room for ZIP metadata.
+      const native=window.EdusentiaNativeDownloads;
+      const limit=native?.supported?60*1024*1024:Infinity;
+      const parts=[];
+      let count=0,bytes=0;
+      for(const item of included){
+        if(!latest.has(item.id)||latest.get(item.id).version!==item.version){
+          failures.push(item.number+" · Publication changed. Try again.");
+          continue;
+        }
+        if(!parts.length||bytes+item.pdf.size>limit){parts.push([]);bytes=0;}
+        parts.at(-1).push(item);
+        bytes+=item.pdf.size;
+        count++;
+      }
+      if(!count)throw Error("No PDFs were prepared. "+failures[0]);
+      const message=count+" of "+rows.size+" published reports included.";
+      async function savePart(items,index){
+        const zip=new window.JSZip();
+        for(const item of items)zip.file(item.path,item.pdf);
+        if(failures.length)zip.file("Skipped reports.txt",failures.join("\r\n"));
+        const blob=await zip.generateAsync({type:"blob",mimeType:"application/zip"});
+        if(!current())return;
+        const filename=base+(parts.length>1?"-part-"+(index+1):"")+".zip";
+        // WebView2 needs a fresh gesture. Ask where to save only once the ZIP exists.
+        let result;
+        if(native?.windowsPickerAvailable||parts.length>1){
+          const dialog=openModal("Class PDFs ready",message,
+            '<p>'+esc(filename)+'</p>'+(failures.length?'<p>See Skipped reports.txt in the ZIP for details.</p>':""),
+            '<button type="button" class="button primary" id="saveClassZip">Save ZIP'+
+            (parts.length>1?" "+(index+1)+" of "+parts.length:"")+'</button>');
+          result=await new Promise((resolve,reject)=>{
+            const save=byId("saveClassZip");
+            dialog.addEventListener("close",()=>{
+              save.onclick=null;
+              resolve({cancelled:true});
+            },{once:true});
+            save.onclick=async()=>{
+              save.disabled=true;
+              try{resolve(current()?await downloadBlob(filename,blob):{cancelled:true});}
+              catch(error){reject(error);}
+              finally{if(save.isConnected&&dialog.open)closeModal();}
+            };
+          });
+        }else result=await downloadBlob(filename,blob);
+        if(!current()||result?.cancelled)return false;
+        if(!result?.saved)throw Error(result?.message||"The class package could not be saved.");
+        return true;
+      }
+      for(const [i,items] of parts.entries()){
+        if(!await savePart(items,i))return;
+      }
+      if(failures.length)alert(message+" See Skipped reports.txt in the ZIP for details.");
+      else window.EdusentiaNotify?.("Class PDFs ready",message,"success");
+    }catch(error){if(current())alert(friendly(error));}
+    finally{
+      button.disabled=false;
+      button.removeAttribute("aria-busy");
+      button.textContent=original;
+    }
   }
 
   async function openReportEditor(reportId,enrollmentId,termId){
@@ -894,7 +997,7 @@
         ${remarkField("conduct",report,editor.can_edit_fields,classTeacher)}
         <label class="field full"><span>Interest / talent</span><input name="interest" value="${esc(report.interest||"")}" ${editor.can_edit_fields?"":"disabled"}></label>
         <label class="field full"><span>Class teacher comment ${canTeacherComment&&suggestions.teacher?'<button id="reportSuggestTeacher" type="button" class="button ghost small">Use academic suggestion</button>':""}</span><textarea name="teacher_comment" ${canTeacherComment?"":"disabled"}>${esc(proposedTeacher)}</textarea></label>
-        <label class="field full"><span>Principal comment ${report.direct_principal_comment?"(automatic)":""} ${canPrincipalComment&&suggestions.principal?'<button id="reportSuggestPrincipal" type="button" class="button ghost small">Use academic suggestion</button>':""}</span><textarea name="head_comment" ${canPrincipalComment?"":"disabled"}>${esc(proposedPrincipal)}</textarea></label><p class="muted" style="grid-column:1/-1">${canTeacherComment||canPrincipalComment?esc(suggestions.note):""}${canPrincipalComment?" Save the principal’s comment separately before approval.":""}</p>
+        <label class="field full"><span>Principal comment ${canPrincipalComment&&suggestions.principal?'<button id="reportSuggestPrincipal" type="button" class="button ghost small">Use academic suggestion</button>':""}</span><textarea name="head_comment" ${canPrincipalComment?"":"disabled"}>${esc(proposedPrincipal)}</textarea></label><p class="muted" style="grid-column:1/-1">${canTeacherComment||canPrincipalComment?esc(suggestions.note):""}${canPrincipalComment?" Save the principal’s comment separately before approval.":""}</p>
       </div>
       <div class="section-title"><h4>Subject results</h4><span class="chip">${subjects.filter(hasSavedMark).length} recorded</span></div>
       ${hasSbaSubjects?'<div class="panel pad" style="margin:8px 0;background:#eff6ff;border-left:3px solid #2563a8"><strong>Marks managed in SBA Scores Entry</strong><p class="muted">These columns show weighted contributions, not the original raw marks. Open SBA Scores Entry to view or correct raw marks. Report comments and conduct fields can still be saved without rewriting scores.</p></div>':""}

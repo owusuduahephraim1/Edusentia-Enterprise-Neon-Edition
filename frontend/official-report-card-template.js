@@ -181,7 +181,7 @@
     text(ctx,458.7,400.1,122,18,report.interest,{size:9.2,bg:"#eef4fb"});
     wrapped(ctx,18,438.0,324,22.0,report.teacher_comment,{size:7.9,lineH:10.0});
     const automatic=!clean(report.head_comment)&&clean(report.direct_principal_comment);
-    if(directPublication&&!clean(report.head_comment))text(ctx,17,458,324,14,automatic?"Principal's Comment (automatic)":"",{size:9,bold:true});
+    if(directPublication&&!clean(report.head_comment))text(ctx,17,458,324,14,automatic?"Principal's Comment":"",{size:9,bold:true});
     wrapped(ctx,18,472.1,325,22.1,clean(report.head_comment)||automatic||"",{size:7.9,lineH:10.0});
     const promotion=extra.promotion||{};
     const destination=finalized?confirmedPromotion(student,promotion,report):"";

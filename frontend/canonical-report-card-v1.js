@@ -276,9 +276,8 @@
     const publication=(editor.publications||[]).find(x=>!x.revoked_at)||null;
     const direct=published&&(publication?.approval_method==="teacher_direct"||!report.approved_at);
     put(ctx,"Class Teacher's Comment",18,486,324,9.5,{bold:true});
-    const automatic=!safe(report.head_comment)&&safe(report.direct_principal_comment);
-    const comment=safe(report.head_comment)||automatic;
-    if(!direct||comment)put(ctx,automatic?"Principal's Comment (automatic)":"Principal's Comment",18,521,324,9.5,{bold:true});
+    const comment=safe(report.head_comment)||safe(report.direct_principal_comment);
+    if(!direct||comment)put(ctx,"Principal's Comment",18,521,324,9.5,{bold:true});
     if(last){
       if(!safe(report.teacher_comment)){dottedBlank(ctx,499);dottedBlank(ctx,511);}
       if(!comment&&!direct){dottedBlank(ctx,533);dottedBlank(ctx,545);}
