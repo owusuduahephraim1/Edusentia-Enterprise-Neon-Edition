@@ -510,6 +510,6 @@
     }
     return await pdfFromCanvases(pages);
   }
-  window.EdusentiaCanonicalA4=Object.freeze({generate,recorded,palette,gradeLegendFor,ordinal,sortSubjects,
+  window.EdusentiaCanonicalA4=Object.freeze({generate,pdfFromCanvases,recorded,palette,gradeLegendFor,ordinal,sortSubjects,
     grades:FIXED_GRADES.map(x=>({...x})),page:{width:W,height:H,columns:COLS.slice(),rows:ROWS.slice()}});
 })();
