@@ -31,6 +31,8 @@
  }
  function icon(key){
   const paths={
+   trophy:"M7 3h10v6a5 5 0 0 1-10 0V3ZM7 5H3v2a5 5 0 0 0 5 5m9-7h4v2a5 5 0 0 1-5 5m-4 2v6m-4 1h8",
+   smile:"M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M8 14q4 6 8 0M9 9v.5m6-.5v.5",
    bell:"M4 17h16l-2-3V9a6 6 0 0 0-12 0v5l-2 3Zm6 3q2 3 4 0M12 3V2",
    report:"M5 3h10l4 4v14H5zM14 3v5h5M8 12h8m-8 4h5",
    chart:"M4 20v-9h3v9zM11 20V4h3v16zM18 20v-6h3v6z",
@@ -77,8 +79,7 @@
   return /comput|ict/i.test(n)?["pc","cyan"]:/math/i.test(n)?["math","purple"]:/scien/i.test(n)?["science","green"]:/art/i.test(n)?["art","pink"]:/english/i.test(n)?["book","blue"]:["book",tones[i%tones.length]];
  }
  const schoolArt=`<svg class="gw-art" aria-hidden="true" viewBox="0 0 320 180" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round"><path d="M12 159h296M32 159V87h85v72m86 0V87h85v72M26 87l17-25h74m86 0h74l17 25M103 71l57-41 57 41M117 62v26h86V62M160 30V3l34 7-34 7M142 159v-41a18 18 0 0 1 36 0v41M160 118v41M50 102h18v17H50zm34 0h18v17H84zm134 0h18v17h-18zm35 0h18v17h-18zM50 132h18v14H50zm34 0h18v14H84zm134 0h18v14h-18zm35 0h18v14h-18z"/><circle cx="160" cy="65" r="12"/><path d="M160 58v7l6 3M95 170h130"/></svg>`;
- // Render a family copy from the same permitted results used on screen.
- // Stored signed documents are downloaded as issued, never reconstructed.
+ // Receipts only. Academic reports and attendance use their school renderers.
  async function familyCopy(heading,school,child,subtitle,lines){
   const pages=[];let ctx,y;
   function write(str,x,top,size=12,color="#19345c",bold=false,width=515){
@@ -201,6 +202,19 @@
   }
   let selectedTerm=0,detail=null;
   const reportPage=id==="family_reports";
+  function reportSummary(x){
+   const rank=x.position||{},size=Number(rank.class_size);
+   const place=rank.ready!==false&&Number(rank.position)<=size?window.EdusentiaCanonicalA4.ordinal(rank.position):"";
+   const present=Number(x.attendance_present),total=Number(x.attendance_total);
+   const counted=x.attendance_present!=null&&x.attendance_present!==""&&Number.isInteger(present)&&
+    Number.isInteger(total)&&total>0&&present>=0&&present<=total;
+   const cell=(glyph,tone,label,value,caption="")=>`<div>${tile(glyph,tone)}<div><span>${label}</span><strong>${esc(value)}</strong>${caption?`<small>${esc(caption)}</small>`:""}</div></div>`;
+   return `<div class="gw-report-summary">
+    ${cell("trophy","blue","Position",place||"Pending",place?"of "+size:"")}
+    ${cell("calendar","green","Attendance",counted?Math.round(100*present/total)+"%":"—",counted?present+" / "+total+" days":"")}
+    ${cell("smile","purple","Conduct",plain(x.conduct).trim()||"—")}
+   </div>`;
+  }
   async function results(){
    const r=rows[selectedTerm],host=by("#gw-results");detail=null;
    if(!host||!r)return;
@@ -219,7 +233,7 @@
     const remarks=[["Class Teacher’s Remark",d.report.teacher_comment],["Principal’s Comment",d.report.head_comment||d.report.direct_principal_comment]].filter(x=>x[1]);
     const canSave=reportPage&&r.publication?.id&&!record(k).financial_hold?.block_report_pdf&&!d.hold?.block_report_pdf;
     const info=`<div class="gw-ring" style="--value:${Math.max(0,Math.min(100,Number(mark)||0))}%"><div><b>${pct(mark)}</b><small>Average</small></div></div>`;
-    host.innerHTML=card("",`<div class="gw-report-top">${info}${profile({...k,class_name:d.report.class_name||k.class_name,school_year:r.academic_year_name,term:r.term_name,teacher:period(r)===[k.school_year,k.term].filter(Boolean).join(" · ")?k.teacher:""})}</div>`)+
+    host.innerHTML=card("",`<div class="gw-report-top">${info}${profile({...k,class_name:d.report.class_name||k.class_name,school_year:r.academic_year_name,term:r.term_name,teacher:period(r)===[k.school_year,k.term].filter(Boolean).join(" · ")?k.teacher:""})}</div>${reportPage?reportSummary(d.report):""}`)+
      `<div class="gw-between"><h3>Subject performance</h3><small>${subjects.length} subjects</small></div><div class="gw-subjects">${bars||note("No subject marks to show.")}</div>`+
      (remarks.length?card("",remarks.map(([name,msg])=>`<div class="gw-remark"><strong>${name}</strong><p>${esc(msg)}</p></div>`).join("")):"")+
      (reportPage?(canSave?`<div class="gw-tools">${action("Download PDF","pdf","","primary","download")}${action("Share","share","","outline","share")}</div>`:note("Please contact the school about downloading this report.")):action("View report card","child",kids.indexOf(k)+"|family_reports|"+selectedTerm,"primary","report"));
@@ -253,13 +267,23 @@
     if(!current())return;
     if(d.locked||d.hold?.block_report_pdf||d.report?.student_id!==k.id||d.report.id!==r.id||d.report.status!=="published"||
        d.report.published_at!==detail.report.published_at)throw Error();
-    const x=d.report;
-    pdf=await familyCopy("Report Card",schoolName,x.student||k.full_name,[x.class_name,period(r)].filter(Boolean).join(" · "),[
-     ["Report No.",x.report_number],["Average",pct(d.average??r.average)],
-     ...d.subjects.filter(s=>s.total_score!=null&&s.total_score!==""&&s.has_score_entry!==false).map(s=>[s.subject,[pct(s.total_score),"Grade "+(s.grade??"—"),s.remark].filter(Boolean).join(" · ")]),
-     ["Attendance",x.attendance_total?x.attendance_present+" / "+x.attendance_total:""],
-     ["Class Teacher’s Remark",x.teacher_comment],["Principal’s Comment",x.head_comment||x.direct_principal_comment]
-    ].filter(([,v])=>v));
+    const x=d.report,f=d.print;
+    if(!f||f.student?.id!==k.id||f.publication?.id!==publication.id||!Array.isArray(f.subjects))throw Error();
+    // Use the same school A4 renderer as staff. Its lookups resolve only from
+    // the currently permitted publication, without invoking any staff RPC.
+    const fields={get_report_grading_guide:f.guide,report_subject_positions:f.positions,
+     report_position:x.position,report_promotion_canonical:f.promotion,get_report_headteacher_signature:f.principal};
+    pdf=await window.EdusentiaCanonicalA4.generate({
+     student:{...f.student,full_name:x.student,admission_no:x.admission_no,class_name:x.class_name,
+      term_name:x.term_name,academic_year_name:x.academic_year_name},
+     report:{...x,days_present:x.attendance_present,days_school_opened:x.attendance_total,
+      approved_at:f.approved_at,promoted_to_class_id:f.promoted_to_class_id,attitude:f.attitude,interest:f.interest},
+     subjects:f.subjects,publications:[f.publication]
+    },{school:{...f.school,name:f.school?.name||schoolName,code:school.code||f.school?.code},
+     api:H.api(),certified:async(name,args)=>{
+      if(args.target_report_id!==r.id||!Object.hasOwn(fields,name))throw Error();
+      return fields[name];
+     }});
    }
    if(!current())return;
    if(pdf.type!=="application/pdf"||!pdf.size)throw Error();
@@ -404,6 +428,35 @@
    const result=await window.EdusentiaParity.downloadBlob(filename,blob,prepared);
    if(result?.saved===false&&!result.cancelled)throw Error();
   }
+  async function attendanceFile(){
+   // Get the same term again in case a link or enrollment changed since opening the page.
+   const filename=window.EdusentiaParity.safeName(k.full_name+"_"+k.class_name+"_Attendance")+".pdf";
+   const save=window.EdusentiaNativeDownloads?.windowsPickerAvailable?window.EdusentiaNativeDownloads.prepareSave(filename,"application/pdf"):null;
+   const fresh=await call("workspace");
+   if(!valid())return;
+   const child=fresh.children.find(c=>c.id===k.id&&c.enrollment_id===k.enrollment_id&&c.term_id===k.term_id);
+   if(!child?.enrollment_id||!child.term_id||!child.reports_allowed||!child.calendar?.length)throw Error();
+   const {start_date:start,end_date:end,calendar,enrollment_id,today}=child;
+   const monday=day=>{
+    const d=new Date(day+"T00:00:00Z");
+    return stamp(d.setUTCDate(d.getUTCDate()-(d.getUTCDay()+6)%7));
+   };
+   const offset=(day,n)=>stamp(Date.parse(day+"T00:00:00Z")+n*86400000);
+   const weeks=[],through=monday(end<today?end:today);
+   for(let day=monday(start);day<=through;day=offset(day,7)){
+    if(weeks.length>=54)throw Error();
+    const last=offset(day,6);
+    weeks.push({week_number:weeks.length+1,week_start:day,start_date:day<start?start:day,end_date:last>end?end:last});
+   }
+   const recorded=new Set(calendar.filter(d=>d.day_status==="recorded").map(d=>d.date));
+   const pdf=await window.EdusentiaAttendancePdf.studentRegister({
+    school:{...fresh.school,name:fresh.school?.name||schoolName},academic_year:child.school_year,term:child.term,
+    class_name:child.class_name,main_teacher:child.teacher,term_start:start,term_end:end,weeks,calendar,
+    students:[{enrollment_id,name:child.full_name,admission_no:child.admission_no,gender:child.gender}],
+    marks:child.attendance.filter(m=>m.status&&recorded.has(m.date)).map(m=>({enrollment_id,date:m.date,status:m.status}))
+   });
+   await download(filename,pdf,save);
+  }
   async function saveCopy(filename,title,sub,lines){
    const save=window.EdusentiaNativeDownloads?.windowsPickerAvailable?window.EdusentiaNativeDownloads.prepareSave(filename,"application/pdf"):null;
    await download(filename,await familyCopy(title,schoolName,k.full_name,sub,lines),save);
@@ -447,7 +500,7 @@
     if(gw==="pdf"||gw==="share")await reportFile(gw==="share");
     if(gw==="link"||gw==="momo")requestInstructions(gw==="momo");
     if(gw==="receipt")receipt(arg);
-    if(gw==="attendance")await saveCopy("Attendance.pdf","Attendance report",[k.class_name,k.school_year,k.term].filter(Boolean).join(" · "),[["Attendance",a.rate],...marks.map(m=>[date(m.date),markText(m.status)])]);
+    if(gw==="attendance")await attendanceFile();
     if(gw==="day"){
      const m=marks.find(r=>r.date===arg);by("#gw-day").textContent=date(arg)+" · "+(m?markText(m.status):"No register for this date");
     }

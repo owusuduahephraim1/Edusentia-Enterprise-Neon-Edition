@@ -256,3 +256,25 @@
  .gw .gw-update,.gw-subject,.gw-period,.gw-payment{gap:7px}
  .gw .gw-update .gw-symbol,.gw-payment .gw-symbol{width:30px}
 }
+
+/* Published term facts belong to the report, independent of the active register. */
+.gw-report-summary{display:grid;grid-template-columns:1fr 1.12fr 1.25fr;border-top:1px solid #e2e9f2;margin-top:16px;padding-top:16px}
+.gw-report-summary>div{display:flex;gap:10px;min-width:0;align-items:flex-start;padding-inline:clamp(8px,2vw,24px)}
+.gw-report-summary>div:first-child{padding-left:0}
+.gw-report-summary>div:last-child{padding-right:0}
+.gw-report-summary>div+div{border-left:1px solid #e2e9f2}
+.gw-report-summary .gw-symbol{width:34px;border-radius:11px}
+.gw-report-summary>div>div{min-width:0;color:#465e77;font-size:14px;line-height:1.35}
+.gw-report-summary strong{display:block;margin-top:3px;overflow-wrap:anywhere;font-size:19px;line-height:1.25;color:#102d52}
+.gw-report-summary>div:last-child strong{font-size:16px}
+@media(max-width:640px){
+ .gw-report-summary{padding-top:12px;margin-top:12px;grid-template-columns:.9fr 1.12fr 1.12fr}
+ .gw-report-summary>div{gap:5px;padding-inline:6px}
+ .gw-report-summary .gw-symbol{width:23px;border-radius:7px}
+ .gw-report-summary>div>div,.gw-report-summary small{font-size:12px}
+ .gw-report-summary strong{font-size:17px}
+ .gw-report-summary>div:last-child strong{font-size:14px}
+}
+@media(max-width:430px){
+ .gw-report-summary>div{flex-direction:column;align-items:center;text-align:center}
+}
