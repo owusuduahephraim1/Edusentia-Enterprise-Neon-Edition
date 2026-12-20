@@ -110,7 +110,7 @@
     const notifications=title?.textContent?.trim()==="Notifications";
     const guardian=role==="parent_guardian";
     if(guardian&&window.EdusentiaFamily){
-      if(window.EdusentiaShell.state.view!=="notifications"||!main.querySelector(".gw"))return;
+      return; // Guardian preferences are integrated into the Inbox and Preferences view.
     }else if((guardian||role==="system_admin")&&notifications)void family(main,role);
     if(!android||(!notifications&&!guardian)||(!guardian&&!["class_teacher","subject_teacher"].includes(role)))return;
     mounting=true;
@@ -119,7 +119,7 @@
     panel.innerHTML='<h4>Android background reminders</h4><p id="edusentiaPushStatus" class="muted" role="status">Checking school notification activation…</p><div class="button-row"><button type="button" class="button secondary small" id="edusentiaPushEnable" hidden>Enable on this device</button><button type="button" class="button outline small" id="edusentiaPushDisable" hidden>Disable this session</button></div><form id="edusentiaPushPreferences" class="form-stack" hidden><div class="form-grid"><label class="field"><span><input type="checkbox" name="attendance"> Attendance reminders</span></label><label class="field"><span><input type="checkbox" name="sba"> Incomplete SBA reminders</span></label><label class="field"><span>Quiet hours start (Ghana time)</span><input name="quietStart" type="time" required value="20:00"></label><label class="field"><span>Quiet hours end (Ghana time)</span><input name="quietEnd" type="time" required value="06:00"></label></div><p class="muted">Notifications are suppressed during quiet hours. Reminders require an active school licence and a verified teacher session.</p><div class="button-row"><button class="button secondary small" type="submit">Save notification preferences</button></div></form>';
     if(guardian)main.appendChild(panel);else main.insertBefore(panel,main.querySelector("section.panel")||null);
     const status=panel.querySelector("#edusentiaPushStatus"),enable=panel.querySelector("#edusentiaPushEnable"),disable=panel.querySelector("#edusentiaPushDisable"),prefsForm=panel.querySelector("#edusentiaPushPreferences");
-    if(guardian){panel.querySelector("h4").textContent="Android family alerts";prefsForm.querySelector("p").textContent="Quiet hours follow Ghana time. Only verified links receive alerts.";for(const name of ["attendance","sba"])prefsForm.elements[name].closest("label").hidden=true;}
+    if(guardian){panel.querySelector("h4").textContent="Phone Alerts";prefsForm.querySelector("p").textContent="Quiet hours follow Ghana time. Only verified links receive alerts.";for(const name of ["attendance","sba"])prefsForm.elements[name].closest("label").hidden=true;}
     try{
       // The current production Worker may not yet provide the protected
       // device-enrollment route. A 404 means OFF, not an Android/Firebase error.
@@ -233,5 +233,36 @@
   document.addEventListener("click",event=>{
     if(event.target?.closest?.("#logoutButton"))void native("disable").catch(()=>{});
   },true);
-  window.EdusentiaSmartPushUI=Object.freeze({mount});
+  async function bindPhone(valid){
+    const reply=await native("enable");
+    if(!valid()||reply.status!=="ok"||!reply.token||!reply.deviceId)throw Error("Permission needed");
+    const outcome=await request("POST","/api/smart-push/device",{token:reply.token,deviceId:reply.deviceId,consent:true});
+    if(!outcome.registered||!valid())throw Error("No registration");
+    await native("confirm").catch(()=>{});
+  }
+  const familyPhone=android?Object.freeze({
+    async read(valid){
+      const prefs=await request("GET","/api/smart-push/preferences");
+      if(valid()&&prefs.enabled&&prefs.registeredDeviceCount>0){
+        const s=await native("status").catch(()=>null);
+        if(valid()&&s?.status==="refresh_required")await bindPhone(valid).catch(()=>{});
+      }
+      return prefs;
+    },
+    async save(prefs,on,quietStart,quietEnd,valid){
+      if(!prefs?.enabled||!valid())return;
+      if(!on){
+        if(prefs.registeredDeviceCount>0){
+          await request("DELETE","/api/smart-push/device",{});
+          if(valid())await native("disable");
+        }
+        return;
+      }
+      if(!(prefs.registeredDeviceCount>0))await bindPhone(valid);
+      if(!valid())return;
+      const result=await request("PUT","/api/smart-push/preferences",{attendance:false,sba:false,quietStart,quietEnd});
+      if(!(result.updated>0))throw Error("Preferences unavailable");
+    }
+  }):null;
+  window.EdusentiaSmartPushUI=Object.freeze({mount,familyPhone});
 })();

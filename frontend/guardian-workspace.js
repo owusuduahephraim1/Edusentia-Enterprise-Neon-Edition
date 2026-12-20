@@ -3,7 +3,7 @@
  const shell=()=>window.EdusentiaShell;
  const esc=x=>shell().escapeHtml(x??"");
  const date=d=>d?new Date(d).toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric",timeZone:"Africa/Accra"}):"";
- const money=n=>Number(n).toLocaleString("en-GH",{style:"currency",currency:"GHS"});
+ 
  const items=[
   ["dashboard","Dashboard","▦","Family overview"],
   ["children","My Children","♥","Profiles and classes"],
@@ -12,10 +12,10 @@
   ["family_attendance","Attendance","✓","Current term register"],
   ["family_fees","Fees & Payments","₵","Statements and receipts","finance_fees"],
   ["family_schedule","Timetable","◷","Weekly class schedule","timetable"],
-  ["notifications","Notifications","◆","Family inbox","notifications"],
+  ["notifications","Notifications",icon("bell"),"Family inbox","notifications"],
   ["family_account","My Account","◎","Sign-in and security"]
  ];
- const selections=new WeakMap();
+ const selections=new WeakMap(),reportTargets=new WeakMap();
  let revision=0;
  function menu(){
   if(shell().role()!=="parent_guardian")return [];
@@ -27,86 +27,341 @@
   if(!r.ok)throw Error("Family request unavailable");
   return r.json();
  }
+ function icon(key){
+  const paths={
+   bell:"M4 17h16l-2-3V9a6 6 0 0 0-12 0v5l-2 3Zm6 3q2 3 4 0M12 3V2",
+   report:"M5 3h10l4 4v14H5zM14 3v5h5M8 12h8m-8 4h5",
+   chart:"M4 20v-9h3v9zM11 20V4h3v16zM18 20v-6h3v6z",
+   calendar:"M4 5h16v16H4zM8 3v4m8-4v4M4 10h16M9 15l2 2 4-4",
+   wallet:"M19 7H5a2 2 0 0 1 0-4h12v4M3 5v13q0 2 2 2h15V7m0 5h-5v4h5",
+   mail:"M3 5h18v14H3zM3 6l9 7 9-7",
+   clock:"M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l4 2",
+   cap:"M2 9l10-5 10 5-10 5-10-5M6 12v5q6 4 12 0v-5M22 9v7",
+   book:"M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5q-6-2-10 1v14",
+   science:"M9 3h6m-5 0v7L4 20h16l-6-10V3M8 14h8",
+   art:"M12 3a9 9 0 1 0 0 18c3 0-1-5 3-5h2c7 0 5-13-5-13M7 11h.5M10 7.5h.5M15 8h.5M17 12h.5",
+   math:"M18 7V4H6l7 8-7 8h12v-3",
+   pc:"M3 4h18v13H3zM8 21h8m-4 0v-4M9 8l-3 3 3 3m6-6 3 3-3 3",
+   check:"M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0m-13 0 3 3 5-6",
+   cross:"M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M9 9l6 6m0-6-6 6",
+   shield:"M12 2l8 3v6q0 7-8 11-8-4-8-11V5zM8 11l3 3 5-5",
+   notice:"M3 9h5l11-5v15L8 14H3zM8 9v5m-3 0 2 6h4l-2-6m13-5v4",
+   add:"M15 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M3 21a8 7 0 0 1 11-6M19 14v7m-3.5-3.5h7",
+   download:"M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5",
+   share:"M8 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0m13-7a3 3 0 1 1-6 0 3 3 0 1 1 6 0m0 14a3 3 0 1 1-6 0 3 3 0 1 1 6 0M8 11l7-5M8 13l7 5",
+   right:"M9 5l7 7-7 7",left:"M15 5l-7 7 7 7",down:"M5 9l7 7 7-7",close:"M6 6l12 12M18 6 6 18"
+  };
+  return `<svg aria-hidden="true" class="gw-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[key]||paths.book}"/></svg>`;
+ }
+ const tile=(name,tone="blue")=>`<span class="gw-symbol ${tone}">${icon(name)}</span>`;
+ const plain=(v)=>v==null?"":String(v);
+ const pct=n=>n==null||n===""||!Number.isFinite(Number(n))?"—":Number(n).toFixed(1)+"%";
+ const cash=n=>n==null?"—":"GH₵\u200b"+Number(n).toLocaleString("en-GH",{minimumFractionDigits:2,maximumFractionDigits:2});
+ const stamp=v=>new Date(v).toISOString().slice(0,10);
+ const period=r=>[r.academic_year_name,r.term_name].filter(Boolean).join(" · ");
+ const note=msg=>`<p class="gw-note">${esc(msg)}</p>`;
+ const card=(name,body,cls="")=>`<section class="gw-card ${cls}">${name?`<h3>${esc(name)}</h3>`:""}${body}</section>`;
+ const line=(k,v)=>`<div class="gw-row"><span>${esc(k)}</span><b>${esc(v)}</b></div>`;
+ const action=(label,cmd,arg="",style="",glyph="")=>`<button type="button" data-gw="${cmd}" data-arg="${esc(arg)}" class="gw-btn ${style}" aria-label="${esc(label)}">${glyph?icon(glyph):""}${esc(label)}</button>`;
+ const choose=(options,key,selected=0)=>`<select aria-label="${key}" id="gw-${key}">${options.map((s,i)=>`<option value="${i}" ${i===selected?"selected":""}>${esc(s)}</option>`).join("")}</select>`;
  function summary(rows){
   const count=status=>rows.filter(r=>r.status===status).length;
   const present=count("present"),late=count("late"),absent=count("absent"),excused=count("excused"),marked=present+late+absent;
   return {present,late,absent,excused,unknown:rows.length-marked-excused,rate:marked?Math.round(100*(present+late)/marked)+"%":"—"};
  }
- const card=(name,body)=>'<section class="gw-card"><h4>'+esc(name)+'</h4>'+body+'</section>';
- const line=(title,value)=>'<div class="gw-row"><span>'+esc(title)+'</span><strong>'+esc(value)+'</strong></div>';
- const action=(text,cmd,arg="")=>'<button type="button" class="button secondary small" data-gw="'+cmd+'" data-arg="'+esc(arg)+'">'+esc(text)+'</button>';
- const empty=msg=>'<p class="gw-note">'+esc(msg)+'</p>';
- const pct=n=>n==null?"—":Number(n).toFixed(1)+"%";
- const period=r=>[r.academic_year_name,r.term_name].filter(Boolean).join(" · ");
+ const tones=["blue","purple","green","orange","pink","cyan"];
+ function subject(name,i){
+  const n=plain(name);
+  return /comput|ict/i.test(n)?["pc","cyan"]:/math/i.test(n)?["math","purple"]:/scien/i.test(n)?["science","green"]:/art/i.test(n)?["art","pink"]:/english/i.test(n)?["book","blue"]:["book",tones[i%tones.length]];
+ }
+ const schoolArt=`<svg class="gw-art" aria-hidden="true" viewBox="0 0 320 180" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round"><path d="M12 159h296M32 159V87h85v72m86 0V87h85v72M26 87l17-25h74m86 0h74l17 25M103 71l57-41 57 41M117 62v26h86V62M160 30V3l34 7-34 7M142 159v-41a18 18 0 0 1 36 0v41M160 118v41M50 102h18v17H50zm34 0h18v17H84zm134 0h18v17h-18zm35 0h18v17h-18zM50 132h18v14H50zm34 0h18v14H84zm134 0h18v14h-18zm35 0h18v14h-18z"/><circle cx="160" cy="65" r="12"/><path d="M160 58v7l6 3M95 170h130"/></svg>`;
+ // Render a family copy from the same permitted results used on screen.
+ // Stored signed documents are downloaded as issued, never reconstructed.
+ async function familyCopy(heading,school,child,subtitle,lines){
+  const pages=[];let ctx,y;
+  function write(str,x,top,size=12,color="#19345c",bold=false,width=515){
+   ctx.fillStyle=color;ctx.font=(bold?"bold ":"")+size+"px sans-serif";
+   ctx.fillText(plain(str),x,top,width);
+  }
+  function page(){
+   const c=document.createElement("canvas");c.width=1876;c.height=2652;pages.push(c);
+   ctx=c.getContext("2d");ctx.scale(c.width/595.56,c.height/842.04);
+   ctx.fillStyle="white";ctx.fillRect(0,0,596,843);
+   ctx.fillStyle="#073481";ctx.fillRect(0,0,596,99);
+   write(school,36,39,18,"white",true);write(heading,36,74,23,"white",true);
+   write(child,36,140,17,"#082b63",true);write(subtitle,36,165);
+   write("Edusentia   •   Family copy",36,805,10);write(pages.length,537,805,10);
+   y=199;
+  }
+  page();
+  for(const [key,value] of lines){
+   const parts=[];let chunk="";
+   ctx.font="12px sans-serif";
+   for(const word of plain(value).split(/\s+/)){
+    if(chunk&&ctx.measureText(chunk+" "+word).width>315){parts.push(chunk);chunk="";}
+    chunk+=(chunk?" ":"")+word;
+   }
+   parts.push(chunk);
+   if(y+parts.length*17>770)page();
+   ctx.fillStyle="#f1f6ff";ctx.fillRect(30,y-17,535,parts.length*17+9);
+   write(key,38,y,12,"#113984",true,180);
+   for(const part of parts){if(y>770)page();write(part,230,y,12,"#192f50",false,322);y+=17;}
+   y+=15;
+  }
+  return window.EdusentiaCanonicalA4.pdfFromCanvases(pages);
+ }
  async function render(id,label){
-  const H=shell(),session=H.state.session,main=document.getElementById("content"),sequence=++revision;
-  const valid=()=>sequence===revision&&H.state.session===session&&H.state.view===id&&H.role()==="parent_guardian";
+  const H=shell(),session=H.state.session,main=document.getElementById("content"),seq=++revision;
+  const valid=()=>seq===revision&&H.state.session===session&&H.state.view===id&&H.role()==="parent_guardian";
   if(!valid())return;
   const allowed=key=>menu().some(m=>m.id===key);
-  const goto=(name,key)=>allowed(key)?action(name,"go",key):"";
-  const show=(body,tools="")=>{
-   if(!valid())return;
-   main.innerHTML='<div class="page-head"><div><h3>'+esc(label)+'</h3><p>'+esc(H.state.boot?.tenant?.name)+'</p></div></div><div class="gw">'+tools+'<p class="gw-feedback" role="status"></p>'+body+'</div>';
-  };
-  const requestReports=["dashboard","children","family_results","family_reports"].includes(id);
+  const school=H.state.boot?.tenant||{},schoolName=school.name||"";
+  const subtitle=document.getElementById("pageSubtitle");
+  if(subtitle)subtitle.textContent=schoolName;
+  const show=body=>{if(valid())main.innerHTML=`<div class="gw" data-page="${id}"><p role="status" class="gw-feedback"></p>${body}</div>`;};
+  const by=s=>main.querySelector(s);
+  const needsResults=["dashboard","children","family_results","family_reports"].includes(id);
+  const needsFees=allowed("family_fees")&&["dashboard","children","family_fees"].includes(id);
   const [ws,academic,inbox,fees]=await Promise.allSettled([
-   call("workspace"),requestReports?H.certified("list_my_children_reports",{}):null,
-   id==="notifications"?call("inbox"):null,id==="family_fees"?H.certified("finance_my_children_fees",{}):null
+   call("workspace"),needsResults?H.certified("list_my_children_reports",{}):null,
+   id==="notifications"?call("inbox"):null,needsFees?H.certified("finance_my_children_fees",{}):null
   ]);
   if(!valid())return;
-  if(!ws.value?.children){
-   show(card("Family portal",empty("We couldn't load your family records. Retry or contact the school if this continues.")+action("Retry","go",id)));
-   main.querySelector("[data-gw]").onclick=()=>H.navigate(id);return;
+  const data=ws.value;
+  if(!Array.isArray(data?.children)){
+   show(card("Family portal",note("We couldn’t load your family records. Check your connection and try again.")+action("Try again","go",id)));
+   by("[data-gw]").onclick=()=>H.navigate(id);return;
   }
-  const data=ws.value,kids=data.children,selected=kids.find(x=>x.id===selections.get(session))||kids[0];
-  const badge=document.getElementById("notificationBadge");
-  document.getElementById("notificationButton")?.classList.toggle("hidden",!allowed("notifications"));
-  if(badge){badge.textContent=data.unread>99?"99+":String(data.unread);badge.classList.toggle("hidden",!data.unread||!allowed("notifications"));}
-  const reports=k=>academic.value?.children?.find(x=>x.id===k.id);
-  const list=k=>(reports(k)?.reports||[]).filter(r=>r.status==="published");
-  const blocked=k=>reports(k)?.financial_hold?.block_grade_details;
-  const tools=selected&&id!=="notifications"&&id!=="family_account"&&id!=="children"?'<div class="gw-strip"><label>Student <select id="gw-child">'+kids.map((k,i)=>'<option value="'+i+'" '+(k===selected?"selected":"")+'>'+esc([k.full_name,k.class_name,k.admission_no].filter(Boolean).join(' · '))+'</option>').join("")+'</select></label><strong>'+esc([selected.class_name,selected.school_year,selected.term].filter(Boolean).join(" · "))+'</strong></div>':"";
-  const updates=(limit,read)=>data.updates.slice(0,limit).map(u=>'<article class="gw-update '+(u.read_at?"":"gw-new")+'"><small>'+esc(u.child)+' · '+date(u.due_at)+'</small><p>'+esc(u.detail)+'</p>'+(read&&!u.read_at?action("Mark read","read",u.id):"")+'</article>').join("")||empty("No family updates yet.");
-  const noChild=empty("No student records are linked for viewing. Ask your school to check your guardian access.");
-  const profile=k=>card(k.full_name,'<div class="gw-profile"><span class="gw-photo" data-pic="'+kids.indexOf(k)+'">'+esc(k.full_name.charAt(0))+'</span><div><strong>'+esc(k.class_name||"Class pending")+'</strong><p>'+esc(k.admission_no)+'</p></div></div>'+
-   line("Class teacher",k.teacher||"Not assigned")+line("Attendance",summary(k.attendance).rate)+line("Latest average",pct(list(k)[0]?.average))+
-   '<div class="gw-actions">'+(kids.length>1&&id==="dashboard"?(k===selected?'<strong>Selected</strong>':action("Show overview","child",kids.indexOf(k)+"|dashboard")):"")+["family_results","family_reports","family_attendance"].map((key,i)=>action(["Results","Reports","Attendance"][i],"child",kids.indexOf(k)+"|"+key)).join("")+'</div>');
-  const rows=selected?list(selected):[];
-  let body="";
-  if(id==="dashboard"){
-   const stats=[["Linked children",kids.length,"children"],["Term attendance",selected?summary(selected.attendance).rate:"—","family_attendance"],["Reports",academic.value?rows.length:"—","family_reports"],["Unread",data.unread,"notifications"]];
-   body='<div class="gw-welcome"><small>FAMILY OVERVIEW</small><h2>Welcome, '+esc(session.user.displayName||"Guardian")+'</h2><p>'+esc(selected?"An overview for "+selected.full_name:"Your school connections")+'</p></div><div class="gw-stats">'+stats.filter(s=>allowed(s[2])).map(([title,value,key])=>'<button data-gw="go" data-arg="'+key+'"><span>'+title+'</span><b>'+value+'</b></button>').join("")+'</div><div class="gw-grid">'+(selected?kids.map(profile).join(""):card("My Children",noChild))+(allowed("notifications")?card("Recent updates",updates(3,false)+goto("Open inbox","notifications")):"")+'</div>';
-  }else if(id==="children")body='<div class="gw-grid">'+(kids.map(profile).join("")||noChild)+'</div>';
-  else if(id==="notifications"){
-   const preferences=inbox.value?.settings;
+  const kids=data.children,k=kids.find(x=>x.id===selections.get(session))||kids[0];
+  const today=stamp(Date.now()),dayNo=new Date().getUTCDay();
+  const feedback=message=>{if(valid()){const el=by(".gw-feedback");el.textContent=message;if(message)el.scrollIntoView({block:"nearest"});}};
+  function badge(count){
+   const b=document.getElementById("notificationBadge");
+   document.getElementById("notificationButton")?.classList.toggle("hidden",!allowed("notifications"));
+   if(b){b.textContent=count>99?"99+":String(count);b.classList.toggle("hidden",!count||!allowed("notifications"));}
+   const nav=document.querySelector('#mainNav [data-view="notifications"]');
+   nav?.querySelector(".gw-badge")?.remove();
+   if(nav&&count)nav.insertAdjacentHTML("beforeend",`<b class="gw-badge">${Number(count)>99?"99+":Number(count)}</b>`);
+   if(by("[data-unread]"))by("[data-unread]").textContent=String(count);
+  }
+  const record=child=>academic.value?.children?.find(x=>x.id===child.id);
+  const blocked=child=>record(child)?.financial_hold?.block_grade_details;
+  const list=child=>blocked(child)?[]:(record(child)?.reports||[]).filter(r=>r.status==="published");
+  const statement=child=>fees.value?.children?.find(x=>x.id===child.id)?.statement;
+  const balance=child=>{const st=statement(child);return st?.outstanding??(st?.accounts?.length?st.accounts.reduce((s,a)=>s+Math.max(Number(a.balance_remaining??a.balance),0),0):null);};
+  const currentReport=child=>list(child).find(r=>r.term_name===child.term&&r.academic_year_name===child.school_year)||list(child)[0];
+  const rows=k?list(k):[],a=summary(k?.attendance||[]),st=k&&statement(k);
+  const profile=(child,detail=false,switchable=true)=>`<div class="gw-profile">
+    <span class="gw-photo" data-pic="${kids.findIndex(x=>x.id===child.id)}">${esc(child.full_name?.charAt(0))}</span>
+    <div class="gw-id"><strong>${esc(child.full_name)}</strong><div class="gw-meta"><span class="gw-class">${icon("cap")}${esc(child.class_name||"Class pending")}</span>
+    <span>${esc([child.school_year,child.term].filter(Boolean).join(" · "))}</span></div>
+    ${child.teacher?`<small>Class Teacher · ${esc(child.teacher)}</small>`:""}${detail&&child.admission_no?`<small>Admission No. ${esc(child.admission_no)}</small>`:""}</div>
+    ${switchable&&kids.length>1?action("Switch child","switch","","soft","down"):""}</div>`;
+  const childCard=()=>k?card("",profile(k),"gw-child"):"";
+  const quick=(child,key,name,glyph,color)=>allowed(key)?`<button data-gw="child" data-arg="${kids.indexOf(child)}|${key}" class="gw-quick">${tile(glyph,color)}<span>${name}</span></button>`:"";
+  const linkCard=`<button class="gw-link" data-gw="link">${tile("add")}<span><strong>Link another child</strong><small>Ask your school to verify a family connection</small></span>${icon("right")}</button>`;
+  const noChild=card("My Children",note("Ask the school to connect your child to this account."))+linkCard;
+  const updates=(data.updates||[]).slice().sort((x,y)=>new Date(y.due_at)-new Date(x.due_at));
+  const types={report:["Report card ready","report","blue"],attendance:["Attendance update","check","green"],invoice:["Fees update","wallet","orange"],payment:["Payment recorded","wallet","green"],announcement:["School notice","notice","purple"],exam:["Exam reminder","calendar","cyan"]};
+  const dayTitle=u=>stamp(u.due_at)===today?"Today":stamp(u.due_at)===stamp(Date.now()-86400000)?"Yesterday":date(u.due_at);
+  function update(u,compact){
+   const [title,glyph,color]=types[u.kind]||types.announcement;
+   const time=new Date(u.due_at).toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit",timeZone:"Africa/Accra"});
+   return `<button class="gw-update ${u.read_at?"":"gw-new"}" data-gw="open" data-arg="${updates.indexOf(u)}">
+    ${tile(glyph,color)}<span><strong>${title}</strong><small>${esc(u.child)}</small><span>${esc(u.detail)}</span></span>
+    <time>${compact?esc(dayTitle(u))+" · ":""}${esc(time)}${u.read_at?"":'<i aria-label="Unread"></i>'}</time></button>`;
+  }
+  function recent(){
+   return !allowed("notifications")?"":card("",`<div class="gw-between"><h3>Recent updates</h3>${action("View all","go","notifications","link")}</div>
+    <div class="gw-recent">${updates.slice(0,4).map(u=>update(u,true)).join("")||note("You’re all caught up. School updates will appear here.")}</div>`);
+  }
+  function dashboard(){
+   const name=session.user.displayName||"Parent",hr=new Date().getUTCHours();
+   const hello=`<section class="gw-hero"><div>${schoolArt}<span>${hr<12?"Good morning":hr<17?"Good afternoon":"Good evening"} · ${date(today)}</span>
+    <h2>Welcome, ${esc(name)}</h2><p>${esc(k?"Here’s what’s happening with "+k.full_name+" today.":"Your family’s school updates in one place.")}</p>
+    <div class="gw-hero-tools">${k?action("View report card","go","family_reports","white","report"):""}${k&&allowed("family_fees")?action("View fees","go","family_fees","glass","wallet"):""}</div></div>
+    ${k?profile(k):""}</section>`;
+   if(!k)return hello+noChild+recent();
+   const latest=currentReport(k),due=balance(k);
+   const stat=(key,title,value,glyph,tone,caption)=>allowed(key)?`<button class="gw-stat ${tone}" data-gw="go" data-arg="${key}">${tile(glyph,tone)}<span>${title}</span><b ${key==="notifications"?"data-unread":""}>${esc(value)}</b><small>${esc(caption)}</small></button>`:"";
+   return hello+`<div class="gw-stats">
+    ${stat("family_results","Average",pct(latest?.average),"chart","blue",latest?period(latest):"Published results")}
+    ${stat("family_attendance","Attendance",a.rate,"calendar","green",k.term||"This term")}
+    ${stat("family_fees","Fees balance",cash(due),"wallet","orange",due==null?"View fees":due>0?"Outstanding":"No balance due")}
+    ${stat("notifications","Unread",data.unread,"bell","purple","Open inbox")}</div>
+    <div class="gw-home">${recent()}${card("Quick actions",`<div class="gw-shortcuts">${quick(k,"family_reports","Report Card","report","blue")}${quick(k,"family_schedule","Timetable","calendar","purple")}${quick(k,"family_fees","Fees","wallet","green")}${quick(k,"family_attendance","Attendance","check","orange")}</div>`,"gw-actions")}</div>`;
+  }
+  function children(){
+   if(!kids.length)return noChild;
+   return `<div class="gw-grid">${kids.map(child=>card("",profile(child,true,false)+`<div class="gw-mini">
+    ${[["calendar","Attendance",summary(child.attendance||[]).rate,"blue"],["chart","Average",pct(currentReport(child)?.average),"purple"],...(allowed("family_fees")?[["wallet","Fees",cash(balance(child)),"green"]]:[])].map(([g,t,v,c])=>`<div class="${c}">${tile(g,c)}<small>${t}</small><b>${esc(v)}</b></div>`).join("")}</div>
+    <div class="gw-child-actions">${quick(child,"family_results","Results","report","blue")}${quick(child,"family_reports","Report Card","book","purple")}${quick(child,"family_attendance","Attendance","calendar","green")}${quick(child,"family_fees","Fees","wallet","orange")}</div>`)).join("")}</div>`+linkCard;
+  }
+  let selectedTerm=0,detail=null;
+  const reportPage=id==="family_reports";
+  async function results(){
+   const r=rows[selectedTerm],host=by("#gw-results");detail=null;
+   if(!host||!r)return;
+   host.innerHTML=note("Loading results…");
+   try{
+    const d=await H.certified("finance_portal_report_detail",{target_report_id:r.id});
+    if(!valid()||r!==rows[selectedTerm])return;
+    if(d?.locked||d?.report?.status!=="published"||d.report.student_id!==k.id||d.report.id!==r.id)throw Error();
+    detail=d;
+    const mark=d.average??r.average;
+    const subjects=d.subjects.filter(s=>s.total_score!=null&&s.total_score!==""&&s.has_score_entry!==false);
+    const bars=subjects.map((s,i)=>{
+     const [glyph,color]=subject(s.subject,i);
+     return `<div class="gw-subject ${color}">${tile(glyph,color)}<div><strong>${esc(s.subject)}</strong><small>Grade <b>${esc(s.grade??"—")}</b> ${esc(s.remark)}</small></div><div><b>${pct(s.total_score)}</b><progress max="100" value="${Number(s.total_score)}" aria-label="${esc(s.subject)}"></progress></div></div>`;
+    }).join("");
+    const remarks=[["Class Teacher’s Remark",d.report.teacher_comment],["Principal’s Comment",d.report.head_comment||d.report.direct_principal_comment]].filter(x=>x[1]);
+    const canSave=reportPage&&r.publication?.id&&!record(k).financial_hold?.block_report_pdf&&!d.hold?.block_report_pdf;
+    const info=`<div class="gw-ring" style="--value:${Math.max(0,Math.min(100,Number(mark)||0))}%"><div><b>${pct(mark)}</b><small>Average</small></div></div>`;
+    host.innerHTML=card("",`<div class="gw-report-top">${info}${profile({...k,class_name:d.report.class_name||k.class_name,school_year:r.academic_year_name,term:r.term_name,teacher:period(r)===[k.school_year,k.term].filter(Boolean).join(" · ")?k.teacher:""})}</div>`)+
+     `<div class="gw-between"><h3>Subject performance</h3><small>${subjects.length} subjects</small></div><div class="gw-subjects">${bars||note("No subject marks to show.")}</div>`+
+     (remarks.length?card("",remarks.map(([name,msg])=>`<div class="gw-remark"><strong>${name}</strong><p>${esc(msg)}</p></div>`).join("")):"")+
+     (reportPage?(canSave?`<div class="gw-tools">${action("Download PDF","pdf","","primary","download")}${action("Share","share","","outline","share")}</div>`:note("Please contact the school about downloading this report.")):action("View report card","child",kids.indexOf(k)+"|family_reports|"+selectedTerm,"primary","report"));
+    photos(host);
+   }catch{if(valid()&&rows[selectedTerm]===r)host.innerHTML=note("We couldn’t load these results. Please try again.")+action("Retry","retry");}
+  }
+  function reports(){
+   if(!academic.value)return childCard()+card("",note("We couldn’t load published results.")+action("Retry","go",id));
+   if(!rows.length)return childCard()+card("",note(blocked(k)?"Please contact the school accounts office about access to results.":"There are no published reports for this child yet."));
+   const requested=reportTargets.get(session);
+   if(reportPage&&requested?.child===k.id)selectedTerm=Math.max(0,rows.findIndex(r=>r.id===requested.id));
+   reportTargets.delete(session);
+   return (rows.length>1?choose(rows.map(period),"term",selectedTerm):"")+'<div id="gw-results"></div>'+
+    (!reportPage&&rows.length>1?card("Progress by term",rows.slice().reverse().map(r=>line(period(r),pct(r.average))).join("")):"");
+  }
+  async function reportFile(share){
+   const r=rows[selectedTerm],publication=r?.publication;
+   if(!detail||!publication?.id||detail.hold?.block_report_pdf||record(k).financial_hold?.block_report_pdf)throw Error();
+   const current=()=>valid()&&r===rows[selectedTerm];
+   const filename=window.EdusentiaParity.safeName(r.report_number||"Report-card")+".pdf";
+   const save=!share&&window.EdusentiaNativeDownloads?.windowsPickerAvailable?window.EdusentiaNativeDownloads.prepareSave(filename,"application/pdf"):null;
+   const fresh=await H.certified("list_my_children_reports",{});
+   const child=fresh.children.find(x=>x.id===k.id);
+   if(!current())return;
+   if(child?.financial_hold?.block_grade_details||child?.financial_hold?.block_report_pdf||
+      !child?.reports.some(x=>x.id===r.id&&x.status==="published"&&x.publication?.id===publication.id))throw Error();
+   let pdf;
+   if(publication.storage_path)pdf=await H.api().downloadReportPdf(r.id);
+   else{
+    const d=await H.certified("finance_portal_report_detail",{target_report_id:r.id});
+    if(!current())return;
+    if(d.locked||d.hold?.block_report_pdf||d.report?.student_id!==k.id||d.report.id!==r.id||d.report.status!=="published"||
+       d.report.published_at!==detail.report.published_at)throw Error();
+    const x=d.report;
+    pdf=await familyCopy("Report Card",schoolName,x.student||k.full_name,[x.class_name,period(r)].filter(Boolean).join(" · "),[
+     ["Report No.",x.report_number],["Average",pct(d.average??r.average)],
+     ...d.subjects.filter(s=>s.total_score!=null&&s.total_score!==""&&s.has_score_entry!==false).map(s=>[s.subject,[pct(s.total_score),"Grade "+(s.grade??"—"),s.remark].filter(Boolean).join(" · ")]),
+     ["Attendance",x.attendance_total?x.attendance_present+" / "+x.attendance_total:""],
+     ["Class Teacher’s Remark",x.teacher_comment],["Principal’s Comment",x.head_comment||x.direct_principal_comment]
+    ].filter(([,v])=>v));
+   }
+   if(!current())return;
+   if(pdf.type!=="application/pdf"||!pdf.size)throw Error();
+   if(!share)return download(filename,pdf,save);
+   const file=new File([pdf],filename,{type:"application/pdf"});
+   popup("Share report card",note("Share this private report only with someone you trust.")+
+    (navigator.canShare?.({files:[file]})?action("Share PDF","send","","primary","share"):note("Save the PDF and share it from your device’s files."))+
+    action("Save PDF","save","","outline","download"),async cmd=>{
+     if(!current())return;
+     if(cmd==="send")await navigator.share({files:[file],title:"Report card"});
+     else if(cmd==="save")await download(filename,pdf);
+    });
+  }
+  function feePage(){
+   if(!st)return childCard()+card("",note(fees.status==="rejected"?"We couldn’t load the statement. Please try again.":"The school hasn’t shared a fee statement yet.")+(fees.status==="rejected"?action("Retry","go",id):""));
+   const due=balance(k),payments=st.payments||[],accounts=st.accounts||[];
+   const paid=payments.filter(p=>!p.reversed).reduce((total,p)=>total+Number(p.amount),0);
+   return `<section class="gw-hero gw-balance"><div><span>Balance due</span><h2>${cash(due)}</h2><p>${due===null?"No balance posted":due>0?"Outstanding school fees":"You’re all paid up"}</p></div>${icon("shield")}</section>`+
+    childCard()+`<div class="gw-grid">${card("Total paid",`<b class="gw-amount">${cash(paid)}</b><small>All recorded payments</small>`+accounts.map(a=>line(period(a),cash(a.balance_remaining??a.balance)+" due")).join("")+
+      (due>0?action("Request MoMo instructions","momo","","momo","wallet"):""))}
+     ${card("Payment history",payments.map((p,i)=>`<div class="gw-payment">${tile(p.reversed?"cross":"check",p.reversed?"pink":"green")}<div><strong>${esc(p.receipt_no||"School fees")}</strong><small>${esc([date(p.transaction_date),p.method].filter(Boolean).join(" · "))}</small></div><div><b>${cash(p.amount)}</b>${p.reversed?"<small>Reversed</small>":p.receipt_no?action("Receipt","receipt",i,"link"):"<small>Paid</small>"}</div></div>`).join("")||note("No payments yet. Your payment history will appear here."))}</div>`;
+  }
+  let expanded=false,month=today.slice(0,7);
+  const marks=k?.attendance||[];
+  if(marks.length&&!marks.some(m=>m.date.startsWith(month)))month=marks[0].date.slice(0,7);
+  const markText=s=>({present:"Present",late:"Late",absent:"Absent",excused:"Excused"})[s]||"Unmarked";
+  function calendar(){
+   const start=new Date(month+"-01T00:00:00Z"),days=new Date(Date.UTC(start.getUTCFullYear(),start.getUTCMonth()+1,0)).getUTCDate();
+   const map=new Map(marks.map(m=>[m.date,m.status]));
+   const name=start.toLocaleDateString("en-GB",{month:"long",year:"numeric",timeZone:"UTC"});
+   return `<div class="gw-between"><h3>${esc(name)}</h3><div>${[-1,1].map(i=>`<button class="gw-btn soft" data-gw="month" data-arg="${i}" aria-label="${i<0?"Previous":"Next"} month">${icon(i<0?"left":"right")}</button>`).join("")}</div></div>
+    <div class="gw-month">${["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].map(n=>"<b>"+n+"</b>").join("")}${'<span></span>'.repeat((start.getUTCDay()+6)%7)}
+    ${Array.from({length:days},(_,i)=>{
+     const key=month+"-"+String(i+1).padStart(2,"0"),status=map.get(key);
+     return `<button type="button" data-gw="day" data-arg="${key}" data-mark="${esc(status||"")}" aria-label="${date(key)} · ${map.has(key)?markText(status):"No register"}">${i+1}</button>`;
+    }).join("")}</div><div class="gw-legend">${["present","absent","late","excused"].map(t=>`<small data-mark="${t}">${markText(t)}</small>`).join("")}</div><p role="status" id="gw-day"></p>`;
+  }
+  function exceptions(){
+   const records=expanded?marks:marks.filter(m=>["absent","late","excused"].includes(m.status));
+   return `<div class="gw-between"><h3>${expanded?"All days":"Exceptions"}</h3>${action(expanded?"Exceptions only":"View all days","days","","link")}</div>`+
+    (records.map(r=>line(date(r.date),markText(r.status))).join("")||note(marks.length?"No absences or late arrivals recorded.":"No attendance recorded this term."))+
+    (a.unknown?note("Unmarked days are excluded from attendance."):"");
+  }
+  function attendance(){
+   return `<div class="gw-mini gw-counts">${[["check","Attendance",a.rate,"green"],["calendar","Present",a.present,"blue"],["cross","Absent",a.absent,"pink"],["clock","Late",a.late,"orange"]].map(([g,t,v,c])=>`<div class="${c}">${tile(g,c)}<b>${v}</b><small>${t}</small></div>`).join("")}</div>`+childCard()+
+    `<div class="gw-grid">${card("",calendar(),"gw-cal")}${card("",exceptions(),"gw-exceptions")}</div>`+
+    (marks.length?action("Download attendance report","attendance","","outline","download"):"");
+  }
+  const days=["Monday","Tuesday","Wednesday","Thursday","Friday"];
+  let weekday=dayNo>0&&dayNo<6?dayNo-1:0;
+  function schedule(){
+   const periods=(k.timetable||[]).filter(p=>plain(p.day).toLowerCase()===days[weekday].toLowerCase()||Number(p.day)===weekday+1).sort((a,b)=>a.start.localeCompare(b.start));
+   return `<div class="gw-tabs">${days.map((name,i)=>`<button type="button" data-gw="weekday" data-arg="${i}" aria-pressed="${weekday===i}">${name.slice(0,3)}${dayNo===i+1?'<small class="gw-today">Today</small>':""}</button>`).join("")}</div>
+    <h3>${days[weekday]}</h3>${periods.map((p,i)=>{
+     const [glyph,color]=subject(p.subject,i);
+     return `<article class="gw-period ${color}">${tile(glyph,color)}<span><strong>${esc(p.subject)}</strong><small>${icon("clock")} ${esc(p.start.slice(0,5))} – ${esc(p.end.slice(0,5))}</small></span><span>${esc(p.teacher||"")}</span></article>`;
+    }).join("")||note("No lessons scheduled for "+days[weekday]+".")}`;
+  }
+  const phone=window.EdusentiaSmartPushUI?.familyPhone;
+  let device;
+  function notifications(){
+   let last="";
+   const groups=updates.map(u=>{
+    const title=dayTitle(u),header=title===last?"":`<h3>${esc(title)}</h3>`;
+    last=title;return header+update(u,false);
+   }).join("");
+   const tabs=`<div class="gw-tabs"><button data-gw="tab" data-arg="inbox" aria-pressed="true">Inbox</button><button data-gw="tab" data-arg="prefs" aria-pressed="false">Preferences</button></div>`;
+   return tabs+`<div id="gw-inbox">${data.unread?action("Mark all read","all","","link"):""}${groups||card("",note("You’re all caught up. New school updates will appear here."))}</div><div id="gw-settings" hidden></div>`;
+  }
+  async function preferences(){
+   const host=by("#gw-settings");
+   if(host.childElementCount)return;
+   if(!inbox.value){host.innerHTML=note("We couldn’t load your preferences.")+action("Try again","go",id);return;}
+   if(!inbox.value.eligible){host.innerHTML=note("Ask the school to verify your family connection to receive alerts.");return;}
+   host.innerHTML=note("Loading preferences…");
+   const prefs=inbox.value.settings;
    const choices={report:"Report cards",attendance:"Attendance",announcement:"School notices",exam:"Exam reminders",invoice:"Invoices",payment:"Payments"};
-   body='<div class="gw-grid">'+card("Family inbox",(data.unread?action("Mark all read","read","all"):"")+updates(100,true))+
-    card("Delivery preferences",!inbox.value?empty("Preferences couldn't load. Please refresh."):!inbox.value.eligible?empty("Ask the school to verify your guardian link before receiving alerts."):'<form id="gw-prefs">'+Object.entries(choices).filter(([k])=>!["invoice","payment"].includes(k)||allowed("family_fees")).map(([k,v])=>'<label><input type="checkbox" name="category" value="'+k+'" '+((preferences?.categories??Object.keys(choices)).includes(k)?"checked":"")+'>'+v+'</label>').join("")+'<label><input name="email" type="checkbox" '+(preferences?.email_enabled?"checked":"")+'>Email alerts to my verified address</label><button class="button primary">Save preferences</button></form>')+'</div>';
-  }else if(id==="family_account"){
+   device=await phone?.read(valid).catch(()=>null);
+   if(!valid())return;
+   const toggle=(name,title,on,value="",disabled=false)=>`<label class="gw-toggle">${title}<input role="switch" type="checkbox" name="${name}" value="${value}" ${on?"checked":""} ${disabled?"disabled":""}><span></span></label>`;
+   const categories=Object.entries(choices).filter(([key])=>!["invoice","payment"].includes(key)||allowed("family_fees")).map(([key,title])=>toggle("category",title,(prefs?.categories??Object.keys(choices)).includes(key),key)).join("");
+   const active=device?.registeredDeviceCount>0;
+   const info=!phone?"Manage phone alerts and quiet hours in the Edusentia Android app.":!device?.enabled?"Phone alerts are currently unavailable.":active&&!device.deliveryEnabled?"Delivery is paused for this school.":"Choose whether to receive alerts on this phone.";
+   host.innerHTML=`<form id="gw-prefs"><div class="gw-grid">${card("Updates I want",categories)}${card("Delivery",toggle("email","Email alerts",prefs?.email_enabled)+toggle("phone","Phone Alerts",active,"",!device?.enabled)+note(info)+
+    `<fieldset id="gw-quiet" ${active&&device?.enabled?"":"disabled"}><legend>Quiet Hours · Ghana time</legend><label>From<input required name="start" type="time" value="${esc(device?.quietStart||"20:00")}"></label><label>Until<input required name="end" type="time" value="${esc(device?.quietEnd||"06:00")}"></label></fieldset>`)}</div><button class="gw-btn primary" type="submit">Save preferences</button></form>`;
+   by('[name="phone"]').onchange=e=>by("#gw-quiet").disabled=!e.target.checked;
+  }
+  let body;
+  if(id==="dashboard")body=dashboard();
+  else if(id==="children")body=children();
+  else if(id==="notifications")body=notifications();
+  else if(id==="family_account"){
    const field=(name,title)=>'<label>'+title+'<input name="'+name+'" type="password" required minlength="8" maxlength="128" autocomplete="'+(name==="current"?"current-password":"new-password")+'"></label>';
    body=card(session.user.displayName||"My Account",line("Sign-in address",session.user.email)+line("School",H.state.boot.tenant.name))+'<div class="gw-grid">'+card("Change password",'<form id="gw-pass">'+field("current","Current password")+field("next","New password")+field("confirm","Confirm password")+'<button class="button primary">Change password and sign out</button></form>')+
-    card("Optional two-step sign-in",empty(data.mfa?"Your authenticator is enabled.":"Sign in with your password alone, or enable an authenticator and set it up at your next sign-in.")+'<form id="gw-security">'+field("current","Current password")+'<button class="button secondary">'+(data.mfa?"Disable":"Enable")+' and sign out</button></form>')+'</div>';
-  }else if(!selected)body=card("My Children",noChild);
-  else if(id==="family_schedule"){
-   const days=["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"];
-   body='<div class="gw-grid">'+(Array.from(new Set(selected.timetable.map(r=>r.day))).map(d=>card(days[d]||d,selected.timetable.filter(r=>r.day===d).map(r=>line(r.start.slice(0,5)+" – "+r.end.slice(0,5),r.subject)).join(""))).join("")||card("Weekly timetable",empty("The school has not added active periods for this class.")))+'</div>';
-  }else if(id==="family_fees"){
-   const statement=fees.value?.children?.find(x=>x.id===selected.id)?.statement;
-   body=statement?card("Fee statements",statement.accounts.map(a=>line(period(a)+" · "+(a.invoice_no||"Term fees"),money(a.balance_remaining??a.balance)+" due")+line("Paid",money(a.paid))).join("")||empty("No fee statements yet."))+card("Payment history",statement.payments.map((p,i)=>line(date(p.transaction_date)+" · "+(p.receipt_no||p.method),money(p.amount)+(p.reversed?" · Reversed":""))+(p.receipt_no&&!p.reversed?action("View receipt","receipt",i):"")).join("")||empty("No payments recorded."))+action("Print statement","print"):card("Fees & Payments",empty("The school statement is unavailable. Please try again later."));
-  }
-  else if(id==="family_attendance"){
-   body=card("Attendance register",'<div class="gw-actions"><label>Period <select id="gw-period"><option value="">Term to date</option></select></label>'+action("Download CSV","csv")+action("Print","print")+'</div><div id="gw-register"></div>');
-  }else if(!academic.value)body=card("Reports unavailable",empty("We couldn't load published reports.")+action("Retry","go",id));
-  else if(blocked(selected)||!rows.length)body=card(label,empty(blocked(selected)?"Contact the school accounts office about access to results.":"There are no published reports for this child yet."));
-  else if(id==="family_results"){
-   body=card("Term averages",rows.slice().reverse().map(r=>line(period(r),pct(r.average))+'<meter min="0" max="100" aria-label="'+esc(period(r))+'" value="'+Number(r.average)+'"></meter>').join(""))+
-    card("Subject results",'<label>Report <select id="gw-term">'+rows.map((r,i)=>'<option value="'+i+'">'+esc(period(r))+'</option>').join("")+'</select></label><div id="gw-grades"></div>');
-  }else body=rows.map((r,i)=>card(period(r),line("Average",pct(r.average))+'<div class="gw-actions">'+action("View results","results",i)+(r.publication?.storage_path?action("Open official PDF","preview",i)+action("Download PDF","pdf",i):empty("Official PDF unavailable. Contact your school."))+'</div><div id="gw-report-'+i+'"></div>')).join("");
-  show(body,tools);
-  const root=main.querySelector(".gw"),find=s=>root.querySelector(s);
-  const feedback=msg=>{if(valid())find(".gw-feedback").textContent=msg;};
+    card("Optional two-step sign-in",note(data.mfa?"Your authenticator is enabled.":"Sign in with your password alone, or enable an authenticator and set it up at your next sign-in.")+'<form id="gw-security">'+field("current","Current password")+'<button class="button secondary">'+(data.mfa?"Disable":"Enable")+' and sign out</button></form>')+'</div>';
+  }else if(!k)body=noChild;
+  else if(id==="family_fees")body=feePage();
+  else if(id==="family_attendance")body=attendance();
+  else if(id==="family_schedule")body=childCard()+card("",schedule(),"gw-week");
+  else body=reports();
+  show(body);
+  const root=by(".gw");
   const go=key=>{if(valid()&&allowed(key))return H.navigate(key);};
-  if(find("#gw-child"))find("#gw-child").onchange=e=>{selections.set(session,kids[e.target.value].id);go(id);};
+  function photos(root){
   for(const span of root.querySelectorAll("[data-pic]")){
    const k=kids[span.dataset.pic];
    if(k.photo_url)H.api().downloadStudentPhoto(k.id,k.photo_url).then(blob=>{
@@ -114,78 +369,102 @@
     const img=new Image(),url=URL.createObjectURL(blob);img.onload=img.onerror=()=>URL.revokeObjectURL(url);img.alt="";img.src=url;span.replaceChildren(img);
    }).catch(()=>{});
   }
-  async function grades(i,target){
-   const r=rows[i];target.textContent="Loading results…";
-   const current=()=>valid()&&(!find("#gw-term")||+find("#gw-term").value===+i);
-   try{
-    const d=await H.certified("finance_portal_report_detail",{target_report_id:r.id});
-    if(!current())return;
-    if(d?.locked||d?.report?.status!=="published"||d.report.student_id!==selected.id||d.report.id!==r.id)throw Error();
-    target.innerHTML=d.subjects.map(s=>line(s.subject,pct(s.total_score)+" · "+(s.grade||"")+(s.remark?" · "+s.remark:""))).join("")+
-      line("Teacher's remarks",d.report.teacher_comment||"—")+line("Principal’s comment",d.report.head_comment||d.report.direct_principal_comment||"—");
-   }catch{if(current())target.textContent="These results are unavailable. Refresh or contact your school.";}
   }
-  if(find("#gw-term")){find("#gw-term").onchange=e=>grades(e.target.value,find("#gw-grades"));void grades(0,find("#gw-grades"));}
-  let register=[];
-  if(find("#gw-period")){
-   const select=find("#gw-period"),source=selected.attendance;
-   const monday=day=>{const d=new Date(day+"T00:00:00Z");d.setUTCDate(d.getUTCDate()-(d.getUTCDay()+6)%7);return d.toISOString().slice(0,10);};
-   const months=new Set(source.map(r=>r.date.slice(0,7)));
-   for(const month of months)select.add(new Option(new Date(month+"-01").toLocaleDateString("en-GB",{month:"long",year:"numeric",timeZone:"UTC"}),month));
-   function calendar(month){
-    const start=new Date(month+"-01T00:00:00Z");
-    const days=new Date(Date.UTC(start.getUTCFullYear(),start.getUTCMonth()+1,0)).getUTCDate();
-    const marks=new Map(register.map(r=>[r.date,r.status||"Unmarked"]));
-    const label=start.toLocaleString("en-GB",{month:"long",year:"numeric",timeZone:"UTC"});
-    return '<h5>'+esc(label)+'</h5><div class="gw-month">'+["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].map(name=>'<strong>'+name+'</strong>').join("")+
-     '<span></span>'.repeat((start.getUTCDay()+6)%7)+Array.from({length:days},(_,i)=>{
-      const key=month+"-"+String(i+1).padStart(2,"0"),mark=marks.get(key);
-      return '<span data-mark="'+esc(mark)+'" title="'+esc(mark||"No register")+'">'+(i+1)+'<small>'+esc(mark?mark[0].toUpperCase():"")+'</small></span>';
-     }).join("")+'</div>';
-   }
-   for(const w of new Set(source.map(a=>monday(a.date))))select.add(new Option("Week of "+date(w),w));
-   const paint=()=>{
-    register=source.filter(r=>!select.value||r.date.startsWith(select.value+"-")||monday(r.date)===select.value);
-    const a=summary(register);
-    find("#gw-register").innerHTML=line("Attendance",a.rate)+empty("Present and late marks count toward attendance. Excused and unmarked days are excluded.")+
-     '<div class="gw-grid">'+line("Present",a.present)+line("Late",a.late)+line("Absent",a.absent)+line("Excused",a.excused)+line("Unmarked",a.unknown)+'</div>'+
-     (select.value.length===7?calendar(select.value):"")+
-     (register.map(r=>line(date(r.date),r.status||"Unmarked")).join("")||empty("No attendance register is available for this period."));
+  function popup(title,html,handler){
+   const d=document.createElement("dialog");d.className="gw-dialog";d.setAttribute("aria-label",title);
+   d.innerHTML=`<div class="gw-between"><h3>${esc(title)}</h3>${action("Close","close","","soft","close")}</div>${html}<p role="status"></p>`;
+   root.append(d);d.onclose=()=>d.remove();d.showModal();
+   d.onclick=async e=>{
+    e.stopPropagation();
+    const b=e.target.closest("[data-gw]");
+    if(!valid()||!b||b.disabled)return;
+    if(b.dataset.gw==="close"){d.close();return;}
+    b.disabled=true;
+    try{await handler?.(b.dataset.gw,b.dataset.arg,d);}
+    catch(err){if(err.name!=="AbortError")d.querySelector('[role="status"]').textContent="Please try again.";}
+    finally{b.disabled=false;}
    };
-   select.onchange=paint;paint();
+   return d;
   }
+  function requestInstructions(momo){
+   const email=plain(data.contact?.email||st?.school?.email||school.email).trim();
+   const tel=plain(data.contact?.phone||st?.school?.phone||school.phone).replace(/[\s()-]/g,"");
+   const title=momo?"Request MoMo instructions":"Link another child";
+   const message=momo?"Please send me the school’s verified MoMo instructions for paying school fees.":"Please help me verify and link another child to my parent account.";
+   const contact=(/^[a-z0-9._+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(email)?
+    `<a class="gw-btn primary" href="mailto:${esc(email)}?subject=${encodeURIComponent(title)}&amp;body=${encodeURIComponent(message)}">Email the school</a>`:"")+
+    (/^\+?\d{7,15}$/.test(tel)?`<a class="gw-btn outline" href="tel:${tel}">Call ${tel}</a>`:"");
+   popup(title,note(message)+note(momo?"Confirm the details with the school before paying. No payment is taken here.":"The school will verify your relationship before adding a child.")+
+    (contact||note("Please take this request to your school office.")));
+  }
+  async function download(filename,blob,prepared){
+   if(!valid())return;
+   const result=await window.EdusentiaParity.downloadBlob(filename,blob,prepared);
+   if(result?.saved===false&&!result.cancelled)throw Error();
+  }
+  async function saveCopy(filename,title,sub,lines){
+   const save=window.EdusentiaNativeDownloads?.windowsPickerAvailable?window.EdusentiaNativeDownloads.prepareSave(filename,"application/pdf"):null;
+   await download(filename,await familyCopy(title,schoolName,k.full_name,sub,lines),save);
+  }
+  function receipt(i){
+   const p=st.payments[i];if(!p.receipt_no||p.reversed)return;
+   const lines=[["Receipt number",p.receipt_no],["Paid",cash(p.amount)],["Payment date",date(p.transaction_date)],["Method",p.method||"—"]];
+   popup("Payment receipt",line("School",schoolName)+line("Student",k.full_name)+lines.map(x=>line(...x)).join("")+action("Download receipt","save","","primary","download"),
+    ()=>saveCopy("Receipt.pdf","Payment receipt",k.class_name,lines));
+  }
+  async function mark(u){
+   const fresh=await call("read",{id:u?.id||"all"});
+   if(!valid())return;
+   for(const b of root.querySelectorAll(".gw-new")){
+    const item=updates[b.dataset.arg];
+    if(!u||u===item){
+     item.read_at=true;b.classList.remove("gw-new");b.querySelector("i")?.remove();
+    }
+   }
+   data.unread=fresh.unread??(u?Math.max(0,data.unread-1):0);
+   badge(data.unread);
+   if(!data.unread)by('[data-gw="all"]')?.remove();
+  }
+  function selectChild(arg){
+   const [i,key,index]=arg.split("|");
+   if(!kids[i]||!allowed(key))return;
+   selections.set(session,kids[i].id);
+   if(index!=null&&rows[index])reportTargets.set(session,{child:kids[i].id,id:rows[index].id});
+   return go(key);
+  }
+  badge(data.unread);photos(root);
+  if(by("#gw-term"))by("#gw-term").onchange=e=>{selectedTerm=+e.target.value;void results();};
   root.onclick=async e=>{
-   const b=e.target.closest("[data-gw]");if(!b||b.disabled||!valid())return;
-   const {gw, arg}=b.dataset;b.disabled=true;feedback("");
+   const b=e.target.closest("[data-gw]");if(!valid()||!b||b.disabled)return;
+   const {gw,arg}=b.dataset;b.disabled=true;feedback("");
    try{
     if(gw==="go")await go(arg);
-    if(gw==="child"){const [i,key]=arg.split("|");selections.set(session,kids[i].id);await go(key);}
-    if(gw==="read"){await call("read",{id:arg});await go(id);}
-    if(gw==="results")await grades(arg,find("#gw-report-"+arg));
-    if(gw==="receipt"){
-     const p=fees.value.children.find(x=>x.id===selected.id).statement.payments[arg];
-     const dialog=document.createElement("dialog");dialog.className="gw-receipt";
-     dialog.innerHTML=card("Payment receipt",line("School",H.state.boot.tenant.name)+line("Student",selected.full_name)+line("Receipt number",p.receipt_no)+line("Paid",money(p.amount))+line("Payment date",date(p.transaction_date))+line("Method",p.method||"—")+action("Print","print")+action("Close","close"));
-     root.appendChild(dialog);dialog.onclose=()=>dialog.remove();dialog.showModal();
+    if(gw==="child")await selectChild(arg);
+    if(gw==="switch")popup("Switch child",kids.map((child,i)=>action([child.full_name,child.class_name,child.admission_no].filter(Boolean).join(" · "),"choose",i+"|"+id,child===k?"primary":"outline")).join(""),(_,val,d)=>{d.close();return selectChild(val);});
+    if(gw==="retry")await results();
+    if(gw==="pdf"||gw==="share")await reportFile(gw==="share");
+    if(gw==="link"||gw==="momo")requestInstructions(gw==="momo");
+    if(gw==="receipt")receipt(arg);
+    if(gw==="attendance")await saveCopy("Attendance.pdf","Attendance report",[k.class_name,k.school_year,k.term].filter(Boolean).join(" · "),[["Attendance",a.rate],...marks.map(m=>[date(m.date),markText(m.status)])]);
+    if(gw==="day"){
+     const m=marks.find(r=>r.date===arg);by("#gw-day").textContent=date(arg)+" · "+(m?markText(m.status):"No register for this date");
     }
-    if(gw==="close")b.closest("dialog").close();
-    if(gw==="print")window.print();
-    if(gw==="csv"){
-     const csv=["Date,Status",...register.map(a=>a.date+","+(/^(present|absent|late|excused)$/.test(a.status)?a.status:"Unmarked"))].join("\r\n");
-     await window.EdusentiaParity.downloadBlob("attendance.csv",new Blob([csv],{type:"text/csv"}));
+    if(gw==="month"){
+     const d=new Date(month+"-01T00:00:00Z");d.setUTCMonth(d.getUTCMonth()+Number(arg));month=stamp(d).slice(0,7);by(".gw-cal").innerHTML=calendar();
     }
-    if(gw==="pdf"||gw==="preview"){
-     const blob=await H.api().downloadReportPdf(rows[arg].id);if(!valid())return;
-     if(blob.type!=="application/pdf")throw Error();
-     if(gw==="pdf")await window.EdusentiaParity.downloadBlob("report-card.pdf",blob);
-     else{
-      const frame=document.createElement("iframe"),url=URL.createObjectURL(blob);
-      frame.title="Official report card";frame.src=url;find("#gw-report-"+arg).replaceChildren(frame);
-      const cleanup=new MutationObserver(()=>{if(!frame.isConnected){cleanup.disconnect();URL.revokeObjectURL(url);}});
-      cleanup.observe(main,{childList:true,subtree:true});
-     }
+    if(gw==="days"){expanded=!expanded;by(".gw-exceptions").innerHTML=exceptions();}
+    if(gw==="weekday"){weekday=Number(arg);by(".gw-week").innerHTML=schedule();by('[data-gw="weekday"][aria-pressed="true"]').focus({preventScroll:true});}
+    if(gw==="tab"){
+     for(const tab of root.querySelectorAll('[data-gw="tab"]'))tab.setAttribute("aria-pressed",String(tab===b));
+     by("#gw-inbox").hidden=arg!=="inbox";by("#gw-settings").hidden=arg!=="prefs";
+     if(arg==="prefs")await preferences();
     }
-   }catch{feedback("This action couldn't be completed. Please retry or contact the school.");}
+    if(gw==="all")await mark();
+    if(gw==="open"){
+     const u=updates[arg],d=popup((types[u.kind]||types.announcement)[0],note([u.child,date(u.due_at)].filter(Boolean).join(" · "))+`<p>${esc(u.detail)}</p>`);
+     if(!u.read_at)try{await mark(u);}catch{d.querySelector('[role="status"]').textContent="We couldn’t mark this as read. Open it again to retry.";}
+    }
+   }catch(err){if(err.name!=="AbortError")feedback("We couldn’t complete that action. Please try again or contact the school.");}
    finally{b.disabled=false;}
   };
   root.onsubmit=async e=>{
@@ -193,8 +472,16 @@
    const fd=new FormData(form);btn.disabled=true;
    try{
     if(form.id==="gw-prefs"){
-     await call("settings",{categories:fd.getAll("category"),email:fd.has("email")});await go(id);
-     if(H.state.session===session)H.notifyAction("Preferences saved");
+     if(fd.has("phone")&&fd.get("start")===fd.get("end")){feedback("Choose different start and end times for quiet hours.");return;}
+     await call("settings",{categories:fd.getAll("category"),email:fd.has("email")});
+     if(!valid())return;
+     if(device?.enabled){
+      try{
+       await phone.save(device,fd.has("phone"),fd.get("start"),fd.get("end"),valid);
+       device.registeredDeviceCount=fd.has("phone")?1:0;
+      }catch{feedback("Your update choices were saved. Check phone permissions and try saving Phone Alerts again.");return;}
+     }
+     feedback("Preferences saved.");
     }else{
      const pass=form.id==="gw-pass";
      if(pass&&fd.get("next")!==fd.get("confirm")){feedback("The new passwords do not match.");return;}
@@ -204,6 +491,7 @@
    }catch{feedback(form.id==="gw-prefs"?"Preferences were not saved. Please retry.":"Unable to save. Check your current password and sign-in status.");}
    finally{btn.disabled=false;}
   };
+  if(by("#gw-results"))await results();
  }
  window.EdusentiaFamily=Object.freeze({menu});
 })();
