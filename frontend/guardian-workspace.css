@@ -69,7 +69,7 @@
 .gw-hero:after{width:46%;height:85%;top:75%;left:31%;transform:rotate(-20deg);border-top:1px solid #47c4ff66;box-shadow:0 -24px #9cfaff13}
 .gw-art{position:absolute;right:1%;bottom:0;width:31%;opacity:.27;z-index:-1}
 .gw-hero h2{font-weight:800;color:white!important;font-size:clamp(25px,2.25vw,36px)!important;letter-spacing:-.8px;line-height:1.14;margin:10px 0}
-.gw-hero p,.gw-hero>div>span:first-child:not(.gw-photo){color:#e4f3ff;font-size:14px}
+.gw-hero p,.gw-hero>div>span:first-of-type:not(.gw-photo){color:#e4f3ff;font-size:14px}
 .gw-hero-tools{margin-top:20px;flex-wrap:wrap}
 .gw-profile{gap:16px}
 .gw-id{flex:1}
@@ -139,14 +139,14 @@
 .gw-tabs{display:flex;background:#e0ebff;padding:5px;border-radius:17px;gap:3px}
 .gw-tabs button{flex:1;padding:10px 0;border-radius:13px;min-height:44px;font-weight:700;color:#244478}
 .gw-tabs button[aria-pressed=true]{background:linear-gradient(115deg,#052d89,#0962e2);color:white;box-shadow:0 3px 8px #132e7326}
-.gw-tabs small{color:inherit;font-size:11px}
+.gw-tabs small{color:#fff;font-size:11px;background:#007d78;border-radius:16px;padding:2px 6px;width:fit-content;margin:3px auto 0}
 .gw-period{border-left:4px solid var(--ink);border-radius:14px;padding:14px}
 .gw-period>span:last-child{color:var(--ink);background:var(--wash);padding:5px 10px;border-radius:10px;font-size:14px;font-weight:600;max-width:30vw}
 .gw-period>span:empty{display:none}
 .gw #gw-inbox>.link{justify-self:end;margin-bottom:-12px}
 .gw .gw-toggle{display:flex;align-items:center;gap:8px;cursor:pointer;position:relative;padding:8px 0}
 .gw .gw-toggle input{position:absolute;opacity:0;right:0;width:54px;height:32px}
-.gw-toggle span{margin-left:auto;background:#556882;border-radius:18px;color:white;padding:5px 13px;font-size:14px;font-weight:700}
+.gw-toggle span{pointer-events:none;margin-left:auto;background:#556882;border-radius:18px;color:white;padding:5px 13px;font-size:14px;font-weight:700}
 .gw-toggle span:after{content:"Off"}
 .gw-toggle input:checked+span{background:#075edc}
 .gw-toggle input:checked+span:after{content:"On"}
@@ -180,20 +180,32 @@
  .gw-subjects{grid-template-columns:minmax(0,1fr);gap:10px}
  .gw-hero:not(.gw-balance){grid-template-columns:minmax(0,1fr);gap:16px;padding:0;overflow:visible;background:none;box-shadow:none}
  .gw-hero:not(.gw-balance):after{display:none}
- .gw-hero:not(.gw-balance):before{inset:0;grid-row:1;width:100%;height:100%;transform:none;border:none;border-radius:20px;box-shadow:0 6px 15px #103ebc1a;
+ .gw-hero:not(.gw-balance):before{display:none}
+ .gw-hero:not(.gw-balance)>div:first-of-type{position:relative;isolation:isolate;overflow:hidden;padding:21px;border-radius:20px;box-shadow:0 6px 15px #103ebc1a;
  background:radial-gradient(ellipse at 97% 15%,#50d1ff80,transparent 45%),radial-gradient(ellipse at 91% 125%,#9960ff 0%,#5330d7 39%,#c1dfff44 39.5%,#103ee645 40%,#498aff66 55%,transparent 55.5%),linear-gradient(120deg,#001e61,#063eb9 65%,#3978ef)}
- .gw-hero:not(.gw-balance)>div:first-of-type{padding:21px}
+ .gw-hero:not(.gw-balance)>div:first-of-type>span{font-size:13px}
  .gw-hero .gw-profile{background:white;border-color:var(--border);box-shadow:var(--shadow);color:#0b2351;backdrop-filter:none;padding:17px;gap:12px}
  .gw-hero .gw-profile :is(small,.gw-meta){color:#475e7b}
  .gw-hero .gw-profile .gw-photo{box-shadow:0 0 0 2px white,0 0 0 4px #2761dc}
- .gw-hero h2{max-width:80%}
- .gw-hero p{max-width:78%}
- .gw-art{grid-row:1;width:36%;right:0;opacity:.48}
+ .gw-hero:not(.gw-balance) h2{max-width:90%}
+ .gw-hero:not(.gw-balance) p{max-width:73%}
+ .gw-art{width:35%;right:0;opacity:.48}
+ .gw-balance{padding:20px;gap:8px}
+ .gw-balance>svg{width:16%;height:auto}
+ .gw-balance h2{font-size:clamp(19px,6.5vw,32px)!important}
+ .gw-profile .gw-btn[data-gw="switch"]{font-size:0;gap:0;border-radius:50%;width:38px;height:38px}
+ .gw-profile .gw-btn[data-gw="switch"] svg{width:17px}
+ .gw-report-top .gw-profile .gw-btn[data-gw="switch"]{width:auto;font-size:12px;gap:5px;border-radius:10px}
+ .gw .gw-payment .gw-btn.link{display:flex;padding:0;margin-left:auto}
+ .gw-legend small:after{order:-1}
+ .gw-legend{column-gap:10px}
+ .gw-mini .green b{font-size:clamp(13px,3.6vw,17px)}
  .gw-hero-tools{display:none}
  .gw-profile{gap:12px;flex-wrap:wrap}
  .gw-id{min-width:120px}
  .gw-photo{width:63px}
  .gw-ring{width:86px}
+ .gw-ring b{font-size:17px}
 }
 @media(max-width:600px){
  #appShell:has(#mainNav.gw-nav) .topbar{flex-wrap:nowrap!important}
