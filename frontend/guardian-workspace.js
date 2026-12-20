@@ -56,13 +56,13 @@
  const tile=(name,tone="blue")=>`<span class="gw-symbol ${tone}">${icon(name)}</span>`;
  const plain=(v)=>v==null?"":String(v);
  const pct=n=>n==null||n===""||!Number.isFinite(Number(n))?"—":Number(n).toFixed(1)+"%";
- const cash=n=>n==null?"—":"GH₵"+Number(n).toLocaleString("en-GH",{minimumFractionDigits:2,maximumFractionDigits:2});
+ const cash=n=>n==null?"—":"GH₵\u200b"+Number(n).toLocaleString("en-GH",{minimumFractionDigits:2,maximumFractionDigits:2});
  const stamp=v=>new Date(v).toISOString().slice(0,10);
  const period=r=>[r.academic_year_name,r.term_name].filter(Boolean).join(" · ");
  const note=msg=>`<p class="gw-note">${esc(msg)}</p>`;
  const card=(name,body,cls="")=>`<section class="gw-card ${cls}">${name?`<h3>${esc(name)}</h3>`:""}${body}</section>`;
  const line=(k,v)=>`<div class="gw-row"><span>${esc(k)}</span><b>${esc(v)}</b></div>`;
- const action=(label,cmd,arg="",style="",glyph="")=>`<button type="button" data-gw="${cmd}" data-arg="${esc(arg)}" class="gw-btn ${style}">${glyph?icon(glyph):""}${esc(label)}</button>`;
+ const action=(label,cmd,arg="",style="",glyph="")=>`<button type="button" data-gw="${cmd}" data-arg="${esc(arg)}" class="gw-btn ${style}" aria-label="${esc(label)}">${glyph?icon(glyph):""}${esc(label)}</button>`;
  const choose=(options,key,selected=0)=>`<select aria-label="${key}" id="gw-${key}">${options.map((s,i)=>`<option value="${i}" ${i===selected?"selected":""}>${esc(s)}</option>`).join("")}</select>`;
  function summary(rows){
   const count=status=>rows.filter(r=>r.status===status).length;
@@ -177,7 +177,7 @@
   }
   function dashboard(){
    const name=session.user.displayName||"Parent",hr=new Date().getUTCHours();
-   const hello=`<section class="gw-hero">${schoolArt}<div><span>${hr<12?"Good morning":hr<17?"Good afternoon":"Good evening"} · ${date(today)}</span>
+   const hello=`<section class="gw-hero"><div>${schoolArt}<span>${hr<12?"Good morning":hr<17?"Good afternoon":"Good evening"} · ${date(today)}</span>
     <h2>Welcome, ${esc(name)}</h2><p>${esc(k?"Here’s what’s happening with "+k.full_name+" today.":"Your family’s school updates in one place.")}</p>
     <div class="gw-hero-tools">${k?action("View report card","go","family_reports","white","report"):""}${k&&allowed("family_fees")?action("View fees","go","family_fees","glass","wallet"):""}</div></div>
     ${k?profile(k):""}</section>`;
@@ -235,7 +235,7 @@
   }
   async function reportFile(share){
    const r=rows[selectedTerm],publication=r?.publication;
-   if(!detail||!publication?.id||record(k).financial_hold?.block_report_pdf)throw Error();
+   if(!detail||!publication?.id||detail.hold?.block_report_pdf||record(k).financial_hold?.block_report_pdf)throw Error();
    const current=()=>valid()&&r===rows[selectedTerm];
    const filename=window.EdusentiaParity.safeName(r.report_number||"Report-card")+".pdf";
    const save=!share&&window.EdusentiaNativeDownloads?.windowsPickerAvailable?window.EdusentiaNativeDownloads.prepareSave(filename,"application/pdf"):null;
@@ -310,7 +310,7 @@
   let weekday=dayNo>0&&dayNo<6?dayNo-1:0;
   function schedule(){
    const periods=(k.timetable||[]).filter(p=>plain(p.day).toLowerCase()===days[weekday].toLowerCase()||Number(p.day)===weekday+1).sort((a,b)=>a.start.localeCompare(b.start));
-   return `<div class="gw-tabs">${days.map((name,i)=>`<button type="button" data-gw="weekday" data-arg="${i}" aria-pressed="${weekday===i}">${name.slice(0,3)}${dayNo===i+1?"<small>Today</small>":""}</button>`).join("")}</div>
+   return `<div class="gw-tabs">${days.map((name,i)=>`<button type="button" data-gw="weekday" data-arg="${i}" aria-pressed="${weekday===i}">${name.slice(0,3)}${dayNo===i+1?'<small class="gw-today">Today</small>':""}</button>`).join("")}</div>
     <h3>${days[weekday]}</h3>${periods.map((p,i)=>{
      const [glyph,color]=subject(p.subject,i);
      return `<article class="gw-period ${color}">${tile(glyph,color)}<span><strong>${esc(p.subject)}</strong><small>${icon("clock")} ${esc(p.start.slice(0,5))} – ${esc(p.end.slice(0,5))}</small></span><span>${esc(p.teacher||"")}</span></article>`;
@@ -388,7 +388,7 @@
   }
   function requestInstructions(momo){
    const email=plain(data.contact?.email||st?.school?.email||school.email).trim();
-   const tel=plain(data.contact?.phone||school.phone).replace(/[\s()-]/g,"");
+   const tel=plain(data.contact?.phone||st?.school?.phone||school.phone).replace(/[\s()-]/g,"");
    const title=momo?"Request MoMo instructions":"Link another child";
    const message=momo?"Please send me the school’s verified MoMo instructions for paying school fees.":"Please help me verify and link another child to my parent account.";
    const contact=(/^[a-z0-9._+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(email)?
