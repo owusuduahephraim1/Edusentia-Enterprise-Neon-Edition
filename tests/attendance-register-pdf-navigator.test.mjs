@@ -203,3 +203,41 @@ test("Neon worker, tenant migration, and audit log enforce independent role-scop
   assert.match(sql,/GRANT EXECUTE ON FUNCTION public\.get_attendance_register_export\(uuid,uuid,date\) TO edusentia_worker_runtime/);
   assert.match(install,/0087_attendance_register_pdf_export/);
 });
+
+test("parent sheet uses one portrait page with only the selected learner and teacher mark rules",async()=>{
+  const child=sample.students[0];
+  const data={...sample,students:[child],marks:sample.marks.filter(m=>m.enrollment_id===child.enrollment_id)};
+  const pdf=await lib.studentRegister(data),body=await pdf.text();
+  assert.equal(pdf.type,"application/pdf");
+  assert.match(body,/\/MediaBox \[0 0 595 842\]/);
+  assert.equal((body.match(/\/Type \/Page\b/g)||[]).length,1);
+  for(const value of ["Student Attendance Report",child.name,child.admission_no,sample.main_teacher,
+      "Weekly attendance","Term totals","75.0%","4 recorded teaching days","Page 1 of 1","I\\(L\\)","(H)","(U)","(F)"]){
+    assert.ok(body.includes(value),"Missing "+value);
+  }
+  assert.equal(body.match(/% Attendance absent circled-x/g).length,2);
+  assert.doesNotMatch(body,/Test Girl|Gender Review|BOYS ATTENDANCE/);
+  await assert.rejects(lib.studentRegister(sample),/one child/);
+  await assert.rejects(lib.studentRegister({...data,marks:sample.marks}),/one child/);
+  const unmarked=await lib.studentRegister({...data,marks:[]});
+  assert.match(await unmarked.text(),/\(N\/A\)/);
+});
+
+test("all weeks fit on one parent sheet, including a full-length term and partial weeks",async()=>{
+  const date=n=>new Date(Date.UTC(2026,0,5+n)).toISOString().slice(0,10);
+  for(const length of [1,15,24,54]){
+    const weeks=Array.from({length},(_,i)=>({
+      week_number:i+1,week_start:date(7*i),start_date:date(i?7*i:1),end_date:date(7*i+(i===length-1?3:6))
+    }));
+    const calendar=weeks.map(w=>({date:w.start_date,day_status:"recorded"}));
+    const marks=calendar.map(({date},i)=>({date,enrollment_id:"b",status:i===0?"excused":"present"}));
+    const sheet=await lib.studentRegister({...sample,students:[sample.students[0]],weeks,calendar,marks,
+      term_start:weeks[0].start_date,term_end:weeks.at(-1).end_date});
+    const body=await sheet.text();
+    assert.equal((body.match(/\/Type \/Page\b/g)||[]).length,1);
+    assert.equal((body.match(/\(\d{2} [A-Za-z]+ - \d{2} [A-Za-z]+\) Tj/g)||[]).length,length);
+    assert.match(body,/\(E\) Tj/);
+    assert.ok(body.includes(length===1?"(N/A)":"(100.0%)"));
+    assert.ok(body.includes("("+length+" recorded teaching day"));
+  }
+});
