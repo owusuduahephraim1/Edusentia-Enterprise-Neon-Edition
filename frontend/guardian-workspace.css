@@ -193,9 +193,9 @@
  .gw-balance{padding:20px;gap:8px}
  .gw-balance>svg{width:16%;height:auto}
  .gw-balance h2{font-size:clamp(19px,6.5vw,32px)!important}
- .gw-profile .gw-btn[data-gw="switch"]{font-size:0;gap:0;border-radius:50%;width:38px;height:38px}
+ .gw .gw-profile .gw-btn[data-gw="switch"]{font-size:0!important;gap:0;border-radius:50%;width:40px;height:40px;padding:0;flex:none}
  .gw-profile .gw-btn[data-gw="switch"] svg{width:17px}
- .gw-report-top .gw-profile .gw-btn[data-gw="switch"]{width:auto;font-size:12px;gap:5px;border-radius:10px}
+ .gw .gw-report-top .gw-profile .gw-btn[data-gw="switch"]{width:auto;font-size:12px!important;gap:5px;border-radius:10px;padding:5px 10px}
  .gw .gw-payment .gw-btn.link{display:flex;padding:0;margin-left:auto}
  .gw-legend small:after{order:-1}
  .gw-legend{column-gap:10px}
@@ -229,7 +229,7 @@
  .gw-shortcuts{gap:7px}
  .gw-shortcuts .gw-quick{font-size:12px;padding:10px 2px}
  .gw .gw-btn{font-size:13px;padding:9px}
- .gw .gw-profile .soft{padding:5px 9px;font-size:12px}
+ .gw .gw-profile .soft{padding:5px 9px}
  .gw-report-top .gw-id{min-width:95px}
  .gw-report-top .gw-photo{width:48px}
  .gw-mini{gap:6px}
