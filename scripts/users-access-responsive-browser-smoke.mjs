@@ -288,10 +288,10 @@ try{
     await click("share");await page.locator("dialog").waitFor();await click("close");
    }
    if(name==="family_attendance"){
-    await click("attendance");await page.waitForFunction(()=>window.pdfText?.includes("/MediaBox [0 0 842 595]"));
+    await click("attendance");await page.waitForFunction(()=>window.pdfText?.includes("/MediaBox [0 0 595 842]"));
     const register=await page.evaluate(()=>window.pdfText);
-    assert.match(register,/GIRLS ATTENDANCE REGISTER/);assert.match(register,/CUMULATIVE ATTENDANCE/);
-    assert.match(register,/\/Count 3\b/);assert.match(register,/Alex/i);assert.doesNotMatch(register,/\bJo\b|BOYS ATTENDANCE|No students registered/);
+    assert.match(register,/Student Attendance Report/);assert.match(register,/Term totals/);assert.match(register,/100\.0%/);
+    assert.match(register,/\/Count 1\b/);assert.match(register,/Alex/i);assert.doesNotMatch(register,/\bJo\b|ATTENDANCE REGISTER|No students registered/);
     assert.match(visible,/100%/);assert.match(visible,/Unmarked/);assert.equal(await page.locator(".gw-month [data-mark=present]").count(),1);
     assert.equal(await page.locator(".gw-exceptions .gw-row").count(),0);await click("days");assert.equal(await page.locator(".gw-exceptions .gw-row").count(),2);
    }
