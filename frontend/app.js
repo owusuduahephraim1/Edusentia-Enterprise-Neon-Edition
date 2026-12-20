@@ -320,6 +320,12 @@
   function showWorkspaceNavigationLoading(label,subtitle=""){
     const content=byId("content");if(!content)return;
     const name=String(label||"Workspace");
+    // The parent portal already has its own persistent blue topbar.
+    // Never mount a temporary page-head for the sticky banner observer to dock.
+    if(role()==="parent_guardian"&&window.EdusentiaFamily){
+      content.innerHTML=loading("Loading "+name,{layout:"page"});
+      return;
+    }
     const description=String(subtitle||"Preparing your school workspace");
     content.innerHTML='<div class="page-head eds-loading-pagehead"><div><h3>'+escapeHtml(name)+'</h3>'+
       '<p>'+escapeHtml(description)+'</p></div></div>'+
@@ -816,7 +822,8 @@
     endExternalWorkspaceLoading();
     state.view=item.id;
     byId("pageTitle").textContent=item.label;
-    byId("pageSubtitle").textContent=item.subtitle;
+    byId("pageSubtitle").textContent=role()==="parent_guardian"&&window.EdusentiaFamily
+      ? state.boot?.tenant?.name||"" : item.subtitle;
     byId("mainNav")?.querySelectorAll(".nav-item").forEach(button=>{const active=button.dataset.view===item.id;button.classList.toggle("active",active);button.setAttribute("aria-current",active?"page":"false");});
     setSchoolMobileNav(false);
     setBusy(true);
