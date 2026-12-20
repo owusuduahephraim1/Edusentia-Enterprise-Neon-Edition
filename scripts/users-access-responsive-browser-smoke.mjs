@@ -169,6 +169,12 @@ try{
    await page.close();
  }
  const portalIndex=readFileSync(path.join(root,"index.html"),"utf8");
+ // Run the real loading and navigation functions with the production sticky
+ // observer. A finished-page assertion alone misses a banner on the first paint.
+ const portalShell=readFileSync(path.join(root,"app.js"),"utf8");
+ const loadingSource=portalShell.slice(portalShell.indexOf("  function loading("),portalShell.indexOf("  // Extension modules"));
+ const navigationSource=portalShell.slice(portalShell.indexOf("  let navigationRevision="),portalShell.indexOf("  function registerView("));
+ assert(loadingSource.includes("function showWorkspaceNavigationLoading")&&navigationSource.includes("async function navigate("));
  const shellMarkup=portalIndex.match(/<div id="appShell"[^>]*>[\s\S]*?<\/main><\/section>\s*<\/div>/)[0].replace("app-shell hidden","app-shell").replace('class="nav-list"','class="nav-list gw-nav"');
  for(const width of [1440,768,390,320]){
   const page=await browser.newPage({viewport:{width,height:860}});
@@ -184,7 +190,6 @@ try{
    window.EDS_MASTER_CONFIG={apiBaseUrl:"https://school.invalid"};
    window.EdusentiaParity={safeName:x=>x,downloadBlob:async(name,blob)=>{window.fileHeader=await blob.slice(0,5).text();return {saved:true}}};
    window.EdusentiaShell={state,role:()=>"parent_guardian",featureEnabled:()=>true,escapeHtml:s=>String(s).replaceAll("<","&lt;"),
-    navigate:async id=>{state.view=id;const view=window.EdusentiaFamily.menu().find(m=>m.id===id);document.getElementById("pageTitle").textContent=view.label;await view.render()},
     certified:async name=>name==="finance_portal_report_detail"?{report:{status:"published",student_id:"hidden-id",id:"r",teacher_comment:"Good work"},subjects:[{subject:"Arts",grade:"A",total_score:90},{subject:"Maths",grade:"B",total_score:80}]}:
     {children:[{id:"hidden-id",reports:[{status:"draft",term_name:"Internal draft"},{id:"r",status:"published",term_name:"Term one",average:85,publication:{id:"pub"}}],statement:{outstanding:1250,accounts:[],payments:[{receipt_no:'G-01',amount:20,transaction_date:'2026-12-15'}]}}]}};
    const now=Date.now();
@@ -197,7 +202,17 @@ try{
      children:["Alex","Jo"].map((full_name,i)=>({full_name,id:i?"b":"hidden-id",class_name:"Basic 5",teacher:"Test Teacher",school_year:"2026/2027",term:"Term one",timetable:[{day:"Monday",start:"08:00",end:"09:00",subject:"Arts",teacher:"Subject teacher"}],attendance:[{date:"2026-12-14",status:"present"},{date:"2026-12-15",status:null}]}))});
    };
   });
-  for(const js of ["canonical-report-card-v1.js","guardian-workspace.js"])await page.addScriptTag({path:path.join(root,js)});
+  for(const js of ["canonical-report-card-v1.js","guardian-workspace.js","enterprise-sticky-headers-v8.js"])await page.addScriptTag({path:path.join(root,js)});
+  await page.addScriptTag({content:`(()=>{
+    const {state,role,escapeHtml}=EdusentiaShell,byId=id=>document.getElementById(id);
+    const orderedNavItems=()=>EdusentiaFamily.menu(),externalNavForCurrentSession=()=>null;
+    const endExternalWorkspaceLoading=()=>{},setSchoolMobileNav=()=>{},setSync=()=>{},planUpgradeRequired=()=>false;
+    const setBusy=busy=>byId("content").setAttribute("aria-busy",String(busy));
+    ${loadingSource}
+    ${navigationSource}
+    EdusentiaShell.navigate=navigate;
+    byId("refreshButton").onclick=()=>{window.refreshDone=navigate(state.view);};
+  })()`});
   const names=await page.evaluate(()=>{
     const menu=EdusentiaFamily.menu();
     document.querySelector("#mainNav").innerHTML=menu.map(m=>'<button class="nav-item" data-view="'+m.id+'"><span class="nav-icon">'+m.icon+'</span>'+m.label+'</button>').join("");
@@ -207,7 +222,28 @@ try{
   const click=key=>page.click('[data-gw="'+key+'"]');
   const navigate=name=>page.evaluate(n=>EdusentiaShell.navigate(n),name);
   for(const name of names){
-   await navigate(name);
+   for(const refresh of [false,true]){
+    const snapshot=await page.evaluate(async ({name,refresh})=>{
+     const view=EdusentiaFamily.menu().find(m=>m.id===name);
+     if(refresh)document.querySelector("#refreshButton").click();
+     const done=refresh?window.refreshDone:EdusentiaShell.navigate(name);
+     // The observer has run, but the route is still waiting for navigationPaint.
+     await new Promise(resolve=>requestAnimationFrame(resolve));
+     const dock=document.querySelector(".eds-banner-dock");
+     const loading=document.querySelector("#content .eds-loading--page");
+     const checks={
+      single:document.querySelectorAll(".topbar").length===1&&!document.querySelector("#appShell .page-head"),
+      title:document.querySelector("#pageTitle").textContent===view.label,
+      school:document.querySelector("#pageSubtitle").textContent===EdusentiaShell.state.boot.tenant.name,
+      dock:dock.hidden&&dock.childElementCount===0&&dock.getBoundingClientRect().height===0,
+      progress:loading?.getAttribute("role")==="status"&&document.querySelector("#content").getAttribute("aria-busy")==="true"
+     };
+     await done;
+     checks.settled=dock.hidden&&!document.querySelector("#appShell .page-head,.eds-loading--page")&&document.querySelector("#content").getAttribute("aria-busy")==="false";
+     return checks;
+    },{name,refresh});
+    for(const [key,value] of Object.entries(snapshot))assert.equal(value,true,[width,name,refresh?"refresh":"navigate",key].join(" "));
+   }
    const visible=await page.locator("#content").innerText();
    assert.doesNotMatch(visible,/hidden-id|Internal draft|Operational access|MFA session|CSV|Print|Official PDF unavailable|Android family alerts/);
    assert.equal(await page.locator("#gw-child, .gw .page-head").count(),0);
