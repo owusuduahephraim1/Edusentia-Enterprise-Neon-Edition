@@ -19,7 +19,9 @@
  let revision=0;
  function menu(){
   if(shell().role()!=="parent_guardian")return [];
-  return items.filter(a=>!a[4]||shell().featureEnabled(a[4])).map(([id,label,icon,subtitle])=>({id,label,icon,subtitle,render:()=>render(id,label)}));
+  // The shell reads this before the first navigation paint and on refresh.
+  const schoolName=shell().state.boot?.tenant?.name;
+  return items.filter(a=>!a[4]||shell().featureEnabled(a[4])).map(([id,label,icon,subtitle])=>({id,label,icon,subtitle:schoolName||subtitle,render:()=>render(id,label)}));
  }
  async function call(op,data={}){
   const base=String(window.EDS_MASTER_CONFIG.apiBaseUrl).replace(/\/+$/,"");
