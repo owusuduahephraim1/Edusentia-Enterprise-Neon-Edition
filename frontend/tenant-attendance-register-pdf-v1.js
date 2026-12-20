@@ -153,7 +153,6 @@
     const className=data.class_name||"Class";
     const pColor=/^#[0-9a-f]{6}$/i.test(school.primary_colour||"")?school.primary_colour:COLORS.navy;
     const tableX=34,tableWidth=widths.reduce((a,b)=>a+b,0);
-    const groupTitle=g=>options.singleChild&&g==="review"?"STUDENT":groupLabels[g];
     const fmtWeek=w=>"Week "+Number(w.week_number||0)+"  |  "+niceDate(w.start_date)+" - "+niceDate(teachingWeekEnd(w));
     function newPage(heading,range){
       const p={cmd:[],heading};
@@ -245,11 +244,11 @@
     }
     function renderWeekGroup(week,gender,cursor){
       const group=genderGroup(gender);
-      if(!group.length&&(options.singleChild||gender==="review"))return;
+      if(!group.length&&gender==="review")return;
       const range=fmtWeek(week),pageTitle="WEEKLY ATTENDANCE";
       if(!group.length){
         if(!cursor.page||cursor.y<120)nextLayoutPage(cursor,pageTitle,range);
-        sectionHeader(cursor.page,groupTitle(gender)+" ATTENDANCE REGISTER",range,cursor.y);
+        sectionHeader(cursor.page,groupLabels[gender]+" ATTENDANCE REGISTER",range,cursor.y);
         drawText(cursor.page,"No students registered in this category.",35,cursor.y-28,9,COLORS.muted);
         cursor.y-=77;
         return;
@@ -261,7 +260,7 @@
         if(!cursor.page||cursor.y-37-weeklyHeight(group[offset])-17<LOWEST_BODY_Y){
           nextLayoutPage(cursor,pageTitle,range);
         }
-        sectionHeader(cursor.page,groupTitle(gender)+" ATTENDANCE REGISTER",
+        sectionHeader(cursor.page,groupLabels[gender]+" ATTENDANCE REGISTER",
           range+(offset?"  |  continued":""),cursor.y);
         let y=tableHeader(cursor.page,cursor.y-14);
         const before=offset;
@@ -283,7 +282,7 @@
         }
         const recorded=index.countDays(week.start_date,teachingWeekEnd(week),"recorded");
         const summaryY=y-17;
-        drawText(cursor.page,(options.singleChild?"1 learner":group.length+" learners")+"  |  "+recorded+
+        drawText(cursor.page,group.length+" learners  |  "+recorded+
           " recorded teaching days  |  "+counts.p+" present pupil-days  |  "+counts.a+
           " absences",35,summaryY,8,COLORS.navy,true);
         cursor.y=summaryY-AFTER_SUMMARY_GAP;
@@ -326,11 +325,11 @@
     }
     function renderSummaryGroup(gender,lastWeek,cursor){
       const group=genderGroup(gender);
-      if(!group.length&&(options.singleChild||gender==="review"))return;
+      if(!group.length&&gender==="review")return;
       const through=teachingWeekEnd(lastWeek);
       const range="Cumulative totals from term opening through "+niceDate(through);
       const pageTitle="CUMULATIVE ATTENDANCE";
-      const heading=groupTitle(gender)+" - CUMULATIVE ATTENDANCE";
+      const heading=groupLabels[gender]+" - CUMULATIVE ATTENDANCE";
       const subtitle="Through Week "+lastWeek.week_number;
       if(!group.length){
         if(!cursor.page||cursor.y<120)nextLayoutPage(cursor,pageTitle,range);
@@ -366,7 +365,7 @@
           for(const key of ["p","a","l","e"])sums[key]+=c[key];
         });
         const summaryY=y-17;
-        drawText(cursor.page,(options.singleChild?"1 learner":group.length+" learners")+"  |  Present: "+sums.p+
+        drawText(cursor.page,group.length+" learners  |  Present: "+sums.p+
           "  |  Absent: "+sums.a+"  |  Late: "+sums.l+"  |  Excused: "+sums.e,
           35,summaryY,8.5,COLORS.navy,true);
         cursor.y=summaryY-AFTER_SUMMARY_GAP;
@@ -389,6 +388,9 @@
       drawText(page,"Page "+(i+1)+" of "+pages.length,807,19,6.7,COLORS.muted,false,"right");
     });
 
+    return encodePdf(pages,logo,WIDTH,HEIGHT);
+  }
+  function encodePdf(pages,logo,width,height){
     const objects=[null];
     function alloc(body=""){objects.push(body);return objects.length-1;}
     const catalogId=alloc(),pagesId=alloc();
@@ -404,7 +406,7 @@
     for(const page of pages){
       const stream=bytes(page.cmd.join("\n")+"\n");
       const streamId=alloc([bytes("<< /Length "+stream.length+" >>\nstream\n"),stream,bytes("endstream")]);
-      const pageId=alloc("<< /Type /Page /Parent "+pagesId+" 0 R /MediaBox [0 0 "+WIDTH+" "+HEIGHT+
+      const pageId=alloc("<< /Type /Page /Parent "+pagesId+" 0 R /MediaBox [0 0 "+width+" "+height+
         "] /Resources << /Font << /FR "+fontId+" 0 R /FB "+boldId+" 0 R >>"+
         (imageId?" /XObject << /Logo "+imageId+" 0 R >>":"")+
         " >> /Contents "+streamId+" 0 R >>");
@@ -429,6 +431,7 @@
     return new Blob(out,{type:"application/pdf"});
   }
   async function schoolLogo(){
+    if(typeof document==="undefined")return null;
     try{
       // Prefer the already authenticated school branding image instead of re-fetching
       // and potentially revoking the sidebar's current R2 object URL.
@@ -468,11 +471,97 @@
     }
     return filename;
   }
+  // One linked learner, one A4 sheet. Use the same school calendar, symbols
+  // and attendance calculations as the full class register.
+  function studentPage(data,logo){
+    const index=getRecords(data),student=index.students[0],school=data.school||{};
+    const weeks=index.weeks,through=teachingWeekEnd(weeks[weeks.length-1]);
+    const total=index.stats(student,data.term_start,through),rate=index.rate(student,through);
+    const recorded=index.countDays(data.term_start,through,"recorded");
+    const p={cmd:[]},navy=COLORS.navy,white="#ffffff";
+    const label=(value,x,y,size,color=COLORS.ink,bold=false,align="left",width=0)=>{
+      if(width)size=Math.max(7,Math.min(size,Math.floor(10*width/(textWidth(value,1)||1))/10));
+      drawText(p,value,x,y,size,color,bold,align,width);
+    };
+    rect(p,28,732,539,82,navy);
+    rect(p,28,812,539,3,"#13b9ab");
+    if(logo)p.cmd.push("q 55 0 0 55 42 745 cm /Logo Do Q");
+    const left=logo?112:44;
+    label(school.name||"School",left,788,16,white,true,"left",525-left);
+    label(school.motto||"",left,771,9,"#d9edff",false,"left",525-left);
+    label("Student Attendance Report",left,746,13,white,true);
+
+    label(student.name,28,705,16,navy,true,"left",310);
+    label("Admission No.  "+(student.admission_no||"-"),358,706,10,COLORS.muted,false,"left",190);
+    label([data.class_name,data.academic_year,data.term].filter(Boolean).join("   /   "),28,685,10,COLORS.muted,true,"left",225);
+    label("Class teacher: "+(data.main_teacher||"Not assigned"),273,685,10,COLORS.muted,false,"left",270);
+
+    const metrics=[
+      ["Present",total.p,COLORS.green,"#e8f7f2"],["Absent",total.a,COLORS.red,"#fff0f0"],
+      ["Late",total.l,COLORS.amber,"#fff7df"],["Excused",total.e,COLORS.purple,"#f4efff"],
+      ["Attendance",rate,COLORS.blue,"#e9f2ff"]
+    ];
+    metrics.forEach(([name,value,tone,wash],i)=>{
+      const x=28+i*109;
+      rect(p,x,608,103,58,wash);
+      rect(p,x,664,103,2,tone);
+      label(name,x+10,646,10,tone,true);
+      label(value,x+10,619,20,navy,true);
+    });
+
+    label("Weekly attendance",28,582,13,navy,true);
+    label(niceDate(data.term_start)+"  -  "+niceDate(through),560,583,10,COLORS.muted,false,"right");
+    const headers=["Week","Dates","Mon","Tue","Wed","Thu","Fri","Present","Absent","Late","Excused"];
+    const centers=[49,120,195,236,277,318,359,403,450,494,540];
+    rect(p,28,544,539,25,navy);
+    headers.forEach((title,i)=>label(title,centers[i],553,8.8,white,true,"center"));
+    const tones={I:COLORS.green,"I(L)":COLORS.amber,E:COLORS.purple,H:COLORS.purple,U:COLORS.amber,F:COLORS.muted};
+    // The portal limits term dates to a school year (at most 54 week buckets).
+    const height=Math.min(28,420/weeks.length),font=Math.min(10,height*.79);
+    const counts=(c,y,size,color)=>[c.p,c.a,c.l,c.e].forEach((n,i)=>
+      label(n,centers[7+i],y,size,color||(!n?COLORS.muted:metrics[i][2]),true,"center"));
+    const shortDate=day=>new Date(day+"T00:00:00Z").toLocaleDateString("en-GB",{day:"2-digit",month:"short",timeZone:"UTC"});
+    weeks.forEach((week,i)=>{
+      const end=teachingWeekEnd(week),base=544-(i+1)*height,mid=base+height/2,y=mid-font*.34;
+      if(i%2===0)rect(p,28,base,539,height,"#f2f7fc");
+      label(week.week_number,centers[0],y,font,navy,true,"center");
+      const dates=week.start_date>end?"-":shortDate(week.start_date)+" - "+shortDate(end);
+      label(dates,centers[1],y,Math.min(font,9.4),COLORS.ink,false,"center",99);
+      for(let day=0;day<5;day++){
+        const mark=index.symbol(student,shiftDate(week.week_start,day)),x=centers[day+2];
+        if(mark==="ⓧ")drawCircledAbsent(p,x,mid,Math.min(5,height*.35));
+        else if(mark)label(mark,x,y,font,tones[mark],true,"center");
+      }
+      counts(index.stats(student,week.start_date,end),y,font);
+      line(p,28,base,567,base);
+    });
+    const bottom=544-height*weeks.length;
+    for(const x of [68,173,380])line(p,x,544,x,bottom);
+    rect(p,28,bottom-26,539,26,"#e0edfc");
+    label("Term totals",38,bottom-17,10,navy,true);
+    label(recorded+" recorded teaching "+(recorded===1?"day":"days"),135,bottom-17,9,COLORS.muted);
+    counts(total,bottom-17,10,navy);
+
+    const key=bottom-49;
+    label("I   Present",30,key,9,COLORS.green,true);
+    drawCircledAbsent(p,101,key+3);
+    label("Absent",110,key,9,COLORS.red,true);
+    label("I(L)   Late",165,key,9,COLORS.amber,true);
+    label("E   Excused",235,key,9,COLORS.purple,true);
+    label("H   Closed",314,key,9,COLORS.purple,true);
+    label("U   Unmarked",389,key,9,COLORS.amber,true);
+    label("F   Upcoming",488,key,9,COLORS.muted,true);
+    label("Late arrivals count as present. The attendance rate uses only days marked present or absent.",28,key-17,9,COLORS.muted);
+    line(p,28,46,567,46,COLORS.line,1);
+    label("Developed by Nana K IT Solutions Consult",28,30,8,COLORS.muted);
+    label("Generated "+new Date(data.generated_at||Date.now()).toLocaleDateString("en-GB")+"   |   Page 1 of 1",560,30,8,COLORS.muted,false,"right");
+    return encodePdf([p],logo,595,842);
+  }
   async function studentRegister(data){
     const id=data?.students?.[0]?.enrollment_id;
     if(!id||data.students.length!==1||!data.marks.every(m=>m.enrollment_id===id))
       throw new Error("Select one child for this attendance register.");
-    return buildBlob(data,{singleChild:true},await schoolLogo());
+    return studentPage(data,await schoolLogo());
   }
   window.EdusentiaAttendancePdf=Object.freeze({buildBlob,studentRegister,download,getRecords,teachingWeekEnd});
 })();
