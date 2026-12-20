@@ -179,12 +179,14 @@ try{
   await page.evaluate(()=>{
    const state={view:"dashboard",session:{user:{displayName:"Test Parent With A Long Family Name",email:"test@school.invalid"}},boot:{tenant:{name:"Test school"}}};
    document.getElementById("userName").textContent=state.session.user.displayName;
+   document.getElementById("userRole").textContent="Parent";
+   document.getElementById("brandLogo").remove();
    window.EDS_MASTER_CONFIG={apiBaseUrl:"https://school.invalid"};
    window.EdusentiaParity={safeName:x=>x,downloadBlob:async(name,blob)=>{window.fileHeader=await blob.slice(0,5).text();return {saved:true}}};
    window.EdusentiaShell={state,role:()=>"parent_guardian",featureEnabled:()=>true,escapeHtml:s=>String(s).replaceAll("<","&lt;"),
     navigate:async id=>{state.view=id;const view=window.EdusentiaFamily.menu().find(m=>m.id===id);document.getElementById("pageTitle").textContent=view.label;await view.render()},
     certified:async name=>name==="finance_portal_report_detail"?{report:{status:"published",student_id:"hidden-id",id:"r",teacher_comment:"Good work"},subjects:[{subject:"Arts",grade:"A",total_score:90},{subject:"Maths",grade:"B",total_score:80}]}:
-    {children:[{id:"hidden-id",reports:[{status:"draft",term_name:"Internal draft"},{id:"r",status:"published",term_name:"Term one",average:85,publication:{id:"pub"}}],statement:{outstanding:50,accounts:[],payments:[{receipt_no:'G-01',amount:20,transaction_date:'2026-12-15'}]}}]}};
+    {children:[{id:"hidden-id",reports:[{status:"draft",term_name:"Internal draft"},{id:"r",status:"published",term_name:"Term one",average:85,publication:{id:"pub"}}],statement:{outstanding:1250,accounts:[],payments:[{receipt_no:'G-01',amount:20,transaction_date:'2026-12-15'}]}}]}};
    const now=Date.now();
    const updates=["attendance","report"].map((kind,i)=>({id:"n"+i,kind,detail:"Test update "+i,due_at:new Date(now-i*86400000).toISOString(),read_at:null}));
    window.fetch=async(url,opts)=>{
@@ -210,10 +212,12 @@ try{
    assert.doesNotMatch(visible,/hidden-id|Internal draft|Operational access|MFA session|CSV|Print|Official PDF unavailable|Android family alerts/);
    assert.equal(await page.locator("#gw-child, .gw .page-head").count(),0);
    assert((await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1&&document.querySelector(".gw").scrollWidth<=document.querySelector(".gw").clientWidth+1)),name+" overflows at "+width);
-   if(width===1440||width===390)await page.screenshot({path:"artifacts/users-access-responsive/parent-"+width+"-"+name+".png",fullPage:true});
+   if(width===1440||width===390)await page.screenshot({animations:"disabled",path:"artifacts/users-access-responsive/parent-"+width+"-"+name+".png",fullPage:true});
    if(name==="dashboard"){
     assert.equal(await page.locator(".gw-profile").count(),1);
     assert.equal(await page.locator(".gw-stat").count(),4);
+    if(width>=1200)assert(await page.locator("#userName").evaluate(el=>el.scrollHeight<=el.clientHeight+1&&el.scrollWidth<=el.clientWidth+1));
+    else if(width<=390)await page.waitForFunction(()=>document.getElementById("sidebar").getBoundingClientRect().right<=1);
     await click("switch");await page.click('dialog [data-arg="1|dashboard"]');await page.getByText("Jo",{exact:true}).waitFor();
     assert.doesNotMatch(await page.locator("#content").innerText(),/85\.0%/);
     await click("switch");await page.click('dialog [data-arg="0|dashboard"]');await page.getByText("Alex",{exact:true}).waitFor();
@@ -237,6 +241,7 @@ try{
     assert.equal(await page.locator(".gw-exceptions .gw-row").count(),0);await click("days");assert.equal(await page.locator(".gw-exceptions .gw-row").count(),2);
    }
    if(name==="family_fees"){
+    assert(await page.locator(".gw-balance h2").evaluate(el=>el.clientHeight<parseFloat(getComputedStyle(el).lineHeight)*1.5),"Balance should fit one line at "+width);
     await click("receipt");assert.match(await page.locator("dialog").innerText(),/G-01/);await click("close");
     await click("momo");assert.match(await page.locator("dialog a").getAttribute("href"),/^mailto:fees@school.invalid/);await click("close");
    }
@@ -247,6 +252,36 @@ try{
     await click("all");await page.waitForFunction(()=>document.querySelector("#notificationBadge").textContent==="0");
     await page.click('[data-arg="prefs"]');await page.locator("#gw-prefs button").click();await page.waitForFunction(()=>window.savedPrefs?.categories.length===6);
    }
+  }
+  // Android consent, quiet hours and opt-out with a synthetic device bridge.
+  if(width===390){
+   await page.evaluate(()=>{
+    const previous=window.fetch;
+    window.actions=[];
+    if(!crypto.randomUUID)crypto.randomUUID=()=>String(Math.random());
+    window.EdusentiaAndroidPush={postMessage(s){
+     const {id,type}=JSON.parse(s);
+     window.actions.push(type);
+     this.onmessage({data:JSON.stringify({id,status:"ok",token:"synthetic",deviceId:"synthetic"})});
+    }};
+    window.fetch=async(url,opts)=>{
+     if(url.endsWith("/family"))return previous(url,opts);
+     if(opts.method==="GET")return Response.json({enabled:true,registeredDeviceCount:0});
+     window.actions.push(opts.method);
+     if(opts.method==="PUT")window.quiet=JSON.parse(opts.body).quietStart;
+     return Response.json({registered:true,updated:1});
+    };
+   });
+   await page.addScriptTag({path:path.join(root,"native-smart-push-optin.js")});
+   await navigate("notifications");await page.click('[data-arg="prefs"]');
+   await page.locator("#gw-prefs [name=phone]").check();
+   await page.locator("#gw-prefs [name=start]").fill("21:00");
+   assert.deepEqual(await page.evaluate(()=>window.actions),[]);
+   await page.locator("#gw-prefs button").click();
+   await page.waitForFunction(()=>window.quiet==="21:00");
+   await page.locator("#gw-prefs [name=phone]").uncheck();await page.locator("#gw-prefs button").click();
+   await page.waitForFunction(()=>window.actions.includes("disable"));
+   assert.deepEqual(await page.evaluate(()=>window.actions),["enable","POST","confirm","PUT","DELETE","disable"]);
   }
   await page.evaluate(()=>{EdusentiaShell.featureEnabled=()=>false});
   assert.equal(await page.evaluate(()=>EdusentiaFamily.menu().some(x=>x.id==="family_fees")),false);
