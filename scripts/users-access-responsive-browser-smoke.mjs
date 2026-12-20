@@ -215,6 +215,7 @@ try{
    if(width===1440||width===390)await page.screenshot({animations:"disabled",path:"artifacts/users-access-responsive/parent-"+width+"-"+name+".png",fullPage:true});
    if(name==="dashboard"){
     assert.equal(await page.locator(".gw-profile").count(),1);
+    assert(await page.locator('[data-gw=switch]').evaluate(b=>b.scrollHeight<=b.clientHeight+1&&b.scrollWidth<=b.clientWidth+1),"Switch child label must fit at "+width);
     assert.equal(await page.locator(".gw-stat").count(),4);
     if(width>=1200)assert(await page.locator("#userName").evaluate(el=>el.scrollHeight<=el.clientHeight+1&&el.scrollWidth<=el.clientWidth+1));
     else if(width<=390)await page.waitForFunction(()=>document.getElementById("sidebar").getBoundingClientRect().right<=1);
