@@ -1,0 +1,56 @@
+name: Family portal class details (OWNER-PROTECTED)
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'scripts/family-portal-schools.mjs'
+      - 'database/reference-compat/0124_family_portal.sql'
+      - 'tests/family-portal-0124.sql'
+      - '.github/workflows/family-portal-0124.yml'
+  push:
+    branches: [main]
+    paths: ['.github/workflows/family-portal-0124.yml']
+permissions:
+  contents: read
+concurrency:
+  group: cloudflare-worker-production
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Linked children, assigned teacher and family visibility in disposable PostgreSQL
+        run: |
+          set -euo pipefail
+          node --check scripts/family-portal-schools.mjs
+          sudo systemctl start postgresql
+          { sed '/0114_family_alerts.sql/,$d' tests/family-alerts.sql
+            cat database/reference-compat/0114_family_alerts.sql
+            echo
+            cat database/reference-compat/0115_guardian_workspace.sql
+            echo
+            sed '/^-- SCENARIO/,$d' tests/family-portal-0124.sql
+            cat database/reference-compat/0124_family_portal.sql
+            sed '1,/0114_family_alerts.sql/d; /RAISE EXCEPTION .child./q' tests/family-alerts.sql
+            sed '1,/^-- SCENARIO/d' tests/family-portal-0124.sql
+            sed '1,/RAISE EXCEPTION .child./d' tests/family-alerts.sql
+          } | sudo -u postgres psql -X -v ON_ERROR_STOP=1
+  release:
+    needs: verify
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'owusuduahephraim1/Edusentia-Enterprise-Neon-Edition' && github.actor == 'owusuduahephraim1' && github.triggering_actor == github.actor
+    environment: paystack-live-verification
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          path: release
+          persist-credentials: false
+      - name: Verify school identities, apply guardian detail migration and verify template lock
+        env:
+          BOOTSTRAP_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL || secrets.DATABASE_URL }}
+        run: node release/scripts/family-portal-schools.mjs
