@@ -153,6 +153,7 @@
     const className=data.class_name||"Class";
     const pColor=/^#[0-9a-f]{6}$/i.test(school.primary_colour||"")?school.primary_colour:COLORS.navy;
     const tableX=34,tableWidth=widths.reduce((a,b)=>a+b,0);
+    const groupTitle=g=>options.singleChild&&g==="review"?"STUDENT":groupLabels[g];
     const fmtWeek=w=>"Week "+Number(w.week_number||0)+"  |  "+niceDate(w.start_date)+" - "+niceDate(teachingWeekEnd(w));
     function newPage(heading,range){
       const p={cmd:[],heading};
@@ -244,11 +245,11 @@
     }
     function renderWeekGroup(week,gender,cursor){
       const group=genderGroup(gender);
-      if(!group.length&&gender==="review")return;
+      if(!group.length&&(options.singleChild||gender==="review"))return;
       const range=fmtWeek(week),pageTitle="WEEKLY ATTENDANCE";
       if(!group.length){
         if(!cursor.page||cursor.y<120)nextLayoutPage(cursor,pageTitle,range);
-        sectionHeader(cursor.page,groupLabels[gender]+" ATTENDANCE REGISTER",range,cursor.y);
+        sectionHeader(cursor.page,groupTitle(gender)+" ATTENDANCE REGISTER",range,cursor.y);
         drawText(cursor.page,"No students registered in this category.",35,cursor.y-28,9,COLORS.muted);
         cursor.y-=77;
         return;
@@ -260,7 +261,7 @@
         if(!cursor.page||cursor.y-37-weeklyHeight(group[offset])-17<LOWEST_BODY_Y){
           nextLayoutPage(cursor,pageTitle,range);
         }
-        sectionHeader(cursor.page,groupLabels[gender]+" ATTENDANCE REGISTER",
+        sectionHeader(cursor.page,groupTitle(gender)+" ATTENDANCE REGISTER",
           range+(offset?"  |  continued":""),cursor.y);
         let y=tableHeader(cursor.page,cursor.y-14);
         const before=offset;
@@ -282,7 +283,7 @@
         }
         const recorded=index.countDays(week.start_date,teachingWeekEnd(week),"recorded");
         const summaryY=y-17;
-        drawText(cursor.page,group.length+" learners  |  "+recorded+
+        drawText(cursor.page,(options.singleChild?"1 learner":group.length+" learners")+"  |  "+recorded+
           " recorded teaching days  |  "+counts.p+" present pupil-days  |  "+counts.a+
           " absences",35,summaryY,8,COLORS.navy,true);
         cursor.y=summaryY-AFTER_SUMMARY_GAP;
@@ -325,11 +326,11 @@
     }
     function renderSummaryGroup(gender,lastWeek,cursor){
       const group=genderGroup(gender);
-      if(!group.length&&gender==="review")return;
+      if(!group.length&&(options.singleChild||gender==="review"))return;
       const through=teachingWeekEnd(lastWeek);
       const range="Cumulative totals from term opening through "+niceDate(through);
       const pageTitle="CUMULATIVE ATTENDANCE";
-      const heading=groupLabels[gender]+" - CUMULATIVE ATTENDANCE";
+      const heading=groupTitle(gender)+" - CUMULATIVE ATTENDANCE";
       const subtitle="Through Week "+lastWeek.week_number;
       if(!group.length){
         if(!cursor.page||cursor.y<120)nextLayoutPage(cursor,pageTitle,range);
@@ -365,7 +366,7 @@
           for(const key of ["p","a","l","e"])sums[key]+=c[key];
         });
         const summaryY=y-17;
-        drawText(cursor.page,group.length+" learners  |  Present: "+sums.p+
+        drawText(cursor.page,(options.singleChild?"1 learner":group.length+" learners")+"  |  Present: "+sums.p+
           "  |  Absent: "+sums.a+"  |  Late: "+sums.l+"  |  Excused: "+sums.e,
           35,summaryY,8.5,COLORS.navy,true);
         cursor.y=summaryY-AFTER_SUMMARY_GAP;
@@ -467,5 +468,11 @@
     }
     return filename;
   }
-  window.EdusentiaAttendancePdf=Object.freeze({buildBlob,download,getRecords,teachingWeekEnd});
+  async function studentRegister(data){
+    const id=data?.students?.[0]?.enrollment_id;
+    if(!id||data.students.length!==1||!data.marks.every(m=>m.enrollment_id===id))
+      throw new Error("Select one child for this attendance register.");
+    return buildBlob(data,{singleChild:true},await schoolLogo());
+  }
+  window.EdusentiaAttendancePdf=Object.freeze({buildBlob,studentRegister,download,getRecords,teachingWeekEnd});
 })();
