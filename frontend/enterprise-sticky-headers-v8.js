@@ -28,6 +28,13 @@
         shell.style.setProperty("--eds-banner-dock-height",newValue);
     };
     const synchronize=()=>{
+      // Parent pages use the blue topbar throughout navigation. Discard only
+      // the temporary loading title before paint, keeping the live status,
+      // real action headers and the standard staff docking behaviour intact.
+      const head=content.firstElementChild;
+      if(head?.matches(".eds-loading-pagehead")&&shell.querySelector("#mainNav.gw-nav")){
+        head.remove();
+      }
       const first=content.firstElementChild;
       // Licensing has an existing documented nonsticky banner exception:
       // do not pin a large billing control header over its transaction grid.
