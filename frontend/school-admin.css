@@ -1033,3 +1033,42 @@ body #appShell.sa-admin .topbar{
   & .form-grid{grid-template-columns:1fr}
   @media(max-width:1050px){grid-template-columns:minmax(0,1fr)}
 }
+
+/* Teacher archive, analytics, alerts and the staff security dialog. */
+#appShell.teacher-portal #content {
+  & .ar-top header h2{display:none}
+  & .ar-top header>div small{font-size:16px;color:#0a2859;font-weight:750}
+  & .ar-card,& .ar-root nav{background:white;border:1px solid var(--line);border-radius:15px;padding:18px;box-shadow:0 4px 14px #152f6010}
+  & .ar-root nav{display:flex;flex-wrap:wrap;gap:6px;padding:9px}
+  & .ar-root nav button{background:white;color:#254367;border:0;border-radius:8px;padding:11px}
+  & .ar-root nav [aria-pressed=true]{background:#064fc2;color:white}
+  & .ar-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:15px}
+  & .ar-metrics>div{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:4px 12px;background:#f6f9ff;border:1px solid var(--line);padding:16px;border-radius:13px}
+  & .ar-metrics b{font-size:24px;color:var(--ink)}
+  & :is(.ar-card h3,[data-notification-id] h4){display:flex;align-items:center;gap:10px;color:var(--ink);margin:0 0 6px}
+  & .analytics-bars .bar-item{display:grid;grid-template-columns:minmax(0,1fr) minmax(80px,1fr) 56px;gap:12px;align-items:center;padding:10px 0}
+  & .analytics-bars .bar-item label,& .analytics-bars .bar-item strong{display:block;overflow:visible;white-space:normal;overflow-wrap:anywhere;line-height:1.45}
+  & .analytics-bars .bar-item small{display:block;color:#536785;margin-top:4px}
+  & .analytics-bars .bar-item b:after{content:none}
+  & .analytics-bars .bar-track span{background:var(--hue,#0752c8)}
+  & [data-notification-id]{border-left:4px solid #0752c8;overflow-wrap:anywhere;gap:14px}
+  & [data-notification-id][style*="opacity"]{background:#f8faff;border-left-color:#adbdd1;opacity:1!important}
+  & .managed-card-list:has([data-notification-id]){max-height:none;overflow:visible}
+  @media(max-width:1150px){
+    & .ar-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+    & .analytics-bars .bar-item{grid-template-columns:minmax(0,1fr) auto}
+    & .analytics-bars .bar-track{grid-column:1/-1;grid-row:2}
+  }
+  @media(max-width:620px){
+    & .ar-metrics>div{grid-template-columns:1fr;padding:10px}
+    & .ar-root nav button{flex:1 1 42%;white-space:normal}
+    & .ar-card{padding:12px}
+    & .ar-tools>*{flex:1 1 100%;min-width:0}
+  }
+}
+#staffMfaDialog.eds-correction-dialog{width:min(460px,94vw);padding:0;border:none;border-radius:18px;background:white;color:#10264b;box-shadow:0 24px 80px #021e5144;max-height:90dvh;overflow:auto}
+#staffMfaDialog::backdrop{background:#041a3c80}
+#staffMfaDialog .form-stack{display:grid;padding:0 22px 22px;gap:18px}
+#staffMfaDialog #staffSecurityTitle{background:linear-gradient(112deg,#061b48,#00357f 66%,#0759c8);color:white;font-size:21px;padding:22px;margin:0 -22px}
+#staffMfaDialog [role=status]{margin:0;padding:14px;line-height:1.6;background:#eef5ff;border-radius:12px}
+#staffMfaDialog .page-actions{display:flex;flex-wrap:wrap;gap:10px;justify-content:flex-end}
