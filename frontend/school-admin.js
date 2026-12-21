@@ -97,7 +97,7 @@
     while(walker.nextNode()){
       const n=walker.currentNode,s=n.data.trim();
       if(!s||n.parentElement.closest("style,script,textarea,select,svg,dialog,.sa-copy,[contenteditable]"))continue;
-      if(s.startsWith("{")&&s.endsWith("}")){
+      if((s.startsWith("{")&&s.endsWith("}"))||(s.startsWith("[")&&s.endsWith("]")&&n.parentElement.matches("pre,.json-preview"))){
         try{
           const data=JSON.parse(s);
           const checks=["healthy","database","storage","backup"].filter(k=>typeof data[k]==="boolean");
@@ -392,7 +392,7 @@
         if(bell&&$(".sa-icon",bell))bell.textContent=oldBell;
         return;
       }
-      const view=$("[data-accountant-directory-root],[data-accountant-directory-loading]")?"accounts":shell.state.view;
+      const view=$(".ss .sstabs")?"student_services":$("[data-accountant-directory-root],[data-accountant-directory-loading]")?"accounts":shell.state.view;
       root.dataset.saView=view;
       header(view);enhance(view);readable();decorate();tables(view);
     }finally{

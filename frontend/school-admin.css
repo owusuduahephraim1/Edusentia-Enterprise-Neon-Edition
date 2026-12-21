@@ -264,3 +264,5 @@ body #appShell.sa-admin .topbar{
   #appShell.sa-admin #content .sa-link{min-width:0;width:100%}
   #appShell.sa-admin #content .sa-link small{white-space:normal}
 }
+
+#appShell.sa-admin #content .ar-top h2{display:none!important}

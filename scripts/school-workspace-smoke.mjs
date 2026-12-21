@@ -15,10 +15,17 @@ function fixtures(){
     list_report_cards_v6:{rows,total:24},list_headteachers:{rows:rows.slice(0,1)},list_teachers:{rows:rows.slice(0,3)},
     list_school_closures:[{id:"school-break",closure_type:"public_holiday",reason:"School holiday",start_date:"2026-09-15",end_date:"2026-09-15"}],
     get_school_license_capacity_console:{capacity:[{used:24,limit:500}],snapshot:{expires_at:"2026-12-21"},plan:{name:"Professional",code:"professional"}},
+    list_audit_events_v2:{rows:[{action:"SELECT",created_at:"2026-12-21T08:00Z",record_id:"00000000-0000-4444-bbbb-555555555555",table_name:"school_records"}]},
+    list_profiles_with_access:{profiles:rows.map(r=>({...r,email:r.id+"@qa.invalid",active:true,role:"class_teacher",access:[]}))},
     list_audit_archives_v1:{rows:[]}
   }[key]||{});
   window.EdusentiaApi={bootstrap:async()=>data,certifiedRpc:async key=>({result:await rpc(key)}),licenseStatus:async()=>data};
-  window.EdusentiaFinanceRuntime={S:{role:"system_admin",boot:data,client:{}},rpc:async()=>[]};
+  const empty=async()=>({});
+  Object.assign(EdusentiaApi,{guardianAccountRecords:empty,ghanaProfile:async()=>({profile:{levels:[],evidence:{}}}),ghanaReadiness:empty,ghanaExamReadiness:empty,ghanaAcademicAlignment:empty,ghanaCurriculum:empty,
+    request:async(url,options)=>({result:url.includes("archive-records")?(options.body.op==="terms"?[{year:"2026/2027",term:"Term 1",active:true,id:"term"}]:{rows:[],documents:[]}):config})});
+  const client=window.EdusentiaCompatClient={auth:{onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}}),getSession:async()=>({data:{session:{user:{id:"synthetic"}}}})},
+    rpc:async key=>({data:key==="student_services_session"?{app_role:"system_admin",capabilities:{admissions_read:true,discipline_read:true,health_read:true,communications_read:true,hostel_read:true,alumni_read:true,manage_staff:true}}:key==="hr_staff_directory"?{rows:rows.slice(0,3),metrics:{active:3}}:{}})};
+  window.EdusentiaFinanceRuntime={S:{role:"system_admin",boot:data,client},rpc:async()=>[]};
   window.qaStart=()=>{
     const {state,orderedNavItems}=EdusentiaShell;
     state.session={membership:{role:"system_admin"},user:{id:"synthetic"}};state.boot=data;
@@ -41,7 +48,7 @@ for(const width of [1440,390,320,1024]){
   await page.route("**/*",route=>{
     const u=new URL(route.request().url()),file=u.pathname.slice(1);
     if(u.hostname!=="school.invalid"||!/^[a-z0-9./_-]+$/i.test(file)||file.includes(".."))return route.abort();
-    if(file.endsWith(".js")&&!/^(app|archive-records|ghana-standards|parity-[\w-]+|enterprise-sticky-headers-v[78]|tenant-class-teacher-workspace-parity-v1|tenant-accountant-student-roles-v2|teacher-planning-library|sba-scores|school-admin)\.js$/.test(file))return route.fulfill({body:"",contentType:"text/javascript"});
+    if(file.endsWith(".js")&&!/^(app|archive-records|ghana-standards|parity-[\w-]+|enterprise-sticky-headers-v[78]|tenant-class-teacher-workspace-parity-v1|tenant-accountant-student-roles-v2|tenant-student-services-v1|tenant-hr-staff-v1|teacher-planning-library|sba-scores|school-admin)\.js$/.test(file))return route.fulfill({body:"",contentType:"text/javascript"});
     try{
       let body=readFileSync("frontend/"+file);
       if(file==="app.js")body=body.toString().split('  if("serviceWorker" in navigator){')[0]+"  window.qaNav=renderNav;})();";
@@ -51,12 +58,15 @@ for(const width of [1440,390,320,1024]){
   await page.goto("https://school.invalid/index.html");
   await page.evaluate(()=>qaStart());
   await page.waitForSelector("#mainNav .accounts-directory-nav-item",{state:"attached"});
-  const routes=await page.locator("#mainNav .nav-item").evaluateAll(nodes=>nodes.map(n=>n.dataset.view||"accounts"));
+  await page.waitForSelector("#studentServicesNav",{state:"attached"});
+  const routes=await page.locator("#mainNav .nav-item").evaluateAll(nodes=>nodes.map(n=>n.dataset.view||(n.id==="studentServicesNav"?"student_services":"accounts")));
   console.log("Menu",width,routes.join(" "));
-  assert.deepEqual(routes,order);
+  if(JSON.stringify(routes)!==JSON.stringify(order))errors.push("menu "+routes.join(" "));
   for(const view of order){
-    if(view==="accounts")await page.locator("#mainNav .accounts-directory-nav-item").evaluate(b=>b.click());
-    else await page.evaluate(id=>EdusentiaShell.navigate(id),view);
+    if(view==="student_services")await page.locator("#studentServicesNav").evaluate(b=>b.click());
+    else if(view==="accounts")await page.locator("#mainNav .accounts-directory-nav-item").evaluate(b=>b.click());
+    else await page.locator('#mainNav [data-view="'+view+'"]').evaluate(b=>b.click());
+    await page.waitForFunction(()=>document.getElementById("content").getAttribute("aria-busy")!=="true");
     await page.waitForTimeout(45);
     const info=await page.evaluate(()=>{
       const content=document.querySelector("#content");
