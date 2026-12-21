@@ -71,6 +71,10 @@
     if(title&&titles[view]&&label(title)!==titles[view])title.textContent=titles[view];
     if(subtitle&&subs[view]&&label(subtitle)!==subs[view])subtitle.textContent=subs[view];
     const boot=shell.state.boot||{},t=boot.tenant||{},plan=boot.license?.plan||{};
+    if(view==="plan_upgrade"){
+      const name=t.name||shell.state.session?.membership?.tenantName||"";
+      if(subtitle&&name&&label(subtitle)!==name)subtitle.textContent=name;
+    }
     const meta=[t.public_school_code||t.tenant_code||t.code||shell.state.session?.membership?.tenantCode,plan.name||plan.code||t.plan_code].filter(Boolean).join(" · ");
     let card=$(".sa-school",app);
     if(!card){card=el("div","sa-school");$(".topbar-actions",app)?.prepend(card);}
@@ -472,7 +476,7 @@
       const card=$("#restoreZipFile").closest(".panel");
       if(card&&!$(".sa-notice",card))notice(card,"Restore will replace current data.","sa-danger");
     }
-    if(view==="license_capacity"||view==="plan_upgrade")plans(view);
+    if(view==="license_capacity")plans(view);
   }
   // School-admin registers use the original bound actions and scoped API responses.
   Object.assign(paths,{

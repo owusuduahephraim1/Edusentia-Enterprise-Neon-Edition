@@ -14,7 +14,7 @@ const schoolAssets=[
   "app.js",
   // System-wide Users and Access must be verified on the actual live
   // Cloudflare custom domain, not inferred from a successful GitHub merge.
-  "parity-enterprise-workspaces.js",
+  "parity-enterprise-workspaces.js","edusentia-billing.js",
   "users-access-responsive-v1.css",
   "enterprise-design-system.css",
   "enterprise-admin-detail.css",
