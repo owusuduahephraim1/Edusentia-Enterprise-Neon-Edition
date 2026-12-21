@@ -75,6 +75,7 @@ function fixtures(){
     createBillingCheckout:async payload=>{window.qaCheckout=payload;throw Error("Synthetic checkout only");},
     verifyBillingPayment:async ref=>{window.qaVerify=ref;},activateLicense:async code=>{window.qaActivation=code;throw Error("Synthetic code only");},guardianAccountRecords:empty,ghanaProfile:async()=>({profile:{levels:[],evidence:{}}}),ghanaReadiness:empty,ghanaExamReadiness:empty,ghanaAcademicAlignment:empty,ghanaCurriculum:empty,
     request:async(url,options)=>({result:url.includes("school-readiness")?{issues:[{class_name:"Basic 4",subject_name:"Science",teacher:"Test Teacher",issue:"Missing scores",affected:8}],learners:24,published:16,blocked:8,writable:true,ready:false,classes:1}:
+      url.includes("teaching-library/context")&&data.capabilities.role.endsWith("_teacher")?{...config,settings:{enabled:true},assignments:[{class_id:"class",class_name:"Basic 4",subject_id:"arts",subject_name:"Creative Arts"}]}:
       url.includes("sba/context")?{...config,enabled:true,assignments:[{class_id:"class",subject_id:"arts",class_name:"Basic 4",subject_name:"Creative Arts"}],scopes:[{class_id:"class",subject_id:"arts",term_id:"term"}]}:
       url.includes("sba/roster")?{rows:rows.map(x=>({...x,enrollment_id:x.id,raw_scores:{}})),components:["TEST1","TEST2","GROUP","PROJECT","EXAM"].map((code,i)=>({code,name:code,id:code,required:true,maximum_score:[20,20,40,20,100][i],weight:[10,10,20,10,50][i]}))}:
       url.includes("archive-records")?(options.body.op==="terms"?[{year:"2026/2027",term:"Term 1",active:true,id:"term"}]:{rows:[],documents:[]}):config})});
@@ -348,6 +349,7 @@ for(const width of [1440,390]){
     await page.evaluate(role=>{
       const s=EdusentiaShell.state;
       s.session.membership.role=s.boot.capabilities.role=role;
+      s.boot.sba_entry_enabled=true;Object.assign(s.boot.license.plan.feature_flags,{attendance:true,academic_history:true});
       for(const i of EdusentiaShell.orderedNavItems())if(i.feature)s.boot.license.plan.feature_flags[i.feature]=true;
       qaNav();
     },role);
