@@ -6,7 +6,11 @@
   async function renderTimetable(){
     byId("content").innerHTML=`<div class="page-head"><div><h3>Timetable</h3><p>Certified class timetable console with collision and assignment enforcement.</p></div></div>${loading("Loading timetable controls")}`;
     try{
-      const config=await academicConfig(),years=Array.isArray(config?.academic_years)?config.academic_years:[],classes=Array.isArray(config?.classes)?config.classes:[],defaultYear=years.find(x=>x.is_active)?.id||years[0]?.id||"",defaultClass=classes[0]?.id||"";
+      const teacher=["class_teacher","subject_teacher"].includes(currentRole());
+      const profile=teacher?await certified("get_my_teacher_profile",{}):null;
+      const pending=window.EdusentiaShell.state.teacherTimetable;
+      delete window.EdusentiaShell.state.teacherTimetable;
+      const config=await academicConfig(),years=Array.isArray(config?.academic_years)?config.academic_years:[],classes=teacher?await window.EdusentiaTeacherClasses(profile):Array.isArray(config?.classes)?config.classes:[],defaultYear=years.find(x=>x.is_active)?.id||years[0]?.id||"",defaultClass=classes.find(c=>teacher&&c.id===pending)?.id||classes[0]?.id||"";
       if(!defaultYear||!defaultClass){
         byId("content").innerHTML=`<div class="page-head"><div><h3>Timetable</h3><p>Class teaching schedule</p></div></div><section class="panel pad">${empty("No accessible class is available for the timetable.")}</section>`;
         return;
@@ -17,6 +21,7 @@
       byId("timetableYear").onchange=loadTimetable;
       byId("timetableClass").onchange=loadTimetable;
       if(isSystemAdmin())byId("timetableSelector").academicTerms=config.terms||[];
+      if(teacher)byId("timetableResults").ownerTeacher=profile?.teacher?.id||"";
       await loadTimetable();
     }catch(error){byId("content").innerHTML=pageError(error);}
   }
@@ -29,7 +34,8 @@
     const request=box.request=Symbol();
     box.innerHTML=loading("Loading timetable");
     try{
-      const data=await certified("get_class_timetable_console",{target_academic_year_id:year,target_class_id:clazz}),entries=Array.isArray(data?.entries)?data.entries:[];
+      const data=await certified("get_class_timetable_console",{target_academic_year_id:year,target_class_id:clazz}),entries=Array.isArray(data?.entries)?data.entries.filter(e=>box.ownerTeacher===undefined||(box.ownerTeacher&&e.teacher_id===box.ownerTeacher)):[];
+      if(box.ownerTeacher!==undefined)data.can_manage=false;
       if(!box.isConnected||box.request!==request)return;
       box.innerHTML=`<div class="panel-header"><div><h3>${esc(data?.class?.name||"Class")} timetable</h3><p>${esc(data?.academic_year?.name||"Academic year")} • ${entries.length} periods</p></div>${data?.can_manage?'<button id="timetableAdd" class="button primary small" type="button">Add period</button>':""}</div>
         ${entries.length?`<div class="table-wrap"><table><thead><tr><th>Day</th><th>Time</th><th>Subject</th><th>Teacher</th><th>Notes</th>${data?.can_manage?"<th>Actions</th>":""}</tr></thead><tbody>${entries.map(e=>`<tr><td>${esc(e.day_of_week)}</td><td>${esc(String(e.period_start||"").slice(0,5))}–${esc(String(e.period_end||"").slice(0,5))}</td><td>${esc(e.subject_name||"")}</td><td>${esc(e.teacher_name||"")}</td><td>${esc(e.notes||"")}</td>${data?.can_manage?`<td><button class="button secondary small" data-timetable-edit="${esc(e.id)}">Edit</button></td>`:""}</tr>`).join("")}</tbody></table></div>`:empty("No timetable periods have been configured.")}`;
