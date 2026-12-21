@@ -953,8 +953,7 @@
         <section class="panel signature-panel" style="margin-top:18px"><div class="panel-header"><div><h3>Digital Signature</h3><p>The current signature replaces any signature embedded in report templates</p></div>${status(signatureRecord?.signature_path?"uploaded":"not uploaded")}</div>
           <div class="panel-body signature-layout">
             <div class="signature-preview-wrap">${signatureRecord?.signature_path?'<img id="principalDashboardSignaturePreview" alt="Principal signature">':'<div class="signature-empty">No signature uploaded</div>'}</div>
-            <div class="form-stack"><div><strong>${escapeHtml(signatureRecord?.full_name||"Principal")}</strong><p class="muted">${signatureLinked?"Use a clear PNG, JPEG or WebP signature. A transparent PNG gives the best result.":escapeHtml(signatureRecord?.error||"Ask the System Administrator to link this account to a Principal record.")}</p></div>
-              ${signatureLinked?'<label class="field"><span>Signature Image</span><input id="principalDashboardSignatureFile" type="file" accept="image/png,image/jpeg,image/webp"></label><div class="button-row"><button class="button primary" id="principalDashboardSignatureUpload" type="button">Upload signature</button>'+(signatureRecord?.signature_path?'<button class="button danger" id="principalDashboardSignatureRemove" type="button">Remove signature</button>':"")+'</div>':""}
+            <div class="form-stack"><div><strong>${escapeHtml(signatureRecord?.full_name||"Principal")}</strong><p class="muted">${signatureLinked?"Managed by your school System Admin. Contact them to request a change.":escapeHtml(signatureRecord?.error||"Ask the System Administrator to link this account to a Principal record.")}</p></div>
             </div>
           </div>
         </section>
@@ -965,22 +964,15 @@
         <section class="panel" style="margin-top:18px"><div class="panel-header"><div><h3>Recent Report Cards</h3><p>Latest authorised activity</p></div><button class="button secondary small" data-dashboard-view="reports">View reports</button></div><div class="table-wrap"><table><thead><tr><th>Student</th><th>Class</th><th>Term</th><th>Status</th><th>Average</th><th>Updated</th></tr></thead><tbody>${Array.isArray(metrics?.recent)&&metrics.recent.length?metrics.recent.map(row=>`<tr><td>${escapeHtml(row.student_name||row.full_name||"—")}</td><td>${escapeHtml(row.class_name||"—")}</td><td>${escapeHtml(row.term_name||"—")}</td><td>${status(row.status||"draft")}</td><td>${row.average==null?"—":escapeHtml(Number(row.average||0).toFixed(1)+"%")}</td><td>${formatDateTime(row.updated_at||row.published_at)}</td></tr>`).join(""):'<tr><td colspan="6"><div class="empty"><strong>No report cards</strong><span>Records will appear here when available.</span></div></td></tr>'}</tbody></table></div></section>`;
       byId("content").querySelectorAll("[data-dashboard-view]").forEach(button=>button.onclick=()=>navigate(button.dataset.dashboardView));
       if(signatureRecord?.signature_path&&byId("principalDashboardSignaturePreview")){
-        try{const blob=await api().downloadFile(signatureRecord.signature_path);byId("principalDashboardSignaturePreview").src=URL.createObjectURL(blob);}catch{}
+        const preview=byId("principalDashboardSignaturePreview");
+        try{
+          const blob=await api().downloadFile(signatureRecord.signature_path);
+          if(preview.isConnected){
+            const url=URL.createObjectURL(blob);preview.src=url;
+            try{await preview.decode();}finally{URL.revokeObjectURL(url);}
+          }
+        }catch{preview.alt="Signature preview unavailable";}
       }
-      byId("principalDashboardSignatureUpload")?.addEventListener("click",async()=>{
-        const input=byId("principalDashboardSignatureFile"),file=input?.files?.[0],button=byId("principalDashboardSignatureUpload");
-        if(!file){notifyAction("Signature not uploaded","Select a signature image first.","error");return;}
-        if(!["image/png","image/jpeg","image/webp"].includes(String(file.type||"").toLowerCase())){notifyAction("Signature not uploaded","Use a PNG, JPEG or WebP image.","error");return;}
-        if(file.size>5*1024*1024){notifyAction("Signature not uploaded","The image must be 5 MB or smaller.","error");return;}
-        button.disabled=true;
-        try{const uploaded=await api().uploadFile(file,"principal-signatures");await certified("set_my_headteacher_signature",{target_signature_path:uploaded.objectKey,expected_updated_at:signatureRecord?.updated_at||null});notifyAction("Digital signature uploaded","New and regenerated official report cards will use this signature.");await renderDashboard();}
-        catch(error){notifyAction("Signature not uploaded",friendly(error),"error");}
-        finally{button.disabled=false;}
-      });
-      byId("principalDashboardSignatureRemove")?.addEventListener("click",async()=>{
-        if(!await confirmAction("Remove the Principal digital signature?",{title:"Remove Digital Signature",confirmLabel:"Remove"}))return;
-        try{await certified("set_my_headteacher_signature",{target_signature_path:"",expected_updated_at:signatureRecord?.updated_at||null});notifyAction("Digital signature removed");await renderDashboard();}catch(error){notifyAction("Signature not removed",friendly(error),"error");}
-      });
       return;
     }
     if(role()==="parent_guardian"){
