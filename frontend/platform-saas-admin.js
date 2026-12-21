@@ -24,14 +24,14 @@ function setMobileDrawer(open=false){
 function toggleMobileDrawer(){setMobileDrawer(!($("#paPlatformSidebar")||$(".pa-sidebar"))?.classList.contains("pa-drawer-open"));}
 
 const titles={
-  overview:["Platform Overview","Control-plane status and tenant operations"],
+  overview:["Platform Overview","At a glance across all schools"],
   registrations:["School Registrations","Review and approve new school onboarding"],
-  tenants:["Tenants","Isolated school databases, access and lifecycle controls"],
-  capacity:["Student Capacity","Licensed active-student allowances and enforcement"],
+  tenants:["Tenants","School accounts, access and capacity"],
+  capacity:["Student Capacity","Student places and usage by school"],
   licensing:["Licensing","Academic-period licence authorization and activation"],
-  notifications:["Email Notifications","Registration, payment and licence notification delivery history"],
-  provisioning:["Provisioning","Dedicated Neon database provisioning jobs"],
-  plans:["Plans","Commercial plans and feature entitlements"],
+  notifications:["Email Notifications","Delivery status for school emails"],
+  provisioning:["Provisioning","New school setup and verification"],
+  plans:["Plans","Subscription plans for schools"],
   packages:["Package Distribution","Signed Neon tenant packages and Cloudflare R2 lifecycle"],
   health:["Platform Health","Release gate, tenant health and operational audit"]
 };
@@ -120,8 +120,8 @@ function platformWorkspaceLoading(view=state.view){
     '<span class="eds-loading-skeleton-line"></span>'.repeat(4)+'</div>';
   const rows=Array.from({length:4},()=>'<div class="eds-loading-record">'+
     '<span></span><span></span><span></span></div>').join("");
-  return '<div class="pa-page-head"><div><h3>'+esc(title)+'</h3><p>'+esc(subtitle)+'</p></div></div>'+
-    '<section class="pa-workspace-loading eds-loading eds-loading--page" role="status" aria-live="polite" aria-label="Loading '+esc(title)+'">'+
+  return '<section class="pa-workspace-loading eds-loading eds-loading--page" role="status" aria-live="polite" aria-label="Loading '+esc(title)+'">'+
+
     '<div class="eds-loading-heading"><span class="spinner small" aria-hidden="true"></span>'+
       '<span>Loading '+esc(title)+'</span></div>'+
     '<p class="eds-loading-description">Preparing the information for this workspace.</p>'+
@@ -131,10 +131,11 @@ function platformWorkspaceLoading(view=state.view){
       rows+'</div></section>';
 }
 async function load(force=false){
-  if(state.loading&&!force)return;state.loading=true;$("#paConnection").textContent="Refreshing control plane…";
+  if(state.loading&&!force)return;state.loading=true;$("#paConnection").textContent="Refreshing…";
+  if(force&&state.view==='packages'&&state.model)void loadPackages().catch(()=>status('Could not refresh packages.','error'));
   if($("#paContent"))$("#paContent").innerHTML=platformWorkspaceLoading();
-  try{state.model=await api().platformOverview();$("#paConnection").textContent="Control plane connected";render();}
-  catch(e){$("#paConnection").textContent="Control plane unavailable";status(e?.message||"Could not load Platform Administration.","error");}
+  try{state.model=await api().platformOverview();$("#paConnection").textContent="Connected";render();}
+  catch(e){$("#paConnection").textContent="Disconnected";status(e?.message||"Could not load Platform Administration.","error");}
   finally{state.loading=false;}
 }
 async function reconcileCapacitySnapshots(){
@@ -223,6 +224,7 @@ function closeModal(){const d=$("#paModal");if(d?.open)d.close();if($("#paModalB
 async function copy(value){try{await navigator.clipboard.writeText(String(value||""));status("Copied to clipboard.","success");}catch{status("Clipboard access was unavailable. Select the value and copy it manually.","error");}}
 function render(){
   const m=state.model;if(!m||!$("#paContent"))return;
+  if(workspace)return workspace.render(m);
   if(state.view==="overview")renderOverview(m);
   if(state.view==="registrations")renderRegistrations(m);
   if(state.view==="tenants")renderTenants(m);
@@ -239,6 +241,7 @@ async function digestFile(file){const d=new Uint8Array(await crypto.subtle.diges
 function packageActionButton(label,action,id="",kind="secondary"){return `<button class="pa-btn ${kind} small" type="button" data-action="${esc(action)}"${id?` data-id="${esc(id)}"`:""}>${esc(label)}</button>`;}
 function packageMetric(label,value,icon,kind=""){return `<article class="pa-stat ${kind}"><div class="pa-stat-icon">${icon}</div><div><span>${esc(label)}</span><strong>${esc(value)}</strong></div></article>`;}
 function renderPackages(m){
+  if(workspace)return workspace.render(m);
   const p=state.packageModel||{},active=(p.templates||[]).find(x=>x.active),open=(p.reconciliation||[]).filter(x=>x.status!=="resolved");
   const tenants=(m.tenants||[]).map(t=>`<tr><td><code>${esc(t.tenant_code)}</code></td><td>${esc(t.school_name)}</td><td>${esc(t.plan_code||"—")}</td><td>${badge(t.status)}</td><td>${packageActionButton("Generate package","package-generate",t.tenant_id)}</td></tr>`);
   const artifacts=(p.artifacts||[]).map(a=>{const actions=[];if(a.status==="ready"){actions.push(packageActionButton("Download","package-download",a.id));actions.push(packageActionButton("Revoke","package-revoke",a.id,"warning"));}if(a.status==="revoked"){actions.push(packageActionButton("Restore","package-restore",a.id));actions.push(packageActionButton("Delete","package-delete",a.id,"danger"));}return `<tr><td><code>${esc(a.tenant_code)}</code><br><small>${esc(a.school_name)}</small></td><td>${esc(a.filename)}</td><td>${badge(a.status)}</td><td><code>${esc(String(a.sha256||"").slice(0,16))}…</code></td><td>${esc(a.signing_key_id||"—")}</td><td>${fmt(a.generated_at)}</td><td>${Number(a.download_count||0)}</td><td><div class="pa-actions">${actions.join("")||"—"}</div></td></tr>`;});
@@ -355,7 +358,7 @@ async function renderBillingConsole(){
       api().platformBillingOverview(),
       api().platformBillingReconciliation().catch(()=>null)
     ]);
-    if(state.view!=="licensing"||!$("#paBillingPanel"))return;
+    if(state.view!=="licensing"||shell!==$("#paBillingPanel"))return;
     state.billing=billing;
     const prices=Array.isArray(billing.prices)?billing.prices:[],addOns=Array.isArray(billing.addOns)?billing.addOns:[],orders=Array.isArray(billing.orders)?billing.orders:[],
       all=[...["starter","professional","enterprise"].flatMap(plan=>["academic_term","academic_year"].map(period=>({plan,period})))];
@@ -405,11 +408,14 @@ async function renderBillingConsole(){
       <td><button class="pa-btn secondary small" type="button" data-action="billing-addon" data-addon="${esc(a.code)}">Configure proposal</button></td></tr>`);
     shell.innerHTML=`<section class="pa-panel"><header class="pa-panel-head"><div><h4>Verified subscription purchases</h4><small>Approving a verified purchase queues email to the registered administrator when addresses match. Sent means provider acceptance. Refresh after two minutes for eligible resends.</small><br><button type="button" class="pa-btn secondary small" data-action="activation-refresh">Refresh delivery status</button></div><span class="pa-billing-state">${billing.checkoutReady?"Merchant checkout configured":"Checkout currently disabled"}</span></header>
       <div class="pa-panel-body">${rows.length?table(["School","Reference","Plan","Amount","Payment status","Updated","Action"],rows):empty("No subscription purchases have been recorded.")}</div></section>
-      <section class="pa-panel" style="margin-top:16px"><header class="pa-panel-head"><div><h4>GHS subscription prices and controlled approval</h4><small>Active prices remain in effect while revisions are drafted. Future price approvals do not require GitHub Actions once this feature is released.</small></div></header>
+      <section class="pa-panel" style="margin-top:16px"><header class="pa-panel-head"><div><h4>GHS subscription prices and controlled approval</h4><small>Active prices remain in effect while revisions are drafted. Review drafts before activating them.</small></div></header>
       <div class="pa-panel-body">${pricingSummary}${table(["Plan","Licence duration","Active price","Draft price","Availability","Action"],pricesHtml)}</div></section>
       <section class="pa-panel" style="margin-top:16px"><header class="pa-panel-head"><div><h4>Optional upgrades (not for sale)</h4><small>Proposed prices can be adjusted. Storage and SMS purchases stay disabled until verified provider, quota, fulfilment, accounting and release controls are installed.</small></div></header>
         <div class="pa-panel-body">${addonRows.length?table(["Optional upgrade","Proposed GHS price","Sales availability","Action"],addonRows):empty("No optional upgrades configured.")}</div></section>${reconciliationPanel}`;
+    workspace?.billingReady(shell);
   }catch(e){
+    if(!shell.isConnected)return;
+    if($("#pwOrders"))$("#pwOrders").textContent="Purchase history unavailable. Refresh to retry.";
     if($("#paBillingPanel"))$("#paBillingPanel").innerHTML=`<section class="pa-panel"><div class="pa-panel-body"><strong>Subscription purchasing is not yet installed.</strong><p>${esc(e?.message||"Unable to load the billing register.")}</p></div></section>`;
   }
 }
@@ -503,7 +509,7 @@ function openBillingAddOnPrice(code){
 }
 function showPaidAuthorizationCode(result,o){
       openModal("Paid licence authorization issued",`<div class="pa-info success"><strong>Approved and generated</strong><span>${result.emailState==="held"?"Email held. Verify the registration, payment and school administrator addresses before replacing the code.":result.emailState==="pending"?"Email queued for the verified school administrator. Check delivery under Verified subscription purchases.":"Check delivery history before sharing this code manually."} This code appears only once and expires in 72 hours.</span></div>
-        <label class="pa-field"><span>One-time licence code</span><div class="pa-copy-field"><input id="paPaidGeneratedCode" readonly value="${esc(result.authorizationCode||"")}"><button id="paCopyPaidCode" type="button" class="pa-btn secondary">Copy code</button></div></label>
+        <label class="pa-field"><span>One-time licence code</span><div class="pa-copy-field"><input type="password" autocomplete="off" id="paPaidGeneratedCode" readonly value="${esc(result.authorizationCode||"")}"><button type="button" class="pa-btn secondary" data-pw-reveal>Reveal</button><button id="paCopyPaidCode" type="button" class="pa-btn secondary">Copy code</button></div></label>
         <label class="pa-field"><span>Verified school recipient telephone (international format)</span><input id="paPaidRecipientPhone" type="tel" autocomplete="off" placeholder="+233XXXXXXXXX"></label>
         <div class="pa-actions"><button id="paPaidWhatsApp" class="pa-btn secondary" type="button">Prepare WhatsApp draft</button><button id="paPaidSms" class="pa-btn secondary" type="button">Prepare SMS draft</button></div>
         <p id="paPaidMessageNotice" role="status" aria-live="polite" hidden></p>
@@ -650,6 +656,7 @@ function renderPlans(m){
   $("#paContent").innerHTML=`${pageHead("Plans","Reference plan entitlements used for isolated tenant licences")}<section class="pa-plan-grid">${cards.join("")||empty("No plans are configured.")}</section>`;
 }
 async function renderEmailNotifications(){
+  if(workspace)return workspace.notifications();
   const root=$("#paContent");
   if(!root||state.view!=="notifications")return;
   root.innerHTML=pageHead("Email Notifications","Protected platform registration, payment and licence email delivery",
@@ -697,7 +704,7 @@ async function renderEmailNotifications(){
 }
 function renderHealth(m){
   const g=m.releaseGate||{},checks=g.checks||{},jobs=m.deletionJobs||[];
-  const hRows=(m.tenantHealth||[]).slice(0,80).map(h=>`<tr><td><code>${esc(String(h.tenant_id).slice(0,8))}…</code></td><td>${h.healthy?badge("healthy"):badge("degraded")}</td><td>${esc(JSON.stringify(h.services||[]).slice(0,220))}</td><td>${fmt(h.checked_at)}</td></tr>`);
+  const hRows=(m.tenantHealth||[]).slice(0,80).map(h=>`<tr><td><code>${esc(String(h.tenant_id).slice(0,8))}…</code></td><td>${h.healthy?badge("healthy"):badge("degraded")}</td><td>${h.healthy?"Checks passed":"Review services"}</td><td>${fmt(h.checked_at)}</td></tr>`);
   const dRows=jobs.map(j=>`<tr><td><strong>${esc(j.school_name)}</strong><br><code>${esc(j.tenant_code)}</code></td><td>${badge(j.status)}</td><td>${j.database_deleted_at?"Deleted":"Pending"}</td><td>${j.r2_deleted_at?"Deleted":"Pending"}</td><td>${esc(j.last_error||"")}</td><td>${fmt(j.created_at)}</td></tr>`);
   $("#paContent").innerHTML=`${pageHead("Platform Health","Release gate and durable operational health",'<button class="pa-btn secondary" data-action="release-gate">Run release gate</button>')}
   <section class="pa-panel"><header class="pa-panel-head"><h4>Release gate</h4></header><div class="pa-panel-body"><div class="pa-info ${g.ready?"success":"warning"}"><strong>${g.ready?"Ready":"Attention required"}</strong><span>Release ${esc(g.release_version||"—")} · tenant release ${esc(g.tenant_release_code||"—")} · unhealthy ${Number(checks.unhealthy_tenants||0)} · stale health ${Number(checks.stale_tenant_health||0)} · failed provisioning ${Number(checks.failed_provisioning_jobs||0)}</span></div></div></section>
@@ -755,7 +762,7 @@ function openLicense(t){
   const form=$("#paLicenseForm"),type=form.elements.periodType,label=form.elements.periodLabel;type.addEventListener("change",()=>label.innerHTML=periodLabelOptions(type.value));
   form.addEventListener("submit",async e=>{e.preventDefault();const b=form.querySelector('button[type="submit"]'),v=Object.fromEntries(new FormData(form));b.disabled=true;try{
     const result=await api().issueTenantLicense(t.tenant_id,{planCode:v.planCode,periodType:v.periodType,periodLabel:v.periodLabel,startsAt:new Date(String(v.startsAt)+"T00:00:00.000Z").toISOString(),expiresAt:new Date(String(v.expiresAt)+"T23:59:59.999Z").toISOString(),graceDays:Number(v.graceDays),reason:String(v.reason||"")});
-    openModal("Licence code generated",`<div class="pa-info success"><strong>Copy this code now</strong><span>The plaintext value is displayed only in this response.</span></div><label class="pa-field"><span>One-time licence activation code</span><div class="pa-copy-field"><input id="paGeneratedCode" value="${esc(result.authorizationCode||"")}" readonly><button id="paCopyCode" class="pa-btn secondary" type="button">Copy code</button></div></label><div class="pa-modal-actions"><button class="pa-btn ghost" data-modal-close type="button">Done</button></div>`);
+    openModal("Licence code generated",`<div class="pa-info success"><strong>Copy this code now</strong><span>The plaintext value is displayed only in this response.</span></div><label class="pa-field"><span>One-time licence activation code</span><div class="pa-copy-field"><input type="password" autocomplete="off" id="paGeneratedCode" value="${esc(result.authorizationCode||"")}" readonly><button type="button" class="pa-btn secondary" data-pw-reveal>Reveal</button><button id="paCopyCode" class="pa-btn secondary" type="button">Copy code</button></div></label><div class="pa-modal-actions"><button class="pa-btn ghost" data-modal-close type="button">Done</button></div>`);
     $("#paCopyCode").onclick=()=>copy(result.authorizationCode||"");await load(true);
   }catch(err){status(err.message||String(err),"error");b.disabled=false;}});
 }
@@ -878,6 +885,9 @@ async function action(event){
   if(action==="recovery"&&t){openRecovery(t,b.dataset.request);return;}
   if(action==="delete-tenant"&&t){openDelete(t);return;}
   if(action==="delete-registration"&&r){openDeleteRegistration(r);return;}
+  if(action==="status"&&!confirm((b.dataset.next==="active"?"Activate ":"Suspend ")+(t?.school_name||"this school")+"?"))return;
+  if(action==="provision"&&!confirm("Run provisioning for "+(t?.school_name||"this school")+"?"))return;
+  if(b.closest("#paModal")&&["deny","status","provision"].includes(action))closeModal();
   b.disabled=true;
   try{
     if(action==="deny"&&r){const reason=prompt("Reason for denying this registration");if(reason===null)return;await api().denyRegistration(r.id,reason);}
@@ -885,11 +895,11 @@ async function action(event){
     if(action==="provision-resume")await api().provisionTenant(id,"resume");
     if(action==="status")await api().setTenantStatus(id,b.dataset.next);
     if(action==="refresh-capacity")await api().refreshTenantCapacity(id);
-    if(action==="health"){const h=await api().tenantHealth(id);openModal("Tenant health",`<pre style="white-space:pre-wrap">${esc(JSON.stringify(h,null,2))}</pre>`);return;}
+    if(action==="health"){const h=await api().tenantHealth(id);if(workspace){workspace.snapshot(h);await load(true);}else openModal("Tenant health",h.health?.healthy?"Healthy":"Review school services");return;}
     if(action==="revoke-license"){const reason=prompt("Reason for revoking this unused authorization code");if(reason===null)return;await api().revokeLicenseAuthorization(id,b.dataset.authorization,reason);}
     if(action==="delete-license"){if(prompt("Type DELETE to permanently remove this revoked authorization")!=="DELETE")return;await api().deleteRevokedLicenseAuthorization(id,b.dataset.authorization);}
     if(action==="release-gate"){const g=await api().runReleaseGate();status(g.ready?"Release gate passed.":"Release gate found conditions requiring attention.",g.ready?"success":"error");}
-    if(action==="package-template-upload"){const file=$("#paPackageTemplateFile")?.files?.[0];if(!file)throw new Error("Choose a Neon repository ZIP first.");if(file.size<1024||file.size>48*1024*1024)throw new Error("Template ZIP must be between 1 KB and 48 MB.");status("Hashing and validating package template…");const hash=await digestFile(file),ticket=await packageApi().packageAction("create_template_upload",{filename:file.name,file_size:file.size});const uploaded=await fetch(ticket.token,{method:"PUT",headers:{"content-type":"application/zip"},body:file});if(!uploaded.ok)throw new Error("R2 template upload failed ("+uploaded.status+")");await packageApi().packageAction("activate_template_upload",{storage_path:ticket.storage_path,filename:file.name,client_validation_receipt:{archive_sha256:hash}});await loadPackages();status("Protected Neon package template activated.","success");return;}
+    if(action==="package-template-upload"){const file=$("#paPackageTemplateFile")?.files?.[0];if(!file)throw new Error("Choose a Neon repository ZIP first.");if(file.size<1024||file.size>48*1024*1024)throw new Error("Template ZIP must be between 1 KB and 48 MB.");if(!confirm("Validate and activate this ZIP for future school packages?"))return;status("Hashing and validating package template…");const hash=await digestFile(file),ticket=await packageApi().packageAction("create_template_upload",{filename:file.name,file_size:file.size});const uploaded=await fetch(ticket.token,{method:"PUT",headers:{"content-type":"application/zip"},body:file});if(!uploaded.ok)throw new Error("R2 template upload failed ("+uploaded.status+")");await packageApi().packageAction("activate_template_upload",{storage_path:ticket.storage_path,filename:file.name,client_validation_receipt:{archive_sha256:hash}});await loadPackages();status("Protected Neon package template activated.","success");return;}
     if(action==="package-generate"){if(!confirm("Generate a new signed package for this tenant? Any previous ready package for the tenant will be revoked."))return;await packageApi().packageAction("generate",{tenant_id:id});await loadPackages();status("Signed tenant package generated in R2.","success");return;}
     if(action==="package-download"){const result=await packageApi().packageAction("download",{artifact_id:id}),a=document.createElement("a");a.href=result.url;a.download=result.filename||"Edusentia-Neon-Package.zip";a.rel="noopener";document.body.appendChild(a);a.click();a.remove();return;}
     if(action==="package-revoke"){const reason=prompt("Reason for revocation:","Superseded package");if(reason===null)return;await packageApi().packageAction("revoke",{artifact_id:id,reason});await loadPackages();status("Package revoked.","success");return;}
@@ -920,10 +930,22 @@ function wire(){
   $("#paContent")?.addEventListener("click",action);$("#paContent")?.addEventListener("input",filterPlatformTable);$("#paModal")?.addEventListener("click",action);$("#paModal")?.addEventListener("close",()=>$("#paModalBody").innerHTML="");
   window.setInterval(()=>{
     // A focused search should not be destroyed by the periodic refresh.
-    if(state.session&&!document.hidden&&["capacity","tenants"].includes(state.view)&&
-       !document.activeElement?.matches?.("input[data-pa-table-query]"))load();
+    if(state.session&&!$("#paModal")?.open&&!document.hidden&&["capacity","tenants"].includes(state.view)&&
+       !document.activeElement?.matches?.("input[data-pa-table-query],input[data-pw-search]"))load();
   },30000);
   document.addEventListener("visibilitychange",()=>{if(!state.session||document.hidden)return;if(state.view==="capacity")reconcileCapacitySnapshots().catch(()=>{});else if(state.view==="tenants")load(true);});
 }
+const workspace=window.EdusentiaPlatformWorkspace?.({
+  state,api,packageApi,esc,setView,openModal,closeModal,copy,tenantById,planByCode,registrationById,
+  renderBillingConsole,billingGhs,
+  mountRenewals:(m,summary)=>window.EdusentiaRenewalCenter?.mount($("#paRenewalPanel"),m,summary)
+});
+document.addEventListener("click",event=>{
+  const b=event.target.closest("[data-pw-reveal]");
+  if(!b)return;
+  const field=b.closest(".pa-copy-field").querySelector("input");
+  field.type=field.type==="password"?"text":"password";
+  b.textContent=field.type==="password"?"Reveal":"Hide";
+});
 wire();boot();
 })();
