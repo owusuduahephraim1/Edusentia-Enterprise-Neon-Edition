@@ -95,6 +95,35 @@ function fixtures(){
     window.qaNav();
   };
 }
+async function checkPageEnd(page,view,width,role){
+  const result=await page.evaluate(async view=>{
+    const root=document.scrollingElement,shell=document.querySelector("#appShell");
+    const scroll=async top=>{
+      window.scrollTo({top,behavior:"instant"});
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    };
+    const old=root.scrollTop;
+    await scroll(root.scrollHeight);
+    const gap=Math.round(innerHeight-shell.getBoundingClientRect().bottom);
+    const grid=document.querySelector("#sbaGrid");
+    const result={gap};
+    if(view==="sba_scores"&&grid){
+      const save=document.querySelector("#sbaSaveAll"),last=grid.querySelector("tbody tr:not([hidden]):last-child");
+      result.nested=grid.scrollHeight-grid.clientHeight;
+      result.save=!!save&&save.getBoundingClientRect().bottom<=innerHeight+1&&save.getBoundingClientRect().top>0;
+      if(last){
+        last.scrollIntoView({block:"center",behavior:"instant"});
+        const rect=last.getBoundingClientRect();
+        result.last=rect.top<innerHeight&&rect.bottom>document.querySelector(".topbar").getBoundingClientRect().bottom;
+      }
+    }
+    await scroll(old);
+    return result;
+  },view);
+  if(view==="sba_scores")console.log("Register bottom",role,width,result);
+  if(result.gap>2||result.nested>2||result.save===false||result.last===false)
+    errors.push([role,width,view,result]);
+}
 const browser=await chromium.launch();
 const errors=[];
 try{
@@ -127,6 +156,7 @@ for(const width of [1440,390,320,1024]){
     else await page.locator('#mainNav [data-view="'+view+'"]').evaluate(b=>b.click());
     await page.waitForFunction(()=>document.getElementById("content").getAttribute("aria-busy")!=="true");
     await page.waitForTimeout(45);
+    await checkPageEnd(page,view,width,"system_admin");
     const info=await page.evaluate(()=>{
       const content=document.querySelector("#content");
       const bad=Array.from(content.querySelectorAll("*")).filter(x=>x.getBoundingClientRect().right>innerWidth+2&&x.clientWidth>0).slice(0,6).map(x=>x.tagName+"."+x.className);
@@ -365,6 +395,7 @@ for(const width of [1440,390]){
       }));
       console.log("Teacher QA",width,role,view,JSON.stringify(result));
       if(role==="class_teacher")await page.screenshot({style:screenshotStyle,path:"school-screens/teacher-"+width+"-"+view+".png"});
+      await checkPageEnd(page,view,width,role);
       assert.equal(result.view,view);
       assert.equal(result.overflow,0);
       if(view==="history")assert.equal(await page.locator(".academic-period-card").count(),1);
