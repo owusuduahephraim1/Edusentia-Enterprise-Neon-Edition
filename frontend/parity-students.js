@@ -111,6 +111,7 @@
   }
 
   async function loadCertifiedStudents(){
+    const teacherDirectory=["class_teacher","subject_teacher"].includes(currentRole());
     return renderStudentPage();
 
     async function renderStudentPage(requestedPage=1,lastPage=false){
@@ -143,7 +144,8 @@
         box.querySelectorAll("[data-student-archive]").forEach(b=>b.onclick=()=>archiveStudent(b.dataset.studentArchive));
         box.querySelectorAll("[data-student-restore]").forEach(b=>b.onclick=()=>restoreStudent(b.dataset.studentRestore));
         void hydrateStudentPhotos(box);
-        if(teacherDirectory){
+        if(currentRole()==="class_teacher")void hydrateStudentEditPermissions(box);
+        if(teacherDirectory&&box.querySelector){
           const total=Number(data.total??rows.length),start=(directoryPage-1)*10;
           box.querySelector("th:nth-child(2)").textContent="Student ID";
           box.querySelectorAll(".table-actions").forEach((group,i)=>{
@@ -156,7 +158,6 @@
     }
   }
 
-  window.EdusentiaTeacherRecord=id=>{if(["class_teacher","subject_teacher"].includes(currentRole()))return openStudentRecord(id);};
   async function openStudentRecord(id){
     try{
       const data=await certified("get_student_record_v5",{target_student_id:id}),student=data?.student||{},enrolments=Array.isArray(data?.enrollments)?data.enrollments:[],guardians=Array.isArray(data?.guardians)?data.guardians:[],reports=Array.isArray(data?.reports)?data.reports:[];
@@ -343,5 +344,6 @@
     };
   }
 
+  window.EdusentiaTeacherRecord=id=>{if(["class_teacher","subject_teacher"].includes(currentRole()))return openStudentRecord(id);};
   registerView({id:"students",label:"Students",icon:"◉",subtitle:"Student records and enrolment",roles:["system_admin","class_teacher","subject_teacher"],render:renderStudents});
 })();
