@@ -462,7 +462,7 @@
       const fmtDate=value=>value?esc(formatDate(value)):"—";
       const rows=records.map(c=>{
         const label=types.find(t=>t[0]===c.closure_type)?.[1]||"Closure";
-        return '<tr><td><strong>'+esc(label)+'</strong><small class="muted">'+esc(c.reason||"")+'</small></td>'+
+        return '<tr data-start="'+esc(c.start_date)+'" data-end="'+esc(c.end_date)+'"><td><strong>'+esc(label)+'</strong><small class="muted">'+esc(c.reason||"")+'</small></td>'+
           '<td>'+fmtDate(c.start_date)+'</td><td>'+fmtDate(c.end_date)+'</td>'+
           '<td><div class="button-row"><button type="button" class="button ghost small" data-calendar-edit="'+esc(c.id)+'">Edit</button>'+
           '<button type="button" class="button outline small" data-calendar-remove="'+esc(c.id)+'">Remove</button></div></td></tr>';

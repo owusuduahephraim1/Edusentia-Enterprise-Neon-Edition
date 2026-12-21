@@ -1,0 +1,92 @@
+// Production HTML, styles, route renderers and controls. No real accounts or network.
+import {chromium} from "playwright";
+import {readFileSync,mkdirSync} from "node:fs";
+import {strict as assert} from "node:assert";
+const order="dashboard operations student_services students staff history teachers headteachers academics school_calendar ghana_standards timetable prospectus delegations reports archive_records certificates id_cards insights accounts users compliance audit backup_restore plan_upgrade license_capacity notifications settings teacher_library sba_scores".split(" ");
+mkdirSync("school-screens",{recursive:true});
+function fixtures(){
+  const rows=Array.from({length:24},(_,i)=>({id:"test-"+i,first_name:"Example",last_name:"Student "+(i+1),full_name:"Example Student "+(i+1),student_name:"Example Student "+(i+1),admission_no:"QA-STU-000"+i,status:i%3?"published":"draft",average:78.2,class_name:"Basic 4",academic_year_name:"2026/2027",term_name:"Term 1",updated_at:"2026-11-01T12:00:00Z",roll_number:i+1}));
+  const metrics={active_students:24,active_teachers:4,active_users:12,reports:24,published:16,by_status:{draft:8},recent:rows.slice(0,6),class_performance:[{class_name:"Basic 4",average:78.2},{class_name:"Basic 5",average:70.5},{class_name:"Basic 6",average:80}]};
+  const terms=[{id:"term",academic_year_id:"year",is_active:true,name:"Term 1",start_date:"2026-09-01",end_date:"2026-12-21"}];
+  const config={terms,academic_years:[{id:"year",is_active:true,name:"2026/2027"}],classes:[{id:"class",name:"Basic 4"}],subjects:[],schemes:[],grading_scales:[]};
+  const data={...config,capabilities:{role:"system_admin",assuranceLevel:2},tenant:{name:"Example International School",code:"QA001"},license:{plan:{name:"Professional",feature_flags:{}}},metrics};
+  const rpc=async key=>({
+    get_role_dashboard:metrics,get_academic_configuration:config,search_students_v5:{rows:rows.map(r=>({...r,status:"active"}))},
+    list_report_cards_v6:{rows,total:24},list_headteachers:{rows:rows.slice(0,1)},list_teachers:{rows:rows.slice(0,3)},
+    list_school_closures:[{id:"school-break",closure_type:"public_holiday",reason:"School holiday",start_date:"2026-09-15",end_date:"2026-09-15"}],
+    get_school_license_capacity_console:{capacity:[{used:24,limit:500}],snapshot:{expires_at:"2026-12-21"},plan:{name:"Professional",code:"professional"}},
+    list_audit_archives_v1:{rows:[]}
+  }[key]||{});
+  window.EdusentiaApi={bootstrap:async()=>data,certifiedRpc:async key=>({result:await rpc(key)}),licenseStatus:async()=>data};
+  window.EdusentiaFinanceRuntime={S:{role:"system_admin",boot:data,client:{}},rpc:async()=>[]};
+  window.qaStart=()=>{
+    const {state,orderedNavItems}=EdusentiaShell;
+    state.session={membership:{role:"system_admin"},user:{id:"synthetic"}};state.boot=data;
+    for(const i of orderedNavItems())if(i.feature)data.license.plan.feature_flags[i.feature]=true;
+    document.querySelectorAll("#loader,#authView").forEach(n=>n.classList.add("hidden"));
+    document.querySelector("#appShell").classList.remove("hidden");
+    document.getElementById("brandName").textContent=data.tenant.name;
+    document.getElementById("userName").textContent="Synthetic School Administrator";
+    window.qaNav();
+  };
+}
+const browser=await chromium.launch();
+const errors=[];
+try{
+for(const width of [1440,390,320,1024]){
+  const page=await browser.newPage({viewport:{width,height:940},serviceWorkers:"block"});
+  page.setDefaultTimeout(5000);
+  page.on("pageerror",e=>{errors.push(e.message);console.error(e.stack);});
+  await page.addInitScript(fixtures);
+  await page.route("**/*",route=>{
+    const u=new URL(route.request().url()),file=u.pathname.slice(1);
+    if(u.hostname!=="school.invalid"||!/^[a-z0-9./_-]+$/i.test(file)||file.includes(".."))return route.abort();
+    if(file.endsWith(".js")&&!/^(app|archive-records|ghana-standards|parity-[\w-]+|enterprise-sticky-headers-v[78]|tenant-class-teacher-workspace-parity-v1|tenant-accountant-student-roles-v2|teacher-planning-library|sba-scores|school-admin)\.js$/.test(file))return route.fulfill({body:"",contentType:"text/javascript"});
+    try{
+      let body=readFileSync("frontend/"+file);
+      if(file==="app.js")body=body.toString().split('  if("serviceWorker" in navigator){')[0]+"  window.qaNav=renderNav;})();";
+      return route.fulfill({body,contentType:file.endsWith(".js")?"text/javascript":file.endsWith(".css")?"text/css":file.endsWith(".html")?"text/html":file.endsWith(".svg")?"image/svg+xml":"image/png"});
+    }catch{return route.abort();}
+  });
+  await page.goto("https://school.invalid/index.html");
+  await page.evaluate(()=>qaStart());
+  await page.waitForSelector("#mainNav .accounts-directory-nav-item",{state:"attached"});
+  const routes=await page.locator("#mainNav .nav-item").evaluateAll(nodes=>nodes.map(n=>n.dataset.view||"accounts"));
+  console.log("Menu",width,routes.join(" "));
+  assert.deepEqual(routes,order);
+  for(const view of order){
+    if(view==="accounts")await page.locator("#mainNav .accounts-directory-nav-item").evaluate(b=>b.click());
+    else await page.evaluate(id=>EdusentiaShell.navigate(id),view);
+    await page.waitForTimeout(45);
+    const info=await page.evaluate(()=>{
+      const content=document.querySelector("#content");
+      const bad=Array.from(content.querySelectorAll("*")).filter(x=>x.getBoundingClientRect().right>innerWidth+2&&x.clientWidth>0).slice(0,6).map(x=>x.tagName+"."+x.className);
+      return {title:document.getElementById("pageTitle").innerText,fragment:content.innerText.slice(0,88),bad,wide:document.documentElement.scrollWidth>innerWidth+2,
+        tables:[...content.querySelectorAll(".sa-table")].map(t=>getComputedStyle(t).display),
+        duplicate:document.querySelectorAll(".eds-banner-dock:not([hidden]) .page-head,.bottom-nav,[data-bottom-nav]").length};
+    });
+    console.log(width,view,JSON.stringify(info));
+    if([1440,390].includes(width))await page.screenshot({path:"school-screens/"+width+"-"+view+".png"});
+    if(info.wide||info.duplicate||info.tables.some(t=>t!==(width<851?"block":"table")))errors.push(width+" "+view+" layout");
+    if(view==="dashboard"){
+      assert.equal(await page.locator(".stat-card.sa-kpi").count(),4);
+      assert.equal(await page.locator("#notificationButton svg").count(),1);
+    }
+    if(view==="students"){
+      const student=page.locator("#studentCertifiedResults");
+      await student.locator(".sa-pages button").last().click();
+      assert.match(await student.innerText(),/Student 11/);
+      const trigger=student.locator(".sa-trigger:visible").first();
+      await trigger.click();
+      assert(await student.locator(".sa-menu:visible [data-student-edit]").count());
+      await page.keyboard.press("Escape");
+    }
+  }
+  assert(await page.evaluate(()=>{
+    const s=EdusentiaShell.state;s.session.membership.role="class_teacher";
+    document.getElementById("content").replaceChildren();return new Promise(r=>requestAnimationFrame(()=>r(!document.querySelector(".sa-admin,.sa-school"))));
+  }));
+  await page.close();
+}
+assert.deepEqual(errors,[]);
+}finally{await browser.close();}

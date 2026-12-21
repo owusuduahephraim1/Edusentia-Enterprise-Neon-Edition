@@ -38,7 +38,7 @@
       const first=content.firstElementChild;
       // Licensing has an existing documented nonsticky banner exception:
       // do not pin a large billing control header over its transaction grid.
-      const incoming=first?.matches(selectors)&&!first.matches(".pa-licensing-head")?first:null;
+      const incoming=!shell.classList.contains("sa-admin")&&first?.matches(selectors)&&!first.matches(".pa-licensing-head")?first:null;
       if(incoming){
         // Keep the original interactive element, rather than re-creating it
         // and losing its registered click handlers.
