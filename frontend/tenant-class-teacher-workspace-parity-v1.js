@@ -505,27 +505,68 @@
     }catch(error){byId("content").innerHTML=sectionHead("Student Academic History","Cumulative records, lifecycle events, transcripts, and public verification")+pageError(error);}
   }
 
+  // The unfiltered analytics summary covers the whole school. Teachers use
+  // only class-scoped responses, including the per-class attendance ratio.
+  async function assignedInsights(profile,classes,termId,classId){
+    const selected=classes.filter(c=>!classId||c.id===classId);
+    const groups=new Map(),rows=[];
+    for(const c of selected){
+      const data=await certified("academic_analytics",{target_term_id:termId,target_class_id:c.id});
+      const summary=obj(data?.summary);
+      const assigned=arr(profile.subjects).filter(a=>a.class_id===c.id);
+      const subjects=arr(data?.subjects).filter(s=>assigned.some(a=>
+        a.subject_id&&s.subject_id?a.subject_id===s.subject_id:a.subject_name===s.subject_name));
+      for(const item of subjects){
+        const key=item.subject_id||item.subject_name,prior=groups.get(key);
+        const scored=Number(item.scored||0),count=(prior?.scored||0)+scored;
+        if(!count)continue;
+        groups.set(key,{...item,scored:count,average:((prior?.average||0)*(prior?.scored||0)+Number(item.average)*scored)/count,
+          lowest:Math.min(prior?.lowest??item.lowest,item.lowest),highest:Math.max(prior?.highest??item.highest,item.highest)});
+      }
+      const attendance=summary.attendance_rate;
+      rows.push({...summary,class_name:c.name,average:scoreMean(subjects),
+        attendance_rate:attendance!=null&&attendance>=0&&attendance<=100?Number(attendance):null});
+    }
+    function scoreMean(items){
+      const count=items.reduce((n,s)=>n+Number(s.scored||0),0);
+      return count?items.reduce((n,s)=>n+Number(s.average)*Number(s.scored||0),0)/count:null;
+    }
+    const rates=rows.map(r=>r.attendance_rate).filter(r=>r!=null);
+    const sum=key=>rows.reduce((n,r)=>n+Number(r[key]||0),0);
+    const subjects=[...groups.values()];
+    return {classes:rows,subjects,summary:{students:sum("students"),reports:sum("reports"),average:scoreMean(subjects),
+      attendance_rate:rates.length?rates.reduce((a,b)=>a+b,0)/rates.length:null}};
+  }
   async function renderInsights(){
+    const request=Symbol();
+    local.insightsRequest=request;
     byId("content").innerHTML=sectionHead("Academic Insights","Privacy-aware class, subject, attendance, and report-completion trends")+loading("Loading academic insights");
     try{
-      const cfg=await academicConfig(),terms=arr(cfg?.terms),classes=arr(cfg?.classes),termId=local.insights.termId||terms.find(t=>t.is_active)?.id||terms[0]?.id||"",classId=local.insights.classId||"";
+      const cfg=await academicConfig(),terms=arr(cfg?.terms);
+      const profile=isTeacher()?await certified("get_my_teacher_profile",{}):null;
+      const classes=profile?await window.EdusentiaTeacherClasses(profile):isTeacher()?[]:arr(cfg?.classes);
+      const termId=local.insights.termId||terms.find(t=>t.is_active)?.id||terms[0]?.id||"";
+      const classId=classes.some(c=>c.id===local.insights.classId)?local.insights.classId:"";
+      if(local.insightsRequest!==request||state().view!=="insights")return;
       local.insights={termId,classId};
       if(!termId){byId("content").innerHTML=sectionHead("Academic Insights","Privacy-aware class, subject, attendance, and report-completion trends")+empty("No academic term is configured.");return;}
-      const data=await certified("academic_analytics",{target_term_id:termId,target_class_id:classId||null}),summary=obj(data?.summary),subjects=arr(data?.subjects),classRows=arr(data?.classes);
+      const data=isTeacher()?await assignedInsights(profile,classes,termId,classId):await certified("academic_analytics",{target_term_id:termId,target_class_id:classId||null}),summary=obj(data?.summary),subjects=arr(data?.subjects),classRows=arr(data?.classes);
+      if(local.insightsRequest!==request||state().view!=="insights")return;
+      const percent=value=>value==null?"—":n(value,1)+"%";
       const termOptions=terms.map(x=>'<option value="'+esc(x.id)+'" '+(String(x.id)===String(termId)?"selected":"")+'>'+esc(x.name||"Term")+'</option>').join("");
       const classOptions='<option value="">All authorised classes</option>'+classes.map(x=>'<option value="'+esc(x.id)+'" '+(String(x.id)===String(classId)?"selected":"")+'>'+esc(x.name||x.class_name||"Class")+'</option>').join("");
       byId("content").innerHTML=sectionHead("Academic Insights","Privacy-aware class, subject, attendance, and report-completion trends",'<button class="button secondary" id="insightsExport" type="button">Export summary</button>')+
         '<section class="panel pad"><div class="form-grid"><label class="field"><span>Term</span><select id="insightsTerm">'+termOptions+'</select></label><label class="field"><span>Class</span><select id="insightsClass">'+classOptions+'</select></label></div></section>'+
-        '<section class="stat-grid maturity-stat-grid" style="margin-top:18px">'+stat("blue","◉","Students",n(summary.students))+stat("purple","▤","Reports",n(summary.reports))+stat("gold","%","Average",n(summary.average,1)+"%")+stat("green","✓","Attendance",n(summary.attendance_rate,1)+"%")+'</section>'+
+        '<section class="stat-grid maturity-stat-grid" style="margin-top:18px">'+stat("blue","◉","Students",n(summary.students))+stat("purple","▤","Reports",n(summary.reports))+stat("gold","%","Average",percent(summary.average))+stat("green","✓",isTeacher()&&!classId?"Mean class attendance":"Attendance",percent(summary.attendance_rate))+'</section>'+
         '<div class="grid two maturity-grid"><section class="panel pad"><div class="section-title"><h4>Subject performance</h4></div>'+
           (subjects.length?'<div class="bar-list analytics-bars">'+subjects.map(item=>{const avg=Math.max(0,Math.min(100,Number(item.average||0)));return '<div class="bar-item"><label><strong>'+esc(item.subject_name||"Subject")+'</strong><small>'+Number(item.scored||0)+' records • '+n(item.lowest,1)+'–'+n(item.highest,1)+'</small></label><div class="bar-track"><span style="width:'+avg+'%"></span></div><b>'+n(item.average,1)+'%</b></div>';}).join("")+'</div>':empty("No subject results"))+
         '</section><section class="panel pad"><div class="section-title"><h4>Class overview</h4></div>'+
-          (classRows.length?'<div class="table-wrap"><table><thead><tr><th>Class</th><th>Students</th><th>Average</th><th>Attendance</th><th>Published</th></tr></thead><tbody>'+classRows.map(item=>'<tr><td>'+esc(item.class_name||"Class")+'</td><td>'+Number(item.students||0)+'</td><td>'+n(item.average,1)+'%</td><td>'+n(item.attendance_rate,1)+'%</td><td>'+Number(item.published||0)+'</td></tr>').join("")+'</tbody></table></div>':empty("No class analytics"))+
+          (classRows.length?'<div class="table-wrap"><table><thead><tr><th>Class</th><th>Students</th><th>Average</th><th>Attendance</th><th>Published</th></tr></thead><tbody>'+classRows.map(item=>'<tr><td>'+esc(item.class_name||"Class")+'</td><td>'+Number(item.students||0)+'</td><td>'+percent(item.average)+'</td><td>'+percent(item.attendance_rate)+'</td><td>'+Number(item.published||0)+'</td></tr>').join("")+'</tbody></table></div>':empty("No class analytics"))+
         '</section></div>';
       byId("insightsTerm").addEventListener("change",()=>{local.insights.termId=byId("insightsTerm").value;local.insights.classId=byId("insightsClass").value;renderInsights();});
       byId("insightsClass").addEventListener("change",()=>{local.insights.classId=byId("insightsClass").value;renderInsights();});
       byId("insightsExport").addEventListener("click",()=>{const lines=[["class","students","average","attendance_rate","published"].join(","),...classRows.map(item=>[item.class_name,item.students,item.average,item.attendance_rate,item.published].map(csv).join(","))];downloadBlob("academic-insights.csv",new Blob([lines.join("\n")],{type:"text/csv;charset=utf-8"}));});
-    }catch(error){byId("content").innerHTML=sectionHead("Academic Insights","Privacy-aware class, subject, attendance, and report-completion trends")+pageError(error);}
+    }catch(error){if(local.insightsRequest!==request||state().view!=="insights")return;byId("content").innerHTML=sectionHead("Academic Insights","Privacy-aware class, subject, attendance, and report-completion trends")+pageError(error);}
   }
 
 
@@ -619,6 +660,9 @@
   registerView({id:"history",label:"Academic History",icon:"▧",subtitle:"Cumulative transcripts, lifecycle, transfers, and verification",roles:["class_teacher","subject_teacher"],feature:"academic_history",render:renderTeacherHistory});
   registerView({id:"insights",label:"Insights",icon:"◩",subtitle:"Performance, attendance, completion, and class trends",roles:["system_admin","principal","class_teacher","subject_teacher"],feature:"analytics",render:renderInsights});
   const teacherPages={
+    archive_records:["Archive Records","Historical reports, assessments and attendance"],
+    insights:["Insights","Performance, attendance and class trends"],
+    notifications:["Notifications","School and workflow alerts"],
     dashboard:["Dashboard","Class and Subject Teacher Dashboard"],teacher_profile:["My Profile","My Teacher Profile"],
     my_class:["My Class","Assigned learners"],attendance:["Attendance","Class Attendance"],
     my_subjects:["My Subjects","My assigned subjects"],teacher_library:["Teacher Library","Schemes, lesson plans and resources"],
@@ -654,9 +698,12 @@
         if(bell&&!bell.dataset.teacherBell){bell.innerHTML=vector("bell");bell.dataset.teacherBell="1";}
         const navLabel=shell.querySelector('[data-view="history"] .nav-label')?.firstChild;
         if(navLabel?.nodeType===3&&navLabel.nodeValue!=="Student Academic History")navLabel.nodeValue="Student Academic History";
+        const notice=shell.querySelector('[data-view="notifications"] .nav-icon');
+        if(notice&&!notice.querySelector("svg"))notice.innerHTML=vector("bell");
         if(!meta)return;
         shell.dataset.teacherView=view;
         let subtitle=meta[1];
+        if(view==="notifications")subtitle=root.querySelector(".page-head p")?.textContent||subtitle;
         if(view==="my_class")subtitle=root.querySelector(".teacher-classes h3")?.textContent||subtitle;
         if(view==="students")subtitle=(root.querySelector("#studentCertifiedResults footer span")?.textContent.split(" of ")[1]||"")+" visible students";
         if(view==="sba_scores")subtitle=["sbaYear","sbaTerm","sbaClass","sbaSubject"].map(id=>byId(id)?.selectedOptions[0]?.textContent).filter(Boolean).join(" • ")||subtitle;
@@ -675,10 +722,10 @@
           }
         }
         if(byId("studentSearchCertified"))byId("studentSearchCertified").placeholder="Search by name, student ID, or class";
-        root.querySelectorAll(".stat-card,.teacher-library-metric,.sba-metric,.ssm,.panel-header h3,.section-title h4,.ssp h3").forEach(el=>{
+        root.querySelectorAll(".stat-card,.teacher-library-metric,.sba-metric,.ssm,.panel-header h3,.section-title h4,.ssp h3,.ar-metrics>div,.ar-card h3,[data-notification-id] h4").forEach(el=>{
           if(el.dataset.teacherIcon)return;
           const label=el.textContent.toLowerCase();
-          const key=/student|learner|wellbeing|enrolled/.test(label)?"group":/subject|resource|scheme/.test(label)?"book":/period|day|attendance|timetable|completed/.test(label)?"calendar":/performance|progress|average/.test(label)?"chart":/class/.test(label)?"school":"paper";
+          const key=el.closest("[data-notification-id]")?"bell":/student|learner|wellbeing|enrolled/.test(label)?"group":/subject|resource|scheme/.test(label)?"book":/period|day|attendance|timetable|completed/.test(label)?"calendar":/performance|progress|average/.test(label)?"chart":/class/.test(label)?"school":"paper";
           const icon=el.querySelector(".stat-icon")||document.createElement("span");
           icon.className="teacher-icon";icon.innerHTML=vector(key);el.prepend(icon);el.dataset.teacherIcon=key;
         });
