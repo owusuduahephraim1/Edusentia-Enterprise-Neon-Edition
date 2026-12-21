@@ -46,7 +46,7 @@
       const first=content.firstElementChild;
       // Licensing has an existing documented nonsticky banner exception:
       // do not pin a large billing control header over its transaction grid.
-      const incoming=!(shell.id==="appShell"&&window.EdusentiaShell?.role?.()==="system_admin")&&first?.matches(selectors)&&!first.matches(".pa-licensing-head")?first:null;
+      const incoming=!(shell.id==="appShell"&&["system_admin","class_teacher","subject_teacher"].includes(window.EdusentiaShell?.role?.()))&&first?.matches(selectors)&&!first.matches(".pa-licensing-head")?first:null;
       if(incoming){
         // Keep the original interactive element, rather than re-creating it
         // and losing its registered click handlers.

@@ -867,3 +867,169 @@ body #appShell.sa-admin .topbar{
     & .up-status{padding-inline:4px}
   }
 }
+
+/* Class and subject teacher content. Keep the shared school navigation. */
+#appShell.teacher-portal{
+  --ink:#10264b;--accent:#074ac5;--line:#dce5f2;
+  & .nav-item .nav-label{white-space:normal!important;overflow:visible!important;text-overflow:clip!important;line-height:1.35}
+  & .nav-item{height:auto!important;min-height:44px}
+  & .workspace{background:#f3f6fc;min-width:0}
+  & .topbar{
+    background:radial-gradient(ellipse 36% 240% at 88% 165%,transparent 46%,#ffffff09 47% 57%,transparent 58% 65%,#ffffff08 66% 76%,transparent 77%),linear-gradient(112deg,#061b48,#00357f 66%,#0759c8)!important;
+    color:white!important;border:none!important;border-radius:0 0 20px 20px!important;padding:20px 26px!important;height:auto!important;min-height:94px;gap:10px;top:0!important;
+  }
+  & .topbar-title{min-width:0;flex:1}
+  & #pageTitle,& #pageSubtitle{display:block!important;color:white!important;white-space:normal!important;overflow:visible!important;text-overflow:clip!important;line-height:1.24}
+  & #pageTitle{font-size:clamp(21px,2vw,30px)!important;letter-spacing:-.035em}
+  & #pageSubtitle{font-size:13px!important;color:#d9e9ff!important;margin-top:4px}
+  & .topbar .icon-button{background:#ffffff12!important;color:white!important;border:1px solid #ffffff47!important}
+  & #content{color:var(--ink);padding:22px clamp(12px,2vw,32px) 64px;min-width:0;max-width:100%}
+  & #content .page-head,& #content .sba-banner,& #content .eds-teacher-dashboard-head{display:none!important}
+  & #content .page-head:has(.page-actions button):not(.eds-teacher-dashboard-head){display:flex!important;justify-content:flex-end;background:none!important;box-shadow:none!important;min-height:0!important;border:0!important;padding:0!important;margin:0 0 14px}
+  & #content .page-head>:first-child:not(.page-actions),& #content .page-head:before,& #content .page-head:after{display:none!important}
+  & #content :is(.page-actions,.toolbar,.button-row,.panel-footer,.panel-header,.teacher-workspace-tabs,.sstabs){display:flex;flex-wrap:wrap;gap:9px;align-items:center}
+  & #content :is(.panel,.stat-card,.ssp,.ssm,.teacher-library-metric,.sba-metric,.teacher-workspace-tabs,.sstabs,.sba-components){
+    background:white!important;border:1px solid var(--line)!important;border-radius:15px!important;box-shadow:0 4px 14px #152f6010!important;color:var(--ink);min-width:0;
+  }
+  & #content :is(.panel-header,.panel-footer){padding:16px 20px;justify-content:space-between}
+  & #content :is(.panel-header,.section-title,.ssp) :is(h3,h4){display:flex;align-items:center;gap:10px;color:var(--ink);font-size:16px;letter-spacing:-.025em}
+  & #content :is(.stat-grid,.teacher-library-metrics,.sba-metrics,.ssms){display:grid;grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));gap:14px;margin:0 0 18px}
+  & #content :is(.stat-card,.teacher-library-metric,.sba-metric,.ssm){padding:18px;display:grid;grid-template-columns:auto 1fr;align-content:center;gap:4px 12px;min-height:110px}
+  & #content :is(.stat-card,.teacher-library-metric,.sba-metric,.ssm):before,& #content .stat-card:after{display:none!important}
+  & #content :is(.stat-card,.teacher-library-metric,.sba-metric,.ssm) strong{color:#0a2351!important;font-size:28px;line-height:1.25;font-weight:800}
+  & #content :is(.stat-card,.teacher-library-metric,.sba-metric,.ssm) small{grid-column:2;color:#546788}
+  & #content :is(.teacher-icon,.teacher-avatar){display:inline-grid;place-items:center;width:34px;height:34px;border-radius:10px;color:var(--hue,#0752c8);background:color-mix(in srgb,currentColor 10%,white);flex:none;grid-row:1/4}
+  & #content :is(.stat-card,.teacher-library-metric,.sba-metric,.ssm) .teacher-icon{width:42px;height:42px;border-radius:13px}
+  & #content :is([data-teacher-icon],tr):nth-child(4n+2){--hue:#7431d4}
+  & #content :is([data-teacher-icon],tr):nth-child(4n+3){--hue:#008753}
+  & #content :is([data-teacher-icon],tr):nth-child(4n){--hue:#d36a00}
+  & #content .teacher-avatar{border-radius:50%;background:var(--hue,#0954cf);color:white;font-weight:700;font-size:12px;margin-right:9px;vertical-align:middle}
+  & #content .teacher-avatar+.cell-copy{display:inline-flex;vertical-align:middle;flex-direction:column}
+  & #content :is(.progress,.bar-track){height:7px;border-radius:8px;background:#e4ecf7;overflow:hidden}
+  & #content :is(.progress,.bar-track)>span{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#0755d4,#69bfff)}
+  &[data-teacher-view^="my_"] #content .progress span{background:#08b56d}
+  & #content .bar-item b:after{content:"%"}
+  & #content :is(.button,select,input:not([type=checkbox],[type=radio])){border-radius:9px;max-width:100%}
+  & #content .button.primary{background:linear-gradient(110deg,#002976,#0754cf)!important;color:white!important;border-color:#0442a8!important}
+  & #content .button.danger{background:#fff4f5!important;color:#b51531!important;border:1px solid #ffc4cc!important}
+  & #content table{width:100%;min-width:0;white-space:normal}
+  & #content th{font-size:11px;letter-spacing:.04em;text-transform:uppercase;background:#edf3fb;color:#384e70}
+  & #content :is(td,th){padding:13px 12px;border-bottom:1px solid #e6edf7;white-space:normal}
+  & #content tbody tr:nth-child(even){background:#f8faff}
+  & #content .status{border-radius:50px;padding:5px 10px;font-weight:650}
+  & #content :is(.status.active,.status.published,[data-week-state=recorded]){background:#e3faf0!important;color:#006741!important}
+  & #content :is(.status.draft,[data-week-state=closed]){background:#edf1f7!important;color:#485872!important}
+  & #content .status.approved{background:#fff2ce;color:#955000}
+  & #content .status.submitted{background:#e4edff;color:#1046bc}
+  & #content .teacher-menu summary{list-style:none;cursor:pointer;color:var(--accent);font-weight:650;padding:8px 11px;border-radius:9px;background:#edf4ff;white-space:nowrap}
+  & #content .teacher-menu button{display:block;width:100%;text-align:left;border:none;background:#fff;color:#12366d;padding:10px;cursor:pointer}
+  & #content .teacher-menu button:hover{background:#edf4ff}
+  & #content .teacher-copy{background:transparent;border:0;color:var(--accent);vertical-align:middle;cursor:pointer}
+  & #content .teacher-copy svg{width:16px}
+  & #content .teacher-classes{display:grid;gap:16px}
+  & #content .teacher-profile-layout .chip-list{display:grid;gap:0}
+  & #content .teacher-profile-layout .chip{display:flex;justify-content:space-between;align-items:center;border-radius:0;background:white;border:0;border-bottom:1px solid var(--line);padding:10px 0;gap:8px;white-space:normal}
+  & #content :is(.sstabs,.teacher-workspace-tabs){padding:8px 12px;overflow:visible}
+  & #content :is(.sstabs,.teacher-workspace-tabs) button{background:white;color:#344c72;border:0;border-radius:0;padding:12px 8px}
+  & #content :is(.sstabs,.teacher-workspace-tabs) :is(.active,[aria-selected=true]){color:var(--accent);box-shadow:inset 0 -3px var(--accent)}
+  & #content .attendance-week-day:enabled:after{content:"Mark / Edit";font-weight:700;color:var(--accent)}
+  & #content .attendance-status-button{border-radius:30px}
+  & #content .sba-components{display:grid;grid-template-columns:1fr;gap:0;padding:12px}
+  & #content .sba-component{display:grid;grid-template-columns:2fr 1fr 1fr;align-items:center;border:0;border-bottom:1px solid var(--line);padding:8px;background:white}
+  & #content .sba-components:before{content:"Assessment components";font-weight:750;padding:10px}
+  @media(max-width:1050px){
+    & #content :is(.grid.two,.teacher-profile-layout,.sba-filter-row,.form-grid){grid-template-columns:1fr!important}
+    & #content :is(.table-wrap,.eds-student-directory-scroll,.sba-grid-wrap){max-height:none!important;overflow:visible!important}
+    & #content :is(table,tbody,tr){display:block!important;width:100%!important;min-width:0!important;max-width:100%!important;height:auto!important}
+    & #content thead{display:none!important}
+    & #content tbody tr{background:white!important;border:1px solid var(--line);border-radius:13px;padding:9px;margin:0 0 12px}
+    & #content tbody tr[hidden],& #content tbody tr.hidden,& #content tbody tr[style*="display: none"]{display:none!important}
+    & #content tbody tr td{display:flex!important;align-items:center;justify-content:space-between;gap:8px;text-align:right;position:static!important;min-width:0!important;width:100%!important;padding:9px!important;overflow-wrap:anywhere;flex-wrap:wrap}
+    & #content td[data-teacher-label]:not([data-teacher-label=""]):before{content:attr(data-teacher-label);font-weight:600;color:#536785;letter-spacing:0;font-size:12px;margin-right:auto;text-align:left}
+    & #content td:has(.teacher-avatar){justify-content:flex-start;text-align:left}
+    & #content td:has(.teacher-avatar):before{display:none}
+  }
+  @media(max-width:700px){
+    & .topbar{padding:14px 10px!important;display:flex!important;min-height:80px;flex-wrap:nowrap!important}
+    & .topbar :is(.topbar-actions,.topbar-title){gap:6px!important;width:auto!important;min-width:0}
+    & #pageTitle{font-size:18px!important}
+    & #pageSubtitle{font-size:11px!important}
+    & #syncIndicator{display:none!important}
+    & .topbar .icon-button{width:32px;height:34px;min-width:32px}
+    & #content *{min-width:0;max-width:100%;overflow-wrap:anywhere;box-sizing:border-box}
+    & #content :is(.stat-grid,.sba-metrics,.teacher-library-metrics,.ssms,.attendance-week-days,.metric-row,.profile-detail-grid){display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:9px}
+    & #content :is(.stat-card,.sba-metric,.teacher-library-metric,.ssm){padding:12px;grid-template-columns:1fr;gap:6px;font-size:12px}
+    & #content :is(.stat-card,.sba-metric,.teacher-library-metric,.ssm)>*{grid-column:1;grid-row:auto}
+    & #content :is(.panel.pad,.panel-header,.panel-body,.toolbar,.panel-footer){padding:12px}
+    & #content :is(.toolbar,.button-row,.page-actions,.sba-footer-actions,.attendance-status-options){flex-wrap:wrap!important;gap:7px}
+    & #content :is(.toolbar,.page-actions)>*{flex:1 1 145px}
+    & #content :is(.button,.teacher-workspace-tab,.sstabs button){white-space:normal!important;height:auto;min-height:40px}
+  }
+  & #content [hidden]{display:none!important}
+}
+#appShell.teacher-portal #content{
+  & .teacher-profile-layout>section:first-child{grid-column:1/-1}
+  & .teacher-profile-hero>span:first-child,& .teacher-profile-hero img{background:linear-gradient(125deg,#1466df,#061f65);border-radius:50%;color:white;width:92px;height:92px;aspect-ratio:1;flex:none}
+  & .teacher-photo-actions{display:flex;gap:12px;align-items:end;flex-wrap:wrap;margin-top:14px}
+  & .teacher-photo-actions label{flex:1 1 260px}
+  & .teacher-profile-layout .chip small{color:#124896;background:#ecf4ff;padding:5px 8px;border-radius:7px}
+  & .page-actions .button.secondary{background:#fff!important;color:#103875!important;border:1px solid #b9cce8!important}
+  & .sstabs .on{color:var(--accent);box-shadow:inset 0 -3px var(--accent)}
+  & :is(#studentCertifiedResults,#reportResults,.eds-student-directory-scroll,#studentCertifiedResults .table-wrap,#reportResults .table-wrap){height:auto!important;max-height:none!important;min-height:0!important;overflow:visible!important}
+  & .sba-metrics>.sba-metric:nth-child(4){display:none}
+  & .teacher-classes .panel-header .teacher-icon{width:58px;height:58px;background:linear-gradient(115deg,#075bda,#08256b);color:white}
+  & .teacher-classes .panel-header svg{width:34px;height:34px}
+  & .teacher-classes .panel-header h3{font-size:23px}
+  & .teacher-classes .metric:nth-child(2){background:#fff5dc;color:#915200}
+  & .teacher-classes .metric:nth-child(3){background:#e1fbef;color:#007e49}
+  & .teacher-classes .progress{margin-top:15px}
+  & .transcript-profile .teacher-avatar{width:56px;height:56px;font-size:18px}
+  & .sba-grid-panel table :is(td,th){padding:9px 5px}
+  & .sba-grid-panel table th{font-size:10px}
+  & .sba-grid-panel input[data-sba-component]{width:62px;min-width:0}
+  & .sba-grid-panel .sba-learner{white-space:normal}
+  & .teacher-workspace-tabs{margin-bottom:15px}
+  & .teacher-library-welcome{margin-bottom:14px}
+  & .teacher-library-welcome>p{margin-bottom:18px}
+  & .attendance-week-days{gap:10px}
+  & .attendance-week-day{height:auto;border-radius:12px}
+  & .teacher-subject-table td:nth-child(2){color:#0b3986}
+  & .teacher-subject-table td:nth-child(2) strong:before{content:"";display:inline-block;width:9px;height:9px;background:var(--hue,#116cdd);border-radius:3px;margin-right:8px}
+  @media(min-width:1051px){
+    & .teacher-profile-layout>section:first-child{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:16px}
+    & .teacher-profile-layout>section:first-child>:nth-child(n+3){grid-column:1/-1}
+    & .teacher-profile-layout .profile-detail-grid{grid-template-columns:repeat(3,1fr)}
+    & .teacher-classes .panel.pad{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:center}
+    & .teacher-classes .panel-header{padding:0}
+    & .teacher-classes .button-row{justify-content:end}
+    & .sba-metrics{grid-template-columns:repeat(3,1fr)}
+  }
+  @media(max-width:1050px){
+    & .sba-grid-panel #sbaGrid{height:auto!important;max-height:none!important;overflow:visible!important}
+    & #sbaGrid table tbody tr>th[scope=row]{position:static!important;display:block!important;width:100%!important;min-width:0!important;padding:12px!important;font-size:14px;border-radius:10px}
+    & #sbaGrid table tbody tr td{position:static!important;display:flex!important;width:100%!important;min-width:0!important}
+    & #sbaGrid input[data-sba-component]{width:80px;min-height:39px}
+    & .sba-grid-actions{display:flex;flex-wrap:wrap}
+    & #studentCertifiedResults .panel-footer{position:static!important}
+    & .sba-bottom{position:static;display:block}
+  }
+  @media(max-width:700px){
+    & :is(.stat-card,.teacher-library-metric,.sba-metric,.ssm)>*{grid-column:1!important;grid-row:auto!important;white-space:normal!important;overflow-wrap:normal}
+    & :is(.teacher-library-metric,.sba-metric) small{display:none}
+    & .sba-metric:nth-child(3){grid-column:1/-1}
+    & .teacher-profile-hero>span:first-child,& .teacher-profile-hero img{width:65px;height:65px;font-size:24px}
+    & .teacher-photo-actions .button-row{width:100%}
+    & .teacher-library-filters{grid-template-columns:1fr!important}
+    & .sba-component{font-size:12px;gap:8px;padding:6px}
+    & .sba-component strong{font-size:13px}
+    & .toolbar .search{flex-basis:100%}
+    & .teacher-menu{width:auto}
+  }
+}
+#appShell.teacher-portal[data-teacher-view=history] #content{
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);align-content:start;gap:16px;
+  &>section{margin-top:0!important}
+  &>section:nth-of-type(n+3){grid-column:1/-1}
+  & .form-grid{grid-template-columns:1fr}
+  @media(max-width:1050px){grid-template-columns:minmax(0,1fr)}
+}

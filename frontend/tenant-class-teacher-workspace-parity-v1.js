@@ -46,7 +46,8 @@
     try{
       const data=await certified("get_my_teacher_profile",{});
       if(!data?.linked){byId("content").innerHTML=sectionHead("My Teacher Profile","Your official staff details, photograph, qualifications, and current teaching assignments")+empty("No linked teacher record. Ask the System Administrator to link your account to a teacher record.");return;}
-      const teacher=obj(data.teacher),classes=arr(data.classes),subjects=arr(data.subjects),subjectNames=uniqueSubjectNames(subjects);
+      const teacher=obj(data.teacher),classes=await window.EdusentiaTeacherClasses(data),subjects=arr(data.subjects),subjectNames=uniqueSubjectNames(subjects);
+      const workload=await certified("get_role_workspace",{}).catch(()=>({}));
       let photo="";
       if(teacher.photo_url){try{photo=URL.createObjectURL(await api().downloadStaffPhoto(teacher.photo_url));}catch{}}
       const metric=(label,value)=>'<div class="metric maturity-metric"><span>'+esc(label)+'</span><strong>'+esc(value==null||value===""?"—":value)+'</strong></div>';
@@ -56,11 +57,12 @@
           (photo?'<img src="'+esc(photo)+'" alt="Teacher photograph">':'<span>'+esc(initials(teacher.full_name))+'</span>')+
           '<div><h3>'+esc(teacher.full_name||"Teacher")+'</h3><p>'+esc(teacher.staff_no||"")+(teacher.emis_code?" • EMIS "+esc(teacher.emis_code):"")+'</p><span class="status published">● '+esc(currentRoleLabel())+'</span></div></div>'+
           '<div class="metric-row wrap">'+metric("Assigned classes",Number(data.assigned_class_count||classes.length||0))+metric("Subject assignments",subjectNames.length)+metric("Qualification",teacher.qualification||"—")+'</div>'+
-          '<div class="profile-detail-grid">'+field("Date of birth",formatDate(teacher.date_of_birth))+field("Gender",teacher.gender||"—")+field("Telephone",teacher.phone||"—")+field("Email",teacher.email||teacher.profile_email||"—")+field("Specialization",teacher.specialization||"—")+field("Date joined",formatDate(teacher.date_joined))+'</div>'+ownTeacherIdentity(state().session,field)+'</section>'+
-        '<section class="panel pad"><div class="section-title"><h4>Profile photograph</h4></div><p class="help-text">Upload or replace your own photograph. Updates appear immediately in the System Administrator teacher directory and future staff ID cards.</p>'+
+          '<div class="profile-detail-grid">'+field("Date of birth",formatDate(teacher.date_of_birth))+field("Gender",teacher.gender||"—")+field("Telephone",teacher.phone||"—")+field("Email",teacher.email||teacher.profile_email||"—")+field("Specialization",teacher.specialization||"—")+field("Date joined",formatDate(teacher.date_joined))+'</div>'+ownTeacherIdentity(state().session,field)+
+        '<div class="teacher-photo-actions">'+
           '<label class="field"><span>Choose photograph</span><input id="myTeacherPhoto" type="file" accept="image/jpeg,image/png,image/webp"></label><div class="button-row"><button class="button primary" id="myTeacherPhotoSave" type="button">Save / replace photo</button>'+(teacher.photo_url?'<button class="button danger" id="myTeacherPhotoRemove" type="button">Remove current photo</button>':"")+'</div>'+
-          '<div class="section-title" style="margin-top:24px"><h4>Assigned classes</h4></div><div class="chip-list">'+(classes.map(row=>'<span class="chip">'+esc(row.name||row.class_name||"Class")+'</span>').join("")||'<span class="muted">No class-teacher assignment</span>')+'</div>'+
-          '<div class="section-title" style="margin-top:18px"><h4>Subject assignments</h4></div><div class="chip-list">'+(subjectNames.map(name=>'<span class="chip">'+esc(name)+'</span>').join("")||'<span class="muted">No subject assignment</span>')+'</div></section></div>';
+          '</div></section><section class="panel pad"><div class="section-title"><h4>Assigned classes</h4></div><div class="chip-list">'+(classes.map(row=>'<span class="chip">'+esc(row.name||row.class_name||"Class")+'<button class="button secondary small" data-profile-class="'+esc(row.id)+'">View class</button></span>' ).join("")||'<span class="muted">No class-teacher assignment</span>')+'</div>'+
+          '</section><section class="panel pad"><div class="section-title"><h4>Subject assignments</h4></div><div class="chip-list">'+(subjects.map(r=>{const group=[...arr(workload.subjects),...arr(workload.classes)].find(c=>c.class_id===r.class_id&&(!c.subject_id||c.subject_id===r.subject_id));return '<span class="chip">'+esc(r.subject_name)+'<small>'+esc(r.class_name)+' • '+esc(group?.student_count??"—")+' learners</small></span>';}).join("")||'<span class="muted">No subject assignment</span>')+'</div></section></div>';
+      byId("content").querySelectorAll("[data-profile-class]").forEach(btn=>btn.onclick=()=>{state().studentClassFilter=btn.dataset.profileClass;nav("students");});
       byId("myTeacherPhotoSave")?.addEventListener("click",async()=>{
         const file=byId("myTeacherPhoto")?.files?.[0];if(!file){notify("Choose a photograph first","Select a JPEG, PNG, or WebP image before saving.","warning");return;}
         const button=byId("myTeacherPhotoSave");button.disabled=true;
@@ -81,12 +83,69 @@
     }catch(error){byId("content").innerHTML=sectionHead("My Teacher Profile","Your official staff details, photograph, qualifications, and current teaching assignments")+pageError(error);}
   }
 
+  const isTeacher=()=>["class_teacher","subject_teacher"].includes(S.role());
+  window.EdusentiaTeacherClasses=async profile=>{
+    if(!isTeacher())return [];
+    profile??=await certified("get_my_teacher_profile",{});
+    const classes=new Map();
+    for(const item of [...arr(profile.classes),...arr(profile.subjects)]){
+      const id=item.class_id||item.id;
+      if(id&&!classes.has(id))classes.set(id,{id,name:item.class_name||item.name});
+    }
+    return [...classes.values()];
+  };
+  function menu(items){
+    const details=document.createElement("details");
+    details.className="teacher-menu";
+    details.innerHTML='<summary>Manage •••</summary>';
+    for(const [label,action] of items){
+      const button=document.createElement("button");
+      button.type="button";button.textContent=label;
+      button.onclick=()=>{details.open=false;action();};
+      details.append(button);
+    }
+    details.onkeydown=e=>{if(e.key==="Escape"){details.open=false;details.firstChild.focus();}};
+    return details;
+  }
+  window.EdusentiaTeacherActions=row=>menu([
+    ["View profile",()=>window.EdusentiaTeacherRecord(row.id)],
+    ["View history",()=>{local.history.search="";local.history.studentId=row.id;nav("history");}],
+    ["View report card",()=>{
+      state().reportClassFilter=row.class_id;
+      state().teacherReportSearch=row.full_name||[row.first_name,row.middle_name,row.last_name].filter(Boolean).join(" ");
+      nav("reports");
+    }]
+  ]);
+  async function learners(item,host){
+    try{
+      const result=await certifiedAllRows("search_students_v5",{search_text:"",target_class_id:item.class_id,target_status:null,archive_filter:"active"});
+      if(!host.isConnected)return;
+      const rows=arr(result.rows).filter(r=>r.class_id===item.class_id);
+      host.innerHTML='<div class="panel-header"><h3>Learners</h3></div><table><thead><tr><th>Student</th><th>Roll no.</th><th>Status</th><th>Action</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+esc(r.full_name||[r.first_name,r.middle_name,r.last_name].filter(Boolean).join(" "))+'</td><td>'+esc(r.roll_number??"—")+'</td><td>'+status(r.status)+'</td><td></td></tr>').join("")+'</tbody></table>';
+      host.querySelectorAll("tbody tr").forEach((tr,i)=>tr.lastChild.append(window.EdusentiaTeacherActions(rows[i])));
+      paginate(host,rows.length);
+    }catch(error){host.innerHTML=pageError(error);}
+  }
+  function paginate(host,count){
+    if(count<=10)return;
+    const footer=document.createElement("footer"),rows=host.querySelectorAll("tbody tr");
+    footer.className="panel-footer";host.append(footer);
+    function draw(start){
+      rows.forEach((row,i)=>row.hidden=i<start||i>=start+10);
+      footer.innerHTML='<span>Showing '+(start+1)+'–'+Math.min(start+10,count)+' of '+count+'</span><button class="button secondary small">Previous</button><button class="button primary small">Next</button>';
+      const [prev,next]=footer.querySelectorAll("button");
+      prev.disabled=!start;next.disabled=start+10>=count;
+      prev.onclick=()=>draw(start-10);next.onclick=()=>draw(start+10);
+    }
+    draw(0);
+  }
   async function renderMyClass(){
     byId("content").innerHTML=sectionHead("My Class","Assigned learners, subjects, and report completion")+loading("Loading class workspace");
     try{
       const data=await certified("get_role_workspace",{}),rows=arr(data?.classes);
       byId("content").innerHTML=sectionHead("My Class","Assigned learners, subjects, and report completion")+
-        (rows.length?'<div class="grid two">'+rows.map(item=>{const completion=progress(item.completed_reports,item.expected_reports);return '<section class="panel pad"><div class="panel-header"><div><h3>'+esc(item.class_name||"Class")+'</h3><p>'+Number(item.student_count||0)+' learners • '+Number(item.subject_count||0)+' subjects</p></div><span class="status '+(completion===100?"published":"draft")+'">● '+completion+'% Complete</span></div><div class="metric-row"><div class="metric"><span>Draft or returned</span><strong>'+Number(item.open_reports||0)+'</strong></div><div class="metric"><span>In review</span><strong>'+Number(item.review_reports||0)+'</strong></div><div class="metric"><span>Published</span><strong>'+Number(item.published_reports||0)+'</strong></div></div><div class="progress"><span style="width:'+completion+'%"></span></div><div class="button-row" style="margin-top:15px"><button class="button secondary small" data-workspace-students="'+esc(item.class_id)+'">Students</button><button class="button primary small" data-workspace-reports="'+esc(item.class_id)+'">Report Cards</button></div></section>';}).join("")+'</div>':empty("No assigned class"));
+        (rows.length?'<div class="teacher-classes">'+rows.map(item=>{const completion=progress(item.completed_reports,item.expected_reports);return '<section class="panel pad"><div class="panel-header"><div><h3>'+esc(item.class_name||"Class")+'</h3><p>'+Number(item.student_count||0)+' learners • '+Number(item.subject_count||0)+' subjects</p></div><span class="status '+(completion===100?"published":"draft")+'">● '+completion+'% Complete</span></div><div class="metric-row"><div class="metric"><span>Draft or returned</span><strong>'+Number(item.open_reports||0)+'</strong></div><div class="metric"><span>In review</span><strong>'+Number(item.review_reports||0)+'</strong></div><div class="metric"><span>Published</span><strong>'+Number(item.published_reports||0)+'</strong></div></div><div class="progress"><span style="width:'+completion+'%"></span></div><div class="button-row" style="margin-top:15px"><button class="button secondary small" data-workspace-students="'+esc(item.class_id)+'">Students</button><button class="button primary small" data-workspace-reports="'+esc(item.class_id)+'">Report Cards</button></div></section><section class="panel teacher-roster"></section>';}).join("")+'</div>':empty("No assigned class"));
+      byId("content").querySelectorAll(".teacher-roster").forEach((host,i)=>learners(rows[i],host));
       byId("content").querySelectorAll("[data-workspace-students]").forEach(button=>button.addEventListener("click",()=>{state().studentClassFilter=button.dataset.workspaceStudents;nav("students");}));
       byId("content").querySelectorAll("[data-workspace-reports]").forEach(button=>button.addEventListener("click",()=>{state().reportClassFilter=button.dataset.workspaceReports;nav("reports");}));
     }catch(error){byId("content").innerHTML=sectionHead("My Class","Assigned learners, subjects, and report completion")+pageError(error);}
@@ -95,12 +154,36 @@
   async function renderMySubjects(){
     byId("content").innerHTML=sectionHead("My Subjects","Assigned classes and assessment workload")+loading("Loading subject workspace");
     try{
-      const data=await certified("get_role_workspace",{}),rows=arr(data?.subjects);
-      byId("content").innerHTML=sectionHead("My Subjects","Assigned classes and assessment workload")+
-        '<section class="panel"><div class="table-wrap"><table><thead><tr><th>Class</th><th>Subject</th><th>Learners</th><th>Open reports</th><th>Scored</th><th>Progress</th><th></th></tr></thead><tbody>'+
-        (rows.length?rows.map(item=>{const completion=progress(item.scored_reports,item.expected_reports);return '<tr><td><strong>'+esc(item.class_name||"Class")+'</strong></td><td><div class="cell-copy"><strong>'+esc(item.subject_name||"Subject")+'</strong><small>'+esc(item.subject_code||"")+'</small></div></td><td>'+Number(item.student_count||0)+'</td><td>'+Number(item.open_reports||0)+'</td><td>'+Number(item.scored_reports||0)+' / '+Number(item.expected_reports||0)+'</td><td><div class="bar-track"><span style="width:'+completion+'%"></span></div><small>'+completion+'%</small></td><td><button class="button primary small" data-subject-reports="'+esc(item.class_id)+'">Report Cards</button></td></tr>';}).join(""):'<tr><td colspan="7"><div class="empty"><strong>No assigned subjects</strong></div></td></tr>')+
-        '</tbody></table></div></section>';
-      byId("content").querySelectorAll("[data-subject-reports]").forEach(button=>button.addEventListener("click",()=>{state().reportClassFilter=button.dataset.subjectReports;nav("reports");}));
+      const term=arr(state().boot?.terms).find(t=>t.is_active);
+      const [data,profile,metrics]=await Promise.all([
+        certified("get_role_workspace",{}).catch(()=>({})),
+        certified("get_my_teacher_profile",{}),
+        certified("get_role_dashboard",{target_term_id:term?.id||null}).catch(()=>({}))
+      ]);
+      if(state().view!=="my_subjects")return;
+      const groups=new Map();
+      for(const item of [...arr(profile.subjects),...arr(data.subjects)]){
+        const key=item.class_id+":"+(item.subject_id||item.subject_name);
+        groups.set(key,{...groups.get(key),...item});
+      }
+      const rows=[...groups.values()];
+      const root=byId("content");
+      root.innerHTML='<section class="stat-grid">'+stat("blue","","Assigned Subjects",metrics.assigned_subjects??uniqueSubjectNames(rows).length)+stat("purple","","Assigned Classes",metrics.assigned_classes??new Set(rows.map(r=>r.class_id)).size)+stat("green","","Learners",metrics.active_students??"—")+stat("gold","","Open Reports",metrics.draft_returned??"—")+'</section>'+
+        '<section class="panel teacher-subject-table"><div class="panel-header"><h3>Subject Allocation</h3></div><div class="table-wrap"><table><thead><tr><th>Class</th><th>Subject</th><th>Learners</th><th>Open reports</th><th>Scored</th><th>Progress</th><th>Action</th></tr></thead><tbody>'+
+        rows.map(r=>{
+          const group=arr(data.classes).find(c=>c.class_id===r.class_id);
+          const pct=r.scored_reports!=null&&r.expected_reports?progress(r.scored_reports,r.expected_reports):null;
+          return '<tr><td>'+esc(r.class_name)+'</td><td><strong>'+esc(r.subject_name)+'</strong></td><td>'+esc(r.student_count??group?.student_count??"—")+'</td><td>'+esc(r.open_reports??group?.open_reports??"—")+'</td><td>'+esc(r.scored_reports??"—")+'</td><td>'+(pct==null?"—":pct+'%<div class="progress"><span style="width:'+pct+'%"></span></div>')+'</td><td></td></tr>';
+        }).join("")+'</tbody></table></div>'+(rows.length?"":empty("No teaching assignments for this academic period."))+'</section>';
+      root.querySelectorAll("tbody tr").forEach((tr,i)=>{
+        const r=rows[i];
+        tr.lastChild.append(menu([
+          ...(S.orderedNavItems().some(o=>o.id==="sba_scores")?[["Enter SBA scores",()=>{state().teacherScoreTarget=r;nav("sba_scores");}]]:[]),
+          ["View report cards",()=>{state().reportClassFilter=r.class_id;nav("reports");}],
+          ["View timetable",()=>{state().teacherTimetable=r.class_id;nav("timetable");}]
+        ]));
+      });
+      paginate(root.querySelector(".panel"),rows.length);
     }catch(error){byId("content").innerHTML=sectionHead("My Subjects","Assigned classes and assessment workload")+pageError(error);}
   }
 
@@ -331,7 +414,7 @@
       return '<section><h3>'+esc((record.academic_year_name||"Academic year")+" • "+(record.term_name||"Term"))+'</h3><p><strong>Class:</strong> '+esc(record.class_name||"—")+' &nbsp; <strong>Report:</strong> '+esc(record.report_number||"—")+' &nbsp; <strong>Average:</strong> '+esc(n(record.average,1))+'%</p>'+
         (subjects.length?'<table><thead><tr><th>Subject</th><th>Score</th><th>Grade</th><th>Remark</th></tr></thead><tbody>'+subjects.map(subject=>'<tr><td>'+esc(subject.subject_name||"Subject")+'</td><td>'+esc(n(subject.total_score,1))+'</td><td>'+esc(subject.grade||"—")+'</td><td>'+esc(subject.remark||"")+'</td></tr>').join("")+'</tbody></table>':'<p>No subject results recorded.</p>')+'</section>';
     }).join("");
-    return '<!doctype html><html><head><meta charset="utf-8"><title>Academic Transcript Preview</title><style>body{font-family:Arial,sans-serif;color:#16233d;max-width:900px;margin:32px auto;padding:0 24px}header{border-bottom:4px solid #163b7a;padding-bottom:16px;margin-bottom:20px}h1{margin:0;font-size:26px}h2{font-size:20px;margin:8px 0}.meta{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;background:#f6f8fb;padding:16px;border:1px solid #dbe3ee;border-radius:12px}.meta span{display:block;color:#64748b;font-size:12px}.rule{margin:16px 0;padding:12px;background:#f8fafc;border:1px solid #dbe4ef;border-radius:10px;color:#475569}section{margin:24px 0}table{width:100%;border-collapse:collapse}th,td{border-bottom:1px solid #dbe3ee;padding:8px;text-align:left;font-size:13px}.watermark{position:fixed;inset:45% 0 auto;text-align:center;transform:rotate(-25deg);font-size:72px;font-weight:800;color:#0f2f6b0d;pointer-events:none}.actions{margin:0 0 20px}@media print{.actions{display:none}body{margin:0;max-width:none}}</style></head><body><div class="watermark">UNOFFICIAL PREVIEW</div><div class="actions"><button onclick="window.print()">Print / Save as PDF</button></div><header><h1>'+esc(school.school_name||state().boot?.tenant?.name||"School")+'</h1><h2>Academic Transcript Preview</h2></header><div class="meta"><div><span>Student</span><strong>'+esc(student.full_name||"Student")+'</strong></div><div><span>Admission number</span><strong>'+esc(student.admission_no||"—")+'</strong></div><div><span>Status</span><strong>'+esc(String(student.status||"active").replaceAll("_"," "))+'</strong></div></div><div class="rule">Transcript rule: latest currently valid published report per term only. Draft, submitted, approved-only, withdrawn, revoked and superseded report versions are excluded.</div>'+periods+'</body></html>';
+    return '<!doctype html><html><head><meta charset="utf-8"><title>Academic Transcript Preview</title><style>body{font-family:Arial,sans-serif;color:#16233d;max-width:900px;margin:32px auto;padding:0 24px}header{border-bottom:4px solid #163b7a;padding-bottom:16px;margin-bottom:20px}h1{margin:0;font-size:26px}h2{font-size:20px;margin:8px 0}.meta{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;background:#f6f8fb;padding:16px;border:1px solid #dbe3ee;border-radius:12px}.meta span{display:block;color:#64748b;font-size:12px}.rule{margin:16px 0;padding:12px;background:#f8fafc;border:1px solid #dbe4ef;border-radius:10px;color:#475569}section{margin:24px 0}table{width:100%;border-collapse:collapse}th,td{border-bottom:1px solid #dbe3ee;padding:8px;text-align:left;font-size:13px}.watermark{position:fixed;inset:45% 0 auto;text-align:center;transform:rotate(-25deg);font-size:72px;font-weight:800;color:#0f2f6b0d;pointer-events:none}.actions{margin:0 0 20px}@media print{.actions{display:none}body{margin:0;max-width:none}}</style></head><body><div class="watermark">UNOFFICIAL PREVIEW</div><div class="actions"><button onclick="window.print()">Print / Save as PDF</button></div><header><h1>'+esc(school.school_name||state().boot?.tenant?.name||"School")+'</h1><h2>Academic Transcript Preview</h2></header><div class="meta"><div><span>Student</span><strong>'+esc(student.full_name||"Student")+'</strong></div><div><span>Admission number</span><strong>'+esc(student.admission_no||"—")+'</strong></div><div><span>Status</span><strong>'+esc(String(student.status||"active").replaceAll("_"," "))+'</strong></div></div><div class="rule">Transcript includes only approved and published results. Transcript rule: latest currently valid published report per term only.</div>'+periods+'</body></html>';
   }
   function previewTeacherTranscript(transcript={}){
     const win=window.open("","_blank");
@@ -353,7 +436,7 @@
     lines.push("Student: "+(student.full_name||"Student"));
     lines.push("Admission number: "+(student.admission_no||"—")+"    Status: "+String(student.status||"active").replaceAll("_"," "));
     lines.push("");
-    wrapPdfText("Transcript rule: latest currently valid published report per term only. Draft, submitted, approved-only, withdrawn, revoked and superseded report versions are excluded.").forEach(x=>lines.push(x));
+    wrapPdfText("Transcript includes only approved and published results. Transcript rule: latest currently valid published report per term only.").forEach(x=>lines.push(x));
     for(const record of records){
       lines.push("");
       lines.push((record.academic_year_name||"Academic year")+" • "+(record.term_name||"Term")+" • "+(record.class_name||"Class"));
@@ -409,9 +492,9 @@
       const hasRecords=records.length>0,disabled=hasRecords?"":" disabled";
       byId("content").innerHTML=sectionHead("Student Academic History","Cumulative records, lifecycle events, transcripts, and public verification")+
         '<section class="panel pad"><div class="form-grid"><label class="field"><span>Find student</span><input id="teacherHistorySearch" type="search" value="'+esc(search)+'" placeholder="Search name or admission number"></label><label class="field"><span>Student</span><select id="teacherHistoryStudent">'+studentOptions+'</select></label></div></section>'+
-        (student.id?'<section class="panel pad transcript-profile" style="margin-top:18px"><div class="section-title"><h4>'+esc(student.full_name||"Student")+'</h4>'+status(student.status||"active")+'</div><div class="metric-row wrap"><div class="metric"><span>Admission number</span><strong>'+esc(student.admission_no||"—")+'</strong></div><div class="metric"><span>Academic periods</span><strong>'+records.length+'</strong></div><div class="metric"><span>Transcript issuances</span><strong>'+issuances.length+'</strong></div></div><div class="button-row" style="margin-top:15px"><button class="button ghost" id="teacherTranscriptPreview" type="button"'+disabled+'>Preview transcript</button><button class="button outline" id="teacherTranscriptDownload" type="button"'+disabled+'>Download transcript preview</button><button class="button secondary" id="teacherTranscriptCsv" type="button">Export CSV</button></div><div class="eds-tr-rule" style="margin-top:12px;padding:10px 12px;border-radius:10px;background:#f8fafc;border:1px solid #dbe4ef;color:#475569;font-size:13px">Transcript rule: latest currently valid published report per term only. Draft, submitted, approved-only, withdrawn, revoked and superseded report versions are excluded.</div></section>'+
+        (student.id?'<section class="panel pad transcript-profile" style="margin-top:18px"><div class="section-title"><span class="teacher-avatar">'+esc(initials(student.full_name))+'</span><h4>'+esc(student.full_name||"Student")+'</h4>'+status(student.status||"active")+'</div><div class="metric-row wrap"><div class="metric"><span>Admission number</span><strong>'+esc(student.admission_no||"—")+'</strong></div><div class="metric"><span>Academic periods</span><strong>'+records.length+'</strong></div><div class="metric"><span>Transcript issuances</span><strong>'+issuances.length+'</strong></div></div><div class="button-row" style="margin-top:15px"><button class="button ghost" id="teacherTranscriptPreview" type="button"'+disabled+'>Preview transcript</button><button class="button outline" id="teacherTranscriptDownload" type="button"'+disabled+'>Download transcript preview</button><button class="button secondary" id="teacherTranscriptCsv" type="button">Export CSV</button></div><div class="eds-tr-rule" style="margin-top:12px;padding:10px 12px;border-radius:10px;background:#f8fafc;border:1px solid #dbe4ef;color:#475569;font-size:13px">Transcript includes only approved and published results. Transcript rule: latest currently valid published report per term only.</div></section>'+
         '<section class="panel" style="margin-top:18px"><div class="panel-header"><div><h3>Published Academic Results</h3><p>Official transcript source • currently valid published results organized term by term</p></div></div><div class="panel-body">'+(records.length?records.map(historyRecordHtml).join(""):empty("No cumulative academic record is available yet."))+'</div></section>'+
-        '<section class="panel pad" style="margin-top:18px"><div class="section-title"><h4>Lifecycle</h4></div>'+(lifecycle.length?'<div class="timeline">'+lifecycle.map(item=>'<div class="timeline-item"><span class="timeline-dot"></span><div class="timeline-copy"><strong>'+esc(String(item.event_type||"Update").replaceAll("_"," "))+'</strong><small>'+esc(formatDate(item.effective_date))+(item.from_class_name?" • "+esc(item.from_class_name):"")+(item.to_class_name?" → "+esc(item.to_class_name):"")+(item.reason?" • "+esc(item.reason):"")+'</small></div></div>').join("")+'</div>':'<p class="help-text">No lifecycle events recorded.</p>')+'</section>'+
+        '<section class="panel pad" style="margin-top:18px"><div class="section-title"><h4>Lifecycle</h4><span class="status">'+lifecycle.length+' events</span></div>'+(lifecycle.length?'<div class="timeline">'+lifecycle.map(item=>'<div class="timeline-item"><span class="timeline-dot"></span><div class="timeline-copy"><strong>'+esc(String(item.event_type||"Update").replaceAll("_"," "))+'</strong><small>'+esc(formatDate(item.effective_date))+(item.from_class_name?" • "+esc(item.from_class_name):"")+(item.to_class_name?" → "+esc(item.to_class_name):"")+(item.reason?" • "+esc(item.reason):"")+'</small></div></div>').join("")+'</div>':'<p class="help-text">No lifecycle events recorded.</p>')+'</section>'+
         '<section class="panel" style="margin-top:18px"><div class="panel-header"><div><h3>Transcript issuances</h3><p>Official transcript history is read-only in the teacher workspace.</p></div></div>'+(issuances.length?'<div class="table-wrap"><table><thead><tr><th>Issued</th><th>Purpose</th><th>Status</th></tr></thead><tbody>'+issuances.map(item=>'<tr><td>'+esc(formatDateTime(item.issued_at))+'</td><td>'+esc(item.purpose||"Academic transcript")+'</td><td>'+status(item.status||"valid")+'</td></tr>').join("")+'</tbody></table></div>':'<div class="panel-body"><p class="muted">No official transcript has been issued.</p></div>')+'</section>':
         '<section class="panel pad" style="margin-top:18px">'+empty("Select an accessible student to view academic history.")+'</section>');
       byId("teacherHistoryStudent")?.addEventListener("change",()=>{local.history.studentId=byId("teacherHistoryStudent").value;renderTeacherHistory();});
@@ -535,4 +618,97 @@
   registerView({id:"my_subjects",label:"My Subjects",icon:"⌘",subtitle:"Assigned subjects, classes, and assessment progress",roles:["class_teacher","subject_teacher"],render:renderMySubjects});
   registerView({id:"history",label:"Academic History",icon:"▧",subtitle:"Cumulative transcripts, lifecycle, transfers, and verification",roles:["class_teacher","subject_teacher"],feature:"academic_history",render:renderTeacherHistory});
   registerView({id:"insights",label:"Insights",icon:"◩",subtitle:"Performance, attendance, completion, and class trends",roles:["system_admin","principal","class_teacher","subject_teacher"],feature:"analytics",render:renderInsights});
+  const teacherPages={
+    dashboard:["Dashboard","Class and Subject Teacher Dashboard"],teacher_profile:["My Profile","My Teacher Profile"],
+    my_class:["My Class","Assigned learners"],attendance:["Attendance","Class Attendance"],
+    my_subjects:["My Subjects","My assigned subjects"],teacher_library:["Teacher Library","Schemes, lesson plans and resources"],
+    sba_scores:["SBA Scores Entry","Assessment register"],students:["Students","Visible students"],
+    student_services:["Student Services","Student Services Overview"],history:["Student Academic History","Transcript and published results"],
+    timetable:["Timetable","Class Timetable"],reports:["Report Cards","Draft, approval and publication"]
+  };
+  const paths={
+    group:"M9 12a4 4 0 1 0 0-8 4 4 0 1 0 0 8M2 21v-2q0-4 7-4t7 4v2M16 4q6 4 0 8m3 4q3 1 3 5",
+    book:"M12 6Q7 3 2 5v15q5-2 10 1 5-3 10-1V5q-5-2-10 1v15",
+    school:"M3 21V9l9-6 9 6v12H3m6 0v-7h6v7M12 8v2",
+    paper:"M5 2h10l4 4v16H5zM9 10h6m-6 4h6m-6 4h4",
+    chart:"M3 3v18h18M8 16v-4m5 4V6m5 10V9",
+    calendar:"M3 5h18v16H3zM7 3v4m10-4v4M3 10h18M8 15l3 3 5-5",
+    bell:"M5 10a7 7 0 1 1 14 0q0 5 2 7H3q2-2 2-7M10 21q2 2 4 0",
+    copy:"M9 9h12v12H9zM15 6V3H3v12h3"
+  };
+  const vector=key=>'<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[key]+'"/></svg>';
+  function teacherPresentation(){
+    const shell=byId("appShell"),root=byId("content");
+    if(!shell||!root||typeof MutationObserver==="undefined")return;
+    const observer=new MutationObserver(paint);
+    function paint(){
+      observer.disconnect();
+      try{
+        const view=state().view,meta=teacherPages[view],enabled=isTeacher();
+        shell.classList.toggle("teacher-portal",enabled&&!!meta);
+        const bell=byId("notificationButton")?.querySelector("span");
+        if(!enabled){
+          if(bell?.dataset.teacherBell){bell.textContent="◆";delete bell.dataset.teacherBell;}
+          return;
+        }
+        if(bell&&!bell.dataset.teacherBell){bell.innerHTML=vector("bell");bell.dataset.teacherBell="1";}
+        const navLabel=shell.querySelector('[data-view="history"] .nav-label')?.firstChild;
+        if(navLabel?.nodeType===3&&navLabel.nodeValue!=="Student Academic History")navLabel.nodeValue="Student Academic History";
+        if(!meta)return;
+        shell.dataset.teacherView=view;
+        let subtitle=meta[1];
+        if(view==="my_class")subtitle=root.querySelector(".teacher-classes h3")?.textContent||subtitle;
+        if(view==="students")subtitle=(root.querySelector("#studentCertifiedResults footer span")?.textContent.split(" of ")[1]||"")+" visible students";
+        if(view==="sba_scores")subtitle=["sbaYear","sbaTerm","sbaClass","sbaSubject"].map(id=>byId(id)?.selectedOptions[0]?.textContent).filter(Boolean).join(" • ")||subtitle;
+        for(const [id,val] of [["pageTitle",meta[0]],["pageSubtitle",subtitle],["sbaSaveAll","Save draft"],["sbaSubmit","Submit for approval"]]){
+          const el=byId(id);if(el&&el.textContent!==val)el.textContent=val;
+        }
+        if(view==="dashboard"&&role()==="subject_teacher"){
+          const grid=root.querySelector(".stat-grid");
+          if(grid&&!grid.dataset.assigned){
+            grid.dataset.assigned="loading";
+            const active=arr(state().boot?.terms).find(t=>t.is_active);
+            certified("get_role_dashboard",{target_term_id:active?.id||null}).then(m=>{
+              if(!grid.isConnected||m?.active_students==null)return;
+              grid.innerHTML=stat("blue","","Assigned Classes",m.assigned_classes)+stat("purple","","Assigned Subjects",m.assigned_subjects)+stat("green","","Visible Students",m.active_students)+stat("gold","","Draft or Returned",m.draft_returned);
+            }).catch(()=>{grid.dataset.assigned="unavailable";});
+          }
+        }
+        if(byId("studentSearchCertified"))byId("studentSearchCertified").placeholder="Search by name, student ID, or class";
+        root.querySelectorAll(".stat-card,.teacher-library-metric,.sba-metric,.ssm,.panel-header h3,.section-title h4,.ssp h3").forEach(el=>{
+          if(el.dataset.teacherIcon)return;
+          const label=el.textContent.toLowerCase();
+          const key=/student|learner|wellbeing|enrolled/.test(label)?"group":/subject|resource|scheme/.test(label)?"book":/period|day|attendance|timetable|completed/.test(label)?"calendar":/performance|progress|average/.test(label)?"chart":/class/.test(label)?"school":"paper";
+          const icon=el.querySelector(".stat-icon")||document.createElement("span");
+          icon.className="teacher-icon";icon.innerHTML=vector(key);el.prepend(icon);el.dataset.teacherIcon=key;
+        });
+        root.querySelectorAll(".ss .ssa").forEach(group=>{
+          if(group.querySelector("details")||group.children.length<2)return;
+          const actions=menu([]);actions.append(...group.children);group.append(actions);
+        });
+        root.querySelectorAll("table").forEach(table=>{
+          const headings=[...table.querySelectorAll("thead tr:last-child th")].map(th=>th.textContent.trim().replace(/(\S)Out of/,"$1 • Out of"));
+          table.querySelectorAll("tbody tr").forEach(row=>{
+            [...row.cells].forEach((cell,i)=>cell.dataset.teacherLabel=cell.colSpan===1?headings[i]||"":"");
+            const cell=row.cells[0];
+            if(cell&&cell.colSpan===1&&/^(student|learner)$/i.test(headings[0])&&!cell.querySelector("img,.cell-main,.teacher-avatar,input")){
+              const name=(cell.querySelector("strong")||cell).textContent;
+              cell.insertAdjacentHTML("afterbegin",'<span aria-hidden="true" class="teacher-avatar">'+esc(initials(name))+'</span>');
+            }
+          });
+        });
+        root.querySelectorAll(".teacher-profile-hero p,.transcript-profile .metric:first-child strong").forEach(el=>{
+          if(el.querySelector("button"))return;
+          const value=el.textContent.split(" • ")[0];if(!value||value==="—")return;
+          const button=document.createElement("button");button.className="teacher-copy";button.type="button";button.ariaLabel="Copy identifier";button.innerHTML=vector("copy");
+          button.onclick=async()=>{try{await navigator.clipboard.writeText(value);notify("Copied");}catch{notify("Copy unavailable",value,"warning");}};
+          el.append(button);
+        });
+      }finally{
+        for(const el of [root,byId("mainNav"),byId("pageTitle")])if(el)observer.observe(el,{childList:true,subtree:true});
+      }
+    }
+    paint();
+  }
+  if(typeof document!=="undefined"&&document.getElementById)teacherPresentation();
 })();
