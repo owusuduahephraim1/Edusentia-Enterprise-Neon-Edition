@@ -225,6 +225,13 @@
     try{
       const response=await api().request("/api/sba/context");
       state.context=response?.result||{};
+      const shell=window.EdusentiaShell?.state, target=shell?.teacherScoreTarget;
+      if(target){
+        delete shell.teacherScoreTarget;
+        const scope=approvedScopes().find(x=>x.class_id===target.class_id&&x.subject_id===target.subject_id);
+        state.classId=target.class_id;state.subject=target.subject_id;
+        if(scope)state.term=scope.term_id;
+      }
       chooseDefaults();
       if(!state.context.enabled||state.manageScopes){renderDisabled();return;}
       if(!state.term||!state.classId||!state.subject){
