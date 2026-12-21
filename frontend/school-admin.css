@@ -240,7 +240,7 @@ body #appShell.sa-admin .topbar{
   #appShell.sa-admin #content :is(.table-wrap,.sba-table-scroll,.sst,.gh-table-wrap,.wrap):has(table.sa-table){width:100%!important;overflow:visible!important;height:auto!important;padding:0!important;margin-inline:0!important}
   #appShell.sa-admin #content table.sa-table,
   #appShell.sa-admin #content table.sa-table tbody{display:block!important;width:100%!important;min-width:0!important;max-width:100%!important;overflow:visible!important;background:transparent!important;padding:0!important}
-  #appShell.sa-admin #content table.sa-table tbody>tr:not(.sa-away){
+  #appShell.sa-admin #content table.sa-table tbody>tr:not(.sa-away,[hidden],.hidden){
     box-sizing:border-box;display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:0!important;width:auto!important;min-width:0!important;
     background:#fff;border:1px solid var(--edge);border-radius:12px;margin:10px 5px!important;padding:11px!important;box-shadow:var(--shadow)
   }
@@ -266,3 +266,63 @@ body #appShell.sa-admin .topbar{
 }
 
 #appShell.sa-admin #content .ar-top h2{display:none!important}
+
+/* Lists now page in the document rather than inside fixed-height scrollports. */
+#appShell.sa-admin #content :is(#studentCertifiedResults,#userResults,#reportResults,.table-wrap,.eds-student-directory-scroll,.sba-table-scroll):has(.sa-table){
+  height:auto!important;max-height:none!important;min-height:0!important;overflow:visible!important
+}
+#appShell.sa-admin #content #userResults .eds-user-details-toggle{display:none!important}
+#appShell.sa-admin #content #userResults table.sa-table tbody>tr>td{
+  grid-area:auto!important;position:static!important;white-space:normal!important;min-width:0!important
+}
+#appShell.sa-admin #content #userResults .sa-table td:first-child::before{display:none!important}
+#appShell.sa-admin #content [data-sa-label] .sa-copy svg{display:block}
+#appShell.sa-admin #content .sa-danger>div{display:grid;gap:4px}
+#appShell.sa-admin #content .sa-danger.license-banner{align-items:center;flex-direction:row}
+#appShell.sa-admin #content :is(.detail-list,.check-grid){display:grid;gap:10px}
+#appShell.sa-admin #content .check-grid{grid-template-columns:repeat(auto-fit,minmax(min(125px,100%),1fr))!important}
+#appShell.sa-admin #content .check-grid label{display:flex;align-items:center;gap:8px;font-size:13px;overflow-wrap:normal}
+#appShell.sa-admin #content[data-sa-view=plan_upgrade] .detail-row{display:flex;gap:8px;font-size:14px;line-height:1.45}
+#appShell.sa-admin #content[data-sa-view=plan_upgrade] .detail-row strong{font-weight:500}
+#appShell.sa-admin #content[data-sa-view=plan_upgrade] .detail-row span{color:#0a805d}
+#appShell.sa-admin #content[data-sa-view=plan_upgrade] .detail-list{margin:16px 0;padding-top:16px;border-top:1px solid var(--edge)}
+#appShell.sa-admin #content[data-sa-view=plan_upgrade] .grid.three .panel{display:flex;flex-direction:column}
+#appShell.sa-admin #content[data-sa-view=plan_upgrade] .sa-choose{margin-top:auto}
+#appShell.sa-admin #content .sa-icon+strong{min-width:0}
+#appShell.sa-admin #content :is(.sba-grid-panel,.sba-filter-row,.sba-grid-toolbar,.sba-grid-actions,.sba-bottom,.sba-filters){min-width:0;max-width:100%}
+#appShell.sa-admin #content .sba-metrics{grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,1.4fr)}
+#appShell.sa-admin #content .sba-metrics .sa-kpi:last-child strong{font-size:15px}
+#appShell.sa-admin #content :is(.ssm,.gh-stat,.hr-metric) span:not(.sa-icon){font-size:12px}
+#appShell.sa-admin #content :is(.sa-head,.page-actions) .button{overflow-wrap:normal}
+#appShell.sa-admin #content .sa-notice .button{margin-left:auto}
+#appShell.sa-admin #content .gh-intro{background:white;border:1px solid var(--edge);color:var(--ink);border-radius:12px}
+#appShell.sa-admin #content .gh-intro :is(p,strong){color:var(--ink)}
+#appShell.sa-admin #content .sa-table [data-sa-label] .button{margin-block:2px}
+#appShell.sa-admin #content .sa-table .sa-trigger{white-space:nowrap}
+#appShell.sa-admin #content .sa-table [data-sa-label] .sa-menu .button{white-space:normal}
+@media(min-width:851px){
+  #appShell.sa-admin #content #userResults table.sa-table thead{
+    position:static;display:table-header-group;clip:auto;clip-path:none;overflow:visible;width:auto;height:auto
+  }
+  #appShell.sa-admin #content #userResults table.sa-table tbody{display:table-row-group;padding:0}
+  #appShell.sa-admin #content #userResults table.sa-table tbody tr:not(.sa-away){display:table-row;background:white;box-shadow:none;border:none}
+  #appShell.sa-admin #content #userResults table.sa-table tbody tr td{display:table-cell;width:auto;max-width:none;vertical-align:middle}
+  #appShell.sa-admin #content #userResults table.sa-table tbody tr td::before{display:none!important}
+  #appShell.sa-admin #content #userResults .table-actions{display:flex;flex-wrap:wrap;gap:5px}
+  #appShell.sa-admin #content .sa-table .button.small{padding:7px 10px;font-size:12px}
+}
+@media(max-width:850px){
+  #appShell.sa-admin #content #userResults .sa-table tbody tr:not(.sa-away){grid-template-areas:none!important;grid-auto-rows:auto!important;grid-template-rows:none!important}
+  #appShell.sa-admin #content :is(.tabs,.sstabs,.hr-tabs,.gh-tabs,.teacher-workspace-tabs,#ar-main>nav){
+    display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%
+  }
+  #appShell.sa-admin #content .sa-head .page-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  #appShell.sa-admin #content .sa-head .page-actions>.button:last-child:nth-child(odd){grid-column:1/-1}
+  #appShell.sa-admin #content .sa-head .page-actions>.button{padding-inline:7px}
+  #appShell.sa-admin #content .sa-danger>div{flex-basis:100%;min-height:0;gap:6px}
+  #appShell.sa-admin #content :is(.sba-grid-actions,.sba-grid-toolbar,.sba-bottom,.sba-footer-actions,.sba-absence-confirm){flex-wrap:wrap!important;min-width:0;max-width:100%}
+  #appShell.sa-admin #content .sba-table-scroll .sa-table td .sba-cell-label{display:inline-flex;max-width:50%}
+  #appShell.sa-admin #content .sba-table-scroll .sa-table th{display:block!important;box-shadow:none}
+  #appShell.sa-admin #content .sba-table-scroll .sa-table td::before{white-space:normal}
+  #appShell.sa-admin #content .sa-table .sa-copy{opacity:1!important}
+}

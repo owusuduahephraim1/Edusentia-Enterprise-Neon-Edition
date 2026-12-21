@@ -48,8 +48,6 @@
   const subs={insights:"Privacy-aware class, subject, attendance, and report-completion trends.",users:"Accounts, credentials, roles, classes, and security.",accounts:"Accountant directory records and login linkage."};
   const bell=$("#notificationButton span",app),oldBell=bell?.textContent;
   function header(view){
-    const services=$('[data-view="student_services"]',nav),students=$('[data-view="students"]',nav);
-    if(services&&students&&students.nextElementSibling===services)students.before(services);
     const history=$('[data-view="history"] .nav-label',nav);
     if(history?.firstChild?.nodeType===3&&label(history.firstChild)==="Academic History")history.firstChild.data=titles.history;
     for(const n of [bell,$('[data-view="notifications"] .nav-icon',nav)])if(n&&!$("svg",n))n.replaceChildren(icon("bell"));
@@ -124,7 +122,7 @@
     const controls=all("button:not(.sa-copy)",cell);
     if(!controls.length||cell.querySelector("input,select,textarea"))return;
     if(view==="accounts"&&$(".status.draft",cell.parentElement)&&$('[data-view="users"]',nav)){
-      const link=button("Link login in Users and Access",()=>shell.navigate("users"));
+      const link=button("Link login in Users and Access",()=>$('[data-view="users"]',nav)?.click());
       controls[0].parentNode.append(link);controls.push(link);
     }
     if(!["students","teachers","headteachers","staff","accounts","delegations","timetable","academics","student_services"].includes(view))return;
@@ -185,14 +183,31 @@
     const old=pagers.get(table);
     if(old?.body===body&&old.first===body.rows[0]&&old.count===body.rows.length&&old.footer.isConnected)return;
     old?.footer.remove();old?.filter?.bar.remove();
-    const footer=el("div","sa-pages"),info=el("span",""),group=el("div","");
-    info.setAttribute("aria-live","polite");
+    const footer=el("div","sa-pages");
     const rows=Array.from(body.rows).filter(r=>!(r.cells.length===1&&r.cells[0].colSpan>1));
+    if(!rows.length)return;
     const filter=rows.length&&(table.closest("#auditRows")||view==="school_calendar"||view==="certificates"&&label(table.tHead?.rows[0]?.cells[0])==="Batch")?filters(table,view):null;
+    pages(rows,host,footer,filter,view);
+    pagers.set(table,{body,footer,filter,count:body.rows.length,first:body.rows[0]});
+  }
+  function cards(){
+    for(const list of all(".ar-list,.managed-card-list,.gh-evidence-list,.gh-records,.stack-list,.eds-billing-orders,.bar-list")){
+      const rows=all(":scope > :is(.ar-line,article,.gh-evidence-item,.gh-record,.eds-billing-order,.bar-item,.diff-row)",list);
+      const old=pagers.get(list);
+      if(old?.count===rows.length&&old.first===rows[0]&&old.footer.isConnected)continue;
+      old?.footer.remove();if(!rows.length)continue;
+      const footer=el("div","sa-pages");
+      pages(rows,list,footer,null,"cards");
+      pagers.set(list,{footer,count:rows.length,first:rows[0]});
+    }
+  }
+  function pages(rows,host,footer,filter,view){
+    const info=el("span",""),group=el("div","");
+    info.setAttribute("aria-live","polite");
     const limit=view==="sba_scores"?20:10;
     let page=1;
     function draw(){
-      const list=filter?rows.filter(filter.match):rows;
+      const list=rows.filter(row=>!row.hidden&&row.style.display!=="none"&&(!filter||filter.match(row)));
       const start=(page-1)*limit,shown=new Set(list.slice(start,start+limit));
       rows.forEach(row=>row.classList.toggle("sa-away",!shown.has(row)));
       info.textContent=list.length?(start+1)+"–"+Math.min(start+limit,list.length)+" of "+list.length:"No matching records";
@@ -209,7 +224,11 @@
     }
     if(filter){host.before(filter.bar);filter.bar.oninput=()=>{page=1;draw();};}
     host.after(footer);footer.append(info,group);draw();
-    pagers.set(table,{body,footer,filter,count:body.rows.length,first:body.rows[0]});
+    if(view==="sba_scores"){
+      const refresh=new MutationObserver(()=>{page=1;draw();});
+      const body=rows[0]?.parentElement;
+      if(body)refresh.observe(body,{subtree:true,attributes:true,attributeFilter:["hidden"]});
+    }
   }
   function tables(view){
     for(const table of all("table")){
@@ -308,10 +327,12 @@
       if(view==="license_capacity")shell.navigate("plan_upgrade");
       else $("#edusentiaBillingMount,#planUpgradeForm")?.scrollIntoView({block:"center"});
     };
-    const expiry=all(".stat-card,.metric").find(n=>/^(remaining|expiry)$/i.test(label($("span:not(.sa-icon)",n))));
+    const expiry=all(".stat-card,.metric").find(n=>/^(remaining|expiry)$/i.test(label($("span:not(.sa-icon,.stat-icon)",n))));
     if(expiry&&!$(".sa-expiry")){
       const v=label($("strong",expiry));
-      const days=/^(\d+) days? remaining$/i.test(v)?parseInt(v,10):v==="Expired"?0:NaN;
+      const end=new Date(v).valueOf();
+      const days=/^(\d+) days? remaining$/i.test(v)?parseInt(v,10):v==="Expired"?0:
+        Number.isFinite(end)?Math.max(0,Math.ceil((end-Date.now())/86400000)):NaN;
       const text=days===0?"Licence expired":days<=14?"Licence expires in "+days+(days===1?" day":" days"):"Licence renewal";
       const banner=notice(root,text,days<=14?"sa-danger":"");banner.classList.add("sa-expiry");
       banner.append(button("Renew now",renew,"primary"));
@@ -394,7 +415,7 @@
       }
       const view=$(".ss .sstabs")?"student_services":$("[data-accountant-directory-root],[data-accountant-directory-loading]")?"accounts":shell.state.view;
       root.dataset.saView=view;
-      header(view);enhance(view);readable();decorate();tables(view);
+      header(view);enhance(view);readable();decorate();tables(view);cards();
     }finally{
       observer.observe(app,{attributes:true,attributeFilter:["class"]});
       observer.observe(nav,{childList:true});
