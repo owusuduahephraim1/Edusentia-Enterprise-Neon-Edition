@@ -326,3 +326,29 @@ body #appShell.sa-admin .topbar{
   #appShell.sa-admin #content .sba-table-scroll .sa-table td::before{white-space:normal}
   #appShell.sa-admin #content .sa-table .sa-copy{opacity:1!important}
 }
+
+#appShell.sa-admin #content .sba-components{
+  display:grid!important;grid-template-columns:repeat(auto-fit,minmax(min(130px,100%),1fr))!important;overflow:visible!important;gap:9px
+}
+#appShell.sa-admin #content .sba-component{min-width:0!important;width:auto!important;background:white;border-radius:12px}
+#appShell.sa-admin #content .sba-component:nth-child(even){background:#f4f0ff;border-color:#ded7ff}
+#appShell.sa-admin #content .sba-component:last-child{background:#e6f8f4;border-color:#ccece4}
+#appShell.sa-admin #content .sba-table-scroll .sba-cell-label .sr-only{position:absolute;clip-path:inset(50%);height:1px;width:1px;overflow:hidden}
+#appShell.sa-admin #content .sa-guardians>p{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:9px;padding-block:12px;border-bottom:1px solid var(--edge)}
+#appShell.sa-admin #content #familyUpdates :is(textarea,input){width:100%;max-width:100%;margin-bottom:12px}
+#appShell.sa-admin #content #familyUpdates h4{margin:20px 0 10px}
+#appShell.sa-admin #content #familyUpdates>.button{margin:8px 5px 0 0}
+#appShell.sa-admin #content .sa-table [data-sa-tone]{overflow-wrap:normal;word-break:normal;white-space:nowrap;max-width:none;padding-inline:8px}
+#appShell.sa-admin #content [data-monogram] .sa-icon{display:none}
+#appShell.sa-admin #content [data-monogram]::before{content:attr(data-monogram);display:inline-grid;place-items:center;width:44px;height:44px;margin-right:10px;color:#1645ae;background:#e2ecff;border-radius:50%;font-size:16px}
+#appShell.sa-admin #content .sa-table .sa-menu button{overflow-wrap:normal}
+@media(max-width:1160px) and (min-width:851px){
+  #appShell.sa-admin #content .sa-table [data-sa-tone]{font-size:11px;padding-inline:5px}
+  #appShell.sa-admin #content .sa-table [data-sa-tone]::before{display:none}
+  #appShell.sa-admin #content .sba-table-scroll input{width:100%;min-width:0;padding-inline:2px}
+}
+@media(max-width:850px){
+  #appShell.sa-admin #content .sba-components{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  #appShell.sa-admin #content .sba-component:nth-child(odd):last-child{grid-column:1/-1}
+  #appShell.sa-admin #content .sa-table [data-sa-tone]{white-space:normal;max-width:100%}
+}

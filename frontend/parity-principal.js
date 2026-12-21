@@ -35,11 +35,15 @@
     byId("principalAdvancedSearchButton").onclick=loadAdvancedPrincipals;byId("principalAdvancedArchive").onchange=loadAdvancedPrincipals;
     await loadAdvancedPrincipals();
   }
-  async function loadAdvancedPrincipals(){
+  async function loadAdvancedPrincipals(requestedPage=1,lastPage=false){
+    const directoryPage=isSystemAdmin()&&Number.isInteger(requestedPage)&&requestedPage>0?requestedPage:1;
     const box=byId("principalAdvancedResults");if(!box)return;box.innerHTML=loading("Loading Principal records");
     try{
-      const data=await certified("list_headteachers",{search_text:byId("principalAdvancedSearch")?.value?.trim()||"",status_filter:"",archive_filter:byId("principalAdvancedArchive")?.value||"active",page_number:1,page_size:100});
+      const data=await certified("list_headteachers",{search_text:byId("principalAdvancedSearch")?.value?.trim()||"",status_filter:"",archive_filter:byId("principalAdvancedArchive")?.value||"active",page_number:directoryPage,page_size:100});
       const rows=Array.isArray(data?.rows)?data.rows:[];
+      if(isSystemAdmin()){
+        box.directoryPages={last:lastPage===true,index:directoryPage,size:100,total:Number(data?.total)||rows.length,load:loadAdvancedPrincipals};
+      }
       if(!rows.length){box.innerHTML=empty("No Principal records match the current filter.");return;}
       box.innerHTML=`<div class="table-wrap"><table><thead><tr><th>Principal</th><th>Staff no.</th><th>Contact</th><th>Account</th><th>Signature</th><th>Actions</th></tr></thead><tbody>${rows.map(row=>`<tr><td><div class="cell-main">${principalAvatarHtml(row)}<span class="cell-copy"><strong>${esc(row.full_name||"Principal")}</strong><small>${esc(row.profile_email||"No linked account")}</small></span></div></td><td>${esc(row.staff_no||"—")}</td><td>${esc(row.phone||"—")}</td><td>${esc(row.profile_role||"—")}</td><td>${row.signature_path?status("uploaded"):status("not uploaded")}</td><td><div class="table-actions">${row.deleted_at?`<button class="button success small" data-principal-restore="${esc(row.id)}">Restore</button>`:`<button class="button secondary small" data-principal-edit="${esc(row.id)}">Edit</button><button class="button danger small" data-principal-archive="${esc(row.id)}">Remove</button>`}</div></td></tr>`).join("")}</tbody></table></div>`;
       await hydratePrincipalPhotos(box);

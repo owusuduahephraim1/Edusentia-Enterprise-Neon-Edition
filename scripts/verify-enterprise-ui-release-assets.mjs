@@ -27,7 +27,7 @@ const schoolAssets=[
   "enterprise-sticky-headers-v8.js",
   "report-card-subject-cards-v10.css",
   "student-directory-viewport-scroll-v1.css",
-  "parity-students.js",
+  "parity-students.js","parity-teachers.js","parity-principal.js",
   "parity-reports.js",
   "official-report-card-template.js",
   "assets/vendor/pdfjs-3.11.174.min.js"

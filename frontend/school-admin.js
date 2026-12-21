@@ -41,10 +41,26 @@
     return i;
   }
   function symbol(s){
-    return [/security|privacy|verified|health check|policy|protection/i,/health|clinic|welfare|wellbeing/i,/students|academic|learners|pupils|enrolled|graduat/i,/teacher|staff|leadership|employment|leave/i,/user|people|alumni|guardian|class teacher|delegat/i,/calendar|term|period|attendance|appoint/i,/fail|pending|await|deadline|history|missing/i,/report|scheme|certificate|admission|document|template|record/i,/complete|publish|approved|active|success/i,/notification|alerts/i,/email|message|communication/i,/class|usage|performance|progress/i,/backup|storage|restore/i,/school|hostel|identity/i,/access|password|licence/i]
-      .map((r,k)=>r.test(s)?Object.keys(paths)[[7,9,2,11,1,3,12,4,6,0,10,5,13,8,16][k]]:null).find(Boolean)||"book";
+    const rules={
+      shield:/security|privacy|verified|health check|policy|protection/i,
+      heart:/health|clinic|welfare|wellbeing/i,
+      calendar:/calendar|term|period|attendance|appoint/i,
+      cap:/students|academic|learners|pupils|enrolled|graduat/i,
+      work:/teacher|staff|leadership|employment|leave/i,
+      people:/user|people|principal|alumni|guardian|delegat/i,
+      clock:/fail|pending|await|deadline|history|missing/i,
+      file:/report|scheme|certificate|admission|document|template|record/i,
+      check:/complete|publish|approved|active|success/i,
+      bell:/notification|alerts/i,
+      mail:/email|message|communication/i,
+      chart:/class|usage|performance|progress/i,
+      storage:/backup|storage|restore/i,
+      school:/school|hostel|identity/i,
+      key:/access|password|licence/i
+    };
+    return Object.keys(rules).find(key=>rules[key].test(s))||"book";
   }
-  const titles={dashboard:"School Administration Dashboard",insights:"Academic Insights",accounts:"Accounts Office Staff",history:"Student Academic History",student_services:"Student Services",license_capacity:"Licence and Capacity"};
+  const titles={dashboard:"School Administration Dashboard",insights:"Academic Insights",accounts:"Accounts Office Staff",history:"Student Academic History",license_capacity:"Licence and Capacity"};
   const subs={insights:"Privacy-aware class, subject, attendance, and report-completion trends.",users:"Accounts, credentials, roles, classes, and security.",accounts:"Accountant directory records and login linkage."};
   const bell=$("#notificationButton span",app),oldBell=bell?.textContent;
   function header(view){
@@ -55,7 +71,7 @@
     if(title&&titles[view]&&label(title)!==titles[view])title.textContent=titles[view];
     if(subtitle&&subs[view]&&label(subtitle)!==subs[view])subtitle.textContent=subs[view];
     const boot=shell.state.boot||{},t=boot.tenant||{},plan=boot.license?.plan||{};
-    const meta=[t.public_school_code||t.tenant_code||t.code,plan.name||plan.code||t.plan_code].filter(Boolean).join(" · ");
+    const meta=[t.public_school_code||t.tenant_code||t.code||shell.state.session?.membership?.tenantCode,plan.name||plan.code||t.plan_code].filter(Boolean).join(" · ");
     let card=$(".sa-school",app);
     if(!card){card=el("div","sa-school");$(".topbar-actions",app)?.prepend(card);}
     if(label(card)!==(t.name||"")+meta)card.replaceChildren(icon("school"),el("strong","",t.name||""),el("small","",meta));
@@ -118,7 +134,13 @@
   const pagers=new WeakMap(),rowMenus=new WeakSet();
   let nextMenu=0;
   function manage(cell,view,person){
-    if(!cell||rowMenus.has(cell)||cell.closest("dialog")||cell.colSpan>1)return;
+    if(!cell||cell.closest("dialog")||cell.colSpan>1)return;
+    if(rowMenus.has(cell)){
+      // Admissions can add its permitted controls after the initial row paint.
+      const menu=$(".sa-menu",cell);
+      if(menu)for(const b of all("[data-applicant-actions-v1]",cell))if(!menu.contains(b))menu.append(b);
+      return;
+    }
     const controls=all("button:not(.sa-copy)",cell);
     if(!controls.length||cell.querySelector("input,select,textarea"))return;
     if(view==="accounts"&&$(".status.draft",cell.parentElement)&&$('[data-view="users"]',nav)){
@@ -127,12 +149,13 @@
     }
     if(!["students","teachers","headteachers","staff","accounts","delegations","timetable","academics","student_services"].includes(view))return;
     if(view==="academics"&&(!cell.querySelector("[data-class-edit],[data-assignment-edit],[data-subject-edit]")))return;
-    if(view==="student_services"&&controls.length<3)return;
+    if(view==="student_services"&&controls.length<3&&!$('[data-sstab="admissions"].on'))return;
     const holder=controls[0].parentElement;
     if(!controls.every(x=>x.parentElement===holder))return;
     rowMenus.add(cell);
-    const box=el("div","sa-menu"),trigger=button("Manage  •••",null,"outline sa-trigger");
-    box.id="sa-actions-"+(++nextMenu);trigger.setAttribute("aria-label","Manage "+person);
+    const admissions=view==="student_services"&&$('[data-sstab="admissions"].on');
+    const box=el("div","sa-menu"),trigger=button(admissions?"Review":"Manage  •••",null,"outline sa-trigger");
+    box.id="sa-actions-"+(++nextMenu);trigger.setAttribute("aria-label",(admissions?"Review ":"Manage ")+person);
     holder.insertBefore(trigger,controls[0]);holder.append(box);box.append(...controls);
     if(typeof box.showPopover==="function"){
       box.popover="auto";trigger.setAttribute("popovertarget",box.id);
@@ -186,13 +209,13 @@
     const footer=el("div","sa-pages");
     const rows=Array.from(body.rows).filter(r=>!(r.cells.length===1&&r.cells[0].colSpan>1));
     if(!rows.length)return;
-    const filter=rows.length&&(table.closest("#auditRows")||view==="school_calendar"||view==="certificates"&&label(table.tHead?.rows[0]?.cells[0])==="Batch")?filters(table,view):null;
+    const filter=(table.closest("#auditRows")||view==="school_calendar"||view==="certificates"&&label(table.tHead?.rows[0]?.cells[0])==="Batch")?filters(table,view):null;
     pages(rows,host,footer,filter,view);
     pagers.set(table,{body,footer,filter,count:body.rows.length,first:body.rows[0]});
   }
   function cards(){
-    for(const list of all(".ar-list,.managed-card-list,.gh-evidence-list,.gh-records,.stack-list,.eds-billing-orders,.bar-list")){
-      const rows=all(":scope > :is(.ar-line,article,.gh-evidence-item,.gh-record,.eds-billing-order,.bar-item,.diff-row)",list);
+    for(const list of all(".ar-list,.managed-card-list,.gh-evidence-list,.gh-records,.stack-list,.eds-billing-orders,.bar-list,.timeline,.sa-guardians,.sa-agenda")){
+      const rows=all(":scope > :is(.ar-line,article,.gh-evidence-item,.gh-record,.eds-billing-order,.bar-item,.diff-row,.timeline-item,.sa-guardians>p,.sa-agenda>div)",list);
       const old=pagers.get(list);
       if(old?.count===rows.length&&old.first===rows[0]&&old.footer.isConnected)continue;
       old?.footer.remove();if(!rows.length)continue;
@@ -205,20 +228,34 @@
     const info=el("span",""),group=el("div","");
     info.setAttribute("aria-live","polite");
     const limit=view==="sba_scores"?20:10;
-    let page=1;
+    const remote=host.parentElement?.directoryPages;
+    const offset=remote?(remote.index-1)*remote.size:0;
+    let page=remote?.last?Math.ceil(rows.length/limit):1;
     function draw(){
       const list=rows.filter(row=>!row.hidden&&row.style.display!=="none"&&(!filter||filter.match(row)));
       const start=(page-1)*limit,shown=new Set(list.slice(start,start+limit));
       rows.forEach(row=>row.classList.toggle("sa-away",!shown.has(row)));
-      info.textContent=list.length?(start+1)+"–"+Math.min(start+limit,list.length)+" of "+list.length:"No matching records";
+      info.textContent=list.length?(offset+start+1)+"–"+(offset+Math.min(start+limit,list.length))+" of "+(remote?.total||list.length):"No matching records";
       const pages=Math.max(1,Math.ceil(list.length/limit));
-      const jump=p=>{page=p;draw();if(host.getBoundingClientRect().top<0)host.scrollIntoView({block:"start"});};
+      const jump=p=>{
+        if(p>pages||p<1){
+          if(remote){
+            const scope=host.parentElement;
+            remote.load(remote.index+(p>pages?1:-1),p<1).then(()=>{
+              if(!scope.isConnected)return;
+              scope.scrollIntoView({block:"start"});
+            });
+          }
+          return;
+        }
+        page=p;draw();if(host.getBoundingClientRect().top<0)host.scrollIntoView({block:"start"});
+      };
       const prev=button("Previous",()=>jump(page-1),"ghost"),next=button("Next",()=>jump(page+1),"ghost");
-      prev.disabled=page===1;next.disabled=page>=pages;
+      prev.disabled=page===1&&!offset;next.disabled=page>=pages&&(!remote||offset+list.length>=remote.total);
       group.replaceChildren(prev);
       const first=Math.max(1,Math.min(page-1,pages-2));
       for(let p=first;p<=Math.min(pages,first+2);p++){
-        const n=button(p,()=>jump(p),p===page?"primary":"ghost");if(p===page)n.setAttribute("aria-current","page");group.append(n);
+        const n=button(p+offset/limit,()=>jump(p),p===page?"primary":"ghost");if(p===page)n.setAttribute("aria-current","page");group.append(n);
       }
       group.append(next);
     }
@@ -234,7 +271,9 @@
     for(const table of all("table")){
       if(!table.tHead||!table.tBodies.length||table.closest("dialog"))continue;
       table.classList.add("sa-table");
-      const headings=Array.from(table.tHead.rows[0]?.cells||[],c=>label(c).replace(/Out of/g," / ")||"Actions");
+      const last=table.tHead.rows[0]?.cells;
+      if(last?.length&&!label(last[last.length-1])&&table.querySelector("tbody td:last-child button"))last[last.length-1].append("Actions");
+      const headings=Array.from(last||[],c=>label(c).replace(/Out of/g," / ")||"Actions");
       if(view==="audit"&&table.closest("#auditRows")){
         const th=table.tHead.rows[0].cells[4];if(label(th)==="Actor")th.textContent="By";
         for(const r of table.tBodies[0].rows){
@@ -242,7 +281,11 @@
         }
       }
       for(const body of table.tBodies)for(const r of body.rows){
-        if(!r.cells.length||r.dataset.saReady&&r.cells[0].hasAttribute("data-sa-label"))continue;
+        if(!r.cells.length)continue;
+        if(r.dataset.saReady&&r.cells[0].hasAttribute("data-sa-label")){
+          if(view==="student_services")manage(r.cells[r.cells.length-1],view,label(r.cells[0]));
+          continue;
+        }
         r.dataset.saReady="1";
         const person=label($("strong,.sba-learner",r.cells[0])||r.cells[0]);
         for(const c of r.cells)c.dataset.saLabel=c.colSpan>1?"":headings[c.cellIndex]||"";
@@ -359,10 +402,22 @@
       const summary=$(":scope>div:first-child>p",head);
       if(view==="notifications"&&summary&&/unread/i.test(label(summary)))summary.classList.add("sa-count");
     }
+    if(view==="notifications"){
+      const family=$("#familyUpdates");
+      if(family&&$("h4",family)&&!$(".sa-guardians",family)){
+        const list=el("div","sa-guardians");
+        const links=all(":scope>p:has(button)",family);
+        if(links.length){links[0].before(list);list.append(...links);}
+      }
+    }
     if(view==="dashboard"){
       for(const b of all("[data-dashboard-view]"))if(!$(".sa-icon",b))b.prepend(icon(symbol(label(b))));
     }
-    if(view==="student_services")services();
+    if(view==="student_services"){
+      services();
+      const current=$(".sstabs .on");
+      if(current)for(const h of all(".ssp>.page-head>h3"))if(label(h)===label($("#pageTitle",app)))h.hidden=true;
+    }
     if(view==="school_calendar")calendar();
     if(view==="timetable"){
       const add=$("#timetableAdd");if(add&&/^add (period|entry|timetable entry)$/i.test(label(add)))add.textContent="+ Add slot";
@@ -375,7 +430,12 @@
     }
     if(view==="history"){
       const number=all(".metric").find(n=>/^admission number/i.test(label(n)));
-      const value=$("strong",number||document.createElement("div"));
+      const value=number&&$("strong",number);
+      const name=number?.closest(".panel")?.querySelector("h4");
+      if(name&&!name.dataset.monogram){
+        const words=label(name).split(/\s+/);
+        name.dataset.monogram=(words[0][0]+(words.length>1?words.at(-1)[0]:"")).toUpperCase();
+      }
       if(value&&!$(".sa-copy",number)&&label(value)!=="—")value.after(copy(label(value)));
     }
     if(view==="ghana_standards"){
