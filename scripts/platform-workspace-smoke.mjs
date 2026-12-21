@@ -58,7 +58,7 @@ for(const width of [1440,390,1024,320]){
     await check(view);
     if(view==="overview"){
       assert.equal(await $(".four .pw-stat").count(),4);
-      assert.equal(await $(".four").evaluate(n=>getComputedStyle(n).gridTemplateColumns.split(" ").length),width===1440?4:width<=390?2:await $(".four").evaluate(n=>getComputedStyle(n).gridTemplateColumns.split(" ").length));
+      assert.equal(await $(".four").evaluate(n=>getComputedStyle(n).gridTemplateColumns.split(" ").length),width===1440?4:2);
       assert.equal(await $("#pwBell b").innerText(),"1");
     }
     if(view==="tenants"){
@@ -71,7 +71,7 @@ for(const width of [1440,390,1024,320]){
       await click("#paModal [data-modal-close]");
     }
     if(view==="registrations"){
-      await click('[data-value="pending"]');await click(".review");
+      await click('[data-value="pending"]');assert.equal(await $(".review:visible").count(),1);await click(".review:visible");
       await $("#paModal [data-action=approve]").waitFor();await click("#paModal [data-modal-close]");
     }
     if(view==="capacity")assert.match(await text(),/6.3%/);

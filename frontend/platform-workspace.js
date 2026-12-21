@@ -88,7 +88,7 @@ window.EdusentiaPlatformWorkspace = function({
     root.innerHTML=`<div class="pw-root">${html}</div>`;
     root.querySelectorAll('[data-list]:not([data-list=""])').forEach(l=>filter(l));
   }
-  const more=t=>cmd("•••","more",t.tenant_id);
+  const more=t=>button("•••",`aria-label="More actions for ${e(t.school_name)}" data-pw="more" data-value="${e(t.tenant_id)}"`);
   function overview(m){
     const tenants=m.tenants||[],active=tenants.filter(t=>t.status==="active");
     const count=tenants.reduce((n,t)=>n+used(t),0);
@@ -105,7 +105,7 @@ window.EdusentiaPlatformWorkspace = function({
       `<div class="pw-split">${card(title("Platform usage",tile("chart"))+muted("Active student counts by school")+ranking.map(t=>`<div class="pw-between pw-item"><strong>${e(t.school_name)}</strong><b>${num(used(t))}</b></div>${meter(used(t),count)}`).join(""))}
       ${card(title("Quick insights")+[
         ["health","check",m.releaseGate?.ready?"Release gate ready":"Review release readiness",m.releaseGate?.ready?"green":"amber"],
-        ["registrations","school",num(m.summary?.pendingRegistrations||0)+" pending registrations","blue"],
+        ["registrations","school",num(m.summary?.pendingRegistrations||0)+" pending registration"+(m.summary?.pendingRegistrations===1?"":"s"),"blue"],
         ["provisioning","clock",num(m.summary?.failedJobs||0)+" failed setup jobs","violet"]
       ].map(([v,k,txt,t])=>button(tile(k,t)+e(txt)+icon("arrow"),`data-view-jump="${v}"`,"insight")).join("")+action("Run release gate","release-gate"))}</div>`;
   }
@@ -276,7 +276,7 @@ window.EdusentiaPlatformWorkspace = function({
           ${price}${tag(max(p,"max_students")+" students","blue")}
           ${cmd("Edit","edit",p.code,pro?"primary":"")}</article>`;
       }).join("");
-      const flags=[...new Set(items.flatMap(p=>Object.keys(p.feature_flags||{})))].filter(k=>items.some(p=>typeof p.feature_flags[k]==="boolean"));
+      const flags=[...new Set(items.flatMap(p=>Object.keys(p.feature_flags||{})))].filter(k=>items.some(p=>typeof p.feature_flags?.[k]==="boolean"));
       const rows=[["Students",...items.map(p=>max(p,"max_students"))],["Teacher accounts",...items.map(p=>max(p,"max_teachers"))],
         ...flags.map(k=>[e(label(k)),...items.map(p=>p.feature_flags?.[k]===true?'<span class="pw-yes" aria-label="Included">✓</span>':"—")])];
       paint(cards?`<div class="pw-three pw-plans">${cards}</div>`+card(title("Plan comparison")+table(["Feature",...items.map(p=>p.name)],rows)):empty("No plans configured."));
@@ -343,10 +343,12 @@ window.EdusentiaPlatformWorkspace = function({
       card(title("Check history")+`<div class="pw-scroll">${table(["School","Status","Services","Checked"],logs,{key:"history"})}</div>`)+
       card(title("Permanent deletion jobs")+`<div class="pw-scroll">${table(["School","Status","Database","Storage","Created"],removed,{key:"deletion"})}</div>`);
   }
-  function snapshot(r){
+  function snapshot(r,id){
     const h=r.health||{};
-    openModal("School health",`<div class="pw-root">${school(r.tenant||{})}${checks({database:h.ok,release:h.releaseHealthy,services:{database:h.ok,release:h.releaseHealthy}})}
-      ${muted("Storage status is available in Platform Health after refreshing.")}</div>`);
+    const latest=state.model.tenantHealth?.find(x=>x.tenant_id===id);
+    openModal("School health",`<div class="pw-root">${school(tenantById(id)||r.tenant||{})}
+      ${checks(latest||{services:{database:h.ok,release:h.releaseHealthy}})}
+      ${muted(latest?"Checked "+date(latest.checked_at,true):"Storage status awaits a new check.")}</div>`);
   }
   function render(m){
     epoch++;copies=[];

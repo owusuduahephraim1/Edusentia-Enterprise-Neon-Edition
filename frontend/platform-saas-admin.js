@@ -451,7 +451,7 @@ function openPricingApproval(){
     ${table(["Plan","Period","New price","Availability"],rows)}
     <form class="pa-form" id="paPricingApprovalForm" style="margin-top:16px">
       <div class="pa-modal-summary"><span>Current approved revision: ${Number(pricing.revision||0)}</span>
-        <small>Proposal SHA-256: <code>${esc(String(preview.digest||""))}</code></small></div>
+        <small>Proposal SHA-256: <code>${esc(String(preview.digest||"").slice(0,6))}…${esc(String(preview.digest||"").slice(-5))}</code> <button class="pa-btn secondary" id="paCopyProposal" type="button">Copy</button></small></div>
       <label class="pa-field"><span>Approval reason (30–500 characters)</span>
         <textarea name="reason" minlength="30" maxlength="500" rows="3" placeholder="Explain the business-approved tariff revision and effective decision." required></textarea></label>
       <label class="pa-field"><span>Type APPROVE LIVE GHS PRICES</span>
@@ -461,6 +461,7 @@ function openPricingApproval(){
       <div class="pa-modal-actions"><button class="pa-btn ghost" type="button" data-modal-close>Cancel</button>
         <button class="pa-primary" type="submit">Approve and activate prices</button></div>
     </form>`);
+  $("#paCopyProposal").onclick=()=>copy(preview.digest);
   $("#paPricingApprovalForm").onsubmit=async e=>{
     e.preventDefault();const f=e.currentTarget,b=f.querySelector('[type="submit"]');
     const form=Object.fromEntries(new FormData(f));
@@ -895,7 +896,7 @@ async function action(event){
     if(action==="provision-resume")await api().provisionTenant(id,"resume");
     if(action==="status")await api().setTenantStatus(id,b.dataset.next);
     if(action==="refresh-capacity")await api().refreshTenantCapacity(id);
-    if(action==="health"){const h=await api().tenantHealth(id);if(workspace){workspace.snapshot(h);await load(true);}else openModal("Tenant health",h.health?.healthy?"Healthy":"Review school services");return;}
+    if(action==="health"){const h=await api().tenantHealth(id);if(workspace){await load(true);workspace.snapshot(h,id);}else openModal("Tenant health",h.health?.healthy?"Healthy":"Review school services");return;}
     if(action==="revoke-license"){const reason=prompt("Reason for revoking this unused authorization code");if(reason===null)return;await api().revokeLicenseAuthorization(id,b.dataset.authorization,reason);}
     if(action==="delete-license"){if(prompt("Type DELETE to permanently remove this revoked authorization")!=="DELETE")return;await api().deleteRevokedLicenseAuthorization(id,b.dataset.authorization);}
     if(action==="release-gate"){const g=await api().runReleaseGate();status(g.ready?"Release gate passed.":"Release gate found conditions requiring attention.",g.ready?"success":"error");}
