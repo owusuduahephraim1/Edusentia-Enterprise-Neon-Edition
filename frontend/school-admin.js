@@ -60,8 +60,8 @@
     };
     return Object.keys(rules).find(key=>rules[key].test(s))||"book";
   }
-  const titles={dashboard:"School Administration Dashboard",insights:"Academic Insights",accounts:"Accounts Office Staff",history:"Student Academic History",license_capacity:"Licence and Capacity"};
-  const subs={insights:"Privacy-aware class, subject, attendance, and report-completion trends.",users:"Accounts, credentials, roles, classes, and security.",accounts:"Accountant directory records and login linkage."};
+  const titles={certificates:"Certificates and Awards",dashboard:"School Administration Dashboard",insights:"Academic Insights",accounts:"Accounts Office Staff",history:"Student Academic History",license_capacity:"Licence and Capacity"};
+  const subs={certificates:"Issue certificates, awards and completion documents.",timetable:"View and manage class schedules for the current term.",reports:"Transactional assessment review, approval and publication.",id_cards:"Professional student and staff cards with QR verification, lifecycle controls and print-ready issuance.",insights:"Privacy-aware class, subject, attendance, and report-completion trends.",users:"Accounts, credentials, roles, classes, and security.",accounts:"Accountant directory records and login linkage."};
   const bell=$("#notificationButton span",app),oldBell=bell?.textContent;
   function header(view){
     const history=$('[data-view="history"] .nav-label',nav);
@@ -155,8 +155,13 @@
     rowMenus.add(cell);
     const admissions=view==="student_services"&&$('[data-sstab="admissions"].on');
     const box=el("div","sa-menu"),trigger=button(admissions?"Review":"Manage  •••",null,"outline sa-trigger");
-    box.id="sa-actions-"+(++nextMenu);trigger.setAttribute("aria-label",(admissions?"Review ":"Manage ")+person);
+    trigger.setAttribute("aria-label",(admissions?"Review ":"Manage ")+person);
     holder.insertBefore(trigger,controls[0]);holder.append(box);box.append(...controls);
+    if(view==="timetable"){trigger.textContent="•••";trigger.className="button ghost sa-trigger";}
+    popover(trigger,box);
+  }
+  function popover(trigger,box){
+    box.id="sa-actions-"+(++nextMenu);
     if(typeof box.showPopover==="function"){
       box.popover="auto";trigger.setAttribute("popovertarget",box.id);
       const position=()=>{
@@ -205,11 +210,11 @@
     if(host.nextElementSibling?.querySelector("#reportPrevious")||host.nextElementSibling?.matches(".pagination,.pager"))return;
     const old=pagers.get(table);
     if(old?.body===body&&old.first===body.rows[0]&&old.count===body.rows.length&&old.footer.isConnected)return;
-    old?.footer.remove();old?.filter?.bar.remove();
+    old?.footer.remove();old?.filter?.bar?.remove();
     const footer=el("div","sa-pages");
     const rows=Array.from(body.rows).filter(r=>!(r.cells.length===1&&r.cells[0].colSpan>1));
     if(!rows.length)return;
-    const filter=(table.closest("#auditRows")||view==="school_calendar"||view==="certificates"&&label(table.tHead?.rows[0]?.cells[0])==="Batch")?filters(table,view):null;
+    const filter=table.localFilter||((table.closest("#auditRows")||view==="school_calendar"||view==="certificates"&&label(table.tHead?.rows[0]?.cells[0])==="Batch")?filters(table,view):null);
     pages(rows,host,footer,filter,view);
     pagers.set(table,{body,footer,filter,count:body.rows.length,first:body.rows[0]});
   }
@@ -227,7 +232,7 @@
   function pages(rows,host,footer,filter,view){
     const info=el("span",""),group=el("div","");
     info.setAttribute("aria-live","polite");
-    const limit=view==="sba_scores"?20:10;
+    let limit=view==="sba_scores"?20:10;
     const remote=host.parentElement?.directoryPages;
     const offset=remote?(remote.index-1)*remote.size:0;
     let page=remote?.last?Math.ceil(rows.length/limit):1;
@@ -235,6 +240,9 @@
       const list=rows.filter(row=>!row.hidden&&row.style.display!=="none"&&(!filter||filter.match(row)));
       const start=(page-1)*limit,shown=new Set(list.slice(start,start+limit));
       rows.forEach(row=>row.classList.toggle("sa-away",!shown.has(row)));
+      if(view==="id_cards"){
+        for(const record of shown)if(record.loadPortrait){record.loadPortrait();delete record.loadPortrait;}
+      }
       info.textContent=list.length?(offset+start+1)+"–"+(offset+Math.min(start+limit,list.length))+" of "+(remote?.total||list.length):"No matching records";
       const pages=Math.max(1,Math.ceil(list.length/limit));
       const jump=p=>{
@@ -259,8 +267,14 @@
       }
       group.append(next);
     }
-    if(filter){host.before(filter.bar);filter.bar.oninput=()=>{page=1;draw();};}
+    if(filter?.bar){host.before(filter.bar);filter.bar.oninput=()=>{page=1;draw();};}
+    for(const control of filter?.controls||[])control.addEventListener("input",()=>{if(footer.isConnected){page=1;draw();}},{signal:filter.signal});
     host.after(footer);footer.append(info,group);draw();
+    if(view==="id_cards"){
+      const count=select("Rows per page",[10,20,50]);count.remove(0);count.value="10";
+      count.onchange=()=>{limit=Number(count.value);page=1;draw();};
+      footer.append(row("reg-row","Rows per page",count));
+    }
     if(view==="sba_scores"){
       const refresh=new MutationObserver(()=>{page=1;draw();});
       const body=rows[0]?.parentElement;
@@ -289,7 +303,7 @@
         r.dataset.saReady="1";
         const person=label($("strong,.sba-learner",r.cells[0])||r.cells[0]);
         for(const c of r.cells)c.dataset.saLabel=c.colSpan>1?"":headings[c.cellIndex]||"";
-        if(/^(student|staff|teacher|principal|user|learner|applicant|delegate|student \/ staff)$/i.test(headings[0])&&person&&r.cells.length>1&&!$("img,.cell-main,.avatar,input",r.cells[0])){
+        if(/^(student|staff|teacher|principal|user|learner|applicant|delegate|student \/ staff)$/i.test(headings[0])&&person&&r.cells.length>1&&!$("img,.cell-main,.avatar,.reg-person,input",r.cells[0])){
           const words=person.split(/\s+/);r.cells[0].dataset.initials=(words[0][0]+(words.length>1?words.at(-1)[0]:"")).toUpperCase();
         }
         if(view==="students"){
@@ -463,19 +477,418 @@
     }
     if(view==="license_capacity"||view==="plan_upgrade")plans(view);
   }
+  // School-admin registers use the original bound actions and scoped API responses.
+  Object.assign(paths,{
+    award:"M12 2a7 7 0 1 0 .01 0M8 15l-2 7 6-3 6 3-2-7M9 9l2 2 4-4",
+    grid:"M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
+    flask:"M9 3h6M10 3v7L4 20h16l-6-10V3M8 14h8",
+    screen:"M2 4h20v13H2zM8 21h8M12 17v4",
+    filter:"M2 4h20l-8 9v7l-4-2v-5z",
+    down:"M5 9l7 7 7-7", plus:"M12 4v16M4 12h16",
+    stack:"M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5",
+    gear:"M12 8a4 4 0 1 0 .01 0M9 2h6l1 3 4 1 2 5-2 2v4l-4 3-1 2H9l-1-3-4-1-2-5 2-3V6l4-1z",
+    download:"M12 2v13m-5-5 5 5 5-5M3 16v5h18v-5",
+    refresh:"M20 10a8 8 0 1 0-1 7M20 3v7h-7",
+    alert:"M12 3l10 18H2zM12 9v5m0 3v.5",
+    eye:"M2 12Q12-4 22 12Q12 28 2 12M12 9a3 3 0 1 0 .01 0",
+    card:"M2 4h20v16H2zM5 15q3-5 6 0M8 8a1.5 1.5 0 1 0 .01 0M14 9h5m-5 5h3",
+    star:"M12 2l3 7 7 1-5 5 1 7-6-4-6 4 1-7-5-5 7-1z"
+  });
+  const row=(cls,...nodes)=>{const n=el("div",cls);n.append(...nodes);return n;};
+  const initials=name=>String(name||"").trim().split(/\s+/).filter(Boolean).map(w=>w[0]).filter((_,i,a)=>!i||i===a.length-1).join("").toUpperCase();
+  function tool(title,art,fn,style="outline"){
+    const b=button(title,fn,style);b.prepend(icon(art));return b;
+  }
+  function select(title,choices){
+    const s=el("select","");s.setAttribute("aria-label",title);
+    s.add(new Option(title,""));
+    for(const v of new Set(choices.filter(Boolean)))s.add(new Option(v,v));
+    return s;
+  }
+  function search(title){
+    const n=el("input","reg-search");n.type="search";n.placeholder=title;n.setAttribute("aria-label",title);return n;
+  }
+  function disclosure(name,art,panel){
+    const b=tool(name,art,()=>{panel.hidden=!panel.hidden;b.setAttribute("aria-expanded",String(!panel.hidden));});
+    panel.hidden=true;b.setAttribute("aria-expanded","false");return b;
+  }
+  function person(name,caption,i){
+    return row("reg-person",el("span","reg-avatar hue"+i%5,initials(name)),row("cell-copy",el("strong","",name||"—"),el("small","",caption||"")));
+  }
+  function readTable(table,controls,match){
+    for(const c of controls)c.filterAbort?.abort();
+    const abort=new AbortController();
+    for(const c of controls)c.filterAbort=abort;
+    table.localFilter={match,controls,signal:abort.signal};
+  }
+  const desktop=matchMedia("(min-width:1150px)");
+  let dock=null;
+  function dockActions(){
+    if(dock&&(!desktop.matches||!dock.head.isConnected||!app.classList.contains("sa-admin"))){
+      dock.head.append(dock.controls);dock=null;
+    }
+    const head=$(":scope>.page-head"),controls=head&&$(".page-actions",head);
+    if(!desktop.matches||!controls?.childElementCount||!controls.classList.contains("reg-actions")||dock)return;
+    dock={head,controls};$(".topbar",app).append(controls);
+  }
+  desktop.addEventListener("change",dockActions);
+  function registers(view){
+    const enabled=["reports","timetable","certificates","id_cards"].includes(view);
+    app.classList.toggle("reg-page",enabled);
+    if(enabled){
+      const head=$(":scope>.page-head"),actions=head&&$(".page-actions",head);
+      if(actions)actions.classList.add("reg-actions");
+      if(view==="timetable")schedule();
+      if(view==="reports")reports();
+      if(view==="certificates")certificates();
+      if(view==="id_cards")identity();
+    }
+    dockActions();
+  }
+  function schedule(){
+    const form=$("#timetableSelector");
+    if(!form?.academicTerms)return;
+    const clazz=$("#timetableClass"),year=$("#timetableYear");
+    if(!form.controlsUI){
+      for(const node of [year,clazz])if(!node.options[0]?.value)node.remove(0);
+      const term=select("Term",[]),q=search("Search timetable…");
+      const field=(name,node)=>{const f=el("label","reg-field",name);f.append(node);return f;};
+      const more=row("reg-row reg-extra",field("Academic year",year));
+      const filter=disclosure("Filters","filter",more);
+      const fill=()=>{
+        const list=form.academicTerms.filter(x=>String(x.academic_year_id)===year.value);
+        term.replaceChildren();
+        for(const item of list)term.add(new Option(item.name,item.id,false,!!item.is_active));
+        if(!list.length)term.add(new Option("Full year",""));
+        term.disabled=!list.length;
+      };
+      year.addEventListener("change",fill);fill();
+      const reset=tool("Reset","refresh",()=>{
+        form.reset();fill();q.value="";clazz.dispatchEvent(new Event("change"));
+      },"ghost");
+      const slot=row("reg-slot"),tools=row("reg-row",field("Class",clazz),field("Term",term),filter,reset,slot);
+      form.replaceChildren(tools,more);form.className="reg-time";
+      const head=$(":scope>.page-head"),actions=row("page-actions reg-actions",q);head.append(actions);
+      const help=el("small","reg-hint");help.setAttribute("aria-live","polite");
+      form.append(help);
+      const showTerm=()=>{
+        const t=form.academicTerms.find(x=>String(x.id)===term.value);
+        help.textContent=[t?.start_date&&t.end_date?t.start_date+" – "+t.end_date:"", "Weekly schedule shared across "+year.selectedOptions[0]?.text].filter(Boolean).join(" · ");
+      };
+      term.onchange=showTerm;year.addEventListener("change",showTerm);showTerm();
+      form.controlsUI={slot,q,more,showTerm};
+    }
+    const container=$("#timetableResults"),head=container.firstElementChild;
+    const {q,slot,more,showTerm}=form.controlsUI;
+    if(!head?.schedule){if(slot.childElementCount)slot.replaceChildren();return;}
+    if(head.dataset.styled)return;
+    head.dataset.styled="1";head.hidden=true;
+    const add=$("#timetableAdd",head);
+    if(add){add.replaceChildren(icon("plus"),"Add slot");slot.replaceChildren(add);}
+    showTerm();
+    const table=$("table",container),{entries,roomNotes}=head.schedule;
+    all("label.reg-filter",more).forEach(x=>x.remove());
+    q.oninput=null;
+    if(!table)return;
+    const days=["Monday","Tuesday","Wednesday","Thursday","Friday"];
+    const day=select("All days",days),teacher=select("All teachers",entries.map(e=>e.teacher_name));
+    const wrap=el("label","reg-row reg-filter");wrap.append(day,teacher);more.append(wrap);
+    const headings=table.tHead.rows[0].cells;
+    headings[1].textContent="Period";headings[4].textContent="Room";
+    const body=table.tBodies[0],records=Array.from(body.rows);
+    records.forEach((r,i)=>{
+      const e=entries[i],c=r.cells,split=roomNotes(e.notes);
+      const idx=days.indexOf(e.day_of_week),subject=e.subject_name||"";
+      c[0].replaceChildren(el("span","reg-tag hue"+idx,e.day_of_week));
+      c[1].prepend(icon("clock"));
+      const mark=/science/i.test(subject)?icon("flask"):/comput|ict/i.test(subject)?icon("screen"):el("b","",subject[0]||"");
+      mark.classList.add("reg-tag","hue"+i%5);c[2].prepend(mark);
+      c[3].prepend(el("span","reg-avatar hue"+(i+3)%5,initials(e.teacher_name)));
+      c[4].replaceChildren(el("span","reg-room",split.room||"—"));
+      if(split.notes)c[4].append(el("small","",split.notes));
+      r.entry=e;
+    });
+    const compare=(a,b,direction=1)=>direction*(days.indexOf(a.entry.day_of_week)-days.indexOf(b.entry.day_of_week))||String(a.entry.period_start).localeCompare(String(b.entry.period_start));
+    records.sort(compare);body.append(...records);
+    let descending=false;
+    const sort=button("Day ⇅",()=>{
+      descending=!descending;
+      headings[0].setAttribute("aria-sort",descending?"descending":"ascending");
+      records.sort((a,b)=>compare(a,b,descending?-1:1));
+      body.append(...records);pagers.delete(table);
+      $(".sa-pages",container)?.remove();
+    },"ghost");
+    headings[0].setAttribute("aria-sort","ascending");headings[0].replaceChildren(sort);
+    readTable(table,[q,day,teacher],r=>(!day.value||day.value===r.entry.day_of_week)&&(!teacher.value||teacher.value===r.entry.teacher_name)&&r.textContent.toLowerCase().includes(q.value.trim().toLowerCase()));
+  }
+  function reports(){
+    const actions=$("#reportTemplate")?.parentElement;
+    if(actions&&!actions.dataset.styled){
+      actions.dataset.styled="1";
+      $("#reportTemplate").prepend(icon("grid"));$("#reportExport").prepend(icon("download"));
+      const menu=row("sa-menu",$("#reportBulkDownload"),$("#reportBulkPublish"),$("#reportNew"));
+      const trigger=tool("Bulk","stack",null,"primary");trigger.append(icon("down"));
+      actions.append(trigger,menu);popover(trigger,menu);
+      const term=$("#reportTerm"),bar=term.parentElement;
+      const extra=row("reg-extra reg-row","Academic term",term);
+      const options=disclosure("","filter",extra);options.setAttribute("aria-label","Filter by term");
+      bar.append(options);bar.after(extra);
+      const update=()=>{if(!term.value){extra.hidden=false;options.setAttribute("aria-expanded","true");}};
+      term.addEventListener("change",update);update();
+    }
+    const host=$("#schoolReadiness"),summary=host?.firstElementChild;
+    if(summary?.publication){
+      const {r,termName,label:state}=summary.publication;
+      const release=$("[data-release]",host),refresh=$("[data-recheck]",host);
+      const detail=summary.nextElementSibling,scope=$("small",detail);
+      const title=row("reg-term",icon("cap"),row("",el("small","","School publication"),el("strong","",termName.replace(" · "," ")),el("span","status",state)));
+      const counts=row("reg-counts");
+      for(const [name,value,caption] of [["Coverage",r.classes,"classes"],["Entries",r.learners,"learners"],["Entries",r.published,"published"],["Alert",r.learners-r.published-r.blocked,"ready"],["Alert",r.blocked,"incomplete"]]){
+        counts.append(row("",el("small","",name),el("strong","",value),el("span","",caption)));
+      }
+      refresh.prepend(icon("refresh"));release.prepend(icon("check"));
+      const band=row("panel reg-band",title,counts,row("reg-buttons",refresh,release));
+      host.className="reg-publication";
+      host.replaceChildren(band);
+      if(scope)band.append(scope);
+      if($("p",detail))host.prepend($("p",detail));
+      if(r.issues.length){
+        const box=el("details","panel reg-issues"),heading=el("summary","");
+        heading.append(icon("alert"),row("",el("strong","","Outstanding work by teacher"),el("small","",r.issues.length+" outstanding "+(r.issues.length===1?"item":"items")+" before publication")),el("span","reg-collapse"));
+        box.open=true;box.append(heading);
+        const list=row("reg-list");
+        for(const i of r.issues){
+          const d=el("details","reg-issue"),line=el("summary","");
+          const name=[i.class_name,i.subject_name||"Class report"].filter(Boolean).join(" ");
+          line.append(icon(/science/i.test(name)?"flask":"book"),row("",el("strong","",name),el("small","",[i.teacher||i.class_teacher,i.issue].filter(Boolean).join(" • "))),el("span","reg-missing","Missing "+i.affected),icon("down"));
+          d.append(line,el("p","",["Class teacher • "+(i.class_teacher||"Unassigned"),i.subject_name?"Subject teacher • "+(i.teacher||"Unassigned"):""].filter(Boolean).join("   ·   ")));
+          list.append(d);
+        }
+        box.append(list);host.append(box);
+        if(r.issues.length>10)pages(Array.from(list.children),list,row("sa-pages"),null,"cards");
+      }
+    }
+    const table=$("#reportResults table");
+    if(table&&!table.dataset.styled){
+      table.dataset.styled="1";
+      for(const [i,r] of Array.from(table.tBodies[0].rows).entries()){
+        const c=r.cells,student=$("strong",c[0]);
+        if(!student||c.length!==7)continue;
+        const name=label(student),number=label($("small",c[0]));
+        c[0].replaceChildren(person(name,number,i));
+        c[1].replaceChildren(el("span","reg-tag hue"+(i%3),label(c[1])));
+        const progress=el("progress","");progress.max=100;progress.value=parseFloat(label(c[3]))||0;progress.setAttribute("aria-label",name+" average");c[3].append(progress);
+        const more=button("•••",null,"ghost"),menu=row("sa-menu",button("Copy report number",async()=>{
+          try{await navigator.clipboard.writeText(number);more.textContent="✓";}catch{more.textContent="Copy failed";}
+          setTimeout(()=>more.textContent="•••",1800);
+        },"ghost"),button("Show this student",()=>{const input=$("#reportSearch");input.value=name;input.dispatchEvent(new Event("input",{bubbles:true}));},"ghost"));
+        more.setAttribute("aria-label","More for "+name);c[6].append(more,menu);popover(more,menu);
+      }
+      const prev=$("#reportPrevious"),range=label($("#reportResults .panel-footer span"));
+      if(prev)prev.after(el("span","reg-page-no",Math.max(1,Math.ceil(parseInt(range,10)/50))));
+    }
+  }
+  function metrics(items,cls){
+    return row(cls,...items.map(([art,name,count,hint])=>row("reg-stat",icon(art),el("span","",name),el("strong","",count),el("small","",hint))));
+  }
+  function identity(){
+    const print=$("#idCardPrintButton"),ctx=print?.register;
+    if(!ctx||print.dataset.styled)return;
+    print.dataset.styled="1";
+    const {student,staff,mode,settings}=ctx,info=ctx[mode],cards=info.cards||[];
+    const tabs=$(".id-card-tabs"),grid=$(".stat-grid"),bar=$("#idCardYear").parentElement;
+    const table=$("table",bar.parentElement),panel=bar.parentElement;
+    $("#idCardSettingsButton").prepend(icon("gear"));print.prepend(icon("download"));print.className="button primary";
+    const counts=all("strong",grid).map(label);
+    const top=metrics([["card","Issued records",counts[0],"All cards ever issued"],["shield","Active",counts[1],"Currently valid & in use"],["clock","Expired",counts[2],"Past expiry date"],["refresh","Revoked / replaced",counts[3],"Lifecycle controlled"]],"reg-metrics panel");
+    const duo=row("reg-previews"),portraits=new Map();
+    for(const kind of ["student","staff"]){
+      const list=ctx[kind]?.cards||[],card=list.find(c=>(c.computed_status||c.status)==="active")||list[0];
+      const preview=el("button","reg-portrait "+kind);preview.type="button";
+      duo.append(row("",el("small","",(kind==="student"?"Student":"Staff")+" preview"),preview));
+      if(!card){preview.disabled=true;preview.append(icon("card"),"No "+kind+" cards in this filter");continue;}
+      const snap=card.snapshot||{},name=card.staff_name||card.student_name||card.full_name||snap[kind]?.full_name;
+      const logo=row("reg-logo",el("strong","",snap.school?.name||shell.state.boot?.tenant?.name||"")),photo=row("reg-photo",initials(name)),code=row("reg-qr");
+      preview.append(logo,photo,row("reg-caption",el("strong","",name),el("small","",card.role_label||card.class_name||card.staff_type||kind),el("small","",card.staff_no||card.admission_no||card.card_number)),code,el("small","reg-valid",card.computed_status||card.status));
+      preview.onclick=()=>ctx.preview(card,kind);
+      const image=ctx.artwork(card,kind);portraits.set(card,image);
+      image.then(a=>{
+        if(!preview.isConnected)return;
+        if(a.photo)photo.replaceChildren(a.photo);
+        if(a.logo)logo.prepend(a.logo);
+        if(a.qr)code.append(a.qr);
+      }).catch(()=>{});
+    }
+    grid.replaceWith(row("reg-id-summary",top,duo));
+    panel.prepend(tabs);tabs.classList.add("reg-tabs");
+    for(const b of all("[data-id-mode]",tabs)){
+      b.prepend(icon("people"));b.append(el("span","reg-tag",ctx[b.dataset.idMode]?.cards?.length||0));
+    }
+    const stats=el("small","reg-stats");stats.setAttribute("aria-live","polite");
+    tabs.append(stats,$("#idCardGenerateButton"));
+    const q=search("Search by name, role or card number…");
+    bar.className="reg-row reg-tools";bar.prepend(q);
+    const role=select(mode==="staff"?"All roles":"All classes in list",cards.map(c=>c.role_label||c.staff_type||c.class_name));
+    const expiry=select("All expiry dates",["Within 30 days","Already expired"]);
+    const extra=row("reg-row reg-extra",role,expiry);
+    const chip=$(".id-card-template-chip",bar);
+    const months=mode==="staff"?settings.staff_validity_months:settings.validity_months;
+    chip.replaceWith(...[label(chip).split(" • ")[0],(months||12)+" month validity"].map((s,i)=>tool(s+" ⌄",i?"clock":"card",()=>{
+      document.getElementById("idCardSettingsButton").click();
+      const field=i?(mode==="staff"?"staff_validity_months":"validity_months"):"template_code";
+      document.getElementById("idCardSettingsForm")?.elements[field]?.focus();
+    })));
+    bar.append(disclosure("More filters","filter",extra),tool("Reset","refresh",ctx.reset));bar.after(extra);
+    if(!cards.length){print.disabled=true;stats.textContent="No "+mode+" cards in this filter";return;}
+    const check=(title)=>{const c=el("input","");c.type="checkbox";c.setAttribute("aria-label",title);return c;};
+    const master=check("Select all printable cards in these results");
+    const header=table.tHead.rows[0];
+    header.replaceChildren(...[mode==="staff"?"Staff":"Student",mode==="staff"?"Role":"Class","Type","Card number","Issue","Expiry","Status","Actions"].map(x=>el("th","",x)));
+    header.cells[0].prepend(master);
+    const items=Array.from(table.tBodies[0].rows);
+    items.forEach((tr,i)=>{
+      const c=cards[i],name=c.staff_name||c.student_name||c.full_name||"—",box=check("Print "+name);
+      const [who,position,num,date,status,revision,actions]=Array.from(tr.cells);
+      const expires=$("small",date),state=c.computed_status||c.status||"active";
+      box.disabled=!["active","expired"].includes(state);
+      const id=person(name,c.email||c.staff_no||c.admission_no,i);
+      id.prepend(box);who.replaceChildren(id);
+      const portrait=$(".reg-avatar",id);
+      function showPhoto(photo){
+        if(!photo||!portrait.isConnected)return;
+        // Decoded object URLs may already be revoked. Copy pixels instead of re-fetching a photograph.
+        const canvas=el("canvas","reg-avatar");canvas.width=canvas.height=80;
+        const side=Math.min(photo.width,photo.height);
+        canvas.getContext("2d").drawImage(photo,(photo.width-side)/2,(photo.height-side)/2,side,side,0,0,80,80);
+        portrait.replaceWith(canvas);
+      }
+      if(portraits.has(c))portraits.get(c).then(a=>showPhoto(a.photo)).catch(()=>{});
+      else if(c.snapshot?.[mode]?.photo_url)tr.loadPortrait=()=>ctx.photo(c,mode).then(showPhoto).catch(()=>{});
+      const due=el("td","",label(expires).replace(/^Expires /,""));expires?.remove();
+      const kind=el("td","",mode==="staff"?"Staff":"Student");
+      position.replaceChildren(el("span","reg-tag",c.role_label||c.staff_type||c.class_name||"—"));
+      if(c.card_number)num.append(copy(c.card_number));
+      status.replaceChildren(el("span","status",state[0].toUpperCase()+state.slice(1)),el("small","","Revision "+(c.revision_no||1)));
+      $("[data-id-preview]",actions)?.prepend(icon("eye"));
+      tr.replaceChildren(who,position,kind,num,date,due,status,actions);
+      tr.card=c;tr.check=box;
+    });
+    const match=r=>{
+      const c=r.card,days=(Date.parse(c.expires_on)-Date.now())/86400000;
+      return (!role.value||role.value===(c.role_label||c.staff_type||c.class_name))&&
+        (!expiry.value||(expiry.selectedIndex===1?days>=-1&&days<=30:days< -1))&&r.textContent.toLowerCase().includes(q.value.trim().toLowerCase());
+    };
+    function selection(){
+      const found=items.filter(match),allowed=found.filter(r=>!r.check.disabled),checked=allowed.filter(r=>r.check.checked);
+      master.disabled=!allowed.length;master.checked=!!allowed.length&&checked.length===allowed.length;
+      master.indeterminate=!!checked.length&&!master.checked;
+      const set=new Set((checked.length?checked:allowed).map(r=>r.card));
+      print.inPrintSet=c=>set.has(c);
+      print.disabled=!set.size;
+      stats.textContent="Showing "+found.length+" of "+cards.length+" "+mode+" cards"+(checked.length?" · "+checked.length+" selected":"");
+    }
+    master.onchange=()=>{for(const r of items)r.check.checked=master.checked&&match(r)&&!r.check.disabled;selection();};
+    for(const r of items)r.check.onchange=selection;
+    for(const field of [q,role,expiry])field.oninput=()=>{items.forEach(r=>r.check.checked=false);selection();};
+    selection();readTable(table,[q,role,expiry],match);
+  }
+  function certificates(){
+    const year=$("#certificateYear"),ctx=year?.register;
+    if(!ctx||year.dataset.styled)return;
+    year.dataset.styled="1";
+    const {batches,templates}=ctx,settings=$("#certificateSettings"),issue=$("#newCertificateBatch"),type=$("#certificateTypeFilter");
+    const grid=$(".stat-grid"),batchPanel=year.closest(".panel"),buttons=all("[data-certificate-batch]",batchPanel);
+    const summary=all("strong",grid).map(label);
+    issue.replaceChildren(icon("plus"),"Issue certificate");
+    const tabs=row("reg-segment"),q=search("Search recipient…"),status=select("All statuses",[]);
+    const extra=row("reg-row reg-extra",year,type);
+    const bar=row("reg-row reg-cert-tools",tabs,q,disclosure("Filter","filter",extra),status);
+    grid.before(bar,extra);
+    grid.replaceWith(metrics([["award","Issued",summary[2],"Selected academic year"],["clock","Pending",summary[1],"Batches awaiting action"],["grid","Templates",summary[3],"Available to use"]],"reg-cert-counts"));
+    const ledger=row("panel reg-ledger"),archive=el("details","reg-fold");
+    batchPanel.before(ledger,archive);
+    archive.append(el("summary","","Certificate batches ("+batches.length+")"),batchPanel);
+    const gallery=row("reg-gallery"),section=row("reg-templates",row("reg-row",row("",el("h3","","Certificate Templates"),el("small","","Choose a template to issue a new certificate.")),settings),gallery);
+    settings.textContent="View all templates →";settings.className="button ghost";
+    ledger.after(section);
+    const titles={jhs_completion:"JHS Completion",student_promotion:"Student Promotion",teacher_recognition:"Teacher Recognition"};
+    for(const [i,key] of Object.keys(titles).entries()){
+      const t=templates.find(x=>x.certificate_type===key);
+      const name=t?.title||titles[key];
+      const tile=button("",()=>{
+        issue.click();
+        const control=document.querySelector("#certificateBatchForm [name=certificate_type]");
+        if(control){control.value=key;control.dispatchEvent(new Event("change"));}
+      },"reg-template");
+      const face=row("reg-paper paper"+i,icon(["award","star","check"][i]),el("small","",shell.state.boot?.tenant?.name||""),el("strong","",name),el("em","",t?.subtitle||titles[key]));
+      const lines=row("reg-paper-lines",el("i",""),el("i",""),el("i",""));
+      face.append(lines);
+      tile.append(face,row("reg-row",icon(["award","star","calendar"][i]),row("",el("strong","",name),el("small","",t?.active===false?"Inactive":titles[key]))));
+      tile.disabled=t?.active===false;
+      gallery.append(tile);
+    }
+    const records=[];let awards=type.value==="teacher_recognition";
+    const switchTab=v=>{awards=v;status.value="";render();};
+    const cert=tool("Certificates","award",()=>switchTab(false)),award=tool("Awards","star",()=>switchTab(true));
+    tabs.append(cert,award);
+    const track=el("small","reg-stats","Loading recipients…");bar.after(track);
+    function render(){
+      cert.setAttribute("aria-pressed",String(!awards));award.setAttribute("aria-pressed",String(awards));
+      const table=el("table",""),body=table.createTBody(),hr=table.createTHead().insertRow();
+      for(const name of ["Recipient","Type","Date","Status","Actions"])hr.append(el("th","",name));
+      const filtered=records.filter(x=>(x.item.certificate_type==="teacher_recognition")===awards);
+      if(!filtered.length){ledger.replaceChildren(el("p","reg-empty",awards?"No awards in this academic selection.":"No certificates in this academic selection."));return;}
+      for(const [i,{c,item,open,detail}] of filtered.entries()){
+        const tr=body.insertRow(),state=c.status||item.status||"draft";
+        const caption=[item.class_name,item.term_name||item.academic_year_name].filter(Boolean).join(" • ");
+        tr.insertCell().append(person(c.recipient_name||item.title,caption,i));
+        const badge=el("span","reg-tag hue"+[3,0,1][i%3],c.certificate_title||item.type_label||titles[item.certificate_type]||item.title);
+        badge.prepend(icon(awards?"star":"award"));tr.insertCell().append(badge);
+        const when=c.issued_at||item.issued_at||item.created_at;
+        tr.insertCell().textContent=when?new Date(when).toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"}):"—";
+        tr.insertCell().append(el("span","status",state[0].toUpperCase()+state.slice(1)));
+        const cell=tr.insertCell(),canDownload=state==="issued"&&c.verification_token;
+        if(canDownload)cell.append(tool("Download","download",e=>ctx.download(detail,c,e.currentTarget),"ghost"));
+        const b=button(canDownload?"•••":item.status==="approved"?"Review & issue":"Open batch",()=>open.click(),canDownload?"ghost":"outline");
+        b.setAttribute("aria-label","Open batch for "+(c.recipient_name||item.title));cell.append(b);tr.state=state;
+      }
+      readTable(table,[q,status],r=>(!status.value||status.value===r.state)&&label(r.cells[0]).toLowerCase().includes(q.value.trim().toLowerCase()));
+      ledger.replaceChildren(row("table-wrap",table));
+    }
+    async function populate(){
+      let failed=0;
+      for(let i=0;i<batches.length;i+=3){
+        if(!ledger.isConnected||shell.role()!=="system_admin")return;
+        const results=await Promise.allSettled(batches.slice(i,i+3).map(item=>ctx.load(item)));
+        if(!ledger.isConnected||shell.role()!=="system_admin")return;
+        results.forEach((result,j)=>{
+          const item=batches[i+j],detail=result.value,open=buttons[i+j];
+          if(!detail?.certificates?.length){if(result.status==="rejected")failed++;return;}
+          for(const c of detail.certificates)records.push({c,item,open,detail});
+        });
+      }
+      track.textContent=failed?"Some recipients could not be loaded. Open Certificate batches to retry.":"";
+      track.hidden=!failed;
+      for(const s of new Set(records.map(({c,item})=>c.status||item.status||"draft")))status.add(new Option(s[0].toUpperCase()+s.slice(1),s));
+      if(!records.length&&batches.length)archive.open=true;
+      render();
+    }
+    void populate();
+  }
+
   function sync(){
     observer.disconnect();
     try{
       const active=shell.role()==="system_admin";
       app.classList.toggle("sa-admin",active);
       if(!active){
-        $(".sa-school",app)?.remove();delete root.dataset.saView;
+        app.classList.remove("reg-page");dockActions();$(".sa-school",app)?.remove();delete root.dataset.saView;
         if(bell&&$(".sa-icon",bell))bell.textContent=oldBell;
         return;
       }
       const view=$(".ss .sstabs")?"student_services":$("[data-accountant-directory-root],[data-accountant-directory-loading]")?"accounts":shell.state.view;
       root.dataset.saView=view;
-      header(view);enhance(view);readable();decorate();tables(view);cards();
+      header(view);enhance(view);registers(view);readable();decorate();tables(view);cards();
     }finally{
       observer.observe(app,{attributes:true,attributeFilter:["class"]});
       observer.observe(nav,{childList:true});

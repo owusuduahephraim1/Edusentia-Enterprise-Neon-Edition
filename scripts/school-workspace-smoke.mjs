@@ -15,7 +15,11 @@ function fixtures(){
     get_student_record_v5:{student:rows[10]},get_role_dashboard:metrics,get_academic_configuration:config,search_students_v5:{rows:directory.slice(((args.page_number||1)-1)*100,(args.page_number||1)*100),total:directory.length},
     backup_dashboard:{backups:[{id:"latest",created_at:"2026-12-20T00:00:00Z",status:"completed",verification_status:"verified"}]},
     academic_analytics:{summary:{students:24,average:78.2,reports:24,attendance_rate:92},subjects:[{subject_name:"Creative Arts",average:70}],classes:[{class_name:"Basic 4",students:24,average:78.2}]},
-    get_class_timetable_console:{class:config.classes[0],can_manage:true,entries:[{id:"period",day_of_week:"Monday",period_start:"08:00",period_end:"08:45",teacher_name:"Test Teacher",subject_name:"Mathematics"}]},
+    get_certificate_console:{batches:["jhs_completion","student_promotion","teacher_recognition"].map((k,i)=>({id:"b"+i,certificate_type:k,title:k,status:"issued",issued_count:1,class_name:"Basic 4",created_at:"2026-12-10"})),templates:["jhs_completion","student_promotion","teacher_recognition"].map(k=>({certificate_type:k,active:true}))},
+    get_certificate_batch:{certificates:[{recipient_name:"Academic Recipient "+args.target_batch_id,certificate_title:"Achievement",status:"issued",verification_token:"demo"}]},
+    get_id_card_console:{stats:{issued:2,active:2},cards:rows.slice(0,2).map((r,i)=>({...r,card_number:"QA-SCH-482"+i,verification_token:"11111111-1111-4111-8111-111111111111",status:"active",issue_date:"2026-01-13",expires_on:"2027-01-12"}))},
+    get_staff_id_card_console:{stats:{issued:1,active:1},cards:[{id:"st1",staff_name:"Test Teacher",staff_no:"QA-T001",role_label:"Teacher",status:"active",card_number:"QA-EMP-123",issue_date:"2026-01-13",expires_on:"2027-01-12"}]},
+    get_class_timetable_console:{class:config.classes[0],academic_year:config.academic_years[0],can_manage:true,entries:[{id:"period2",day_of_week:"Wednesday",period_start:"09:00",period_end:"09:45",teacher_name:"Other Teacher",subject_name:"Science",notes:"Room: Lab"}, {notes:"Room: Room 1",id:"period",day_of_week:"Monday",period_start:"08:00",period_end:"08:45",teacher_name:"Test Teacher",subject_name:"Mathematics"}]},
     list_report_cards_v6:{rows,total:24},list_headteachers:{rows:rows.slice(0,1)},list_teachers:{rows:rows.slice(0,3)},
     list_school_closures:[{id:"school-break",closure_type:"public_holiday",reason:"School holiday",start_date:"2026-09-15",end_date:"2026-09-15"}],
     get_school_license_capacity_console:{capacity:[{used:24,limit:500}],snapshot:{expires_at:"2026-12-21"},plan:{name:"Professional",code:"professional"}},
@@ -26,7 +30,7 @@ function fixtures(){
   window.EdusentiaApi={bootstrap:async()=>data,certifiedRpc:async (key,args)=>({result:await rpc(key,args)}),licenseStatus:async()=>data};
   const empty=async()=>({});
   Object.assign(EdusentiaApi,{scheduledBackup:async()=>({mode:"off"}),billingCatalog:async()=>({checkoutReady:true,currentPlanCode:"professional",prices:[]}),guardianAccountRecords:empty,ghanaProfile:async()=>({profile:{levels:[],evidence:{}}}),ghanaReadiness:empty,ghanaExamReadiness:empty,ghanaAcademicAlignment:empty,ghanaCurriculum:empty,
-    request:async(url,options)=>({result:url.includes("school-readiness")?{issues:[],learners:24,published:16,blocked:0,writable:true,ready:true,classes:1}:
+    request:async(url,options)=>({result:url.includes("school-readiness")?{issues:[{class_name:"Basic 4",subject_name:"Science",teacher:"Test Teacher",issue:"Missing scores",affected:8}],learners:24,published:16,blocked:8,writable:true,ready:false,classes:1}:
       url.includes("sba/context")?{...config,enabled:true,assignments:[{class_id:"class",subject_id:"arts",class_name:"Basic 4",subject_name:"Creative Arts"}],scopes:[{class_id:"class",subject_id:"arts",term_id:"term"}]}:
       url.includes("sba/roster")?{rows:rows.map(x=>({...x,enrollment_id:x.id,raw_scores:{}})),components:["TEST1","TEST2","GROUP","PROJECT","EXAM"].map((code,i)=>({code,name:code,id:code,required:true,maximum_score:[20,20,40,20,100][i],weight:[10,10,20,10,50][i]}))}:
       url.includes("archive-records")?(options.body.op==="terms"?[{year:"2026/2027",term:"Term 1",active:true,id:"term"}]:{rows:[],documents:[]}):config})});
@@ -55,7 +59,7 @@ for(const width of [1440,390,320,1024]){
   await page.route("**/*",route=>{
     const u=new URL(route.request().url()),file=u.pathname.slice(1);
     if(u.hostname!=="school.invalid"||!/^[a-z0-9./_-]+$/i.test(file)||file.includes(".."))return route.abort();
-    if(file.endsWith(".js")&&!/^(app|archive-records|edusentia-billing|ghana-standards|parity-[\w-]+|enterprise-sticky-headers-v[78]|tenant-class-teacher-workspace-parity-v1|tenant-accountant-student-roles-v2|tenant-student-services-v1|tenant-hr-staff-v1|teacher-planning-library|sba-scores|school-admin)\.js$/.test(file))return route.fulfill({body:"",contentType:"text/javascript"});
+    if(file.endsWith(".js")&&!/^(assets\/vendor\/qrcode-1\.0\.0\.min|app|archive-records|edusentia-billing|ghana-standards|parity-[\w-]+|enterprise-sticky-headers-v[78]|tenant-class-teacher-workspace-parity-v1|tenant-accountant-student-roles-v2|tenant-student-services-v1|tenant-hr-staff-v1|teacher-planning-library|sba-scores|school-admin)\.js$/.test(file))return route.fulfill({body:"",contentType:"text/javascript"});
     try{
       let body=readFileSync("frontend/"+file);
       if(file==="app.js")body=body.toString().split('  if("serviceWorker" in navigator){')[0]+"  window.qaNav=renderNav;})();";
@@ -89,6 +93,43 @@ for(const width of [1440,390,320,1024]){
       await page.locator('[data-sstab="admissions"]').click();
       await page.waitForFunction(()=>document.querySelector("#pageTitle").textContent==="Admissions");
       assert.equal(await page.locator(".sstabs .on").innerText(),"Admissions");
+    }
+    if(view==="timetable"){
+      assert.match(await page.locator("#timetableResults tbody tr").first().innerText(),/Monday/);
+      await page.locator("#timetableResults thead button").evaluate(b=>b.click());
+      assert.match(await page.locator("#timetableResults tbody tr").first().innerText(),/Wednesday/);
+      await page.getByPlaceholder("Search timetable…").fill("Science");
+      assert.equal(await page.locator("#timetableResults tbody tr:visible").count(),1);
+      assert.match(await page.locator("#timetableResults tbody tr:visible").innerText(),/Lab/);
+      await page.locator("#timetableResults tr:visible .sa-trigger").first().click();
+      await page.locator("[data-timetable-edit]:visible").first().click();
+      assert.equal(await page.locator('#timetableEntryForm input[name=room]').inputValue(),"Lab");
+      await page.keyboard.press("Escape");
+      await page.locator("#timetableAdd").click();await page.locator("#timetableEntryForm").waitFor();await page.keyboard.press("Escape");
+    }
+    if(view==="reports"){
+      assert.equal(await page.locator("#reportResults [data-initials]").count(),0);
+      assert.equal(await page.locator(".reg-issue").count(),1);
+      assert(await page.locator("[data-release]").isDisabled());
+      await page.locator(".reg-actions button").filter({hasText:/^Bulk$/}).click();
+      await page.locator("#reportBulkDownload").waitFor();await page.keyboard.press("Escape");
+    }
+    if(view==="certificates"){
+      await page.locator(".reg-ledger tbody tr").first().waitFor();
+      await page.locator(".reg-segment button").last().click();
+      assert.match(await page.locator(".reg-ledger").innerText(),/Recipient b2/);
+      await page.locator(".reg-template").first().click();
+      assert.equal(await page.locator("#certificateBatchForm [name=certificate_type]").inputValue(),"jhs_completion");
+      await page.keyboard.press("Escape");
+    }
+    if(view==="id_cards"){
+      await page.locator(".reg-qr canvas").first().waitFor();
+      await page.locator(".reg-person input").first().check();
+      assert.deepEqual(await page.locator("#idCardPrintButton").evaluate(b=>b.register.student.cards.map(c=>b.inPrintSet(c))),[true,false]);
+      assert.match(await page.locator(".reg-tabs").innerText(),/1 selected/);
+      await page.locator('[data-id-mode="staff"]').click();
+      await page.locator("[data-id-preview=st1]").waitFor();
+      assert.match(await page.locator(".reg-tabs").innerText(),/1 of 1/);
     }
     if(view==="dashboard"){
       assert.equal(await page.locator(".stat-card.sa-kpi").count(),4);

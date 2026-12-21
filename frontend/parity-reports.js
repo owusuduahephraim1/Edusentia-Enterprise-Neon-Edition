@@ -198,6 +198,7 @@
         <div style="padding:0 18px 14px">${note?"<p role='status'>"+esc(note)+"</p>":""}
         <small>Includes every class in this term, regardless of list filters. Previously published reports stay unchanged.</small>
         ${details?'<details open><summary>Outstanding work by teacher</summary><ul style="max-height:15rem;overflow:auto;line-height:1.6">'+details+'</ul></details>':""}</div>`;
+      host.firstElementChild.publication={r,termName,label};
       retry();
       if(!ready)return;
       host.querySelector("[data-release]").onclick=async e=>{
