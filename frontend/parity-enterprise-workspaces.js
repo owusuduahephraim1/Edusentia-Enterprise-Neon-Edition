@@ -78,6 +78,10 @@
     security.className="nav-item";
     security.type="button";
     security.id="staffSignInSecurity";
+    // This action opens a native dialog. Keep the active workspace and
+    // bypass the external-page loader and route replay.
+    security.dataset.view="personal_security";
+    security.setAttribute("aria-haspopup","dialog");
     security.innerHTML='<span class="nav-icon" aria-hidden="true">◎</span><span class="nav-label">Sign-in security</span>';
     security.onclick=openPersonalMfa;
     nav.append(security);

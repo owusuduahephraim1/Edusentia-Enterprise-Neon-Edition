@@ -34,6 +34,8 @@ function fixtures(){
   const rpc=async (key,args={})=>{
     if(data.capabilities.role.endsWith("_teacher")){
       const group={class_id:"class",class_name:"Basic 4",student_count:24,subject_count:7};
+      if(key==="academic_analytics")return {summary:{students:args.target_class_id==="class"?24:58,reports:24,attendance_rate:78},classes:[{class_name:"Basic 4",attendance_rate:467.1}],subjects:[{subject_id:"s0",subject_name:"Subject 0",average:71,scored:6}]};
+      if(key==="list_notifications")return {rows:[{id:"notice",title:"Reports ready",body:"Check your assigned class.",created_at:"2026-12-01T08:15:00Z"}],unread:1,total:1};
       if(key==="get_my_teacher_profile")return {linked:true,teacher:{id:"owner",full_name:"Own Teacher",staff_no:"TEST-1"},classes:config.classes,subjects:Array.from({length:7},(_,i)=>({...group,subject_id:"s"+i,subject_name:"Subject "+i}))};
       if(key==="get_role_workspace")return {classes:[group],subjects:[]};
       if(key==="get_role_dashboard")return {...metrics,assigned_classes:1,assigned_subjects:7,draft_returned:8};
@@ -76,7 +78,7 @@ function fixtures(){
       orders:[{plan_code:"professional",period_type:"academic_term",amount_minor:200,reference:"test-only",status:"pending_payment"}]}),
     createBillingCheckout:async payload=>{window.qaCheckout=payload;throw Error("Synthetic checkout only");},
     verifyBillingPayment:async ref=>{window.qaVerify=ref;},activateLicense:async code=>{window.qaActivation=code;throw Error("Synthetic code only");},guardianAccountRecords:empty,ghanaProfile:async()=>({profile:{levels:[],evidence:{}}}),ghanaReadiness:empty,ghanaExamReadiness:empty,ghanaAcademicAlignment:empty,ghanaCurriculum:empty,
-    request:async(url,options)=>({result:url.includes("school-readiness")?{issues:[{class_name:"Basic 4",subject_name:"Science",teacher:"Test Teacher",issue:"Missing scores",affected:8}],learners:24,published:16,blocked:8,writable:true,ready:false,classes:1}:
+    request:async(url,options)=>url.endsWith("/personal-mfa")?{enabled:false}:({result:url.includes("school-readiness")?{issues:[{class_name:"Basic 4",subject_name:"Science",teacher:"Test Teacher",issue:"Missing scores",affected:8}],learners:24,published:16,blocked:8,writable:true,ready:false,classes:1}:
       url.includes("teaching-library/context")&&data.capabilities.role.endsWith("_teacher")?{...config,settings:{enabled:true},assignments:[{class_id:"class",class_name:"Basic 4",subject_id:"arts",subject_name:"Creative Arts"}]}:
       url.includes("sba/context")?{...config,enabled:true,assignments:[{class_id:"class",subject_id:"arts",class_name:"Basic 4",subject_name:"Creative Arts"}],scopes:[{class_id:"class",subject_id:"arts",term_id:"term"}]}:
       url.includes("sba/roster")?{rows:rows.map(x=>({...x,enrollment_id:x.id,raw_scores:{}})),components:["TEST1","TEST2","GROUP","PROJECT","EXAM"].map((code,i)=>({code,name:code,id:code,required:true,maximum_score:[20,20,40,20,100][i],weight:[10,10,20,10,50][i]}))}:
@@ -385,11 +387,11 @@ for(const width of [1440,390]){
     await page.evaluate(role=>{
       const s=EdusentiaShell.state;
       s.session.membership.role=s.boot.capabilities.role=role;
-      s.boot.sba_entry_enabled=true;Object.assign(s.boot.license.plan.feature_flags,{attendance:true,academic_history:true});
+      s.boot.sba_entry_enabled=true;Object.assign(s.boot.license.plan.feature_flags,{analytics:true,notifications:true});Object.assign(s.boot.license.plan.feature_flags,{attendance:true,academic_history:true});
       for(const i of EdusentiaShell.orderedNavItems())if(i.feature)s.boot.license.plan.feature_flags[i.feature]=true;
       qaNav();
     },role);
-    for(const view of ["dashboard","teacher_profile","my_class","attendance","my_subjects","teacher_library","sba_scores","students","student_services","history","timetable","reports"]){
+    for(const view of ["dashboard","teacher_profile","my_class","attendance","my_subjects","teacher_library","sba_scores","students","student_services","history","timetable","reports","archive_records","insights","notifications"]){
       if(role==="subject_teacher"&&["attendance","my_class"].includes(view))continue;
       await page.evaluate(view=>EdusentiaShell.navigate(view),view);
       const result=await page.evaluate(()=>({
@@ -401,6 +403,26 @@ for(const width of [1440,390]){
       if(role==="class_teacher")await page.screenshot({style:screenshotStyle,path:"school-screens/teacher-"+width+"-"+view+".png"});
       await checkPageEnd(page,view,width,role);
       assert.equal(result.view,view);
+      if(["archive_records","insights","notifications"].includes(view)){
+        const h=await inspectHeader(page);
+        assert.match(h.gradient,/linear-gradient/);
+        assert.deepEqual(h.repeated,[]);
+        assert.deepEqual(h.clipped,[]);
+      }
+      if(view==="insights"){
+        assert.equal(await page.locator("#content .stat-card strong").first().innerText(),"24");
+        assert(!(await page.locator("#content").innerText()).includes("467.1%"));
+      }
+      if(view==="archive_records"){
+        await page.evaluate(()=>document.querySelector("#staffSignInSecurity").click());
+        await page.waitForSelector("#staffMfaDialog[open] input[name=current]");
+        assert.equal(await page.evaluate(()=>EdusentiaShell.state.view),view);
+        assert.equal(await page.locator("#pageTitle").innerText(),"Archive Records");
+        if(role==="class_teacher")await page.screenshot({path:"school-screens/teacher-"+width+"-security.png"});
+        await page.locator("#staffMfaDialog button[type=button]").click();
+        await page.waitForSelector("#staffMfaDialog",{state:"detached"});
+        assert.equal(await page.locator("#pageTitle").innerText(),"Archive Records");
+      }
       assert.equal(result.overflow,0);
       if(view==="history")assert.equal(await page.locator(".academic-period-card").count(),1);
       if(view==="reports")assert.equal(await page.locator("#reportResults tr:has(.published) [data-report-delete]").count(),0);
