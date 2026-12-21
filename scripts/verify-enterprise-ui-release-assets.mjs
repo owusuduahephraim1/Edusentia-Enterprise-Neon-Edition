@@ -89,7 +89,7 @@ function manifest(){
   }
   const loader=file("enterprise-sticky-headers-v8.js").toString("utf8");
   for(const name of ["school-admin.js","school-admin.css"]){
-    const ref=name+"?v=1",bytes=file(name);
+    const ref=name+"?v=2",bytes=file(name);
     assert(loader.includes('"'+ref+'"')&&worker.includes('"./'+ref+'"'),"Missing school workspace dependency "+ref);
     assert(bytes.length>100,"Empty school workspace dependency "+ref);
     selected.set(name,{name,ref,sha256:hash(bytes),size:bytes.length});
