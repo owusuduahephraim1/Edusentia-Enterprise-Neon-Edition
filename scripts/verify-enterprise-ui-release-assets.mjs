@@ -9,6 +9,7 @@ import {createHash} from "node:crypto";
 const origin="https://app.edusentia.com/";
 const schoolPage="index.html",platformPage="platform-saas-admin.html",applicantPage="applicant-status.html",adminSetupPage="admin-setup.html",registrationPage="register.html",applicantSetupPage="applicant-setup.html";
 const schoolAssets=[
+  "enterprise-workspace-sky-theme.css",
   "tenant-class-teacher-workspace-parity-v1.js","parity-audit-security-finance.js",
   "guardian-workspace.js","guardian-workspace.css","tenant-attendance-register-pdf-v1.js","canonical-report-card-v1.js","native-smart-push-optin.js","tenant-student-services-v1.js",
   "app.js",
@@ -33,6 +34,7 @@ const schoolAssets=[
   "assets/vendor/pdfjs-3.11.174.min.js"
 ];
 const platformAssets=[
+  "enterprise-workspace-sky-theme.css",
   "platform-workspace.js",
   "platform-workspace.css",
   // The Licence Renewal Management Centre is a required production asset,
