@@ -12,8 +12,8 @@
   // Do not block other workspaces on the additional assets.
   if(document.getElementById("appShell")&&window.EdusentiaShell){
     const css=document.createElement("link"),js=document.createElement("script");
-    css.rel="stylesheet";css.href="school-admin.css?v=2";
-    js.src="school-admin.js?v=2";
+    css.rel="stylesheet";css.href="school-admin.css?v=1";
+    js.src="school-admin.js?v=1";
     document.head.append(css,js);
   }
   const selectors=".page-head,.sba-banner,.pa-page-head";
