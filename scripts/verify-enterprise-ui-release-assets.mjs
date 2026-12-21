@@ -32,6 +32,8 @@ const schoolAssets=[
   "assets/vendor/pdfjs-3.11.174.min.js"
 ];
 const platformAssets=[
+  "platform-workspace.js",
+  "platform-workspace.css",
   // The Licence Renewal Management Centre is a required production asset,
   // not an optional enhancement of the legacy Licensing page.
   "api-client.js",

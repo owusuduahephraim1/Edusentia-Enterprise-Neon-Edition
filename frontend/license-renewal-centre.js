@@ -48,19 +48,19 @@ function render(){
   const relevant=state.audit.filter(a=>String(a.action||"").startsWith("platform.licence.renewal_")).slice(0,8);
   const auditRows=relevant.map(a=>`<tr><td>${esc(a.action.replace("platform.licence.","").replaceAll("_"," "))}</td><td>${fmt(a.created_at)}</td><td><code>${esc(String(a.target_id||"").slice(0,8))}…</code></td></tr>`);
   const table=(names,rows,label)=>`<div class="pa-health-scroll" role="region" tabindex="0" aria-label="${esc(label)}"><table class="pa-table"><thead><tr>${names.map(n=>`<th scope="col">${esc(n)}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table></div>`;
-  root.innerHTML=`<section class="pa-panel pa-renewal-centre" aria-label="Licence Renewal Management Centre">
+  root.innerHTML=`${state.summary?state.summary(schools,state.proposals):""}<section class="pa-panel pa-renewal-centre" aria-label="Licence Renewal Management Centre">
     <header class="pa-panel-head"><div><h4>Licence Renewal Management Centre</h4>
       <small>Prepare draft, approve exact coverage, issue a short-lived code, then arrange school MFA redemption.</small></div>
       <span class="pa-badge ${caution.length?"warning":"active"}">${caution.length} expiring soon</span></header>
     <div class="pa-panel-body">
-      <div class="pa-metric-grid">
+      ${state.summary?"":`<div class="pa-metric-grid">
         <div class="pa-metric"><span>Active schools</span><strong>${schools.length}</strong></div>
         <div class="pa-metric"><span>Renewal drafts</span><strong>${prepared.length}</strong></div>
         <div class="pa-metric"><span>Approved, awaiting code</span><strong>${pending.length}</strong></div>
-      </div>
+      </div>`}
       <div class="pa-info warning"><strong>Licence protection</strong><span>Saving or approving a draft never changes the current licence or collects a payment. One-time codes expire after 72 hours and may be issued only within 48 hours of coverage start. The school administrator must redeem using MFA.</span></div>
-      <h5>Active school licences</h5>
-      ${schoolRows.length?table(["School","Plan","Expires","Renewal"],schoolRows,"Active school licences"):'<p class="muted">No active school licence is ready for renewal.</p>'}
+      ${state.summary?"":`<h5>Active school licences</h5>
+      ${schoolRows.length?table(["School","Plan","Expires","Renewal"],schoolRows,"Active school licences"):'<p class="muted">No active school licence is ready for renewal.</p>'}`}
       <h5 style="margin-top:20px">Saved renewal proposals</h5>
       ${proposalRows.length?table(["School","Approved plan","Coverage","Grace","Status","Actions"],proposalRows,"Saved renewal proposals"):'<p class="muted">No renewal proposals have been saved.</p>'}
       <h5 style="margin-top:20px">Recent renewal history</h5>
@@ -71,11 +71,13 @@ function render(){
         <button type="button" class="pa-modal-close" data-renewal-action="close" aria-label="Close">×</button></header>
       <div id="paRenewalDialogContent" class="pa-modal-body"></div>
     </section></dialog>`;
+  state.labelTables?.(root);
 }
 function showModal(title,body){
   const d=state.root?.querySelector("#paRenewalDialog");if(!d)return;
   d.querySelector("#paRenewalDialogTitle").textContent=title;
   d.querySelector("#paRenewalDialogContent").innerHTML=body;
+  d.onclose=()=>{d.querySelector("#paRenewalDialogContent").replaceChildren();};
   d.showModal();
 }
 function closeModal(){const d=state.root?.querySelector("#paRenewalDialog");if(d?.open)d.close();}
@@ -144,7 +146,7 @@ async function onClick(event){
       if(!confirm("Issue a single-use code for "+p.school_name+"?\nIt expires in 72 hours. This cannot be undone by closing the dialog. It will NOT change the school licence or initiate payment."))return;
       const result=await window.EdusentiaApi.issueApprovedLicenseRenewal(id);
       showModal("One-time code issued",`<div class="pa-info warning"><strong>Private one-time delivery</strong><span>Code expires ${fmt(result.validUntil)}. Copy now; only its hash is retained. The School System Administrator must redeem using MFA after the approved coverage starts.</span></div>
-        <label class="pa-field"><span>Renewal authorization code</span><div class="pa-copy-field"><input readonly id="paRenewalPlainCode" value="${esc(result.authorizationCode||"")}"><button type="button" class="pa-btn secondary" data-renewal-action="copy">Copy</button></div></label>
+        <label class="pa-field"><span>Renewal authorization code</span><div class="pa-copy-field"><input type="password" autocomplete="off" readonly id="paRenewalPlainCode" value="${esc(result.authorizationCode||"")}"><button type="button" class="pa-btn secondary" data-pw-reveal>Reveal</button><button type="button" class="pa-btn secondary" data-renewal-action="copy">Copy</button></div></label>
         <div class="pa-modal-actions"><button type="button" class="pa-btn ghost" data-renewal-action="close">Done</button></div>`);
       state.codeJustIssued=true;
     }
@@ -171,7 +173,7 @@ async function onSubmit(event){
   }catch(err){alert(err?.message||"Renewal draft was not saved.");}
   finally{button.disabled=false;}
 }
-async function mount(root,model){
+async function mount(root,model,summary,labelTables){
   if(!root)return;
   // Reopening or refreshing Licensing must not bind duplicate action handlers.
   // In particular, code-issuance clicks must never be dispatched twice.
@@ -182,6 +184,7 @@ async function mount(root,model){
     root.addEventListener("submit",onSubmit);
     state.boundRoot=root;
   }
+  state.summary=summary;state.labelTables=labelTables;
   state.root=root;state.tenants=model?.tenants||[];state.audit=model?.auditEvents||[];state.codeJustIssued=false;
   await reload(root);
 }
