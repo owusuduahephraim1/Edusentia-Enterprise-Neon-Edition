@@ -4,6 +4,26 @@ import {readFileSync,mkdirSync} from "node:fs";
 import {strict as assert} from "node:assert";
 const order="dashboard operations student_services students staff history teachers headteachers academics school_calendar ghana_standards timetable prospectus delegations reports archive_records certificates id_cards insights accounts users compliance audit backup_restore plan_upgrade license_capacity notifications settings teacher_library sba_scores".split(" ");
 mkdirSync("school-screens",{recursive:true});
+const expectedTitles={"dashboard":"School Administration Dashboard","operations":"Operations","student_services":"Student Services","students":"Students","staff":"Staff & HR","history":"Student Academic History","teachers":"Teachers","headteachers":"Principals","academics":"Academics","school_calendar":"School Calendar","ghana_standards":"Ghana School Standards","timetable":"Timetable","prospectus":"School Prospectus","delegations":"Emergency Delegation","reports":"Report Cards","archive_records":"Archive Records","certificates":"Certificates and Awards","id_cards":"ID Card Management","insights":"Academic Insights","accounts":"Accounts Office Staff","users":"Users and Access","compliance":"Privacy and Security","audit":"Audit Trail","backup_restore":"Backup & Restore","plan_upgrade":"Upgrade Plan","license_capacity":"Licence and Capacity","notifications":"Notifications","settings":"Settings","teacher_library":"Teacher Library","sba_scores":"SBA Scores Entry"};
+const headerReference="rgb(3, 23, 64)";
+const screenshotStyle=".toast-stack { visibility: hidden !important; }"; // Hide only prior synthetic transient feedback in evidence captures.
+async function inspectHeader(page){
+  return page.evaluate(()=>{
+    const header=document.querySelector("#appShell .topbar"),title=header.querySelector("#pageTitle"),subtitle=header.querySelector("#pageSubtitle");
+    const css=getComputedStyle(header),box=header.getBoundingClientRect();
+    const visible=node=>node.getClientRects().length>0&&getComputedStyle(node).visibility!=="hidden";
+    const normalize=value=>value.trim().replace(/\s+/g," ").toLocaleLowerCase("en");
+    const repeated=[...document.querySelectorAll("#content :is(h1,h2,h3,h4,[role=heading])")]
+      .filter(h=>!h.closest("dialog,[role=dialog]")&&visible(h)&&normalize(h.innerText)===normalize(title.innerText)).map(h=>h.innerText);
+    const clipped=[...header.querySelectorAll("#pageTitle,#pageSubtitle,#menuButton,#notificationButton,#refreshButton,#syncIndicator")]
+      .filter(visible).filter(n=>{const r=n.getBoundingClientRect();return r.left<box.left-1||r.right>box.right+1||r.top<box.top-1||r.bottom>box.bottom+1||n.scrollWidth>n.clientWidth+2;}).map(n=>n.id);
+    return {title:title.innerText,tenant:subtitle.innerText,gradient:css.backgroundImage,position:css.position,titleColor:getComputedStyle(title).color,
+      subtitleVisible:visible(subtitle),headerCount:document.querySelectorAll("#appShell .topbar").length,titleCount:document.querySelectorAll("#pageTitle").length,
+      repeated,clipped,dockedActions:header.querySelectorAll(".reg-actions").length,
+      menuVisible:visible(header.querySelector("#menuButton")),bellVisible:visible(header.querySelector("#notificationButton")),
+      refreshVisible:visible(header.querySelector("#refreshButton"))};
+  });
+}
 function fixtures(){
   const rows=Array.from({length:24},(_,i)=>({id:"test-"+i,first_name:"Example",last_name:"Student "+(i+1),full_name:"Example Student "+(i+1),student_name:"Example Student "+(i+1),admission_no:"QA-STU-000"+i,status:i%3?"published":"draft",average:78.2,class_name:"Basic 4",academic_year_name:"2026/2027",term_name:"Term 1",updated_at:"2026-11-01T12:00:00Z",roll_number:i+1}));
   const metrics={active_students:24,active_teachers:4,active_users:12,reports:24,published:16,by_status:{draft:8},recent:rows.slice(0,6),class_performance:[{class_name:"Basic 4",average:78.2},{class_name:"Basic 5",average:70.5},{class_name:"Basic 6",average:80}]};
@@ -84,6 +104,7 @@ for(const width of [1440,390,320,1024]){
   const routes=await page.locator("#mainNav .nav-item").evaluateAll(nodes=>nodes.map(n=>n.dataset.view||(n.id==="studentServicesNav"?"student_services":"accounts")));
   console.log("Menu",width,routes.join(" "));
   if(JSON.stringify(routes)!==JSON.stringify(order))errors.push("menu "+routes.join(" "));
+  let firstGradient=null;
   for(const view of order){
     if(view==="student_services")await page.locator("#studentServicesNav").evaluate(b=>b.click());
     else if(view==="accounts")await page.locator("#mainNav .accounts-directory-nav-item").evaluate(b=>b.click());
@@ -97,13 +118,26 @@ for(const width of [1440,390,320,1024]){
         tables:[...content.querySelectorAll(".sa-table")].map(t=>getComputedStyle(t).display),
         duplicate:document.querySelectorAll(".eds-banner-dock:not([hidden]) .page-head,.bottom-nav,[data-bottom-nav]").length};
     });
-    console.log(width,view,JSON.stringify(info));
-    if([1440,390].includes(width))await page.screenshot({path:"school-screens/"+width+"-"+view+".png"});
+    const header=await inspectHeader(page);
+    firstGradient??=header.gradient;
+    console.log(width,view,JSON.stringify({...info,header}));
+    if(header.title!==expectedTitles[view]||header.tenant!=="Example International School"||
+      !header.gradient.includes(headerReference)||header.gradient!==firstGradient||header.titleColor!=="rgb(255, 255, 255)"||
+      header.position!=="sticky"||!header.subtitleVisible||header.headerCount!==1||header.titleCount!==1||
+      header.repeated.length||header.clipped.length||header.dockedActions||!header.bellVisible||!header.refreshVisible||(width<=850&&!header.menuVisible)){
+      errors.push(width+" "+view+" shared-header "+JSON.stringify(header));
+    }
+    if([1440,390].includes(width))await page.screenshot({style:screenshotStyle,path:"school-screens/"+width+"-"+view+".png"});
     if(/is not a function|Use Refresh to retry|Cannot read properties/.test(info.fragment)||info.bad.length||info.wide||info.duplicate||info.tables.some(t=>t!==(width<851?"block":"table")))errors.push(width+" "+view+" layout");
     if(view==="student_services"){
       await page.locator('[data-sstab="admissions"]').click();
       await page.waitForFunction(()=>document.querySelector("#pageTitle").textContent==="Admissions");
       assert.equal(await page.locator(".sstabs .on").innerText(),"Admissions");
+      const admissions=await inspectHeader(page);
+      assert.equal(admissions.title,"Admissions");
+      assert.equal(admissions.gradient,firstGradient);
+      assert.deepEqual(admissions.repeated,[]);
+      assert.equal(admissions.tenant,"Example International School");
     }
     if(view==="timetable"){
       assert.match(await page.locator("#timetableResults tbody tr").first().innerText(),/Monday/);
@@ -148,7 +182,7 @@ for(const width of [1440,390,320,1024]){
       assert.equal(await page.locator(".up-progress progress").getAttribute("value"),"98");
       assert.equal(await page.locator("#planUpgradeForm").isVisible(),false);
       assert.match(await page.locator(".up-summary").innerText(),/GHS 2.00/);
-      if(width===390||width===1440)await page.locator("#edusentiaBillingMount").screenshot({path:"school-screens/"+width+"-billing.png"});
+      if(width===390||width===1440)await page.locator("#edusentiaBillingMount").screenshot({style:screenshotStyle,path:"school-screens/"+width+"-billing.png"});
       await page.locator("#upRenew").click();
       await page.locator('input[value="academic_year"]').check();
       assert.match(await page.locator(".up-summary").innerText(),/GHS 3.50/);
@@ -238,15 +272,36 @@ for(const width of [1440,390,320,1024]){
       }
     }
   }
+  // A second, long-name synthetic school must use the same header without
+  // hard-coding the first school's identity or clipping the workspace.
+  const futureSchool="Future School of Applied Learning and Technology";
+  await page.evaluate(async name=>{
+    const s=EdusentiaShell.state;
+    s.boot.tenant.name=name;
+    s.session.membership.tenantName=name;
+    await EdusentiaShell.navigate("dashboard");
+  },futureSchool);
+  const future=await inspectHeader(page);
+  assert.equal(future.title,expectedTitles.dashboard);
+  assert.equal(future.tenant,futureSchool);
+  assert.equal(future.gradient,firstGradient);
+  assert.deepEqual(future.clipped,[]);
+  assert.deepEqual(future.repeated,[]);
+  if([1440,390].includes(width))await page.screenshot({style:screenshotStyle,path:"school-screens/"+width+"-future-tenant.png"});
   await page.evaluate(async()=>{
     const s=EdusentiaShell.state;
     s.access={mode:"restricted",expiresAt:"2024-12-18T23:59:00Z",canActivate:true,reason:"expired"};
-    s.session.membership.tenantName="Example International School";
     s.boot=null;
     EdusentiaApi.billingCatalog=async()=>({checkoutReady:false,currentPlanCode:"starter",prices:[{plan_code:"starter",period_type:"academic_term",amount_minor:100,enabled:true,currency:"GHS"}]});
     await EdusentiaShell.navigate("plan_upgrade");
   });
   await page.locator(".up-warning").waitFor();
+  const restricted=await inspectHeader(page);
+  assert.equal(restricted.title,"Upgrade Plan");
+  assert.equal(restricted.tenant,futureSchool);
+  assert.equal(restricted.gradient,firstGradient);
+  assert.deepEqual(restricted.repeated,[]);
+  assert.deepEqual(restricted.clipped,[]);
   assert.equal(await page.locator(".up-status").innerText(),"Expired");
   assert.equal(await page.locator("#edsBillingCheckout").isDisabled(),true);
   assert.doesNotMatch(await page.locator("#edusentiaBillingMount").innerText(),/GHS 1\.00/);
@@ -254,7 +309,7 @@ for(const width of [1440,390,320,1024]){
   assert(await page.locator("#restrictedLicenseForm").isVisible());
   assert(await page.evaluate(()=>{
     const s=EdusentiaShell.state;s.session.membership.role="class_teacher";
-    document.getElementById("content").replaceChildren();return new Promise(r=>requestAnimationFrame(()=>r(!document.querySelector(".sa-admin,.sa-school"))));
+    document.getElementById("content").replaceChildren();return new Promise(r=>requestAnimationFrame(()=>r(!document.querySelector(".sa-admin,.sa-school,[data-sa-duplicate-title]"))));
   }));
   await page.close();
 }
