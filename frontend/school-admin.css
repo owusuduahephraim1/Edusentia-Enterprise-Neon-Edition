@@ -20,17 +20,26 @@ body.eds-enterprise-ui #appShell.sa-admin .workspace {
 }
 #appShell.sa-admin .sa-icon svg{width:1.25em;height:1.25em;display:block}
 #appShell.sa-admin #notificationButton .sa-icon{font-size:18px}
+/* One shared identity header for all school System Admin routes. The
+ * Upgrade Plan banner is the approved design, not a route-specific skin. */
 body #appShell.sa-admin .topbar{
-  top:0!important;background:#fff!important;border-bottom:1px solid var(--edge);
-  box-shadow:0 2px 6px #1e365007;padding:13px clamp(15px,2vw,32px);gap:14px;min-height:72px
+  top:0!important;
+  background:radial-gradient(ellipse at 77% 155%,#2220af 0,transparent 49%),linear-gradient(110deg,#031740,#010a34 70%,#0a1966)!important;
+  color:white!important;overflow:hidden;isolation:isolate;border-radius:0 0 17px 17px;
+  border-bottom:1px solid #28458a;box-shadow:0 2px 6px #1e365007;
+  padding:13px clamp(15px,2vw,32px);gap:14px;min-height:72px;height:auto!important;flex-wrap:nowrap!important;
 }
+#appShell.sa-admin .topbar::after{content:"";display:block;position:absolute;width:62%;height:250%;bottom:5%;right:17%;border-bottom:2px solid #69bdff;border-right:2px solid #8960ff;border-radius:0 0 125px 0;box-shadow:2px 4px 13px #155eff,4px 5px 24px #6736ff;transform:skewX(-22deg);z-index:-1;pointer-events:none;mask-image:linear-gradient(90deg,transparent,#000)}
 #appShell.sa-admin .topbar :is(.topbar-title,.topbar-title>div,.topbar-actions){min-width:0}
-#appShell.sa-admin #pageTitle{color:var(--ink)!important;font-size:clamp(20px,1.7vw,27px);font-weight:800;letter-spacing:-.035em;white-space:normal;line-height:1.22}
-#appShell.sa-admin #pageSubtitle{color:var(--sub)!important;font-size:13px;margin-top:3px;white-space:normal;line-height:1.42}
-#appShell.sa-admin .sa-school{display:grid;grid-template-columns:32px minmax(0,1fr);gap:2px 10px;align-items:center;max-width:270px;min-width:0;padding-right:14px;border-right:1px solid var(--edge);overflow-wrap:anywhere}
-#appShell.sa-admin .sa-school strong{font-size:13px;color:var(--ink);white-space:normal}
-#appShell.sa-admin .sa-school small{color:var(--sub);font-size:12px;text-transform:capitalize}
-#appShell.sa-admin .sa-school .sa-icon{grid-row:span 2;background:var(--soft);color:var(--accent);border-radius:10px;height:32px}
+#appShell.sa-admin .topbar .topbar-title{flex:1 1 auto;align-items:center}
+#appShell.sa-admin .topbar .topbar-actions{display:flex;flex:0 0 auto;align-items:center}
+#appShell.sa-admin #pageTitle{color:#fff!important;font-size:clamp(20px,1.7vw,27px);font-weight:800;letter-spacing:-.035em;white-space:normal!important;overflow-wrap:anywhere;line-height:1.13}
+#appShell.sa-admin #pageSubtitle{display:block!important;color:#d8e7ff!important;font-size:clamp(11px,1.2vw,14px);margin-top:3px;white-space:normal!important;overflow-wrap:anywhere;line-height:1.22}
+#appShell.sa-admin .topbar .icon-button{color:white!important;background:#ffffff0e!important;border:1px solid #ffffff42;box-shadow:inset 0 0 9px #5991ff33;flex:none}
+#appShell.sa-admin .topbar .icon-button:focus-visible{outline:3px solid #a6e7ff;outline-offset:2px}
+#appShell.sa-admin .topbar-title>div{position:relative;padding-left:42px}
+#appShell.sa-admin .topbar-title>div::before{position:absolute;left:0;top:50%;transform:translateY(-50%);width:34px;height:34px;content:"";background:center/contain no-repeat url("data:image/svg+xml,%3Csvg viewBox='0 0 32 32' xmlns='http://www.w3.org/2000/svg' stroke='white' stroke-linejoin='round' stroke-width='2' fill='none'%3E%3Cpath d='M2 29h28M9 29V11l7-5 7 5v18M9 15H3v14M23 15h6v14M16 6V1h6v3h-6M13 29v-8h6v8M6 18v3m20-3v3M6 23v3m20-3v3'/%3E%3Ccircle cx='16' cy='14' r='2'/%3E%3C/svg%3E")}
+#appShell.sa-admin #content [data-sa-duplicate-title]{display:none!important}
 #appShell.sa-admin #content {
   padding:clamp(16px,2vw,30px) clamp(14px,2vw,32px) 58px;min-width:0;
   max-width:1720px;margin-inline:auto;width:100%;overflow-wrap:anywhere;color:var(--ink);
@@ -209,18 +218,17 @@ body #appShell.sa-admin .topbar{
 @media(max-width:1100px){
   #appShell.sa-admin #content :is(.grid.two,.grid.three,.maturity-grid,.eds-billing-layout){grid-template-columns:minmax(0,1fr)!important}
   #appShell.sa-admin #content .stat-grid:has(>:nth-child(4):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}
-  #appShell.sa-admin #pageSubtitle{display:none}
-  #appShell.sa-admin .sa-school{max-width:195px}
 }
 @media(max-width:850px){
-  #appShell.sa-admin .topbar{flex-wrap:wrap!important;height:auto!important;min-height:58px!important;padding:10px 13px!important;gap:8px!important}
-  #appShell.sa-admin .topbar .topbar-title{flex:1 1 120px;gap:8px}
-  #appShell.sa-admin .topbar .topbar-actions{display:contents}
-  #appShell.sa-admin .sa-school{order:8;display:flex;flex:1 0 100%;max-width:none;border:0;gap:7px;flex-wrap:wrap;padding:0}
-  #appShell.sa-admin .sa-school .sa-icon{display:none}
-  #appShell.sa-admin .sa-school strong,#appShell.sa-admin .sa-school small{font-size:11px}
+  #appShell.sa-admin .topbar{height:auto!important;min-height:60px!important;padding:12px!important;gap:8px!important}
+  #appShell.sa-admin .topbar .topbar-title{flex:1 1 0;gap:8px;min-width:0}
+  #appShell.sa-admin .topbar .topbar-actions{flex:0 0 auto;gap:5px}
+  #appShell.sa-admin .topbar-title>div{padding-left:31px}
+  #appShell.sa-admin .topbar-title>div::before{width:25px;height:25px}
+  #appShell.sa-admin .topbar .icon-button{width:37px;height:37px;flex:none}
   #appShell.sa-admin #syncIndicator{display:none}
   #appShell.sa-admin #pageTitle{font-size:18px}
+  #appShell.sa-admin #pageSubtitle{font-size:11px}
   #appShell.sa-admin #content{padding:14px 12px 42px!important}
   #appShell.sa-admin #content :is(.stat-grid,.ssms,.hr-metrics,.gh-stats,.metric-row,.teacher-library-metrics,.sba-metrics,.sa-links){
     grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:9px;margin-bottom:14px;
@@ -357,7 +365,6 @@ body #appShell.sa-admin .topbar{
 #appShell.sa-admin.reg-page {
   --navy:#0a2558;
   & .workspace {background:#f4f7fc!important}
-  & .topbar {background:transparent!important;box-shadow:none!important;border:none!important;height:auto!important}
   & .reg-actions {display:flex;align-items:center;gap:9px;flex-wrap:wrap}
   & .reg-actions .button, & #content .reg-row .button, & #content .reg-band .button {
     display:inline-flex;align-items:center;justify-content:center;gap:7px;font-size:13px;font-weight:600;
@@ -368,7 +375,6 @@ body #appShell.sa-admin .topbar{
   & .reg-actions #idCardPrintButton, & .reg-actions .button:has(+.sa-menu) {background:var(--navy)}
   & .reg-actions .sa-menu{margin:0;inset:auto;width:220px;max-width:94vw;padding:6px;border:1px solid var(--edge);border-radius:10px;box-shadow:0 7px 26px #132c5730}
   & .reg-actions .sa-menu button {width:100%;margin:2px 0}
-  & #content {padding-top:4px}
   & #content .sa-head:not(:has(.page-actions)) {display:none!important}
   & #content .reg-row {display:flex;gap:11px;align-items:center;flex-wrap:wrap;min-width:0}
   & #content .reg-row>* {max-width:100%;min-width:0}
@@ -507,12 +513,6 @@ body #appShell.sa-admin .topbar{
   & .reg-fold summary {cursor:pointer;font-weight:650;padding-block:10px}
 }
 @media(min-width:1150px){
-  #appShell.sa-admin.reg-page .topbar {padding-block:21px!important;gap:12px}
-  #appShell.sa-admin.reg-page .topbar .topbar-title {flex:1 1 auto}
-  #appShell.sa-admin.reg-page .topbar .topbar-actions {flex:0 0 auto}
-  #appShell.sa-admin.reg-page .topbar :is(.sa-school,#syncIndicator:not(.pending)) {display:none}
-  #appShell.sa-admin.reg-page .topbar .reg-actions {flex:0 0 auto}
-  #appShell.sa-admin.reg-page #pageTitle {font-size:clamp(25px,2vw,33px)}
   #appShell.sa-admin.reg-page #content .reg-time + #timetableResults {padding:0 20px}
   #appShell.sa-admin.reg-page #content .reg-ledger th {text-transform:uppercase}
 }
@@ -560,7 +560,6 @@ body #appShell.sa-admin .topbar{
   #appShell.sa-admin.reg-page #content .reg-previews {grid-template-columns:1fr;width:min(320px,100%)}
 }
 
-#appShell.sa-admin.reg-page .topbar {background:#f4f7fcf7!important}
 #appShell.sa-admin.reg-page #content {
   & .reg-segment .button[aria-pressed=true], & .sa-pages .button.primary {background:#092557!important;border-color:#092557!important;color:white!important}
   & .reg-band .button[data-release] {background:#00845c!important;border-color:#00845c!important}
@@ -700,25 +699,8 @@ body #appShell.sa-admin .topbar{
 }
 
 /* School licence centre. The price summary is part of the document flow. */
-#appShell.sa-admin:has(#content[data-sa-view=plan_upgrade]){
-  & .topbar{background:radial-gradient(ellipse at 77% 155%,#2220af 0,transparent 49%),linear-gradient(110deg,#031740,#010a34 70%,#0a1966)!important;color:white!important;overflow:hidden;isolation:isolate;border-radius:0 0 17px 17px}
-  & .topbar::after{content:"";display:block;position:absolute;width:62%;height:250%;bottom:5%;right:17%;border-bottom:2px solid #69bdff;border-right:2px solid #8960ff;border-radius:0 0 125px 0;box-shadow:2px 4px 13px #155eff,4px 5px 24px #6736ff;transform:skewX(-22deg);z-index:-1;pointer-events:none;mask-image:linear-gradient(90deg,transparent,#000)}
-  & #pageTitle{color:#fff!important;line-height:1.13}
-  & #pageSubtitle{display:block!important;color:#d8e7ff!important;line-height:1.22;font-size:clamp(11px,1.2vw,14px)}
-  & .sa-school{display:none!important}
-  & .topbar .icon-button{color:white!important;background:#ffffff0e!important;border:1px solid #ffffff42;box-shadow:inset 0 0 9px #5991ff33}
-  & .topbar-title>div{position:relative;padding-left:42px}
-  & .topbar-title>div:before{position:absolute;left:0;top:50%;transform:translateY(-50%);width:34px;height:34px;content:"";background:center/contain no-repeat url("data:image/svg+xml,%3Csvg viewBox='0 0 32 32' xmlns='http://www.w3.org/2000/svg' stroke='white' stroke-linejoin='round' stroke-width='2' fill='none'%3E%3Cpath d='M2 29h28M9 29V11l7-5 7 5v18M9 15H3v14M23 15h6v14M16 6V1h6v3h-6M13 29v-8h6v8M6 18v3m20-3v3M6 23v3m20-3v3'/%3E%3Ccircle cx='16' cy='14' r='2'/%3E%3C/svg%3E")}
-  & #content>.panel[hidden]{display:none!important}
-  & #content>.panel:has(#planUpgradeForm,#restrictedLicenseForm){max-width:720px;margin:18px auto}
-  @media(max-width:850px){
-    & .topbar{padding:12px!important;flex-wrap:nowrap!important}
-    & .topbar-title>div{padding-left:31px}
-    & .topbar-title>div:before{width:25px;height:25px}
-    & #refreshButton{display:none!important}
-    & .topbar .icon-button{width:37px;height:37px;flex:none}
-  }
-}
+#appShell.sa-admin #content[data-sa-view=plan_upgrade]>.panel[hidden]{display:none!important}
+#appShell.sa-admin #content[data-sa-view=plan_upgrade]>.panel:has(#planUpgradeForm,#restrictedLicenseForm){max-width:720px;margin:18px auto}
 #appShell.sa-admin #content #edusentiaBillingMount{
   container:upgrade / inline-size;min-width:0;max-width:100%;color:#0a1a42;
   & .up-workspace{font-size:14px;line-height:1.38;--blue:linear-gradient(110deg,#0067f7,#214ced 46%,#7540fa);--line:#e0e7f2;display:grid;gap:18px;grid-template-columns:minmax(0,1fr)}
