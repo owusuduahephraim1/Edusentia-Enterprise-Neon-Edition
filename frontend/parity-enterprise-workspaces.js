@@ -1359,7 +1359,15 @@
       const students=arr(capacity?.capacity).find(item=>/student/i.test(item.key||item.label||""));
       target.planContext={code:currentCode,summary:schoolLicenceSummary(capacity,licence),
         start:snapshot.starts_at||licence?.license?.starts_at||snapshot.issued_on||snapshot.activated_at,
-        end:snapshot.expires_at||licence?.license?.expires_at,seats:students?.limit};
+        end:snapshot.expires_at||licence?.license?.expires_at,seats:students?.limit,
+        tiers:[
+          ["Starter","Up to 300 students • 30 teachers • 2 administrators • 2 GB storage",
+            "Academic records, assessments, attendance, reports, basic finance and manual encrypted backup."],
+          ["Professional","Up to 1,000 students • 100 teachers • 5 administrators • 10 GB storage",
+            "Everything in Starter. Student and staff ID cards, certificates, school prospectus, document templates, scheduled backups and priority support. Finance exports and financial-hold controls are included."],
+          ["Enterprise","Unlimited configured capacity • Custom commercial terms",
+            "Everything in Professional. Custom school branding, Payroll and salary history, statutory payroll rules and deductions."]
+        ],reserved:"Advanced Analytics and External Integrations are unavailable on all plans."};
       if(window.EdusentiaBilling){
         byId("planUpgradeForm").closest("section").hidden=true;
         void window.EdusentiaBilling.mount(target);

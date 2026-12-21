@@ -702,7 +702,7 @@ body #appShell.sa-admin .topbar{
 /* School licence centre. The price summary is part of the document flow. */
 #appShell.sa-admin:has(#content[data-sa-view=plan_upgrade]){
   & .topbar{background:radial-gradient(ellipse at 77% 155%,#2220af 0,transparent 49%),linear-gradient(110deg,#031740,#010a34 70%,#0a1966)!important;color:white!important;overflow:hidden;isolation:isolate;border-radius:0 0 17px 17px}
-  & .topbar::after{content:"";display:block;position:absolute;width:62%;height:250%;bottom:5%;right:10%;border-bottom:2px solid #69bdff;border-right:2px solid #8960ff;border-radius:0 0 125px 0;box-shadow:2px 4px 13px #155eff,4px 5px 24px #6736ff;transform:skewX(-22deg);z-index:-1;pointer-events:none;mask-image:linear-gradient(90deg,transparent,#000)}
+  & .topbar::after{content:"";display:block;position:absolute;width:62%;height:250%;bottom:5%;right:17%;border-bottom:2px solid #69bdff;border-right:2px solid #8960ff;border-radius:0 0 125px 0;box-shadow:2px 4px 13px #155eff,4px 5px 24px #6736ff;transform:skewX(-22deg);z-index:-1;pointer-events:none;mask-image:linear-gradient(90deg,transparent,#000)}
   & #pageTitle{color:#fff!important;line-height:1.13}
   & #pageSubtitle{display:block!important;color:#d8e7ff!important;line-height:1.22;font-size:clamp(11px,1.2vw,14px)}
   & .sa-school{display:none!important}
@@ -830,7 +830,8 @@ body #appShell.sa-admin .topbar{
     & .up-tag svg,& .up-status svg{width:15px;height:15px}
     & .up-ring{justify-self:end;width:88%;font-size:clamp(10px,2.75cqw,14px)}
     & .up-ring strong{font-size:clamp(18px,5.7cqw,34px)}
-    & .up-waves{width:66%;height:44%;bottom:10%}
+    & .up-waves g{stroke-width:2.7}
+    & .up-waves{width:66%;height:43%;bottom:10%;filter:drop-shadow(0 0 4px #54bfff) drop-shadow(0 0 11px #7128ff)}
     & .up-duration{width:clamp(202px,61%,355px);max-width:100%;gap:7px}
     & .up-duration:empty{display:none}
     & .up-warning{font-size:clamp(11px,2.7cqw,15px);gap:5px;padding:6px 8px}

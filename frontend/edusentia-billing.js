@@ -73,16 +73,17 @@
     const access=window.EdusentiaShell?.state?.access;
     const context=target.planContext||{restricted:access?.mode==="restricted",end:access?.expiresAt};
     const current=String(data.currentPlanCode||context.code||"").toLowerCase();
+    const synced=!context.code||!data.currentPlanCode||context.code===current;
     const quote=(plan,period)=>prices.find(p=>p.plan_code===plan&&p.period_type===period);
     const allowed=q=>!!(data.checkoutReady&&q?.enabled&&q.currency==="GHS"&&Number.isSafeInteger(Number(q.amount_minor))&&Number(q.amount_minor)>0);
     const display=q=>allowed(q)?"GHS "+(Number(q.amount_minor)/100).toLocaleString("en-GB",{minimumFractionDigits:2,maximumFractionDigits:2}):"Price pending approval";
     const upgrades=levels.slice(levels.indexOf(current)+1);
     const state=sessions.get(target)||{tab:"renew",plan:known(current)?current:"starter",period:"academic_term",busy:false,requestKey:""};
     sessions.set(target,state);
-    if(state.tab==="renew"&&known(current))state.plan=current;
+    if(state.tab==="renew"&&known(current)&&state.plan!==current){state.plan=current;state.requestKey="";}
     if(state.tab==="upgrade"&&!upgrades.includes(state.plan))state.plan=upgrades[0]||current;
     const selected=quote(state.plan,state.period);
-    const available=known(current)&&levels.indexOf(state.plan)>=levels.indexOf(current)&&allowed(selected);
+    const available=synced&&known(current)&&levels.indexOf(state.plan)>=levels.indexOf(current)&&allowed(selected);
     const price=display(selected),purchase=state.tab==="renew"||state.tab==="upgrade";
     const activation=target.parentElement?.querySelector("#planUpgradeForm,#restrictedLicenseForm")?.closest("section");
     if(activation)activation.hidden=state.tab!=="activation";
@@ -119,12 +120,13 @@
       <div class="up-summary up-paper">
         <div><span>${labels[state.plan]}</span><strong>${esc(price)}</strong><small>/ ${periodLabels[state.period]}</small></div>
         <button type="button" id="edsBillingCheckout" class="up-cta" ${!available||state.busy?"disabled":""}>${icon("lock")}${state.busy?"Preparing secure checkout…":"Proceed to secure payment"}${icon("arrow")}</button>
-        <p>${!data.checkoutReady?"Online checkout is not enabled yet. Your current licence is unchanged.":!available?"This selection is unavailable for online purchase.":"Paystack shows eligible payment methods. Activation requires payment verification and platform approval."}</p>
+        <p>${!synced?"The licence and billing records differ. Refresh before paying.":!data.checkoutReady?"Online checkout is not enabled yet. Your current licence is unchanged.":!available?"This selection is unavailable for online purchase.":"Paystack shows eligible payment methods. Activation requires payment verification and platform approval."}</p>
         ${!upgrade&&!available&&alternatives.length?`<p>Available under Upgrade for this period · ${esc(alternatives.join(", "))}</p>`:""}
         ${data.paymentMode==="test"?'<p class="up-note">Paystack test mode. No real funds are collected.</p>':""}
       </div>
-      ${upgrade?`<details class="up-paper up-more"><summary>Plan limits and optional upgrades</summary>
-        <p>Starter supports 300 students, 30 teachers, two administrators and 2 GB of storage. Professional supports 1,000 students, 100 teachers, five administrators and 10 GB. It adds ID cards, certificates, prospectus templates, scheduled backups and finance exports. Enterprise adds custom branding, payroll and unlimited configured capacity.</p>
+      ${context.tiers||upgrade?`<details class="up-paper up-more"><summary>Plan limits and optional upgrades</summary>
+        ${(context.tiers||[]).map(([name,limit,benefits])=>`<p><b>${esc(name)}</b> · ${esc(limit)}<br>${esc(benefits)}</p>`).join("")}
+        ${context.reserved?`<p>${esc(context.reserved)}</p>`:""}
         ${addonPreview||"<p>No optional upgrades configured.</p>"}</details>`:""}
     </div>`;
     target.innerHTML=`<div class="up-workspace">${currentPlan(context,current)}
@@ -142,9 +144,10 @@
       if(state.busy)return;
       const before=state.plan;
       state.tab=b.dataset.up;
-      if(state.tab==="renew"&&known(current))state.plan=current;
+      if(state.tab==="renew"&&known(current)&&state.plan!==current){state.plan=current;state.requestKey="";}
       if(state.tab==="upgrade"&&upgrades.length&&!upgrades.includes(state.plan))state.plan=upgrades[0];
       if(before!==state.plan)state.requestKey="";
+      if(activation&&state.tab!=="activation")activation.querySelector("form")?.reset();
       render(target,data);
       restoreFocus(`.up-tabs [data-up="${state.tab}"]`);
       if(b.id==="upRenew")one(".up-tabs").scrollIntoView({block:"start",behavior:"smooth"});
@@ -180,6 +183,8 @@
   }
   async function mount(target,message=""){
     if(!target)return;
+    const form=target.parentElement?.querySelector("#planUpgradeForm,#restrictedLicenseForm");
+    if(form)form.closest("section").hidden=true;
     target.innerHTML='<section class="panel pad"><p class="muted" role="status">Loading authorized school subscription options…</p></section>';
     try{const data=await window.EdusentiaApi.billingCatalog();if(sessions.has(target))sessions.get(target).busy=false;render(target,data,message);}
     catch(e){

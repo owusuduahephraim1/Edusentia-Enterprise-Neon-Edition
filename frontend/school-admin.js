@@ -72,7 +72,7 @@
     if(subtitle&&subs[view]&&label(subtitle)!==subs[view])subtitle.textContent=subs[view];
     const boot=shell.state.boot||{},t=boot.tenant||{},plan=boot.license?.plan||{};
     if(view==="plan_upgrade"){
-      const name=t.name||shell.state.session?.membership?.tenantName||"";
+      const name=shell.state.session?.membership?.tenantName||t.name||"";
       if(subtitle&&name&&label(subtitle)!==name)subtitle.textContent=name;
     }
     const meta=[t.public_school_code||t.tenant_code||t.code||shell.state.session?.membership?.tenantCode,plan.name||plan.code||t.plan_code].filter(Boolean).join(" · ");
@@ -887,7 +887,7 @@
         if(bell&&$(".sa-icon",bell))bell.textContent=oldBell;
         return;
       }
-      const view=$(".ss .sstabs")?"student_services":$("[data-accountant-directory-root],[data-accountant-directory-loading]")?"accounts":shell.state.view;
+      const view=$(".eds-restricted-notice")&&$("#edusentiaBillingMount")?"plan_upgrade":$(".ss .sstabs")?"student_services":$("[data-accountant-directory-root],[data-accountant-directory-loading]")?"accounts":shell.state.view;
       root.dataset.saView=view;
       header(view);enhance(view);registers(view);readable();decorate();tables(view);cards();
     }finally{

@@ -148,6 +148,7 @@ for(const width of [1440,390,320,1024]){
       assert.equal(await page.locator(".up-progress progress").getAttribute("value"),"98");
       assert.equal(await page.locator("#planUpgradeForm").isVisible(),false);
       assert.match(await page.locator(".up-summary").innerText(),/GHS 2.00/);
+      if(width===390||width===1440)await page.locator("#edusentiaBillingMount").screenshot({path:"school-screens/"+width+"-billing.png"});
       await page.locator("#upRenew").click();
       await page.locator('input[value="academic_year"]').check();
       assert.match(await page.locator(".up-summary").innerText(),/GHS 3.50/);
@@ -237,6 +238,20 @@ for(const width of [1440,390,320,1024]){
       }
     }
   }
+  await page.evaluate(async()=>{
+    const s=EdusentiaShell.state;
+    s.access={mode:"restricted",expiresAt:"2024-12-18T23:59:00Z",canActivate:true,reason:"expired"};
+    s.session.membership.tenantName="Example International School";
+    s.boot=null;
+    EdusentiaApi.billingCatalog=async()=>({checkoutReady:false,currentPlanCode:"starter",prices:[{plan_code:"starter",period_type:"academic_term",amount_minor:100,enabled:true,currency:"GHS"}]});
+    await EdusentiaShell.navigate("plan_upgrade");
+  });
+  await page.locator(".up-warning").waitFor();
+  assert.equal(await page.locator(".up-status").innerText(),"Expired");
+  assert.equal(await page.locator("#edsBillingCheckout").isDisabled(),true);
+  assert.doesNotMatch(await page.locator("#edusentiaBillingMount").innerText(),/GHS 1\.00/);
+  await page.locator('.up-tabs [data-up="activation"]').click();
+  assert(await page.locator("#restrictedLicenseForm").isVisible());
   assert(await page.evaluate(()=>{
     const s=EdusentiaShell.state;s.session.membership.role="class_teacher";
     document.getElementById("content").replaceChildren();return new Promise(r=>requestAnimationFrame(()=>r(!document.querySelector(".sa-admin,.sa-school"))));
