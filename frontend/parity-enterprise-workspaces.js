@@ -1347,55 +1347,39 @@
   }
 
   async function renderPlanUpgrade(){
-    byId("content").innerHTML=upgradePlanHeader()+loading("Loading licence status");
+    byId("content").innerHTML='<div id="upgradeLoading">'+loading("Loading licence status")+'</div>';
     try{
       const [capacity,licence]=await Promise.all([certified("get_school_license_capacity_console",{}),api().licenseStatus().catch(()=>null)]);
       const plan=obj(capacity?.plan),snapshot=obj(capacity?.snapshot),currentCode=String(plan.code||licence?.license?.plan_code||"").toLowerCase();
-      const tier=(code,name,capacityText,summary,items)=>{
-        const current=currentCode===code;
-        return '<article class="panel pad"><div class="section-title"><div><h4>'+esc(name)+'</h4><p>'+esc(capacityText)+'</p></div>'+(current?'<span class="chip">Current plan</span>':'')+'</div><p class="muted">'+esc(summary)+'</p><div class="detail-list">'+items.map(item=>'<div class="detail-row"><span>✓</span><strong>'+esc(item)+'</strong></div>').join("")+'</div></article>';
-      };
-      const plans=
-        '<section class="grid three">'+
-        tier("starter","Starter","Up to 300 students • 30 teachers • 2 administrators • 2 GB storage","Essential daily school operations without premium document, automation, or payroll modules.",[
-          "Core school, student, staff, class, term and enrolment records",
-          "Assessment, grading, report cards, attendance and academic history",
-          "Class timetable, notifications, analytics and governance",
-          "Basic finance, receipts, balances and parent/student statements",
-          "Manual encrypted backup"
-        ])+
-        tier("professional","Professional","Up to 1,000 students • 100 teachers • 5 administrators • 10 GB storage","For growing schools that need branded operational documents, automation, stronger finance controls, and continuity.",[
-          "Everything in Starter",
-          "Student and staff ID cards",
-          "Certificates and school prospectus management",
-          "Uploaded PDF/DOCX templates and bulk workflows",
-          "Scheduled backups",
-          "Finance exports and financial-hold controls",
-          "Priority support entitlement"
-        ])+
-        tier("enterprise","Enterprise","Unlimited configured capacity • Custom commercial terms","The complete implemented commercial school feature set for larger or highly automated institutions.",[
-          "Everything in Professional",
-          "Custom school branding",
-          "Payroll and salary history",
-          "Statutory payroll rules and deductions",
-          "Unlimited configured school capacity"
-        ])+
-        '</section>'+
-        '<section class="panel pad"><p class="muted"><strong>Reserved features:</strong> Advanced Analytics and External Integrations remain disabled in all plans until those modules are separately implemented and approved.</p></section>';
-      byId("content").innerHTML=upgradePlanHeader()+
-        metrics(schoolLicenceSummary(capacity,licence))+
-        plans+
+      if(!byId("upgradeLoading"))return;
+      byId("content").innerHTML=
         '<div id="edusentiaBillingMount" aria-live="polite"></div>'+
         '<section class="panel pad"><div class="section-title"><h4>Activate or renew</h4></div><form id="planUpgradeForm" class="form-stack"><label class="field"><span>Activation code</span><input name="code" autocomplete="off" maxlength="512" required></label><p class="muted">Use only a one-time code issued for this school workspace.</p><p id="planUpgradeMessage" class="form-message hidden" role="alert"></p><div class="button-row"><button class="button primary" type="submit">Verify and activate</button></div></form></section>';
-      window.EdusentiaBilling?.mount(byId("edusentiaBillingMount"));
+      const target=byId("edusentiaBillingMount");
+      const students=arr(capacity?.capacity).find(item=>/student/i.test(item.key||item.label||""));
+      target.planContext={code:currentCode,summary:schoolLicenceSummary(capacity,licence),
+        start:snapshot.starts_at||licence?.license?.starts_at||snapshot.issued_on||snapshot.activated_at,
+        end:snapshot.expires_at||licence?.license?.expires_at,seats:students?.limit,
+        tiers:[
+          ["Starter","Up to 300 students • 30 teachers • 2 administrators • 2 GB storage",
+            "Academic records, assessments, attendance, reports, basic finance and manual encrypted backup."],
+          ["Professional","Up to 1,000 students • 100 teachers • 5 administrators • 10 GB storage",
+            "Everything in Starter. Student and staff ID cards, certificates, school prospectus, document templates, scheduled backups and priority support. Finance exports and financial-hold controls are included."],
+          ["Enterprise","Unlimited configured capacity • Custom commercial terms",
+            "Everything in Professional. Custom school branding, Payroll and salary history, statutory payroll rules and deductions."]
+        ],reserved:"Advanced Analytics and External Integrations are unavailable on all plans."};
+      if(window.EdusentiaBilling){
+        byId("planUpgradeForm").closest("section").hidden=true;
+        void window.EdusentiaBilling.mount(target);
+      }else target.textContent="Refresh this page to load subscription options.";
       byId("planUpgradeForm")?.addEventListener("submit",async event=>{
         event.preventDefault();const form=event.currentTarget,button=form.querySelector('button[type="submit"]'),msg=byId("planUpgradeMessage"),code=String(new FormData(form).get("code")||"").trim();
         button.disabled=true;msg.classList.add("hidden");
-        try{await api().activateLicense(code);msg.textContent="Licence activation completed successfully.";msg.dataset.kind="success";msg.classList.remove("hidden");form.reset();setTimeout(()=>renderPlanUpgrade(),500);}
+        try{await api().activateLicense(code);msg.textContent="Licence activation completed successfully.";msg.dataset.kind="success";msg.classList.remove("hidden");form.reset();setTimeout(()=>{if(form.isConnected)void renderPlanUpgrade();},800);}
         catch(e){msg.textContent=e?.message||"Licence activation failed.";msg.dataset.kind="error";msg.classList.remove("hidden");}
         finally{button.disabled=false;}
       });
-    }catch(e){byId("content").innerHTML=upgradePlanHeader()+pageError(e);}
+    }catch(e){if(byId("upgradeLoading"))byId("content").innerHTML=upgradePlanHeader()+pageError(e);}
   }
 
   async function renderSettings(){

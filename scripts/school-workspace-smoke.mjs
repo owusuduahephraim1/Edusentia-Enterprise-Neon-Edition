@@ -29,14 +29,18 @@ function fixtures(){
     get_class_timetable_console:{class:config.classes[0],academic_year:config.academic_years[0],can_manage:true,entries:[{id:"period2",day_of_week:"Wednesday",period_start:"09:00",period_end:"09:45",teacher_name:"Other Teacher",subject_name:"Science",notes:"Room: Lab"}, {notes:"Room: Room 1",id:"period",day_of_week:"Monday",period_start:"08:00",period_end:"08:45",teacher_name:"Test Teacher",subject_name:"Mathematics"}]},
     list_report_cards_v6:{rows,total:24},list_headteachers:{rows:[{...rows[0],full_name:"Example School Principal",staff_no:"QA-STF-00001",active:true,profile_role:"principal",profile_id:"example",profile_active:true,phone:"000 000 0000",email:"principal@qa.invalid",signature_path:window.qaSignature}]},list_teachers:{rows:rows.slice(0,3)},
     list_school_closures:[{id:"school-break",closure_type:"public_holiday",reason:"School holiday",start_date:"2026-09-15",end_date:"2026-09-15"}],
-    get_school_license_capacity_console:{capacity:[{used:24,limit:500}],snapshot:{expires_at:"2026-12-21"},plan:{name:"Professional",code:"professional"}},
+    get_school_license_capacity_console:{capacity:[{used:24,limit:500}],snapshot:{computed_status:"active",expires_at:new Date(Date.now()+1.9*86400000).toISOString(),starts_at:new Date(Date.now()-98*86400000).toISOString()},plan:{name:"Professional",code:"professional"}},
     list_audit_events_v2:{rows:[{action:"SELECT",created_at:"2026-12-21T08:00Z",record_id:"00000000-0000-4444-bbbb-555555555555",table_name:"school_records"}]},
     list_profiles_with_access:{profiles:rows.map(r=>({...r,email:r.id+"@qa.invalid",active:true,role:"class_teacher",access:[]}))},
     list_audit_archives_v1:{rows:[]}
   }[key]||{});};
   window.EdusentiaApi={uploadFile:async(file,scope)=>{window.qaImage=file;return {objectKey:scope+"/"+file.name};},downloadFile:async()=>window.qaImage,bootstrap:async()=>data,certifiedRpc:async (key,args)=>({result:await rpc(key,args)}),licenseStatus:async()=>data};
   const empty=async()=>({});
-  Object.assign(EdusentiaApi,{scheduledBackup:async()=>({mode:"off"}),billingCatalog:async()=>({checkoutReady:true,currentPlanCode:"professional",prices:[]}),guardianAccountRecords:empty,ghanaProfile:async()=>({profile:{levels:[],evidence:{}}}),ghanaReadiness:empty,ghanaExamReadiness:empty,ghanaAcademicAlignment:empty,ghanaCurriculum:empty,
+  Object.assign(EdusentiaApi,{scheduledBackup:async()=>({mode:"off"}),billingCatalog:async()=>({
+      checkoutReady:true,currentPlanCode:"professional",prices:["starter","professional","enterprise"].flatMap((plan_code,i)=>["academic_term","academic_year"].map((period_type,j)=>({plan_code,period_type,amount_minor:(i+1)*(j?175:100),enabled:true,currency:"GHS"}))),
+      orders:[{plan_code:"professional",period_type:"academic_term",amount_minor:200,reference:"test-only",status:"pending_payment"}]}),
+    createBillingCheckout:async payload=>{window.qaCheckout=payload;throw Error("Synthetic checkout only");},
+    verifyBillingPayment:async ref=>{window.qaVerify=ref;},activateLicense:async code=>{window.qaActivation=code;throw Error("Synthetic code only");},guardianAccountRecords:empty,ghanaProfile:async()=>({profile:{levels:[],evidence:{}}}),ghanaReadiness:empty,ghanaExamReadiness:empty,ghanaAcademicAlignment:empty,ghanaCurriculum:empty,
     request:async(url,options)=>({result:url.includes("school-readiness")?{issues:[{class_name:"Basic 4",subject_name:"Science",teacher:"Test Teacher",issue:"Missing scores",affected:8}],learners:24,published:16,blocked:8,writable:true,ready:false,classes:1}:
       url.includes("sba/context")?{...config,enabled:true,assignments:[{class_id:"class",subject_id:"arts",class_name:"Basic 4",subject_name:"Creative Arts"}],scopes:[{class_id:"class",subject_id:"arts",term_id:"term"}]}:
       url.includes("sba/roster")?{rows:rows.map(x=>({...x,enrollment_id:x.id,raw_scores:{}})),components:["TEST1","TEST2","GROUP","PROJECT","EXAM"].map((code,i)=>({code,name:code,id:code,required:true,maximum_score:[20,20,40,20,100][i],weight:[10,10,20,10,50][i]}))}:
@@ -138,6 +142,37 @@ for(const width of [1440,390,320,1024]){
       await page.locator("[data-id-preview=st1]").waitFor();
       assert.match(await page.locator(".reg-tabs").innerText(),/1 of 1/);
     }
+    if(view==="plan_upgrade"){
+      const btn=tab=>page.locator('.up-tabs [data-up="'+tab+'"]');
+      assert.equal(await page.locator(".up-ring strong").innerText(),"2");
+      assert.equal(await page.locator(".up-progress progress").getAttribute("value"),"98");
+      assert.equal(await page.locator("#planUpgradeForm").isVisible(),false);
+      assert.match(await page.locator(".up-summary").innerText(),/GHS 2.00/);
+      if(width===390||width===1440)await page.locator("#edusentiaBillingMount").screenshot({path:"school-screens/"+width+"-billing.png"});
+      await page.locator("#upRenew").click();
+      await page.locator('input[value="academic_year"]').check();
+      assert.match(await page.locator(".up-summary").innerText(),/GHS 3.50/);
+      await btn("upgrade").click();
+      assert.deepEqual(await page.locator('[name="edsBillingPlan"]').evaluateAll(els=>els.map(e=>e.value)),["enterprise"]);
+      await btn("history").click();
+      await page.locator("[data-eds-verify]").click();
+      await page.locator(".up-feedback").waitFor();
+      assert.equal(await page.evaluate(()=>window.qaVerify),"test-only");
+      await btn("activation").click();
+      await page.locator("#planUpgradeForm input").fill("sample-code");
+      await page.locator("#planUpgradeForm button").click();
+      assert.equal(await page.evaluate(()=>window.qaActivation),"sample-code");
+      await btn("renew").click();
+      assert.equal(await page.evaluate(()=>window.qaCheckout),undefined);
+      await page.locator("#edsBillingCheckout").click();
+      await page.locator(".up-feedback.error").waitFor();
+      const payload=await page.evaluate(()=>window.qaCheckout);
+      assert.equal(payload.planCode,"professional");
+      assert.equal(payload.periodType,"academic_year");
+      assert.ok(payload.requestKey);
+      await page.locator("#edsBillingCheckout").click();
+      assert.equal(await page.evaluate(()=>window.qaCheckout.requestKey),payload.requestKey);
+    }
     if(view==="headteachers"){
       await page.locator('[data-pr="profile"]').click();
       await page.locator("#prManageSign").click();
@@ -203,6 +238,20 @@ for(const width of [1440,390,320,1024]){
       }
     }
   }
+  await page.evaluate(async()=>{
+    const s=EdusentiaShell.state;
+    s.access={mode:"restricted",expiresAt:"2024-12-18T23:59:00Z",canActivate:true,reason:"expired"};
+    s.session.membership.tenantName="Example International School";
+    s.boot=null;
+    EdusentiaApi.billingCatalog=async()=>({checkoutReady:false,currentPlanCode:"starter",prices:[{plan_code:"starter",period_type:"academic_term",amount_minor:100,enabled:true,currency:"GHS"}]});
+    await EdusentiaShell.navigate("plan_upgrade");
+  });
+  await page.locator(".up-warning").waitFor();
+  assert.equal(await page.locator(".up-status").innerText(),"Expired");
+  assert.equal(await page.locator("#edsBillingCheckout").isDisabled(),true);
+  assert.doesNotMatch(await page.locator("#edusentiaBillingMount").innerText(),/GHS 1\.00/);
+  await page.locator('.up-tabs [data-up="activation"]').click();
+  assert(await page.locator("#restrictedLicenseForm").isVisible());
   assert(await page.evaluate(()=>{
     const s=EdusentiaShell.state;s.session.membership.role="class_teacher";
     document.getElementById("content").replaceChildren();return new Promise(r=>requestAnimationFrame(()=>r(!document.querySelector(".sa-admin,.sa-school"))));
