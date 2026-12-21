@@ -170,7 +170,7 @@ window.EdusentiaPlatformWorkspace = function({
     const auths=(m.planAuthorizations||[]).map((a,i)=>{
       const t=tenantById(a.tenant_id)||{};
       const attrs=`data-authorization="${e(a.id)}"`;
-      return [school(t,i),e(label(a.authorization_type)),e(label(a.from_plan_code)+" → "+label(a.to_plan_code)),`<code>•••• ${e(String(a.code_hint||"").slice(-4))}</code>`,tag(a.status),date(a.expires_at),
+      return [school(t,i),e(label(a.authorization_type)),e(a.from_plan_code&&a.to_plan_code?label(a.from_plan_code)+" → "+label(a.to_plan_code):label(a.to_plan_code||t.plan_code)),`<code>•••• ${e(String(a.code_hint||"").slice(-4))}</code>`,tag(a.status),date(a.expires_at),
         a.status==="issued"?action("Revoke","revoke-license",a.tenant_id,"danger",attrs):a.status==="revoked"?action("Delete permanently","delete-license",a.tenant_id,"danger",attrs):"—"];
     });
     const upgrades=(m.tenants||[]).filter(ready).map((t,i)=>{
@@ -194,7 +194,16 @@ window.EdusentiaPlatformWorkspace = function({
     root.querySelectorAll("[data-panel]").forEach(p=>p.hidden=p.dataset.panel!==v);
     root.querySelectorAll('[data-pw="tab"]').forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.value===v)));
   }
+  function labelTables(container){
+    for(const table of container.querySelectorAll("table.pa-table")){
+      const names=[...table.querySelectorAll("thead th")].map(el=>el.textContent);
+      for(const row of table.querySelectorAll("tbody tr")){
+        [...row.cells].forEach((td,i)=>td.dataset.label=names[i]||"");
+      }
+    }
+  }
   function billingReady(shell){
+    labelTables(shell);
     const orders=root.querySelector("#pwOrders");
     if(orders&&shell.isConnected&&shell.firstElementChild)orders.replaceChildren(shell.firstElementChild);
   }
@@ -254,7 +263,7 @@ window.EdusentiaPlatformWorkspace = function({
     }).join("");
     const events=(m.events||[]).filter(x=>x.tenant_id&&x.tenant_id===current.tenant_id);
     const initialized=tenant&&ready(tenant)&&current.status==="ready";
-    const confirmed=re=>events.some(x=>re.test(x.event_type));
+    const confirmed=re=>events.some(x=>re.test(x.event_type)&&!/failed|cancelled|rejected/.test(x.event_type));
     const steps=[["Create tenant",initialized||confirmed(/tenant_created|tenant_ready/)],["Create admin",initialized||confirmed(/admin_created|admin_setup_completed/)],
       ["Seed academic periods",confirmed(/academic_periods_seeded/)],["Send welcome email",confirmed(/welcome_email_(sent|accepted)/)]];
     const log=[[date(current.updated_at,true),e(stages[current.stage]||label(current.stage)),tag(current.status)],
@@ -274,7 +283,7 @@ window.EdusentiaPlatformWorkspace = function({
           ${row(tile(pro?"crown":p.code==="starter"?"leaf":"building",pro?"violet":p.code==="starter"?"blue":"amber"),`<h3>${e(p.name)}</h3>`,tag(p.active?"active":"inactive"))}
           ${muted(p.description)}<div class="pw-divider pw-between"><div>${muted("Code")}<strong>${e(p.code)}</strong></div><div>${muted("Billing")}<strong>${e(label(p.billing_cycle))}</strong></div></div>
           ${price}${tag(max(p,"max_students")+" students","blue")}
-          ${cmd("Edit","edit",p.code,pro?"primary":"")}</article>`;
+          ${prices?cmd("Edit","edit",p.code,pro?"primary":""):muted(prices===null?"Refresh to retry editing.":"")}</article>`;
       }).join("");
       const flags=[...new Set(items.flatMap(p=>Object.keys(p.feature_flags||{})))].filter(k=>items.some(p=>typeof p.feature_flags?.[k]==="boolean"));
       const rows=[["Students",...items.map(p=>max(p,"max_students"))],["Teacher accounts",...items.map(p=>max(p,"max_teachers"))],
@@ -312,12 +321,19 @@ window.EdusentiaPlatformWorkspace = function({
       card(title("Generated packages")+table(["School","Version","Status","SHA-256","Signing key","Generated","Downloads","Actions"],generated,{key:"generated",search:"Search generated packages"}))+
       card(title("Signing identity")+table(["Key","Fingerprint","Status"],(p.signing_keys||[]).map(k=>[short(k.key_id),short(k.public_fingerprint),tag(k.active?"active":"inactive")])));
   }
-  function checks(h){
+  function serviceChecks(h){
     let s=h.services;
     if(typeof s==="string"){try{s=JSON.parse(s);}catch{s=[];}}
     const services=Array.isArray(s)?s:[];
-    return row(...["database","storage","release"].map(k=>{
+    return ["database","storage","release"].map(k=>{
       const ok=services.find(x=>x?.service===k)?.healthy??s?.[k]?.healthy??s?.[k];
+      return {k,ok};
+    });
+  }
+  function checks(h){
+    const list=serviceChecks(h);
+    const healthy=list.every(x=>x.ok===true);
+    return (healthy?muted("All services healthy"):"")+row(...list.map(({k,ok})=>{
       return tag(label(k)+(ok===true?" ✓":ok===false?" failed":" unchecked"),ok===true?"green":ok===false?"red":"neutral");
     }));
   }
@@ -328,7 +344,11 @@ window.EdusentiaPlatformWorkspace = function({
       ${[["Unhealthy",c.unhealthy_tenants],["Stale",c.stale_tenant_health],["Failed",c.failed_provisioning_jobs]].map(([s,n])=>`<div><b class="pw-number">${n==null?"—":num(n)}</b>${muted(s)}</div>`).join("")}${action("Run release gate","release-gate","","primary")}</div>`);
     const latest=new Map(),history=m.tenantHealth||[],tenants=(m.tenants||[]).filter(ready);
     for(const h of history)if(!latest.has(h.tenant_id)||Date.parse(latest.get(h.tenant_id).checked_at)<Date.parse(h.checked_at))latest.set(h.tenant_id,h);
-    const records=tenants.map(t=>latest.get(t.tenant_id)||{healthy:t.last_health_status==="healthy"?true:["degraded","unhealthy"].includes(t.last_health_status)?false:null,checked_at:t.last_health_checked_at});
+    const records=tenants.map(t=>{
+      const h=latest.get(t.tenant_id);
+      if(h)return serviceChecks(h).some(x=>x.ok===false)?{...h,healthy:false}:h;
+      return {healthy:t.last_health_status==="healthy"?true:["degraded","unhealthy"].includes(t.last_health_status)?false:null,checked_at:t.last_health_checked_at};
+    });
     const green=records.filter(h=>h.healthy===true).length,red=records.filter(h=>h.healthy===false).length;
     const result=h=>h.healthy===true?tag("healthy"):h.healthy===false?tag("unhealthy"):tag("Unchecked");
     const rows=tenants.map((t,i)=>{
@@ -352,7 +372,7 @@ window.EdusentiaPlatformWorkspace = function({
   }
   function render(m){
     epoch++;copies=[];
-    if(state.view==="notifications")return notifications(false);
+    if(state.view==="notifications")return notifications(true);
     if(mailModel!==m)mailbox(m);
     if(state.view==="licensing")return licensing(m);
     if(state.view==="plans")return plans(m);
@@ -387,5 +407,5 @@ window.EdusentiaPlatformWorkspace = function({
   root.addEventListener("click",click);
   document.getElementById("paModal").addEventListener("click",click);
   document.getElementById("paConsole").classList.add("pw-ready");
-  return {render,notifications,billingReady,snapshot};
+  return {render,notifications,billingReady,snapshot,labelTables};
 };

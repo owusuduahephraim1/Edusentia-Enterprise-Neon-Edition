@@ -30,8 +30,10 @@ for(const width of [1440,390,1024,320]){
       releaseGate:{ready:true,release_version:"neon-test",checks:{unhealthy_tenants:0,stale_tenant_health:0,failed_provisioning_jobs:0}},
       tenantHealth:[{tenant_id,healthy:true,checked_at:now,services:JSON.stringify([{service:"storage",healthy:true},{service:"database",healthy:true}])}]};
     window.EdusentiaApi={platformSession:async()=>({authenticated:true,user:{displayName:"An exceptionally long platform administrator name"}}),platformOverview:async()=>model,
-      refreshTenantCapacity:async()=>({}),platformRenewalProposals:async()=>({proposals:[]}),platformBillingReconciliation:async()=>null,
+      refreshTenantCapacity:async()=>({}),platformRenewalProposals:async()=>({proposals:[{...tenants[1],id:"approved",status:"approved",starts_at:now,expires_at:tenants[1].license_expires_at,grace_days:0,period_label:"Term 3"}]}),
+      issueApprovedLicenseRenewal:async()=>({authorizationCode:"SYNTHETIC-TEST-ONLY",validUntil:now}),platformBillingReconciliation:async()=>null,
       platformBillingOverview:async()=>({prices:plans.map(p=>({plan_code:p.code,period_type:"academic_year",amount_minor:700,enabled:true}))})};
+    Object.defineProperty(navigator,"clipboard",{value:{writeText:async v=>window.copied=v}});
     window.EdusentiaPlatformApi={emailNotifications:async()=>({jobs:tenants.map((t,i)=>({...t,event_type:"licence_activated",recipient_email:t.admin_email,recipient_role:"admin",attempts:1,status:i?"accepted":"dead",accepted_at:i?now:null,created_at:now}))}),
       packageStatus:async()=>({templates:[{active:true,package_version:"neon-test",sha256:"abcdef01".repeat(8),file_size:1498427,created_at:now}],artifacts:[{...tenants[0],status:"ready",sha256:"abcdef01".repeat(8),package_version:"neon-test",generated_at:now}]})};
   });
@@ -40,6 +42,7 @@ for(const width of [1440,390,1024,320]){
   const click=s=>$(s).first().click();
   const text=()=>$("#paContent").innerText();
   const check=async(view)=>{
+    if(width<=820)await page.waitForFunction(()=>document.getElementById("paPlatformSidebar").getBoundingClientRect().right<=0);
     assert.equal(await $(".pa-topbar:visible").count(),1);
     assert.equal(await $(".pa-page-head:visible").count(),0);
     const info=await page.evaluate(()=>{
@@ -58,7 +61,7 @@ for(const width of [1440,390,1024,320]){
     await check(view);
     if(view==="overview"){
       assert.equal(await $(".four .pw-stat").count(),4);
-      assert.equal(await $(".four").evaluate(n=>getComputedStyle(n).gridTemplateColumns.split(" ").length),width===1440?4:2);
+      assert.equal(await $(".four").evaluate(n=>getComputedStyle(n).gridTemplateColumns.split(" ").length),width>=1024?4:2);
       assert.equal(await $("#pwBell b").innerText(),"1");
     }
     if(view==="tenants"){
@@ -79,6 +82,16 @@ for(const width of [1440,390,1024,320]){
       await click('[data-renewal-action="draft"]');
       await $("#paRenewalDialog[open]").waitFor();
       await click('#paRenewalDialog [data-renewal-action="close"]');
+      page.once("dialog",d=>d.accept());
+      await click('[data-renewal-action="issue"]');
+      await $("#paRenewalPlainCode").waitFor();
+      assert.equal(await $("#paRenewalPlainCode").getAttribute("type"),"password");
+      await click("[data-pw-reveal]");
+      assert.equal(await $("#paRenewalPlainCode").getAttribute("type"),"text");
+      await click('[data-renewal-action="copy"]');
+      assert.equal(await page.evaluate(()=>window.copied),"SYNTHETIC-TEST-ONLY");
+      await click('#paRenewalDialog [data-renewal-action="close"]');
+      await $("#paRenewalPlainCode").waitFor({state:"detached"});
       await click('[data-value="Authorizations"]');
       assert.match(await text(),/•••• ZZ19/);
       await check("authorizations");
@@ -89,6 +102,10 @@ for(const width of [1440,390,1024,320]){
     if(view==="plans"){
       await click('[data-pw="edit"]');await click("#paModal [data-action=billing-price]");
       await $("#paBillingPriceForm").waitFor();await click("#paModal [data-modal-close]");
+    }
+    if(view==="packages"){
+      await click('[data-pw="copy"]');
+      assert.equal(await page.evaluate(()=>window.copied),"abcdef01".repeat(8));
     }
     if(view==="health")assert.match(await text(),/Storage ✓/);
   }

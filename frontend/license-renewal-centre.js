@@ -71,6 +71,7 @@ function render(){
         <button type="button" class="pa-modal-close" data-renewal-action="close" aria-label="Close">×</button></header>
       <div id="paRenewalDialogContent" class="pa-modal-body"></div>
     </section></dialog>`;
+  state.labelTables?.(root);
 }
 function showModal(title,body){
   const d=state.root?.querySelector("#paRenewalDialog");if(!d)return;
@@ -172,7 +173,7 @@ async function onSubmit(event){
   }catch(err){alert(err?.message||"Renewal draft was not saved.");}
   finally{button.disabled=false;}
 }
-async function mount(root,model,summary){
+async function mount(root,model,summary,labelTables){
   if(!root)return;
   // Reopening or refreshing Licensing must not bind duplicate action handlers.
   // In particular, code-issuance clicks must never be dispatched twice.
@@ -183,7 +184,7 @@ async function mount(root,model,summary){
     root.addEventListener("submit",onSubmit);
     state.boundRoot=root;
   }
-  state.summary=summary;
+  state.summary=summary;state.labelTables=labelTables;
   state.root=root;state.tenants=model?.tenants||[];state.audit=model?.auditEvents||[];state.codeJustIssued=false;
   await reload(root);
 }

@@ -413,6 +413,7 @@ async function renderBillingConsole(){
       <section class="pa-panel" style="margin-top:16px"><header class="pa-panel-head"><div><h4>Optional upgrades (not for sale)</h4><small>Proposed prices can be adjusted. Storage and SMS purchases stay disabled until verified provider, quota, fulfilment, accounting and release controls are installed.</small></div></header>
         <div class="pa-panel-body">${addonRows.length?table(["Optional upgrade","Proposed GHS price","Sales availability","Action"],addonRows):empty("No optional upgrades configured.")}</div></section>${reconciliationPanel}`;
     workspace?.billingReady(shell);
+    restorePlatformTableFilters();
   }catch(e){
     if(!shell.isConnected)return;
     if($("#pwOrders"))$("#pwOrders").textContent="Purchase history unavailable. Refresh to retry.";
@@ -434,7 +435,7 @@ function openBillingPrice(plan,period){
     const moneyAmount=Number(v.amount),minor=Math.round(moneyAmount*100);
     if(!Number.isSafeInteger(minor)||minor<100||Math.abs(moneyAmount*100-minor)>.01){status("Enter a valid GHS amount to two decimal places.","error");return;}
     b.disabled=true;
-    try{await api().platformSetBillingPrice({planCode:plan,periodType:period,amountMinor:minor,enabled:v.enabled==="on"});closeModal();status("Price draft saved. Live checkout is unchanged until approved.","success");await renderBillingConsole();}
+    try{await api().platformSetBillingPrice({planCode:plan,periodType:period,amountMinor:minor,enabled:v.enabled==="on"});closeModal();status("Price draft saved. Live checkout is unchanged until approved.","success");if(state.view==="plans")render();else await renderBillingConsole();}
     catch(err){status(err.message||String(err),"error");}finally{b.disabled=false;}
   };
 }
@@ -939,7 +940,7 @@ function wire(){
 const workspace=window.EdusentiaPlatformWorkspace?.({
   state,api,packageApi,esc,setView,openModal,closeModal,copy,tenantById,planByCode,registrationById,
   renderBillingConsole,billingGhs,
-  mountRenewals:(m,summary)=>window.EdusentiaRenewalCenter?.mount($("#paRenewalPanel"),m,summary)
+  mountRenewals:(m,summary)=>window.EdusentiaRenewalCenter?.mount($("#paRenewalPanel"),m,summary,workspace.labelTables)
 });
 document.addEventListener("click",event=>{
   const b=event.target.closest("[data-pw-reveal]");
