@@ -227,7 +227,7 @@
     byId("content").innerHTML=`<div class="page-head"><div><h3>Report Cards</h3><p>Transactional assessment, review, approval, and publication</p></div></div>${loading("Loading report cards")}`;
     try{
       reportConfig=await academicConfig();
-      if(["class_teacher","subject_teacher"].includes(currentRole()))reportConfig={...reportConfig,classes:await window.EdusentiaTeacherClasses()};
+      if(window.EdusentiaTeacherClasses&&["class_teacher","subject_teacher"].includes(currentRole()))reportConfig={...reportConfig,classes:await window.EdusentiaTeacherClasses()};
       const terms=Array.isArray(reportConfig?.terms)?reportConfig.terms:[],classes=Array.isArray(reportConfig?.classes)?reportConfig.classes:[],activeTerm=terms.find(x=>x.is_active)?.id||"",requestedClass=classes.some(x=>String(x.id)===String(shellState().reportClassFilter||""))?String(shellState().reportClassFilter):"";
       if(!requestedClass)shellState().reportClassFilter="";
       byId("content").innerHTML=`
