@@ -61,24 +61,38 @@
     return Object.keys(rules).find(key=>rules[key].test(s))||"book";
   }
   const titles={certificates:"Certificates and Awards",dashboard:"School Administration Dashboard",insights:"Academic Insights",accounts:"Accounts Office Staff",history:"Student Academic History",license_capacity:"Licence and Capacity"};
-  const subs={certificates:"Issue certificates, awards and completion documents.",timetable:"View and manage class schedules for the current term.",reports:"Transactional assessment review, approval and publication.",id_cards:"Professional student and staff cards with QR verification, lifecycle controls and print-ready issuance.",insights:"Privacy-aware class, subject, attendance, and report-completion trends.",users:"Accounts, credentials, roles, classes, and security.",accounts:"Accountant directory records and login linkage."};
   const bell=$("#notificationButton span",app),oldBell=bell?.textContent;
+  const pageTitle=$("#pageTitle",app),pageSubtitle=$("#pageSubtitle",app);
+  let lastTenantSubtitle=null,previousSubtitle="";
+  const headingText=node=>label(node).replace(/\s+/g," ").toLocaleLowerCase("en");
   function header(view){
     const history=$('[data-view="history"] .nav-label',nav);
     if(history?.firstChild?.nodeType===3&&label(history.firstChild)==="Academic History")history.firstChild.data=titles.history;
     for(const n of [bell,$('[data-view="notifications"] .nav-icon',nav)])if(n&&!$("svg",n))n.replaceChildren(icon("bell"));
-    const title=$("#pageTitle",app),subtitle=$("#pageSubtitle",app);
-    if(title&&titles[view]&&label(title)!==titles[view])title.textContent=titles[view];
-    if(subtitle&&subs[view]&&label(subtitle)!==subs[view])subtitle.textContent=subs[view];
-    const boot=shell.state.boot||{},t=boot.tenant||{},plan=boot.license?.plan||{};
-    if(view==="plan_upgrade"){
-      const name=shell.state.session?.membership?.tenantName||t.name||"";
-      if(subtitle&&name&&label(subtitle)!==name)subtitle.textContent=name;
+    // The shell's live route title remains the source of truth, including
+    // externally registered routes and Student Services subpages.
+    if(label(pageTitle)==="Password Change Required")return;
+    if(pageTitle&&titles[view]&&label(pageTitle)!==titles[view])pageTitle.textContent=titles[view];
+    const tenant=shell.state.boot?.tenant||{};
+    const name=String(tenant.name||shell.state.session?.membership?.tenantName||"Registered school");
+    if(pageSubtitle){
+      if(label(pageSubtitle)!==lastTenantSubtitle)previousSubtitle=label(pageSubtitle);
+      if(label(pageSubtitle)!==name)pageSubtitle.textContent=name;
+      lastTenantSubtitle=name;
     }
-    const meta=[t.public_school_code||t.tenant_code||t.code||shell.state.session?.membership?.tenantCode,plan.name||plan.code||t.plan_code].filter(Boolean).join(" · ");
-    let card=$(".sa-school",app);
-    if(!card){card=el("div","sa-school");$(".topbar-actions",app)?.prepend(card);}
-    if(label(card)!==(t.name||"")+meta)card.replaceChildren(icon("school"),el("strong","",t.name||""),el("small","",meta));
+  }
+  function removeDuplicateTitles(){
+    const title=headingText(pageTitle);
+    // Preserve form controls, dialogs, meaningful section headings and action
+    // handlers. Only a heading repeating the active page title is redundant.
+    for(const h of all("h1,h2,h3,h4,[role=heading]")){
+      const duplicate=Boolean(title&&headingText(h)===title&&!h.closest("dialog,[role=dialog]")&&!$("button,a,input,select,textarea,[tabindex]",h));
+      h.toggleAttribute("data-sa-duplicate-title",duplicate);
+    }
+  }
+  function restoreSubtitle(){
+    if(pageSubtitle&&lastTenantSubtitle&&label(pageSubtitle)===lastTenantSubtitle)pageSubtitle.textContent=previousSubtitle;
+    lastTenantSubtitle=null;previousSubtitle="";
   }
   function decorate(){
     for(const box of all(".stat-card,.hr-metric,.ssm,.gh-stat,.sba-metric,.teacher-library-metric,.metric-row>.metric")){
@@ -522,17 +536,8 @@
     for(const c of controls)c.filterAbort=abort;
     table.localFilter={match,controls,signal:abort.signal};
   }
-  const desktop=matchMedia("(min-width:1150px)");
-  let dock=null;
-  function dockActions(){
-    if(dock&&(!desktop.matches||!dock.head.isConnected||!app.classList.contains("sa-admin"))){
-      dock.head.append(dock.controls);dock=null;
-    }
-    const head=$(":scope>.page-head"),controls=head&&$(".page-actions",head);
-    if(!desktop.matches||!controls?.childElementCount||!controls.classList.contains("reg-actions")||dock)return;
-    dock={head,controls};$(".topbar",app).append(controls);
-  }
-  desktop.addEventListener("change",dockActions);
+  // Keep route actions in their original content header on every viewport.
+  // The sticky identity header is the same size and structure on all pages.
   function registers(view){
     const enabled=["reports","timetable","certificates","id_cards"].includes(view);
     app.classList.toggle("reg-page",enabled);
@@ -544,7 +549,6 @@
       if(view==="certificates")certificates();
       if(view==="id_cards")identity();
     }
-    dockActions();
   }
   function schedule(){
     const form=$("#timetableSelector");
@@ -883,17 +887,20 @@
       const active=shell.role()==="system_admin";
       app.classList.toggle("sa-admin",active);
       if(!active){
-        app.classList.remove("reg-page");dockActions();$(".sa-school",app)?.remove();delete root.dataset.saView;
+        app.classList.remove("reg-page");restoreSubtitle();delete root.dataset.saView;
+        for(const h of all("[data-sa-duplicate-title]"))h.removeAttribute("data-sa-duplicate-title");
         if(bell&&$(".sa-icon",bell))bell.textContent=oldBell;
         return;
       }
       const view=$(".eds-restricted-notice")&&$("#edusentiaBillingMount")?"plan_upgrade":$(".ss .sstabs")?"student_services":$("[data-accountant-directory-root],[data-accountant-directory-loading]")?"accounts":shell.state.view;
       root.dataset.saView=view;
-      header(view);enhance(view);registers(view);readable();decorate();tables(view);cards();
+      header(view);enhance(view);registers(view);readable();decorate();tables(view);cards();removeDuplicateTitles();
     }finally{
       observer.observe(app,{attributes:true,attributeFilter:["class"]});
       observer.observe(nav,{childList:true});
       observer.observe(root,{childList:true,subtree:true});
+      if(pageTitle)observer.observe(pageTitle,{childList:true,subtree:true,characterData:true});
+      if(pageSubtitle)observer.observe(pageSubtitle,{childList:true,subtree:true,characterData:true});
     }
   }
   const observer=new MutationObserver(sync);
