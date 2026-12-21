@@ -1,0 +1,354 @@
+/* Shared school administrator workspace. No navigation skin or global resets. */
+#appShell.sa-admin {
+  --ink:#102653; --blue:#174ccc; --sub:#526683; --edge:#e0e7f1;
+  --shadow:0 3px 12px #17387809,0 1px 2px #17387806;
+  --accent:#2057d1; --soft:#e6efff;
+  --eds-banner-dock-height:0px!important;
+}
+body.eds-enterprise-ui #appShell.sa-admin .workspace {
+  background:#f1f5fb!important;color:var(--ink);min-width:0;
+}
+#appShell.sa-admin .eds-banner-dock {display:none!important}
+#appShell.sa-admin #sidebar :is(#brandName,#userName,.nav-label,.profile-chip>div,.sidebar-brand>div){
+  min-width:0;max-width:100%;white-space:normal!important;overflow:visible!important;
+  overflow-wrap:anywhere;text-overflow:clip!important;line-height:1.35
+}
+#appShell.sa-admin #mainNav .nav-item{height:auto}
+#appShell.sa-admin .sa-icon{
+  display:inline-grid;place-items:center;flex:none;vertical-align:middle;
+  color:inherit;line-height:1;pointer-events:none;
+}
+#appShell.sa-admin .sa-icon svg{width:1.25em;height:1.25em;display:block}
+#appShell.sa-admin #notificationButton .sa-icon{font-size:18px}
+body #appShell.sa-admin .topbar{
+  top:0!important;background:#fff!important;border-bottom:1px solid var(--edge);
+  box-shadow:0 2px 6px #1e365007;padding:13px clamp(15px,2vw,32px);gap:14px;min-height:72px
+}
+#appShell.sa-admin .topbar :is(.topbar-title,.topbar-title>div,.topbar-actions){min-width:0}
+#appShell.sa-admin #pageTitle{color:var(--ink)!important;font-size:clamp(20px,1.7vw,27px);font-weight:800;letter-spacing:-.035em;white-space:normal;line-height:1.22}
+#appShell.sa-admin #pageSubtitle{color:var(--sub)!important;font-size:13px;margin-top:3px;white-space:normal;line-height:1.42}
+#appShell.sa-admin .sa-school{display:grid;grid-template-columns:32px minmax(0,1fr);gap:2px 10px;align-items:center;max-width:270px;min-width:0;padding-right:14px;border-right:1px solid var(--edge);overflow-wrap:anywhere}
+#appShell.sa-admin .sa-school strong{font-size:13px;color:var(--ink);white-space:normal}
+#appShell.sa-admin .sa-school small{color:var(--sub);font-size:12px;text-transform:capitalize}
+#appShell.sa-admin .sa-school .sa-icon{grid-row:span 2;background:var(--soft);color:var(--accent);border-radius:10px;height:32px}
+#appShell.sa-admin #content {
+  padding:clamp(16px,2vw,30px) clamp(14px,2vw,32px) 58px;min-width:0;
+  max-width:1720px;margin-inline:auto;width:100%;overflow-wrap:anywhere;color:var(--ink);
+}
+#appShell.sa-admin #content :is(.page-head,.sa-head) {
+  background:none!important;color:var(--ink)!important;padding:0!important;box-shadow:none!important;
+  border:0!important;margin:0 0 14px!important;min-height:0!important;position:static!important;
+  display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;overflow:visible;
+}
+#appShell.sa-admin #content .page-head::before,
+#appShell.sa-admin #content .page-head::after,
+#appShell.sa-admin #content :is(.sba-banner,.eds-loading-pagehead,.sa-head>h3,.sa-head>div:first-child>h3,.sa-head>div:first-child>p:not(.sa-count)),
+#appShell.sa-admin #content .sa-head:not(:has(button,a,select,input,.sa-count)),
+#appShell.sa-admin #content .sa-head>div:first-child:not(:has(button,a,input,select,.sa-count)){
+  display:none!important;content:none!important
+}
+#appShell.sa-admin #content .page-head :is(h3,p){color:var(--ink)!important}
+#appShell.sa-admin #content .page-actions{display:flex;flex-wrap:wrap;gap:8px;min-width:0;margin-left:auto}
+#appShell.sa-admin #content :is(.panel,.ssp,.hr-panel,.ar-card,.gh-record,.gh-evidence-item,.sa-notice,.sa-link) {
+  background:white;border:1px solid var(--edge);border-radius:12px;box-shadow:var(--shadow);min-width:0;
+}
+#appShell.sa-admin #content :is(.panel-header,.panel-body,.pad,.ssp,.hr-panel){padding:18px}
+#appShell.sa-admin #content :is(h3,h4){font-weight:750;color:var(--ink);line-height:1.35;letter-spacing:-.018em}
+#appShell.sa-admin #content :is(.panel-header h3,.section-title h4,.ssp>h3,.panel>h3){font-size:17px}
+#appShell.sa-admin #content :is(h3,h4,.empty strong) .sa-icon{
+  color:var(--accent);background:var(--soft);border-radius:8px;width:29px;height:29px;margin-right:9px;font-size:14px
+}
+#appShell.sa-admin #content :is(.section-title,.panel-header,.button-row,.hr-actions,.hr-toolbar,.toolbar,.form-grid,.grid,.field,.cell-copy,.table-actions,.cell-main)>*{min-width:0;max-width:100%}
+#appShell.sa-admin #content :is(.section-title,.panel-header,.button-row,.toolbar,.hr-actions,.hr-toolbar,.table-actions,.sa-filters){flex-wrap:wrap;gap:8px}
+#appShell.sa-admin #content :is(.section-title,.panel-header) p{font-size:13px;line-height:1.5;color:var(--sub)}
+#appShell.sa-admin #content :is(.grid,.form-grid,.maturity-grid){gap:16px}
+#appShell.sa-admin #content :is(.button,.sa-trigger){
+  border-radius:9px;min-height:36px;padding:8px 13px;line-height:1.3;font-size:13px;white-space:normal;max-width:100%;font-weight:650;
+}
+#appShell.sa-admin #content .button.primary{background:linear-gradient(114deg,#185bdd,#113fae)!important;border:1px solid #1649c5!important;color:#fff!important;box-shadow:0 2px 5px #174ccc21}
+#appShell.sa-admin #content .button:is(.outline,.secondary,.sa-trigger){background:white!important;color:#14366c!important;border:1px solid #cfdbea!important;box-shadow:0 1px 2px #10265308}
+#appShell.sa-admin #content .button.danger{background:#fff0f1!important;color:#b41f37!important;border:1px solid #ffd1d9!important}
+#appShell.sa-admin #content .button:enabled:hover{filter:brightness(.96);box-shadow:0 2px 7px #152b6118}
+#appShell.sa-admin #content :is(button,a,select,input):focus-visible{outline:3px solid #2888ec;outline-offset:2px}
+#appShell.sa-admin #content :is(.toolbar,.hr-toolbar,.sa-filters,.form-grid,.sba-filter-row) :is(input:not([type=checkbox],[type=radio]),select,textarea){
+  min-width:0;max-width:100%;border-radius:9px;border:1px solid #d5dfec;padding:10px 12px;background-color:white;color:var(--ink);font-size:14px
+}
+#appShell.sa-admin #content :is(.tabs,.sstabs,.hr-tabs,.gh-tabs,.teacher-workspace-tabs,#ar-main>nav){
+  display:flex;align-items:stretch;gap:4px;overflow:visible;flex-wrap:wrap;padding:0;border:0;border-bottom:1px solid #d1ddee;background:none;box-shadow:none;
+}
+#appShell.sa-admin #content :is(.tabs,.sstabs,.hr-tabs,.gh-tabs,.teacher-workspace-tabs,#ar-main>nav)>button{
+  border:0;background:none;box-shadow:none;border-radius:6px 6px 0 0;color:var(--sub);padding:11px 12px;
+  font-size:13px;white-space:normal;line-height:1.35;min-height:40px;font-weight:650
+}
+#appShell.sa-admin #content :is(.tabs,.sstabs,.hr-tabs,.gh-tabs,.teacher-workspace-tabs,#ar-main>nav)>button:is(.on,.active,[aria-selected=true],[aria-pressed=true]){
+  background:#e7efff;color:#1349bc;box-shadow:inset 0 -3px #185bdd
+}
+#appShell.sa-admin #content :is(.stat-grid,.hr-metrics,.gh-stats,.ssms,.sba-metrics,.teacher-library-metrics,.metric-row,.sa-links){
+  display:grid!important;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:12px;margin:0 0 18px
+}
+#appShell.sa-admin #content :is(.stat-grid,.teacher-library-metrics):has(>:nth-child(4):last-child) {grid-template-columns:repeat(4,minmax(0,1fr))}
+#appShell.sa-admin #content :is(.hr-metrics,.gh-stats,.ssms){grid-template-columns:repeat(6,minmax(0,1fr))}
+#appShell.sa-admin #content :is(.sa-links,.sba-metrics){grid-template-columns:repeat(3,minmax(0,1fr))}
+#appShell.sa-admin #content :is(.sa-kpi,.sa-link,.sa-table tbody tr,.bar-item,.gh-record):nth-child(6n+2){--accent:#773ed3;--soft:#f0e9ff}
+#appShell.sa-admin #content :is(.sa-kpi,.sa-link,.sa-table tbody tr,.bar-item,.gh-record):nth-child(6n+3){--accent:#008673;--soft:#def8f2}
+#appShell.sa-admin #content :is(.sa-kpi,.sa-link,.sa-table tbody tr,.bar-item,.gh-record):nth-child(6n+4){--accent:#bc6700;--soft:#fff2d7}
+#appShell.sa-admin #content :is(.sa-kpi,.sa-link,.sa-table tbody tr,.bar-item,.gh-record):nth-child(6n+5){--accent:#c12f60;--soft:#ffe6f0}
+#appShell.sa-admin #content :is(.sa-kpi,.sa-link,.sa-table tbody tr,.bar-item,.gh-record):nth-child(6n+6){--accent:#00799d;--soft:#dff5ff}
+#appShell.sa-admin #content .sa-kpi {
+  position:relative;display:grid;grid-template-columns:auto minmax(0,1fr);gap:3px 12px;
+  background:linear-gradient(110deg,#fff 72%,color-mix(in srgb,var(--soft),white 56%))!important;
+  border:1px solid var(--edge);border-radius:12px;padding:17px;min-width:0;min-height:98px;
+  align-content:center;align-items:center;box-shadow:var(--shadow);overflow:hidden
+}
+#appShell.sa-admin #content .sa-kpi::before{display:none}
+#appShell.sa-admin #content .sa-kpi::after{
+  content:"";position:absolute;display:block;inset:auto 10% 0;height:3px;width:80%;
+  background:linear-gradient(90deg,var(--soft),var(--accent),var(--soft));border-radius:6px;opacity:.7
+}
+#appShell.sa-admin #content .sa-kpi>.sa-icon,#appShell.sa-admin #content .sa-link .sa-icon{
+  width:42px;height:42px;grid-row:1/3;align-self:start;border-radius:12px;color:var(--accent);background:var(--soft);font-size:19px
+}
+#appShell.sa-admin #content .sa-kpi>div{grid-row:1/3;min-width:0}
+#appShell.sa-admin #content .sa-kpi span:not(.sa-icon){display:block;color:#415471;font-size:13px;line-height:1.35;font-weight:600;white-space:normal;grid-row:1}
+#appShell.sa-admin #content .sa-kpi strong{display:block;font-size:clamp(19px,1.8vw,28px);font-weight:800;line-height:1.25;color:var(--ink);letter-spacing:-.025em;white-space:normal;grid-row:2}
+#appShell.sa-admin #content .sa-kpi :is(small,progress){grid-column:1/-1;max-width:100%;color:var(--sub);font-size:12px}
+#appShell.sa-admin #content .sa-kpi:is(.metric,.gh-stat,.ssm,.hr-metric){padding:12px;gap:5px 8px}
+#appShell.sa-admin #content .sa-kpi:is(.metric,.gh-stat,.ssm,.hr-metric)>.sa-icon{height:30px;width:30px;font-size:14px;border-radius:9px}
+#appShell.sa-admin #content .sa-kpi:is(.metric,.gh-stat,.ssm,.hr-metric) strong{font-size:19px}
+#appShell.sa-admin #content .sa-kpi.metric:has(small) strong,#appShell.sa-admin #content[data-sa-view=plan_upgrade] .sa-kpi strong{font-size:16px}
+#appShell.sa-admin #content :is(.progress,.bar-track){border-radius:8px;overflow:hidden;background:#eaf0f8;height:10px}
+#appShell.sa-admin #content :is(.bar-track,.progress)>span{background:linear-gradient(90deg,var(--accent),color-mix(in srgb,var(--accent),white 22%));border-radius:8px;display:block;height:100%}
+#appShell.sa-admin #content .bar-item{display:grid;grid-template-columns:minmax(88px,1.3fr) minmax(55px,3fr) 58px;align-items:center;gap:12px;font-size:14px}
+#appShell.sa-admin #content .bar-item b{text-align:right;color:var(--accent)}
+
+#appShell.sa-admin #content :is(.table-wrap,.sst,.gh-table-wrap,.sba-table-scroll,.hr-table,.wrap):has(table.sa-table){
+  max-height:none!important;overflow:visible!important;min-width:0;max-width:100%;scroll-margin-top:110px
+}
+#appShell.sa-admin #content table.sa-table{
+  display:table;width:100%!important;min-width:0!important;max-width:100%;border-spacing:0;border-collapse:collapse;table-layout:auto;
+  background:#fff;font-size:13px
+}
+#appShell.sa-admin #content table.sa-table :is(th,td){
+  padding:13px 12px;color:var(--ink);line-height:1.45;border:0;border-bottom:1px solid #e7edf5;white-space:normal!important;
+  overflow-wrap:anywhere;vertical-align:middle;min-width:0;text-align:left;font-size:13px;
+}
+#appShell.sa-admin #content table.sa-table thead th{
+  background:#f5f8fc;color:#465b76;font-size:11.5px;letter-spacing:.035em;text-transform:uppercase;font-weight:750;position:static
+}
+#appShell.sa-admin #content table.sa-table :is(small,.cell-copy strong,.cell-copy,.cell-main,.sba-learner){
+  white-space:normal!important;text-overflow:clip!important;overflow:visible!important;overflow-wrap:anywhere;min-width:0;max-width:100%
+}
+#appShell.sa-admin #content table.sa-table small{display:block;color:var(--sub);font-size:12px}
+#appShell.sa-admin #content table.sa-table tbody tr:hover{background:#f7faff}
+#appShell.sa-admin #content table.sa-table tbody tr.sa-away,
+#appShell.sa-admin #content .sa-away,
+#appShell.sa-admin #content #delegationForm[hidden],
+#appShell.sa-admin #content .eds-student-canonical-id{display:none!important}
+#appShell.sa-admin #content table.sa-table :is(td,th)[data-initials]::before{
+  content:attr(data-initials)!important;display:inline-grid;vertical-align:middle;place-items:center;float:left;
+  border-radius:50%;margin:0 10px 3px 0;background:var(--soft);color:var(--accent);width:32px;height:32px;font-size:12px;font-weight:750
+}
+#appShell.sa-admin #content .eds-student-public-admission{font:600 13px ui-monospace,Consolas,monospace}
+#appShell.sa-admin #content .button.sa-copy{padding:3px;margin-inline:2px;min-height:28px;width:28px;color:var(--blue);background:none;vertical-align:middle}
+@media(hover:hover){
+  #appShell.sa-admin #content td:not(:hover,:focus-within) .eds-student-public-admission+.sa-copy{opacity:0}
+}
+#appShell.sa-admin #content [data-sa-tone]{
+  display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border:0;border-radius:30px;white-space:normal;font-size:12px;
+  line-height:1.3;font-weight:650;text-transform:capitalize;color:#1749af;background:#e6efff;max-width:100%
+}
+#appShell.sa-admin #content [data-sa-tone]::before{content:"";width:6px;height:6px;flex:none;border-radius:50%;background:currentColor}
+#appShell.sa-admin #content [data-sa-tone=green],#appShell.sa-admin #content [data-leave=approved]{color:#06734e;background:#dcf8eb}
+#appShell.sa-admin #content [data-sa-tone=amber]{color:#955000;background:#fff1cf}
+#appShell.sa-admin #content [data-sa-tone=grey]{color:#465670;background:#eaf0f6}
+#appShell.sa-admin #content [data-sa-tone=red]{color:#a91c3f;background:#ffe5eb}
+#appShell.sa-admin #content [data-sa-tone=purple]{color:#6d36b0;background:#f0e7ff}
+#appShell.sa-admin #content .sa-menu{
+  width:214px;max-width:95vw;max-height:65vh;overflow:auto;background:#fff;border:1px solid #dbe3ef;box-shadow:0 10px 36px #0b2f6b25;border-radius:12px;padding:7px;margin:0;inset:auto
+}
+#appShell.sa-admin #content .sa-menu button{display:flex;width:100%;justify-content:flex-start;text-align:left;margin:2px 0;min-height:40px}
+#appShell.sa-admin #content :is(.sa-pages,.sa-filters,.sa-notice){display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:13px 16px}
+#appShell.sa-admin #content .sa-pages{justify-content:space-between;color:var(--sub);font-size:13px;background:#fff;border-radius:0 0 12px 12px}
+#appShell.sa-admin #content .sa-pages>div{display:flex;gap:4px}
+#appShell.sa-admin #content .sa-pages .button{min-width:32px;min-height:32px;padding:6px 9px}
+#appShell.sa-admin #content .sa-filters>*{flex:1 1 165px;width:auto}
+#appShell.sa-admin #content .sa-notice{margin:0 0 15px;background:#eef5ff;color:#163b78;line-height:1.5;font-size:14px}
+#appShell.sa-admin #content .sa-notice>strong{flex:1 1 180px}
+#appShell.sa-admin #content .sa-secure{background:#e8faf3;color:#066149}
+#appShell.sa-admin #content .sa-danger{background:#fff0f2;color:#a21b34;border:1px solid #f6c5cd;padding:16px;border-radius:12px;display:flex;flex-wrap:wrap;gap:12px}
+#appShell.sa-admin #content .sa-danger>div{flex:1 1 260px}
+#appShell.sa-admin #content .button.sa-link{display:grid;justify-items:center;gap:12px;padding:22px;font-size:16px;color:var(--ink)}
+#appShell.sa-admin #content .sa-link small{color:var(--accent)}
+#appShell.sa-admin #content .sa-featured{border:2px solid #255bd1;position:relative;background:linear-gradient(180deg,#eff3ff,white 45%);overflow:visible}
+#appShell.sa-admin #content .sa-popular{display:inline-block;padding:5px 14px;color:white;background:#214ece;border-radius:30px;font-size:12px;margin-bottom:10px}
+#appShell.sa-admin #content .sa-choose{width:100%;margin-top:14px}
+#appShell.sa-admin #content :is(.sa-month,.sa-agenda>div){display:grid;gap:5px;margin-top:10px}
+#appShell.sa-admin #content .sa-month{grid-template-columns:repeat(7,minmax(0,1fr))}
+#appShell.sa-admin #content .sa-month div{min-height:68px;background:#f7f9ff;border:1px solid var(--edge);border-radius:9px;padding:7px;font-size:14px}
+#appShell.sa-admin #content .sa-month b{text-align:center;font-size:13px;color:var(--sub)}
+#appShell.sa-admin #content .sa-month small{display:block;padding:4px;border-radius:4px;color:#1349bc;background:#e4eeff}
+#appShell.sa-admin #content .sa-month .sa-muted{opacity:.45}
+#appShell.sa-admin #content .sa-month .sa-today{border-color:var(--blue)}
+#appShell.sa-admin #content .sa-agenda>div{grid-template-columns:auto 1fr auto;align-items:center;padding:11px;gap:4px 10px;background:#f6f9ff;border-radius:9px}
+#appShell.sa-admin #content .sa-agenda small{grid-column:2/-1}
+#appShell.sa-admin #content[data-sa-view=settings]>.grid.two,
+#appShell.sa-admin #content[data-sa-view=compliance]>.grid.two{grid-template-columns:minmax(0,1fr)}
+@media(min-width:1101px){
+  #appShell.sa-admin #content[data-sa-view=plan_upgrade]>.grid.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+  #appShell.sa-admin #content[data-sa-view=dashboard] .metric-row{grid-template-columns:repeat(4,minmax(0,1fr))}
+  #appShell.sa-admin #content[data-sa-view=dashboard] .metric{display:block;background:#fff!important;border:0;border-radius:0;border-right:1px solid var(--edge);box-shadow:none;padding:6px}
+  #appShell.sa-admin #content[data-sa-view=dashboard] .metric :is(.sa-icon),#appShell.sa-admin #content[data-sa-view=dashboard] .metric::after{display:none}
+  #appShell.sa-admin #content[data-sa-view=dashboard] .metric strong{margin-top:8px}
+}
+@media(max-width:1350px){
+  #appShell.sa-admin #content :is(.hr-metrics,.gh-stats,.ssms){grid-template-columns:repeat(3,minmax(0,1fr))}
+  #appShell.sa-admin #content .sa-kpi{padding:12px;gap:5px}
+  #appShell.sa-admin #content .sa-kpi>.sa-icon{width:32px;height:32px;font-size:16px}
+  #appShell.sa-admin #content table.sa-table :is(td,th){padding:10px 7px}
+}
+@media(max-width:1100px){
+  #appShell.sa-admin #content :is(.grid.two,.grid.three,.maturity-grid,.eds-billing-layout){grid-template-columns:minmax(0,1fr)!important}
+  #appShell.sa-admin #content .stat-grid:has(>:nth-child(4):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}
+  #appShell.sa-admin #pageSubtitle{display:none}
+  #appShell.sa-admin .sa-school{max-width:195px}
+}
+@media(max-width:850px){
+  #appShell.sa-admin .topbar{flex-wrap:wrap!important;height:auto!important;min-height:58px!important;padding:10px 13px!important;gap:8px!important}
+  #appShell.sa-admin .topbar .topbar-title{flex:1 1 120px;gap:8px}
+  #appShell.sa-admin .topbar .topbar-actions{display:contents}
+  #appShell.sa-admin .sa-school{order:8;display:flex;flex:1 0 100%;max-width:none;border:0;gap:7px;flex-wrap:wrap;padding:0}
+  #appShell.sa-admin .sa-school .sa-icon{display:none}
+  #appShell.sa-admin .sa-school strong,#appShell.sa-admin .sa-school small{font-size:11px}
+  #appShell.sa-admin #syncIndicator{display:none}
+  #appShell.sa-admin #pageTitle{font-size:18px}
+  #appShell.sa-admin #content{padding:14px 12px 42px!important}
+  #appShell.sa-admin #content :is(.stat-grid,.ssms,.hr-metrics,.gh-stats,.metric-row,.teacher-library-metrics,.sba-metrics,.sa-links){
+    grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:9px;margin-bottom:14px;
+  }
+  #appShell.sa-admin #content :is(.hr-toolbar,.toolbar,.form-grid,.form-grid.three,.sba-filter-row,.detail-grid,.check-grid,.license-capacity-grid,.teacher-library-shortcuts,.eds-billing-plan-list,.gh-levels){
+    display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:10px
+  }
+  #appShell.sa-admin #content :is(.panel-header,.panel-body,.pad,.ssp,.hr-panel,.toolbar){padding:13px}
+  #appShell.sa-admin #content :is(.sa-kpi,.metric,.hr-metric,.gh-stat,.ssm,.sba-metric,.teacher-library-metric){padding:12px;grid-template-columns:minmax(0,1fr);min-height:0;gap:4px;display:flex;flex-direction:column;align-items:flex-start}
+  #appShell.sa-admin #content .sa-kpi>.sa-icon{height:30px;width:30px;margin-bottom:4px;font-size:14px;border-radius:9px}
+  #appShell.sa-admin #content .sa-kpi strong{font-size:21px}
+  #appShell.sa-admin #content :is(.sa-month,.sa-table thead){display:none!important}
+  #appShell.sa-admin #content :is(.tabs,.sstabs,.hr-tabs,.gh-tabs,.teacher-workspace-tabs,#ar-main>nav)>button{flex:1 1 116px;font-size:12px;padding:10px 5px}
+  #appShell.sa-admin #content :is(.page-actions,.button-row,.table-actions){width:100%;flex-wrap:wrap!important}
+  #appShell.sa-admin #content :is(.page-actions,.table-actions)>.button{flex:1 1 105px}
+  #appShell.sa-admin #content :is(.panel,.ssp,.hr-panel,.ar-card,.field,.toolbar,.grid,.section-title,.hr-toolbar,.form-grid,.table-wrap,.sba-grid-toolbar,.teacher-library-template-grid,.sba-table-scroll,.sst,.wrap,.gh-table-wrap,.ss,.hr-workspace,.ar-root,.sa-kpi>div,fieldset,input,select,textarea){min-width:0!important;max-width:100%!important}
+  #appShell.sa-admin #content :is(.table-wrap,.sba-table-scroll,.sst,.gh-table-wrap,.wrap):has(table.sa-table){width:100%!important;overflow:visible!important;height:auto!important;padding:0!important;margin-inline:0!important}
+  #appShell.sa-admin #content table.sa-table,
+  #appShell.sa-admin #content table.sa-table tbody{display:block!important;width:100%!important;min-width:0!important;max-width:100%!important;overflow:visible!important;background:transparent!important;padding:0!important}
+  #appShell.sa-admin #content table.sa-table tbody>tr:not(.sa-away,[hidden],.hidden){
+    box-sizing:border-box;display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:0!important;width:auto!important;min-width:0!important;
+    background:#fff;border:1px solid var(--edge);border-radius:12px;margin:10px 5px!important;padding:11px!important;box-shadow:var(--shadow)
+  }
+  #appShell.sa-admin #content table.sa-table tbody>tr>:is(td,th){
+    display:block!important;grid-column:1/-1!important;position:static!important;white-space:normal!important;overflow-wrap:anywhere!important;
+    min-width:0!important;width:auto!important;max-width:100%!important;border:none!important;text-align:left!important;
+    padding:7px 0!important;background:none!important;height:auto!important;line-height:1.5
+  }
+  #appShell.sa-admin #content table.sa-table tbody>tr>:is(td,th):first-child{
+    font-size:15px;font-weight:750;color:#112c61;border-bottom:1px solid #edf1f8!important;min-height:42px
+  }
+  #appShell.sa-admin #content table.sa-table tbody>tr>td:not(:first-child)[data-sa-label]::before{
+    display:inline-block!important;content:attr(data-sa-label)!important;min-width:35%;margin:0 8px 0 0;
+    text-transform:none!important;color:var(--sub);font-size:12px;line-height:1.4;font-weight:600;vertical-align:middle
+  }
+  #appShell.sa-admin #content table.sa-table tbody>tr>td[data-sa-label^="Action"]:not(:first-child)::before{display:none!important}
+  #appShell.sa-admin #content table.sa-table .button:not(.sa-copy){min-height:40px}
+  #appShell.sa-admin #content .sa-pages{padding:10px;justify-content:center}
+  #appShell.sa-admin #content .sa-pages .button{padding:6px;min-width:29px}
+  #appShell.sa-admin #content .sa-pages>div{flex-wrap:wrap}
+  #appShell.sa-admin #content .sa-link{min-width:0;width:100%}
+  #appShell.sa-admin #content .sa-link small{white-space:normal}
+}
+
+#appShell.sa-admin #content .ar-top h2{display:none!important}
+
+/* Lists now page in the document rather than inside fixed-height scrollports. */
+#appShell.sa-admin #content :is(#studentCertifiedResults,#userResults,#reportResults,.table-wrap,.eds-student-directory-scroll,.sba-table-scroll):has(.sa-table){
+  height:auto!important;max-height:none!important;min-height:0!important;overflow:visible!important
+}
+#appShell.sa-admin #content #userResults .eds-user-details-toggle{display:none!important}
+#appShell.sa-admin #content #userResults table.sa-table tbody>tr>td{
+  grid-area:auto!important;position:static!important;white-space:normal!important;min-width:0!important
+}
+#appShell.sa-admin #content #userResults .sa-table td:first-child::before{display:none!important}
+#appShell.sa-admin #content [data-sa-label] .sa-copy svg{display:block}
+#appShell.sa-admin #content .sa-danger>div{display:grid;gap:4px}
+#appShell.sa-admin #content .sa-danger.license-banner{align-items:center;flex-direction:row}
+#appShell.sa-admin #content :is(.detail-list,.check-grid){display:grid;gap:10px}
+#appShell.sa-admin #content .check-grid{grid-template-columns:repeat(auto-fit,minmax(min(125px,100%),1fr))!important}
+#appShell.sa-admin #content .check-grid label{display:flex;align-items:center;gap:8px;font-size:13px;overflow-wrap:normal}
+#appShell.sa-admin #content[data-sa-view=plan_upgrade] .detail-row{display:flex;gap:8px;font-size:14px;line-height:1.45}
+#appShell.sa-admin #content[data-sa-view=plan_upgrade] .detail-row strong{font-weight:500}
+#appShell.sa-admin #content[data-sa-view=plan_upgrade] .detail-row span{color:#0a805d}
+#appShell.sa-admin #content[data-sa-view=plan_upgrade] .detail-list{margin:16px 0;padding-top:16px;border-top:1px solid var(--edge)}
+#appShell.sa-admin #content[data-sa-view=plan_upgrade] .grid.three .panel{display:flex;flex-direction:column}
+#appShell.sa-admin #content[data-sa-view=plan_upgrade] .sa-choose{margin-top:auto}
+#appShell.sa-admin #content .sa-icon+strong{min-width:0}
+#appShell.sa-admin #content :is(.sba-grid-panel,.sba-filter-row,.sba-grid-toolbar,.sba-grid-actions,.sba-bottom,.sba-filters){min-width:0;max-width:100%}
+#appShell.sa-admin #content .sba-metrics{grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,1.4fr)}
+#appShell.sa-admin #content .sba-metrics .sa-kpi:last-child strong{font-size:15px}
+#appShell.sa-admin #content :is(.ssm,.gh-stat,.hr-metric) span:not(.sa-icon){font-size:12px}
+#appShell.sa-admin #content :is(.sa-head,.page-actions) .button{overflow-wrap:normal}
+#appShell.sa-admin #content .sa-notice .button{margin-left:auto}
+#appShell.sa-admin #content .gh-intro{background:white;border:1px solid var(--edge);color:var(--ink);border-radius:12px}
+#appShell.sa-admin #content .gh-intro :is(p,strong){color:var(--ink)}
+#appShell.sa-admin #content .sa-table [data-sa-label] .button{margin-block:2px}
+#appShell.sa-admin #content .sa-table .sa-trigger{white-space:nowrap}
+#appShell.sa-admin #content .sa-table [data-sa-label] .sa-menu .button{white-space:normal}
+@media(min-width:851px){
+  #appShell.sa-admin #content #userResults table.sa-table thead{
+    position:static;display:table-header-group;clip:auto;clip-path:none;overflow:visible;width:auto;height:auto
+  }
+  #appShell.sa-admin #content #userResults table.sa-table tbody{display:table-row-group;padding:0}
+  #appShell.sa-admin #content #userResults table.sa-table tbody tr:not(.sa-away){display:table-row;background:white;box-shadow:none;border:none}
+  #appShell.sa-admin #content #userResults table.sa-table tbody tr td{display:table-cell;width:auto;max-width:none;vertical-align:middle}
+  #appShell.sa-admin #content #userResults table.sa-table tbody tr td::before{display:none!important}
+  #appShell.sa-admin #content #userResults .table-actions{display:flex;flex-wrap:wrap;gap:5px}
+  #appShell.sa-admin #content .sa-table .button.small{padding:7px 10px;font-size:12px}
+}
+@media(max-width:850px){
+  #appShell.sa-admin #content #userResults .sa-table tbody tr:not(.sa-away){grid-template-areas:none!important;grid-auto-rows:auto!important;grid-template-rows:none!important}
+  #appShell.sa-admin #content :is(.tabs,.sstabs,.hr-tabs,.gh-tabs,.teacher-workspace-tabs,#ar-main>nav){
+    display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%
+  }
+  #appShell.sa-admin #content .sa-head .page-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  #appShell.sa-admin #content .sa-head .page-actions>.button:last-child:nth-child(odd){grid-column:1/-1}
+  #appShell.sa-admin #content .sa-head .page-actions>.button{padding-inline:7px}
+  #appShell.sa-admin #content .sa-danger>div{flex-basis:100%;min-height:0;gap:6px}
+  #appShell.sa-admin #content :is(.sba-grid-actions,.sba-grid-toolbar,.sba-bottom,.sba-footer-actions,.sba-absence-confirm){flex-wrap:wrap!important;min-width:0;max-width:100%}
+  #appShell.sa-admin #content .sba-table-scroll .sa-table td .sba-cell-label{display:inline-flex;max-width:50%}
+  #appShell.sa-admin #content .sba-table-scroll .sa-table th{display:block!important;box-shadow:none}
+  #appShell.sa-admin #content .sba-table-scroll .sa-table td::before{white-space:normal}
+  #appShell.sa-admin #content .sa-table .sa-copy{opacity:1!important}
+}
+
+#appShell.sa-admin #content .sba-components{
+  display:grid!important;grid-template-columns:repeat(auto-fit,minmax(min(130px,100%),1fr))!important;overflow:visible!important;gap:9px
+}
+#appShell.sa-admin #content .sba-component{min-width:0!important;width:auto!important;background:white;border-radius:12px}
+#appShell.sa-admin #content .sba-component:nth-child(even){background:#f4f0ff;border-color:#ded7ff}
+#appShell.sa-admin #content .sba-component:last-child{background:#e6f8f4;border-color:#ccece4}
+#appShell.sa-admin #content .sba-table-scroll .sba-cell-label .sr-only{position:absolute;clip-path:inset(50%);height:1px;width:1px;overflow:hidden}
+#appShell.sa-admin #content .sa-guardians>p{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:9px;padding-block:12px;border-bottom:1px solid var(--edge)}
+#appShell.sa-admin #content #familyUpdates :is(textarea,input){width:100%;max-width:100%;margin-bottom:12px}
+#appShell.sa-admin #content #familyUpdates h4{margin:20px 0 10px}
+#appShell.sa-admin #content #familyUpdates>.button{margin:8px 5px 0 0}
+#appShell.sa-admin #content .sa-table [data-sa-tone]{overflow-wrap:normal;word-break:normal;white-space:nowrap;max-width:none;padding-inline:8px}
+#appShell.sa-admin #content [data-monogram] .sa-icon{display:none}
+#appShell.sa-admin #content [data-monogram]::before{content:attr(data-monogram);display:inline-grid;place-items:center;width:44px;height:44px;margin-right:10px;color:#1645ae;background:#e2ecff;border-radius:50%;font-size:16px}
+#appShell.sa-admin #content .sa-table .sa-menu button{overflow-wrap:normal}
+@media(max-width:1160px) and (min-width:851px){
+  #appShell.sa-admin #content .sa-table [data-sa-tone]{font-size:11px;padding-inline:5px}
+  #appShell.sa-admin #content .sa-table [data-sa-tone]::before{display:none}
+  #appShell.sa-admin #content .sba-table-scroll input{width:100%;min-width:0;padding-inline:2px}
+}
+@media(max-width:850px){
+  #appShell.sa-admin #content .sba-components{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  #appShell.sa-admin #content .sba-component:nth-child(odd):last-child{grid-column:1/-1}
+  #appShell.sa-admin #content .sa-table [data-sa-tone]{white-space:normal;max-width:100%}
+}

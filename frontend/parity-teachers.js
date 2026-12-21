@@ -45,11 +45,15 @@
     byId("teacherAddAdvanced").onclick=()=>openTeacherEditor();
     await loadAdvancedTeachers();
   }
-  async function loadAdvancedTeachers(){
+  async function loadAdvancedTeachers(requestedPage=1,lastPage=false){
+    const directoryPage=isSystemAdmin()&&Number.isInteger(requestedPage)&&requestedPage>0?requestedPage:1;
     const box=byId("teacherAdvancedResults");if(!box)return;box.innerHTML=loading("Loading teachers");
     try{
-      const data=await certified("list_teachers",{search_text:byId("teacherAdvancedSearch")?.value?.trim()||"",status_filter:byId("teacherAdvancedStatus")?.value||"",archive_filter:byId("teacherAdvancedArchive")?.value||"active",page_number:1,page_size:100});
+      const data=await certified("list_teachers",{search_text:byId("teacherAdvancedSearch")?.value?.trim()||"",status_filter:byId("teacherAdvancedStatus")?.value||"",archive_filter:byId("teacherAdvancedArchive")?.value||"active",page_number:directoryPage,page_size:100});
       const rows=Array.isArray(data?.rows)?data.rows:[];
+      if(isSystemAdmin()){
+        box.directoryPages={last:lastPage===true,index:directoryPage,size:100,total:Number(data?.total)||rows.length,load:loadAdvancedTeachers};
+      }
       if(!rows.length){box.innerHTML=empty("No teacher records match the selected filters.");return;}
       box.innerHTML=`<div class="table-wrap"><table><thead><tr><th>Teacher</th><th>Staff no.</th><th>Qualification</th><th>Specialization</th><th>Status</th><th>Actions</th></tr></thead><tbody>${rows.map(row=>`<tr><td><div class="cell-main">${staffAvatarHtml(row)}<span class="cell-copy"><strong>${esc(row.full_name||[row.first_name,row.middle_name,row.last_name].filter(Boolean).join(" "))}</strong><small>${esc(row.email||row.profile_email||"No email")}</small></span></div></td><td>${esc(row.staff_no||"—")}</td><td>${esc(row.qualification||"—")}</td><td>${esc(row.specialization||"—")}</td><td>${status(row.deleted_at?"archived":row.employment_status||"active")}</td><td><div class="table-actions">${row.deleted_at?`<button class="button success small" data-teacher-restore="${esc(row.id)}">Restore</button>`:`<button class="button secondary small" data-teacher-edit="${esc(row.id)}">Edit</button><button class="button danger small" data-teacher-archive="${esc(row.id)}">Remove</button>`}</div></td></tr>`).join("")}</tbody></table></div>`;
       await hydrateTeacherPhotos(box);

@@ -9,6 +9,7 @@ import {createHash} from "node:crypto";
 const origin="https://app.edusentia.com/";
 const schoolPage="index.html",platformPage="platform-saas-admin.html",applicantPage="applicant-status.html",adminSetupPage="admin-setup.html",registrationPage="register.html",applicantSetupPage="applicant-setup.html";
 const schoolAssets=[
+  "tenant-class-teacher-workspace-parity-v1.js","parity-audit-security-finance.js",
   "guardian-workspace.js","guardian-workspace.css","tenant-attendance-register-pdf-v1.js","canonical-report-card-v1.js","native-smart-push-optin.js","tenant-student-services-v1.js",
   "app.js",
   // System-wide Users and Access must be verified on the actual live
@@ -26,7 +27,7 @@ const schoolAssets=[
   "enterprise-sticky-headers-v8.js",
   "report-card-subject-cards-v10.css",
   "student-directory-viewport-scroll-v1.css",
-  "parity-students.js",
+  "parity-students.js","parity-teachers.js","parity-principal.js",
   "parity-reports.js",
   "official-report-card-template.js",
   "assets/vendor/pdfjs-3.11.174.min.js"
@@ -85,6 +86,13 @@ function manifest(){
       if(selected.has(name))assert.equal(selected.get(name).ref,ref,"School and platform must share the same versioned URL for "+name);
       selected.set(name,{name,ref,sha256:hash(bytes),size:bytes.length});
     }
+  }
+  const loader=file("enterprise-sticky-headers-v8.js").toString("utf8");
+  for(const name of ["school-admin.js","school-admin.css"]){
+    const ref=name+"?v=1",bytes=file(name);
+    assert(loader.includes('"'+ref+'"')&&worker.includes('"./'+ref+'"'),"Missing school workspace dependency "+ref);
+    assert(bytes.length>100,"Empty school workspace dependency "+ref);
+    selected.set(name,{name,ref,sha256:hash(bytes),size:bytes.length});
   }
   for(const name of applicantAssets){
     const ref=locate(applicant,name);

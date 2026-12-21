@@ -1,0 +1,36 @@
+name: School Admin desktop and mobile
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'frontend/school-admin.*'
+      - 'frontend/index.html'
+      - 'frontend/app.js'
+      - 'scripts/school-workspace-smoke.mjs'
+      - '.github/workflows/school-workspace-qa.yml'
+permissions:
+  contents: read
+jobs:
+  screens:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - run: |
+          node --check frontend/school-admin.js
+          node scripts/verify-enterprise-ui-release-assets.mjs
+      - run: |
+          npm install --no-save --ignore-scripts playwright@1.65.1
+          npx playwright install --with-deps chromium
+          node scripts/school-workspace-smoke.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: synthetic-school-screens
+          path: school-screens/
+          retention-days: 3
