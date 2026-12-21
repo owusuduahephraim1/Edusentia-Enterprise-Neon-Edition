@@ -81,7 +81,8 @@
     byId("content").innerHTML=`<div class="page-head"><div><h3>Students</h3><p>Certified student directory, enrolment and bulk admission tools.</p></div></div>${loading("Loading certified student workspace")}`;
     let config;
     try{config=await academicConfig();}catch(error){byId("content").innerHTML=pageError(error);return;}
-    const classes=Array.isArray(config?.classes)?config.classes:[],years=Array.isArray(config?.academic_years)?config.academic_years:[];
+    const teacherDirectory=["class_teacher","subject_teacher"].includes(currentRole());
+    const classes=teacherDirectory?await window.EdusentiaTeacherClasses():Array.isArray(config?.classes)?config.classes:[],years=Array.isArray(config?.academic_years)?config.academic_years:[];
     const requestedClass=classes.some(c=>String(c.id)===String(shellState().studentClassFilter||""))?String(shellState().studentClassFilter):"";
     if(!requestedClass)shellState().studentClassFilter="";
     const canManage=isSystemAdmin()||["principal","academic_admin","records_officer"].includes(currentRole());
@@ -113,7 +114,7 @@
     return renderStudentPage();
 
     async function renderStudentPage(requestedPage=1,lastPage=false){
-      const directoryPage=isSystemAdmin()&&Number.isInteger(requestedPage)&&requestedPage>0?requestedPage:1;
+      const directoryPage=(teacherDirectory||isSystemAdmin())&&Number.isInteger(requestedPage)&&requestedPage>0?requestedPage:1;
       const box=byId("studentCertifiedResults");if(!box)return;
       const canManage=isSystemAdmin()||["principal","academic_admin","records_officer"].includes(currentRole());
       box.innerHTML=loading("Loading students");
@@ -123,7 +124,7 @@
           target_class_id:byId("studentClassFilter")?.value||null,
           target_status:byId("studentStatusFilter")?.value||null,
           archive_filter:byId("studentArchiveFilter")?.value||"active",
-          page_number:directoryPage,page_size:100
+          page_number:directoryPage,page_size:teacherDirectory?10:100
         });
         const rows=Array.isArray(data?.rows)?data.rows:[];
         if(isSystemAdmin()){
@@ -142,11 +143,20 @@
         box.querySelectorAll("[data-student-archive]").forEach(b=>b.onclick=()=>archiveStudent(b.dataset.studentArchive));
         box.querySelectorAll("[data-student-restore]").forEach(b=>b.onclick=()=>restoreStudent(b.dataset.studentRestore));
         void hydrateStudentPhotos(box);
-        if(currentRole()==="class_teacher")void hydrateStudentEditPermissions(box);
+        if(teacherDirectory){
+          const total=Number(data.total??rows.length),start=(directoryPage-1)*10;
+          box.querySelector("th:nth-child(2)").textContent="Student ID";
+          box.querySelectorAll(".table-actions").forEach((group,i)=>{
+            group.replaceWith(window.EdusentiaTeacherActions(rows[i]));
+          });
+          box.insertAdjacentHTML("beforeend",`<footer class="panel-footer"><span>Showing ${start+1}–${start+rows.length} of ${total}</span><div class="button-row"><button type="button" class="button secondary small" ${directoryPage===1?"disabled":""}>Previous</button><button type="button" class="button primary small" ${start+rows.length>=total?"disabled":""}>Next</button></div></footer>`);
+          box.querySelectorAll("footer button").forEach((btn,i)=>btn.onclick=()=>renderStudentPage(directoryPage+(i?1:-1)));
+        }
       }catch(error){box.innerHTML=pageError(error);}
     }
   }
 
+  window.EdusentiaTeacherRecord=id=>{if(["class_teacher","subject_teacher"].includes(currentRole()))return openStudentRecord(id);};
   async function openStudentRecord(id){
     try{
       const data=await certified("get_student_record_v5",{target_student_id:id}),student=data?.student||{},enrolments=Array.isArray(data?.enrollments)?data.enrollments:[],guardians=Array.isArray(data?.guardians)?data.guardians:[],reports=Array.isArray(data?.reports)?data.reports:[];
