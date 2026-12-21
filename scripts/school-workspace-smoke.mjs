@@ -37,6 +37,8 @@ function fixtures(){
       if(key==="get_my_teacher_profile")return {linked:true,teacher:{id:"owner",full_name:"Own Teacher",staff_no:"TEST-1"},classes:config.classes,subjects:Array.from({length:7},(_,i)=>({...group,subject_id:"s"+i,subject_name:"Subject "+i}))};
       if(key==="get_role_workspace")return {classes:[group],subjects:[]};
       if(key==="get_role_dashboard")return {...metrics,assigned_classes:1,assigned_subjects:7,draft_returned:8};
+      if(key==="get_student_academic_history")return {transcript:{student:rows[0],academic_records:[{...rows[0],days_present:19,days_school_opened:20,subjects:[{subject_name:"Science",total_score:78,grade:"2",remark:"Very Good"}]}]}};
+      if(key==="get_attendance_weekly_history")return {week_number:15,week_start:"2026-12-14",scheduled_days:4,recorded_days:4,closed_days:1,weeks:[{week_number:15,week_start:"2026-12-14",start_date:"2026-12-14",end_date:"2026-12-18"}],days:[14,15,16,17,18].map(day=>({date:"2026-12-"+day,day_status:day===16?"closed":"recorded"})),students:rows.slice(0,6).map(x=>({...x,days_present:4}))};
       if(key==="list_my_attendance_classes")return config.classes;
       if(key==="get_class_attendance_register")return {students:rows};
       if(key==="search_students_v5"){
@@ -364,6 +366,14 @@ for(const width of [1440,390]){
       console.log("Teacher QA",width,role,view,JSON.stringify(result));
       if(role==="class_teacher")await page.screenshot({style:screenshotStyle,path:"school-screens/teacher-"+width+"-"+view+".png"});
       assert.equal(result.view,view);
+      assert.equal(result.overflow,0);
+      if(view==="history")assert.equal(await page.locator(".academic-period-card").count(),1);
+      if(view==="reports")assert.equal(await page.locator("#reportResults tr:has(.published) [data-report-delete]").count(),0);
+      if(view==="students"){
+        const footer=page.locator("#studentCertifiedResults footer");
+        await footer.getByText("Next").click();
+        await page.getByText("Showing 11–20 of 24").waitFor();
+      }
       if(view==="my_subjects")assert.equal(await page.locator("#content tbody tr").count(),7);
       if(view==="students")assert.equal(await page.locator("#studentCertifiedResults details").count(),10);
       if(view==="timetable"){
