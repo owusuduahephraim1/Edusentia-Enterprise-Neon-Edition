@@ -109,38 +109,42 @@
     await loadCertifiedStudents();
   }
 
-  async function loadCertifiedStudents(requestedPage=1,lastPage=false){
-    const directoryPage=isSystemAdmin()&&Number.isInteger(requestedPage)&&requestedPage>0?requestedPage:1;
-    const box=byId("studentCertifiedResults");if(!box)return;
-    const canManage=isSystemAdmin()||["principal","academic_admin","records_officer"].includes(currentRole());
-    box.innerHTML=loading("Loading students");
-    try{
-      const data=await certified("search_students_v5",{
-        search_text:byId("studentSearchCertified")?.value?.trim()||"",
-        target_class_id:byId("studentClassFilter")?.value||null,
-        target_status:byId("studentStatusFilter")?.value||null,
-        archive_filter:byId("studentArchiveFilter")?.value||"active",
-        page_number:directoryPage,page_size:100
-      });
-      const rows=Array.isArray(data?.rows)?data.rows:[];
-      if(isSystemAdmin()){
-        box.directoryPages={last:lastPage===true,index:directoryPage,size:100,total:Number(data?.total)||rows.length,load:loadCertifiedStudents};
-      }
-      if(!rows.length){box.innerHTML=empty("No student records match the selected filters.");return;}
-      box.innerHTML=`<div class="table-wrap eds-student-directory-scroll" aria-label="Student directory, scroll to view additional students"><table><thead><tr><th>Student</th><th>Admission no.</th><th>Class</th><th>Academic year</th><th>Roll no.</th><th>Status</th><th>Actions</th></tr></thead><tbody>
-        ${rows.map(row=>`<tr><td><div class="cell-main">${studentAvatarHtml(row)}<span class="cell-copy"><strong>${esc([row.first_name,row.middle_name,row.last_name].filter(Boolean).join(" "))}</strong><small>${esc(row.gender||"—")} • ${formatDate(row.date_of_birth)}</small></span></div></td><td><strong class="eds-student-public-admission">${esc(row.public_admission_no||row.admission_no||"—")}</strong>${row.public_admission_no?`<small class="eds-student-canonical-id">System: ${esc(row.admission_no||"")}</small>`:""}</td><td>${esc(row.class_name||"—")}</td><td>${esc(row.academic_year_name||"—")}</td><td>${esc(row.roll_number||"—")}</td><td>${status(row.archived?"archived":row.status)}</td><td><div class="table-actions"><button class="button ghost small" data-student-view="${esc(row.id)}">View</button>${row.enrollment_id&&!row.archived&&["class_teacher","subject_teacher"].includes(currentRole())?`<button class="button outline small" data-student-report="${esc(row.enrollment_id)}" data-student-report-class="${esc(row.class_id||"")}">Report</button>`:""}${canManage&&!row.archived?`<button class="button secondary small" data-student-edit="${esc(row.id)}">Edit</button>`:""}${isSystemAdmin()&&!row.archived?`<button class="button danger small" data-student-archive="${esc(row.id)}">Remove</button>`:""}${isSystemAdmin()&&row.archived?`<button class="button success small" data-student-restore="${esc(row.id)}">Restore</button>`:""}</div></td></tr>`).join("")}
-      </tbody></table></div>`;
-      // Make the visible directory interactive as soon as its verified rows
-      // arrive. Neither individual R2 images nor row-level teacher checks
-      // may hold the global page-ready or connection indicator open.
-      box.querySelectorAll("[data-student-view]").forEach(b=>b.onclick=()=>openStudentRecord(b.dataset.studentView));
-      box.querySelectorAll("[data-student-report]").forEach(b=>b.onclick=()=>{shellState().pendingReportEnrollmentId=b.dataset.studentReport;shellState().reportClassFilter=b.dataset.studentReportClass||"";window.EdusentiaShell?.navigate?.("reports");});
-      box.querySelectorAll("[data-student-edit]").forEach(b=>b.onclick=async()=>{const config=await academicConfig();openStudentEditor({config,years:config?.academic_years||[],classes:config?.classes||[]},b.dataset.studentEdit);});
-      box.querySelectorAll("[data-student-archive]").forEach(b=>b.onclick=()=>archiveStudent(b.dataset.studentArchive));
-      box.querySelectorAll("[data-student-restore]").forEach(b=>b.onclick=()=>restoreStudent(b.dataset.studentRestore));
-      void hydrateStudentPhotos(box);
-      if(currentRole()==="class_teacher")void hydrateStudentEditPermissions(box);
-    }catch(error){box.innerHTML=pageError(error);}
+  async function loadCertifiedStudents(){
+    return renderStudentPage();
+
+    async function renderStudentPage(requestedPage=1,lastPage=false){
+      const directoryPage=isSystemAdmin()&&Number.isInteger(requestedPage)&&requestedPage>0?requestedPage:1;
+      const box=byId("studentCertifiedResults");if(!box)return;
+      const canManage=isSystemAdmin()||["principal","academic_admin","records_officer"].includes(currentRole());
+      box.innerHTML=loading("Loading students");
+      try{
+        const data=await certified("search_students_v5",{
+          search_text:byId("studentSearchCertified")?.value?.trim()||"",
+          target_class_id:byId("studentClassFilter")?.value||null,
+          target_status:byId("studentStatusFilter")?.value||null,
+          archive_filter:byId("studentArchiveFilter")?.value||"active",
+          page_number:directoryPage,page_size:100
+        });
+        const rows=Array.isArray(data?.rows)?data.rows:[];
+        if(isSystemAdmin()){
+          box.directoryPages={last:lastPage===true,index:directoryPage,size:100,total:Number(data?.total)||rows.length,load:renderStudentPage};
+        }
+        if(!rows.length){box.innerHTML=empty("No student records match the selected filters.");return;}
+        box.innerHTML=`<div class="table-wrap eds-student-directory-scroll" aria-label="Student directory, scroll to view additional students"><table><thead><tr><th>Student</th><th>Admission no.</th><th>Class</th><th>Academic year</th><th>Roll no.</th><th>Status</th><th>Actions</th></tr></thead><tbody>
+          ${rows.map(row=>`<tr><td><div class="cell-main">${studentAvatarHtml(row)}<span class="cell-copy"><strong>${esc([row.first_name,row.middle_name,row.last_name].filter(Boolean).join(" "))}</strong><small>${esc(row.gender||"—")} • ${formatDate(row.date_of_birth)}</small></span></div></td><td><strong class="eds-student-public-admission">${esc(row.public_admission_no||row.admission_no||"—")}</strong>${row.public_admission_no?`<small class="eds-student-canonical-id">System: ${esc(row.admission_no||"")}</small>`:""}</td><td>${esc(row.class_name||"—")}</td><td>${esc(row.academic_year_name||"—")}</td><td>${esc(row.roll_number||"—")}</td><td>${status(row.archived?"archived":row.status)}</td><td><div class="table-actions"><button class="button ghost small" data-student-view="${esc(row.id)}">View</button>${row.enrollment_id&&!row.archived&&["class_teacher","subject_teacher"].includes(currentRole())?`<button class="button outline small" data-student-report="${esc(row.enrollment_id)}" data-student-report-class="${esc(row.class_id||"")}">Report</button>`:""}${canManage&&!row.archived?`<button class="button secondary small" data-student-edit="${esc(row.id)}">Edit</button>`:""}${isSystemAdmin()&&!row.archived?`<button class="button danger small" data-student-archive="${esc(row.id)}">Remove</button>`:""}${isSystemAdmin()&&row.archived?`<button class="button success small" data-student-restore="${esc(row.id)}">Restore</button>`:""}</div></td></tr>`).join("")}
+        </tbody></table></div>`;
+        // Make the visible directory interactive as soon as its verified rows
+        // arrive. Neither individual R2 images nor row-level teacher checks
+        // may hold the global page-ready or connection indicator open.
+        box.querySelectorAll("[data-student-view]").forEach(b=>b.onclick=()=>openStudentRecord(b.dataset.studentView));
+        box.querySelectorAll("[data-student-report]").forEach(b=>b.onclick=()=>{shellState().pendingReportEnrollmentId=b.dataset.studentReport;shellState().reportClassFilter=b.dataset.studentReportClass||"";window.EdusentiaShell?.navigate?.("reports");});
+        box.querySelectorAll("[data-student-edit]").forEach(b=>b.onclick=async()=>{const config=await academicConfig();openStudentEditor({config,years:config?.academic_years||[],classes:config?.classes||[]},b.dataset.studentEdit);});
+        box.querySelectorAll("[data-student-archive]").forEach(b=>b.onclick=()=>archiveStudent(b.dataset.studentArchive));
+        box.querySelectorAll("[data-student-restore]").forEach(b=>b.onclick=()=>restoreStudent(b.dataset.studentRestore));
+        void hydrateStudentPhotos(box);
+        if(currentRole()==="class_teacher")void hydrateStudentEditPermissions(box);
+      }catch(error){box.innerHTML=pageError(error);}
+    }
   }
 
   async function openStudentRecord(id){
