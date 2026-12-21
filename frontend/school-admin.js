@@ -240,6 +240,9 @@
       const list=rows.filter(row=>!row.hidden&&row.style.display!=="none"&&(!filter||filter.match(row)));
       const start=(page-1)*limit,shown=new Set(list.slice(start,start+limit));
       rows.forEach(row=>row.classList.toggle("sa-away",!shown.has(row)));
+      if(view==="id_cards"){
+        for(const record of shown)if(record.loadPortrait){record.loadPortrait();delete record.loadPortrait;}
+      }
       info.textContent=list.length?(offset+start+1)+"–"+(offset+Math.min(start+limit,list.length))+" of "+(remote?.total||list.length):"No matching records";
       const pages=Math.max(1,Math.ceil(list.length/limit));
       const jump=p=>{
@@ -300,7 +303,7 @@
         r.dataset.saReady="1";
         const person=label($("strong,.sba-learner",r.cells[0])||r.cells[0]);
         for(const c of r.cells)c.dataset.saLabel=c.colSpan>1?"":headings[c.cellIndex]||"";
-        if(/^(student|staff|teacher|principal|user|learner|applicant|delegate|student \/ staff)$/i.test(headings[0])&&person&&r.cells.length>1&&!$("img,.cell-main,.avatar,input",r.cells[0])){
+        if(/^(student|staff|teacher|principal|user|learner|applicant|delegate|student \/ staff)$/i.test(headings[0])&&person&&r.cells.length>1&&!$("img,.cell-main,.avatar,.reg-person,input",r.cells[0])){
           const words=person.split(/\s+/);r.cells[0].dataset.initials=(words[0][0]+(words.length>1?words.at(-1)[0]:"")).toUpperCase();
         }
         if(view==="students"){
@@ -547,6 +550,7 @@
     if(!form?.academicTerms)return;
     const clazz=$("#timetableClass"),year=$("#timetableYear");
     if(!form.controlsUI){
+      for(const node of [year,clazz])if(!node.options[0]?.value)node.remove(0);
       const term=select("Term",[]),q=search("Search timetable…");
       const field=(name,node)=>{const f=el("label","reg-field",name);f.append(node);return f;};
       const more=row("reg-row reg-extra",field("Academic year",year));
@@ -565,7 +569,7 @@
       const slot=row("reg-slot"),tools=row("reg-row",field("Class",clazz),field("Term",term),filter,reset,slot);
       form.replaceChildren(tools,more);form.className="reg-time";
       const head=$(":scope>.page-head"),actions=row("page-actions reg-actions",q);head.append(actions);
-      const help=el("small","reg-hint");
+      const help=el("small","reg-hint");help.setAttribute("aria-live","polite");
       form.append(help);
       const showTerm=()=>{
         const t=form.academicTerms.find(x=>String(x.id)===term.value);
@@ -604,15 +608,17 @@
       if(split.notes)c[4].append(el("small","",split.notes));
       r.entry=e;
     });
+    const compare=(a,b,direction=1)=>direction*(days.indexOf(a.entry.day_of_week)-days.indexOf(b.entry.day_of_week))||String(a.entry.period_start).localeCompare(String(b.entry.period_start));
+    records.sort(compare);body.append(...records);
     let descending=false;
     const sort=button("Day ⇅",()=>{
       descending=!descending;
       headings[0].setAttribute("aria-sort",descending?"descending":"ascending");
-      records.sort((a,b)=>(descending?-1:1)*(days.indexOf(a.entry.day_of_week)-days.indexOf(b.entry.day_of_week))||String(a.entry.period_start).localeCompare(String(b.entry.period_start)));
+      records.sort((a,b)=>compare(a,b,descending?-1:1));
       body.append(...records);pagers.delete(table);
       $(".sa-pages",container)?.remove();
     },"ghost");
-    headings[0].replaceChildren(sort);
+    headings[0].setAttribute("aria-sort","ascending");headings[0].replaceChildren(sort);
     readTable(table,[q,day,teacher],r=>(!day.value||day.value===r.entry.day_of_week)&&(!teacher.value||teacher.value===r.entry.teacher_name)&&r.textContent.toLowerCase().includes(q.value.trim().toLowerCase()));
   }
   function reports(){
@@ -695,7 +701,7 @@
     $("#idCardSettingsButton").prepend(icon("gear"));print.prepend(icon("download"));print.className="button primary";
     const counts=all("strong",grid).map(label);
     const top=metrics([["card","Issued records",counts[0],"All cards ever issued"],["shield","Active",counts[1],"Currently valid & in use"],["clock","Expired",counts[2],"Past expiry date"],["refresh","Revoked / replaced",counts[3],"Lifecycle controlled"]],"reg-metrics panel");
-    const duo=row("reg-previews");
+    const duo=row("reg-previews"),portraits=new Map();
     for(const kind of ["student","staff"]){
       const list=ctx[kind]?.cards||[],card=list.find(c=>(c.computed_status||c.status)==="active")||list[0];
       const preview=el("button","reg-portrait "+kind);preview.type="button";
@@ -705,7 +711,8 @@
       const logo=row("reg-logo",el("strong","",snap.school?.name||shell.state.boot?.tenant?.name||"")),photo=row("reg-photo",initials(name)),code=row("reg-qr");
       preview.append(logo,photo,row("reg-caption",el("strong","",name),el("small","",card.role_label||card.class_name||card.staff_type||kind),el("small","",card.staff_no||card.admission_no||card.card_number)),code,el("small","reg-valid",card.computed_status||card.status));
       preview.onclick=()=>ctx.preview(card,kind);
-      ctx.artwork(card,kind).then(a=>{
+      const image=ctx.artwork(card,kind);portraits.set(card,image);
+      image.then(a=>{
         if(!preview.isConnected)return;
         if(a.photo)photo.replaceChildren(a.photo);
         if(a.logo)logo.prepend(a.logo);
@@ -717,7 +724,7 @@
     for(const b of all("[data-id-mode]",tabs)){
       b.prepend(icon("people"));b.append(el("span","reg-tag",ctx[b.dataset.idMode]?.cards?.length||0));
     }
-    const stats=el("small","reg-stats");
+    const stats=el("small","reg-stats");stats.setAttribute("aria-live","polite");
     tabs.append(stats,$("#idCardGenerateButton"));
     const q=search("Search by name, role or card number…");
     bar.className="reg-row reg-tools";bar.prepend(q);
@@ -725,9 +732,14 @@
     const expiry=select("All expiry dates",["Within 30 days","Already expired"]);
     const extra=row("reg-row reg-extra",role,expiry);
     const chip=$(".id-card-template-chip",bar);
-    chip.replaceWith(...label(chip).split(" • ").map(s=>tool(s+" ⌄",/Template/.test(s)?"card":"clock",()=>document.getElementById("idCardSettingsButton").click())));
+    const months=mode==="staff"?settings.staff_validity_months:settings.validity_months;
+    chip.replaceWith(...[label(chip).split(" • ")[0],(months||12)+" month validity"].map((s,i)=>tool(s+" ⌄",i?"clock":"card",()=>{
+      document.getElementById("idCardSettingsButton").click();
+      const field=i?(mode==="staff"?"staff_validity_months":"validity_months"):"template_code";
+      document.getElementById("idCardSettingsForm")?.elements[field]?.focus();
+    })));
     bar.append(disclosure("More filters","filter",extra),tool("Reset","refresh",ctx.reset));bar.after(extra);
-    if(!cards.length)return;
+    if(!cards.length){print.disabled=true;stats.textContent="No "+mode+" cards in this filter";return;}
     const check=(title)=>{const c=el("input","");c.type="checkbox";c.setAttribute("aria-label",title);return c;};
     const master=check("Select all printable cards in these results");
     const header=table.tHead.rows[0];
@@ -741,6 +753,17 @@
       box.disabled=!["active","expired"].includes(state);
       const id=person(name,c.email||c.staff_no||c.admission_no,i);
       id.prepend(box);who.replaceChildren(id);
+      const portrait=$(".reg-avatar",id);
+      function showPhoto(photo){
+        if(!photo||!portrait.isConnected)return;
+        // Decoded object URLs may already be revoked. Copy pixels instead of re-fetching a photograph.
+        const canvas=el("canvas","reg-avatar");canvas.width=canvas.height=80;
+        const side=Math.min(photo.width,photo.height);
+        canvas.getContext("2d").drawImage(photo,(photo.width-side)/2,(photo.height-side)/2,side,side,0,0,80,80);
+        portrait.replaceWith(canvas);
+      }
+      if(portraits.has(c))portraits.get(c).then(a=>showPhoto(a.photo)).catch(()=>{});
+      else if(c.snapshot?.[mode]?.photo_url)tr.loadPortrait=()=>ctx.photo(c,mode).then(showPhoto).catch(()=>{});
       const due=el("td","",label(expires).replace(/^Expires /,""));expires?.remove();
       const kind=el("td","",mode==="staff"?"Staff":"Student");
       position.replaceChildren(el("span","reg-tag",c.role_label||c.staff_type||c.class_name||"—"));
@@ -798,6 +821,8 @@
         if(control){control.value=key;control.dispatchEvent(new Event("change"));}
       },"reg-template");
       const face=row("reg-paper paper"+i,icon(["award","star","check"][i]),el("small","",shell.state.boot?.tenant?.name||""),el("strong","",name),el("em","",t?.subtitle||titles[key]));
+      const lines=row("reg-paper-lines",el("i",""),el("i",""),el("i",""));
+      face.append(lines);
       tile.append(face,row("reg-row",icon(["award","star","calendar"][i]),row("",el("strong","",name),el("small","",t?.active===false?"Inactive":titles[key]))));
       tile.disabled=t?.active===false;
       gallery.append(tile);

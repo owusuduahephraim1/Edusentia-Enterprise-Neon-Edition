@@ -884,6 +884,12 @@
       const printButton=byId("idCardPrintButton");
       if(role()==="system_admin")printButton.register={
         student,staff,mode,settings,reset:()=>{local.idCards={mode};renderIdCards();},
+        photo:async(card,kind)=>{
+          const p=card.snapshot?.[kind];
+          if(!p?.photo_url)return;
+          const blob=kind==="staff"?await api().downloadStaffPhoto(p.photo_url):await api().downloadStudentPhoto(p.id||card.student_id,p.photo_url);
+          return idCardBlobImage(blob);
+        },
         artwork:async(card,kind)=>{
           const snap=card.snapshot||{},token=card.verification_token||snap.card?.verification_token;
           const assets=await idCardAssets({...card,snapshot:{...snap,principal:{}}},kind);

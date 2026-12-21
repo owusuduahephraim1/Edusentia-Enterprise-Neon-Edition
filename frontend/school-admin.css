@@ -559,3 +559,50 @@ body #appShell.sa-admin .topbar{
 @media(max-width:490px){
   #appShell.sa-admin.reg-page #content .reg-previews {grid-template-columns:1fr;width:min(320px,100%)}
 }
+
+#appShell.sa-admin.reg-page .topbar {background:#f4f7fcf7!important}
+#appShell.sa-admin.reg-page #content {
+  & .reg-segment .button[aria-pressed=true], & .sa-pages .button.primary {background:#092557!important;border-color:#092557!important;color:white!important}
+  & .reg-band .button[data-release] {background:#00845c!important;border-color:#00845c!important}
+  & #timetableResults .sa-trigger, & #reportResults .button[data-report-delete] {border-color:transparent!important;background:none!important;box-shadow:none}
+  & #reportResults .sa-table progress {appearance:none;border:0;border-radius:4px;overflow:hidden}
+  & #reportResults progress::-webkit-progress-bar {background:#e5eaf3}
+  & #reportResults progress::-webkit-progress-value {background:#2da486;border-radius:3px}
+  & #reportResults tr:nth-child(3n+1) progress::-webkit-progress-value {background:#447ade}
+  & .reg-paper-lines {width:60%;display:grid;grid-template-columns:1fr 14% 1fr;gap:8%;align-items:center;margin:auto}
+  & .reg-paper-lines i {height:1px;background:#c6b08c}
+  & .reg-paper-lines i:nth-child(2) {height:auto;aspect-ratio:1;border-radius:50%;background:radial-gradient(#e9c676 40%,#a1772f 42% 48%,#f9df94 51%,#b49354);box-shadow:0 2px 3px #04142a24}
+  & .paper0:before {content:"";position:absolute;inset:5%;border:1px solid #b69959;border-radius:10px}
+  & .paper2 .reg-paper-lines i {background:#82cbd2}
+  & .reg-qr {background:white;padding:3%;position:relative;z-index:1}
+  & .reg-qr:empty {display:none}
+  & .reg-logo {max-width:70%}
+  & .reg-valid {background:#083460;border-radius:3px;padding:1% 2%;font-size:3.5cqi}
+  & .reg-tabs .reg-tag {font-size:11px}
+  & .reg-tabs .reg-stats {margin-right:5px}
+  & .reg-portrait {gap:3%;grid-template-columns:24% 1fr 23%}
+  & .reg-portrait .reg-caption {font-size:4.7cqi}
+  & .reg-portrait .reg-caption small {overflow-wrap:anywhere}
+  & .reg-portrait .reg-photo {align-self:center}
+  & .reg-stats:empty {display:none}
+  & .reg-tools .button {padding:7px 10px}
+  & .reg-tools :is(.button,select) {font-size:12px}
+  & .reg-issues summary strong {font-size:14px}
+}
+@media(min-width:851px){
+  #appShell.sa-admin.reg-page #content[data-sa-view=id_cards] {
+    & .sa-table :is(td,th) {padding-inline:7px}
+    & .sa-table td:nth-child(3) {white-space:nowrap!important}
+    & .sa-table .table-actions {gap:4px;justify-content:flex-start}
+    & .sa-table .table-actions .button {padding:6px 8px;min-height:32px;font-size:12px}
+    & .sa-table code {font-size:12px}
+    & .reg-person {gap:6px}
+  }
+}
+@media(min-width:1340px){
+  #appShell.sa-admin.reg-page #content[data-sa-view=id_cards] .sa-table td:last-child {width:241px}
+}
+@media(max-width:850px){
+  #appShell.sa-admin.reg-page #content .toolbar:has(#reportSearch) label {display:flex;width:100%;flex-basis:100%}
+  #appShell.sa-admin.reg-page #content #reportSearch {width:100%!important}
+}
