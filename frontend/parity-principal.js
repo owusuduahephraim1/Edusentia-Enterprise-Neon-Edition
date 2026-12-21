@@ -321,6 +321,47 @@
       await paintSignature(host.querySelector("img"),data?.signature_path);
     }catch(error){host.innerHTML=pageError(error);}
   }
+  // The shared shell also serves account recovery and other portals. Use the
+  // workspace registration API to supply a read-only Principal dashboard.
+  const shell=window.EdusentiaShell;
+  const sharedDashboard=shell.orderedNavItems().find(item=>item.id==="dashboard")?.render;
+  async function renderPrincipalDashboard(){
+      const {state}=shell;
+      if(state.initialDashboardBootstrap&&state.boot)state.initialDashboardBootstrap=false;
+      else state.boot=await api().bootstrap();
+      const data=state.boot;
+      const terms=Array.isArray(data.terms)?data.terms:[],years=Array.isArray(data.academic_years)?data.academic_years:[],term=terms.find(item=>item.is_active)||terms[0]||null,year=years.find(item=>item.is_active)||years.find(item=>String(item.id)===String(term?.academic_year_id))||years[0]||null;
+      const [metrics,signatureRecord]=await Promise.all([
+        certified("get_role_dashboard",{target_term_id:term?.id||null}).catch(()=>({})),
+        certified("get_my_headteacher_signature",{}).catch(error=>({linked:false,error:friendly(error)}))
+      ]);
+      const statuses=metrics?.by_status||{},reports=Number(metrics?.reports||0),published=Number(metrics?.published||0),completion=reports?Math.round(published/reports*100):0;
+      const signatureLinked=signatureRecord?.linked!==false&&Boolean(signatureRecord?.id||signatureRecord?.full_name||signatureRecord?.signature_path);
+      byId("content").innerHTML=`
+        <div class="page-head eds-principal-dashboard-head"><div><h3>Principal Dashboard</h3><p>School performance, approvals, and publication</p></div><div class="page-actions"><button class="button secondary" data-dashboard-view="teacher_library">Review Lesson Plans</button><button class="button secondary" data-dashboard-view="reports">Review Report Cards</button><button class="button secondary" data-dashboard-view="delegations">Emergency Delegation</button></div></div>
+        <section class="stat-grid">
+          <article class="stat-card"><span class="stat-icon blue">◉</span><div><span>Active Students</span><strong>${Number(metrics?.active_students||0)}</strong></div></article>
+          <article class="stat-card"><span class="stat-icon gold">⌛</span><div><span>Awaiting Action</span><strong>${Number(metrics?.pending_review||0)}</strong></div></article>
+          <article class="stat-card"><span class="stat-icon green">✓</span><div><span>Published Reports</span><strong>${published}</strong></div></article>
+          <article class="stat-card"><span class="stat-icon purple">%</span><div><span>Published Average</span><strong>${Number(metrics?.average||0).toFixed(1)}%</strong></div></article>
+        </section>
+        <section class="panel signature-panel" style="margin-top:18px"><div class="panel-header"><div><h3>Digital Signature</h3><p>The current signature replaces any signature embedded in report templates</p></div>${status(signatureRecord?.signature_path?"uploaded":"not uploaded")}</div>
+          <div class="panel-body signature-layout">
+            <div class="signature-preview-wrap">${signatureRecord?.signature_path?'<img id="principalDashboardSignaturePreview" alt="Principal signature">':'<div class="signature-empty">No signature uploaded</div>'}</div>
+            <div class="form-stack"><div><strong>${esc(signatureRecord?.full_name||"Principal")}</strong><p class="muted">${signatureLinked?"Managed by your school System Admin. Contact them to request a change.":esc(signatureRecord?.error||"Ask the System Administrator to link this account to a Principal record.")}</p></div>
+            </div>
+          </div>
+        </section>
+        <div class="grid two" style="margin-top:18px">
+          <section class="panel"><div class="panel-header"><div><h3>Current Academic Period</h3><p>${esc(year?.name||"No active academic year")} • ${esc(term?.name||"No active term")}</p></div></div><div class="panel-body"><div class="metric-row"><div class="metric eds-metric-draft"><span>Draft</span><strong>${Number(statuses.draft||0)}</strong></div><div class="metric eds-metric-submitted"><span>Submitted</span><strong>${Number(statuses.submitted||0)}</strong></div><div class="metric eds-metric-approved"><span>Approved</span><strong>${Number(statuses.approved||0)}</strong></div><div class="metric eds-metric-completion"><span>Completion</span><strong>${completion}%</strong></div></div><div class="progress"><span style="width:${completion}%"></span></div></div></section>
+          <section class="panel"><div class="panel-header"><div><h3>Class Performance</h3><p>Published report averages</p></div></div><div class="panel-body"><div class="bar-list">${Array.isArray(metrics?.class_performance)&&metrics.class_performance.length?metrics.class_performance.map(row=>`<div class="bar-item"><label>${esc(row.class_name||"Class")}</label><div class="bar-track"><span style="width:${Math.min(100,Number(row.average||0))}%"></span></div><b>${Number(row.average||0).toFixed(1)}</b></div>`).join(""):'<div class="empty"><strong>No published results</strong></div>'}</div></div></section>
+        </div>
+        <section class="panel" style="margin-top:18px"><div class="panel-header"><div><h3>Recent Report Cards</h3><p>Latest authorised activity</p></div><button class="button secondary small" data-dashboard-view="reports">View reports</button></div><div class="table-wrap"><table><thead><tr><th>Student</th><th>Class</th><th>Term</th><th>Status</th><th>Average</th><th>Updated</th></tr></thead><tbody>${Array.isArray(metrics?.recent)&&metrics.recent.length?metrics.recent.map(row=>`<tr><td>${esc(row.student_name||row.full_name||"—")}</td><td>${esc(row.class_name||"—")}</td><td>${esc(row.term_name||"—")}</td><td>${status(row.status||"draft")}</td><td>${row.average==null?"—":esc(Number(row.average||0).toFixed(1)+"%")}</td><td>${formatDateTime(row.updated_at||row.published_at)}</td></tr>`).join(""):'<tr><td colspan="6"><div class="empty"><strong>No report cards</strong><span>Records will appear here when available.</span></div></td></tr>'}</tbody></table></div></section>`;
+      byId("content").querySelectorAll("[data-dashboard-view]").forEach(button=>button.onclick=()=>shell.navigate(button.dataset.dashboardView));
+      await paintSignature(byId("principalDashboardSignaturePreview"),signatureRecord?.signature_path);
+  }
+  if(sharedDashboard)registerView({id:"dashboard",render:()=>role()==="principal"?renderPrincipalDashboard():sharedDashboard()});
+
   registerView({id:"headteachers",label:"Principals",icon:"★",subtitle:"Principal records and appointments",permission:"manage_headteachers",render:renderPrincipal});
   registerView({id:"principal-signature",label:"My Signature",icon:"✎",subtitle:"Principal signing identity for reports",roles:["principal"],render:renderMySignature});
 })();

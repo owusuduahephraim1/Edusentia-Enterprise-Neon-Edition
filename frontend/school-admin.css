@@ -668,7 +668,14 @@ body #appShell.sa-admin .topbar{
   &.pr-grid td{display:block}
   &.pr-grid td:not(:first-child)::before{content:attr(data-sa-label);display:block;color:#526588;font-size:12px}
   @media(min-width:901px){
-    & td{padding-block:22px}
+    & td{padding:22px 8px}
+    & th{padding-inline:8px}
+    & td:nth-child(4) button,& td .pr-badge,& .sa-pages .reg-row{white-space:nowrap}
+    & .pr-tools .pr-btn{padding:6px;gap:4px}
+    & .pr-tools{gap:4px}
+    & .pr-detail{font-size:12px}
+    & .sa-pages .reg-row{flex-shrink:0;width:auto}
+    & .sa-pages select{width:78px!important}
     & .cell-main{gap:10px}
     & td:last-child{width:22%}
     &.pr-grid td:last-child{width:auto}

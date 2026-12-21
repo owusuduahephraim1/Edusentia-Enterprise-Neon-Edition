@@ -18,6 +18,7 @@ function fixtures(){
       return {headteacher_id:"test-0",configured:true};
     }
     return ({
+    get_my_headteacher_signature:{full_name:"Example School Principal",signature_path:window.qaSignature},
     get_student_record_v5:{student:rows[10]},get_role_dashboard:metrics,get_academic_configuration:config,search_students_v5:{rows:directory.slice(((args.page_number||1)-1)*100,(args.page_number||1)*100),total:directory.length},
     backup_dashboard:{backups:[{id:"latest",created_at:"2026-12-20T00:00:00Z",status:"completed",verification_status:"verified"}]},
     academic_analytics:{summary:{students:24,average:78.2,reports:24,attendance_rate:92},subjects:[{subject_name:"Creative Arts",average:70}],classes:[{class_name:"Basic 4",students:24,average:78.2}]},
@@ -151,6 +152,16 @@ for(const width of [1440,390,320,1024]){
       assert.match(await page.locator("#prCount").innerText(),/0 results/);
       await page.locator('[data-pr="clear"]').click();
       await page.locator(".pr-thumb").waitFor();
+      await page.evaluate(async()=>{
+        const s=EdusentiaShell;
+        s.state.session.membership.role="principal";
+        s.state.boot.capabilities.role="principal";
+        await s.navigate("dashboard");
+      });
+      await page.locator("#principalDashboardSignaturePreview").waitFor();
+      assert.equal(await page.locator(".signature-panel input,.signature-panel button").count(),0);
+      assert.match(await page.locator(".signature-panel").innerText(),/Managed by your school System Admin/);
+      await page.evaluate(async()=>{qaStart();EdusentiaShell.state.boot.capabilities.role="system_admin";await EdusentiaShell.navigate("headteachers");});
     }
     if(view==="dashboard"){
       assert.equal(await page.locator(".stat-card.sa-kpi").count(),4);
