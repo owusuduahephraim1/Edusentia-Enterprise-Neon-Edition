@@ -103,6 +103,8 @@ async function checkPageEnd(page,view,width,role){
       await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
     };
     const old=root.scrollTop;
+    const pager=document.querySelector("#sbaGrid + .sa-pages");
+    if(view==="sba_scores"&&pager)pager.querySelector("button:last-child").click();
     await scroll(root.scrollHeight);
     const gap=Math.round(innerHeight-shell.getBoundingClientRect().bottom);
     const grid=document.querySelector("#sbaGrid");
@@ -111,12 +113,14 @@ async function checkPageEnd(page,view,width,role){
       const save=document.querySelector("#sbaSaveAll"),last=grid.querySelector("tbody tr:not([hidden]):last-child");
       result.nested=grid.scrollHeight-grid.clientHeight;
       result.save=!!save&&save.getBoundingClientRect().bottom<=innerHeight+1&&save.getBoundingClientRect().top>0;
+      if(!last)throw new Error("Missing final SBA learner");
       if(last){
         last.scrollIntoView({block:"center",behavior:"instant"});
         const rect=last.getBoundingClientRect();
         result.last=rect.top<innerHeight&&rect.bottom>document.querySelector(".topbar").getBoundingClientRect().bottom;
       }
     }
+    if(view==="sba_scores"&&pager)pager.querySelector("button:first-child").click();
     await scroll(old);
     return result;
   },view);
