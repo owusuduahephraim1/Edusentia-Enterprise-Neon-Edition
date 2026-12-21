@@ -1,0 +1,46 @@
+name: Administrator-managed school signatures (OWNER-PROTECTED)
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'scripts/school-signature-schools.mjs'
+      - 'database/reference-compat/0126_school_signature.sql'
+      - 'tests/school-signature-0126.sql'
+      - '.github/workflows/school-signature-0126.yml'
+  push:
+    branches: [main]
+    paths: ['.github/workflows/school-signature-0126.yml']
+permissions:
+  contents: read
+concurrency:
+  group: cloudflare-worker-production
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Principal view-only, admin uploads, tenant, version and MFA controls in disposable PostgreSQL
+        run: |
+          set -euo pipefail
+          node --check scripts/school-signature-schools.mjs
+          sudo systemctl start postgresql
+          sudo -u postgres psql -X -v ON_ERROR_STOP=1 < <(sed -e '/^\\ir .*0051/r database/reference-compat/0051_r2_upload_metadata_api.sql' -e '/^\\ir .*0126/r database/reference-compat/0126_school_signature.sql' -e '/^\\ir /d' tests/school-signature-0126.sql)
+  release:
+    needs: verify
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'owusuduahephraim1/Edusentia-Enterprise-Neon-Edition' && github.actor == 'owusuduahephraim1' && github.triggering_actor == github.actor
+    environment: paystack-live-verification
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          path: release
+          persist-credentials: false
+      - name: Verify school identities, apply signature control migration and verify template lock
+        env:
+          BOOTSTRAP_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL || secrets.DATABASE_URL }}
+        run: node release/scripts/school-signature-schools.mjs
