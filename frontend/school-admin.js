@@ -147,7 +147,7 @@
       const link=button("Link login in Users and Access",()=>$('[data-view="users"]',nav)?.click());
       controls[0].parentNode.append(link);controls.push(link);
     }
-    if(!["students","teachers","headteachers","staff","accounts","delegations","timetable","academics","student_services"].includes(view))return;
+    if(!["students","teachers","staff","accounts","delegations","timetable","academics","student_services"].includes(view))return;
     if(view==="academics"&&(!cell.querySelector("[data-class-edit],[data-assignment-edit],[data-subject-edit]")))return;
     if(view==="student_services"&&controls.length<3&&!$('[data-sstab="admissions"].on'))return;
     const holder=controls[0].parentElement;
@@ -270,7 +270,7 @@
     if(filter?.bar){host.before(filter.bar);filter.bar.oninput=()=>{page=1;draw();};}
     for(const control of filter?.controls||[])control.addEventListener("input",()=>{if(footer.isConnected){page=1;draw();}},{signal:filter.signal});
     host.after(footer);footer.append(info,group);draw();
-    if(view==="id_cards"){
+    if(view==="id_cards"||view==="headteachers"){
       const count=select("Rows per page",[10,20,50]);count.remove(0);count.value="10";
       count.onchange=()=>{limit=Number(count.value);page=1;draw();};
       footer.append(row("reg-row","Rows per page",count));
@@ -438,9 +438,6 @@
     }
     if(view==="accounts"&&$("#accountantDirectorySearch")&&!$(".sa-notice")){
       notice($("#accountantDirectorySearch").closest(".panel"),"Add and maintain Accountant directory records. Login accounts are created separately in Users and Access.");
-    }
-    if(view==="headteachers"&&$("#principalAdvancedResults table")&&!$(".sa-notice")){
-      notice($("#principalAdvancedResults"),"Principals upload and manage their own report signature under My Signature.","sa-secure");
     }
     if(view==="history"){
       const number=all(".metric").find(n=>/^admission number/i.test(label(n)));

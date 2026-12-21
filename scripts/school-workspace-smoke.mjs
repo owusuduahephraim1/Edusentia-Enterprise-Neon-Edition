@@ -11,7 +11,14 @@ function fixtures(){
   const config={terms,academic_years:[{id:"year",is_active:true,name:"2026/2027"}],classes:[{id:"class",name:"Basic 4"}],subjects:[],schemes:[],grading_scales:[]};
   const data={...config,capabilities:{role:"system_admin",assuranceLevel:2},tenant:{name:"Example International School",code:"QA001"},license:{plan:{name:"Professional",feature_flags:{}}},metrics};
   const directory=Array.from({length:105},(_,i)=>({...rows[i%24],status:"active",id:"pupil-"+i,last_name:"Student "+(i+1)}));
-  const rpc=async (key,args={})=>({
+  const rpc=async (key,args={})=>{
+    if(key==="set_my_headteacher_signature"){
+      if(args.expected_updated_at!==rows[0].updated_at||args.target_signature_path!=="principal-signatures/test-0.png")throw Error("Wrong principal or version");
+      window.qaSignature=args.target_signature_path;
+      return {headteacher_id:"test-0",configured:true};
+    }
+    return ({
+    get_my_headteacher_signature:{full_name:"Example School Principal",signature_path:window.qaSignature},
     get_student_record_v5:{student:rows[10]},get_role_dashboard:metrics,get_academic_configuration:config,search_students_v5:{rows:directory.slice(((args.page_number||1)-1)*100,(args.page_number||1)*100),total:directory.length},
     backup_dashboard:{backups:[{id:"latest",created_at:"2026-12-20T00:00:00Z",status:"completed",verification_status:"verified"}]},
     academic_analytics:{summary:{students:24,average:78.2,reports:24,attendance_rate:92},subjects:[{subject_name:"Creative Arts",average:70}],classes:[{class_name:"Basic 4",students:24,average:78.2}]},
@@ -20,14 +27,14 @@ function fixtures(){
     get_id_card_console:{stats:{issued:2,active:2},cards:rows.slice(0,2).map((r,i)=>({...r,card_number:"QA-SCH-482"+i,verification_token:"11111111-1111-4111-8111-111111111111",status:"active",issue_date:"2026-01-13",expires_on:"2027-01-12"}))},
     get_staff_id_card_console:{stats:{issued:1,active:1},cards:[{id:"st1",staff_name:"Test Teacher",staff_no:"QA-T001",role_label:"Teacher",status:"active",card_number:"QA-EMP-123",issue_date:"2026-01-13",expires_on:"2027-01-12"}]},
     get_class_timetable_console:{class:config.classes[0],academic_year:config.academic_years[0],can_manage:true,entries:[{id:"period2",day_of_week:"Wednesday",period_start:"09:00",period_end:"09:45",teacher_name:"Other Teacher",subject_name:"Science",notes:"Room: Lab"}, {notes:"Room: Room 1",id:"period",day_of_week:"Monday",period_start:"08:00",period_end:"08:45",teacher_name:"Test Teacher",subject_name:"Mathematics"}]},
-    list_report_cards_v6:{rows,total:24},list_headteachers:{rows:rows.slice(0,1)},list_teachers:{rows:rows.slice(0,3)},
+    list_report_cards_v6:{rows,total:24},list_headteachers:{rows:[{...rows[0],full_name:"Example School Principal",staff_no:"QA-STF-00001",active:true,profile_role:"principal",profile_id:"example",profile_active:true,phone:"000 000 0000",email:"principal@qa.invalid",signature_path:window.qaSignature}]},list_teachers:{rows:rows.slice(0,3)},
     list_school_closures:[{id:"school-break",closure_type:"public_holiday",reason:"School holiday",start_date:"2026-09-15",end_date:"2026-09-15"}],
     get_school_license_capacity_console:{capacity:[{used:24,limit:500}],snapshot:{expires_at:"2026-12-21"},plan:{name:"Professional",code:"professional"}},
     list_audit_events_v2:{rows:[{action:"SELECT",created_at:"2026-12-21T08:00Z",record_id:"00000000-0000-4444-bbbb-555555555555",table_name:"school_records"}]},
     list_profiles_with_access:{profiles:rows.map(r=>({...r,email:r.id+"@qa.invalid",active:true,role:"class_teacher",access:[]}))},
     list_audit_archives_v1:{rows:[]}
-  }[key]||{});
-  window.EdusentiaApi={bootstrap:async()=>data,certifiedRpc:async (key,args)=>({result:await rpc(key,args)}),licenseStatus:async()=>data};
+  }[key]||{});};
+  window.EdusentiaApi={uploadFile:async(file,scope)=>{window.qaImage=file;return {objectKey:scope+"/"+file.name};},downloadFile:async()=>window.qaImage,bootstrap:async()=>data,certifiedRpc:async (key,args)=>({result:await rpc(key,args)}),licenseStatus:async()=>data};
   const empty=async()=>({});
   Object.assign(EdusentiaApi,{scheduledBackup:async()=>({mode:"off"}),billingCatalog:async()=>({checkoutReady:true,currentPlanCode:"professional",prices:[]}),guardianAccountRecords:empty,ghanaProfile:async()=>({profile:{levels:[],evidence:{}}}),ghanaReadiness:empty,ghanaExamReadiness:empty,ghanaAcademicAlignment:empty,ghanaCurriculum:empty,
     request:async(url,options)=>({result:url.includes("school-readiness")?{issues:[{class_name:"Basic 4",subject_name:"Science",teacher:"Test Teacher",issue:"Missing scores",affected:8}],learners:24,published:16,blocked:8,writable:true,ready:false,classes:1}:
@@ -130,6 +137,31 @@ for(const width of [1440,390,320,1024]){
       await page.locator('[data-id-mode="staff"]').click();
       await page.locator("[data-id-preview=st1]").waitFor();
       assert.match(await page.locator(".reg-tabs").innerText(),/1 of 1/);
+    }
+    if(view==="headteachers"){
+      await page.locator('[data-pr="profile"]').click();
+      await page.locator("#prManageSign").click();
+      assert.equal(await page.locator("#signSave").isDisabled(),true);
+      await page.locator("#signImage").setInputFiles({name:"sample.png",mimeType:"image/png",buffer:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=","base64")});
+      await page.locator("#signSave").click();
+      await page.locator(".pr-thumb").waitFor({timeout:5000});
+      await page.locator('[data-pr="signature"]').click();
+      assert.equal(await page.locator("#removeSign").isVisible(),true);
+      await page.locator("#signCancel").click();
+      await page.locator("#principalAdvancedSearch").fill("no matches");
+      assert.match(await page.locator("#prCount").innerText(),/0 results/);
+      await page.locator('[data-pr="clear"]').click();
+      await page.locator(".pr-thumb").waitFor();
+      await page.evaluate(async()=>{
+        const s=EdusentiaShell;
+        s.state.session.membership.role="principal";
+        s.state.boot.capabilities.role="principal";
+        await s.navigate("dashboard");
+      });
+      await page.locator("#principalDashboardSignaturePreview").waitFor();
+      assert.equal(await page.locator(".signature-panel input,.signature-panel button").count(),0);
+      assert.match(await page.locator(".signature-panel").innerText(),/Managed by your school System Admin/);
+      await page.evaluate(async()=>{qaStart();EdusentiaShell.state.boot.capabilities.role="system_admin";await EdusentiaShell.navigate("headteachers");});
     }
     if(view==="dashboard"){
       assert.equal(await page.locator(".stat-card.sa-kpi").count(),4);

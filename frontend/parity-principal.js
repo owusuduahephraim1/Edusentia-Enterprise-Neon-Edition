@@ -30,12 +30,14 @@
     }));
   }
   async function renderPrincipal(){
+    if(isSystemAdmin())return renderAdminDirectory();
     byId("content").innerHTML=`<div class="page-head"><div><h3>Principal</h3><p>Certified Principal record, account link and photograph.</p></div><div class="page-actions"><button id="principalAdvancedAdd" class="button primary" type="button">Add Principal</button></div></div><section class="panel"><div class="toolbar"><label class="search"><input id="principalAdvancedSearch" type="search" placeholder="Search name, staff no. or contact"></label><select id="principalAdvancedArchive"><option value="active">Current</option><option value="archived">Archived</option><option value="all">All</option></select><button id="principalAdvancedSearchButton" class="button secondary" type="button">Search</button></div><div id="principalAdvancedResults">${loading("Loading Principal records")}</div></section>`;
     byId("principalAdvancedAdd").onclick=()=>openPrincipalEditor();
     byId("principalAdvancedSearchButton").onclick=loadAdvancedPrincipals;byId("principalAdvancedArchive").onchange=loadAdvancedPrincipals;
     await loadAdvancedPrincipals();
   }
   async function loadAdvancedPrincipals(requestedPage=1,lastPage=false){
+    if(isSystemAdmin()&&byId("principalRegister"))return byId("principalRegister").reload();
     const directoryPage=isSystemAdmin()&&Number.isInteger(requestedPage)&&requestedPage>0?requestedPage:1;
     const box=byId("principalAdvancedResults");if(!box)return;box.innerHTML=loading("Loading Principal records");
     try{
@@ -108,16 +110,257 @@
   async function archivePrincipal(id){if(!await window.EdusentiaConfirm("Remove this Principal record?"))return;try{const removed=await certified("archive_headteacher",{target_headteacher_id:id,reason_text:"Principal removed from active records"});if(removed!==true)throw new Error("The remove operation did not complete.");await loadAdvancedPrincipals();}catch(error){alert(friendly(error));}}
   async function restorePrincipal(id){try{const restored=await certified("restore_headteacher",{target_headteacher_id:id,reason_text:"Principal restored to active records"});if(restored!==true)throw new Error("The restore operation did not complete.");await loadAdvancedPrincipals();}catch(error){alert(friendly(error));}}
 
+  const live=row=>!row.deleted_at&&row.active!==false;
+  const linked=row=>!!row.profile_id&&row.profile_active===true&&["principal","headteacher"].includes(row.profile_role);
+  const schoolName=()=>window.EdusentiaShell.state.boot?.tenant?.name||"";
+  const pictograms={
+    seal:"M12 2a8 8 0 1 0 .01 0M8 10l3 3 5-6M7 17l-1 5 6-3 6 3-1-5",
+    eye:"M2 12Q12-4 22 12Q12 28 2 12M12 9a3 3 0 1 0 .01 0",
+    add:"M12 2a10 10 0 1 0 .01 0M12 7v10M7 12h10",link:"M14 4h6v6m0-6-10 10M10 6H4v14h14v-6",
+    edit:"M4 16 17 3l4 4L8 20l-5 1zM14 6l4 4",trash:"M3 6h18M6 6l1 15h10l1-15M9 6V3h6v3M10 10v7m4-7v7",
+    search:"M10 3a7 7 0 1 0 .01 0M15 15l6 6",filter:"M2 4h20l-8 9v7l-4-2v-5z",
+    download:"M12 3v12l-5-5m5 5 5-5M4 16v5h16v-5",tiles:"M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
+    call:"M4 3h4l2 5-3 2q3 5 7 7l2-3 5 2v4C13 24 0 11 4 3z",mail:"M2 5h20v14H2zM2 6l10 7 10-7",
+    user:"M12 3a4 4 0 1 0 .01 0M4 21v-2a8 5 0 0 1 16 0v2",copy:"M9 9h12v12H9zM5 15H3V3h12v2"
+  };
+  const glyph=k=>`<svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${pictograms[k]}"/></svg>`;
+  async function paintSignature(img,path){
+    if(!img||!path)return;
+    try{
+      const blob=await api().downloadFile(path);
+      if(!img.isConnected)return;
+      const url=URL.createObjectURL(blob);
+      img.src=url;
+      try{await img.decode();}finally{URL.revokeObjectURL(url);}
+    }catch{if(img.isConnected)img.replaceWith(document.createTextNode("Preview unavailable"));}
+  }
+  async function account(row){
+    await window.EdusentiaShell.navigate("users");
+    const field=byId("userSearch");
+    if(field&&isSystemAdmin()){field.value=row.profile_email||row.full_name||"";field.dispatchEvent(new Event("input"));}
+  }
+  function signaturePanel(row){
+    if(!isSystemAdmin()||!live(row))return;
+    const old=!!row.signature_path;
+    openModal(old?"Manage report signature":"Upload report signature",`${row.full_name} • ${schoolName()}`,`
+      <form id="signForm" class="form-stack">
+        <p>Use the principal’s authorised signature. Changes apply to new and regenerated documents. Stored copies and approval history stay unchanged.</p>
+        ${old?'<strong>Current signature</strong><img id="currentSign" alt="Current principal signature" class="pr-sign-large">':""}
+        <label class="field"><span>${old?"Replacement":"Signature"} image</span><input id="signImage" type="file" accept="image/png,image/jpeg,image/webp" required>
+        <small>PNG, JPEG or WebP, up to 5 MB. A transparent background works best.</small></label>
+        <img id="nextSign" alt="Selected signature preview" class="pr-sign-large" hidden>
+        <p id="signFeedback" role="alert" class="form-message hidden"></p>
+      </form>`,
+      `${old?'<button id="removeSign" type="button" class="button danger">Remove signature</button>':""}<button id="signCancel" class="button ghost" type="button">Cancel</button><button type="submit" form="signForm" id="signSave" class="button primary" disabled>${old?"Replace signature":"Upload signature"}</button>`);
+    const form=byId("signForm"),input=byId("signImage"),preview=byId("nextSign"),save=byId("signSave"),remove=byId("removeSign");
+    void paintSignature(byId("currentSign"),row.signature_path);
+    byId("signCancel").onclick=closeModal;
+    let selected=null,pending=false;
+    input.onchange=async()=>{
+      save.disabled=true;selected=null;preview.hidden=true;
+      const file=input.files[0];showMessage("signFeedback","");
+      if(!file)return;
+      if(!["image/png","image/jpeg","image/webp"].includes(file.type)||!file.size||file.size>5242880)return showMessage("signFeedback","Choose a PNG, JPEG or WebP image up to 5 MB.");
+      const url=URL.createObjectURL(file);
+      try{
+        preview.src=url;await preview.decode();
+        if(file!==input.files[0])return;
+        preview.hidden=false;save.disabled=false;selected=file;
+      }catch{if(input.files[0]===file)showMessage("signFeedback","This image could not be opened.");}
+      finally{URL.revokeObjectURL(url);}
+    };
+    async function commit(clear){
+      if(pending||!isSystemAdmin()||(!clear&&!selected))return;
+      if(!row.updated_at)return showMessage("signFeedback","Refresh the directory before continuing.");
+      pending=true;input.disabled=save.disabled=true;if(remove)remove.disabled=true;
+      try{
+        if(clear&&!await window.EdusentiaConfirm("Remove the signature for "+row.full_name+"? New documents may need a replacement before issue."))return;
+        if(!form.isConnected||!isSystemAdmin())return;
+        let path="remove/"+row.id;
+        if(!clear){
+          const ext={"image/png":"png","image/jpeg":"jpg","image/webp":"webp"}[selected.type];
+          const file=new File([selected],row.id+"."+ext,{type:selected.type});
+          const result=await api().uploadFile(file,"principal-signatures");
+          path=result.objectKey;
+          if(!path)throw Error("The school could not confirm this upload.");
+        }
+        const result=await certified("set_my_headteacher_signature",{target_signature_path:path,expected_updated_at:row.updated_at});
+        if(result?.headteacher_id!==row.id||result.configured!==!clear)throw Error("Refresh to check the signature status.");
+        if(form.isConnected)closeModal();
+        window.EdusentiaNotify(clear?"Signature removed":"Signature saved",row.full_name,"success");
+        if(byId("principalAdvancedResults"))await loadAdvancedPrincipals();
+      }catch(e){if(form.isConnected)showMessage("signFeedback",friendly(e));}
+      finally{pending=false;input.disabled=false;save.disabled=!selected;if(remove)remove.disabled=false;}
+    }
+    form.onsubmit=e=>{e.preventDefault();return commit(false);};
+    if(remove)remove.onclick=()=>commit(true);
+  }
+  function viewPrincipal(r){
+    openModal("Principal profile",schoolName(),`<section class="panel pad"><div class="cell-main">${principalAvatarHtml(r)}<strong>${esc(r.full_name)}</strong></div>
+      <div class="detail-grid">${[["Staff number",r.staff_no],["Phone",r.phone],["Email",r.profile_email||r.email],["Account",r.profile_id?(linked(r)?"Active":"Inactive"):"Not linked"],["Signature",r.signature_path?"Uploaded":"Pending upload"],["Signature updated",formatDateTime(r.signature_updated_at)]].map(([k,v])=>`<div><span>${k}</span><strong>${esc(v||"—")}</strong></div>`).join("")}</div>
+      ${r.signature_path?'<img id="profileSign" alt="Report signature" class="pr-sign-large">':""}</section>`,
+      '<button class="button ghost" id="prClose">Close</button>'+(live(r)?'<button class="button primary" id="prManageSign">Manage signature</button>':""));
+    byId("prClose").onclick=closeModal;
+    void hydratePrincipalPhotos(modal());void paintSignature(byId("profileSign"),r.signature_path);
+    if(byId("prManageSign"))byId("prManageSign").onclick=()=>{closeModal();signaturePanel(r);};
+  }
+  async function renderAdminDirectory(){
+    const subtitle=byId("pageSubtitle");
+    if(subtitle)subtitle.textContent=`Manage certified principal records and account access for ${schoolName()||"your school"}.`;
+    byId("content").innerHTML=`<div id="principalRegister">${loading("Loading principal records")}</div>`;
+    const root=byId("principalRegister");
+    let rows=[],matches=[],featured,asc=true,grid=false,version=0;
+    const state=r=>r.deleted_at?"Archived":live(r)?"Active":"Inactive";
+    const action=(k,label,icon="",css="")=>`<button type="button" class="pr-btn ${css}" data-pr="${k}" aria-label="${esc(label)}">${icon?glyph(icon):""}${css.includes("pr-icon")?"":esc(label)}</button>`;
+    function summary(){
+      const current=rows.filter(r=>!r.deleted_at),verified=current.filter(r=>live(r)&&linked(r));
+      featured=verified[0]||current.find(live)||current[0];
+      const f=featured,ok=!!verified.length;
+      return `<section class="pr-hero">
+        <div class="pr-lead"><span class="pr-medal">${glyph("seal")}</span><div><strong>Principal</strong>
+          <span class="pr-badge">${ok?"✓ Certified Principal record account":f?"Check account link":"No current principal"}</span>
+          ${f?.profile_id?action("account","View account link","link","pr-text"):""}</div></div>
+        <div class="pr-profile">${f?`${principalAvatarHtml(f)}<div><strong>${esc(f.full_name)}</strong>
+          <div>Principal • ${esc(schoolName())}</div><div class="${linked(f)?"pr-green":""}">● ${linked(f)?"Account Active":f.profile_id?"Check account":"Account not linked"}</div>
+          ${action("profile","View Profile","eye")}</div>`:"Add a principal to get started."}</div>
+        <div class="pr-totals"><div>Total Principals<strong>${current.length}</strong></div><div title="Active records linked to active principal accounts">Certified<strong>${verified.length} ${glyph("seal")}</strong></div><div>Pending Upload<strong>${current.filter(r=>live(r)&&!r.signature_path).length}</strong></div>
+        <button type="button" id="principalAdvancedAdd" data-pr="add" class="pr-btn pr-primary">${glyph("add")} Add Principal</button></div>
+      </section>`;
+    }
+    function line(r,i){
+      const signed=!!r.signature_path,contact=r.email||r.profile_email;
+      return `<tr data-index="${i}">
+        <td><div class="cell-main">${principalAvatarHtml(r)}<div><strong>${esc(r.full_name)}</strong><small>Principal • Head of School</small></div></div></td>
+        <td>${esc(r.staff_no||"—")}${r.staff_no?action("copy","Copy staff number","copy","pr-icon pr-text"):""}</td>
+        <td>${r.phone?`<div class="pr-detail">${glyph("call")}${esc(r.phone)}</div>`:""}${contact?`<div class="pr-detail">${glyph("mail")}${esc(contact)}</div>`:r.phone?"":"—"}</td>
+        <td>${r.profile_id?action("account",linked(r)?"Principal":"View account","user","pr-text"):"Not linked"}</td>
+        <td>${signed?'<img alt="Principal signature" class="pr-thumb"><small class="pr-green">✓ Uploaded</small>':""}
+          ${live(r)?action("signature",signed?"Manage signature":"Upload signature","","pr-text"):signed?"":"—"}</td>
+        <td><span class="pr-badge ${live(r)?"":"pr-off"}">● ${state(r)}</span></td>
+        <td><div class="pr-tools">${r.deleted_at?action("restore","Restore"):action("edit","Edit","edit","pr-edit")+action("archive","Remove","trash","pr-danger")}
+          ${action("more","More options","","pr-icon").replace("</button>","⋮</button>")}</div></td></tr>`;
+    }
+    function draw(){
+      const search=byId("principalAdvancedSearch").value.trim().toLowerCase(),scope=byId("principalAdvancedArchive").value,filter=byId("prFilter").value;
+      matches=rows.filter(r=>(scope==="all"||(scope==="archived" ? !!r.deleted_at : !r.deleted_at))&&
+        (!filter||state(r)===filter||(filter==="Pending upload"&&live(r)&&!r.signature_path))&&
+        [r.full_name,r.staff_no,r.phone,r.email,r.profile_email].some(v=>String(v||"").toLowerCase().includes(search)));
+      if(!asc)matches.reverse();
+      byId("prCount").textContent=matches.length+(matches.length===1?" result":" results");
+      byId("prChips").innerHTML=(scope==="all"?"":action("scope",(scope==="active"?"Current principals":"Archived principals")+" ×","","pr-chip"))+
+        (filter?action("filter","Status: "+filter+" ×","","pr-chip"):"")+action("clear","Clear all","","pr-text");
+      const box=byId("principalAdvancedResults");
+      box.innerHTML=matches.length?`<div class="table-wrap"><table><thead><tr><th aria-sort="${asc?"ascending":"descending"}">${action("sort",asc?"Principal ↑":"Principal ↓","","pr-text")}</th>
+        <th>Staff No.</th><th>Contact</th><th>Account</th><th>Signature</th><th>Status</th><th>Actions</th></tr></thead><tbody>${matches.map(line).join("")}</tbody></table></div>`:empty("No principal records match this search.");
+      void hydratePrincipalPhotos(box);
+      for(const img of box.querySelectorAll(".pr-thumb"))void paintSignature(img,matches[img.closest("tr").dataset.index].signature_path);
+    }
+    root.reload=async()=>{
+      const token=++version;
+      try{
+        const data=await P.certifiedAllRows("list_headteachers",{search_text:"",status_filter:"",archive_filter:"all"});
+        if(!root.isConnected||token!==version||!isSystemAdmin())return;
+        rows=data.rows;
+        root.innerHTML=summary()+`<section class="pr-panel">
+          <div class="pr-bar"><label>${glyph("search")}<input id="principalAdvancedSearch" type="search" aria-label="Search principals" placeholder="Search name, staff no or contact"></label>
+          <select id="principalAdvancedArchive" aria-label="Record scope"><option value="active">Current Search</option><option value="archived">Archived</option><option value="all">All principals</option></select>
+          ${action("filters","Filters","filter")}<select hidden id="prFilter" aria-label="Principal status"><option value="">All statuses</option><option>Active</option><option>Inactive</option><option>Pending upload</option></select>
+          <span id="prCount" aria-live="polite"></span>${action("export","Export principals","download","pr-icon")}${action("grid","Toggle card view","tiles","pr-icon")}</div>
+          <div id="prChips"></div><div id="principalAdvancedResults"></div></section>`;
+        void hydratePrincipalPhotos(root.querySelector(".pr-profile"));
+        byId("principalAdvancedSearch").oninput=draw;byId("prFilter").onchange=draw;
+        byId("principalAdvancedArchive").onchange=()=>{byId("prFilter").value="";draw();};
+        draw();
+      }catch(error){if(root.isConnected)root.innerHTML=pageError(error);}
+    };
+    root.onclick=async e=>{
+      const b=e.target.closest("[data-pr]");if(!b||!isSystemAdmin())return;
+      const tr=b.closest("tr[data-index]"),r=tr?matches[tr.dataset.index]:featured,filter=byId("prFilter");
+      switch(b.dataset.pr){
+        case "add":return openPrincipalEditor();
+        case "profile":return viewPrincipal(r);
+        case "account":return account(r);
+        case "signature":return signaturePanel(r);
+        case "edit":return openPrincipalEditor(r.id);
+        case "archive":return archivePrincipal(r.id);
+        case "restore":return restorePrincipal(r.id);
+        case "more":{
+          openModal("Principal options",r.full_name,`<div class="form-stack"><button class="button secondary" id="prDetails">View profile</button>${live(r)?'<button class="button primary" id="prSignature">Manage signature</button>':""}</div>`);
+          byId("prDetails").onclick=()=>{closeModal();viewPrincipal(r);};
+          if(byId("prSignature"))byId("prSignature").onclick=()=>{closeModal();signaturePanel(r);};
+          return;
+        }
+        case "copy":
+          try{await navigator.clipboard.writeText(r.staff_no);window.EdusentiaNotify("Staff number copied");}
+          catch{window.EdusentiaNotify("Copy unavailable","Select the staff number to copy it.","error");}return;
+        case "filters":filter.hidden=!filter.hidden;if(!filter.hidden)filter.focus();return;
+        case "scope":byId("principalAdvancedArchive").value="all";break;
+        case "filter":filter.value="";break;
+        case "clear":byId("principalAdvancedSearch").value="";byId("principalAdvancedArchive").value="all";filter.value="";break;
+        case "sort":asc=!asc;break;
+        case "grid":grid=!grid;root.classList.toggle("pr-grid",grid);b.setAttribute("aria-pressed",String(grid));return;
+        case "export":{
+          const quote=v=>'"'+String(v||"").replace(/^\s*[=+\-@\t\r]/,"'$&").replaceAll('"','""')+'"';
+          const csv=["Principal,Staff number,Phone,Email,Status,Signature",...matches.map(r=>[r.full_name,r.staff_no,r.phone,r.email||r.profile_email,state(r),r.signature_path?"Uploaded":"None"].map(quote).join(","))];
+          return downloadBlob("Principals.csv",new Blob([csv.join("\r\n")],{type:"text/csv;charset=utf-8"}));
+        }
+      }
+      draw();
+    };
+    await root.reload();
+  }
   async function renderMySignature(){
-    byId("content").innerHTML=`<div class="page-head"><div><h3>My Principal Signature</h3><p>Manage the authenticated Principal signature used by protected report workflows.</p></div></div>${loading("Loading signature state")}`;
+    byId("content").innerHTML=`<section class="panel pad" id="signatureView">${loading("Loading report signature")}</section>`;
+    const host=byId("signatureView");
     try{
       const data=await certified("get_my_headteacher_signature");
-      byId("content").innerHTML=`<div class="page-head"><div><h3>My Principal Signature</h3><p>Manage the authenticated Principal signature used by protected report workflows.</p></div></div>
-        <section class="panel pad"><div class="detail-grid"><div><span>Linked Principal record</span><strong>${esc(data?.full_name||"Not linked")}</strong></div><div><span>Signature</span><strong>${data?.signature_path?"Configured":"Not configured"}</strong></div><div><span>Last updated</span><strong>${formatDateTime(data?.signature_updated_at)}</strong></div></div>
-        <form id="signatureUploadForm" class="form-stack"><label class="field"><span>Signature image</span><input id="signatureUploadFile" type="file" accept="image/jpeg,image/png,image/webp" required></label><p id="signatureMessage" class="form-message hidden" role="alert"></p><button class="button primary" type="submit">Upload signature</button></form></section>`;
-      byId("signatureUploadForm").onsubmit=async e=>{e.preventDefault();const file=byId("signatureUploadFile").files?.[0],button=e.currentTarget.querySelector("button");if(!file)return;button.disabled=true;try{const uploaded=await api().uploadFile(file,"principal-signatures");await certified("set_my_headteacher_signature",{target_signature_path:uploaded.objectKey,expected_updated_at:data?.updated_at||null});await renderMySignature();}catch(error){showMessage("signatureMessage",friendly(error));}finally{button.disabled=false;}};
-    }catch(error){byId("content").innerHTML=pageError(error);}
+      if(!host.isConnected)return;
+      host.innerHTML=`<strong>${esc(data?.full_name||"Principal")}</strong>
+        <p>Managed by your school System Admin. Contact them to request a change.</p>
+        ${data?.signature_path?`<img class="pr-sign-large" alt="Report signature"><p>Updated ${formatDateTime(data.signature_updated_at)}</p>`:"No signature uploaded."}`;
+      await paintSignature(host.querySelector("img"),data?.signature_path);
+    }catch(error){host.innerHTML=pageError(error);}
   }
+  // The shared shell also serves account recovery and other portals. Use the
+  // workspace registration API to supply a read-only Principal dashboard.
+  const shell=window.EdusentiaShell;
+  const sharedDashboard=shell.orderedNavItems().find(item=>item.id==="dashboard")?.render;
+  async function renderPrincipalDashboard(){
+      const {state}=shell;
+      if(state.initialDashboardBootstrap&&state.boot)state.initialDashboardBootstrap=false;
+      else state.boot=await api().bootstrap();
+      const data=state.boot;
+      const terms=Array.isArray(data.terms)?data.terms:[],years=Array.isArray(data.academic_years)?data.academic_years:[],term=terms.find(item=>item.is_active)||terms[0]||null,year=years.find(item=>item.is_active)||years.find(item=>String(item.id)===String(term?.academic_year_id))||years[0]||null;
+      const [metrics,signatureRecord]=await Promise.all([
+        certified("get_role_dashboard",{target_term_id:term?.id||null}).catch(()=>({})),
+        certified("get_my_headteacher_signature",{}).catch(error=>({linked:false,error:friendly(error)}))
+      ]);
+      const statuses=metrics?.by_status||{},reports=Number(metrics?.reports||0),published=Number(metrics?.published||0),completion=reports?Math.round(published/reports*100):0;
+      const signatureLinked=signatureRecord?.linked!==false&&Boolean(signatureRecord?.id||signatureRecord?.full_name||signatureRecord?.signature_path);
+      byId("content").innerHTML=`
+        <div class="page-head eds-principal-dashboard-head"><div><h3>Principal Dashboard</h3><p>School performance, approvals, and publication</p></div><div class="page-actions"><button class="button secondary" data-dashboard-view="teacher_library">Review Lesson Plans</button><button class="button secondary" data-dashboard-view="reports">Review Report Cards</button><button class="button secondary" data-dashboard-view="delegations">Emergency Delegation</button></div></div>
+        <section class="stat-grid">
+          <article class="stat-card"><span class="stat-icon blue">◉</span><div><span>Active Students</span><strong>${Number(metrics?.active_students||0)}</strong></div></article>
+          <article class="stat-card"><span class="stat-icon gold">⌛</span><div><span>Awaiting Action</span><strong>${Number(metrics?.pending_review||0)}</strong></div></article>
+          <article class="stat-card"><span class="stat-icon green">✓</span><div><span>Published Reports</span><strong>${published}</strong></div></article>
+          <article class="stat-card"><span class="stat-icon purple">%</span><div><span>Published Average</span><strong>${Number(metrics?.average||0).toFixed(1)}%</strong></div></article>
+        </section>
+        <section class="panel signature-panel" style="margin-top:18px"><div class="panel-header"><div><h3>Digital Signature</h3><p>The current signature replaces any signature embedded in report templates</p></div>${status(signatureRecord?.signature_path?"uploaded":"not uploaded")}</div>
+          <div class="panel-body signature-layout">
+            <div class="signature-preview-wrap">${signatureRecord?.signature_path?'<img id="principalDashboardSignaturePreview" alt="Principal signature">':'<div class="signature-empty">No signature uploaded</div>'}</div>
+            <div class="form-stack"><div><strong>${esc(signatureRecord?.full_name||"Principal")}</strong><p class="muted">${signatureLinked?"Managed by your school System Admin. Contact them to request a change.":esc(signatureRecord?.error||"Ask the System Administrator to link this account to a Principal record.")}</p></div>
+            </div>
+          </div>
+        </section>
+        <div class="grid two" style="margin-top:18px">
+          <section class="panel"><div class="panel-header"><div><h3>Current Academic Period</h3><p>${esc(year?.name||"No active academic year")} • ${esc(term?.name||"No active term")}</p></div></div><div class="panel-body"><div class="metric-row"><div class="metric eds-metric-draft"><span>Draft</span><strong>${Number(statuses.draft||0)}</strong></div><div class="metric eds-metric-submitted"><span>Submitted</span><strong>${Number(statuses.submitted||0)}</strong></div><div class="metric eds-metric-approved"><span>Approved</span><strong>${Number(statuses.approved||0)}</strong></div><div class="metric eds-metric-completion"><span>Completion</span><strong>${completion}%</strong></div></div><div class="progress"><span style="width:${completion}%"></span></div></div></section>
+          <section class="panel"><div class="panel-header"><div><h3>Class Performance</h3><p>Published report averages</p></div></div><div class="panel-body"><div class="bar-list">${Array.isArray(metrics?.class_performance)&&metrics.class_performance.length?metrics.class_performance.map(row=>`<div class="bar-item"><label>${esc(row.class_name||"Class")}</label><div class="bar-track"><span style="width:${Math.min(100,Number(row.average||0))}%"></span></div><b>${Number(row.average||0).toFixed(1)}</b></div>`).join(""):'<div class="empty"><strong>No published results</strong></div>'}</div></div></section>
+        </div>
+        <section class="panel" style="margin-top:18px"><div class="panel-header"><div><h3>Recent Report Cards</h3><p>Latest authorised activity</p></div><button class="button secondary small" data-dashboard-view="reports">View reports</button></div><div class="table-wrap"><table><thead><tr><th>Student</th><th>Class</th><th>Term</th><th>Status</th><th>Average</th><th>Updated</th></tr></thead><tbody>${Array.isArray(metrics?.recent)&&metrics.recent.length?metrics.recent.map(row=>`<tr><td>${esc(row.student_name||row.full_name||"—")}</td><td>${esc(row.class_name||"—")}</td><td>${esc(row.term_name||"—")}</td><td>${status(row.status||"draft")}</td><td>${row.average==null?"—":esc(Number(row.average||0).toFixed(1)+"%")}</td><td>${formatDateTime(row.updated_at||row.published_at)}</td></tr>`).join(""):'<tr><td colspan="6"><div class="empty"><strong>No report cards</strong><span>Records will appear here when available.</span></div></td></tr>'}</tbody></table></div></section>`;
+      byId("content").querySelectorAll("[data-dashboard-view]").forEach(button=>button.onclick=()=>shell.navigate(button.dataset.dashboardView));
+      await paintSignature(byId("principalDashboardSignaturePreview"),signatureRecord?.signature_path);
+  }
+  if(sharedDashboard)registerView({id:"dashboard",render:()=>role()==="principal"?renderPrincipalDashboard():sharedDashboard()});
 
   registerView({id:"headteachers",label:"Principals",icon:"★",subtitle:"Principal records and appointments",permission:"manage_headteachers",render:renderPrincipal});
   registerView({id:"principal-signature",label:"My Signature",icon:"✎",subtitle:"Principal signing identity for reports",roles:["principal"],render:renderMySignature});

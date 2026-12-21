@@ -346,8 +346,10 @@ test("Principal workspace preserves Supabase operational navigation and AAL2 sec
     assert.ok(app.includes(label),label);
   }
   assert.match(app,/get_my_headteacher_signature/);
-  assert.match(app,/set_my_headteacher_signature/);
-  assert.match(app,/uploadFile\(file,"principal-signatures"\)/);
+  const directory=read("frontend/parity-principal.js");
+  assert.match(directory,/set_my_headteacher_signature/);
+  assert.match(directory,/uploadFile\(file,"principal-signatures"\)/);
+  assert.doesNotMatch(directory.slice(directory.indexOf("async function renderMySignature")),/set_my_headteacher_signature|type="file"|uploadFile|principalDashboardSignature(File|Upload|Remove)/);
 
   assert.match(operations,/async function config\(\)\{return academicConfig\(\);\}/);
   for(const label of ["Production Operations","Academic period control","System health","Class report progress","Published-report correction requests"]){

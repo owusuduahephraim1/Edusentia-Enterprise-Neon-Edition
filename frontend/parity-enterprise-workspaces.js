@@ -664,10 +664,10 @@
       }catch(error){lastError=error;}
     }
     if(lastError)
-      throw new Error("The Principal signature is configured but could not be loaded: "+friendly(lastError)+". Ask the Principal to re-upload it in My Signature if necessary.");
+      throw new Error("The Principal signature is configured but could not be loaded: "+friendly(lastError)+". Ask the school System Admin to replace it under Principals if necessary.");
     if(lookupError)
       throw new Error("The Principal signature could not be verified: "+friendly(lookupError));
-    throw new Error("No active Principal signature is uploaded. The Principal must open My Signature and upload a PNG, JPEG, or WebP signature before the certificate can be downloaded.");
+    throw new Error("No active Principal signature is uploaded. The school System Admin must open Principals and upload a PNG, JPEG, or WebP signature before the certificate can be downloaded.");
   }
   async function certificateDownloadPdf(data,certificate){
     if(!certificate||certificate.status!=="issued")
