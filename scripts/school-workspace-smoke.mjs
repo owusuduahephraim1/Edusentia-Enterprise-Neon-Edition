@@ -468,5 +468,53 @@ for(const width of [1440,390]){
   }
   await page.close();
 }
+for(const width of [1440,390]){
+  const page=await browser.newPage({viewport:{width,height:940},serviceWorkers:"block"});
+  page.setDefaultTimeout(5000);
+  page.on("pageerror",e=>{errors.push(e.message);console.error(e.stack);});
+  await page.addInitScript("("+fixtures.toString()+")();delete window.EdusentiaFinanceRuntime;EdusentiaCompatClient.auth.getSession=async()=>({data:{session:null}});");
+  await page.route("**/*",route=>{
+    const u=new URL(route.request().url()),file=u.pathname.slice(1);
+    if(u.hostname!=="school.invalid"||!/^[a-z0-9./_-]+$/i.test(file)||file.includes(".."))return route.abort();
+    if(file.endsWith(".js")&&!/^(assets\/vendor\/qrcode-1\.0\.0\.min|app|finance-core|finance-accounts|finance-payroll|finance-invoices-v1|tenant-accountant-dashboard-v1|archive-records|edusentia-billing|ghana-standards|parity-[\w-]+|enterprise-sticky-headers-v[78]|tenant-class-teacher-workspace-parity-v1|tenant-accountant-student-roles-v2|tenant-student-services-v1|tenant-hr-staff-v1|teacher-planning-library|sba-scores|school-admin)\.js$/.test(file))return route.fulfill({body:"",contentType:"text/javascript"});
+    try{
+      let body=readFileSync("frontend/"+file);
+      if(file==="app.js")body=body.toString().split('  if("serviceWorker" in navigator){')[0]+"  window.qaNav=renderNav;})();";
+      return route.fulfill({body,contentType:file.endsWith(".js")?"text/javascript":file.endsWith(".css")?"text/css":file.endsWith(".html")?"text/html":file.endsWith(".svg")?"image/svg+xml":"image/png"});
+    }catch{return route.abort();}
+  });
+  await page.goto("https://school.invalid/index.html");
+
+  await page.evaluate(async width=>{
+    qaStart();
+    const s=EdusentiaShell.state;
+    s.session.membership.role=width===390?"accounts_office":"accountant";
+    const row={student:"Example learner",receipt_no:"QA-234",class_name:"Basic 3",transaction_amount:240,balance:110};
+    const original=EdusentiaCompatClient.rpc;
+    window.qaCaps={finance_read:true,fee_collect:width===1440,fee_config:width===1440};
+    EdusentiaCompatClient.rpc=async (name,args)=>{
+      if(name==="finance_session_capabilities")return {data:window.qaCaps};
+      if(name==="finance_accounts_console")return {data:{metrics:{expected:350,collected:240,outstanding:110,partial_paid:1},statements:[row]}};
+      if(name==="finance_payment_register")return {data:{rows:[row]}};
+      return original(name,args);
+    };
+    qaNav();
+    await EdusentiaShell.navigate("dashboard");
+  },width);
+  await page.locator("[data-accountant-dashboard-root]").waitFor();
+  assert.match(await page.locator(".finance-metrics").innerText(),/240/);
+  assert.equal(await page.locator("#accountNav-payroll").count(),0);
+  assert.equal(await page.locator("#accountNav-settings").count(),width===1440?1:0);
+  await page.screenshot({style:screenshotStyle,path:"school-screens/accountant-"+width+".png"});
+  await page.evaluate(()=>document.querySelector("#accountNav-payments").click());
+  await page.locator("#financeTabBody").getByText("QA-234",{exact:false}).first().waitFor();
+  assert.equal(await page.locator("#paymentAdd").count(),width===1440?1:0);
+  await page.evaluate(()=>EdusentiaShell.navigate("dashboard"));
+  await page.locator("[data-accountant-dashboard-root]").waitFor();
+  await page.evaluate(()=>{window.qaCaps={finance_read:false};return EdusentiaShell.navigate("dashboard")});
+  await page.locator("#accountantDashboardRetry").waitFor();
+  assert.equal(await page.locator("[data-account-tab]").count(),0);
+  await page.close();
+}
 assert.deepEqual(errors,[]);
 }finally{await browser.close();}
