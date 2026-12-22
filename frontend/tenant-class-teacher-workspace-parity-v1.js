@@ -132,7 +132,7 @@
     footer.className="panel-footer";host.append(footer);
     function draw(start){
       rows.forEach((row,i)=>row.hidden=i<start||i>=start+10);
-      footer.innerHTML='<span>Showing '+(start+1)+'–'+Math.min(start+10,count)+' of '+count+'</span><button class="button secondary small">Previous</button><button class="button primary small">Next</button>';
+      footer.innerHTML='<span>Showing '+(start+1)+'–'+Math.min(start+10,count)+' of '+count+'</span><div class="tw-pager"><button class="button secondary small">Previous</button><button class="button primary small">Next</button></div>';
       const [prev,next]=footer.querySelectorAll("button");
       prev.disabled=!start;next.disabled=start+10>=count;
       prev.onclick=()=>draw(start-10);next.onclick=()=>draw(start+10);
@@ -537,6 +537,57 @@
     return {classes:rows,subjects,summary:{students:sum("students"),reports:sum("reports"),average:scoreMean(subjects),
       attendance_rate:rates.length?rates.reduce((a,b)=>a+b,0)/rates.length:null}};
   }
+  function insightCharts(rows){
+    const published=rows.reduce((n,r)=>n+Number(r.published||0),0);
+    const reports=rows.reduce((n,r)=>n+Number(r.reports||0),0);
+    const pct=reports?Math.round(100*published/reports):0;
+    const bar=(value,kind)=>'<div class="tw-measure '+kind+'"><span><i style="width:'+Math.max(0,Math.min(100,Number(value)||0))+'%"></i></span><b>'+(value==null?"—":n(value,1)+"%")+'</b></div>';
+    return '<div class="tw-charts"><section class="panel pad"><div class="section-title"><h4>Class comparison</h4></div>'+
+      '<div class="tw-key"><span>Average score</span><span>Attendance</span></div>'+
+      (rows.map(r=>'<div class="tw-pair"><strong>'+esc(r.class_name)+'</strong><div>'+bar(r.average,"score")+bar(r.attendance_rate,"attendance")+'</div></div>').join("")||empty("No classes to compare"))+
+      '</section><section class="panel pad"><div class="section-title"><h4>Report publication</h4></div>'+
+      '<div class="tw-ring" style="--rate:'+pct+'%"><strong>'+(reports?pct+"%":"—")+'</strong></div>'+
+      '<div class="tw-key"><span>Published <b>'+published+'</b></span><span>Unpublished <b>'+Math.max(0,reports-published)+'</b></span></div></section></div>';
+  }
+  function teacherInbox(root){
+    const list=root.querySelector(".managed-card-list");
+    if(!list||list.dataset.inbox)return;
+    list.dataset.inbox="true";
+    const panel=list.parentElement;
+    panel.className="gw teacher-inbox";
+    panel.insertAdjacentHTML("afterbegin",'<div class="gw-tabs"><button aria-pressed="true">Inbox</button><button aria-pressed="false">Unread</button></div>');
+    const buttons=panel.querySelectorAll(".gw-tabs button");
+    const cards=[...list.querySelectorAll("[data-notification-id]")];
+    const date=new Date(),yesterday=new Date(date);yesterday.setDate(date.getDate()-1);
+    const groups=new Map();
+    for(const card of cards){
+      const when=new Date(card.dataset.sentAt);
+      const valid=Number.isFinite(when.valueOf());
+      const label=!valid?"Updates":when.toDateString()===date.toDateString()?"Today":when.toDateString()===yesterday.toDateString()?"Yesterday":when.toLocaleDateString(undefined,{weekday:"long",day:"numeric",month:"short",year:"numeric"});
+      if(!groups.has(label)){
+        const group=document.createElement("section");
+        group.innerHTML="<h3>"+esc(label)+"</h3>";list.append(group);groups.set(label,group);
+      }
+      groups.get(label).append(card);
+      const unread=!!card.querySelector("[data-notification-read]");
+      card.className="gw-update"+(unread?" gw-new":"");
+      const p=card.querySelector("p");
+      p.textContent=p.textContent.slice(0,p.textContent.lastIndexOf(" • "));
+      const tone=card.querySelector("[data-notification-report]")?"purple":unread?"blue":"green";
+      card.insertAdjacentHTML("afterbegin",'<span class="gw-symbol '+tone+'">'+vector(tone==="purple"?"paper":"bell")+'</span>');
+      card.insertAdjacentHTML("beforeend",'<time>'+(valid?esc(when.toLocaleTimeString(undefined,{hour:"2-digit",minute:"2-digit"})):"")+(unread?'<i aria-label="Unread"></i>':"")+'</time>');
+    }
+    const blank=document.createElement("p");blank.className="gw-card";blank.textContent="You’re all caught up. New school updates will appear here.";
+    if(!cards.length)list.replaceChildren();
+    list.append(blank);
+    function filter(index){
+      buttons.forEach((b,i)=>b.setAttribute("aria-pressed",String(i===index)));
+      cards.forEach(c=>c.hidden=!!index&&!c.classList.contains("gw-new"));
+      groups.forEach(group=>group.hidden=!group.querySelector("article:not([hidden])"));
+      blank.hidden=cards.some(c=>!c.hidden);
+    }
+    buttons.forEach((b,i)=>b.onclick=()=>filter(i));filter(0);
+  }
   async function renderInsights(){
     const request=Symbol();
     local.insightsRequest=request;
@@ -558,6 +609,7 @@
       byId("content").innerHTML=sectionHead("Academic Insights","Privacy-aware class, subject, attendance, and report-completion trends",'<button class="button secondary" id="insightsExport" type="button">Export summary</button>')+
         '<section class="panel pad"><div class="form-grid"><label class="field"><span>Term</span><select id="insightsTerm">'+termOptions+'</select></label><label class="field"><span>Class</span><select id="insightsClass">'+classOptions+'</select></label></div></section>'+
         '<section class="stat-grid maturity-stat-grid" style="margin-top:18px">'+stat("blue","◉","Students",n(summary.students))+stat("purple","▤","Reports",n(summary.reports))+stat("gold","%","Average",percent(summary.average))+stat("green","✓",isTeacher()&&!classId?"Mean class attendance":"Attendance",percent(summary.attendance_rate))+'</section>'+
+        (isTeacher()?insightCharts(classRows):"")+
         '<div class="grid two maturity-grid"><section class="panel pad"><div class="section-title"><h4>Subject performance</h4></div>'+
           (subjects.length?'<div class="bar-list analytics-bars">'+subjects.map(item=>{const avg=Math.max(0,Math.min(100,Number(item.average||0)));return '<div class="bar-item"><label><strong>'+esc(item.subject_name||"Subject")+'</strong><small>'+Number(item.scored||0)+' records • '+n(item.lowest,1)+'–'+n(item.highest,1)+'</small></label><div class="bar-track"><span style="width:'+avg+'%"></span></div><b>'+n(item.average,1)+'%</b></div>';}).join("")+'</div>':empty("No subject results"))+
         '</section><section class="panel pad"><div class="section-title"><h4>Class overview</h4></div>'+
@@ -722,7 +774,8 @@
           }
         }
         if(byId("studentSearchCertified"))byId("studentSearchCertified").placeholder="Search by name, student ID, or class";
-        root.querySelectorAll(".stat-card,.teacher-library-metric,.sba-metric,.ssm,.panel-header h3,.section-title h4,.ssp h3,.ar-metrics>div,.ar-card h3,[data-notification-id] h4").forEach(el=>{
+        if(view==="notifications")teacherInbox(root);
+        root.querySelectorAll(".stat-card,.teacher-library-metric,.sba-metric,.ssm,.panel-header h3,.section-title h4,.ssp h3,.ar-metrics>div,.ar-card h3").forEach(el=>{
           if(el.dataset.teacherIcon)return;
           const label=el.textContent.toLowerCase();
           const key=el.closest("[data-notification-id]")?"bell":/student|learner|wellbeing|enrolled/.test(label)?"group":/subject|resource|scheme/.test(label)?"book":/period|day|attendance|timetable|completed/.test(label)?"calendar":/performance|progress|average/.test(label)?"chart":/class/.test(label)?"school":"paper";
