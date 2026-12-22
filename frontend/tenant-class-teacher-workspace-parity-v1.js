@@ -561,9 +561,15 @@
     const date=new Date(),yesterday=new Date(date);yesterday.setDate(date.getDate()-1);
     const groups=new Map();
     for(const card of cards){
-      const when=new Date(card.dataset.sentAt);
-      const valid=Number.isFinite(when.valueOf());
-      const label=!valid?"Updates":when.toDateString()===date.toDateString()?"Today":when.toDateString()===yesterday.toDateString()?"Yesterday":when.toLocaleDateString(undefined,{weekday:"long",day:"numeric",month:"short",year:"numeric"});
+      // Preserve the shell's localized timestamp. Only separate a trailing
+      // clock when the locale puts it after the calendar date.
+      const p=card.querySelector("p"),split=p.textContent.lastIndexOf(" • ");
+      const timestamp=split<0?"":p.textContent.slice(split+3);
+      const clock=timestamp.match(/(?:,?\s+(?:at\s+)?)(\d{1,2}:\d{2}(?:\s*[AP]M)?)$/i);
+      const day=clock?timestamp.slice(0,clock.index):"";
+      const localDate=d=>d.toLocaleDateString(undefined,{year:"numeric",month:"short",day:"2-digit"});
+      const label=!day?"Updates":day===localDate(date)?"Today":day===localDate(yesterday)?"Yesterday":day;
+      if(split>=0)p.textContent=p.textContent.slice(0,split);
       if(!groups.has(label)){
         const group=document.createElement("section");
         group.innerHTML="<h3>"+esc(label)+"</h3>";list.append(group);groups.set(label,group);
@@ -571,11 +577,10 @@
       groups.get(label).append(card);
       const unread=!!card.querySelector("[data-notification-read]");
       card.className="gw-update"+(unread?" gw-new":"");
-      const p=card.querySelector("p");
-      p.textContent=p.textContent.slice(0,p.textContent.lastIndexOf(" • "));
+
       const tone=card.querySelector("[data-notification-report]")?"purple":unread?"blue":"green";
       card.insertAdjacentHTML("afterbegin",'<span class="gw-symbol '+tone+'">'+vector(tone==="purple"?"paper":"bell")+'</span>');
-      card.insertAdjacentHTML("beforeend",'<time>'+(valid?esc(when.toLocaleTimeString(undefined,{hour:"2-digit",minute:"2-digit"})):"")+(unread?'<i aria-label="Unread"></i>':"")+'</time>');
+      card.insertAdjacentHTML("beforeend",'<time>'+esc(clock?.[1]||timestamp)+(unread?'<i aria-label="Unread"></i>':"")+'</time>');
     }
     const blank=document.createElement("p");blank.className="gw-card";blank.textContent="You’re all caught up. New school updates will appear here.";
     if(!cards.length)list.replaceChildren();
