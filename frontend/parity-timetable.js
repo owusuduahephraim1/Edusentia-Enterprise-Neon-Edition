@@ -29,6 +29,29 @@
     const match=/^Room: ([^\r\n]+)(?:\r?\n|$)/.exec(notes||"");
     return {room:match?.[1]||"",notes:(notes||"").slice(match?.[0].length||0)};
   }
+  function teacherSchedule(box,data,entries){
+    const names=["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"];
+    const number=e=>names.findIndex((n,i)=>n.toLowerCase()===String(e.day_of_week).trim().toLowerCase()||Number(e.day_of_week)===i+1);
+    const today=(new Date().getDay()+6)%7;
+    const days=names.map((name,i)=>({name,i,lessons:entries.filter(e=>number(e)===i).sort((a,b)=>String(a.period_start).localeCompare(String(b.period_start)))})).filter(d=>d.i<5||d.lessons.length);
+    const extra=entries.filter(e=>number(e)<0);
+    if(extra.length)days.push({name:"Other",i:7,lessons:extra});
+    const first=days.find(d=>d.i===today&&d.lessons.length)||days.find(d=>d.lessons.length)||days[0];
+    box.innerHTML=`<section class="gw teacher-week"><div class="tw-heading"><strong>${esc(data.class?.name||"Class")} · ${esc(data.academic_year?.name||"")}</strong><span>${entries.length} ${entries.length===1?"period":"periods"}</span></div>
+      <div class="gw-tabs" aria-label="Teaching day">${days.map(d=>`<button type="button" aria-label="${d.name}">${d.name.slice(0,3)}${d.i===today?'<small>Today</small>':""}</button>`).join("")}</div>
+      <div class="tw-day" aria-live="polite"></div></section>`;
+    const buttons=box.querySelectorAll(".gw-tabs button");
+    function show(day){
+      buttons.forEach((b,i)=>b.setAttribute("aria-pressed",String(days[i]===day)));
+      box.querySelector(".tw-day").innerHTML='<h3>'+day.name+'</h3>'+ (day.lessons.map((e,i)=>{
+        const color=["blue","purple","green","orange","cyan","pink"][(day.i+i)%6];
+        return `<article class="gw-period ${color}"><span class="gw-symbol ${color}"><svg class="gw-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 6Q7 3 2 5v15q5-2 10 1 5-3 10-1V5q-5-2-10 1v15"/></svg></span><span><strong>${esc(e.subject_name)}</strong>
+          <small><svg class="gw-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></svg> ${esc(String(e.period_start).slice(0,5))} – ${esc(String(e.period_end).slice(0,5))}</small>${e.notes?'<small>'+esc(e.notes)+'</small>':""}</span><span>${esc(e.teacher_name||"")}</span></article>`;
+      }).join("")||'<p class="muted">No lessons scheduled for '+day.name+'.</p>');
+    }
+    buttons.forEach((b,i)=>b.onclick=()=>show(days[i]));
+    show(first);
+  }
   async function loadTimetable(){
     const box=byId("timetableResults"),year=byId("timetableYear")?.value,clazz=byId("timetableClass")?.value;if(!box||!year||!clazz)return;
     const request=box.request=Symbol();
@@ -37,6 +60,7 @@
       const data=await certified("get_class_timetable_console",{target_academic_year_id:year,target_class_id:clazz}),entries=Array.isArray(data?.entries)?data.entries.filter(e=>box.ownerTeacher===undefined||(box.ownerTeacher&&e.teacher_id===box.ownerTeacher)):[];
       if(box.ownerTeacher!==undefined)data.can_manage=false;
       if(!box.isConnected||box.request!==request)return;
+      if(box.ownerTeacher!==undefined)return teacherSchedule(box,data,entries);
       box.innerHTML=`<div class="panel-header"><div><h3>${esc(data?.class?.name||"Class")} timetable</h3><p>${esc(data?.academic_year?.name||"Academic year")} • ${entries.length} periods</p></div>${data?.can_manage?'<button id="timetableAdd" class="button primary small" type="button">Add period</button>':""}</div>
         ${entries.length?`<div class="table-wrap"><table><thead><tr><th>Day</th><th>Time</th><th>Subject</th><th>Teacher</th><th>Notes</th>${data?.can_manage?"<th>Actions</th>":""}</tr></thead><tbody>${entries.map(e=>`<tr><td>${esc(e.day_of_week)}</td><td>${esc(String(e.period_start||"").slice(0,5))}–${esc(String(e.period_end||"").slice(0,5))}</td><td>${esc(e.subject_name||"")}</td><td>${esc(e.teacher_name||"")}</td><td>${esc(e.notes||"")}</td>${data?.can_manage?`<td><button class="button secondary small" data-timetable-edit="${esc(e.id)}">Edit</button></td>`:""}</tr>`).join("")}</tbody></table></div>`:empty("No timetable periods have been configured.")}`;
       if(isSystemAdmin())box.firstElementChild.schedule={entries,roomNotes};
