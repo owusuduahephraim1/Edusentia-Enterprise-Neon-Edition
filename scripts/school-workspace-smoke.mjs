@@ -431,9 +431,35 @@ for(const width of [1440,390]){
         await footer.getByText("Next").click();
         await page.getByText("Showing 11–20 of 24").waitFor();
       }
-      if(view==="my_subjects")assert.equal(await page.locator("#content tbody tr").count(),7);
+      if(view==="my_subjects"){
+        assert.equal(await page.locator("#content tbody tr").count(),7);
+        await page.evaluate(async()=>{
+          const original=EdusentiaApi.certifiedRpc;
+          EdusentiaApi.certifiedRpc=async (key,args)=>{
+            const reply=await original(key,args);
+            if(key==="get_my_teacher_profile")reply.result.subjects.push(...reply.result.subjects.map(r=>({...r,subject_id:r.subject_id+"b",subject_name:r.subject_name+" B"})));
+            return reply;
+          };
+          try{await EdusentiaShell.navigate("my_subjects");}finally{EdusentiaApi.certifiedRpc=original;}
+        });
+        const pager=page.locator(".tw-pager");
+        assert(await pager.evaluate(p=>Math.abs(p.lastChild.getBoundingClientRect().left-p.firstChild.getBoundingClientRect().right)<=10));
+        await pager.getByText("Next").click();
+        assert.equal(await page.locator("#content tbody tr:visible").count(),4);
+        await pager.getByText("Previous").click();
+        assert.equal(await page.locator("#content tbody tr:visible").count(),10);
+      }
+      if(view==="notifications"){
+        await page.locator(".teacher-inbox .gw-tabs button").last().click();
+        assert.equal(await page.locator(".gw-update.gw-new:visible").count(),1);
+        assert(await page.locator("[data-notification-read]").isVisible());
+      }
+      if(view==="insights")assert(await page.locator(".tw-ring").isVisible());
       if(view==="students")assert.equal(await page.locator("#studentCertifiedResults details").count(),10);
       if(view==="timetable"){
+        await page.locator(".teacher-week [aria-label=Tuesday]").click();
+        assert((await page.locator(".tw-day").innerText()).includes("No lessons"));
+        await page.locator(".teacher-week [aria-label=Monday]").click();
         assert(!(await page.locator("#content").innerText()).includes("Other Teacher"));
         assert((await page.locator("#content").innerText()).includes("Own Teacher"));
       }
