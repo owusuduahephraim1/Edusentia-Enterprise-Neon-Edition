@@ -1072,3 +1072,41 @@ body #appShell.sa-admin .topbar{
 #staffMfaDialog #staffSecurityTitle{background:linear-gradient(112deg,#061b48,#00357f 66%,#0759c8);color:white;font-size:21px;padding:22px;margin:0 -22px}
 #staffMfaDialog [role=status]{margin:0;padding:14px;line-height:1.6;background:#eef5ff;border-radius:12px}
 #staffMfaDialog .page-actions{display:flex;flex-wrap:wrap;gap:10px;justify-content:flex-end}
+
+/* Reuse the family portal's day selector, lesson tiles and inbox cards. */
+#appShell.teacher-portal #content {
+  & .tw-pager{display:inline-flex;gap:8px;align-items:center;margin-left:auto}
+  & .teacher-week{padding:18px;margin:0}
+  & .tw-heading,& .tw-key{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+  & .tw-heading span{background:#e7f1ff;border-radius:16px;padding:5px 12px;color:#124faa}
+  & .tw-day,& .teacher-inbox section,& .teacher-inbox .managed-card-list{display:grid;gap:14px;max-height:none!important;overflow:visible!important}
+  & .teacher-inbox .managed-card-list{padding:0}
+  & .teacher-inbox .gw-update{grid-template-columns:auto minmax(0,1fr) auto;border-left:1px solid var(--border);gap:10px 15px}
+  & .teacher-inbox .gw-update time{grid-column:3;grid-row:1;white-space:nowrap}
+  & .teacher-inbox .button-row{grid-column:2/-1;justify-content:flex-end}
+  & .teacher-inbox h4{font-size:17px}
+  & .teacher-inbox p{white-space:pre-line;color:#435878}
+  & .tw-charts{display:grid;grid-template-columns:1.6fr 1fr;gap:18px;margin:18px 0}
+  & .tw-key{font-size:13px;color:#3d5272;justify-content:center;gap:15px;margin:15px 0}
+  & .tw-key span:before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;background:#1860db;margin-right:6px}
+  & .tw-key span+span:before{background:#009879}
+  & .tw-pair{display:grid;grid-template-columns:minmax(70px,28%) 1fr;align-items:center;gap:12px;padding:9px 0;border-top:1px solid #e6eef9}
+  & .tw-measure{display:grid;grid-template-columns:1fr 54px;align-items:center;gap:8px;text-align:right;font-size:12px}
+  & .tw-measure span,& .tw-measure i{display:block;height:9px;background:#edf2fa;border-radius:9px}
+  & .tw-measure i{background:#1860db}
+  & .tw-measure.attendance i{background:#009879}
+  & .tw-ring{display:grid;place-items:center;width:154px;aspect-ratio:1;margin:18px auto;background:conic-gradient(#1860db var(--rate),#009879 0);border-radius:50%}
+  & .tw-ring strong{width:74%;aspect-ratio:1;display:grid;place-items:center;background:white;border-radius:50%;font-size:28px}
+  @media(max-width:850px){
+    & .tw-charts{grid-template-columns:1fr}
+    & .teacher-week{padding:10px}
+    & .teacher-week .gw-tabs{flex-wrap:wrap}
+    & .teacher-week .gw-tabs button{flex:1 1 44px}
+    & .teacher-week .gw-period{grid-template-columns:auto minmax(0,1fr)}
+    & .teacher-week .gw-period>span:last-child{grid-column:2;max-width:100%;justify-self:start;text-align:left}
+    & .teacher-inbox .gw-update{gap:10px}
+    & .teacher-inbox .button-row{grid-column:1/-1}
+    & .teacher-inbox .gw-update time{max-width:none}
+    & .teacher-inbox h4{font-size:15px}
+  }
+}
