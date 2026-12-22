@@ -590,3 +590,31 @@
     overflow:visible;
   }
 }
+
+/* School accounts, including legacy Accounts Office sessions. */
+#appShell.accounts-portal #mainNav{display:flex!important;flex-direction:column;justify-content:flex-start!important;gap:5px;overflow-y:auto;min-height:0}
+#appShell.accounts-portal #mainNav .nav-item{flex:0 0 auto!important;height:auto!important;min-height:46px;align-items:center}
+#appShell.accounts-portal #mainNav .nav-label{white-space:normal!important;overflow-wrap:anywhere}
+#appShell.accounts-portal .eds-banner-dock,#appShell.accounts-portal #content .finance-workspace>.page-head{display:none!important}
+#appShell.accounts-portal .workspace>.topbar{background:radial-gradient(ellipse at 95% 130%,#1877d5 0%,transparent 53%),linear-gradient(115deg,#061b47,#074a95)!important;color:white!important;border-radius:0 0 18px 18px;box-shadow:0 6px 18px #092f6720}
+#appShell.accounts-portal :is(#pageTitle,#pageSubtitle,.topbar .icon-button){color:white!important}
+#appShell.accounts-portal .topbar .icon-button{background:#ffffff16!important;border:1px solid #ffffff42!important}
+#appShell.accounts-portal :is(#notificationButton span,[data-view="notifications"] .nav-icon){font-size:0!important}
+#appShell.accounts-portal :is(#notificationButton span,[data-view="notifications"] .nav-icon)::before{content:"";display:inline-block;width:20px;height:20px;background:currentColor;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Cpath d='M4 17h16c-5-5 1-13-8-14C3 4 9 12 4 17ZM10 20q2 3 4 0'/%3E%3C/svg%3E") center/contain no-repeat}
+#appShell.accounts-portal .account-tools{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;color:#0b306b}
+#appShell.accounts-portal .account-registers{display:grid;grid-template-columns:minmax(0,1fr);gap:18px}
+#appShell.accounts-portal #content .finance-metrics{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:14px}
+#appShell.accounts-portal #content .finance-metric{--tone:#1364c3;min-width:0;border-left:4px solid var(--tone)!important;background:linear-gradient(115deg,white,color-mix(in srgb,var(--tone) 9%,white))!important}
+#appShell.accounts-portal #content .finance-metric:nth-child(3n+2){--tone:#008263}
+#appShell.accounts-portal #content .finance-metric:nth-child(3n){--tone:#bf6900}
+#appShell.accounts-portal #content .finance-metric strong{overflow-wrap:anywhere;font-size:clamp(17px,2vw,28px)!important}
+#appShell.accounts-portal #content .finance-table-scroll{max-height:none!important}
+@media(max-width:900px){
+ #appShell.accounts-portal #content .finance-metrics{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ #appShell.accounts-portal #content .finance-tabs{flex-wrap:wrap!important;display:flex!important}
+ #appShell.accounts-portal #content .finance-table-scroll :is(table,tbody,tr){display:block!important;min-width:0!important;width:100%!important}
+ #appShell.accounts-portal #content .finance-table-scroll thead{position:absolute;clip-path:inset(100%);width:1px;height:1px;overflow:hidden}
+ #appShell.accounts-portal #content .finance-table-scroll tr{padding:10px;border-bottom:5px solid #edf4fb}
+ #appShell.accounts-portal #content .finance-table-scroll td{display:flex!important;justify-content:space-between;gap:8px;width:auto!important;flex-wrap:wrap;white-space:normal!important;overflow-wrap:anywhere;padding:7px!important}
+ #appShell.accounts-portal #content td[data-account-label]::before{content:attr(data-account-label);font-weight:650;color:#436286}
+}
