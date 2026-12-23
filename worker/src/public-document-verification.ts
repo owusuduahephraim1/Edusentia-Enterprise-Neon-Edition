@@ -69,9 +69,7 @@ export function publicDocumentFields(kind:Kind,raw:Verification,schoolName:strin
   };
   return {...base,
     document_number:found?field(raw.transcript_number,120):"",
-    recipient_name:found?field(raw.student_name):"",
-    recipient_identifier:found?field(raw.admission_no,80):"",
-    purpose:found?field(raw.purpose,200):"",
+    // A public transcript lookup only confirms the school, issue and validity.
     issued_at:found?field(raw.issued_at,40):""
   };
 }
@@ -95,6 +93,12 @@ export async function handlePublicDocumentVerification(
   const parsed=documentVerificationRequest(url);
   if("error" in parsed)return error("invalid_document_reference",parsed.error!,422,requestId);
   const {kind,token,school}=parsed as {kind:Kind;token:string;school:string};
+  if(kind==="transcript"){
+    const limiter=env.TRANSCRIPT_VERIFY_LIMIT;
+    if(!limiter)return error("verification_unavailable","Verification temporarily unavailable.",503,requestId);
+    const {success}=await limiter.limit({key:request.headers.get("CF-Connecting-IP")||"unknown"});
+    if(!success)return error("too_many_requests","Please retry verification in one minute.",429,requestId);
+  }
   const master=db(env);
   const routes=school
     ? await master`select tenant_code,school_name,database_name from platform.tenant_control

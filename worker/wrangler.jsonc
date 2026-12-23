@@ -3,6 +3,7 @@
   "name": "edusentia-enterprise-neon-api",
   "main": "src/index.ts",
   "compatibility_date": "2026-09-20",
+  "ratelimits": [{"name":"TRANSCRIPT_VERIFY_LIMIT","namespace_id":"10386","simple":{"limit":30,"period":60}}],
   "observability": {
     "enabled": true
   },
