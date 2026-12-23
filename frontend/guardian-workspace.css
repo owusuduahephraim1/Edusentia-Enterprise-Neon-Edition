@@ -278,3 +278,23 @@
 @media(max-width:430px){
  .gw-report-summary>div{flex-direction:column;align-items:center;text-align:center}
 }
+
+/* School roles share the family inbox and its mobile breakpoints. */
+.school-inbox .notice-group,.school-inbox #gw-settings{display:grid;gap:15px;min-width:0}
+.school-inbox .notice-tools,.school-inbox .notice-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.school-inbox #markAllRead{margin-left:auto}
+.school-inbox #onlyUnread[aria-pressed=true]{background:#dceaff;border-radius:12px}
+.school-inbox .notice-actions{grid-column:2/-1;justify-content:flex-end}
+.school-inbox .gw-update{grid-template-columns:auto minmax(0,1fr) auto;row-gap:4px}
+.school-inbox .gw-update time{white-space:nowrap}
+.school-inbox .gw-update span>span{white-space:pre-line}
+.school-inbox :is([data-notification-delete],#clearNotifications){color:#a1273d}
+.school-inbox .gw-card,.school-inbox fieldset,.school-inbox label{min-width:0}
+.school-inbox .gw-toggle input{width:54px;min-height:0;margin:0}
+.school-inbox .gw-toggle input:disabled{cursor:not-allowed}
+.school-inbox .gw-toggle input:disabled+span{opacity:.65}
+@media(max-width:520px){
+ .school-inbox .notice-actions{grid-column:1/-1}
+ .school-inbox fieldset{grid-template-columns:minmax(0,1fr)}
+}
+.school-inbox .notice-open{cursor:pointer}

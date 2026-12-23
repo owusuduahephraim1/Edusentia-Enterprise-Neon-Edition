@@ -41,7 +41,8 @@
     const admin=role==="system_admin";
     const box=document.createElement("section");
     box.className="panel pad";box.id="familyUpdates";
-    main.insertBefore(box,main.querySelector("section.panel")||null);
+    const settings=main.querySelector(".school-inbox #gw-settings");
+    if(settings)settings.append(box);else main.insertBefore(box,main.querySelector("section.panel")||null);
     const el=(parent,tag,value)=>{
       const n=document.createElement(tag);n.textContent=value;parent.appendChild(n);return n;
     };
@@ -107,11 +108,13 @@
     const main=document.getElementById("content"),title=main?.querySelector(".page-head h3");
     const role=String(window.EdusentiaShell?.state?.session?.membership?.role||"").toLowerCase();
     if(!main)return;
-    const notifications=title?.textContent?.trim()==="Notifications";
+    const shared=main.querySelector(".school-inbox");
+    const notifications=!!shared||title?.textContent?.trim()==="Notifications";
     const guardian=role==="parent_guardian";
     if(guardian&&window.EdusentiaFamily){
       return; // Guardian preferences are integrated into the Inbox and Preferences view.
     }else if((guardian||role==="system_admin")&&notifications)void family(main,role);
+    if(shared)return;
     if(!android||(!notifications&&!guardian)||(!guardian&&!["class_teacher","subject_teacher"].includes(role)))return;
     mounting=true;
     const panel=document.createElement("section");
@@ -249,7 +252,7 @@
       }
       return prefs;
     },
-    async save(prefs,on,quietStart,quietEnd,valid){
+    async save(prefs,on,quietStart,quietEnd,valid,reminders={}){
       if(!prefs?.enabled||!valid())return;
       if(!on){
         if(prefs.registeredDeviceCount>0){
@@ -260,7 +263,7 @@
       }
       if(!(prefs.registeredDeviceCount>0))await bindPhone(valid);
       if(!valid())return;
-      const result=await request("PUT","/api/smart-push/preferences",{attendance:false,sba:false,quietStart,quietEnd});
+      const result=await request("PUT","/api/smart-push/preferences",{attendance:reminders.attendance===true,sba:reminders.sba===true,quietStart,quietEnd});
       if(!(result.updated>0))throw Error("Preferences unavailable");
     }
   }):null;

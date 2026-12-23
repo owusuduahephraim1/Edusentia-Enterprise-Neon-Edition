@@ -548,5 +548,145 @@
   };
   if(by("#gw-results"))await results();
  }
+ // School inbox uses the same presentation as Family. Only the school shell
+ // reads or mutates its recipient-scoped messages.
+ function schoolInbox(host,rows,unread,total,valid){
+  const H=shell(),role=H.role(),school=H.state.boot?.tenant;
+  const teacher=["class_teacher","subject_teacher"].includes(role);
+  const uid=H.state.session?.user?.id,tenant=school?.id||school?.code;
+  const key=uid&&tenant?"eds:inbox:v1:"+JSON.stringify([tenant,uid,role]):null;
+  const phone=teacher?window.EdusentiaSmartPushUI?.familyPhone:null;
+  const kinds={
+   report:["Report cards","report","blue"],attendance:["Attendance","check","green"],
+   announcement:["School notices","notice","purple"],exam:["Exams and SBA","calendar","cyan"],
+   invoice:["Invoices","wallet","orange"],payment:["Payments","wallet","green"],
+   other:["Other updates","bell","blue"]
+  };
+  function category(item){
+   const value=[item.entity_type,item.kind,item.type,item.title].join(" ").toLowerCase();
+   if(/attendance|absen/.test(value))return "attendance";
+   if(/invoice|fee due|fee balance/.test(value))return "invoice";
+   if(/payment|receipt|fee paid/.test(value))return "payment";
+   if(/exam|sba|assessment/.test(value))return "exam";
+   if(/report/.test(value))return "report";
+   if(/notice|announcement|broadcast/.test(value))return "announcement";
+   return "other";
+  }
+  let choices=Object.keys(kinds),onlyUnread=false,showAll=false;
+  try{
+   const saved=key&&JSON.parse(localStorage.getItem(key));
+   if(Array.isArray(saved))choices=Object.keys(kinds).filter(k=>saved.includes(k));
+  }catch{}
+  const grouped=new Map();
+  for(const item of [...rows].sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at))){
+   const when=Date.parse(item.created_at);
+   const day=Number.isFinite(when)?stamp(when):"";
+   if(!grouped.has(day))grouped.set(day,[]);
+   grouped.get(day).push(item);
+  }
+  function message(item){
+   const id=esc(item.id),fresh=!item.read_at,kind=category(item);
+   const [label,glyph,tone]=kinds[kind];
+   const timestamp=new Date(item.created_at);
+   const clock=Number.isFinite(timestamp.valueOf())?timestamp.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit",timeZone:"Africa/Accra"}):"";
+   const report=item.entity_type==="report"&&item.entity_id&&H.orderedNavItems().some(i=>i.id==="reports");
+   return `<article class="gw-update ${fresh?"gw-new":""}" data-notification-id="${id}" data-kind="${kind}">
+     ${tile(glyph,tone)}<span><strong>${esc(item.title||label)}</strong><span>${esc(item.body)}</span></span>
+     <time>${clock}${fresh?'<i aria-label="Unread"></i>':""}</time>
+     <div class="notice-actions">
+      ${report?`<button class="gw-btn link" data-notification-report="${esc(item.entity_id)}">Open</button>`:""}
+      ${fresh?`<button class="gw-btn link" data-notification-read="${id}">Mark read</button>`:""}
+      <button class="gw-btn link" data-notification-delete="${id}">Delete</button>
+     </div></article>`;
+  }
+  const groups=[...grouped].map(([day,items])=>{
+   const title=!day?"Updates":day===stamp(Date.now())?"Today":day===stamp(Date.now()-86400000)?"Yesterday":date(day);
+   return `<section class="notice-group"><h3>${esc(title)}</h3>${items.map(message).join("")}</section>`;
+  }).join("");
+  host.innerHTML=`<div class="gw school-inbox">
+   <div class="gw-tabs"><button aria-pressed="true">Inbox</button><button aria-pressed="false">Preferences</button></div>
+   <div id="gw-inbox">
+    <div class="notice-tools"><button id="onlyUnread" class="gw-btn link" aria-pressed="false">Unread (${unread})</button>
+    <button id="showEvery" class="gw-btn link" hidden>Show all categories</button>
+    ${unread?'<button id="markAllRead" class="gw-btn link">Mark all read</button>':""}</div>
+    ${groups}<p class="gw-card" id="noticeEmpty" hidden></p>
+    ${total>rows.length?'<button class="gw-btn outline" id="moreNotices">Load more</button>':""}
+   </div>
+   <div id="gw-settings" hidden><div class="notice-options"></div>
+    ${total?'<button class="gw-btn link" id="clearNotifications">Clear notifications</button>':""}
+   </div>
+  </div>`;
+  const root=host.firstElementChild,by=q=>root.querySelector(q);
+  const tabs=root.querySelectorAll(".gw-tabs button");
+  const cards=[...root.querySelectorAll("[data-notification-id]")];
+  function filter(){
+   for(const c of cards)c.hidden=(onlyUnread&&!c.classList.contains("gw-new"))||(!showAll&&!choices.includes(c.dataset.kind));
+   for(const group of root.querySelectorAll(".notice-group"))group.hidden=!group.querySelector("article:not([hidden])");
+   by("#showEvery").hidden=showAll||choices.length===Object.keys(kinds).length;
+   by("#onlyUnread").setAttribute("aria-pressed",String(onlyUnread));
+   by("#noticeEmpty").hidden=cards.some(c=>!c.hidden);
+   by("#noticeEmpty").textContent=cards.length?"No updates match this filter.":"You’re all caught up. New school updates will appear here.";
+  }
+  by("#onlyUnread").onclick=()=>{onlyUnread=!onlyUnread;filter();};
+  by("#showEvery").onclick=()=>{showAll=true;filter();};
+  filter();
+  tabs.forEach((button,index)=>button.onclick=()=>{
+   tabs.forEach(b=>b.setAttribute("aria-pressed",String(b===button)));
+   by("#gw-inbox").hidden=!!index;
+   by("#gw-settings").hidden=!index;
+   if(index&&!by(".notice-options").childElementCount)void preferences();
+  });
+  async function preferences(){
+   const options=by(".notice-options");
+   options.innerHTML=note("Loading preferences…");
+   const device=await phone?.read(valid).catch(()=>null);
+   if(!valid()||!root.isConnected)return;
+   const active=device?.registeredDeviceCount>0;
+   const toggle=(name,title,on,value="",disabled=false)=>`<label class="gw-toggle">${title}<input role="switch" type="checkbox" name="${name}" value="${value}" ${on?"checked":""} ${disabled?"disabled":""}><span></span></label>`;
+   const categories=Object.entries(kinds).map(([k,[name]])=>toggle("category",name,choices.includes(k),k)).join("");
+   const info=!teacher?"Phone alerts are unavailable for this role.":!phone?"Manage phone alerts and quiet hours in the Edusentia Android app.":!device?.enabled?"Phone alerts are unavailable for this school or device.":active&&!device.deliveryEnabled?"Background delivery is paused for this school.":"Choose reminders for this device.";
+   const reminders=device?.enabled?
+    (role==="class_teacher"?toggle("attendance","Attendance reminders",device.attendanceEnabled!==false):"")+
+     toggle("sba","SBA reminders",device.sbaEnabled!==false):"";
+   const settings=toggle("phone","Phone Alerts",active,"",!device?.enabled)+note(info)+reminders+
+    `<fieldset ${active&&device?.enabled?"":"disabled"}><legend>Quiet Hours · Ghana time</legend>
+     <label>From<input type="time" required name="start" value="${esc(device?.quietStart||"20:00")}"></label>
+     <label>Until<input type="time" required name="end" value="${esc(device?.quietEnd||"06:00")}"></label>
+    </fieldset>`;
+   options.innerHTML=`<form><div class="gw-grid">
+    ${card("Updates I want",note("Filters this account’s inbox on this browser. All messages are retained.")+categories)}
+    ${card("Delivery",note("Email delivery cannot be configured for this role here.")+settings)}
+    </div><button class="gw-btn primary" type="submit">Save preferences</button>
+    <div class="gw-feedback" role="status"></div></form>`;
+   const form=by("form"),submit=form.querySelector('[type="submit"]'),status=form.querySelector('[role="status"]');
+   form.elements.phone.onchange=()=>form.querySelector("fieldset").disabled=!form.elements.phone.checked;
+   form.onsubmit=async event=>{
+    event.preventDefault();
+    if(!valid()||submit.disabled)return;
+    const fd=new FormData(form),next=fd.getAll("category"),on=fd.has("phone");
+    if(on&&fd.get("start")===fd.get("end")){status.textContent="Choose different start and end times.";return;}
+    submit.disabled=true;
+    try{
+     if(!key)throw Error("Missing identity");
+     localStorage.setItem(key,JSON.stringify(next));
+     choices=next;showAll=false;filter();
+     status.textContent="Inbox preferences saved on this browser.";
+     if(device?.enabled){
+      try{
+       await phone.save(device,on,fd.get("start"),fd.get("end"),valid,{
+        attendance:role==="class_teacher"&&fd.has("attendance"),sba:fd.has("sba")
+       });
+       if(!valid())return;
+       device.registeredDeviceCount=on?1:0;
+       if(!on)form.querySelector("fieldset").disabled=true;
+       status.textContent="Inbox and phone preferences saved.";
+      }catch{status.textContent="Inbox preferences saved. Phone settings could not be confirmed. Check permissions and retry.";}
+     }
+    }catch{status.textContent="Preferences were not saved. Check browser storage and sign-in.";}
+    finally{submit.disabled=false;}
+   };
+  }
+ }
+ window.EdusentiaSchoolInbox=schoolInbox;
  window.EdusentiaFamily=Object.freeze({menu});
 })();
