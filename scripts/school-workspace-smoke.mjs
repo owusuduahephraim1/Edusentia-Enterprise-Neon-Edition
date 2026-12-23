@@ -2,9 +2,9 @@
 import {chromium} from "playwright";
 import {readFileSync,mkdirSync} from "node:fs";
 import {strict as assert} from "node:assert";
-const order="dashboard operations student_services students staff history teachers headteachers academics school_calendar ghana_standards timetable prospectus delegations reports archive_records certificates id_cards insights accounts users compliance audit backup_restore plan_upgrade license_capacity notifications settings teacher_library sba_scores".split(" ");
+const order="dashboard operations students staff history teachers headteachers academics school_calendar ghana_standards timetable prospectus delegations reports archive_records certificates id_cards insights accounts users compliance audit backup_restore plan_upgrade license_capacity notifications settings teacher_library sba_scores".split(" ");
 mkdirSync("school-screens",{recursive:true});
-const expectedTitles={"dashboard":"School Administration Dashboard","operations":"Operations","student_services":"Student Services","students":"Students","staff":"Staff & HR","history":"Student Academic History","teachers":"Teachers","headteachers":"Principals","academics":"Academics","school_calendar":"School Calendar","ghana_standards":"Ghana School Standards","timetable":"Timetable","prospectus":"School Prospectus","delegations":"Emergency Delegation","reports":"Report Cards","archive_records":"Archive Records","certificates":"Certificates and Awards","id_cards":"ID Card Management","insights":"Academic Insights","accounts":"Accounts Office Staff","users":"Users and Access","compliance":"Privacy and Security","audit":"Audit Trail","backup_restore":"Backup & Restore","plan_upgrade":"Upgrade Plan","license_capacity":"Licence and Capacity","notifications":"Notifications","settings":"Settings","teacher_library":"Teacher Library","sba_scores":"SBA Scores Entry"};
+const expectedTitles={"dashboard":"School Administration Dashboard","operations":"Operations","students":"Students","staff":"Staff & HR","history":"Student Academic History","teachers":"Teachers","headteachers":"Principals","academics":"Academics","school_calendar":"School Calendar","ghana_standards":"Ghana School Standards","timetable":"Timetable","prospectus":"School Prospectus","delegations":"Emergency Delegation","reports":"Report Cards","archive_records":"Archive Records","certificates":"Certificates and Awards","id_cards":"ID Card Management","insights":"Academic Insights","accounts":"Accounts Office Staff","users":"Users and Access","compliance":"Privacy and Security","audit":"Audit Trail","backup_restore":"Backup & Restore","plan_upgrade":"Upgrade Plan","license_capacity":"Licence and Capacity","notifications":"Notifications","settings":"Settings","teacher_library":"Teacher Library","sba_scores":"SBA Scores Entry"};
 const headerReference="rgb(3, 23, 64)";
 const screenshotStyle=".toast-stack { visibility: hidden !important; }"; // Hide only prior synthetic transient feedback in evidence captures.
 async function inspectHeader(page){
@@ -151,14 +151,13 @@ for(const width of [1440,390,320,1024]){
   await page.goto("https://school.invalid/index.html");
   await page.evaluate(()=>qaStart());
   await page.waitForSelector("#mainNav .accounts-directory-nav-item",{state:"attached"});
-  await page.waitForSelector("#studentServicesNav",{state:"attached"});
-  const routes=await page.locator("#mainNav .nav-item").evaluateAll(nodes=>nodes.map(n=>n.dataset.view||(n.id==="studentServicesNav"?"student_services":"accounts")));
+  assert.equal(await page.locator("#studentServicesNav,[data-view=student_services],[data-student-services]").count(),0);
+  const routes=await page.locator("#mainNav .nav-item").evaluateAll(nodes=>nodes.map(n=>n.dataset.view||"accounts"));
   console.log("Menu",width,routes.join(" "));
   if(JSON.stringify(routes)!==JSON.stringify(order))errors.push("menu "+routes.join(" "));
   let firstGradient=null;
   for(const view of order){
-    if(view==="student_services")await page.locator("#studentServicesNav").evaluate(b=>b.click());
-    else if(view==="accounts")await page.locator("#mainNav .accounts-directory-nav-item").evaluate(b=>b.click());
+    if(view==="accounts")await page.locator("#mainNav .accounts-directory-nav-item").evaluate(b=>b.click());
     else await page.locator('#mainNav [data-view="'+view+'"]').evaluate(b=>b.click());
     await page.waitForFunction(()=>document.getElementById("content").getAttribute("aria-busy")!=="true");
     await page.waitForTimeout(45);
@@ -181,16 +180,6 @@ for(const width of [1440,390,320,1024]){
     }
     if([1440,390].includes(width))await page.screenshot({style:screenshotStyle,path:"school-screens/"+width+"-"+view+".png"});
     if(/is not a function|Use Refresh to retry|Cannot read properties/.test(info.fragment)||info.bad.length||info.wide||info.duplicate||info.tables.some(t=>t!==(width<851?"block":"table")))errors.push(width+" "+view+" layout");
-    if(view==="student_services"){
-      await page.locator('[data-sstab="admissions"]').click();
-      await page.waitForFunction(()=>document.querySelector("#pageTitle").textContent==="Admissions");
-      assert.equal(await page.locator(".sstabs .on").innerText(),"Admissions");
-      const admissions=await inspectHeader(page);
-      assert.equal(admissions.title,"Admissions");
-      assert.equal(admissions.gradient,firstGradient);
-      assert.deepEqual(admissions.repeated,[]);
-      assert.equal(admissions.tenant,"Example International School");
-    }
     if(view==="timetable"){
       assert.match(await page.locator("#timetableResults tbody tr").first().innerText(),/Monday/);
       await page.locator("#timetableResults thead button").evaluate(b=>b.click());
@@ -391,7 +380,7 @@ for(const width of [1440,390]){
       for(const i of EdusentiaShell.orderedNavItems())if(i.feature)s.boot.license.plan.feature_flags[i.feature]=true;
       qaNav();
     },role);
-    for(const view of ["dashboard","teacher_profile","my_class","attendance","my_subjects","teacher_library","sba_scores","students","student_services","history","timetable","reports","archive_records","insights","notifications"]){
+    for(const view of ["dashboard","teacher_profile","my_class","attendance","my_subjects","teacher_library","sba_scores","students","history","timetable","reports","archive_records","insights","notifications"]){
       if(role==="subject_teacher"&&["attendance","my_class"].includes(view))continue;
       await page.evaluate(view=>EdusentiaShell.navigate(view),view);
       const result=await page.evaluate(()=>({
@@ -502,6 +491,7 @@ for(const width of [1440,390]){
     await EdusentiaShell.navigate("dashboard");
   },width);
   await page.locator("[data-accountant-dashboard-root]").waitFor();
+  assert.equal(await page.locator("#studentServicesNav,[data-view=student_services],[data-student-services],.eds-banner-dock").count(),0);
   assert.match(await page.locator(".finance-metrics").innerText(),/240/);
   assert.equal(await page.locator("#accountNav-payroll").count(),0);
   assert.equal(await page.locator("#accountNav-settings").count(),width===1440?1:0);
@@ -511,6 +501,7 @@ for(const width of [1440,390]){
   assert.equal(await page.locator("#paymentAdd").count(),width===1440?1:0);
   await page.evaluate(()=>EdusentiaShell.navigate("dashboard"));
   await page.locator("[data-accountant-dashboard-root]").waitFor();
+  assert.equal(await page.locator("#studentServicesNav,[data-view=student_services],[data-student-services],.eds-banner-dock").count(),0);
   await page.evaluate(()=>{window.qaCaps={finance_read:false};return EdusentiaShell.navigate("dashboard")});
   await page.locator("#accountantDashboardRetry").waitFor();
   assert.equal(await page.locator("[data-account-tab]").count(),0);
