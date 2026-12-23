@@ -7,10 +7,10 @@ const read=p=>fs.readFileSync(p,"utf8");
 test("tenant shell follows reference role, permission and feature navigation contract",()=>{
   const app=read("frontend/app.js");
   assert.match(app,/const ROLE_NAV_IDS=Object\.freeze\(/);
-  assert.match(app,/system_admin:\["dashboard","operations","students","student_services","staff","history","teachers","headteachers","academics","school_calendar","timetable","prospectus","delegations","reports","certificates","id_cards","insights","users","compliance","audit","backup_restore","plan_upgrade","license_capacity","notifications","settings"\]/);
-  assert.match(app,/principal:\["dashboard","operations","student_services","staff","history","attendance_navigator","timetable","delegations","reports","certificates","insights","notifications","compliance"\]/);
-  assert.match(app,/class_teacher:\["dashboard","teacher_profile","my_class","attendance","my_subjects","students","student_services","history","timetable","reports","insights","notifications"\]/);
-  assert.match(app,/subject_teacher:\["dashboard","teacher_profile","my_subjects","students","student_services","history","timetable","reports","insights","notifications"\]/);
+  assert.match(app,/system_admin:\["dashboard","operations","students","staff","history","teachers","headteachers","academics","school_calendar","timetable","prospectus","delegations","reports","certificates","id_cards","insights","users","compliance","audit","backup_restore","plan_upgrade","license_capacity","notifications","settings"\]/);
+  assert.match(app,/principal:\["dashboard","operations","staff","history","attendance_navigator","timetable","delegations","reports","certificates","insights","notifications","compliance"\]/);
+  assert.match(app,/class_teacher:\["dashboard","teacher_profile","my_class","attendance","my_subjects","students","history","timetable","reports","insights","notifications"\]/);
+  assert.match(app,/subject_teacher:\["dashboard","teacher_profile","my_subjects","students","history","timetable","reports","insights","notifications"\]/);
   assert.match(app,/permissionEnabled\(code\)/);
   assert.match(app,/featureEnabled\(code\)/);
   assert.match(app,/item\.permission&&!permissionEnabled\(item\.permission\)&&r!=="system_admin"/);
@@ -65,25 +65,22 @@ test("legacy blueprint modules receive unwrapped Worker RPC results",()=>{
 });
 
 
-test("Principal and teacher Student Services use native shell navigation",()=>{
+test("Student Services is excluded from every sidebar while retaining the authorized workspace",()=>{
   const app=read("frontend/app.js");
   const studentServices=read("frontend/tenant-student-services-v1.js");
   const actions=read("frontend/tenant-student-services-actions-v1.js");
 
-  assert.match(app,/id:"student_services",label:"Student Services"/);
+  assert.match(app,/id:"student_services",nav:false,label:"Student Services"/);
   assert.match(app,/roles:\["principal","class_teacher","subject_teacher"\]/);
   assert.match(app,/render:renderStudentServices/);
   assert.match(app,/EdusentiaStudentServices/);
   assert.match(app,/await runtime\.openFromShell\(\)/);
 
-  assert.match(studentServices,/SHELL_ROLES=new Set\(\["principal","class_teacher","subject_teacher"\]\)/);
-  assert.match(studentServices,/if\(SHELL_ROLES\.has\(role\(\)\)\)\{\$\("studentServicesNav"\)\?\.remove\(\);return\}/);
   assert.match(studentServices,/async function openFromShell\(\)/);
   assert.match(studentServices,/\$\("sidebar"\)\?\.classList\.remove\("open"\)/);
   assert.match(studentServices,/window\.EdusentiaStudentServices=Object\.freeze/);
 
-  assert.match(actions,/\$\("studentServicesNav"\)\|\|nav\.querySelector\('\[data-view="student_services"\]'\)/);
-  assert.match(actions,/document\.querySelector\('#mainNav \[data-view="student_services"\]'\)/);
+  assert.doesNotMatch(studentServices+actions,/studentServicesNav|data-student-services|ssnav/);
 });
 
 test("Student Parent Guardian and Accounts Office extension navigation is shell-managed",()=>{

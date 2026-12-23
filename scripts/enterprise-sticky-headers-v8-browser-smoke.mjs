@@ -1,5 +1,4 @@
-// Phase 8 synthetic real-Chromium verification of the global banner/toolbar
-// stack. No production sessions, URLs, academic records or credentials.
+// Verify a single workspace header with in-place actions across school and platform roles.
 import assert from "node:assert/strict";
 import {readFileSync,mkdirSync} from "node:fs";
 import http from "node:http";
@@ -82,60 +81,23 @@ try{
    const content=s.platform?"#paContent":"#content";
    const shell=s.platform?"#paConsole":"#appShell";
    const bar=page.locator(shell+" "+(s.platform?".pa-topbar":".topbar"));
-   const dock=page.locator(shell+" .eds-banner-dock");
-   const hero=s.exception? page.locator(content+" .pa-page-head"):dock.locator(":scope > *");
-   if(s.exception){
-     assert.equal(await dock.isHidden(),true,"Licensing retains safe nonsticky full-height layout");
-     assert.equal(await hero.count(),1);
-   }else{
-     await page.waitForFunction(selector=>document.querySelector(selector)?.firstElementChild?.matches(".page-head,.sba-banner,.pa-page-head"),shell+" .eds-banner-dock");
-     assert.equal(await hero.count(),1);
-     assert.equal(await hero.locator("h3").count(),1);
-     const relative=await page.evaluate(selector=>{
-       const d=document.querySelector(selector),b=d.nextElementSibling;
-       return {top:d.getBoundingClientRect().top,bottom:d.getBoundingClientRect().bottom,
-         barTop:b.getBoundingClientRect().top,topOfPage:parseFloat(getComputedStyle(d).top)};
-     },shell+" .eds-banner-dock");
-     assert(relative.bottom<=relative.barTop+3,"Navy banner must be above white toolbar");
-     assert.equal(relative.topOfPage,0);
-     if(width<=390 && s.kind!=="sba-banner"){
-       const metrics=await hero.evaluate(el=>{
-         const action=el.querySelector(".page-actions,.pa-actions");
-         const style=getComputedStyle(el);
-         return {direction:style.flexDirection,height:el.getBoundingClientRect().height,
-           actionCount:action?.children.length||0,
-           actionWidth:action?.clientWidth||0,
-           actionScrollWidth:action?.scrollWidth||0};
-       });
-       assert.equal(metrics.direction,"row",s.role+" mobile hero must not revert to a vertical flex column");
-       assert(metrics.height<=210,s.role+" mobile hero consumes excessive viewport height: "+metrics.height);
-       if(s.role==="teacher"){
-         assert.equal(metrics.actionCount,5,"All five teacher actions must remain available");
-         assert(metrics.actionScrollWidth>metrics.actionWidth,"Teacher actions must scroll within the banner instead of stretching it");
-         await hero.locator("[data-last-action]").scrollIntoViewIfNeeded();
-         assert(await hero.locator("[data-last-action]").isVisible(),"The last teacher action must remain reachable");
-       }
+   assert.equal(await page.locator(".eds-banner-dock,.sba-banner").count(),0);
+   assert.equal(await bar.locator("h2").count(),1);
+   const actions=page.locator(content+" :is(.page-head,.pa-page-head)");
+   assert.equal(await actions.locator("h3").count(),0);
+   if(!s.role.includes("sba")){
+     assert.equal(await actions.count(),1);
+     assert.equal(await actions.evaluate(el=>getComputedStyle(el).backgroundImage),"none");
+     if(s.role==="teacher"){
+       assert.equal(await actions.locator("button").count(),5);
+       await actions.locator("[data-last-action]").click();
      }
-     if(!s.role.includes("sba")){
-       await hero.locator("[data-original-action]").click();
-       assert.equal(await page.evaluate(()=>window.qaHeaderClicks),1,
-         "Relocating must preserve existing action listeners");
-     }
+     await actions.locator("[data-original-action]").click();
+     assert.equal(await page.evaluate(()=>window.qaHeaderClicks),1);
    }
    await page.evaluate(()=>scrollTo(0,800));
    await page.waitForFunction(()=>scrollY>680);
-   if(!s.exception){
-     const coords=await page.evaluate(selector=>{
-       const dock=document.querySelector(selector),bar=dock.nextElementSibling;
-       return {dockY:dock.getBoundingClientRect().top,
-         dockH:dock.getBoundingClientRect().height,
-         barY:bar.getBoundingClientRect().top,
-         offset:parseFloat(getComputedStyle(bar).getPropertyValue("--eds-banner-dock-height"))};
-     },shell+" .eds-banner-dock");
-     assert(Math.abs(coords.dockY)<3,s.role+" navy banner not pinned above white toolbar");
-     assert(Math.abs(coords.barY-coords.dockH)<4,s.role+" white toolbar must dock beneath banner");
-     assert(Math.abs(coords.offset-coords.dockH)<4,s.role+" measured height mismatch");
-   }
+   assert(Math.abs(await bar.evaluate(el=>el.getBoundingClientRect().top))<3,"Main header stays at viewport top");
    const overflow=await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
    assert(overflow<=3,s.role+" "+width+"px horizontal overflow "+overflow);
    if(width===390&&!s.exception){
@@ -149,15 +111,13 @@ try{
          '<article style="height:1200px">More synthetic records</article>';
        document.querySelector("#syntheticAction")?.addEventListener("click",()=>window.qaHeaderClicks++);
      },content);
-     await page.waitForFunction(selector=>document.querySelector(selector+" .eds-banner-dock h3")?.textContent==="Re-rendered Scope",shell);
-     assert.equal(await dock.locator("h3").textContent(),"Re-rendered Scope");
-     await dock.locator("#syntheticAction").click();
+     assert.equal(await actions.locator("h3").count(),0);
+     await actions.locator("#syntheticAction").click();
      assert(await page.evaluate(()=>window.qaHeaderClicks)>=1);
      await page.evaluate(selector=>{
        document.querySelector(selector).innerHTML='<article style="height:1200px">No blue banner in this route</article>';
      },content);
-     await page.waitForFunction(selector=>document.querySelector(selector+" .eds-banner-dock")?.hidden===true,shell);
-     assert.equal(await dock.isHidden(),true,"Old route banner must be removed");
+     assert.equal(await page.locator(".eds-banner-dock,#syntheticAction").count(),0);
    }
    assert.deepEqual(errors,[],s.role+" browser errors");
    passed++;

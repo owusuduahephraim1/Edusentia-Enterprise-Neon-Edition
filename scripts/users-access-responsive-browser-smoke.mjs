@@ -96,7 +96,7 @@ try{
    await page.waitForTimeout(12);
    assert.equal(await page.locator("#userAdd").count(),0,"Loading header must not duplicate action IDs");
    await request;
-   await page.waitForFunction(()=>document.querySelector(".eds-banner-dock #userAdd"));
+   await page.waitForFunction(()=>document.querySelector("#content #userAdd"));
    assert.equal(await page.locator("#userAdd").count(),1);
    assert.equal(await page.locator("#userCredentials").count(),1);
    assert.equal(await page.locator("#userResults tbody tr").count(),32);
@@ -246,11 +246,11 @@ try{
       single:document.querySelectorAll(".topbar").length===1&&!document.querySelector("#appShell .page-head"),
       title:document.querySelector("#pageTitle").textContent===view.label,
       school:document.querySelector("#pageSubtitle").textContent===EdusentiaShell.state.boot.tenant.name,
-      dock:dock.hidden&&dock.childElementCount===0&&dock.getBoundingClientRect().height===0,
+      dock:!dock,
       progress:loading?.getAttribute("role")==="status"&&document.querySelector("#content").getAttribute("aria-busy")==="true"
      };
      await done;
-     checks.settled=dock.hidden&&!document.querySelector("#appShell .page-head,.eds-loading--page")&&document.querySelector("#content").getAttribute("aria-busy")==="false";
+     checks.settled=!dock&&!document.querySelector("#appShell .page-head,.eds-loading--page")&&document.querySelector("#content").getAttribute("aria-busy")==="false";
      return checks;
     },{name,refresh});
     for(const [key,value] of Object.entries(snapshot))assert.equal(value,true,[width,name,refresh?"refresh":"navigate",key].join(" "));

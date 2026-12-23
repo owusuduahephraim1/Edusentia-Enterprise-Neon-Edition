@@ -46,8 +46,8 @@ try{
   await open.waitFor({state:"visible"});
   assert.equal(await page.locator('#content > section#reportWorkspace').count(),0,
     "The report editor must no longer expand underneath the list");
-  const banner=page.locator("#appShell .eds-banner-dock > .page-head");
-  assert(await banner.isVisible(),"Report Cards banner should start above the toolbar");
+  const banner=page.locator("#appShell #content > .page-head");
+  assert(await banner.isVisible(),"Report actions must remain in the workspace");
   const original=await banner.elementHandle();
   const actions=["reportExport","reportBulkDownload","reportBulkSubmit","reportBulkPublish","reportNew"];
   await open.click();
@@ -451,7 +451,7 @@ try{
  }
  await win.locator("[data-report-close]").click();
  await win.waitFor({state:"hidden"});
- const dock=desktop.locator("#appShell .eds-banner-dock");
+ const dock=desktop.locator("#appShell #content > .page-head");
  assert(await dock.locator("#reportNew").isVisible());
  await desktop.evaluate(()=>document.querySelector("#reportWorkspaceDialog").remove());
  assert(await dock.locator("#reportNew").isVisible(),"Removing only the dialog must keep the banner");

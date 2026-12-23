@@ -22,7 +22,7 @@
 
   const NAV = [
     {id:"dashboard",label:"Dashboard",icon:"▦",subtitle:"Academic performance overview",render:renderDashboard},
-    {id:"student_services",label:"Student Services",icon:"◎",subtitle:"Admissions, wellbeing, health, communication, boarding and alumni",roles:["principal","class_teacher","subject_teacher"],render:renderStudentServices},
+    {id:"student_services",nav:false,label:"Student Services",icon:"◎",subtitle:"Admissions, wellbeing, health, communication, boarding and alumni",roles:["principal","class_teacher","subject_teacher"],render:renderStudentServices},
     {id:"academics",label:"Academics",icon:"⌘",subtitle:"Academic structure and assessment",permission:"manage_academics",render:renderAcademics},
     {id:"students",label:"Students",icon:"◉",subtitle:"Student records and enrolment",roles:["system_admin","class_teacher","subject_teacher"],render:renderStudents},
     // Always reserve the academic history navigation entry in the core shell.
@@ -37,10 +37,10 @@
   ];
 
   const ROLE_NAV_IDS=Object.freeze({
-    system_admin:["dashboard","operations","students","student_services","staff","history","teachers","headteachers","academics","school_calendar","timetable","prospectus","delegations","reports","certificates","id_cards","insights","users","compliance","audit","backup_restore","plan_upgrade","license_capacity","notifications","settings"],
-    principal:["dashboard","operations","student_services","staff","history","attendance_navigator","timetable","delegations","reports","certificates","insights","notifications","compliance"],
-    class_teacher:["dashboard","teacher_profile","my_class","attendance","my_subjects","students","student_services","history","timetable","reports","insights","notifications"],
-    subject_teacher:["dashboard","teacher_profile","my_subjects","students","student_services","history","timetable","reports","insights","notifications"],
+    system_admin:["dashboard","operations","students","staff","history","teachers","headteachers","academics","school_calendar","timetable","prospectus","delegations","reports","certificates","id_cards","insights","users","compliance","audit","backup_restore","plan_upgrade","license_capacity","notifications","settings"],
+    principal:["dashboard","operations","staff","history","attendance_navigator","timetable","delegations","reports","certificates","insights","notifications","compliance"],
+    class_teacher:["dashboard","teacher_profile","my_class","attendance","my_subjects","students","history","timetable","reports","insights","notifications"],
+    subject_teacher:["dashboard","teacher_profile","my_subjects","students","history","timetable","reports","insights","notifications"],
     parent_guardian:["dashboard","children","notifications"],
     accountant:["dashboard","notifications"],
     accounts_office:["dashboard","notifications"],
