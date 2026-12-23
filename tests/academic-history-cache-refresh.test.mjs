@@ -36,6 +36,6 @@ test("service worker invalidates the old cache and fetches live scripts from the
 test("versioned shell reserves and full module renders the exact Student Academic History entry",()=>{
   assert.match(shell,/\{id:"history",label:"Student Academic History"/);
   assert.match(workspace,/registerView\(\{id:"history",label:"Student Academic History"/);
-  assert.match(shell,/system_admin:\["dashboard","operations","students","student_services","staff","history","teachers"/);
+  assert.match(shell,/system_admin:\["dashboard","operations","students","staff","history","teachers"/);
   assert.match(workspace,/render:renderHistory/);
 });
