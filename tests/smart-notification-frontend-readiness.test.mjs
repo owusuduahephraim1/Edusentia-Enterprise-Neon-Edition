@@ -83,6 +83,7 @@ function fixture({role="class_teacher",bridgePresent=true,enabled=false,httpStat
       if(path==="/api/smart-push/device" && opts.method==="POST"){
         return {ok:true,status:200,json:async()=>({registered:true,deliveryEnabled:false})};
       }
+      if(opts.method==="PUT")return {ok:true,json:async()=>({updated:1})};
       throw Error("Unexpected request to "+url);
     },
     console:{log(){},warn(){}},setTimeout,clearTimeout,queueMicrotask
@@ -159,4 +160,19 @@ test("an enabled school still cannot enroll a device until an explicit teacher c
   assert.equal(body.consent,true);
   assert.equal(body.token,"TEST_FCM_DEVICE_TOKEN_SAFE_FOR_UNIT_TESTS_ONLY");
   assert.equal(x.disable.hidden,false);
+});
+test("school delivery preserves teacher flags and quiet hours, stale and disabled sessions cannot register",async()=>{
+ const x=fixture({enabled:true}),phone=x.context.window.EdusentiaSmartPushUI.familyPhone;
+ const prefs=await phone.read(()=>true);
+ await phone.save(prefs,true,"21:12","05:30",()=>false);
+ await phone.save({...prefs,enabled:false},true,"21:12","05:30",()=>true);
+ assert.equal(x.calls.length,1);assert.equal(x.nativePosts,0);
+ await phone.save(prefs,true,"21:12","05:30",()=>true,{attendance:true,sba:false});
+ assert.deepEqual(x.calls.map(c=>c.opts.method),["GET","POST","PUT"]);
+ assert.deepEqual(JSON.parse(x.calls.at(-1).opts.body),{attendance:true,sba:false,quietStart:"21:12",quietEnd:"05:30"});
+});
+test("family delivery does not enable teacher alerts",async()=>{
+ const x=fixture({role:"parent_guardian",enabled:true}),phone=x.context.window.EdusentiaSmartPushUI.familyPhone;
+ await phone.save({enabled:true,registeredDeviceCount:1},true,"20:00","06:00",()=>true);
+ assert.deepEqual(JSON.parse(x.calls[0].opts.body),{attendance:false,sba:false,quietStart:"20:00",quietEnd:"06:00"});
 });
