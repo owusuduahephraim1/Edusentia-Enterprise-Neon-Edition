@@ -298,3 +298,12 @@
  .school-inbox fieldset{grid-template-columns:minmax(0,1fr)}
 }
 .school-inbox .notice-open{cursor:pointer}
+#appShell #notificationButton #notificationBadge{right:0;top:-3px}
+#appShell #content .school-inbox .gw-update[data-notification-id]{
+  border-left:1px solid var(--border);
+  gap:4px 15px;
+}
+#appShell #content .school-inbox .gw-update.gw-new{border-color:#caddff}
+@media(max-width:520px){
+ #appShell #content .school-inbox .gw-update[data-notification-id]{gap:4px 8px}
+}
