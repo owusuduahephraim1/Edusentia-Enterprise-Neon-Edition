@@ -35,6 +35,16 @@
   color:#103a75;
   border-color:#b5cbea;
 }
+/* Keep the first action reachable when a row overflows on tablets. */
+@media(max-width:820px){
+  #appShell #content .page-head .page-actions,
+  #paConsole #paContent .pa-page-head .pa-actions {
+    justify-content:flex-start;
+    overflow-x:auto;
+    max-width:100%;
+    scrollbar-color:#45668e transparent;
+  }
+}
 @media(max-width:520px){
   .eds-enterprise-ui #appShell .topbar,
   .eds-enterprise-ui #paConsole .pa-topbar{padding:9px 11px}
