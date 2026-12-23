@@ -3,11 +3,6 @@
   if (window.EDS_ACCOUNTANT_DASHBOARD_V1) return;
   window.EDS_ACCOUNTANT_DASHBOARD_V1 = true;
 
-  let rendering = false;
-  let restoreTimer = 0;
-  let installed = false;
-  let authBound = false;
-
   const byId = (id) => document.getElementById(id);
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const F = () => window.EdusentiaFinanceRuntime || null;
@@ -17,18 +12,53 @@
   const statusLabel = (value) => F()?.statusLabel ? F().statusLabel(value) : String(value || "").replaceAll("_", " ");
   const statusClass = (value) => F()?.statusClass ? F().statusClass(value) : "draft";
 
-  async function waitForRuntime() {
-    for (let i = 0; i < 240; i += 1) {
-      const runtime = F();
-      if (runtime?.S?.client && runtime?.S?.boot && runtime.S.role) return runtime;
-      await sleep(100);
+  const shell = window.EdusentiaShell;
+  if (!shell || !F()) return;
+  const owns = role => ["accountant","accounts_office"].includes(role);
+  const isAccountant = () => owns(shell.role()) && shell.state.session && shell.state.boot && shell.state.access?.mode !== "restricted";
+  window.EdusentiaAccountant = {owns};
+  const nav = byId("mainNav");
+  let session, revision = 0, permissions;
+  const links = [
+    ["overview","Accounts Overview","▥","finance_read"],
+    ["payments","Fee Payments","₵","finance_read"],
+    ["statements","Fee Statements","▤","finance_read"],
+    ["settings","Term Fee Settings","⚙","fee_config"],
+    ["holds","Financial Holds","◷","financial_hold"],
+    ["payroll","Payroll","▦","payroll"]
+  ];
+  function updateLinks(caps) {
+    permissions = caps;
+    for (const [tab,label,icon,key] of links) {
+      const id = "accountNav-"+tab;
+      if (!caps?.[key] || (tab==="payroll" && !window.EdusentiaPayrollModule)) {
+        byId(id)?.remove();
+        continue;
+      }
+      if (byId(id)) continue;
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "nav-item";
+      button.id = id;
+      button.dataset.accountTab = tab;
+      button.innerHTML = '<span class="nav-icon" aria-hidden="true">'+icon+'</span><span class="nav-label">'+label+'</span>';
+      button.onclick = async () => {
+        if (!isAccountant() || !permissions?.[key]) return;
+        const request = ++revision;
+        const runtime = F();
+        runtime.S.tab = tab;
+        runtime.heading(label,"Accounts Office • "+runtime.schoolName());
+        try {
+          await window.EdusentiaFinanceAccounts.render();
+        } catch {
+          if (revision === request && button.classList.contains("active"))
+            byId("content").innerHTML = '<section class="panel pad">Finance unavailable. Refresh or ask your administrator to check access.</section>';
+        }
+      };
+      nav.insertBefore(button,nav.querySelector('[data-view="notifications"]'));
     }
-    return null;
   }
-
-  function isAccountant() {
-    return ["accountant","accounts_office"].includes(String(F()?.S?.role || ""));
-  }
+  function openFinance(tab) { byId("accountNav-"+tab)?.click(); }
 
   function dashboardButton() {
     return byId("mainNav")?.querySelector('[data-view="dashboard"]') || null;
@@ -77,49 +107,45 @@
     return `<div class="finance-table-scroll small"><table><thead><tr><th>Student</th><th>Class</th><th>Due</th><th>Paid</th><th>Balance</th><th>Status</th></tr></thead><tbody>${outstanding.length ? outstanding.map((row) => `<tr><td><strong>${esc(row.student || "")}</strong><small>${esc(row.admission_no || "")}</small></td><td>${esc(row.class_name || "")}</td><td>${esc(money(row.due))}</td><td>${esc(money(row.paid))}</td><td><strong>${esc(money(row.balance))}</strong></td><td><span class="status ${statusClass(row.status)}">${esc(statusLabel(row.status))}</span></td></tr>`).join("") : '<tr><td colspan="6"><div class="empty"><strong>No outstanding balances</strong></div></td></tr>'}</tbody></table></div>`;
   }
 
-  async function openFinance(tab) {
-    const runtime = F();
-    if (!runtime) return;
-    runtime.S.tab = tab;
-    const finance = byId("mainNav")?.querySelector(".accountant-finance-nav-item");
-    if (finance) finance.click();
-    else await runtime.open?.();
-  }
-
   async function renderAccountantDashboard() {
-    if (!isAccountant() || rendering) return;
+    if (!isAccountant()) return;
     const runtime = F(), content = byId("content");
     if (!runtime || !content) return;
-    rendering = true;
+    const request = ++revision;
     setDashboardActive();
     runtime.heading?.("Dashboard", "Finance operations overview");
     content.innerHTML = '<div data-accountant-dashboard-loading="1">'+
       (window.EdusentiaShell?.loading?.("Loading Accountant Dashboard",{layout:"page"})||
        '<section class="panel pad"><div class="skeleton"></div></section>')+'</div>';
     try {
+      const caps = await runtime.rpc("finance_session_capabilities");
+      if (request !== revision || !isAccountant()) return;
+      updateLinks(caps?.finance_read ? caps : null);
+      if (!caps?.finance_read) throw new Error("Ask your school administrator to check your finance staff assignment and school plan.");
       const yearId = runtime.S.yearId || null;
       const termId = runtime.S.termId || null;
       const [consoleData, paymentData] = await Promise.all([
         runtime.rpc("finance_accounts_console", { target_academic_year_id: yearId, target_term_id: termId, target_class_id: null }),
         runtime.rpc("finance_payment_register", { target_academic_year_id: yearId, target_term_id: termId, target_class_id: null })
       ]);
-      if (!isAccountant() || !dashboardIsActive()) return;
-      const metrics = consoleData?.metrics || {};
+      if (request !== revision || !isAccountant() || !dashboardIsActive()) return;
+      if (!consoleData?.metrics || !Array.isArray(paymentData?.rows)) throw new Error("Finance records unavailable. Please retry.");
+      const metrics = consoleData.metrics;
       const statements = consoleData?.statements || [];
       const payments = paymentData?.rows || [];
       const { year, term } = currentPeriod();
       const profile = runtime.S.boot?.profile || {};
       const accountName = profile.full_name || profile.name || "Accountant";
       const planName = runtime.S.boot?.license?.plan?.name || runtime.S.boot?.license?.plan?.code || "Current plan";
-      const payrollEnabled = runtime.hasFeature?.("payroll") === true;
+      const payrollEnabled = caps.payroll && window.EdusentiaPayrollModule;
 
       byId("pageTitle").textContent = "Accountant Dashboard";
       byId("pageSubtitle").textContent = "Fees, collections, balances and finance operations";
       content.innerHTML = `<div data-accountant-dashboard-root="1" class="finance-workspace">
-        <div class="page-head"><div><h3>Accountant Dashboard</h3><p>Finance operations overview for ${esc(accountName)}</p></div><div class="button-row">${quickAction("accountantDashAddPayment", "Add fee payment", "payments", true)}${quickAction("accountantDashStatements", "Fee statements", "statements")}${quickAction("accountantDashSettings", "Term fee settings", "settings")}${payrollEnabled ? quickAction("accountantDashPayroll", "Payroll", "payroll") : ""}</div></div>
+        <div class="account-tools"><strong>${esc(accountName)}</strong><div class="button-row">${quickAction("accountantDashAddPayment", "Fee payments", "payments", true)}${quickAction("accountantDashStatements", "Fee statements", "statements")}${caps.fee_config ? quickAction("accountantDashSettings", "Term fee settings", "settings") : ""}${payrollEnabled ? quickAction("accountantDashPayroll", "Payroll", "payroll") : ""}</div></div>
         <section class="panel pad"><div class="finance-readonly-grid"><div><span>Academic year</span><strong>${esc(year?.name || "Not set")}</strong></div><div><span>Term</span><strong>${esc(term?.name || "Not set")}</strong></div><div><span>Licence plan</span><strong>${esc(String(planName))}</strong></div><div><span>Finance role</span><strong>Accountant</strong></div></div></section>
         <div class="finance-metrics">${metric("Expected fees", money(metrics.expected))}${metric("Collected", money(metrics.collected))}${metric("Outstanding", money(metrics.outstanding))}${metric("Fully paid", String(metrics.fully_paid || 0))}${metric("Partially paid", String(metrics.partial_paid || 0))}${metric("Unpaid", String(metrics.unpaid || 0))}</div>
-        <div class="grid two">
+        <div class="account-registers">
           <section class="panel"><div class="panel-header"><div><h3>Recent fee payments</h3><p>Latest posted receipts for the selected academic period</p></div><button class="button ghost small" id="accountantDashAllPayments" type="button">View payments</button></div>${paymentsTable(payments.slice(0, 8))}</section>
           <section class="panel"><div class="panel-header"><div><h3>Outstanding fee accounts</h3><p>Highest balances requiring Accounts Office attention</p></div><button class="button ghost small" id="accountantDashAllStatements" type="button">View statements</button></div>${outstandingTable(statements)}</section>
         </div>
@@ -132,59 +158,60 @@
       byId("accountantDashAllPayments")?.addEventListener("click", () => openFinance("payments"));
       byId("accountantDashAllStatements")?.addEventListener("click", () => openFinance("statements"));
     } catch (error) {
-      if (!dashboardIsActive()) return;
-      content.innerHTML = `<section class="panel pad"><strong>Accountant Dashboard could not be loaded</strong><p>${esc(runtime.friendly?.(error) || String(error))}</p><button class="button secondary" id="accountantDashboardRetry" type="button">Retry</button></section>`;
+      if (request !== revision || !dashboardIsActive() || !isAccountant()) return;
+      content.innerHTML = `<section class="panel pad"><strong>Accountant Dashboard could not be loaded</strong><p>${esc(error.message?.startsWith("Ask your") ? error.message : "Check your connection and school finance access, then retry.")}</p><button class="button secondary" id="accountantDashboardRetry" type="button">Retry</button></section>`;
       byId("accountantDashboardRetry")?.addEventListener("click", renderAccountantDashboard);
-    } finally {
-      rendering = false;
     }
   }
 
-  function scheduleRestore() {
-    if (!isAccountant() || !dashboardIsActive() || rendering) return;
-    clearTimeout(restoreTimer);
-    restoreTimer = setTimeout(() => {
-      if (!isAccountant() || !dashboardIsActive() || rendering) return;
-      const root = byId("content")?.querySelector('[data-accountant-dashboard-root="1"], [data-accountant-dashboard-loading="1"]');
-      if (!root) void renderAccountantDashboard();
-    }, 80);
-  }
 
-  async function install() {
-    if (installed) return;
-    const runtime = await waitForRuntime();
-    if (!runtime) return;
-    if (!authBound && runtime.S?.client?.auth?.onAuthStateChange) {
-      authBound = true;
-      runtime.S.client.auth.onAuthStateChange(() => {
-        setTimeout(() => { if (!installed && isAccountant()) void install(); }, 200);
-        setTimeout(() => { if (!installed && isAccountant()) void install(); }, 800);
+  const wrapped = new WeakSet();
+  function install() {
+    const active = Boolean(isAccountant());
+    byId("appShell").classList.toggle("accounts-portal",active);
+    const state = F().S;
+    if (!active) {
+      if (session) {
+        revision++;
+        session = null;
+        updateLinks(null);
+        byId("financeDialog")?.remove();
+        if (owns(state.role)) Object.assign(state,{boot:null,role:"",active:false});
+      }
+      return;
+    }
+    const {boot} = shell.state;
+    if (session !== shell.state.session || state.role !== shell.role()) {
+      revision++;
+      session = shell.state.session;
+      updateLinks(null);
+      const year = boot.academic_years?.find(y=>y.is_active) || boot.academic_years?.[0];
+      const terms = (boot.terms||[]).filter(t=>!year || t.academic_year_id===year.id);
+      Object.assign(state,{
+        role:shell.role(),active:false,tab:"overview",classId:"",payroll:null,
+        client:window.EDS_TENANT_AUTH_CLIENT || window.EdusentiaCompatClient,
+        yearId:year?.id || "",termId:(terms.find(t=>t.is_active)||terms[0])?.id || ""
       });
     }
-    if (!["accountant","accounts_office"].includes(String(runtime.S.role || ""))) return;
-    const nav = byId("mainNav"), content = byId("content"), title = byId("pageTitle");
-    if (!nav || !content) return;
-    installed = true;
-
-    nav.addEventListener("click", (event) => {
-      const target = event.target.closest?.('[data-view="dashboard"]');
-      if (!target || !isAccountant()) return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      void renderAccountantDashboard();
-    }, true);
-
-    const observer = new MutationObserver(scheduleRestore);
-    observer.observe(content, { childList: true });
-    if (title) observer.observe(title, { childList: true, characterData: true, subtree: true });
-
-    // Replace the legacy fallback dashboard immediately if it is currently visible.
-    const currentText = String(content.textContent || "");
-    if (dashboardIsActive() || /Parent and Guardian Dashboard/i.test(currentText)) {
-      void renderAccountantDashboard();
+    state.boot = {...boot,school:boot.school || {school_name:boot.tenant?.name}};
+    const item = shell.orderedNavItems().find(i=>i.id==="dashboard");
+    if (item && !wrapped.has(item)) {
+      const original = item.render;
+      item.render = function(...args) {
+        return isAccountant() ? renderAccountantDashboard() : original.apply(this,args);
+      };
+      wrapped.add(item);
     }
+    if (permissions) updateLinks(permissions);
   }
-
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => void install(), { once: true });
-  else void install();
+  new MutationObserver(install).observe(nav,{childList:true});
+  new MutationObserver(()=>{
+    if (!isAccountant()) return;
+    for (const table of byId("content").querySelectorAll(".finance-table-scroll table")) {
+      const labels = Array.from(table.querySelectorAll("thead th"),th=>th.textContent);
+      for (const td of table.querySelectorAll("tbody td")) td.dataset.accountLabel = td.colSpan>1 ? "" : labels[td.cellIndex] || "";
+    }
+  }).observe(byId("content"),{subtree:true,childList:true});
+  install();
+  if (isAccountant() && dashboardIsActive()) shell.navigate("dashboard");
 })();

@@ -79,6 +79,7 @@
   }
 
   function ensureAccountantFinance() {
+    if(window.EdusentiaAccountant)return;
     const runtime = F(), accounts = window.EdusentiaFinanceAccounts;
     if (!runtime || !accounts || currentRole() !== "accountant") return;
 
