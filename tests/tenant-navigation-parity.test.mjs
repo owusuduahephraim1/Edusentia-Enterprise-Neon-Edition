@@ -318,12 +318,16 @@ test("Class Teacher history and notifications retain Supabase operational behavi
   assert.match(reports,/pendingReportId/);
   assert.match(reports,/pendingReportEnrollmentId/);
   assert.doesNotMatch(reports,/page_size:500/);
-  for(const label of ["Mark all read","Clear notifications","Delete"]){
-    assert.ok(app.includes(label),label);
+  const inbox=read("frontend/guardian-workspace.js").split("function schoolInbox(")[1];
+  assert.match(app,/window\.EdusentiaSchoolInbox\(/);
+  for(const label of ["Inbox","Preferences","Mark all read","Clear notifications","Delete","Save preferences"]){
+    assert.ok(inbox.includes(label),label);
   }
   assert.match(app,/data-notification-report/);
   assert.match(app,/state\.pendingReportId=/);
-  assert.match(app,/certified\("delete_notifications",\{notification_ids:null\}\)/);
+  assert.match(app,/bind\("#clearNotifications","delete_notifications",null,"Delete all notifications/);
+  assert.match(app,/certified\(method,\{notification_ids:id\?\[button.dataset\[id\]\]:null\}\)/);
+  assert.match(app,/if\(question&&!await notificationConfirm\(question\)\)return/);
   assert.match(app,/data-notification-delete/);
   assert.match(rpc,/const requestedPageSize=intArg\(args,"page_size",\{required:false,min:1,max:500\}\)\?\?20;/);
   assert.match(rpc,/const pageSize=Math\.min\(100,requestedPageSize\);/);

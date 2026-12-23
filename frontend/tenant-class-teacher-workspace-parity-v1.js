@@ -549,50 +549,6 @@
       '<div class="tw-ring" style="--rate:'+pct+'%"><strong>'+(reports?pct+"%":"—")+'</strong></div>'+
       '<div class="tw-key"><span>Published <b>'+published+'</b></span><span>Unpublished <b>'+Math.max(0,reports-published)+'</b></span></div></section></div>';
   }
-  function teacherInbox(root){
-    const list=root.querySelector(".managed-card-list");
-    if(!list||list.dataset.inbox)return;
-    list.dataset.inbox="true";
-    const panel=list.parentElement;
-    panel.className="gw teacher-inbox";
-    panel.insertAdjacentHTML("afterbegin",'<div class="gw-tabs"><button aria-pressed="true">Inbox</button><button aria-pressed="false">Unread</button></div>');
-    const buttons=panel.querySelectorAll(".gw-tabs button");
-    const cards=[...list.querySelectorAll("[data-notification-id]")];
-    const date=new Date(),yesterday=new Date(date);yesterday.setDate(date.getDate()-1);
-    const groups=new Map();
-    for(const card of cards){
-      // Preserve the shell's localized timestamp. Only separate a trailing
-      // clock when the locale puts it after the calendar date.
-      const p=card.querySelector("p"),split=p.textContent.lastIndexOf(" • ");
-      const timestamp=split<0?"":p.textContent.slice(split+3);
-      const clock=timestamp.match(/(?:,?\s+(?:at\s+)?)(\d{1,2}:\d{2}(?:\s*[AP]M)?)$/i);
-      const day=clock?timestamp.slice(0,clock.index):"";
-      const localDate=d=>d.toLocaleDateString(undefined,{year:"numeric",month:"short",day:"2-digit"});
-      const label=!day?"Updates":day===localDate(date)?"Today":day===localDate(yesterday)?"Yesterday":day;
-      if(split>=0)p.textContent=p.textContent.slice(0,split);
-      if(!groups.has(label)){
-        const group=document.createElement("section");
-        group.innerHTML="<h3>"+esc(label)+"</h3>";list.append(group);groups.set(label,group);
-      }
-      groups.get(label).append(card);
-      const unread=!!card.querySelector("[data-notification-read]");
-      card.className="gw-update"+(unread?" gw-new":"");
-
-      const tone=card.querySelector("[data-notification-report]")?"purple":unread?"blue":"green";
-      card.insertAdjacentHTML("afterbegin",'<span class="gw-symbol '+tone+'">'+vector(tone==="purple"?"paper":"bell")+'</span>');
-      card.insertAdjacentHTML("beforeend",'<time>'+esc(clock?.[1]||timestamp)+(unread?'<i aria-label="Unread"></i>':"")+'</time>');
-    }
-    const blank=document.createElement("p");blank.className="gw-card";blank.textContent="You’re all caught up. New school updates will appear here.";
-    if(!cards.length)list.replaceChildren();
-    list.append(blank);
-    function filter(index){
-      buttons.forEach((b,i)=>b.setAttribute("aria-pressed",String(i===index)));
-      cards.forEach(c=>c.hidden=!!index&&!c.classList.contains("gw-new"));
-      groups.forEach(group=>group.hidden=!group.querySelector("article:not([hidden])"));
-      blank.hidden=cards.some(c=>!c.hidden);
-    }
-    buttons.forEach((b,i)=>b.onclick=()=>filter(i));filter(0);
-  }
   async function renderInsights(){
     const request=Symbol();
     local.insightsRequest=request;
@@ -760,7 +716,7 @@
         if(!meta)return;
         shell.dataset.teacherView=view;
         let subtitle=meta[1];
-        if(view==="notifications")subtitle=root.querySelector(".page-head p")?.textContent||subtitle;
+        if(view==="notifications")subtitle=state().boot?.tenant?.name||subtitle;
         if(view==="my_class")subtitle=root.querySelector(".teacher-classes h3")?.textContent||subtitle;
         if(view==="students")subtitle=(root.querySelector("#studentCertifiedResults footer span")?.textContent.split(" of ")[1]||"")+" visible students";
         if(view==="sba_scores")subtitle=["sbaYear","sbaTerm","sbaClass","sbaSubject"].map(id=>byId(id)?.selectedOptions[0]?.textContent).filter(Boolean).join(" • ")||subtitle;
@@ -779,7 +735,7 @@
           }
         }
         if(byId("studentSearchCertified"))byId("studentSearchCertified").placeholder="Search by name, student ID, or class";
-        if(view==="notifications")teacherInbox(root);
+        
         root.querySelectorAll(".stat-card,.teacher-library-metric,.sba-metric,.ssm,.panel-header h3,.section-title h4,.ssp h3,.ar-metrics>div,.ar-card h3").forEach(el=>{
           if(el.dataset.teacherIcon)return;
           const label=el.textContent.toLowerCase();

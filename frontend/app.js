@@ -1205,13 +1205,30 @@
     byId("content").innerHTML=`<div class="page-head"><div><h3>Finance</h3><p>Current fee and collection position.</p></div></div><section class="stat-grid"><article class="stat-card"><span class="stat-icon gold" aria-hidden="true">¤</span><div><span>Outstanding balance</span><strong>${formatAmount(summary.outstanding)}</strong></div></article><article class="stat-card"><span class="stat-icon green" aria-hidden="true">+</span><div><span>Received today</span><strong>${formatAmount(summary.received_today)}</strong></div></article><article class="stat-card"><span class="stat-icon purple" aria-hidden="true">!</span><div><span>Overdue invoices</span><strong>${escapeHtml(summary.overdue_invoices??0)}</strong></div></article></section><section class="panel pad"><h3>Finance workspace</h3><p class="muted">Detailed fee schedules, invoices, payments, receipts, holds, and guardian follow-up continue through the certified Worker RPC compatibility layer as their UI slices are ported.</p></section>`;
   }
 
+  function setUnread(count){
+    const badge=byId("notificationBadge"),nav=byId("mainNav")?.querySelector('[data-view="notifications"]');
+    const label=count>99?"99+":String(count);
+    if(badge){badge.textContent=label;badge.classList.toggle("hidden",!count);}
+    if(!nav)return;
+    let indicator=nav.querySelector(".gw-badge");
+    if(!count){indicator?.remove();return;}
+    if(!indicator){
+      indicator=document.createElement("b");
+      indicator.className="gw-badge";
+      nav.append(indicator);
+    }
+    indicator.textContent=label;
+    indicator.setAttribute("aria-label",count+" unread");
+  }
+
+  let countRequest=0;
   async function loadNotificationCount(){
     if(state.session?.membership?.role==="parent_guardian")return;
     if(!state.session)return;
+    const current=state.session,request=++countRequest;
     try{
       const data=await certified("list_notifications",{page_number:1,page_size:5});
-      const count=Number(data?.unread||0),badge=byId("notificationBadge");
-      if(badge){badge.textContent=count>99?"99+":String(count);badge.classList.toggle("hidden",count===0);}
+      if(state.session===current&&request===countRequest)setUnread(Number(data?.unread||0));
     }catch{}
   }
 
@@ -1219,17 +1236,55 @@
     return typeof window.EdusentiaConfirm==="function"?Boolean(await window.EdusentiaConfirm(message)):false;
   }
 
-  async function renderNotifications(){
-    const data=await certified("list_notifications",{page_number:1,page_size:100});
-    const rows=Array.isArray(data?.rows)?data.rows:[],unread=Number(data?.unread||0),total=Number(data?.total??rows.length);
-    byId("content").innerHTML=`
-      <div class="page-head"><div><h3>Notifications</h3><p>${escapeHtml(unread)} unread • ${escapeHtml(total)} total</p></div><div class="page-actions">${unread?'<button id="markAllRead" class="button secondary" type="button">Mark all read</button>':""}${rows.length?'<button id="clearNotifications" class="button danger" type="button">Clear notifications</button>':""}</div></div>
-      <section class="panel"><div class="managed-card-list">${rows.length?rows.map(item=>`<article class="panel-header" data-notification-id="${escapeHtml(item.id)}" style="${item.read_at?"opacity:.72":""}"><div><h4>${escapeHtml(item.title||"Notification")}</h4><p>${escapeHtml(item.body||"")} • ${formatDateTime(item.created_at)}</p></div><div class="button-row">${item.entity_type==="report"&&item.entity_id?`<button class="button outline small" type="button" data-notification-report="${escapeHtml(item.entity_id)}">Open</button>`:""}${item.read_at?"":`<button class="button ghost small" type="button" data-notification-read="${escapeHtml(item.id)}">Mark read</button>`}<button class="button danger small" type="button" data-notification-delete="${escapeHtml(item.id)}">Delete</button></div></article>`).join(""):'<div class="panel-body"><p class="muted">No notifications.</p></div>'}</div></section>`;
-    byId("markAllRead")?.addEventListener("click",async()=>{await certified("mark_notifications_read",{notification_ids:null});await loadNotificationCount();await renderNotifications();});
-    byId("clearNotifications")?.addEventListener("click",async()=>{if(!await notificationConfirm("Delete all notifications for this account?"))return;try{await certified("delete_notifications",{notification_ids:null});await loadNotificationCount();await renderNotifications();}catch(error){notifyAction("Notifications not cleared",friendly(error),"error");}});
-    byId("content").querySelectorAll("[data-notification-report]").forEach(button=>button.addEventListener("click",()=>{state.pendingReportId=button.dataset.notificationReport;navigate("reports");}));
-    byId("content").querySelectorAll("[data-notification-read]").forEach(button=>button.addEventListener("click",async()=>{button.disabled=true;try{await certified("mark_notifications_read",{notification_ids:[button.dataset.notificationRead]});await loadNotificationCount();await renderNotifications();}finally{button.disabled=false;}}));
-    byId("content").querySelectorAll("[data-notification-delete]").forEach(button=>button.addEventListener("click",async()=>{if(!await notificationConfirm("Remove this notification?"))return;button.disabled=true;try{await certified("delete_notifications",{notification_ids:[button.dataset.notificationDelete]});await loadNotificationCount();await renderNotifications();}catch(error){notifyAction("Notification not deleted",friendly(error),"error");}finally{button.disabled=false;}}));
+  async function renderNotifications(page=1,previous=[]){
+    const session=state.session,revision=navigationRevision,host=byId("content");
+    const active=()=>session===state.session&&revision===navigationRevision&&state.view==="notifications";
+    const data=await certified("list_notifications",{page_number:page,page_size:100});
+    if(!active())return;
+    const batch=Array.isArray(data?.rows)?data.rows:[];
+    const rows=[...new Map([...previous,...batch].map(item=>[item.id,item])).values()];
+    const unread=Number(data?.unread||0),total=Number(data?.total??rows.length);
+    countRequest++;
+    setUnread(unread);
+    let mounted;
+    const valid=()=>active()&&mounted?.isConnected;
+    window.EdusentiaSchoolInbox(host,rows,unread,batch.length?total:rows.length,valid);
+    mounted=host.firstElementChild;
+    let busy=false;
+    async function act(button,task){
+      if(busy||!valid())return;
+      busy=true;button.disabled=true;
+      try{await task();}
+      catch(error){if(valid())notifyAction("Notifications",friendly(error),"error");}
+      finally{busy=false;button.disabled=false;}
+    }
+    function bind(selector,method,id,question){
+      mounted.querySelectorAll(selector).forEach(button=>button.addEventListener("click",()=>act(button,async()=>{
+        if(question&&!await notificationConfirm(question))return;
+        if(!valid())return;
+        await certified(method,{notification_ids:id?[button.dataset[id]]:null});
+        if(valid())await renderNotifications();
+        else if(state.session===session)await loadNotificationCount();
+      })));
+    }
+    bind("#markAllRead","mark_notifications_read");
+    bind("[data-notification-read]","mark_notifications_read","notificationRead");
+    bind("#clearNotifications","delete_notifications",null,"Delete all notifications for this account?");
+    bind("[data-notification-delete]","delete_notifications","notificationDelete","Remove this notification?");
+    mounted.querySelectorAll("[data-notification-id]").forEach(card=>{
+      const target=card.querySelector("[data-notification-report],[data-notification-read]");
+      if(!target)return;
+      card.classList.add("notice-open");
+      card.addEventListener("click",event=>{
+        if(!event.target.closest("button,a")&&!window.getSelection()?.toString())target.click();
+      });
+    });
+    byId("moreNotices")?.addEventListener("click",event=>act(event.currentTarget,()=>renderNotifications(page+1,rows)));
+    mounted.querySelectorAll("[data-notification-report]").forEach(button=>button.addEventListener("click",()=>{
+      if(!valid())return;
+      state.pendingReportId=button.dataset.notificationReport;
+      navigate("reports");
+    }));
   }
 
   function beginMfa(result,scope=state.authScope){
