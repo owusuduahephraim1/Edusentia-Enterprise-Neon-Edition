@@ -160,6 +160,7 @@
       <label><span>Due date</span><input name="due_date" type="date" value="${attr(row.due_date||'')}"></label>
       <label class="full"><span>Description</span><input name="description" value="${attr(row.description||'Term fee')}"></label>
       <label class="finance-check full"><input name="active" type="checkbox" ${row.active!==false?'checked':''}><span>Active fee configuration</span><output id="acFeeState"></output></label>
+      <div class="full" id="feeMoveReview" hidden><label class="finance-check"><input name="approve_move" type="checkbox"><span></span></label></div>
       <div class="button-row full"><button class="button primary" type="submit">Save</button><button class="button ghost" type="button" id="feeScheduleCancel">Cancel</button></div></form>`;
     const form=byId('feeScheduleForm'),f=form.elements,ys=f.academic_year_id,ts=f.term_id;
     const button=form.querySelector('[type=submit]'),hint=form.querySelector('small');
@@ -185,9 +186,15 @@
         !ts.value?'Configure a term for this academic year first.':
         conflict?'This range overlaps an existing fee. Edit that fee instead.':
         t&&!ready?'Refresh Term Fee Settings to load the current preview.':preview;
-      button.disabled=saving||!ready||!!conflict;
+      const moving=Boolean(row.id&&ts.value&&ts.value!==row.term_id&&!conflict);
+      const box=form.querySelector('#feeMoveReview');
+      box.hidden=!moving;
+      if(moving)box.querySelector('span').textContent='I confirm moving '+row.class_name+' from '+row.term_name+' to '+ts.selectedOptions[0].textContent+' and clearing the old unpaid charges. '+(f.active.checked?money(amount)+' per eligible student will apply in the new term.':'The fee will remain inactive.');
+      button.disabled=saving||!ready||!!conflict||(moving&&!f.approve_move.checked);
     }
-    f.amount.oninput=f.active.onchange=review;
+    function revise(){f.approve_move.checked=false;review()}
+    f.amount.oninput=f.active.onchange=revise;
+    f.approve_move.onchange=review;
     function setTerms(){
       const terms=ys.value?termsForYear(ys.value):[];
       ts.innerHTML=options(terms,'id','name',row.term_id||terms.find(t=>t.id===S.termId)?.id||terms.find(t=>t.is_active)?.id);
@@ -195,7 +202,7 @@
       review();
     }
     if(row.id){ys.value=row.academic_year_id;ys.disabled=f.scope.disabled=true}
-    ys.onchange=setTerms;ts.onchange=f.scope.onchange=review;setTerms();
+    ys.onchange=setTerms;ts.onchange=f.scope.onchange=revise;setTerms();
     byId('feeScheduleCancel').onclick=()=>d.close();
     form.onsubmit=async e=>{
       e.preventDefault();review();if(button.disabled)return;
@@ -203,7 +210,6 @@
         id:row.id||null,class_ids:t.members.map(c=>c.id),fee_group_id:t.fee_group_id,amount:f.amount.valueAsNumber,
         due_date:f.due_date.value||null,description:f.description.value.trim(),active:f.active.checked};
       if(row.id&&row.term_id!==ts.value){
-        if(!window.confirm('Move '+row.class_name+' from '+row.term_name+' to '+ts.selectedOptions[0].textContent+'? This clears the old unpaid charges. '+(payload.active?'The new term will be charged '+money(payload.amount)+' per eligible student.':'This fee will remain inactive.')))return;
         Object.assign(payload,feeSnapshot(row),{operation:'move'});
       }
       saving=true;review();

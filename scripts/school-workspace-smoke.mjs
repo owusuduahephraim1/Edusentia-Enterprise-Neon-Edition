@@ -682,7 +682,8 @@ for(const width of [1440,390]){
       assert(await term.isEnabled());
       await term.selectOption("second");
       await page.screenshot({path:"school-screens/fee-edit-"+width+".png"});
-      page.once("dialog",d=>d.accept());
+      assert(await page.locator("#feeScheduleForm button[type=submit]").isDisabled());
+      await page.locator("#feeMoveReview input").check();
       await page.click("#feeScheduleForm button[type=submit]");
       await page.waitForFunction(()=>window.qaFee?.operation==="move"&&qaFee.original_term_id==="term"&&qaFee.term_id==="second"&&!qaFee.active);
       await page.locator("#financeTabBody .ac-register").getByText("Term 2",{exact:true}).waitFor();
