@@ -6,7 +6,7 @@ const html=fs.readFileSync("frontend/index.html","utf8");
 const sw=fs.readFileSync("frontend/service-worker.js","utf8");
 const shell=fs.readFileSync("frontend/app.js","utf8");
 const workspace=fs.readFileSync("frontend/parity-enterprise-workspaces.js","utf8");
-const revision="20261126-history-nav2";
+const revision="20261224-a4-colour-grades-v1";
 const workspaceRevision="20261215-user-actions-responsive-v2";
   const appRevision="20261203-mobile-nav-v6-native-turnstile-20261211-v3-desktop";
 
