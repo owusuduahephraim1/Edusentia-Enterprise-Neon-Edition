@@ -201,10 +201,10 @@
       notice.innerHTML = missing > 0 ? `<strong>${missing} student record${missing === 1 ? "" : "s"} missing guardian contact details.</strong> Update guardian information from Student Management as System Administrator. This Accountant workspace remains read-only.` : "";
     }
     const holder = byId("guardianFollowUpRows");
-    if (holder) holder.innerHTML = rows.length ? `<div class="guardian-followup-list">${rows.map(rowCard).join("")}</div>` : emptyFollowUp(data);
+    if (!ui && holder) holder.innerHTML = rows.length ? `<div class="guardian-followup-list">${rows.map(rowCard).join("")}</div>` : emptyFollowUp(data);
     if(!ui)return bindRowActions(rows);
     if(notice&&!notice.hidden){
-      notice.innerHTML=ui.icon('warn')+'<strong>'+Number(metrics.missing_guardian_contact)+' student records missing guardian contact details</strong><span>Contact details are needed to send fee reminders.</span><button type="button" class="button secondary">View missing contacts</button>';
+      notice.innerHTML=ui.icon('warn')+'<strong>'+Number(metrics.missing_guardian_contact)+' student record'+(Number(metrics.missing_guardian_contact)===1?'':'s')+' missing guardian contact details</strong><span>Contact details are needed to send fee reminders.</span><button type="button" class="button secondary">View missing contacts</button>';
       notice.querySelector('button').onclick=ui.safe(()=>ui.missing(data.period,Number(metrics.missing_guardian_contact)));
     }
     if(holder)ui.guardians(holder,rows,{call:openCall,compose:openReminderComposer,copy:copyReminder,history:r=>{
@@ -362,8 +362,8 @@
       if (!state.active || token !== state.requestToken) return;
       state.history = data;
       if(holder){
-        holder.innerHTML='<div id="guardianFollowUpHistoryScroll"></div>';
-        window.EdusentiaAccountContent.history(holder.firstElementChild,data,page,refreshHistory);
+        holder.innerHTML='<div id="guardianFollowUpHistoryScroll" class="guardian-followup-scroll"><div></div></div>';
+        window.EdusentiaAccountContent.history(holder.firstElementChild.firstElementChild,data,page,refreshHistory);
       }
       const subtitle = byId("guardianHistorySubtitle");
       if (subtitle) subtitle.textContent = `${Number(data?.total || 0).toLocaleString("en-GH")} recorded contact action${Number(data?.total || 0) === 1 ? "" : "s"}`;

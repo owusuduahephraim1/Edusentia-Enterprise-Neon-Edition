@@ -562,7 +562,7 @@ for(const width of [1440,390]){
         if(args.target_class_id==="empty"){await new Promise(done=>setTimeout(done,300));return {data:{students:[]}}}
         return {data:{students:[{student:"Example learner",student_id:"learner",account_id:window.qaFee?"account":null,term_fee:window.qaFee?.amount||0}]}};
       }
-      if(name==="finance_guardian_follow_up")return {data:{period:{academic_year_id:"year",term_id:"term"},metrics:{missing_guardian_contact:1},rows:[]}};
+      if(name==="finance_guardian_follow_up")return {data:{period:{academic_year_id:"year",term_id:"term"},metrics:{missing_guardian_contact:1},rows:window.qaContacts?[{guardian_name:"Test guardian",guardian_phone:"0200000000",total_outstanding:110,children:[row]}]:[]}};
       if(name==="finance_guardian_contact_history")return {data:{total:0,rows:[]}};
       if(name==="finance_save_fee_schedule"){window.qaFee=args.payload;return {data:{accounts_synchronized:1}}}
       if(name==="finance_record_payment"){window.qaPayment=args;return {data:{receipt_no:"QA-235"}}}
@@ -572,7 +572,7 @@ for(const width of [1440,390]){
       if(name==="finance_accounts_console")return {data:{fee_groups:[
         {id:"primary",code:"std_basic_1_6",active:true,classes:qaCaps.finance_classes,students_by_year:{year:1}}
       ],metrics:{expected:350,collected:240,outstanding:110,partial_paid:1},statements:[row]}};
-      if(name==="finance_payment_register")return {data:{rows:[row]}};
+      if(name==="finance_payment_register")return {data:{rows:window.qaMulti?Array.from({length:11},(_,i)=>({...row,receipt_no:"TEST-"+i})): [row]}};
       return original(name,args);
     };
     qaNav();
@@ -602,6 +602,15 @@ for(const width of [1440,390]){
   await page.locator(".ac-menu:popover-open").getByText("View receipt").click();
   await page.locator("#acPrint").waitFor();
   await page.keyboard.press("Escape");
+  await page.evaluate(()=>{window.qaMulti=true;document.getElementById("accountNav-payments").click()});
+  const pager=page.locator("#financeTabBody .ac-pages");
+  await pager.getByText("Showing 1–10 of 11 payments").waitFor();
+  await pager.getByText("Next").click();
+  await pager.getByText("Showing 11–11 of 11 payments").waitFor();
+  await pager.getByText("Previous").click();
+  await pager.getByText("Showing 1–10 of 11 payments").waitFor();
+  await page.evaluate(()=>{window.qaMulti=false;document.getElementById("accountNav-payments").click()});
+  await pager.getByText("Showing 1–1 of 1 payments").waitFor();
   if(width===1440){
     const form=page.locator("#financePaymentForm"),save=form.locator("button[type=submit]");
     await page.click("#paymentAdd");
@@ -636,6 +645,9 @@ for(const width of [1440,390]){
   }
   await page.evaluate(async()=>{Object.assign(qaCaps,{financial_hold:true,fee_collect:true,fee_config:true});await EdusentiaShell.navigate("dashboard")});
   await page.locator("#accountNav-settings").waitFor({state:"attached"});
+  await page.locator("#accountNav-payments").evaluate(b=>b.click());
+  await page.locator("#paymentAdd").waitFor();
+  await capture("permitted-payments");
   for(const tab of ["statements","settings","holds"]){
     await page.evaluate(tab=>document.getElementById("accountNav-"+tab).click(),tab);
     await page.locator("#financeTabBody[data-section="+tab+"] .ac-pages").waitFor();
@@ -650,6 +662,14 @@ for(const width of [1440,390]){
   await page.locator(".accountant-parent-followup-nav-item").evaluate(b=>b.click());
   await page.locator("#guardianFollowUpRows .ac-pages").waitFor();
   await capture("guardians");
+  await page.evaluate(()=>{window.qaContacts=true});
+  await page.click("#guardianFollowUpRefresh");
+  await page.locator("#guardianFollowUpRows").getByText("Test guardian").waitFor();
+  await capture("contacts");
+  await page.locator("#guardianFollowUpRows .ac-manage>button").click();
+  await page.locator(".ac-menu:popover-open").getByText("Send reminder").click();
+  await page.locator(".guardian-reminder-preview").waitFor();
+  await page.keyboard.press("Escape");
   await page.locator('[data-guardian-followup-tab=history]').click();
   await page.locator("#guardianFollowUpHistory .ac-pages").waitFor();
   await page.evaluate(()=>EdusentiaShell.navigate("dashboard"));

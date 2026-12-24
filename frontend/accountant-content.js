@@ -35,7 +35,19 @@ const mobile=matchMedia('(max-width:767px)');
 const lists=new Map();
 const cleanup=()=>{for(const host of lists.keys())if(!host.isConnected)lists.delete(host)};
 mobile.addEventListener('change',()=>{cleanup();for(const render of lists.values())render()});
-new MutationObserver(cleanup).observe(byId('content'),{childList:true,subtree:true});
+// The optional invoice module mounts its register after tab changes and searches.
+function invoices(){
+ const slot=document.querySelector('.ac #financeInvoiceRows');
+ const table=slot?.querySelector(':scope > .finance-table-scroll > table');
+ if(!table||!own())return;
+ const columns=Array.from(table.tHead.rows[0].cells,c=>c.textContent.trim()||'Action');
+ const rows=Array.from(table.tBodies[0].rows).filter(r=>r.cells.length===columns.length).map(r=>{
+   const print=r.querySelector('[data-finance-invoice-print]');
+   return [...Array.from(r.cells).slice(0,-1).map(c=>c.innerHTML),manage([act('Print invoice',()=>print.click())])];
+ });
+ register(slot,columns,rows,{title:'No invoices found',noun:'invoices',action:act('Change filters',()=>byId('financeInvoiceClass').focus())});
+}
+new MutationObserver(()=>{cleanup();invoices()}).observe(byId('content'),{childList:true,subtree:true});
 function manage(actions){
  const box=document.createElement('div');
  box.className='ac-manage';
@@ -100,6 +112,7 @@ function metrics(host,items){
  host.innerHTML=items.map(([label,value,k,tone,desc])=>`<div class="ac-kpi ${tone}">${badge(k,tone)}<span>${esc(label)}</span><strong>${esc(value)}</strong>${desc?'<small>'+esc(desc)+'</small>':''}</div>`).join('');
 }
 function totals(host,m,full=true){
+ host.classList.toggle('ac-wide',full&&[m.expected,m.collected,m.outstanding].some(x=>Math.abs(Number(x))>=1000));
  metrics(host,[['Expected'+(full?' fees':''),money(m.expected),'wallet','blue',full?'Total expected this term':'Total fees due'],['Collected',money(m.collected),'check','green',full?'Total received':'Total amount paid'],['Outstanding',money(m.outstanding),'clock','orange',full?'Balance yet to collect':'Total balance due'],...(full?[['Fully paid',m.fully_paid||0,'check','green','Students'],['Partially paid',m.partial_paid||0,'clock','amber','Students'],['Unpaid',m.unpaid||0,'ban','red','Students']]:[])]);
 }
 function dashboard(root,payments,statements,m){
@@ -172,7 +185,8 @@ function enhance(root,tab,data,caps){
    register(host,['Receipt','Student','Class','Term','Due','Paid','Balance','Status','Method','Date','Action'],rows.map((r,i)=>{
      const reverse=trs[i].querySelector('[data-reverse]');
      return [esc(r.receipt_no),person(r),esc(r.class_name),esc(r.term_name),money(r.due),money(r.transaction_amount),money(r.balance),pill(r.reversed?'reversed':r.status),esc(statusLabel(r.method)),esc(date(r.transaction_date)),manage([
-       act('View receipt',()=>receipt(r)),act('Print receipt',()=>printReceipt(r)),...(reverse?[act('Void payment',()=>reverse.click())]:[])
+       act('View receipt',()=>receipt(r)),act('Print receipt',()=>printReceipt(r)),
+       act('Copy receipt number',async()=>{await navigator.clipboard.writeText(r.receipt_no);notify('Receipt number copied')},!r.receipt_no),...(reverse?[act('Void payment',()=>reverse.click())]:[])
      ])];
    }),{noun:'payments',title:'No payments recorded',description:'No fee payments have been posted for the selected filters.',glyph:'receipt',action:add?act('Add fee',()=>add.click()):act('Change filters',focusFilters)});
  }else if(tab==='settings'){

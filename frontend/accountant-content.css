@@ -90,13 +90,14 @@
  & #holdPolicyForm>.full:last-child{grid-column:auto}
  & #holdPolicyForm label{min-width:0!important;font-size:13px}
  & #holdPolicyForm input[type=checkbox]{width:18px;height:18px;accent-color:#075ad1}
- & #holdPolicyForm input[role=switch]{appearance:none;order:3;width:46px;height:26px;border:3px solid transparent;background:radial-gradient(circle at 10px center,white 9px,transparent 10px) #8595af;border-radius:30px;cursor:pointer;margin-left:auto;flex:none}
- & #holdPolicyForm input[role=switch]:checked{background:radial-gradient(circle at 30px center,white 9px,transparent 10px) #065bd5}
+ & #holdPolicyForm input[role=switch]{appearance:none;order:3;width:46px!important;min-width:46px!important;height:26px!important;min-height:26px!important;padding:0!important;border:3px solid transparent!important;background:radial-gradient(circle at 10px center,white 9px,transparent 10px) #8595af!important;border-radius:30px!important;cursor:pointer;margin-left:auto;flex:none}
+ & #holdPolicyForm input[role=switch]:checked{background:radial-gradient(circle at 30px center,white 9px,transparent 10px) #065bd5!important}
  & #holdPolicyForm fieldset{border:none;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:9px;font-size:13px}
  & #holdPolicyForm legend{margin-bottom:9px;font-weight:700}
  & #holdPolicyForm .finance-check{display:flex;align-items:center;gap:6px}
  & .guardian-followup-notice:not([hidden]){display:flex;align-items:center;gap:10px;padding:15px;background:#fff3d9;color:#814500;border:1px solid #f1bb63;border-radius:12px;font-size:13px}
  & .guardian-followup-notice button{margin-left:auto;color:#915204!important;border-color:#efc072!important}
+ & .ac-empty .button{color:white!important;background:#075ac7!important;border-color:#075ac7!important}
  & .guardian-followup-scroll{max-height:460px;overflow:auto}
  & .guardian-followup-scroll.expanded{max-height:none}
  @media(min-width:768px) and (max-width:1350px){
@@ -144,7 +145,8 @@
   & .ac-pages button{min-height:42px;padding:8px 16px}
   & #holdPolicyForm>.full:first-child{font-size:14px}
   & #holdPolicyForm fieldset label{padding:12px;background:#f6f9fd;border-radius:10px}
-  & .guardian-followup-scroll{max-height:none}
+  & .ac-empty .button{color:white!important;background:#075ac7!important;border-color:#075ac7!important}
+ & .guardian-followup-scroll{max-height:none}
   & .guardian-followup-notice>svg{color:#ba6700}
  }
  body:has(#appShell.accounts-portal) #financeDialog:has(#feeScheduleForm){margin:0!important;padding:0!important;inset:0!important;width:100vw!important;max-width:100vw!important;height:100dvh!important;max-height:100dvh!important;border:0;border-radius:0!important}
@@ -154,3 +156,11 @@
  #feeScheduleForm :is(select,input:not([type=checkbox]),.button){width:100%!important;height:48px!important;font-size:16px!important}
  #feeScheduleForm .button-row{display:grid;grid-template-columns:1fr}
 }
+
+@media(min-width:768px){
+ #financeDialog:has(#feeScheduleForm){width:min(760px,94vw)!important;padding:0!important}
+ #financeDialog:has(#feeScheduleForm) .modal-frame{width:100%!important}
+ #appShell.accounts-portal #content .ac .finance-metrics.ac-metrics.ac-wide{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+}
+#appShell.accounts-portal #content .ac .ac-kpi.orange strong{color:#ca2b31}
+#appShell.accounts-portal #content .ac .finance-metrics .ac-kpi strong{max-width:100%}
