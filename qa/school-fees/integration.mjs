@@ -103,6 +103,17 @@ try {
    assert.equal(await page.locator('.case').count(),2);
    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
    await page.screenshot({path:'checkout-review-'+width+'.png',fullPage:true});
+   await page.evaluate(async ({a,b,c,d})=>{
+    const main=document.querySelector('main');main.replaceChildren();
+    window.fetch=async()=>Response.json({enabled:true,orders:[],school:'QA School',code:'FQA-000001',pilot:{available:true,expires:new Date(Date.now()+60000)}});
+    await mountSchoolFeeTest(main,[[a,c],[b,d]].map(([id,account])=>({id,full_name:'Learner',statement:{accounts:[{id:account,academic_year_name:'2026/2027',term_name:'Term 1',balance:50}]}})));
+   },{a,b,c,d});
+   const submit=page.locator('form button[type=submit]');
+   assert.equal(await page.getByText('Pay full balances').count(),0);
+   await page.locator('input').first().fill('0.99');assert(await submit.isDisabled());
+   await page.locator('input').first().fill('5');assert(await submit.isEnabled());
+   await page.locator('input').last().fill('1');assert(await submit.isDisabled());
+   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
    await page.close();
   }
  }finally{await browser.close()}
@@ -175,6 +186,16 @@ try {
  assert.equal(after.receipts.length,2);
  const family=(await (await call({op:'list'})).json()).orders[0];
  assert.deepEqual(family.cases.map(c=>[c.kind,c.id]),[['refund',null]]);
+ env.SCHOOL_FEE_TEST_SCHOOLS=JSON.stringify([{...school,pilot:true}]);
+ assert.equal((await (await call({op:'list'})).json()).enabled,false);
+ assert.equal((await call(enable,admin)).status,409);
+ const signer=id();
+ await db.query("insert into fee_test.pilot_approvals(tenant,destination,tester,school_signer,reviewer,school_evidence,provider_evidence,expires_at) values($1,$2,$3,$4,gen_random_uuid(),gen_random_uuid(),gen_random_uuid(),clock_timestamp()+interval '1 hour')",[tenant,school.subaccount,parent,signer]);
+ await db.query("select set_config('qa.uid',$1,true),set_config('qa.role','system_admin',true)",[signer]);
+ await db.query("select fee_test.opt_in($1,$2,true)",[tenant,school.subaccount]);
+ await db.query("select set_config('qa.uid',$1,true),set_config('qa.role','parent_guardian',true)",[parent]);
+ assert.equal((await (await call({op:'list'})).json()).pilot.available,true);
+ assert.equal((await (await call({op:'list'},{...ctx,userId:id()})).json()).enabled,false);
  console.log('PASS settlement match, duplicate full refund, restricted evidence and dispute review');
  console.log('PASS synthetic two-child checkout, routing, repeated webhook, receipts, staff review and exact balance');
 }finally{await db.query('rollback');await db.end()}
