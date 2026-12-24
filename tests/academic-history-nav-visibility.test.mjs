@@ -36,5 +36,5 @@ test("authorized history page continues to expose official transcript download",
   assert.match(workspaces,/enterpriseTranscriptOfficialDownload/);
   assert.match(workspaces,/window\.EdusentiaOfficialTranscriptPdf\.render\(issuance,deps\)/);
   assert.match(workspaces,/const verification=obj\(await certified\("verify_transcript"/);
-  assert.ok(index.includes('src="official-transcript-pdf.js?v=20261224-issuer-letterhead-v2"'));
+  assert.ok(index.includes('src="official-transcript-pdf.js?v=20261224-colour-notice-v3"'));
 });

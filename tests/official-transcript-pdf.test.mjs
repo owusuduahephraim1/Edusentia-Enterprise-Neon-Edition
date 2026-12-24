@@ -131,7 +131,7 @@ test("unavailable stored signature rejects instead of outputting an unsigned off
 });
 
 test("official download is gated to valid frozen issuance while preview remains clearly unofficial",()=>{
-  assert.ok(index.indexOf('src="official-transcript-pdf.js?v=20261224-issuer-letterhead-v2"')<index.indexOf('src="parity-enterprise-workspaces.js?v=20261215-user-actions-responsive-v2"'));
+  assert.ok(index.indexOf('src="official-transcript-pdf.js?v=20261224-colour-notice-v3"')<index.indexOf('src="parity-enterprise-workspaces.js?v=20261215-user-actions-responsive-v2"'));
   assert.match(workspace,/currentIssuance=obj\(data\?\.current_issuance\)/);
   assert.match(workspace,/currentIssuance\.status==="valid"/);
   assert.match(workspace,/data-transcript-official-pdf/);
@@ -208,7 +208,7 @@ test("grade colours follow the sample and keep school-specific decimal cutoffs",
    const pdf=official?await x.render(issued,x.deps):await x.inspect(await x.api.preview(s,x.deps));
    assert.equal(pdf.pages,1);
    assert.ok(x.log.includes("[7=46–49.99]"));
-   const footer=pdf.raw.split("\n").filter(l=>l.startsWith("BT /B ")&&l.includes(" 59.89 Tm "));
+   const footer=pdf.raw.split("\n").filter(l=>l.startsWith("BT /B ")&&l.includes(" 72.09 Tm "));
    assert.equal(footer.length,10);
    const colours=footer.slice(1).map(l=>l.split(" Tf ")[1].split(" rg")[0].split(" ").map(n=>Math.round(n*255).toString(16).padStart(2,"0")).join(""));
    assert.deepEqual(colours,["00b050","92d050","0070c0","7030a0","e46c0a","ffc000","f79646","ee0000","c00000"]);
@@ -221,7 +221,7 @@ test("six letter grades fit the same footer without substituting numeric grades"
    grade:"ABCDEF"[i],min_mark,max_mark:i?all[i-1]-0.01:100
  }));
  const pdf=await x.inspect(await x.api.preview(s,x.deps));
- assert.equal(pdf.raw.split("\n").filter(l=>l.startsWith("BT /B ")&&l.includes(" 59.89 Tm ")).length,7);
+ assert.equal(pdf.raw.split("\n").filter(l=>l.startsWith("BT /B ")&&l.includes(" 72.09 Tm ")).length,7);
  assert.ok(x.log.includes("[F=0–39.99]"));
 });
 
@@ -240,7 +240,7 @@ test("matching public school profile corrects historical letterhead without chan
    const name=official?"EDUSENTIA QA SCHOOL":"CURRENT SCHOOL";
    assert.deepEqual(x.log.slice(0,6),[name,"Campus Road","Study • Service • Excellence",tenant.settings.phone,"www.school.example","ACADEMIC TRANSCRIPT"]);
    assert.ok(x.log.includes(name+" | "+(official?"OFFICIAL":"UNOFFICIAL PREVIEW")+" | Page 1 of 1"));
-   assert.ok(x.log.includes("THE LOGO OF THE INSTITUTION IS PRINTED IN COLOUR BLACK AND WHITE DOCUMENT IS NOT OFFICIAL"));
+   assert.ok(x.log.join(" ").includes("THE LOGO OF THE INSTITUTION IS PRINTED IN COLOUR BLACK AND WHITE DOCUMENT IS NOT OFFICIAL"));
    assert.doesNotMatch(x.log.join(" "),/@|EDUSENTIA ENTERPRISE NEON EDITION/);
    assert.deepEqual(issued,original);
  }
@@ -259,4 +259,18 @@ test("cross-school header mixing fails closed and legacy fallback never prints a
  await y.render(issued,y.deps);
  assert.ok(y.log.includes("Test Campus, Ghana"));
  assert.doesNotMatch(y.log.join(" "),/@/);
+});
+
+test("every official and preview page places both notice clauses between the gold and blue rules",async()=>{
+ for(const official of [true,false]){
+   const x=harness(),issued=fixture(),s=issued.snapshot;
+   s.academic_records.push({...s.academic_records[0],academic_year_name:"2027/2028"});
+   const pdf=official?await x.render(issued,x.deps):await x.inspect(await x.api.preview(s,x.deps));
+   assert.equal(pdf.pages,2);
+   const clauses=["THE LOGO OF THE INSTITUTION IS PRINTED IN COLOUR","BLACK AND WHITE DOCUMENT IS NOT OFFICIAL"];
+   for(const text of clauses)assert.equal(x.log.filter(t=>t===text).length,2);
+   // PDF coordinates have their origin at the bottom left.
+   const positions=[...pdf.raw.matchAll(/17\.7 61\.86 559\.88 2 re f|0\.21 1 [\d.]+ 50\.25 Tm|17\.35 40\.19 560\.58 3\.55 re f/g)].map(m=>m[0].split(" ")[0]);
+   assert.deepEqual(positions,["17.7","0.21","0.21","17.35","17.7","0.21","0.21","17.35"]);
+ }
 });
