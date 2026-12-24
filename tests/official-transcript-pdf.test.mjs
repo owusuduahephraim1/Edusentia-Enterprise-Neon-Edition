@@ -183,3 +183,18 @@ test("year-scoped previews omit credentials and keep historical classes",async()
  assert.equal((await y.inspect(await y.api.preview(s,y.deps,"2026/2027"))).pages,1);
  assert.ok(!y.log.some(t=>t.includes("Basic 6")));
 });
+
+test("one normal year fits A4 with optional logo missing and a long subject wraps",async()=>{
+ const x=harness(),s=fixture().snapshot,r=s.academic_records[0];
+ s.school.logo_url="tenants/synthetic/missing";
+ x.deps.loadSchoolLogo=async()=>{throw Error("missing");};
+ s.academic_policy={equal_term_weighting:true};
+ s.academic_records=[1,2,3].map(n=>({...r,term_sequence:n,term_name:"Term "+n,
+   subjects:Array.from({length:8},(_,i)=>({subject_name:i?"Course "+i:"History and Social Studies with a special focus on Ghanaian cultural and linguistic diversity",total_score:82.5,grade:"B",remark:"Very good"}))}));
+ const pdf=await x.inspect(await x.api.preview(s,x.deps));
+ assert.equal(pdf.pages,1);
+ assert.equal(x.log.filter(t=>t==="Course 7").length,3);
+ assert.ok(x.log.some(t=>t.endsWith("diversity")));
+ assert.ok(x.log.includes("Annual average: 82.5%"));
+ assert.equal(x.seen.signaturePaths.length,0);
+});

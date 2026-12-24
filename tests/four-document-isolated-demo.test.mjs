@@ -119,7 +119,8 @@ test("academic transcript issuance is separate from the local preview and verifi
   assert.match(certificateUi,/certified\("issue_student_transcript",\{target_student_id:selected,purpose_text:/);
   assert.match(registry,/"issue_student_transcript":/);
   assert.match(publicHandler,/public\.verify_transcript/);
-  assert.match(certificateUi,/ACADEMIC TRANSCRIPT PREVIEW/);
+  assert.match(certificateUi,/EdusentiaOfficialTranscriptPdf.*bind\(transcript,"enterprise"\)/);
+  assert.match(fs.readFileSync("frontend/official-transcript-pdf.js","utf8"),/UNOFFICIAL PREVIEW.*NOT VALID FOR CERTIFICATION/);
   assert.match(certificateUi,/Download transcript preview/);
   assert.match(certificateUi,/copyOfficialVerificationLink\(button\.dataset\.transcriptVerificationLink,"transcript"\)/);
 });

@@ -229,11 +229,22 @@
    const bottom=626;
    for(const group of years.values()){
      start(group);
-     const rows=group.reduce((sum,r)=>sum+r.subjects.length,0);
-     const step=Math.max(10.8,Math.min(group.length===1?25:group.length===2?20:14.5,
-       (bottom-y-group.length*30)/(rows+group.length)));
-     const size=step<12?8:step>=17?10:8.6;
      const cols=[L,L+270,L+331,L+393,R];
+     const cells=s=>[s.subject_name||"—",fmt(s.total_score),clean(s.grade)||"—",clean(s.remark)||"—"];
+     const rows=group.reduce((sum,r)=>sum+Math.max(1,r.subjects.length),0);
+     let step=group.length===1?25:group.length===2?20:14.5;
+     let size=step>=17?10:8.6;
+     // Budget for actual wrapped lines before splitting a complete year.
+     for(const candidate of [...new Set([size,8.6,8])]){
+       let extra=0;
+       for(const r of group)for(const s of r.subjects){
+         const lengths=cells(s).map((v,i)=>pdf.wrap(v,cols[i+1]-cols[i]-10,candidate).length);
+         extra+=(Math.max(1,...lengths)-1)*(candidate+1.25);
+       }
+       const available=(bottom-y-group.length*30-extra)/(rows+group.length);
+       if(available<candidate+2.8&&candidate>8)continue;
+       size=candidate;step=Math.max(10.8,Math.min(step,available));break;
+     }
      function row(values,header,alt){
        const lines=values.map((v,i)=>pdf.wrap(v,cols[i+1]-cols[i]-10,size,header?"B":"R"));
        const height=step+(Math.max(1,...lines.map(a=>a.length))-1)*(size+1.25);
@@ -256,7 +267,7 @@
          y+=5;
          row(["Subject","Score","Grade","Remark"],true).paint();
        }
-       const body=r.subjects.length?r.subjects.map((s,i)=>row([s.subject_name||"—",fmt(s.total_score),clean(s.grade)||"—",clean(s.remark)||"—"],false,i%2===1)):[row(["No recorded scores","—","—","—"],false)];
+       const body=r.subjects.length?r.subjects.map((s,i)=>row(cells(s),false,i%2===1)):[row(["No recorded scores","—","—","—"],false)];
        if(y+29+step+body[0].height>bottom)start(group);
        table(false);
        for(const entry of body){

@@ -238,6 +238,19 @@
     }
     return lines.join("\n");
   }
+  function transcriptAssets(){
+    return {
+      readPrivateImage:async path=>{
+          const blob=await api().downloadFile(path);
+          if(blob.type&&!/^image\/(png|jpeg|webp)$/i.test(blob.type))
+            throw new Error("The Principal signature must be a PNG, JPEG, or WebP image.");
+          return idCardBlobImage(blob);
+        },
+        loadSchoolLogo:window.EdusentiaOfficialTranscriptPdf.loadSchoolLogo,
+        verificationUrl:officialDocumentVerificationUrl,
+        qrCanvas:idCardQrCanvas
+      };
+  }
   // The official download is derived solely from an immutable valid issuance.
   // This does not overwrite the separate, clearly labelled unofficial preview.
   async function downloadOfficialIssuedTranscript(issuance,button){
@@ -255,17 +268,7 @@
       const verification=obj(await certified("verify_transcript",{token:issuance.verification_token}));
       if(!issuance.snapshot_checksum||verification.snapshot_checksum!==issuance.snapshot_checksum||verification.valid!==true||verification.status!=="valid"||String(verification.transcript_number||"")!==String(issuance.transcript_number))
         throw new Error("This transcript no longer verifies as the current authentic issuance. Refresh the academic history before downloading.");
-      const deps={
-        readPrivateImage:async path=>{
-          const blob=await api().downloadFile(path);
-          if(blob.type&&!/^image\/(png|jpeg|webp)$/i.test(blob.type))
-            throw new Error("The Principal signature must be a PNG, JPEG, or WebP image.");
-          return idCardBlobImage(blob);
-        },
-        loadSchoolLogo:window.EdusentiaOfficialTranscriptPdf.loadSchoolLogo,
-        verificationUrl:officialDocumentVerificationUrl,
-        qrCanvas:idCardQrCanvas
-      };
+      const deps=transcriptAssets();
       const pdf=await window.EdusentiaOfficialTranscriptPdf.render(issuance,deps);
       const file=idCardFilename(issuance.transcript_number,"transcript")+"_"+idCardFilename(issuance.snapshot?.student?.full_name,"student")+"_Official_Transcript.pdf";
       await downloadBlob(file,pdf);
@@ -515,7 +518,15 @@
       byId("issueTranscript")?.addEventListener("click",async()=>{
         if(!transcript.principal?.signature_path){notify("Signature required","Ask the School System Admin to configure the authorized Principal signature.","warning");return;}
         if(!records.some(r=>arr(r.subjects).length)){notify("Transcript unavailable","No eligible published marks.","warning");return;}
-        openModal("Issue official transcript","All published academic years will be included. A new issuance supersedes the current transcript.",'<label class="field"><span>Purpose</span><input id="enterpriseTranscriptPurpose" value="Academic transcript"></label>','<button class="button ghost" id="enterpriseTranscriptCancel">Cancel</button><button class="button primary" id="enterpriseTranscriptConfirm">Issue transcript</button>');byId("enterpriseTranscriptCancel").onclick=closeModal;byId("enterpriseTranscriptConfirm").onclick=async()=>{const b=byId("enterpriseTranscriptConfirm");b.disabled=true;try{await certified("issue_student_transcript",{target_student_id:selected,purpose_text:byId("enterpriseTranscriptPurpose").value.trim()});closeModal();notify("Transcript issued");await renderHistory();}catch(e){showMessage("enterpriseTranscriptMessage",friendly(e));}finally{b.disabled=false;}};});
+        openModal("Issue official transcript","All published academic years will be included. A new issuance supersedes the current transcript.",'<label class="field"><span>Purpose</span><input id="enterpriseTranscriptPurpose" value="Academic transcript"></label>','<button class="button ghost" id="enterpriseTranscriptCancel">Cancel</button><button class="button primary" id="enterpriseTranscriptConfirm">Issue transcript</button>');byId("enterpriseTranscriptCancel").onclick=closeModal;byId("enterpriseTranscriptConfirm").onclick=async()=>{const b=byId("enterpriseTranscriptConfirm");b.disabled=true;try{
+          const assets=transcriptAssets(),session=window.EdusentiaShell.state.session;
+          // Check readability before replacing a valid issuance.
+          await assets.readPrivateImage(transcript.principal.signature_path);
+          const seal=transcript.school?.stamp_path||transcript.school?.seal_path;
+          if(seal)await assets.readPrivateImage(seal);
+          await window.EdusentiaOfficialTranscriptPdf.preview(transcript,assets);
+          if(!b.isConnected||session!==window.EdusentiaShell.state.session)return;
+          await certified("issue_student_transcript",{target_student_id:selected,purpose_text:byId("enterpriseTranscriptPurpose").value.trim()});closeModal();notify("Transcript issued");await renderHistory();}catch(e){showMessage("enterpriseTranscriptMessage",friendly(e));}finally{b.disabled=false;}};});
       byId("content").querySelectorAll("[data-transcript-copy]").forEach(button=>button.onclick=async()=>{try{await navigator.clipboard.writeText(button.dataset.transcriptCopy);notify("Verification token copied");}catch{notify("Copy unavailable","Select and copy the token manually.","warning");}});
       byId("content").querySelectorAll("[data-transcript-verification-link]").forEach(button=>button.onclick=async()=>{
         try{await copyOfficialVerificationLink(button.dataset.transcriptVerificationLink,"transcript");}
