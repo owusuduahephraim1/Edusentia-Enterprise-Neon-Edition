@@ -1,7 +1,11 @@
 // Deliberately no live mode and no fallback to platform subscription credentials.
 export function check(ok){if(!ok)throw Error('School payment validation failed')}
+// Restricted keys authenticate outbound requests only. Webhook signing is separate.
+function testKey(key){
+ return typeof key==='string' && /^(?:sk_test_[A-Za-z0-9]+|rk_test_[A-Za-z0-9_-]{20,128})$/.test(key);
+}
 export function school(env, code){
- check(env.SCHOOL_FEE_TEST_MODE==='synthetic-only' && /^sk_test_[a-z0-9]+$/i.test(env.SCHOOL_FEE_TEST_SECRET));
+ check(env.SCHOOL_FEE_TEST_MODE==='synthetic-only' && testKey(env.SCHOOL_FEE_TEST_SECRET));
  const all=JSON.parse(env.SCHOOL_FEE_TEST_SCHOOLS);
  for(const row of all){
    check(/^FQA-\d{6}$/.test(row.code)&&/^ACCT_[a-zA-Z0-9]+$/.test(row.subaccount)&&row.name&&row.id);
@@ -22,7 +26,7 @@ export function selection(lines){
  });
 }
 export async function provider(key,path,body){
- check(/^sk_test_[a-z0-9]+$/i.test(key));
+ check(testKey(key));
  const r=await fetch('https://api.paystack.co/'+path,{method:body?'POST':'GET',redirect:'error',
    headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},
    body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(10000)});
