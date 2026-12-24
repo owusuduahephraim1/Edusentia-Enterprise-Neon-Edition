@@ -55,7 +55,7 @@ jobs:
           npm install --ignore-scripts --no-save @neondatabase/serverless@1.1.0
           npm install --prefix "$RUNNER_TEMP/cli" --ignore-scripts --no-fund --no-audit wrangler@4.151.3
           "$RUNNER_TEMP/cli/node_modules/.bin/wrangler" deploy --dry-run
-      - name: Check the test endpoint and enforce no redirect forwarding
+      - name: Verify MoMo-only test delivery and refuse redirects
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
