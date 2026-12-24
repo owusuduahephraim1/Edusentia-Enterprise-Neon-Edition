@@ -43,6 +43,8 @@ begin
    or not coalesce(public.finance_feature_enabled('finance_fees'),false)
    or not coalesce(public.finance_feature_enabled('finance_statements'),false)
  then raise insufficient_privilege; end if;
+ perform 1 from fee_test.activation where tenant=t and destination=destination_code and enabled for share;
+ if not found then raise insufficient_privilege;end if;
  n:=fee_test.check_lines(t,uid,items);
  update fee_test.orders set state='expired' where state='pending' and created<now()-interval '30 minutes';
  if exists(select from fee_test.orders o cross join jsonb_array_elements(o.lines) x
@@ -89,3 +91,23 @@ revoke all on all tables in schema fee_test from public;
 grant usage on schema fee_test to edusentia_worker_runtime;
 grant execute on function fee_test.reserve(uuid,text,text,jsonb),fee_test.finalize(text,uuid,text,bigint,text,text) to edusentia_worker_runtime;
 grant select on fee_test.orders to edusentia_worker_runtime;
+
+-- Local opt-in is bound to the exact externally approved test destination.
+create table fee_test.activation(
+ tenant uuid primary key, destination text not null, enabled boolean not null,
+ actor uuid not null, changed_at timestamptz not null default now()
+);
+create table fee_test.activation_audit(like fee_test.activation including defaults);
+create function fee_test.opt_in(t uuid,dest text,on_off boolean)
+ returns void language plpgsql security definer set search_path=pg_catalog,public as $$
+begin
+ if public.current_app_role()::text is distinct from 'system_admin' or auth.uid() is null
+    or not exists(select from app.tenants where id=t and status='active' and 'edusentia_'||lower(replace(code,'-','_'))=current_database())
+ then raise insufficient_privilege;end if;
+ insert into fee_test.activation values(t,dest,on_off,auth.uid(),now())
+ on conflict(tenant) do update set destination=excluded.destination,enabled=excluded.enabled,actor=excluded.actor,changed_at=excluded.changed_at;
+ insert into fee_test.activation_audit values(t,dest,on_off,auth.uid(),now());
+end $$;
+revoke all on function fee_test.opt_in(uuid,text,boolean) from public;
+grant execute on function fee_test.opt_in(uuid,text,boolean) to edusentia_worker_runtime;
+grant select on fee_test.activation to edusentia_worker_runtime;

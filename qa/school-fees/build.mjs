@@ -21,4 +21,5 @@ patch('worker/src/routes.ts','  const billingResponse=', '  if(method==="POST"&&
 patch('frontend/index.html','</head>','<link rel="stylesheet" href="checkout.css"><script src="checkout.js"></script></head>');
 patch('frontend/guardian-workspace.js','  const root=by(".gw");','  const root=by(".gw");\n  if(id==="family_fees"&&root)void window.mountSchoolFeeTest(root,fees.value?.children);');
 patch('frontend/accountant-content.js'," if(tab==='overview'){"," if(tab==='overview'){\n   const slot=document.createElement('div');root.append(slot);void window.mountSchoolFeeTest(slot);");
+patch('frontend/finance-accounts.js','    await renderTab()}','    await renderTab();if(S.role==="system_admin"){const body=byId("financeTabBody");if(body)void window.mountSchoolFeeTest(body)}}');
 console.log(out);

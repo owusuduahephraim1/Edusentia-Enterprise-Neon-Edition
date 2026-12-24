@@ -28,7 +28,13 @@ begin
  set local qa.role='student';
  begin perform fee_test.reserve(t,'A','x',items);assert false;exception when insufficient_privilege then null;end;
  set local qa.role='parent_guardian';
- begin perform fee_test.reserve(wrong,'A','x',items);assert false;exception when raise_exception then null;end;
+ begin perform fee_test.opt_in(t,'A',true);assert false;exception when insufficient_privilege then null;end;
+ begin perform fee_test.reserve(t,'A','x',items);assert false;exception when insufficient_privilege then null;end;
+ set local qa.role='system_admin';
+ perform fee_test.opt_in(t,'A',true);
+ set local qa.role='parent_guardian';
+ begin perform fee_test.reserve(t,'B','x',items);assert false;exception when insufficient_privilege then null;end;
+ begin perform fee_test.reserve(wrong,'A','x',items);assert false;exception when insufficient_privilege then null;end;
  begin perform fee_test.reserve(t,'A','x',items||part);assert false;exception when raise_exception then null;end;
  perform set_config('qa.uid',wrong::text,true);
  begin perform fee_test.reserve(t,'A','x',items);assert false;exception when raise_exception then null;end;

@@ -13,28 +13,54 @@
    const panel=make('section','');panel.className='fee-test';
    panel.append(make('strong','TEST ONLY · '+data.school+' · '+data.code),make('p','No real funds. Only synthetic school accounts are eligible.'));
    host.append(panel);
-   if(!data.staff){
+   if(data.approval){
+    panel.append(make('p','Approved test destination · '+data.approval.expected));
+    const activate=make('button',data.enabled?'Disable school fee tests':'Enable school fee tests');
+    activate.onclick=async()=>{
+     activate.disabled=true;
+     try{await api({op:'activate',...data.approval,enabled:!data.enabled});location.reload()}
+     catch{activate.textContent='Activation failed. Refresh and confirm the approved destination.'}
+    };
+    panel.append(activate);
+   }
+   if(!data.enabled)panel.append(make('p','Online fee payments are disabled for this school.'));
+   if(!data.staff&&data.enabled){
     const form=make('form',''),inputs=[];
     for(const child of children)for(const account of child.statement?.accounts||[]){
       const max=Math.round(Number(account.balance)*100);
       if(!Number.isSafeInteger(max)||max<=0||!account.id)continue;
       const label=make('label',child.full_name+' · '+account.academic_year_name+' · '+account.term_name+' · '+money(max)+' due');
       const input=make('input','');input.type='number';input.min='0';input.max=(max/100).toFixed(2);input.step='0.01';input.placeholder='0.00';input.inputMode='decimal';
-      label.append(input);form.append(label);inputs.push({account:account.id,student:child.id,input,max});
+      const remaining=make('small','');
+      const title=label.textContent;label.append(input,remaining);form.append(label);inputs.push({account:account.id,student:child.id,input,max,remaining,title});
     }
     const full=make('button','Pay full balances'),pay=make('button','Review payment'),status=make('p','');
     full.type='button';pay.type='submit';status.setAttribute('role','status');
     const lines=()=>inputs.map(({account,student,input})=>({account,student,pesewas:Math.round(Number(input.value)*100)})).filter(l=>l.pesewas>0);
-    const review=()=>{const total=lines().reduce((a,l)=>a+l.pesewas,0);pay.disabled=!total;pay.textContent='Pay '+money(total)+' · Test checkout'};
+    const review=()=>{
+     for(const item of inputs)item.remaining.textContent=item.input.validity.valid?'Remaining '+money(item.max-Math.round(Number(item.input.value)*100)):'Check amount';
+     const total=lines().reduce((a,l)=>a+l.pesewas,0);pay.disabled=!total;pay.textContent='Pay '+money(total)+' · Test checkout'};
     form.oninput=review;full.onclick=()=>{inputs.forEach(i=>i.input.value=(i.max/100).toFixed(2));review()};
     form.onsubmit=async e=>{
       e.preventDefault();if(pay.disabled)return;
-      const chosen=lines();for(const input of form.elements)input.disabled=true;
+      const chosen=lines();
+      const confirm=make('section','');confirm.className='review';
+      confirm.append(make('strong','Review payment to '+data.school+' · '+data.code));
+      for(const item of inputs.filter(i=>Number(i.input.value)>0)){
+       confirm.append(make('p',item.title),make('b','Pay '+money(Math.round(Number(item.input.value)*100))+' · '+item.remaining.textContent));
+      }
+      const proceed=make('button','Continue to Paystack test'),back=make('button','Change amounts');
+      confirm.append(make('h3','Total '+money(chosen.reduce((n,l)=>n+l.pesewas,0))),proceed,back);
+      form.hidden=true;form.after(confirm);proceed.focus();
+      back.onclick=()=>{confirm.remove();form.hidden=false;pay.focus()};
+      proceed.onclick=async()=>{
+      proceed.disabled=true;back.disabled=true;
       try{
        const {url}=await api({op:'start',lines:chosen});
        if(host.isConnected&&new URL(url).origin==='https://checkout.paystack.com')location.assign(url);
        else throw Error('Checkout unavailable.');
-      }catch(err){status.textContent=err.message}
+      }catch(err){confirm.append(make("p",err.message))}
+      }
     };
     if(inputs.length){form.append(full,pay,status);panel.append(form);review()}
    }

@@ -30,6 +30,15 @@ try {
  const ctx={userId:parent,role:'parent_guardian',tenantName:school.name,tenantId:tenant,tenantCode:school.code,databaseName:'edusentia_fqa_000001',email:'parent@example.invalid'};
  const call=(body,user=ctx)=>feeTest(new Request('https://example.invalid/api/test-school-fees',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}),env,user);
  assert.equal((await call({op:'list'},{...ctx,tenantId:id()})).status,409);
+ const admin={...ctx,role:'system_admin',assuranceLevel:2};
+ const enable={op:'activate',school:tenant,expected:school.subaccount,enabled:true};
+ assert.equal((await call(enable,ctx)).status,409);
+ assert.equal((await call(enable,{...admin,assuranceLevel:1})).status,409);
+ assert.equal((await call({...enable,expected:'ACCT_other'},admin)).status,409);
+ await db.query("set local qa.role='system_admin'");
+ assert.equal((await call(enable,admin)).status,200);
+ await db.query("set local qa.role='parent_guardian'");
+ assert.equal((await (await call({op:'list'})).json()).enabled,true);
  const browser=await chromium.launch({args:['--no-sandbox']});
  let lines;
  try{
@@ -42,7 +51,7 @@ try {
     window.EDS_MASTER_CONFIG={apiBaseUrl:'https://example.invalid'};
     window.fetch=async(url,{body})=>{
      window.sent=JSON.parse(body);
-     return Response.json(window.sent.op==='list'?{orders:[],school:'Test School',code:'FQA-000001'}:{url:'https://example.invalid'});
+     return Response.json(window.sent.op==='list'?{enabled:true,orders:[],school:'Test School',code:'FQA-000001'}:{url:'https://example.invalid'});
     };
     await mountSchoolFeeTest(document.querySelector('main'),[[a,c,545],[b,d,110]].map(([id,account,balance],i)=>({id,full_name:'Learner '+i,statement:{accounts:[{id:account,academic_year_name:'2026/2027',term_name:'Term 1',balance}]}})));
    },{a,b,c,d});
@@ -51,6 +60,7 @@ try {
    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
    await page.screenshot({path:'checkout-'+width+'.png',fullPage:true});
    await page.getByText('Pay GHS 410.00',{exact:false}).click();
+   await page.getByText('Continue to Paystack test').click();
    lines=await page.evaluate(()=>window.sent.lines);
    assert.deepEqual(lines,[{student:a,account:c,pesewas:30000},{student:b,account:d,pesewas:11000}]);
    await page.close();

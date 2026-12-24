@@ -38,10 +38,17 @@ export async function feeTest(request:Request,env:TestEnv,ctx:SessionContext){
   const parent=ctx.role==='parent_guardian';
   const staff=['accountant','accounts_office','system_admin'].includes(ctx.role)&&ctx.assuranceLevel>=2;
   check(parent||staff);
+  const admin=staff&&ctx.role==='system_admin';
+  if(body.op==='activate'){
+   check(admin&&typeof body.enabled==='boolean'&&body.expected===s.subaccount&&body.school===s.id);
+   await tenantTx(sql,ctx,tx=>[tx`select fee_test.opt_in(${s.id}::uuid,${s.subaccount},${body.enabled}::boolean)`]);
+   return json({ok:true});
+  }
   if(body.op==='list'){
+   const [active]=await sql`select enabled from fee_test.activation where tenant=${s.id}::uuid and destination=${s.subaccount}`;
    const rows=await sql`select ref,state,amount,receipts,created from fee_test.orders
      where tenant=${s.id}::uuid and (${staff}::boolean or payer=${ctx.userId}::uuid) order by created desc limit 100`;
-   return json({school:s.name,code:s.code,orders:rows,staff});
+   return json({school:s.name,code:s.code,orders:rows,staff,enabled:active?.enabled===true,approval:admin?{school:s.id,expected:s.subaccount}:undefined});
   }
   if(body.op==='check'){
    check(codeOf(body.ref)===s.code);
