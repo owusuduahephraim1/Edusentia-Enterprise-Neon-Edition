@@ -1,0 +1,8 @@
+.fee-test{background:white;border:1px solid #bbd8f7;border-radius:16px;padding:20px;margin:16px 0;color:#14345c;overflow-wrap:anywhere}
+.fee-test>strong{color:#914600}
+.fee-test form,.fee-test label{display:grid;gap:12px;margin:12px 0}
+.fee-test input,.fee-test button{border:1px solid #b1c7dd;border-radius:10px;padding:12px;font:inherit;min-height:48px;width:100%;box-sizing:border-box}
+.fee-test button{background:#0755b9;color:white;cursor:pointer}
+.fee-test button[type=submit]{background:#008154}
+.fee-test :disabled{opacity:.5}
+.fee-test>div{border-top:1px solid #d7e0ee;padding:14px 0}
