@@ -58,3 +58,7 @@ Paystack v2 recorded **Delivered, HTTP 200** for the school URL on redelivery of
 4. On any mismatch, disable new checkouts for that school. Preserve pending orders and receipts. Reconcile late payments with the provider before posting or refunding. Escalate unexplained differences to the school accountant. Keep manual collections available.
 
 The school-fees-views workflow tests the fee components with a read-only snapshot of this synthetic ledger. It substitutes session identities and browser transport. Real Nipe sign-in, settlement, school approval and production database integration remain untested. Both the restricted key and test ledger login expire on 31 December 2026. Renew both through a reviewed QA credential rotation before relying on later tests.
+
+## Mobile Money only
+
+Online school fees accept only Paystack mobile_money in GHS. Do not offer bank transfer, bank debit or card. A school must nominate an eligible, institution-owned merchant wallet. Verify the provider, merchant identity, authorization, exact wallet, currency, beneficiary name and recipient code independently before enablement. Pause collections on changes. Never replace a failed wallet with another school or a bank. Reconcile gross tuition, fees and net merchant-wallet settlement. Sandbox MTN 0551234987 is a public synthetic fixture only. It is never evidence of a school's merchant eligibility.
