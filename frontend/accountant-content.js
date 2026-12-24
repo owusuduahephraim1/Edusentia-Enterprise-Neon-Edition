@@ -47,7 +47,18 @@ function invoices(){
  });
  register(slot,columns,rows,{title:'No invoices found',noun:'invoices',action:act('Change filters',()=>byId('financeInvoiceClass').focus())});
 }
-new MutationObserver(()=>{cleanup();invoices()}).observe(byId('content'),{childList:true,subtree:true});
+let activeTab;
+function revealTab(){
+ const tab=document.querySelector('#content .ac :is(.finance-tab,.guardian-followup-tab).active');
+ if(tab===activeTab)return;
+ activeTab=tab;
+ if(tab)requestAnimationFrame(()=>{
+   if(!tab.isConnected)return;
+   const strip=tab.parentElement,outer=strip.getBoundingClientRect(),inner=tab.getBoundingClientRect();
+   if(inner.right>outer.right||inner.left<outer.left)strip.scrollLeft+=inner.left-outer.left+(inner.width-outer.width)/2;
+ });
+}
+new MutationObserver(()=>{cleanup();invoices();revealTab()}).observe(byId('content'),{childList:true,subtree:true});
 function manage(actions){
  const box=document.createElement('div');
  box.className='ac-manage';
@@ -119,7 +130,10 @@ function dashboard(root,payments,statements,m){
  root.classList.add('ac','ac-dash');
  const tools=root.querySelector('.account-tools');
  tools.querySelector('strong')?.remove();
- tools.querySelectorAll('button').forEach((b,i)=>{
+ tools.querySelectorAll('button').forEach(b=>{
+   const i=['payments','statements','settings','payroll'].indexOf(b.dataset.financeTarget);
+   const description=['View and record collections','Download statements and receipts','Manage term fees and class ranges','Manage payroll'][i];
+   if(description)b.innerHTML='<span>'+esc(b.textContent.trim())+'<small>'+description+'</small></span>';
    b.insertAdjacentHTML('afterbegin',badge(['card','file','gear','wallet'][i],['blue','purple','teal','green'][i]));
    b.insertAdjacentHTML('beforeend',icon('arrow'));
  });

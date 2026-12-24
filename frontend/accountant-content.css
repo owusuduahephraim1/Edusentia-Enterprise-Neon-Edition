@@ -56,6 +56,7 @@
  & .finance-metrics .ac-kpi:nth-child(n+4) small,.ac-status{color:var(--accent,#53627b);background:var(--tint,#ebeff5);border-radius:7px;padding:3px 8px;line-height:1.35;font-size:12px;font-weight:700;display:inline-block}
  & .finance-metrics .ac-kpi small{margin-top:auto}
  & .account-tools{justify-content:flex-end}
+ & .account-tools small{display:none}
  & .account-tools .button{border-color:#6d98db!important;padding:11px 18px!important}
  & .account-tools .ac-icon{width:21px;height:21px;color:inherit;background:transparent}
  & .account-tools .ac-icon svg{width:100%;height:100%}
@@ -122,6 +123,8 @@
   & :is(.finance-tab,.guardian-followup-tab).active{background:#0b4f9c!important;color:white!important}
   & :is(.finance-tabs,.guardian-followup-tabs){padding:3px 0!important;border:none!important;gap:7px}
   & .account-tools .button{justify-content:start;color:#0e284e!important;background:white!important;border:1px solid #dfe7f3!important;min-height:64px!important;box-shadow:0 4px 12px #112a5109!important;border-radius:15px!important}
+  & .account-tools .button>span{text-align:left}
+  & .account-tools .button small{display:block;font-size:12px;font-weight:400;margin-top:2px;color:#526682}
   & .account-tools .button>svg{margin-left:auto}
   & .account-tools .ac-icon{background:var(--tint,#dfedff);color:var(--accent,#145fe5);width:36px;height:36px;border-radius:10px}
   & .account-tools .ac-icon svg{width:20px;height:20px}
@@ -146,7 +149,7 @@
   & #holdPolicyForm>.full:first-child{font-size:14px}
   & #holdPolicyForm fieldset label{padding:12px;background:#f6f9fd;border-radius:10px}
   & .ac-empty .button{color:white!important;background:#075ac7!important;border-color:#075ac7!important}
- & .guardian-followup-scroll{max-height:none}
+  & .guardian-followup-scroll:not(.expanded){max-height:74dvh}
   & .guardian-followup-notice>svg{color:#ba6700}
  }
  body:has(#appShell.accounts-portal) #financeDialog:has(#feeScheduleForm){margin:0!important;padding:0!important;inset:0!important;width:100vw!important;max-width:100vw!important;height:100dvh!important;max-height:100dvh!important;border:0;border-radius:0!important}
@@ -164,3 +167,7 @@
 }
 #appShell.accounts-portal #content .ac .ac-kpi.orange strong{color:#ca2b31}
 #appShell.accounts-portal #content .ac .finance-metrics .ac-kpi strong{max-width:100%}
+
+@media(min-width:1351px) and (max-width:1550px){
+ #appShell.accounts-portal #content .ac .finance-metrics:not(.ac-wide) .ac-kpi:nth-child(-n+3) strong{font-size:clamp(20px,1.56vw,24px)!important}
+}

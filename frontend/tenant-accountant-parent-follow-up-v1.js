@@ -124,7 +124,18 @@
     if (F()?.S) F().S.active = false;
   }
 
+  let activeSession;
+  function resetSessionFilters(){
+    const session=window.EdusentiaShell?.state?.session;
+    if(session===activeSession)return;
+    activeSession=session;
+    clearTimeout(state.searchTimer);
+    Object.assign(state,{active:false,tab:'outstanding',yearId:'',termId:'',classId:'',status:'outstanding',search:'',data:null,history:null});
+    state.requestToken++;
+  }
+
   function ensureNav() {
+    resetSessionFilters();
     const nav = byId("mainNav");
     let button = nav?.querySelector(".accountant-parent-followup-nav-item");
     if (!isAccountant()) {
@@ -140,6 +151,7 @@
       button.title = "Parent & Guardian Follow-up";
       button.innerHTML = '<span class="nav-icon">☎</span><span class="nav-label">Parent &amp; Guardian Follow-up</span><span class="nav-active-dot"></span>';
       button.addEventListener("click", async () => {
+        resetSessionFilters();
         state.active = true;
         setNavActive();
         await renderWorkspace();
@@ -331,7 +343,7 @@
         status_filter: state.status,
         search_text: state.search || null,
       });
-      if (!state.active || token !== state.requestToken) return;
+      if (!state.active || token !== state.requestToken || !holder?.isConnected || activeSession!==window.EdusentiaShell.state.session) return;
       renderFollowUpResults(data);
     } catch (error) {
       if (holder) holder.innerHTML = `<div class="guardian-followup-empty"><strong>Parent and guardian follow-up could not be loaded</strong><span>${esc(friendly(error))}</span><button class="button secondary" id="guardianFollowUpRetry" type="button" style="margin-top:10px">Retry</button></div>`;
@@ -359,7 +371,7 @@
         page_number: page+1,
         page_size: 10,
       });
-      if (!state.active || token !== state.requestToken) return;
+      if (!state.active || token !== state.requestToken || !holder?.isConnected || activeSession!==window.EdusentiaShell.state.session) return;
       state.history = data;
       if(holder){
         holder.innerHTML='<div id="guardianFollowUpHistoryScroll" class="guardian-followup-scroll"><div></div></div>';

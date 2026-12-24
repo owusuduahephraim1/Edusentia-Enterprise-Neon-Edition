@@ -562,7 +562,7 @@ for(const width of [1440,390]){
         if(args.target_class_id==="empty"){await new Promise(done=>setTimeout(done,300));return {data:{students:[]}}}
         return {data:{students:[{student:"Example learner",student_id:"learner",account_id:window.qaFee?"account":null,term_fee:window.qaFee?.amount||0}]}};
       }
-      if(name==="finance_guardian_follow_up")return {data:{period:{academic_year_id:"year",term_id:"term"},metrics:{missing_guardian_contact:1},rows:window.qaContacts?[{guardian_name:"Test guardian",guardian_phone:"0200000000",total_outstanding:110,children:[row]}]:[]}};
+      if(name==="finance_guardian_follow_up")return {data:{period:{academic_year_id:"year",term_id:"term"},metrics:{missing_guardian_contact:1,...(window.qaContacts?{children:1,guardians:1,outstanding:110}:{})},rows:window.qaContacts?[{guardian_name:"Test guardian",guardian_phone:"0200000000",total_outstanding:110,children:[row]}]:[]}};
       if(name==="finance_guardian_contact_history")return {data:{total:0,rows:[]}};
       if(name==="finance_save_fee_schedule"){window.qaFee=args.payload;return {data:{accounts_synchronized:1}}}
       if(name==="finance_record_payment"){window.qaPayment=args;return {data:{receipt_no:"QA-235"}}}
@@ -586,6 +586,9 @@ for(const width of [1440,390]){
   async function capture(name){
     await page.locator("#content .ac .ac-pages").first().waitFor();
     await page.waitForTimeout(120);
+    assert(await page.evaluate(()=>[...document.querySelectorAll("#content .ac :is(.finance-tab,.guardian-followup-tab).active")].every(el=>{
+      const b=el.getBoundingClientRect();return b.left>=0&&b.right<=innerWidth+1;
+    })),name+" active tab clipped");
     await page.screenshot({fullPage:true,style:screenshotStyle,path:"school-screens/office-"+name+"-"+width+".png"});
     assert.equal(await page.locator("#content .ac .page-head,.bottom-nav,[data-bottom-nav],.eds-banner-dock").count(),0);
     assert.equal(await page.locator(".ac-register table").count()>0,width===1440,name);
