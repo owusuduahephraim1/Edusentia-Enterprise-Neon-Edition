@@ -1,6 +1,6 @@
 # School fee checkout pilot
 
-This is a synthetic integration build. It has no live switch, production migration, provider credentials or deployment workflow. Do not run this SQL in a real school, the template or a database cloned from production. The only production-facing change in this phase is the numeric balance correction in PR #402.
+This is a synthetic integration build. The synthetic app has no live switch or production migration. The separate delivery probe below has its own deployment workflow and protected test credentials. Do not run this SQL in a real school, the template or a database cloned from production. The only production-facing change in this phase is the numeric balance correction in PR #402.
 
 ## How to test
 
@@ -35,11 +35,20 @@ The owner-only school-fees-momo workflow on main creates a GHS 1.00 simulated ch
 
 ## Nipe International School pilot readiness, 24 December 2026
 
-Status remains blocked for real collections. [Sandbox evidence](https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/51636358017) covers a synthetic school only. The GHS 1.00 test gave GHS 1.00 credit and one receipt. Paystack showed a GHS 0.02 processing fee and GHS 0.98 for the test school. Do not extrapolate a tariff from this example. The test recipient was unverified, webhook delivery pending and no payout listed. The restricted test credential expires 31 December 2026.
+Status remains blocked for real collections. [Sandbox evidence](https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/51636358017) covers a synthetic school only. The GHS 1.00 test gave GHS 1.00 credit and one receipt. Paystack showed a GHS 0.02 processing fee and GHS 0.98 for the test school. Do not extrapolate a tariff from this example. The test recipient is unverified. The school webhook was delivered on retry. No payout was listed. The restricted test credential expires 31 December 2026.
 
-Before a controlled pilot:
+### Delivery evidence and operational boundaries
 
-1. Isolate the school-fee merchant webhook from subscription staging. A restricted key alone does not isolate merchant events. Verify the signing scheme, real test event delivery, retries and duplicate suppression. Keep outbound credentials separate. Do not change billing callbacks.
+Paystack v2 recorded **Delivered, HTTP 200** for the school URL on redelivery of the 24 December 2026 18:01 UTC MTN sandbox event. The separate legacy subscription URL remained pending. Do not resend to billing as part of a school test.
+
+- [Ledger validation](https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/51639725877) verified the payment by polling and tested exactly one receipt after replay in disposable PostgreSQL.
+- [Receiver validation](https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/51640923069) rejected unsigned input and independently verified a signed replay. The deployed receiver is stateless. It cannot update a school ledger. Paystack delivers all test charge.success events from this merchant to it. It discards unrelated references.
+- Deployment is restricted to main in the school-fees-webhook-test environment. The receiver uses a restricted outbound test key and a separate merchant test signing secret. Before expiry replace the restricted key in GitHub and redeploy via the receiver workflow. Recheck delivery in the Paystack test event history. Never copy these bindings into production.
+- To stop the test, disable only the Edusentia School Fees QA test webhook, check pending events and retire the isolated edusentia-school-fees-hook-qa Worker through the approved Cloudflare deployment process. Preserve billing URLs and shared signing keys.
+
+### Before a controlled pilot
+
+1. Isolate the school-fee merchant webhook from subscription staging. A restricted key alone does not isolate merchant events. Verify a single continuous path from a signed payment through durable processing, duplicate suppression and receipt delivery in an isolated school staging system. Keep outbound credentials separate. Do not change billing callbacks.
 2. Have the school and an independent finance approver verify its legal beneficiary, GHS settlement destination and approved fee bearer. Bind the verified recipient to the immutable tenant ID. Reject every other school and unverified mapping. Never promote the synthetic recipient.
 3. Use a production-specific reviewed migration and opt-in. Verify the parent portal, accountant view, holds and receipt history against the same ledger. Confirm gross credits and separate processing expenses. Match transaction ID, reference and school to a successful payout batch and bank statement before expansion.
 4. On any mismatch, disable new checkouts for that school. Preserve pending orders and receipts. Reconcile late payments with the provider before posting or refunding. Escalate unexplained differences to the school accountant. Keep manual collections available.
