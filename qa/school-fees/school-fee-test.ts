@@ -4,7 +4,7 @@ import { tenantDb } from './tenant-db';
 import { json, readJson } from './http';
 import { check, school, selection, provider, start, verifyCharge, signedEvent, evidence } from './gateway.mjs';
 
-type TestEnv=Env&{SCHOOL_FEE_TEST_SECRET?:string};
+type TestEnv=Env&{SCHOOL_FEE_TEST_MODE?:string;SCHOOL_FEE_TEST_SECRET?:string;SCHOOL_FEE_TEST_WEBHOOK_SECRET?:string};
 const codeOf=(ref:string)=>{
  const code=/^SFTEST-(FQA-\d{6})-[0-9a-f]{32}$/.exec(ref)?.[1];
  if(!code)throw Error('Unknown reference');
@@ -34,7 +34,9 @@ async function inspectRecord(env:TestEnv,ref:string,kind:string,id:string){
 }
 export async function feeHook(request:Request,env:TestEnv){
  try{
-  const evt=await signedEvent(await request.text(),request.headers.get('x-paystack-signature'),env.SCHOOL_FEE_TEST_SECRET);
+  const signingKey=env.SCHOOL_FEE_TEST_WEBHOOK_SECRET;
+  if(!signingKey||signingKey===env.SCHOOL_FEE_TEST_SECRET||env.SCHOOL_FEE_TEST_MODE!=='synthetic-only')return new Response(null,{status:400});
+  const evt=await signedEvent(await request.text(),request.headers.get('x-paystack-signature'),signingKey);
   if(evt.event==='charge.success')await reconcile(env,evt.data.reference);
   if(/^(refund[.](processed|failed|pending|processing)|charge[.]dispute[.](create|resolve|remind))$/.test(evt.event)){
     const ref=evt.data.transaction_reference??evt.data.transaction?.reference;
