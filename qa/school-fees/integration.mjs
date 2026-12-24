@@ -26,7 +26,7 @@ try {
  const module=http+'\nconst {tenantDb,tenantTx}=globalThis.testDB;\n'+src;
  const {feeTest,feeHook}=await import('data:text/javascript;base64,'+Buffer.from(module).toString('base64'));
  const school={id:tenant,code:'FQA-000001',name:'Test School',approved:true,subaccount:'ACCT_first'};
- const key='sk_test_fixture',env={SCHOOL_FEE_TEST_MODE:'synthetic-only',SCHOOL_FEE_TEST_SCHOOLS:JSON.stringify([school]),SCHOOL_FEE_TEST_SECRET:key};
+ const key='sk_test_fixture',env={SCHOOL_FEE_TEST_MODE:'synthetic-only',SCHOOL_FEE_TEST_SCHOOLS:JSON.stringify([school]),SCHOOL_FEE_TEST_WEBHOOK_SECRET:key,SCHOOL_FEE_TEST_SECRET:'rk_test_fixture_for_school_qa_only'};
  const ctx={userId:parent,role:'parent_guardian',tenantName:school.name,tenantId:tenant,tenantCode:school.code,databaseName:'edusentia_fqa_000001',email:'parent@example.invalid'};
  const call=(body,user=ctx)=>feeTest(new Request('https://example.invalid/api/test-school-fees',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}),env,user);
  assert.equal((await call({op:'list'},{...ctx,tenantId:id()})).status,409);
@@ -104,7 +104,11 @@ try {
  assert.equal(transaction.amount,41000);
  const raw=JSON.stringify({event:'charge.success',data:{reference:payment.ref}});
  const sig=createHmac('sha512',key).update(raw).digest('hex');
- const deliver=()=>feeHook(new Request('https://example.invalid/api/test-school-fees/webhook',{method:'POST',body:raw,headers:{'x-paystack-signature':sig}}),env);
+ const deliver=(config=env)=>feeHook(new Request('https://example.invalid/api/test-school-fees/webhook',{method:'POST',body:raw,headers:{'x-paystack-signature':sig}}),config);
+ assert.equal((await deliver({...env,SCHOOL_FEE_TEST_WEBHOOK_SECRET:undefined})).status,400);
+ assert.equal((await deliver({...env,SCHOOL_FEE_TEST_SECRET:key})).status,400);
+ assert.equal((await deliver({...env,SCHOOL_FEE_TEST_WEBHOOK_SECRET:'sk_test_other'})).status,400);
+ assert.equal((await db.query('select count(*) from finance_fee_transactions')).rows[0].count,'0');
  assert.equal((await deliver()).status,200);
  assert.equal((await deliver()).status,200);
  assert.equal((await (await call({op:'check',ref:payment.ref})).json()).state,'posted');
