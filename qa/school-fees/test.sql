@@ -70,5 +70,45 @@ begin
  assert fee_test.observe('three',t,'A','9','dispute','802','open',8000)='review';
  assert fee_test.observe('three',t,'A','9','refund','504','processed',100)='review';
  assert (select balance from finance_fee_account_balances where id=c)=50;
+ -- Switch an active synthetic tenant to an independently approved pilot.
+ assert not has_table_privilege('edusentia_worker_runtime','fee_test.pilot_approvals','insert');
+ begin
+  insert into fee_test.pilot_approvals(tenant,destination,tester,school_signer,reviewer,school_evidence,provider_evidence,expires_at)
+  values(t,'ACCT_A',u,a,a,gen_random_uuid(),gen_random_uuid(),now()+interval '1 hour');
+  assert false;
+ exception when check_violation then null;end;
+ insert into fee_test.pilot_approvals(tenant,destination,tester,school_signer,reviewer,school_evidence,provider_evidence,expires_at)
+ values(t,'ACCT_A',u,a,b,gen_random_uuid(),gen_random_uuid(),now()+interval '1 hour');
+ assert not (select enabled from fee_test.activation where tenant=t);
+ set local qa.role='system_admin';
+ perform set_config('qa.uid',a::text,true);
+ begin perform fee_test.opt_in(t,'A',true);assert false;exception when insufficient_privilege then null;end;
+ perform fee_test.opt_in(t,'ACCT_A',true);
+ set local qa.role='parent_guardian';
+ part:=jsonb_set(part,'{0,pesewas}','100');
+ insert into guardian_links values(a,wrong);
+ perform set_config('qa.uid',wrong::text,true);
+ begin perform fee_test.reserve(t,'ACCT_A','foreign',part);assert false;exception when insufficient_privilege then null;end;
+ perform set_config('qa.uid',u::text,true);
+ begin perform fee_test.reserve(t,'ACCT_A','under',jsonb_set(part,'{0,pesewas}','99'));assert false;exception when insufficient_privilege then null;end;
+ begin perform fee_test.reserve(t,'ACCT_A','over',jsonb_set(part,'{0,pesewas}','501'));assert false;exception when insufficient_privilege then null;end;
+ assert fee_test.reserve(t,'ACCT_A','pilot',part)=100;
+ assert not (select available from fee_test.pilot_status where tenant=t);
+ begin perform fee_test.reserve(t,'ACCT_A','second',part);assert false;exception when insufficient_privilege then null;end;
+ insert into fee_test.pilot_approvals(tenant,destination,tester,school_signer,reviewer,school_evidence,provider_evidence,expires_at)
+ values(t,'ACCT_B',u,a,b,gen_random_uuid(),gen_random_uuid(),clock_timestamp()+interval '1 hour');
+ assert not (select enabled from fee_test.activation where tenant=t);
+ assert fee_test.finalize('pilot',t,'ACCT_A',100,'11','mobile_money')='review';
+ assert (select balance from finance_fee_account_balances where id=c)=50;
+ set local qa.role='system_admin';
+ perform set_config('qa.uid',a::text,true);
+ begin perform fee_test.opt_in(t,'ACCT_A',true);assert false;exception when insufficient_privilege then null;end;
+ perform fee_test.opt_in(t,'ACCT_B',true);
+ -- Simulate elapsed time in the rollback-only fixture.
+ update fee_test.pilot_approvals set approved_at=now()-interval '2 hours',expires_at=now()-interval '1 hour' where destination='ACCT_B';
+ assert not (select available from fee_test.pilot_status where tenant=t);
+ set local qa.role='parent_guardian';
+ perform set_config('qa.uid',u::text,true);
+ begin perform fee_test.reserve(t,'ACCT_B','expired',part);assert false;exception when insufficient_privilege then null;end;
 end $$;
 rollback;
