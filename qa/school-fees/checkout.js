@@ -69,6 +69,26 @@
    for(const order of data.orders){
      const row=make('div',order.ref+' · '+money(order.amount)+' · '+order.state);
      for(const receipt of order.receipts)row.append(make('p',receipt.receipt+' · '+money(receipt.pesewas)));
+     for(const item of order.cases||[]){
+       const label=make('p',item.kind.toUpperCase()+' · '+item.status+' · '+money(item.amount)+' · '+item.outcome);
+       label.className='case '+item.outcome;row.append(label);
+     }
+     if(data.staff&&order.state==='posted'){
+       const form=make('form',''),kind=make('select',''),code=make('input',''),submit=make('button','Verify record'),message=make('p','');
+       kind.setAttribute('aria-label','Provider record type');
+       for(const k of ['settlement','refund','dispute'])kind.add(new Option(k[0].toUpperCase()+k.slice(1),k));
+       code.required=true;code.inputMode='numeric';code.pattern='[1-9][0-9]{0,15}';code.placeholder='Paystack record ID';code.setAttribute('aria-label',code.placeholder);
+       message.setAttribute('role','status');
+       form.onsubmit=async event=>{
+        event.preventDefault();submit.disabled=true;
+        try{
+         const result=await api({op:'reconcile',ref:order.ref,kind:kind.value,id:code.value});
+         message.textContent='Result: '+result.state+'. Refresh to see the updated record.';
+        }catch{message.textContent='Could not verify this record against the school payment.'}
+        finally{submit.disabled=false}
+       };
+       form.append(kind,code,submit,message);row.append(form);
+     }
      if(order.state==='pending'){
        const button=make('button','Check payment');button.type='button';
        button.onclick=async()=>{button.disabled=true;try{

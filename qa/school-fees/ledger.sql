@@ -111,3 +111,59 @@ end $$;
 revoke all on function fee_test.opt_in(uuid,text,boolean) from public;
 grant execute on function fee_test.opt_in(uuid,text,boolean) to edusentia_worker_runtime;
 grant select on fee_test.activation to edusentia_worker_runtime;
+
+-- Separate payout evidence from tuition. Only verified, attributable refunds
+-- reopen an account. Preserve all original receipt and allocation rows.
+create table fee_test.cases(
+ kind text not null check(kind in ('refund','dispute','settlement')),
+ external_id text not null, ref text references fee_test.orders not null,
+ status text not null, amount bigint not null check(amount>0), result text not null,
+ updated_at timestamptz not null default now(),primary key(kind,external_id,ref)
+);
+create unique index single_refund_dispute on fee_test.cases(kind,external_id) where kind<>'settlement';
+create unique index single_settlement on fee_test.cases(ref) where kind='settlement';
+create function fee_test.observe(reference text,t uuid,dest text,provider text,k text,eid text,stage text,n bigint)
+ returns text language plpgsql security definer set search_path=pg_catalog,public as $$
+declare o fee_test.orders%rowtype; prior fee_test.cases%rowtype; result_state text;
+ item record; tx uuid; refund bigint; used bigint;
+begin
+ select * into strict o from fee_test.orders where ref=reference for update;
+ if o.state<>'posted' or (o.tenant,o.destination,o.provider_id) is distinct from (t,dest,provider)
+   or provider is null or eid !~ '^[1-9][0-9]*$' or n not between 1 and o.amount
+   or (k='settlement' and (n<>o.amount or stage<>'matched')) then raise insufficient_privilege;end if;
+ select * into prior from fee_test.cases where kind=k and external_id=eid and ref=reference for update;
+ if found then
+   if prior.amount<>n then raise exception 'Provider amount changed';end if;
+   if prior.status=stage or prior.status in ('processed','matched','resolved','archived') then return prior.result;end if;
+ end if;
+ result_state:=case when k='settlement' then 'matched'
+   when k='dispute' then 'review' when stage='failed' then 'failed' else 'pending' end;
+ if k='refund' and stage='processed' then
+   select coalesce(sum(amount),0) into used from fee_test.cases where ref=reference and kind='refund' and status='processed';
+   if used+n>o.amount or (jsonb_array_length(o.lines)>1 and n<>o.amount)
+     or exists(select from fee_test.cases where ref=reference and kind='dispute')
+     or exists(select from public.finance_fee_transactions p join public.finance_fee_transactions r on r.reversal_of_id=p.id
+               where p.payment_reference=reference and p.entry_type='payment') then
+     result_state:='review';
+   else
+     for item in select * from jsonb_to_recordset(o.lines) as l(student uuid,account uuid,pesewas bigint) order by student,account loop
+       perform pg_advisory_xact_lock(hashtextextended('finance_student_'||item.student::text,0));
+       refund:=case when jsonb_array_length(o.lines)=1 then n else item.pesewas end;
+       if not exists(select from public.finance_fee_transactions p join public.finance_fee_allocations a on a.transaction_id=p.id
+          where p.payment_reference=reference and p.entry_type='payment' and p.student_id=item.student
+          and a.account_id=item.account and a.amount*100=item.pesewas) then raise exception 'Check original allocation';end if;
+       insert into public.finance_fee_transactions(student_id,entry_type,debit_amount,payment_reference,transaction_date,notes)
+         values(item.student,'refund',refund/100.0,reference,current_date,'TEST verified refund '||eid) returning id into tx;
+       insert into public.finance_fee_allocations(transaction_id,account_id,amount) values(tx,item.account,refund/100.0);
+     end loop;
+     result_state:='applied';
+   end if;
+ end if;
+ insert into fee_test.cases(kind,external_id,ref,status,amount,result) values(k,eid,reference,stage,n,result_state)
+ on conflict(kind,external_id,ref) do update set status=excluded.status,result=excluded.result,updated_at=now();
+ insert into fee_test.events(ref,event) values(reference,concat_ws(' ',k,eid,stage,result_state));
+ return result_state;
+end $$;
+revoke all on function fee_test.observe(text,uuid,text,text,text,text,text,bigint) from public;
+grant execute on function fee_test.observe(text,uuid,text,text,text,text,text,bigint) to edusentia_worker_runtime;
+grant select on fee_test.cases to edusentia_worker_runtime;
