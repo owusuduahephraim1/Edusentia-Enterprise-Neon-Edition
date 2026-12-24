@@ -241,32 +241,35 @@ function guardians(host,rows,actions){
    const children=r.children||[];
    return [`<strong>${esc(r.guardian_name||'Guardian')}</strong><small>${esc(r.guardian_email||'')}</small>`,children.map(c=>esc(c.student)).join('<br>'),children.map(c=>esc(c.class_name)).join('<br>'),money(r.total_outstanding),esc(r.guardian_phone||'—'),manage([
     act('Call',()=>actions.call(r),!r.guardian_phone),
-    act('Send reminder',()=>actions.compose(r),!(r.total_outstanding>0)),
-    act('Copy reminder',()=>actions.copy(r),!(r.total_outstanding>0)),
+    act('Send reminder',()=>actions.compose(r),r.reminders_allowed===false||!(r.total_outstanding>0)),
+    act('Copy reminder',()=>actions.copy(r),r.reminders_allowed===false||!(r.total_outstanding>0)),
     ...children.map(c=>act('View statement'+(children.length>1?' · '+c.student:''),()=>statement(c.student_id))),
     act('Contact history',()=>actions.history(r))
    ])];
- }),{noun:'contacts',title:'No parent or guardian contacts match this view',description:'Try another class, payment status or search term.',glyph:'people',action:act('All parents',()=>document.querySelector('[data-guardian-followup-tab="all"]').click())});
+ }),{noun:'contacts',title:byId('guardianFollowUpStatus')?.value==='outstanding'?'No matching guardians with an outstanding balance':'No parent or guardian contacts match this view',description:'All Parents includes linked families with no fees due.',glyph:'people',action:act('All parents',()=>document.querySelector('[data-guardian-followup-tab="all"]').click())});
 }
-async function missing(period,count){
- const session=window.EdusentiaShell.state.session;
- const args={target_academic_year_id:period.academic_year_id,target_term_id:period.term_id,target_class_id:period.class_id||null};
- const d=F.dialog('Missing guardian contacts','Ask the school administrator to update Student Management.');
- const host=byId('financeDialogBody');host.innerHTML='<div id="acMissing">Checking enrolments…</div>';
- const result=byId('acMissing');d.showModal();
- try{
-   const all=await rpc('finance_guardian_follow_up',{...args,status_filter:'all',search_text:null});
-   const linked=new Set(all.rows.flatMap(r=>r.children.map(c=>c.student_id)));
-   const rows=new Map();
-   for(const c of S.boot.classes.filter(c=>!period.class_id||period.class_id===c.id)){
-     if(!result.isConnected||!d.open||window.EdusentiaShell.state.session!==session)return;
-     const data=await rpc('finance_payment_candidates',{...args,target_class_id:c.id});
-     for(const r of data.students)if(!linked.has(r.student_id))rows.set(r.student_id,[person(r),esc(c.name)]);
-   }
-   if(session!==window.EdusentiaShell.state.session||!result.isConnected)return;
-   if(rows.size!==count)throw Error();
-   register(result,['Student','Class'],[...rows.values()],{noun:'students'});
- }catch{result.textContent='The active enrolment list could not be reconciled with the missing contacts. Refresh or ask the school administrator to review Student Management.'}
+function missing(period,students){
+ const subtitle=[period.academic_year_name,period.term_name,period.class_name||'All classes'].filter(Boolean).join(' · ');
+ const dialog=F.dialog('Missing guardian contacts',subtitle);
+ const host=byId('financeDialogBody');
+ host.innerHTML=`<section id="acMissing" aria-label="Students needing guardian contact details">
+   <div class="ac-contact-note">${badge('people')}<div><strong>${students.length} ${students.length===1?'student needs':'students need'} a contact</strong>
+   <small>Ask the school administrator to link a guardian or add a phone number or email.</small></div></div>
+   <label class="ac-contact-search">${icon('search')}<input type="search" aria-label="Search missing contacts" placeholder="Search by student, admission number or class"></label>
+   <div class="ac-contact-list"></div></section>`;
+ const input=host.querySelector('input'),list=host.querySelector('.ac-contact-list');
+ function render(){
+   const q=input.value.trim().toLowerCase();
+   const rows=students.filter(s=>[s.student,s.admission_no,s.class_name].join(' ').toLowerCase().includes(q));
+   register(list,['Student','Class','What’s missing'],rows.map(s=>[person(s),esc(s.class_name),
+     s.has_link||s.has_name?'<span class="ac-status amber">Phone or email</span>':'<span class="ac-status red">Guardian link</span>']),
+     {size:6,noun:'students',title:'No matching students',description:'Try a different name, admission number or class.',glyph:'people',
+       action:act('Clear search',()=>{input.value='';render();input.focus()})});
+   host.scrollTop=0;
+ }
+ input.oninput=render;
+ render();
+ dialog.showModal();
 }
 function history(host,data,page,load){
  const rows=data.rows||[];

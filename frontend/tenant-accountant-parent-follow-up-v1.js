@@ -207,17 +207,19 @@
       ["Outstanding",money(metrics.outstanding),"wallet","orange"],["Missing phone",metrics.missing_phone||0,"phone","amber"]
     ]);
     const notice = byId("guardianFollowUpNotice");
-    if (notice) {
-      const missing = Number(metrics.missing_guardian_contact || 0);
-      notice.hidden = missing <= 0;
-      notice.innerHTML = missing > 0 ? `<strong>${missing} student record${missing === 1 ? "" : "s"} missing guardian contact details.</strong> Update guardian information from Student Management as System Administrator. This Accountant workspace remains read-only.` : "";
-    }
     const holder = byId("guardianFollowUpRows");
-    if (!ui && holder) holder.innerHTML = rows.length ? `<div class="guardian-followup-list">${rows.map(rowCard).join("")}</div>` : emptyFollowUp(data);
-    if(!ui)return bindRowActions(rows);
-    if(notice&&!notice.hidden){
-      notice.innerHTML=ui.icon('warn')+'<strong>'+Number(metrics.missing_guardian_contact)+' student record'+(Number(metrics.missing_guardian_contact)===1?'':'s')+' missing guardian contact details</strong><span>Contact details are needed to send fee reminders.</span><button type="button" class="button secondary">View missing contacts</button>';
-      notice.querySelector('button').onclick=ui.safe(()=>ui.missing(data.period,Number(metrics.missing_guardian_contact)));
+    const missing=Array.isArray(data.missing_students)?data.missing_students:[];
+    if(notice){
+      notice.hidden=!missing.length;
+      notice.replaceChildren();
+      if(missing.length&&ui){
+        notice.innerHTML=ui.icon('warn')+'<strong>'+missing.length+' student'+(missing.length===1?' needs':'s need')+' guardian contact details</strong><span>Across the selected year and class, regardless of payment status.</span><button type="button" class="button secondary">View missing contacts</button>';
+        notice.querySelector('button').onclick=ui.safe(()=>ui.missing(data.period,missing));
+      }
+    }
+    if(!ui){
+      if(holder)holder.innerHTML = rows.length ? '<div class="guardian-followup-list">'+rows.map(rowCard).join('')+'</div>' : emptyFollowUp(data);
+      return bindRowActions(rows);
     }
     if(holder)ui.guardians(holder,rows,{call:openCall,compose:openReminderComposer,copy:copyReminder,history:r=>{
       state.search=r.guardian_phone||r.guardian_name||'';
@@ -280,7 +282,7 @@
 
   function openReminderComposer(row, preferredChannel = "sms") {
     const runtime = F();
-    if (!runtime?.dialog) return;
+    if (!runtime?.dialog || row.reminders_allowed===false) return;
     const phone = cleanPhone(row.guardian_phone);
     const waPhone = whatsappPhone(row.guardian_phone);
     const dialog = runtime.dialog("Fee Reminder", "Review or edit the generated reminder before opening a messaging app.");
@@ -333,6 +335,8 @@
   async function refreshFollowUp() {
     const token = ++state.requestToken;
     const holder = byId("guardianFollowUpRows");
+    const alert=byId("guardianFollowUpNotice");
+    if(alert){alert.hidden=true;alert.replaceChildren()}
     if (holder) holder.innerHTML=window.EdusentiaShell?.loading?.("Loading parent and guardian fee follow-up records")||
       '<div class="guardian-followup-empty"><span>Loading parent and guardian fee follow-up records…</span></div>';
     try {
@@ -488,8 +492,9 @@
       target_academic_year_id:year,target_term_id:term,target_class_id:student.class_id||s.classId||null,status_filter:"all",search_text:null
     });
     if(session!==window.EdusentiaShell.state.session||!isAccountant())return;
-    const row=data.rows.find(r=>r.children.some(c=>c.student_id===student.student_id));
-    if(!row)return notify("Guardian contact unavailable","Ask the school administrator to update Student Management.","warning");
+    const matches=data.rows.filter(r=>r.children.some(c=>c.student_id===student.student_id)&&r.reminders_allowed!==false);
+    const row=matches.find(r=>r.guardian_phone)||matches[0];
+    if(!row)return notify("No eligible reminder contact","Ask the school administrator to check guardian links and notification permissions.","warning");
     state.yearId=year;state.termId=term;state.classId=data.period.class_id||"";state.data=data;
     openReminderComposer(row);
   }};
