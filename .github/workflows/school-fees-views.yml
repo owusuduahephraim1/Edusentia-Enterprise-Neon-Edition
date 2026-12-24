@@ -1,0 +1,35 @@
+name: School fee persistent role rehearsal
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/school-fees-views.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: school-fees-provider-test
+  cancel-in-progress: false
+jobs:
+  views:
+    if: github.ref == 'refs/heads/main' && github.repository == 'owusuduahephraim1/Edusentia-Enterprise-Neon-Edition' && github.actor == 'owusuduahephraim1' && github.triggering_actor == github.actor
+    runs-on: ubuntu-24.04
+    environment: paystack-qa-bootstrap
+    timeout-minutes: 6
+    defaults:
+      run:
+        working-directory: qa/school-fees
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: |
+          npm install --ignore-scripts --no-save pg@8.16.3 playwright@1.65.1
+          npx playwright install chromium
+      - run: node views.mjs
+        env:
+          QA_OWNER: ${{ secrets.PAYSTACK_QA_OWNER_DATABASE_URL }}
+          SCHOOL_FEE_TEST_SUBACCOUNT: ${{ secrets.SCHOOL_FEE_TEST_SUBACCOUNT }}
+          SCHOOL_FEE_TEST_BUSINESS_NAME: ${{ secrets.SCHOOL_FEE_TEST_BUSINESS_NAME }}
