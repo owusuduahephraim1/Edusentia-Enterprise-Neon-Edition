@@ -1,6 +1,6 @@
-// Stateless provider-delivery probe. No database bindings or payment writes.
+// Verify provider delivery before invoking the bounded synthetic ledger.
 import {signedV2,verifyCharge,provider,check} from './gateway.mjs';
-export async function receive(request,env,api=provider){
+export async function receive(request,env,api=provider,post){
  if(new URL(request.url).pathname!=='/school-fees/test'||request.method!=='POST')return new Response(null,{status:404});
  const signing=env.SCHOOL_FEE_TEST_WEBHOOK_SECRET,key=env.SCHOOL_FEE_TEST_SECRET;
  if(!signing?.startsWith('whsec_')||!key?.startsWith('rk_test_')||!env.SCHOOL_FEE_TEST_SUBACCOUNT||!env.SCHOOL_FEE_TEST_BUSINESS_NAME)return new Response(null,{status:503});
@@ -33,11 +33,14 @@ export async function receive(request,env,api=provider){
   const dest=await api(key,'subaccount/'+s.subaccount);
   stage='recipient identity';
   check(dest.active===true&&dest.business_name===env.SCHOOL_FEE_TEST_BUSINESS_NAME&&dest.subaccount_code===s.subaccount);
-  return new Response('verified test payment');
+  stage='test ledger';
+  check(typeof post==='function');
+  const result=await post(tx.reference,s,proof);
+  check(['posted','review','unregistered'].includes(result));
+  return new Response(result==='unregistered'?'verified test payment':result);
  }catch(error){
   const reason=Number.isInteger(error.httpStatus)?String(error.httpStatus):
     ['TypeError','TimeoutError','SyntaxError','Error'].includes(error.name)?error.name:'unavailable';
   return new Response(stage+' '+reason,{status:503});
  }
 }
-export default {fetch(request,env){return receive(request,env)}};

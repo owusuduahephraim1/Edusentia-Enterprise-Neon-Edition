@@ -29,6 +29,10 @@ In the synthetic accountant overview, use Verify record on a posted payment and 
 
 A matched batch means the provider listed the payment in a successful settlement for the configured test recipient. Bank deposits and net fees still need independent reconciliation. Searches currently check the first 100 provider batches and the first 100 transactions in the selected batch. Missing evidence fails closed. Confirm all provider schemas with a dedicated test account. Signed refund and dispute events lacking a usable record ID or transaction reference require follow-up from the accountant screen. The test ledger lives only in disposable synthetic databases.
 
+## Persistent rehearsal
+
+Only use persistent.sql once on the empty FQA database in Edusentia-Paystack-Synthetic-QA. This fixture has simulated identities and simplified finance tables. Never migrate it to a school. The receiver workflow binds a restricted, expiring role. The owner credential remains in the protected QA runner. Before repeating a workflow, review the existing reservation. The rehearsal never repeats a charge for an existing order. Re-send only the matching test event to retry delivery. Unregistered tests do not post. Disable the synthetic activation to pause posting while preserving audit history.
+
 ## Ghana MTN sandbox
 
 The owner-only school-fees-momo workflow on main creates a GHS 1.00 simulated charge on dispatch or when its workflow file changes. Every run creates a fresh test reference. Use only the restricted test credential and the approved synthetic recipient. Paystack may send test notifications to the merchant's configured test endpoint. The workflow polls transaction verification directly and leaves webhook settings alone. It checks the school destination, replays posting and discards the disposable ledger. This tests the charge API independently of the hosted checkout UI. It cannot prove bank settlement or webhook delivery.
@@ -42,7 +46,7 @@ Status remains blocked for real collections. [Sandbox evidence](https://github.c
 Paystack v2 recorded **Delivered, HTTP 200** for the school URL on redelivery of the 24 December 2026 18:01 UTC MTN sandbox event. The separate legacy subscription URL remained pending. Do not resend to billing as part of a school test.
 
 - [Ledger validation](https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/51639725877) verified the payment by polling and tested exactly one receipt after replay in disposable PostgreSQL.
-- [Receiver validation](https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/51640923069) rejected unsigned input and independently verified a signed replay. The deployed receiver is stateless. It cannot update a school ledger. Paystack delivers all test charge.success events from this merchant to it. It discards unrelated references.
+- [Receiver validation](https://github.com/owusuduahephraim1/Edusentia-Enterprise-Neon-Edition/actions/runs/51640923069) rejected unsigned input and independently verified a signed replay. The original stateless probe now has a synthetic-only Neon posting function. It accepts only reserved test orders. Paystack delivers all test charge.success events from this merchant to it. It discards unrelated references.
 - Deployment is restricted to main in the school-fees-webhook-test environment. The receiver uses a restricted outbound test key and a separate merchant test signing secret. Before expiry replace the restricted key in GitHub and redeploy via the receiver workflow. Recheck delivery in the Paystack test event history. Never copy these bindings into production.
 - To stop the test, disable only the Edusentia School Fees QA test webhook, check pending events and retire the isolated edusentia-school-fees-hook-qa Worker through the approved Cloudflare deployment process. Preserve billing URLs and shared signing keys.
 

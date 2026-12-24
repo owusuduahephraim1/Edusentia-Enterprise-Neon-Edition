@@ -10,7 +10,31 @@ concurrency:
   group: school-fees-provider-test
   cancel-in-progress: false
 jobs:
+  bind:
+    if: github.ref == 'refs/heads/main' && github.repository == 'owusuduahephraim1/Edusentia-Enterprise-Neon-Edition' && github.actor == 'owusuduahephraim1' && github.triggering_actor == github.actor
+    runs-on: ubuntu-24.04
+    environment: paystack-qa-bootstrap
+    timeout-minutes: 6
+    defaults:
+      run:
+        working-directory: qa/school-fees
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: |
+          npm install --ignore-scripts --no-save pg@8.16.3
+          npm install --prefix "$RUNNER_TEMP/cli" --ignore-scripts --no-fund --no-audit wrangler@4.151.3
+      - run: node bind.mjs
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          QA_OWNER: ${{ secrets.PAYSTACK_QA_OWNER_DATABASE_URL }}
   preflight:
+    needs: bind
     if: github.ref == 'refs/heads/main' && github.repository == 'owusuduahephraim1/Edusentia-Enterprise-Neon-Edition' && github.actor == 'owusuduahephraim1' && github.triggering_actor == github.actor
     runs-on: ubuntu-24.04
     environment: school-fees-webhook-test
@@ -28,6 +52,7 @@ jobs:
       - name: Test and bundle isolated receiver
         run: |
           node --test gateway.test.mjs
+          npm install --ignore-scripts --no-save @neondatabase/serverless@1.1.0
           npm install --prefix "$RUNNER_TEMP/cli" --ignore-scripts --no-fund --no-audit wrangler@4.151.3
           "$RUNNER_TEMP/cli/node_modules/.bin/wrangler" deploy --dry-run
       - name: Check the test endpoint and enforce no redirect forwarding
@@ -74,8 +99,31 @@ jobs:
             {method:'POST',body,redirect:'error',headers:{'Content-Type':'application/json','Paystack-Signature':'t='+ts+',v1=whk_fixture:'+mac}});
           const result=await response.text();
           if(!response.ok||result!=='verified test payment'){
-            const safe=/^(event fields|verify request|verified identity|recipient lookup|recipient identity) (\\d{3}|TypeError|TimeoutError|SyntaxError|Error|unavailable)$/.test(result);
+            const safe=/^(event fields|verify request|verified identity|recipient lookup|recipient identity|test ledger) (\\d{3}|TypeError|TimeoutError|SyntaxError|Error|unavailable)$/.test(result);
             console.error('BLOCKED: receiver',response.status,safe?result:'check deployment');
             process.exitCode=1;
           }else console.log('PASS: signed sandbox replay verified independently by the deployed receiver');
           JS
+  rehearsal:
+    needs: preflight
+    if: github.ref == 'refs/heads/main' && github.repository == 'owusuduahephraim1/Edusentia-Enterprise-Neon-Edition' && github.actor == 'owusuduahephraim1' && github.triggering_actor == github.actor
+    runs-on: ubuntu-24.04
+    environment: paystack-qa-bootstrap
+    timeout-minutes: 6
+    defaults:
+      run:
+        working-directory: qa/school-fees
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm install --ignore-scripts --no-save pg@8.16.3
+      - run: node pilot.mjs
+        env:
+          QA_OWNER: ${{ secrets.PAYSTACK_QA_OWNER_DATABASE_URL }}
+          SCHOOL_FEE_TEST_SECRET: ${{ secrets.SCHOOL_FEE_TEST_SECRET }}
+          SCHOOL_FEE_TEST_SUBACCOUNT: ${{ secrets.SCHOOL_FEE_TEST_SUBACCOUNT }}
+          SCHOOL_FEE_TEST_BUSINESS_NAME: ${{ secrets.SCHOOL_FEE_TEST_BUSINESS_NAME }}
