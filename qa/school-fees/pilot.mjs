@@ -2,7 +2,7 @@
 import {owner} from './bind.mjs';
 import {randomUUID as id} from 'node:crypto';
 import {setTimeout as wait} from 'node:timers/promises';
-import {provider,check,school} from './gateway.mjs';
+import {requireWallet,provider,check,school} from './gateway.mjs';
 let db,stage='synthetic QA binding';
 try{
  db=await owner();await db.connect();
@@ -15,7 +15,7 @@ try{
  stage='sandbox verification';
  check(key.startsWith('rk_test_')&&process.env.GITHUB_REF==='refs/heads/main');
  const dest=await provider(key,'subaccount/'+sub);
- check(dest.active===true&&dest.business_name===spec.name&&dest.subaccount_code===sub&&Number(dest.percentage_charge)===0);
+ requireWallet(dest,spec);
  await q('begin');
  await q('lock table fee_test.orders in share row exclusive mode');
  let order=await first('select * from fee_test.orders limit 1');
