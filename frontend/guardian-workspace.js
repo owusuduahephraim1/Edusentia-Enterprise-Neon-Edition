@@ -279,7 +279,12 @@
      report:{...x,days_present:x.attendance_present,days_school_opened:x.attendance_total,
       approved_at:f.approved_at,promoted_to_class_id:f.promoted_to_class_id,attitude:f.attitude,interest:f.interest},
      subjects:f.subjects,publications:[f.publication]
-    },{school:{...f.school,name:f.school?.name||schoolName,code:school.code||f.school?.code},
+    },{school:{
+      name:schoolName||f.school?.name,code:school.code||f.school?.code,
+      ...Object.fromEntries(["motto","address","phone","website","logo_url","logo_path"].map(key=>[
+       key,[school[key],school.settings?.[key],f.school?.[key]].find(value=>String(value??"").trim())||""
+      ]))
+     },
      api:H.api(),certified:async(name,args)=>{
       if(args.target_report_id!==r.id||!Object.hasOwn(fields,name))throw Error();
       return fields[name];

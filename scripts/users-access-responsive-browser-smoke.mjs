@@ -183,7 +183,7 @@ try{
   await page.setContent('<meta name="viewport" content="width=device-width"><body class="eds-enterprise-ui">'+shellMarkup+'</body>');
   for(const [,css] of portalIndex.matchAll(/<link rel="stylesheet" href="([^"?]+\.css)/g))await page.addStyleTag({path:path.join(root,css)});
   await page.evaluate(()=>{
-   const state={view:"dashboard",session:{user:{displayName:"Test Parent With A Long Family Name",email:"test@school.invalid"}},boot:{tenant:{name:"Test school"}}};
+   const state={view:"dashboard",session:{user:{displayName:"Test Parent With A Long Family Name",email:"test@school.invalid"}},boot:{tenant:{name:"Test school",settings:{motto:"Explore",address:"Test Road",phone:"000000",website:"school.invalid"}}}};
    document.getElementById("userName").textContent=state.session.user.displayName;
    document.getElementById("userRole").textContent="Parent";
    document.getElementById("brandLogo").remove();
@@ -194,7 +194,7 @@ try{
     certified:async name=>name==="finance_portal_report_detail"?{
      report:{status:"published",student_id:"hidden-id",id:"r",student:"Alex",class_name:"Basic 5",term_name:"Term one",
       teacher_comment:"Good work",position:{position:3,ready:true,class_size:22},attendance_present:13,attendance_total:15,conduct:"Kind and dependable"},
-     print:{publication:{id:"pub",verification_token:"00000000-0000-4000-8000-000000000001"},student:{id:"hidden-id"},
+     print:{school:{motto:"Outdated",email:"private@school.invalid"},publication:{id:"pub",verification_token:"00000000-0000-4000-8000-000000000001"},student:{id:"hidden-id"},
       subjects:["Arts","Maths"].map((subject_name,i)=>({subject_name,result_id:"result"+i,subject_id:"subject"+i,
        components:[{code:"TEST1",weighted_score:40},{code:"EXAM",weighted_score:i?40:50}],total_score:i?80:90,grade:i?"B":"A"})),
       guide:{rows:[{grade:"A",remark:"Excellent",min_mark:90,max_mark:100},{grade:"B",remark:"Good",min_mark:70,max_mark:89}]},
@@ -283,8 +283,16 @@ try{
     assert.match(visible,/Grade/);assert.equal(await page.locator("progress").count(),2);
     assert.equal(await page.locator(".gw-report-summary > div").count(),3);
     assert.match(visible,/3rd\s+of 22/);assert.match(visible,/87%\s+13 \/ 15 days/);assert.match(visible,/Kind and dependable/);
+    await page.evaluate(()=>{
+      window.reportLines=[];
+      const draw=CanvasRenderingContext2D.prototype.fillText;
+      CanvasRenderingContext2D.prototype.fillText=function(...args){window.reportLines.push(args[0]);return draw.apply(this,args)};
+    });
     await click("pdf");await page.waitForFunction(()=>window.pdfText?.includes("/MediaBox [0 0 595.56 842.04]"));
     assert.equal(await page.evaluate(()=>window.fileHeader),"%PDF-");
+    const lines=await page.evaluate(()=>window.reportLines);
+    for(const value of ["Explore","Test Road","000000","school.invalid"])assert(lines.includes(value),value);
+    assert(!lines.join(" ").match(/Outdated|private@/));
     await click("share");await page.locator("dialog").waitFor();await click("close");
    }
    if(name==="family_attendance"){
