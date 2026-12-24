@@ -62,6 +62,7 @@ export async function feeTest(request:Request,env:TestEnv,ctx:SessionContext){
   const admin=staff&&ctx.role==='system_admin';
   if(body.op==='activate'){
    check(admin&&typeof body.enabled==='boolean'&&body.expected===s.subaccount&&body.school===s.id);
+   if(body.enabled)await wallet(env.SCHOOL_FEE_TEST_SECRET,s);
    await tenantTx(sql,ctx,tx=>[tx`select fee_test.opt_in(${s.id}::uuid,${s.subaccount},${body.enabled}::boolean)`]);
    return json({ok:true});
   }
@@ -73,7 +74,8 @@ export async function feeTest(request:Request,env:TestEnv,ctx:SessionContext){
        from fee_test.cases c where c.ref=o.ref and (${staff}::boolean or c.kind='refund')),'[]'::jsonb) cases
     from fee_test.orders o
      where tenant=${s.id}::uuid and (${staff}::boolean or payer=${ctx.userId}::uuid) order by created desc limit 100`;
-   return json({school:s.name,code:s.code,orders:rows,staff,enabled:active?.enabled===true,approval:admin?{school:s.id,expected:s.subaccount}:undefined});
+   const merchant=admin?await wallet(env.SCHOOL_FEE_TEST_SECRET,s).catch(()=>null):null;
+   return json({school:s.name,code:s.code,orders:rows,staff,enabled:active?.enabled===true,approval:admin?{school:s.id,expected:s.subaccount,merchant}:undefined});
   }
   if(body.op==='reconcile'){
    check(staff&&codeOf(body.ref)===s.code);

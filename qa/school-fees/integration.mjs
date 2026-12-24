@@ -36,7 +36,17 @@ try {
  assert.equal((await call(enable,{...admin,assuranceLevel:1})).status,409);
  assert.equal((await call({...enable,expected:'ACCT_other'},admin)).status,409);
  await db.query("set local qa.role='system_admin'");
+ const originalFetch=globalThis.fetch;
+ let network='GCB';
+ globalThis.fetch=async()=>Response.json({status:true,data:{active:true,percentage_charge:0,settlement_bank:network,account_number:'0551234987',subaccount_code:school.subaccount,business_name:school.name}});
+ assert.equal((await call(enable,admin)).status,409);
+ network='MTN';
  assert.equal((await call(enable,admin)).status,200);
+ const settings=await (await call({op:'list'},admin)).json();
+ assert.equal(settings.approval.merchant.masked,'•••• 4987');
+ assert(!JSON.stringify(settings).includes('0551234987'));
+ assert.equal((await (await call({op:'list'},ctx)).json()).approval,undefined);
+ globalThis.fetch=originalFetch;
  await db.query("set local qa.role='parent_guardian'");
  assert.equal((await (await call({op:'list'})).json()).enabled,true);
  const browser=await chromium.launch({args:['--no-sandbox']});
@@ -47,6 +57,15 @@ try {
    await page.setContent('<main></main>');
    await page.addStyleTag({path:'checkout.css'});
    await page.addScriptTag({path:'checkout.js'});
+   await page.evaluate(async settings=>{
+    window.EDS_MASTER_CONFIG={apiBaseUrl:'https://example.invalid'};
+    window.fetch=async()=>Response.json(settings);
+    await mountSchoolFeeTest(document.querySelector('main'));
+   },settings);
+   await page.getByText('MTN · •••• 4987').waitFor();
+   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+   await page.screenshot({path:'checkout-settings-'+width+'.png',fullPage:true});
+   await page.evaluate(()=>document.querySelector('main').replaceChildren());
    await page.evaluate(async ({a,b,c,d})=>{
     window.EDS_MASTER_CONFIG={apiBaseUrl:'https://example.invalid'};
     window.fetch=async(url,{body})=>{

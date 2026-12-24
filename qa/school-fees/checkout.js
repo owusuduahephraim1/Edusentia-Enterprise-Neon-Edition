@@ -14,14 +14,32 @@
    panel.append(make('strong','TEST ONLY · '+data.school+' · '+data.code),make('p','Mobile Money only · GHS · Test payments only.'));
    host.append(panel);
    if(data.approval){
-    panel.append(make('p','Approved test destination · '+data.approval.expected));
+    const {merchant,school,expected}=data.approval;
+    const settings=make('section','');settings.className='wallet-settings';
+    const heading=make('h3','School Payment Settings');
+    const badge=make('span',data.enabled?'Test collections enabled':'Test collections off');
+    if(data.enabled)badge.className='on';
+    heading.append(badge);
+    const facts=make('dl','');
+    for(const [title,value] of [
+     ['Collection method','Mobile Money only'],
+     ['Merchant wallet',merchant?merchant.network+' · '+merchant.masked:'Unavailable'],
+     ['Paystack verification',!merchant?'Check required':merchant.verified?'Verified in test mode':'Unverified'],
+     ['School share','100% before processing fees']
+    ]){const group=make('div','');group.append(make('dt',title),make('dd',value));facts.append(group)}
+    const note=make('p',merchant?'Test wallet only. Live collections require an eligible merchant wallet registered to the school and approved by Paystack.':'The approved test wallet could not be confirmed. Check the destination before collecting fees.');
+    note.setAttribute('role','status');
+    const refresh=make('button','Refresh wallet status');refresh.onclick=()=>location.reload();
+    const actions=make('div','');actions.className='wallet-actions';
+    settings.append(heading,facts,note,actions);panel.append(settings);
     const activate=make('button',data.enabled?'Disable school fee tests':'Enable school fee tests');
+    activate.disabled=!merchant&&!data.enabled;
     activate.onclick=async()=>{
      activate.disabled=true;
-     try{await api({op:'activate',...data.approval,enabled:!data.enabled});location.reload()}
-     catch{activate.textContent='Activation failed. Refresh and confirm the approved destination.'}
+     try{await api({op:'activate',school,expected,enabled:!data.enabled});location.reload()}
+     catch{note.textContent='Could not update test collections. Refresh the wallet status and try again.';activate.disabled=false}
     };
-    panel.append(activate);
+    actions.append(refresh,activate);
    }
    if(!data.enabled)panel.append(make('p','Online fee payments are disabled for this school.'));
    if(!data.staff&&data.enabled){
