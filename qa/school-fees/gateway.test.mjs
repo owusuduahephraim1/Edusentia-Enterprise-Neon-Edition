@@ -17,8 +17,8 @@ test('ignore parent supplied routing and reject invalid pesewas',()=>{
 });
 test('hosted checkout uses approved recipient and no platform share',async()=>{
  const url=await start(key,row,'ref',30000,'parent@example.invalid',async (_,path,body)=>{
-  if(path.startsWith('subaccount/'))return {subaccount_code:row.subaccount,active:true,business_name:row.name};
-  assert.equal(body.subaccount,row.subaccount);assert.equal(body.transaction_charge,0);assert.equal(body.amount,30000);
+  if(path.startsWith('subaccount/'))return {subaccount_code:row.subaccount,active:true,settlement_bank:'MTN',account_number:'0551234987',percentage_charge:0,business_name:row.name};
+  assert.deepEqual(body.channels,['mobile_money']);assert.equal(body.subaccount,row.subaccount);assert.equal(body.transaction_charge,0);assert.equal(body.amount,30000);
   return {reference:'ref',authorization_url:'https://checkout.paystack.com/test'};
  });assert.ok(url.endsWith('/test'));
 });
@@ -28,18 +28,18 @@ test('signed raw event and independently verified test charge',async()=>{
  const p={domain:'test',status:'success',currency:'GHS',reference:'r',amount:30000,id:88,channel:'mobile_money',
   metadata:{purpose:'school-fee-test',school:row.id},subaccount:{subaccount_code:row.subaccount}};
  assert.equal(verifyCharge(row,'r',p).amount,30000);
- for(const bad of [{domain:'live'},{status:'pending'},{currency:'USD'},{reference:'other'},{metadata:{}},{subaccount:{subaccount_code:'ACCT_other'}}])assert.throws(()=>verifyCharge(row,'r',{...p,...bad}));
+ for(const bad of [{channel:'card'},{channel:'bank'},{channel:'bank_transfer'},{domain:'live'},{status:'pending'},{currency:'USD'},{reference:'other'},{metadata:{}},{subaccount:{subaccount_code:'ACCT_other'}}])assert.throws(()=>verifyCharge(row,'r',{...p,...bad}));
 });
 
 import {evidence} from './gateway.mjs';
 test('a settlement requires the correct school, reference, transaction ID, currency and value',async()=>{
  const order={ref:'order1',destination:row.subaccount,state:'posted',provider_id:'86',amount:'54500'};
- const tx={domain:'test',id:86,amount:54500,currency:'GHS',reference:order.ref,channel:'card',status:'success',metadata:{purpose:'school-fee-test',school:row.id},subaccount:{subaccount_code:row.subaccount}};
+ const tx={domain:'test',id:86,amount:54500,currency:'GHS',reference:order.ref,channel:'mobile_money',status:'success',metadata:{purpose:'school-fee-test',school:row.id},subaccount:{subaccount_code:row.subaccount}};
  const settlement={status:'success',domain:'test',currency:'GHS',id:12,subaccount:22};
  let batch=settlement,entry=tx;
  const api=async(_,path)=>{
    if(path.startsWith('transaction/'))return tx;
-   if(path.startsWith('subaccount/'))return {id:22,subaccount_code:row.subaccount,business_name:row.name};
+   if(path.startsWith('subaccount/'))return {id:22,active:true,settlement_bank:'MTN',account_number:'0551234987',percentage_charge:0,subaccount_code:row.subaccount,business_name:row.name};
    if(path.startsWith('settlement?'))return [batch];
    return [entry];
  };
@@ -100,7 +100,7 @@ test('school receiver verifies the school independently and discards shared merc
   const body=JSON.stringify({event:'charge.success',data}),ts=Math.floor(Date.now()/1000);
   const mac=createHmac('sha512',sign).update(ts+'.'+body).digest('hex');
   return receive(new Request('https://example.invalid/school-fees/test',{method:'POST',body,headers:{'Paystack-Signature':'t='+ts+',v1=whk_fixture:'+mac}}),settings,
-    async(_,path)=>{calls++;return path.startsWith('transaction/')?tx:{active:true,business_name:row.name,subaccount_code:row.subaccount}},
+    async(_,path)=>{calls++;return path.startsWith('transaction/')?tx:{active:true,settlement_bank:'MTN',account_number:'0551234987',percentage_charge:0,business_name:row.name,subaccount_code:row.subaccount}},
     async(ref,s,proof)=>{posts++;assert.equal(ref,tx.reference);assert.equal(proof.amount,100);return 'posted'});
  }
  assert.equal((await send(tx,'whsec_other')).status,401);
@@ -122,4 +122,16 @@ test('Worker provider refuses redirects before any credential forwarding',async 
  });
  await assert.rejects(provider(key,'transaction/verify/test'),{httpStatus:307});
  assert.equal(stub.mock.callCount(),1);
+});
+
+import {requireWallet} from './gateway.mjs';
+test('only the approved Ghana test wallet can receive checkout funds',async()=>{
+ const dest={active:true,settlement_bank:'MTN',account_number:'0551234987',percentage_charge:0,business_name:row.name,subaccount_code:row.subaccount};
+ assert.equal(requireWallet(dest,row).network,'MTN');
+ for(const bad of [{settlement_bank:'Bank'},{account_type:'bank'},{settlement_bank:null},{account_number:'0551234000'},
+   {currency:'USD'},{domain:'live'},{percentage_charge:1},{active:false},{business_name:'Other'},{subaccount_code:'ACCT_other'}]){
+   let requests=0;
+   await assert.rejects(start(key,row,'r',100,'fees-test@example.com',async()=>{requests++;return {...dest,...bad}}));
+   assert.equal(requests,1);
+ }
 });
