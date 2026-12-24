@@ -18,7 +18,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - name: Verify test recipient and request a hosted checkout without authorising a debit
+      - name: Verify Paystack test recipient with the dedicated QA credential and request a hosted checkout without authorising a debit
         env:
           SCHOOL_FEE_TEST_SECRET: ${{ secrets.SCHOOL_FEE_TEST_SECRET }}
           SCHOOL_FEE_TEST_SUBACCOUNT: ${{ secrets.SCHOOL_FEE_TEST_SUBACCOUNT }}
