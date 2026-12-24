@@ -1,0 +1,322 @@
+name: Academic transcript verification (OWNER-PROTECTED)
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'scripts/transcript-production-*.mjs'
+      - '.github/workflows/transcript-production.yml'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/transcript-production.yml'
+permissions:
+  contents: read
+concurrency:
+  group: cloudflare-worker-production
+  cancel-in-progress: false
+
+jobs:
+  source-security-qa:
+    if: >-
+      github.repository == 'owusuduahephraim1/Edusentia-Enterprise-Neon-Edition' &&
+      github.actor == 'owusuduahephraim1' &&
+      (github.event_name == 'push' ||
+        (github.event_name == 'pull_request' &&
+         github.event.pull_request.head.repo.full_name == github.repository &&
+         github.head_ref == 'release/transcript-verification-0127'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          path: release
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          path: source
+          ref: dc949bddbb7a1bde6e8034ec1cb82a251b137f40
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          path: candidate
+          ref: a99447274d9ddabd3a925049c6926878c095fe02
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          path: baseline
+          ref: 832bda7638826700313c18996e1357ca3efa62f5
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Test pinned migration and both Worker builds without secrets
+        run: |
+          set -euo pipefail
+          node --check release/scripts/transcript-production-release.mjs
+          node --check release/scripts/transcript-production-schools.mjs
+          (cd release && bash scripts/transcript-postgres-smoke.sh)
+          sudo systemctl start postgresql
+          sudo -u postgres createdb mfatest
+          { sed '/^-- MIGRATION/,$d' release/tests/school-mfa-0123.sql
+            cat release/database/reference-compat/0123_voluntary_school_mfa.sql
+            echo
+            sed '1,/^-- MIGRATION/d' release/tests/school-mfa-0123.sql
+          } | sudo -u postgres psql -X -v ON_ERROR_STOP=1 mfatest
+          node release/scripts/sba-intervention-schema.mjs test
+          node --check release/frontend/native-smart-push-optin.js
+          sudo systemctl start postgresql
+          { sed '/^.*0114_family_alerts.sql/,$d' release/tests/family-alerts.sql
+            cat release/database/reference-compat/0114_family_alerts.sql
+            cat release/database/reference-compat/0115_guardian_workspace.sql
+            echo
+            sed '1,/0114_family_alerts.sql/d' release/tests/family-alerts.sql
+          } | sudo -u postgres psql -X -v ON_ERROR_STOP=1
+          sudo -u postgres createdb schooltest
+          { sed '/^-- MIGRATION/,$d' release/tests/school-release.sql
+            cat release/database/reference-compat/0116_school_release.sql
+            echo
+            sed '1,/^-- MIGRATION/d' release/tests/school-release.sql
+          } | sudo -u postgres psql -X -v ON_ERROR_STOP=1 schooltest
+          { sed '/^-- MIGRATION/,$d' release/tests/sba-intervention.sql
+            cat release/database/reference-compat/0117_sba_intervention.sql
+            echo
+            sed '1,/^-- MIGRATION/d' release/tests/sba-intervention.sql
+          } | sudo -u postgres psql -X -v ON_ERROR_STOP=1 schooltest
+          sudo -u postgres createdb designtest
+          { sed '/^-- MIGRATION/,$d' release/tests/report-design.sql
+            cat release/database/reference-compat/0119_report_design.sql
+            echo
+            sed '1,/^-- MIGRATION/d' release/tests/report-design.sql
+          } | sudo -u postgres psql -X -v ON_ERROR_STOP=1 designtest
+          node --check release/scripts/report-design-cleanup.mjs
+          sudo -u postgres createdb archivetest
+          { sed '/^-- MIGRATION/,$d' release/tests/archive-records.sql
+            cat release/database/reference-compat/0118_archive_records.sql
+            echo
+            sed '1,/^-- MIGRATION/d' release/tests/archive-records.sql
+          } | sudo -u postgres psql -X -v ON_ERROR_STOP=1 archivetest
+          node release/scripts/report-design-schema.mjs test
+          sudo -u postgres createdb mailtest
+          { sed '/^-- MIGRATION/,$d' release/tests/activation-mail.sql
+            cat release/database/migrations/0025u_activation_mail.sql
+            echo
+            sed '1,/^-- MIGRATION/d' release/tests/activation-mail.sql
+          } | sudo -u postgres psql -X -v ON_ERROR_STOP=1 mailtest
+          node release/scripts/nipe-smart-push-frozen-builder.mjs baseline
+          cd candidate
+          npm install --ignore-scripts --no-audit --no-fund
+          npm run check:worker
+          (cd worker && npx --yes wrangler@4.151.3 deploy --dry-run --outdir "$RUNNER_TEMP/fcm-existing-live-base")
+          cd ..
+          node release/scripts/nipe-smart-push-frozen-builder.mjs fingerprint "$RUNNER_TEMP/fcm-existing-live-base"
+          node release/scripts/nipe-smart-push-frozen-builder.mjs overlay
+          cd candidate
+          npm run check:worker
+          (cd worker && npx --yes wrangler@4.151.3 deploy --dry-run --outdir "$RUNNER_TEMP/fcm-reviewed-push-overlay")
+          test -n "$(find "$RUNNER_TEMP/fcm-reviewed-push-overlay" -name '*.js' -print -quit)"
+          cd ..
+          node release/scripts/smart-schools-overlay.mjs
+          cd candidate
+          npm run check:worker
+          (cd worker && npx --yes wrangler@4.151.3 deploy --dry-run --outdir "$RUNNER_TEMP/schools-fcm")
+          cd ..
+          node release/scripts/family-alerts-overlay.mjs
+          cd candidate
+          npm run check:worker
+          (cd worker && npx --yes wrangler@4.151.3 deploy --dry-run --outdir "$RUNNER_TEMP/family-fcm")
+          cd ..
+          node release/scripts/family-alerts-workspace.mjs
+          cd candidate
+          npm run check:worker
+          (cd worker && npx --yes wrangler@4.151.3 deploy --dry-run --outdir "$RUNNER_TEMP/guardian-v2")
+          cd ..
+          node release/scripts/school-release-overlay.mjs
+          cd candidate
+          npm run check:worker
+          (cd worker && npx --yes wrangler@4.151.3 deploy --dry-run --outdir "$RUNNER_TEMP/school-release")
+          cd ..
+          node release/scripts/sba-intervention-overlay.mjs
+          cd candidate
+          npm run check:worker
+          (cd worker && npx --yes wrangler@4.151.3 deploy --dry-run --outdir "$RUNNER_TEMP/sba-intervention")
+          cd ..
+          node release/scripts/activation-mail-overlay.mjs
+          node release/tests/activation-mail.mjs
+          cd candidate
+          npm run check:worker
+          (cd worker && npx --yes wrangler@4.151.3 deploy --dry-run --outdir "$RUNNER_TEMP/activation-mail")
+          cd ..
+          node release/scripts/archive-records-overlay.mjs
+          cd candidate
+          npm run check:worker
+          (cd worker && npx --yes wrangler@4.151.3 deploy --dry-run --outdir "$RUNNER_TEMP/archive-records")
+          cd ..
+          node release/scripts/report-design-overlay.mjs
+          cd candidate
+          npm run check:worker
+          (cd worker && npx --yes wrangler@4.151.3 deploy --dry-run --outdir "$RUNNER_TEMP/report-design")
+          cd ..
+          node release/scripts/school-mfa-overlay.mjs
+          cd candidate
+          npm run check:worker
+          (cd worker && npx --yes wrangler@4.151.3 deploy --dry-run --outdir "$RUNNER_TEMP/school-mfa")
+          cd ..
+          node release/scripts/transcript-production-overlay.mjs
+          cd candidate
+          npm run check:worker
+          (cd worker && npx --yes wrangler@4.151.3 deploy --dry-run --outdir "$RUNNER_TEMP/transcript")
+
+  owner-school-release:
+    needs: source-security-qa
+    if: >-
+      github.event_name == 'push' &&
+      github.repository == 'owusuduahephraim1/Edusentia-Enterprise-Neon-Edition' &&
+      github.actor == 'owusuduahephraim1' &&
+      github.triggering_actor == github.actor &&
+      github.ref == 'refs/heads/main'
+    environment:
+      name: paystack-live-verification
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      BOOTSTRAP_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL || secrets.DATABASE_URL }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          path: release
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          path: source
+          ref: dc949bddbb7a1bde6e8034ec1cb82a251b137f40
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          path: candidate
+          ref: a99447274d9ddabd3a925049c6926878c095fe02
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          path: baseline
+          ref: 832bda7638826700313c18996e1357ca3efa62f5
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Verify protected source and install read-only PostgreSQL client
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_REF" = refs/heads/main
+          test "$GITHUB_ACTOR" = owusuduahephraim1
+          test "$GITHUB_TRIGGERING_ACTOR" = "$GITHUB_ACTOR"
+          test "$(git -C release rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C release ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
+          test -n "$CLOUDFLARE_API_TOKEN" && test -n "$CLOUDFLARE_ACCOUNT_ID"
+          test -n "$BOOTSTRAP_DATABASE_URL"
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
+          fi
+      - name: Verify live Paystack, storage, MFA and push configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          node release/scripts/transcript-production-release.mjs verify
+      - name: Rebuild exact serving Paystack bundle and verified Nipe Smart Push code
+        shell: bash
+        run: |
+          set -euo pipefail
+          node release/scripts/nipe-smart-push-frozen-builder.mjs baseline
+          cd candidate
+          npm install --ignore-scripts --no-audit --no-fund
+          npm run check:worker
+          (cd worker && npx --yes wrangler@4.151.3 deploy --dry-run --outdir "$RUNNER_TEMP/fcm-existing-live-base")
+          cd ..
+          node release/scripts/nipe-smart-push-frozen-builder.mjs fingerprint "$RUNNER_TEMP/fcm-existing-live-base"
+          node release/scripts/nipe-smart-push-frozen-builder.mjs overlay
+          cd candidate
+          npm run check:worker
+          (cd worker && npx --yes wrangler@4.151.3 deploy --dry-run --outdir "$RUNNER_TEMP/fcm-reviewed-push-overlay")
+          test -n "$(find "$RUNNER_TEMP/fcm-reviewed-push-overlay" -name '*.js' -print -quit)"
+          cd ..
+          node release/scripts/smart-schools-overlay.mjs
+          cd candidate
+          npm run check:worker
+          (cd worker && npx --yes wrangler@4.151.3 deploy --dry-run --outdir "$RUNNER_TEMP/schools-fcm")
+          cd ..
+          node release/scripts/family-alerts-overlay.mjs
+          cd candidate
+          npm run check:worker
+          (cd worker && npx --yes wrangler@4.151.3 deploy --dry-run --outdir "$RUNNER_TEMP/family-fcm")
+          cd ..
+          node release/scripts/family-alerts-workspace.mjs
+          cd candidate
+          npm run check:worker
+          (cd worker && npx --yes wrangler@4.151.3 deploy --dry-run --outdir "$RUNNER_TEMP/guardian-v2")
+          cd ..
+          node release/scripts/school-release-overlay.mjs
+          cd candidate
+          npm run check:worker
+          (cd worker && npx --yes wrangler@4.151.3 deploy --dry-run --outdir "$RUNNER_TEMP/school-release")
+          cd ..
+          node release/scripts/sba-intervention-overlay.mjs
+          cd candidate
+          npm run check:worker
+          (cd worker && npx --yes wrangler@4.151.3 deploy --dry-run --outdir "$RUNNER_TEMP/sba-intervention")
+          cd ..
+          node release/scripts/activation-mail-overlay.mjs
+          cd candidate
+          npm run check:worker
+          (cd worker && npx --yes wrangler@4.151.3 deploy --dry-run --outdir "$RUNNER_TEMP/activation-mail")
+          cd ..
+          node release/scripts/archive-records-overlay.mjs
+          cd candidate
+          npm run check:worker
+          (cd worker && npx --yes wrangler@4.151.3 deploy --dry-run --outdir "$RUNNER_TEMP/archive-records")
+          cd ..
+          node release/scripts/report-design-overlay.mjs
+          cd candidate
+          npm run check:worker
+          (cd worker && npx --yes wrangler@4.151.3 deploy --dry-run --outdir "$RUNNER_TEMP/report-design")
+          cd ..
+          node release/scripts/school-mfa-overlay.mjs
+          cd candidate
+          npm run check:worker
+          (cd worker && npx --yes wrangler@4.151.3 deploy --dry-run --outdir "$RUNNER_TEMP/school-mfa")
+          cd ..
+          node release/scripts/transcript-production-overlay.mjs
+          cd candidate
+          npm run check:worker
+          (cd worker && npx --yes wrangler@4.151.3 deploy --dry-run --outdir "$RUNNER_TEMP/transcript")
+      - name: Prepare transcript verification at zero traffic
+        # The shared buildConfig validates both live credentials. Never upload them here.
+        env:
+          PAYSTACK_LIVE_PILOT_SECRET_KEY: ${{ secrets.PAYSTACK_LIVE_PILOT_SECRET_KEY }}
+          PAYSTACK_LIVE_PILOT_WEBHOOK_SECRET: ${{ secrets.PAYSTACK_LIVE_PILOT_WEBHOOK_SECRET }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          node release/scripts/transcript-production-release.mjs upload
+      - name: Prove existing Paystack, tenant, R2, MFA and push TOKEN ENCRYPTION key bindings unchanged
+        shell: bash
+        run: |
+          set -euo pipefail
+          node release/scripts/transcript-production-release.mjs attest
+      - name: Verify, migrate and relock future school template and all isolated schools
+        run: node release/scripts/transcript-production-schools.mjs
+      - name: Promote transcript verification with automatic rollback on smoke failure
+        shell: bash
+        run: |
+          set -euo pipefail
+          node release/scripts/transcript-production-release.mjs promote
+      - name: Confirm release
+        run: test "$TRANSCRIPT_SERVING" = true

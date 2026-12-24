@@ -1,0 +1,13 @@
+import fs from "node:fs";
+import assert from "node:assert/strict";
+import {execFileSync} from "node:child_process";
+const file="worker/src/public-document-verification.ts";
+const hash=p=>execFileSync("git",["hash-object",p],{encoding:"utf8"}).trim();
+assert.equal(hash("candidate/"+file),"206e65b709e67540f1472cd72ddd3c6ceb7c90d0");
+assert.equal(hash("release/"+file),"ad1cbab55060b73b7507bf4488b04391be7ce7ea");
+fs.copyFileSync("release/"+file,"candidate/"+file);
+const types="candidate/worker/src/types.ts";
+const src=fs.readFileSync(types,"utf8");
+const field=fs.readFileSync("release/worker/src/types.ts","utf8").split("\n").find(l=>l.includes("TRANSCRIPT_VERIFY_LIMIT?:"));
+assert(field && /export interface Env\s*\{/.test(src));
+fs.writeFileSync(types,src.replace(/export interface Env\s*\{/,m=>m+"\n"+field));
