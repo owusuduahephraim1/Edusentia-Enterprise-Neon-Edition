@@ -13,7 +13,13 @@
    const panel=make('section','');panel.className='fee-test';
    panel.append(make('strong','TEST ONLY · '+data.school+' · '+data.code),make('p','Mobile Money only · GHS · Test payments only.'));
    host.append(panel);
+   const pilot=data.pilot;
+   const expired=()=>pilot&&!(Date.parse(pilot.expires)>Date.now());
+   if(pilot)panel.append(make('p',pilot.available&&!expired()
+    ?'One test checkout · GHS 1.00 to GHS 5.00 · Expires '+new Date(pilot.expires).toLocaleString('en-GB',{timeZone:'Africa/Accra'})+' Ghana time'
+    :'Pilot closed or awaiting approval.'));
    if(data.approval){
+    const switchedOn=data.approval.switchedOn??data.enabled;
     const {merchant,school,expected}=data.approval;
     const settings=make('section','');settings.className='wallet-settings';
     const heading=make('h3','School Payment Settings');
@@ -32,11 +38,11 @@
     const refresh=make('button','Refresh wallet status');refresh.onclick=()=>location.reload();
     const actions=make('div','');actions.className='wallet-actions';
     settings.append(heading,facts,note,actions);panel.append(settings);
-    const activate=make('button',data.enabled?'Disable school fee tests':'Enable school fee tests');
-    activate.disabled=!merchant&&!data.enabled;
+    const activate=make('button',switchedOn?'Disable school fee tests':'Enable school fee tests');
+    activate.disabled=!switchedOn&&(!merchant||pilot&&(!pilot.available||expired()));
     activate.onclick=async()=>{
      activate.disabled=true;
-     try{await api({op:'activate',school,expected,enabled:!data.enabled});location.reload()}
+     try{await api({op:'activate',school,expected,enabled:!switchedOn});location.reload()}
      catch{note.textContent='Could not update test collections. Refresh the wallet status and try again.';activate.disabled=false}
     };
     actions.append(refresh,activate);
@@ -48,7 +54,7 @@
       const max=Math.round(Number(account.balance)*100);
       if(!Number.isSafeInteger(max)||max<=0||!account.id)continue;
       const label=make('label',child.full_name+' · '+account.academic_year_name+' · '+account.term_name+' · '+money(max)+' due');
-      const input=make('input','');input.type='number';input.min='0';input.max=(max/100).toFixed(2);input.step='0.01';input.placeholder='0.00';input.inputMode='decimal';
+      const input=make('input','');input.type='number';input.min='0';input.max=((pilot?Math.min(500,max):max)/100).toFixed(2);input.step='0.01';input.placeholder='0.00';input.inputMode='decimal';
       const remaining=make('small','');
       const title=label.textContent;label.append(input,remaining);form.append(label);inputs.push({account:account.id,student:child.id,input,max,remaining,title});
     }
@@ -57,10 +63,11 @@
     const lines=()=>inputs.map(({account,student,input})=>({account,student,pesewas:Math.round(Number(input.value)*100)})).filter(l=>l.pesewas>0);
     const review=()=>{
      for(const item of inputs)item.remaining.textContent=item.input.validity.valid?'Remaining '+money(item.max-Math.round(Number(item.input.value)*100)):'Check amount';
-     const total=lines().reduce((a,l)=>a+l.pesewas,0);pay.disabled=!total;pay.textContent='Pay '+money(total)+' · MoMo test checkout'};
+     const total=lines().reduce((a,l)=>a+l.pesewas,0);pay.disabled=!total||!!pilot&&(expired()||total<100||total>500);pay.textContent='Pay '+money(total)+' · MoMo test checkout'};
     form.oninput=review;full.onclick=()=>{inputs.forEach(i=>i.input.value=(i.max/100).toFixed(2));review()};
     form.onsubmit=async e=>{
       e.preventDefault();if(pay.disabled)return;
+      review();if(pay.disabled)return;
       const chosen=lines();
       const confirm=make('section','');confirm.className='review';
       confirm.append(make('strong','Review MoMo payment to '+data.school+' · '+data.code));
@@ -72,6 +79,7 @@
       form.hidden=true;form.after(confirm);proceed.focus();
       back.onclick=()=>{confirm.remove();form.hidden=false;pay.focus()};
       proceed.onclick=async()=>{
+      if(expired()){proceed.disabled=true;proceed.textContent='Pilot expired';return}
       proceed.disabled=true;back.disabled=true;
       try{
        const {url}=await api({op:'start',lines:chosen});
@@ -80,7 +88,7 @@
       }catch(err){confirm.append(make("p",err.message))}
       }
     };
-    if(inputs.length){form.append(full,pay,status);panel.append(form);review()}
+    if(inputs.length){if(!pilot)form.append(full);form.append(pay,status);panel.append(form);review()}
    }
    panel.append(make('h3',data.staff?'Online payments · Test reconciliation':'Test payment history'));
    if(!data.orders.length)panel.append(make('p','No test payments yet.'));
