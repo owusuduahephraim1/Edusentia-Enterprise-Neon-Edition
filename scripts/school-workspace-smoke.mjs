@@ -648,6 +648,12 @@ for(const width of [1440,390]){
   }
   await page.evaluate(async()=>{Object.assign(qaCaps,{financial_hold:true,fee_collect:true,fee_config:true});await EdusentiaShell.navigate("dashboard")});
   await page.locator("#accountNav-settings").waitFor({state:"attached"});
+  await page.locator("#accountantDashSettings").waitFor();
+  await capture("permitted-dashboard");
+  await page.locator("#accountNav-overview").evaluate(b=>b.click());
+  await page.locator("#financeTabBody[data-section=overview] .ac-pages").waitFor();
+  await capture("overview");
+  assert.equal(await page.locator("#financeTabBody .ac-kpi").count(),6);
   await page.locator("#accountNav-payments").evaluate(b=>b.click());
   await page.locator("#paymentAdd").waitFor();
   await capture("permitted-payments");
