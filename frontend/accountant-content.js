@@ -214,7 +214,7 @@ function enhance(root,tab,data,caps){
        edit();const form=byId('feeScheduleForm');if(!form)return;
        form.elements.active.checked=!r.active;form.elements.active.dispatchEvent(new Event('change'));
        byId('financeDialogSubtitle').textContent='Review the status and save to confirm. Existing invoices and payments are preserved.';
-     })])];
+     }),act('Delete',()=>trs[i].querySelector('[data-fee-delete]').click())])];
    }),{noun:'fees',title:'No term fees configured',description:'Add a term fee for an academic year, term and class range.',action:act('Add term fee',()=>add.click())});
  }else if(tab==='holds'){
    const form=byId('holdPolicyForm'),toggle=form.elements.enabled;

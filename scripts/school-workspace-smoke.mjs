@@ -556,6 +556,8 @@ for(const width of [1440,390]){
     const row={student:"Example learner",student_id:"learner",transaction_id:"txn",status:"partial_paid",term_name:"Term 1",due:350,paid:240,method:"cash",transaction_date:"2026-09-02",receipt_no:"QA-234",class_name:"Basic 3",transaction_amount:240,balance:110};
     const original=EdusentiaCompatClient.rpc;
     s.boot.classes=[];
+    s.boot.terms=[...s.boot.terms,{id:"second",academic_year_id:"year",name:"Term 2",is_active:false}];
+    window.qaSchedules=[];window.sampleRange={id:"fee-id",fee_group_id:"primary",class_name:"Basic 1–6",academic_year_id:"year",academic_year_name:"2026/2027",term_id:"term",term_name:"Term 1",amount:545,active:false,description:"Term fee"};
     window.qaCaps={finance_read:true,finance_classes:[{id:"class",name:"Basic 4"},{id:"empty",name:"Basic 5"}],fee_collect:width===1440,fee_config:width===1440};
     EdusentiaCompatClient.rpc=async (name,args)=>{
       if(name==="finance_payment_candidates"){
@@ -564,12 +566,17 @@ for(const width of [1440,390]){
       }
       if(name==="finance_guardian_follow_up")return {data:{period:{academic_year_id:"year",term_id:"term"},metrics:{missing_guardian_contact:1,...(window.qaContacts?{children:1,guardians:1,outstanding:110}:{})},rows:window.qaContacts?[{guardian_name:"Test guardian",guardian_phone:"0200000000",total_outstanding:110,children:[row]}]:[]}};
       if(name==="finance_guardian_contact_history")return {data:{total:0,rows:[]}};
-      if(name==="finance_save_fee_schedule"){window.qaFee=args.payload;return {data:{accounts_synchronized:1}}}
+      if(name==="finance_save_fee_schedule"){
+        const fee=window.qaFee=args.payload;
+        if(fee.operation==="move")Object.assign(qaSchedules[0],{term_id:fee.term_id,term_name:"Term 2"});
+        if(fee.operation==="delete"){window.qaSchedules=[];return {data:{deleted:true,classes_removed:2}}}
+        return {data:{accounts_synchronized:1}}
+      }
       if(name==="finance_record_payment"){window.qaPayment=args;return {data:{receipt_no:"QA-235"}}}
       if(name==="finance_class_fee_statement")return {data:{rows:[row]}};
       if(name==="finance_invoice_register")return {data:{rows:[]}};
       if(name==="finance_session_capabilities")return {data:window.qaCaps};
-      if(name==="finance_accounts_console")return {data:{fee_groups:[
+      if(name==="finance_accounts_console")return {data:{schedules:window.qaSchedules,fee_groups:[
         {id:"primary",code:"std_basic_1_6",active:true,classes:qaCaps.finance_classes,students_by_year:{year:1}}
       ],metrics:{expected:350,collected:240,outstanding:110,partial_paid:1},statements:[row]}};
       if(name==="finance_payment_register")return {data:{rows:window.qaMulti?Array.from({length:11},(_,i)=>({...row,receipt_no:"TEST-"+i})): [row]}};
@@ -666,6 +673,29 @@ for(const width of [1440,390]){
       await page.locator("#feeScheduleForm").waitFor();
       await page.screenshot({path:"school-screens/office-sheet-"+width+".png"});
       await page.click("#feeScheduleCancel");
+      await page.evaluate(()=>{window.qaSchedules=[window.sampleRange];document.getElementById("accountNav-settings").click()});
+      const actions=page.locator("#financeTabBody .ac-manage>button");
+      const menu=page.locator(".ac-menu:popover-open");
+      await actions.click();
+      await menu.getByText("Edit",{exact:true}).click();
+      const term=page.locator("#feeScheduleForm [name=term_id]");
+      assert(await term.isEnabled());
+      await term.selectOption("second");
+      await page.screenshot({path:"school-screens/fee-edit-"+width+".png"});
+      page.once("dialog",d=>d.accept());
+      await page.click("#feeScheduleForm button[type=submit]");
+      await page.waitForFunction(()=>window.qaFee?.operation==="move"&&qaFee.original_term_id==="term"&&qaFee.term_id==="second"&&!qaFee.active);
+      await page.locator("#financeTabBody .ac-register").getByText("Term 2",{exact:true}).waitFor();
+      await actions.click();
+      await menu.getByText("Delete",{exact:true}).click();
+      await page.click("#feeDeleteCancel");
+      assert.equal(await page.evaluate(()=>qaFee.operation),"move");
+      await actions.click();
+      await menu.getByText("Delete",{exact:true}).click();
+      await page.screenshot({path:"school-screens/fee-delete-"+width+".png"});
+      await page.click("#feeDeleteForm button[type=submit]");
+      await page.locator("#financeTabBody").getByText("No term fees configured").waitFor();
+      assert.equal(await page.evaluate(()=>qaFee.original_term_id),"second");
     }
   }
   await page.locator(".accountant-parent-followup-nav-item").evaluate(b=>b.click());

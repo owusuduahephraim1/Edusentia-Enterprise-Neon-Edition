@@ -33,7 +33,7 @@ test("Phase 6 busts only the application shell JS while preserving finance and P
  const html=read("frontend/index.html"),sw=read("frontend/service-worker.js");
  const revision="app.js?v=20261203-mobile-nav-v6";
  assert(html.includes(revision)&&sw.includes("./"+revision));
- assert.match(html,/finance-accounts\.js\?v=20261224-account-content-v1/);
+ assert.match(html,/finance-accounts\.js\?v=20261224-fees-v2/);
  assert.match(html,/enterprise-finance-family-student-v4\.css\?v=20261203-family-finance-v4/);
  assert.match(sw,/edusentia-neon-v58-short-student-aliases-v1/);
  assert.match(html,/verify-card\.html/);
