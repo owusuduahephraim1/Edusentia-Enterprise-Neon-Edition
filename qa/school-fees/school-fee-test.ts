@@ -60,7 +60,12 @@ export async function feeTest(request:Request,env:TestEnv,ctx:SessionContext){
   const staff=['accountant','accounts_office','system_admin'].includes(ctx.role)&&ctx.assuranceLevel>=2;
   check(parent||staff);
   const admin=staff&&ctx.role==='system_admin';
+  check(s.pilot===undefined||typeof s.pilot==='boolean');
+  const [pilot]=s.pilot&&(body.op==='list'||body.op==='start'||(body.op==='activate'&&body.enabled))
+   ?await sql`select destination,tester,expires_at,available from fee_test.pilot_status where tenant=${s.id}::uuid`:[];
+  const eligible=!s.pilot||!!pilot&&pilot.destination===s.subaccount&&pilot.available===true&&(staff||pilot.tester===ctx.userId);
   if(body.op==='activate'){
+   check(!body.enabled||eligible);
    check(admin&&typeof body.enabled==='boolean'&&body.expected===s.subaccount&&body.school===s.id);
    if(body.enabled)await wallet(env.SCHOOL_FEE_TEST_SECRET,s);
    await tenantTx(sql,ctx,tx=>[tx`select fee_test.opt_in(${s.id}::uuid,${s.subaccount},${body.enabled}::boolean)`]);
@@ -75,7 +80,9 @@ export async function feeTest(request:Request,env:TestEnv,ctx:SessionContext){
     from fee_test.orders o
      where tenant=${s.id}::uuid and (${staff}::boolean or payer=${ctx.userId}::uuid) order by created desc limit 100`;
    const merchant=admin?await wallet(env.SCHOOL_FEE_TEST_SECRET,s).catch(()=>null):null;
-   return json({school:s.name,code:s.code,orders:rows,staff,enabled:active?.enabled===true,approval:admin?{school:s.id,expected:s.subaccount,merchant}:undefined});
+   return json({school:s.name,code:s.code,orders:rows,staff,enabled:active?.enabled===true&&eligible,
+    pilot:s.pilot&&(admin||eligible)?{expires:pilot?.expires_at,available:eligible}:undefined,
+    approval:admin?{switchedOn:active?.enabled===true,school:s.id,expected:s.subaccount,merchant}:undefined});
   }
   if(body.op==='reconcile'){
    check(staff&&codeOf(body.ref)===s.code);
@@ -86,7 +93,7 @@ export async function feeTest(request:Request,env:TestEnv,ctx:SessionContext){
    const [order]=await sql`select ref from fee_test.orders where ref=${body.ref} and tenant=${s.id}::uuid and (${staff}::boolean or payer=${ctx.userId}::uuid)`;
    check(order);return json({state:await reconcile(env,order.ref)});
   }
-  check(parent&&body.op==='start');
+  check(parent&&eligible&&body.op==='start');
   check(!('channel' in body || 'channels' in body || 'payment_method' in body));
   const items=selection(body.lines);
   const ref='SFTEST-'+s.code+'-'+crypto.randomUUID().replaceAll('-','');
