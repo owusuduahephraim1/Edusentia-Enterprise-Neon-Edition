@@ -4,7 +4,7 @@ import { tenantDb } from './tenant-db';
 import { json, readJson } from './http';
 import { check, school, selection, provider, start, verifyCharge, signedEvent, evidence } from './gateway.mjs';
 
-type TestEnv=Env&{SCHOOL_FEE_TEST_SECRET?:string;SCHOOL_FEE_TEST_WEBHOOK_SECRET?:string};
+type TestEnv=Env&{SCHOOL_FEE_TEST_MODE?:string;SCHOOL_FEE_TEST_SECRET?:string;SCHOOL_FEE_TEST_WEBHOOK_SECRET?:string};
 const codeOf=(ref:string)=>{
  const code=/^SFTEST-(FQA-\d{6})-[0-9a-f]{32}$/.exec(ref)?.[1];
  if(!code)throw Error('Unknown reference');
