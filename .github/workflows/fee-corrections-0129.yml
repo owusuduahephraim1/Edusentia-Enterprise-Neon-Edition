@@ -1,0 +1,47 @@
+name: Term fee corrections (OWNER-PROTECTED)
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'scripts/fee-corrections-schools.mjs'
+      - 'database/reference-compat/0129_fee_corrections.sql'
+      - 'tests/fee-corrections-0129.sql'
+      - '.github/workflows/fee-corrections-0129.yml'
+  push:
+    branches: [main]
+    paths: ['.github/workflows/fee-corrections-0129.yml']
+permissions:
+  contents: read
+concurrency:
+  group: cloudflare-worker-production
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Move, delete, rollback and posted-account checks in disposable PostgreSQL
+        run: |
+          set -euo pipefail
+          node --check scripts/fee-corrections-schools.mjs
+          sudo systemctl start postgresql
+          sed -e '/^-- MIGRATION/r database/reference-compat/0128_finance_ranges.sql' -e '/^rollback;/d' tests/finance-ranges-0128.sql > /tmp/ranges.sql
+          cat /tmp/ranges.sql database/reference-compat/0129_fee_corrections.sql tests/fee-corrections-0129.sql | sudo -u postgres psql -X -v ON_ERROR_STOP=1
+  release:
+    needs: verify
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'owusuduahephraim1/Edusentia-Enterprise-Neon-Edition' && github.actor == 'owusuduahephraim1' && github.triggering_actor == github.actor
+    environment: paystack-live-verification
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          path: release
+          persist-credentials: false
+      - name: Verify school identities, apply term fee corrections migration and verify template lock
+        env:
+          BOOTSTRAP_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL || secrets.DATABASE_URL }}
+        run: node release/scripts/fee-corrections-schools.mjs
