@@ -131,7 +131,7 @@ test("unavailable stored signature rejects instead of outputting an unsigned off
 });
 
 test("official download is gated to valid frozen issuance while preview remains clearly unofficial",()=>{
-  assert.ok(index.indexOf('src="official-transcript-pdf.js?v=20261224-colour-notice-v3"')<index.indexOf('src="parity-enterprise-workspaces.js?v=20261215-user-actions-responsive-v2"'));
+  assert.ok(index.indexOf('src="official-transcript-pdf.js?v=20261224-colour-notice-v3"')<index.indexOf('src="parity-enterprise-workspaces.js?v=20261224-transcript-removal-v1"'));
   assert.match(workspace,/currentIssuance=obj\(data\?\.current_issuance\)/);
   assert.match(workspace,/currentIssuance\.status==="valid"/);
   assert.match(workspace,/data-transcript-official-pdf/);

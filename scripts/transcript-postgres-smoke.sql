@@ -4,6 +4,7 @@ create extension pgcrypto schema extensions;
 create role edusentia_worker_runtime;
 create function auth.uid() returns uuid language sql as $$select '00000000-0000-4000-8000-000000000001'::uuid$$;
 create function current_app_role() returns text language sql as $$select current_setting('qa.role')$$;
+create function is_system_admin() returns boolean language sql as $$select current_app_role()='system_admin'$$;
 create function license_write_allowed() returns boolean language sql as $$select true$$;
 create function require_sensitive_access() returns void language plpgsql as $$begin return; end$$;
 create function can_view_student_history(uuid) returns boolean language sql as $$select $1=auth.uid()$$;
@@ -21,8 +22,8 @@ create table student_reports(id int,term_id int,enrollment_id int,report_number 
 create table student_lifecycle_events(id int,event_type text,effective_date date,destination_school text,reason text,reference text,created_at date,from_class_id int,to_class_id int,created_by uuid,student_id uuid);
 create table profiles(id uuid,full_name text);
 create sequence transcript_number_seq;
-create table transcript_issuances(id uuid default gen_random_uuid(),student_id uuid,transcript_number text,purpose text,snapshot jsonb,snapshot_checksum text,academic_period_count int,latest_academic_year text,latest_term text,latest_class text,template_version text,verification_token uuid default gen_random_uuid(),issued_at timestamptz default now(),status text default 'valid',revoked_at date,revocation_reason text);
-create table audit_log(actor_id uuid,table_name text,record_id uuid,action text,new_data jsonb,reason text);
+create table transcript_issuances(issued_by uuid, revoked_by uuid,id uuid default gen_random_uuid(),student_id uuid,transcript_number text,purpose text,snapshot jsonb,snapshot_checksum text,academic_period_count int,latest_academic_year text,latest_term text,latest_class text,template_version text,verification_token uuid default gen_random_uuid(),issued_at timestamptz default now(),status text default 'valid',revoked_at date,revocation_reason text);
+create table audit_log(old_data jsonb,actor_id uuid,table_name text,record_id uuid,action text,new_data jsonb,reason text);
 \i :base
 \ir ../database/reference-compat/0108_transcript_publication_policy.sql
 \ir ../database/reference-compat/0108_transcript_publication_policy.sql
@@ -64,4 +65,30 @@ begin
  assert not (verify_transcript(token)->>'valid')::boolean;
  update transcript_issuances set snapshot='{}',status='valid' where verification_token=token;
  assert not (verify_transcript(token)->>'integrity_valid')::boolean;
+end $$;
+
+-- Exercise the production deletion RPC exclusively in the disposable database.
+do $$
+declare issuance jsonb; target uuid; token uuid; result jsonb; remaining int;
+begin
+ set qa.role='system_admin';
+ issuance:=issue_student_transcript(auth.uid());
+ target:=(issuance->>'id')::uuid;
+ token:=(issuance->>'verification_token')::uuid;
+ select count(*) into remaining from transcript_issuances where id<>target;
+ set qa.role='principal';
+ begin perform delete_transcript_issuance_permanently(target,'Duplicate','DELETE'); raise exception 'principal deleted'; exception when insufficient_privilege then null; end;
+ set qa.role='system_admin';
+ begin perform delete_transcript_issuance_permanently(target,'Duplicate','delete'); raise exception 'incorrect confirmation'; exception when invalid_parameter_value then null; end;
+ begin perform delete_transcript_issuance_permanently(target,'    x','DELETE'); raise exception 'short reason'; exception when invalid_parameter_value then null; end;
+ assert (verify_transcript(token)->>'valid')::boolean;
+ result:=delete_transcript_issuance_permanently(target,'Duplicate','DELETE');
+ assert result->>'status'='deleted' and (result->>'id')::uuid=target;
+ assert (result->>'student_id')::uuid=auth.uid();
+ assert not (verify_transcript(token)->>'found')::boolean;
+ assert (select count(*) from transcript_issuances)=remaining;
+ assert (select count(*) from report_revisions)=2;
+ assert (select count(*) from report_publications)=2;
+ assert (select count(*) from audit_log where record_id=target and action='PERMANENT_DELETE' and reason='Duplicate')=1;
+ begin perform delete_transcript_issuance_permanently(target,'Duplicate','DELETE'); raise exception 'deleted twice'; exception when no_data_found then null; end;
 end $$;
