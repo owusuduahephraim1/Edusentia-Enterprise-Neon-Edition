@@ -86,37 +86,6 @@
     wrapRole("system_admin");
     wrapRole("accounts_office");
   }
-  function installFeeGroupUi(){
-    const F=window.EdusentiaFinanceRuntime,accounts=window.EdusentiaFinanceAccounts;
-    if(!F||!accounts||accounts.__feeGroupUiInstalled)return;
-    accounts.__feeGroupUiInstalled=true;
-    async function openFeeGroupSchedule(scheduleId=""){
-      const S=F.S;
-      let data;
-      try{data=await F.rpc("finance_accounts_console",{target_academic_year_id:S.yearId||null,target_term_id:S.termId||null,target_class_id:S.classId||null})}catch(error){F.notify("Fee ranges not loaded",F.friendly(error),"error");return}
-      const groups=(data?.fee_groups||[]).filter(g=>g.active!==false),row=(data?.schedules||[]).find(x=>String(x.id)===String(scheduleId))||{};
-      if(!groups.length){F.notify("No fee class ranges","Configure at least one active fee group before adding a term fee.","warning");return}
-      const years=S.boot?.academic_years||[],selectedYear=row.academic_year_id||S.yearId||years[0]?.id||"",selectedGroup=row.fee_group_id||groups[0]?.id||"";
-      const d=F.dialog(scheduleId?"Edit term fee":"Add term fee","One fee amount applies to every class included in the selected fee class range.");
-      F.byId("financeDialogBody").innerHTML=`<form id="feeGroupScheduleForm" class="finance-form"><label><span>Academic year</span><select name="academic_year_id">${F.options(years,"id","name",selectedYear)}</select></label><label><span>Term</span><select name="term_id"></select></label><label class="full"><span>Fee Class Range</span><select name="fee_group_id">${F.options(groups,"id","name",selectedGroup)}</select><small id="feeGroupMembers" class="help-text"></small></label><label><span>Amount (GHS)</span><input name="amount" type="number" min="0" step="0.01" value="${F.attr(row.amount??"")}" required></label><label><span>Due date</span><input name="due_date" type="date" value="${F.attr(row.due_date||"")}"></label><label class="full"><span>Description</span><input name="description" value="${F.attr(row.description||"Term fee")}"></label><label class="finance-check full"><input name="active" type="checkbox" ${row.active!==false?"checked":""}><span>Active fee configuration</span></label><div class="button-row full"><button class="button primary" type="submit">Save changes</button><button class="button ghost" id="feeGroupScheduleCancel" type="button">Cancel</button></div></form>`;
-      const form=F.byId("feeGroupScheduleForm"),yearSel=form.elements.academic_year_id,termSel=form.elements.term_id,groupSel=form.elements.fee_group_id,memberEl=F.byId("feeGroupMembers");
-      const setTerms=()=>{const rows=F.termsForYear(yearSel.value);termSel.innerHTML=F.options(rows,"id","name",row.term_id||S.termId||rows[0]?.id||"")};
-      const setMembers=()=>{const g=groups.find(x=>String(x.id)===String(groupSel.value));memberEl.textContent=g?.classes?.length?`Includes: ${g.classes.map(c=>c.name).join(", ")}`:"No classes assigned to this range."};
-      setTerms();setMembers();yearSel.onchange=setTerms;groupSel.onchange=setMembers;F.byId("feeGroupScheduleCancel").onclick=()=>d.close();
-      form.onsubmit=async event=>{event.preventDefault();const fd=new FormData(form),button=form.querySelector('button[type="submit"]');button.disabled=true;try{const result=await F.rpc("finance_save_fee_schedule",{payload:{academic_year_id:fd.get("academic_year_id"),term_id:fd.get("term_id"),fee_group_id:fd.get("fee_group_id"),amount:Number(fd.get("amount")),due_date:String(fd.get("due_date")||""),description:String(fd.get("description")||"Term fee"),active:form.elements.active.checked}});d.close();F.notify("Term fee saved",`${Number(result?.classes_configured||1)} class${Number(result?.classes_configured||1)===1?"":"es"} configured from this fee range.`);await accounts.renderTab()}catch(error){F.notify("Term fee not saved",F.friendly(error),"error")}finally{button.disabled=false}};
-      d.showModal();
-    }
-    function patchSettingsUi(){
-      const root=F.byId?.("financeTabBody");if(!root)return;
-      const add=F.byId?.("feeScheduleAdd");
-      if(add&&!add.dataset.feeGroupBound){add.dataset.feeGroupBound="1";add.onclick=()=>openFeeGroupSchedule("")}
-      root.querySelectorAll("[data-fee-edit]").forEach(button=>{if(button.dataset.feeGroupBound)return;button.dataset.feeGroupBound="1";button.onclick=()=>openFeeGroupSchedule(button.dataset.feeEdit||"")});
-      const panel=add?.closest("section.panel");
-      panel?.querySelectorAll("thead th").forEach(th=>{if(th.textContent.trim()==="Class")th.textContent="Fee Class Range"});
-    }
-    const observer=new MutationObserver(()=>queueMicrotask(patchSettingsUi));
-    const target=F.byId?.("content")||document.body;observer.observe(target,{childList:true,subtree:true});patchSettingsUi();
-  }
-  async function loadFinance(){if(document.documentElement.dataset.edusentiaFinanceLoaded==="1")return;if(!tenantReady()){setTimeout(()=>void loadFinance(),1000);return;}document.documentElement.dataset.edusentiaFinanceLoaded="1";loadCss();try{if(window.EdusentiaFinanceRuntime&&window.EdusentiaFinanceAccounts){installFinancePrintFrame();installFinanceEntitlementUi();installFeeGroupUi();return;}await loadScript("finance-core.js","core");installFinancePrintFrame();await loadScript("finance-payroll.js","payroll");await loadScript("finance-accounts.js","accounts");await loadScript("finance-professional-receipts.js","receipts");await loadScript("finance-portals.js","portals");installFinanceEntitlementUi();installFeeGroupUi()}catch(error){console.error("edusentia_finance_modules_load_failed",error);document.documentElement.dataset.edusentiaFinanceLoaded="0"}}
+  async function loadFinance(){if(document.documentElement.dataset.edusentiaFinanceLoaded==="1")return;if(!tenantReady()){setTimeout(()=>void loadFinance(),1000);return;}document.documentElement.dataset.edusentiaFinanceLoaded="1";loadCss();try{if(window.EdusentiaFinanceRuntime&&window.EdusentiaFinanceAccounts){installFinancePrintFrame();installFinanceEntitlementUi();return;}await loadScript("finance-core.js","core");installFinancePrintFrame();await loadScript("finance-payroll.js","payroll");await loadScript("finance-accounts.js","accounts");await loadScript("finance-professional-receipts.js","receipts");await loadScript("finance-portals.js","portals");installFinanceEntitlementUi();}catch(error){console.error("edusentia_finance_modules_load_failed",error);document.documentElement.dataset.edusentiaFinanceLoaded="0"}}
   if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",()=>void loadFinance(),{once:true});else void loadFinance();
 })();

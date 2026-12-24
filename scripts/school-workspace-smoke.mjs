@@ -554,8 +554,17 @@ for(const width of [1440,390]){
     s.session.membership.role=width===390?"accounts_office":"accountant";
     const row={student:"Example learner",receipt_no:"QA-234",class_name:"Basic 3",transaction_amount:240,balance:110};
     const original=EdusentiaCompatClient.rpc;
-    window.qaCaps={finance_read:true,fee_collect:width===1440,fee_config:width===1440};
+    s.boot.classes=[];
+    window.qaCaps={finance_read:true,finance_classes:[{id:"class",name:"Basic 4"},{id:"empty",name:"Basic 5"}],fee_collect:width===1440,fee_config:width===1440};
     EdusentiaCompatClient.rpc=async (name,args)=>{
+      if(name==="finance_payment_candidates"){
+        if(args.target_class_id==="empty"){await new Promise(done=>setTimeout(done,300));return {data:{students:[]}}}
+        return {data:{students:[{student:"Example learner",student_id:"learner",account_id:window.qaFee?"account":null,term_fee:window.qaFee?.amount||0}]}};
+      }
+      if(name==="finance_save_fee_schedule"){window.qaFee=args.payload;return {data:{accounts_synchronized:1}}}
+      if(name==="finance_record_payment"){window.qaPayment=args;return {data:{receipt_no:"QA-235"}}}
+      if(name==="finance_class_fee_statement")return {data:{rows:[row]}};
+      if(name==="finance_invoice_register")return {data:{rows:[]}};
       if(name==="finance_session_capabilities")return {data:window.qaCaps};
       if(name==="finance_accounts_console")return {data:{metrics:{expected:350,collected:240,outstanding:110,partial_paid:1},statements:[row]}};
       if(name==="finance_payment_register")return {data:{rows:[row]}};
@@ -573,6 +582,35 @@ for(const width of [1440,390]){
   await page.evaluate(()=>document.querySelector("#accountNav-payments").click());
   await page.locator("#financeTabBody").getByText("QA-234",{exact:false}).first().waitFor();
   assert.equal(await page.locator("#paymentAdd").count(),width===1440?1:0);
+  assert.equal(await page.locator("#financeClass option").count(),3);
+  if(width===1440){
+    const form=page.locator("#financePaymentForm"),save=form.locator("button[type=submit]");
+    await page.click("#paymentAdd");
+    await form.locator('[name=class_id]').selectOption("class");
+    await form.locator('[name=student_id]').selectOption("learner");
+    assert(await save.isDisabled());
+    await page.click("#paymentCancel");
+    await page.click("#accountNav-settings");
+    await page.click("#feeScheduleAdd");
+    const fee=page.locator("#feeScheduleForm");
+    await fee.locator('[name=scope]').selectOption("class:class");
+    await fee.locator('[name=amount]').fill("350");
+    await fee.locator('button[type=submit]').click();
+    await page.waitForFunction(()=>window.qaFee?.class_id==="class"&&qaFee.term_id==="term"&&qaFee.academic_year_id==="year"&&qaFee.fee_group_id===null);
+    await page.click("#accountNav-payments");await page.click("#paymentAdd");
+    await form.locator('[name=class_id]').selectOption("empty");
+    await form.locator('[name=class_id]').selectOption("class");
+    await form.locator('[name=student_id]').selectOption("learner");
+    await page.waitForTimeout(400);
+    assert.match(await page.innerText("#paymentDue"),/350/);
+    await form.locator('[name=amount]').fill("240");await save.click();
+    await page.waitForFunction(()=>window.qaPayment?.target_account_id==="account"&&qaPayment.target_student_id==="learner"&&qaPayment.amount_value===240);
+    await page.click("#accountNav-statements");
+    await page.locator("#classStatementRows").getByText("Example learner").first().waitFor();
+    await page.click('[data-finance-tab=invoices]');
+    await page.locator("#financeInvoiceClass").waitFor();
+    assert.equal(await page.locator("#financeInvoiceClass option").count(),3);
+  }
   await page.evaluate(()=>EdusentiaShell.navigate("dashboard"));
   await page.locator("[data-accountant-dashboard-root]").waitFor();
   assert.equal(await page.locator("#studentServicesNav,[data-view=student_services],[data-student-services],.eds-banner-dock").count(),0);

@@ -15,7 +15,7 @@ const studentRuntimeCss=studentSource.split(studentStyleMarker)[1]
 assert(studentRuntimeCss?.includes(".student-portal-metrics"),
   "QA requires real student portal runtime CSS, not a visually incomplete synthetic mock");
 
-for(const file of ["finance-accounts.js?v=20261203-family-finance-v4",
+for(const file of ["finance-accounts.js?v=20261224-finance-family-v1",
   "enterprise-finance-family-student-v4.css?v=20261203-family-finance-v4",
   "app.js?v=20261203-mobile-nav-v6"]){
   assert(index.includes(file),"Missing Phase 4 HTML reference: "+file);

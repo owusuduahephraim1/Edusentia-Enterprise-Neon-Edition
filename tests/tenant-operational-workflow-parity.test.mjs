@@ -31,7 +31,11 @@ test("finance workflow preserves upgrade-plan gates",()=>{
   assert.match(product,/flags\.payroll===true/);
   assert.match(product,/data-finance-tab="holds"/);
   assert.match(product,/data-finance-tab="payroll"/);
-  assert.match(product,/Fee Class Range/);
+  assert.doesNotMatch(product,/installFeeGroupUi|No fee class ranges/);
+  const accounts=read("frontend/finance-accounts.js");
+  assert.match(accounts,/Class or fee group/);
+  assert.match(accounts,/fee_group_id:t.fee_group_id/);
+  assert.match(accounts,/class_id:t.class_id/);
   assert.match(product,/EdusentiaShell\?\.state\?\.session/);
   assert.match(product,/setTimeout\(\(\)=>void loadFinance\(\),1000\)/);
 });

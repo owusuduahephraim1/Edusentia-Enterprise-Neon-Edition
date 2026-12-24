@@ -120,6 +120,7 @@
     try {
       const caps = await runtime.rpc("finance_session_capabilities");
       if (request !== revision || !isAccountant()) return;
+      window.EdusentiaFinanceAccounts?.setDirectory?.(caps);
       updateLinks(caps?.finance_read ? caps : null);
       if (!caps?.finance_read) throw new Error("Ask your school administrator to check your finance staff assignment and school plan.");
       const yearId = runtime.S.yearId || null;
@@ -193,7 +194,7 @@
         yearId:year?.id || "",termId:(terms.find(t=>t.is_active)||terms[0])?.id || ""
       });
     }
-    state.boot = {...boot,school:boot.school || {school_name:boot.tenant?.name}};
+    state.boot = {...boot,classes:permissions?.finance_classes ?? boot.classes,school:boot.school || {school_name:boot.tenant?.name}};
     const item = shell.orderedNavItems().find(i=>i.id==="dashboard");
     if (item && !wrapped.has(item)) {
       const original = item.render;
