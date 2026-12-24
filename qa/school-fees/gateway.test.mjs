@@ -63,3 +63,15 @@ test('reject unrelated or oversized refund and dispute evidence',async()=>{
  for(const bad of [{transaction:8},{id:3},{currency:'USD'},{amount:-1},{amount:30001},{domain:'live'}])await assert.rejects(run({...refund,...bad}));
  await assert.rejects(run({...refund,status:'open',transaction:11},'dispute'));
 });
+
+test('restricted test credentials work for outbound QA only',async()=>{
+ const restricted='rk_test_'+'alpha-'+'x'.repeat(34);
+ const resolve=k=>school({...env,SCHOOL_FEE_TEST_SECRET:k},row.code);
+ assert.equal(resolve(restricted).id,row.id);
+ for(const invalid of ['rk_live_'+restricted,'rk_test_short',restricted+' ',null,'pk_test_fixture']){
+   assert.throws(()=>resolve(invalid));
+ }
+ const raw='{}';
+ const signature=createHmac('sha512',restricted).update(raw).digest('hex');
+ await assert.rejects(async()=>signedEvent(raw,signature,restricted));
+});
