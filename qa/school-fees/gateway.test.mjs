@@ -75,3 +75,16 @@ test('restricted test credentials work for outbound QA only',async()=>{
  const signature=createHmac('sha512',restricted).update(raw).digest('hex');
  await assert.rejects(async()=>signedEvent(raw,signature,restricted));
 });
+
+import {signedV2} from './gateway.mjs';
+test('Paystack v2 authenticates exact UTF-8 bytes, timestamp and rotating signatures',async()=>{
+ const ts=1800000000,secret='whsec_fixture',body='{"event":"charge.success","memo":"₵"}\n';
+ const bytes=Buffer.from(body),mac=createHmac('sha512',secret).update(ts+'.').update(bytes).digest('hex');
+ const header='t='+ts+',v1=whk_old:'+'0'.repeat(128)+',future=test,v1=whk_current:'+mac;
+ assert.equal((await signedV2(bytes,header,secret,ts+300)).event,'charge.success');
+ for(const delta of [-301,301])await assert.rejects(signedV2(bytes,header,secret,ts+delta));
+ for(const h of [null,header+',t='+ts,mac,header.slice(0,-1),header.replace('whk_current','other')])
+   await assert.rejects(signedV2(bytes,h,secret,ts));
+ await assert.rejects(signedV2(bytes.subarray(0,-1),header,secret,ts));
+ await assert.rejects(signedV2(bytes,header,'whsec_other',ts));
+});
