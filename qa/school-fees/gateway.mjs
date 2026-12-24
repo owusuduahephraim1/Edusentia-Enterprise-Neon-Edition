@@ -101,3 +101,26 @@ export async function evidence(key,s,order,kind,id,api=provider){
  check(['pending','awaiting-merchant-feedback','awaiting-bank-feedback','resolved','open','archived'].includes(record.status));
  return {kind,id:String(id),status:record.status,amount:verified.amount};
 }
+
+// Paystack v2 signs the timestamp, a dot and the exact request bytes.
+// Never fall back to the legacy header when a signing secret is configured.
+export async function signedV2(bytes,header,secret,now=Math.floor(Date.now()/1000)){
+ check(bytes instanceof Uint8Array&&bytes.length<=131072&&typeof header==='string'&&header.length<=8192);
+ check(typeof secret==='string'&&/^whsec_[A-Za-z0-9_-]+$/.test(secret));
+ const parts=header.split(',').map(p=>p.trim());
+ const ts=parts.filter(p=>p.startsWith('t='));
+ check(ts.length===1&&/^t=[0-9]{10}$/.test(ts[0]));
+ const stamp=ts[0].slice(2);
+ check(Math.abs(now-Number(stamp))<=300);
+ const hashes=parts.map(p=>p.match(/^v1=whk_[a-zA-Z0-9_-]+:([0-9a-f]{128})$/)?.[1]).filter(Boolean);
+ check(hashes.length>0&&hashes.length<=16);
+ const enc=new TextEncoder(),prefix=enc.encode(stamp+'.');
+ const msg=new Uint8Array(prefix.length+bytes.length);
+ msg.set(prefix);msg.set(bytes,prefix.length);
+ const k=await crypto.subtle.importKey('raw',enc.encode(secret),{name:'HMAC',hash:'SHA-512'},false,['verify']);
+ for(const hash of hashes){
+  const sig=Uint8Array.from(hash.match(/../g),v=>parseInt(v,16));
+  if(await crypto.subtle.verify('HMAC',k,sig,msg))return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
+ }
+ throw Error('Invalid signature');
+}

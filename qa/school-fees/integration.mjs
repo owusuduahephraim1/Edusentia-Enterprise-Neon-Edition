@@ -109,6 +109,18 @@ try {
  assert.equal((await deliver({...env,SCHOOL_FEE_TEST_SECRET:key})).status,400);
  assert.equal((await deliver({...env,SCHOOL_FEE_TEST_WEBHOOK_SECRET:'sk_test_other'})).status,400);
  assert.equal((await db.query('select count(*) from finance_fee_transactions')).rows[0].count,'0');
+ const modern={...env,SCHOOL_FEE_TEST_WEBHOOK_SECRET:'whsec_fixture'};
+ assert.equal((await deliver(modern)).status,401);
+ const v2=async body=>{
+   const ts=Math.floor(Date.now()/1000);
+   const mac=createHmac('sha512',modern.SCHOOL_FEE_TEST_WEBHOOK_SECRET).update(ts+'.'+body).digest('hex');
+   return feeHook(new Request('https://example.invalid/api/test-school-fees/webhook',{method:'POST',body,
+    headers:{'Paystack-Signature':'t='+ts+',v1=whk_fixture:'+mac}}),modern);
+ };
+ assert.equal((await v2(JSON.stringify({event:'charge.success',data:{reference:'subscription'}}))).status,200);
+ assert.equal((await db.query('select count(*) from finance_fee_transactions')).rows[0].count,'0');
+ assert.equal((await v2(raw)).status,200);
+ assert.equal((await v2(raw)).status,200);
  assert.equal((await deliver()).status,200);
  assert.equal((await deliver()).status,200);
  assert.equal((await (await call({op:'check',ref:payment.ref})).json()).state,'posted');
