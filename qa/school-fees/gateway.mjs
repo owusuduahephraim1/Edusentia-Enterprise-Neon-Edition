@@ -27,9 +27,12 @@ export function selection(lines){
 }
 export async function provider(key,path,body){
  check(testKey(key));
+ const controller=new AbortController();
+ const timer=setTimeout(()=>controller.abort(),10000);
+ try{
  const r=await fetch('https://api.paystack.co/'+path,{method:body?'POST':'GET',redirect:'error',
    headers:{'User-Agent':'Edusentia-School-Fees-QA/1.0',Authorization:'Bearer '+key,'Content-Type':'application/json'},
-   body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(10000)});
+   body:body?JSON.stringify(body):undefined,signal:controller.signal});
  if(!r.ok){
    const error=new Error('Paystack request failed');
    error.httpStatus=r.status;
@@ -42,6 +45,7 @@ export async function provider(key,path,body){
  }
  const result=await r.json();check(result.status===true&&result.data);
  return result.data;
+ }finally{clearTimeout(timer)}
 }
 export async function start(key,s,ref,amount,email,api=provider){
  const dest=await api(key,'subaccount/'+s.subaccount);
