@@ -4,6 +4,21 @@ alter table public.academic_years add column if not exists transcript_term_weigh
 comment on column public.academic_years.transcript_term_weights is
   'School-approved positive relative weights in term sequence order. NULL means no confirmed policy.';
 
+-- Older reports may carry no frozen guide. Resolve through the school's
+-- existing year/class policy only while building the new snapshot.
+create or replace function public.transcript_grading_rows(
+  frozen jsonb, year_key public.academic_years.id%type, class_key public.classes.id%type
+) returns jsonb language plpgsql stable security invoker set search_path=public,pg_temp as $guide$
+begin
+  if jsonb_typeof(frozen)='array' and frozen <> '[]'::jsonb then return frozen; end if;
+  return coalesce(public.resolve_grading_guide(year_key,class_key)->'rows','[]'::jsonb);
+exception when raise_exception then
+  if sqlerrm in ('No grading scale is configured for the selected academic year and class',
+                 'The selected grading guide contains no active ranges') then return '[]'::jsonb; end if;
+  raise;
+end $guide$;
+revoke all on function public.transcript_grading_rows from public;
+
 -- Preserve tenant-specific function ownership, grants and existing checks. Fail
 -- closed on unrecognised definitions instead of replacing local changes.
 do $migration$
@@ -26,7 +41,12 @@ begin
         and not exists (select 1 from unnest(y.transcript_term_weights) w where w is null or w<=0 or w::text in ('NaN','Infinity'))
         then jsonb_build_object('term_weights',y.transcript_term_weights,'terms_per_year',cardinality(y.transcript_term_weights))
         else null end,
-      'grading_scale',coalesce(q.published_snapshot#>'{grading_guide,rows}',q.published_snapshot->'grading_scale','[]'::jsonb),
+      'grading_scale',public.transcript_grading_rows(coalesce(
+        nullif(q.published_snapshot#>'{grading_guide,rows}','[]'::jsonb),
+        nullif(q.published_snapshot#>'{grading_scale,rows}','[]'::jsonb),
+        nullif(q.published_snapshot#>'{grading_scale_snapshot,rows}','[]'::jsonb),
+        nullif(to_jsonb(r)#>'{grading_scale_snapshot,rows}','[]'::jsonb),
+        q.published_snapshot->'grading_scale'),y.id,c.id),
       'subjects',coalesce((select jsonb_agg(s.item order by s.n)
         from jsonb_array_elements(coalesce(q.published_snapshot->'results','[]'::jsonb)) with ordinality s(item,n)
         where nullif(btrim(s.item->>'total_score'),'') is not null),'[]'::jsonb),

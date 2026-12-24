@@ -12,6 +12,7 @@ create table enrollments(id int,student_id uuid,class_id int,created_at date);
 create table school_settings(id int,school_name text,motto text,address text,phone text,email text,website text,logo_url text,primary_colour text,accent_colour text,tenant_code text,verification_base_url text,head_name text,created_at date);
 create table headteachers(id int,profile_id uuid,first_name text,middle_name text,last_name text,signature_path text,active boolean,deleted_at date,date_appointed date,created_at date);
 create table classes(id int,name text,level_order int);
+create function resolve_grading_guide(int,int) returns jsonb language sql as $$select '{"rows":[{"grade":"QA","min_mark":0,"max_mark":100}]}'::jsonb$$;
 create table academic_years(id int,name text,start_date date,end_date date);
 create table terms(id int,name text,sequence int,start_date date,end_date date,academic_year_id int);
 create table report_publications(id int,verification_token uuid,published_at date,report_id int,revision_id int,revoked_at date);
@@ -47,6 +48,8 @@ begin
  a:=issue_student_transcript(auth.uid());
  token:=(a->>'verification_token')::uuid;
  assert (verify_transcript(token)->>'valid')::boolean;
+ assert a#>>'{snapshot,academic_records,0,grading_scale,0,grade}'='QA';
+ assert public.transcript_grading_rows('[{"grade":"Frozen"}]',1,1)#>>'{0,grade}'='Frozen';
  assert a#>>'{snapshot,academic_records,0,average}' is null;
  assert a#>>'{snapshot,academic_records,0,subjects,0,total_score}'='0';
  assert a#>>'{snapshot,academic_records,0,academic_policy,term_weights,0}'='1';

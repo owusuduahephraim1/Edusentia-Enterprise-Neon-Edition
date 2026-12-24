@@ -22,3 +22,7 @@ The approved PDF determines the crest position beside a centred school heading, 
 ## Rollback
 
 Pause issuance on any integrity or routing failure. Restore the prior matched application, service worker and Worker revisions, then clear stale shell caches. If database rollback is necessary restore the recorded tenant function definitions and grants transactionally, reconcile the migration ledger and retain the nullable policy column and all issued snapshots. Never reset sequences, reactivate superseded records or delete issuance history. Recheck school isolation and verification before resuming.
+
+## Grading key
+
+Use the published grading rows first. For reports without a frozen guide, use the existing school resolver for that academic year and class when constructing a new snapshot. Newly issued transcripts retain those rows. Older issuances remain immutable. Never fill in an absent historic guide from live settings on an official download. Numeric grades 1 to 9 use the nine colours extracted from the approved PDF. Letter scales use the same palette ordered by score. The key keeps decimal bounds, uses compact notation for fractional cutoffs and wraps longer schemes between bands.

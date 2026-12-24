@@ -160,6 +160,49 @@
      return {bytes:binary(canvas.toDataURL("image/jpeg",.99).split(",")[1]),width:canvas.width,height:canvas.height};
    }finally{canvas.width=canvas.height=0;}
  }
+ // Palette from the approved transcript. Never infer grading thresholds from a colour.
+ const palette=["00B050","92D050","0070C0","7030A0","E46C0A","FFC000","F79646","EE0000","C00000"];
+ function gradingLines(pdf,scale){
+   const bands=list(scale).filter(g=>clean(g?.grade)&&numeric(g.min_mark)&&numeric(g.max_mark))
+     .sort((a,b)=>Number(b.min_mark)-Number(a.min_mark));
+   if(!bands.length)return [];
+   const compact=bands.some(g=>!Number.isInteger(+g.min_mark)||!Number.isInteger(+g.max_mark));
+   const entries=[{label:"Grading Scheme:",color:"000000"},...bands.map((g,i)=>{
+     const grade=clean(g.grade);
+     const index=/^[1-9]$/.test(grade)?Number(grade)-1:Math.round(i*8/Math.max(1,bands.length-1));
+     return {label:"["+grade+(compact?"=":" = ")+Number(g.min_mark)+(compact?"–":" - ")+Number(g.max_mark)+"]",color:palette[index]};
+   })];
+   const gap=3.3;
+   const ideal=entries.reduce((w,e)=>w+pdf.measure(e.label,9,"B"),0);
+   const size=Math.max(8,Math.min(9,9*(A-0.2-gap*(entries.length-1))/ideal));
+   const lines=[];
+   let line={items:[],width:0};
+   for(const entry of entries){
+     for(const label of pdf.wrap(entry.label,A,size,"B")){
+       const width=pdf.measure(label,size,"B");
+       if(line.items.length&&line.width+gap+width>A){lines.push(line);line={items:[],width:0};}
+       if(line.items.length)line.width+=gap;
+       line.items.push({label,offset:line.width,color:entry.color});
+       line.width+=width;
+     }
+   }
+   lines.push(line);
+   return lines.map(row=>(page,yy)=>{
+     for(const item of row.items)page.text(item.label,M-row.width/2+item.offset,yy,size,"B",item.color);
+   });
+ }
+ async function yearScale(last,snapshot,issue){
+   for(const rows of [last.grading_scale?.rows,last.grading_scale,last.grading_guide?.rows,snapshot.grading_scale,snapshot.grading_guide?.rows])
+     if(list(rows).length)return rows;
+   // Earlier tenant schemas may only expose the guide through the scoped report RPC.
+   if(!issue&&last.report_id&&window.EdusentiaShell?.certified){
+     try{
+       const guide=await window.EdusentiaShell.certified("get_report_grading_guide",{target_report_id:last.report_id});
+       return list(guide?.rows);
+     }catch{return [];}
+   }
+   return [];
+ }
  async function build(snapshot,deps,issue=null,year=""){
    const school=snapshot.school||{},student=snapshot.student||{},principal=snapshot.principal||{};
    const records=published(snapshot).filter(r=>!year||yearKey(r)===year);
@@ -282,16 +325,15 @@
      const last=group.at(-1);
      const promotion=last.promotion||{};
      const decision=promotion.statement||promotion.promotion_statement||promotion.decision_text||"";
-     const scale=list(last.grading_scale||snapshot.grading_scale);
-     const bands=scale.filter(g=>numeric(g.min_mark)&&numeric(g.max_mark)).map(g=>clean(g.grade)+": "+g.min_mark+"–"+g.max_mark);
-     const legend=pdf.wrap(bands.length?"Grading scheme: "+bands.join("   |   "):"",A,8.5);
+     const legend=gradingLines(pdf,await yearScale(last,snapshot,issue));
      const extra=pdf.wrap(decision,A,8.5);
-     if(legend.length>1)extra.push(...legend);
-     else if(legend.length)p.legend=legend[0];
-     if(y+39+extra.length*11>682)start(group);
+     const lineCount=extra.length+(legend.length>1?legend.length:0);
+     if(y+39+lineCount*11>682)start(group);
+     if(legend.length===1)p.legend=legend[0];
      y+=15;fit(annualLine,L,y,A,10,"B",navy);y+=13;
      fit(summary,L,y,A,8.6,"B",muted);
-     for(const line of extra){y+=11;centered(line,y,8.5,"R",ink);}
+     for(const line of extra){if(y+11>682)start(group);y+=11;centered(line,y,8.5,"R",ink);}
+     if(legend.length>1)for(const draw of legend){if(y+11>682)start(group);y+=11;draw(p,y);}
    }
    pages.forEach((page,i)=>{
      p=page;
@@ -312,7 +354,7 @@
        p.text("Unsigned preview",L+104,735,9,"R",muted,"center");
        p.text("Not issued",R-110,735,9,"R",muted,"center");
      }
-     if(p.legend)centered(p.legend,782,8.5,"R",ink);
+     if(p.legend)p.legend(p,782);
      centered(issue?"Scan the QR code to confirm current validity with the issuing school.":"For review only. An official transcript requires authorized issuance.",794,8.3,"S",navy);
      p.rect(18,798,W-36,1.1,gold);p.rect(18,803,W-36,2.4,navy);
      centered("EDUSENTIA ENTERPRISE NEON EDITION   |   "+(issue?"OFFICIAL":"UNOFFICIAL PREVIEW")+"   |   Page "+(i+1)+" of "+pages.length,821,7.5,"B",muted);

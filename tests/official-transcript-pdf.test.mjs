@@ -198,3 +198,29 @@ test("one normal year fits A4 with optional logo missing and a long subject wrap
  assert.ok(x.log.includes("Annual average: 82.5%"));
  assert.equal(x.seen.signaturePaths.length,0);
 });
+
+test("grade colours follow the sample and keep school-specific decimal cutoffs",async()=>{
+ for(const official of [false,true]){
+   const x=harness(),issued=fixture(),s=issued.snapshot;
+   s.academic_records[0].grading_scale=[90,80,70,60,55,50,46,40,0].map((min_mark,i,all)=>({
+     min_mark,max_mark:i?all[i-1]-0.01:100,grade:String(i+1)
+   })).reverse();
+   const pdf=official?await x.render(issued,x.deps):await x.inspect(await x.api.preview(s,x.deps));
+   assert.equal(pdf.pages,1);
+   assert.ok(x.log.includes("[7=46–49.99]"));
+   const footer=pdf.raw.split("\n").filter(l=>l.startsWith("BT /B ")&&l.includes(" 59.89 Tm "));
+   assert.equal(footer.length,10);
+   const colours=footer.slice(1).map(l=>l.split(" Tf ")[1].split(" rg")[0].split(" ").map(n=>Math.round(n*255).toString(16).padStart(2,"0")).join(""));
+   assert.deepEqual(colours,["00b050","92d050","0070c0","7030a0","e46c0a","ffc000","f79646","ee0000","c00000"]);
+ }
+});
+
+test("six letter grades fit the same footer without substituting numeric grades",async()=>{
+ const x=harness(),s=fixture().snapshot;
+ s.grading_scale=[80,70,60,50,40,0].map((min_mark,i,all)=>({
+   grade:"ABCDEF"[i],min_mark,max_mark:i?all[i-1]-0.01:100
+ }));
+ const pdf=await x.inspect(await x.api.preview(s,x.deps));
+ assert.equal(pdf.raw.split("\n").filter(l=>l.startsWith("BT /B ")&&l.includes(" 59.89 Tm ")).length,7);
+ assert.ok(x.log.includes("[F=0–39.99]"));
+});
