@@ -44,7 +44,10 @@ test("Phase 3 Principal/Teacher assets and review navigation remain pinned for o
 test("Phase 4 Finance, Guardian and Student assets share the same versioned offline shell",()=>{
   for(const asset of [
     "app.js?v=20261203-mobile-nav-v6",
-    "finance-accounts.js?v=20261203-family-finance-v4",
+    "finance-accounts.js?v=20261224-finance-family-v1",
+    "guardian-workspace.js?v=20261224-finance-family-v1",
+    "tenant-accountant-dashboard-v1.js?v=20261224-finance-family-v1",
+    "tenant-r40-product-fixes.js?v=20261224-finance-family-v1",
     "enterprise-finance-family-student-v4.css?v=20261203-family-finance-v4"
   ]){
     assert.ok(html.includes(asset),"Missing Phase 4 HTML asset "+asset);
