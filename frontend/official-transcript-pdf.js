@@ -117,12 +117,12 @@
    }
    function page(){
      const ops=[];pages.push(ops);
-     function text(s,x,y,size=9,f="R",color=ink,align="left",angle=0){
+     function text(s,x,y,size=9,f="R",color=ink,align="left",angle=0,slant=0){
        s=clean(s);if(!s)return;
        const encoded=[...s].map(c=>{const id=glyph(f,c)[0];used[f].set(id,c);return hex(id);}).join("");
        const w=measure(s,size,f)*(align==="center"?.5:align==="right"?1:0);
        const a=Math.cos(angle),b=Math.sin(angle);
-       ops.push("BT /"+f+" "+size+" Tf "+rgb(color)+" rg "+[a,b,-b,a,x-w*a,H-y-w*b].map(dec).join(" ")+" Tm <"+encoded+"> Tj ET");
+       ops.push("BT /"+f+" "+size+" Tf "+rgb(color)+" rg "+[a,b,a*slant-b,a+b*slant,x-w*a,H-y-w*b].map(dec).join(" ")+" Tm <"+encoded+"> Tj ET");
      }
      function rect(x,y,w,h,color){ops.push(rgb(color)+" rg "+[x,H-y-h,w,h].map(dec).join(" ")+" re f");}
      function image(name,x,y,w,h,faint=false){
@@ -351,12 +351,12 @@
      const legend=gradingLines(pdf,await yearScale(last,snapshot,issue));
      const extra=pdf.wrap(decision,A,8.5);
      const lineCount=extra.length+(legend.length>1?legend.length:0);
-     if(y+39+lineCount*11>682)start(group);
+     if(y+32+lineCount*11>670)start(group);
      if(legend.length===1)p.legend=legend[0];
      y+=15;fit(annualLine,L,y,A,10,"B",navy);y+=13;
      fit(summary,L,y,A,8.6,"B",muted);
-     for(const line of extra){if(y+11>682)start(group);y+=11;centered(line,y,8.5,"R",ink);}
-     if(legend.length>1)for(const draw of legend){if(y+11>682)start(group);y+=11;draw(p,y);}
+     for(const line of extra){if(y+11>670)start(group);y+=11;centered(line,y,8.5,"R",ink);}
+     if(legend.length>1)for(const draw of legend){if(y+11>670)start(group);y+=11;draw(p,y);}
    }
    pages.forEach((page,i)=>{
      p=page;
@@ -364,25 +364,32 @@
      if(!issue){
        p.ops.push("q /Water gs");p.text("UNOFFICIAL PREVIEW",M,431,34,"B",navy,"center",.54);p.ops.push("Q");
      }
-     p.rect(L,687,A,83,"F5F8FC");p.rect(L,687,A,15,pale);
-     p.text("Authorized signatory",L+104,697,8.4,"B",navy,"center");
-     p.text("Verification reference",R-110,697,8.4,"B",navy,"center");
+     p.rect(L,675,A,83,"F5F8FC");p.rect(L,675,A,15,pale);
+     p.text("Authorized signatory",L+104,685,8.4,"B",navy,"center");
+     p.text("Verification reference",R-110,685,8.4,"B",navy,"center");
      if(issue){
-       p.image("Signature",L+40,705,128,39);p.image("Seal",M-30,705,60,60);
-       fit(principal.full_name||school.head_name||"Principal",L+104,754,199,8.6,"B",ink,"center");
-       p.text(principal.title||"Principal",L+104,765,8,"R",ink,"center");
-       p.rect(R-140,702,60,57,white);p.image("QR",R-134,706,48,48);
-       fit(issue.transcript_number,R-110,766,203,8.3,"B",navy,"center");
+       p.image("Signature",L+40,693,128,39);p.image("Seal",M-30,693,60,60);
+       fit(principal.full_name||school.head_name||"Principal",L+104,742,199,8.6,"B",ink,"center");
+       p.text(principal.title||"Principal",L+104,753,8,"R",ink,"center");
+       p.rect(R-140,690,60,57,white);p.image("QR",R-134,694,48,48);
+       fit(issue.transcript_number,R-110,754,203,8.3,"B",navy,"center");
      }else{
-       p.text("Unsigned preview",L+104,735,9,"R",muted,"center");
-       p.text("Not issued",R-110,735,9,"R",muted,"center");
+       p.text("Unsigned preview",L+104,723,9,"R",muted,"center");
+       p.text("Not issued",R-110,723,9,"R",muted,"center");
      }
-     if(p.legend)p.legend(p,782);
-     fit("THE LOGO OF THE INSTITUTION IS PRINTED IN COLOUR     BLACK AND WHITE DOCUMENT IS NOT OFFICIAL",M,794,A,9,"S","000000","center");
-     p.rect(18,798,W-36,1.1,gold);p.rect(18,803,W-36,2.4,navy);
+     if(p.legend)p.legend(p,769.8);
+     // Match the A4 reference. Keep the two clauses together between the rules.
+     const left="THE LOGO OF THE INSTITUTION IS PRINTED IN COLOUR";
+     const right="BLACK AND WHITE DOCUMENT IS NOT OFFICIAL";
+     const width=pdf.measure(left,9,"S"),gap=16;
+     const x=M-(width+gap+pdf.measure(right,9,"S"))/2;
+     p.rect(17.7,778.03,W-35.4,2,"F39A3A");
+     p.text(left,x,791.64,9,"S","000000","left",0,.21);
+     p.text(right,x+width+gap,791.64,9,"S","000000","left",0,.21);
+     p.rect(17.35,798.15,W-34.7,3.55,"1F487C");
      const suffix=" | "+(issue?"OFFICIAL":"UNOFFICIAL PREVIEW")+" | Page "+(i+1)+" of "+pages.length;
      const footer=pdf.wrap(identity.name+suffix,A,7.5,"B");
-     footer.forEach((line,n)=>centered(line,821+(n-(footer.length-1)/2)*9,7.5,"B",muted));
+     footer.forEach((line,n)=>centered(line,825.72+(n-(footer.length-1)/2)*9,7.5,"B",muted));
    });
    return pdf.finish();
  }
