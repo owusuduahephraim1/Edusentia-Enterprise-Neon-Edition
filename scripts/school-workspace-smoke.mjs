@@ -539,7 +539,7 @@ for(const width of [1440,390]){
   await page.route("**/*",route=>{
     const u=new URL(route.request().url()),file=u.pathname.slice(1);
     if(u.hostname!=="school.invalid"||!/^[a-z0-9./_-]+$/i.test(file)||file.includes(".."))return route.abort();
-    if(file.endsWith(".js")&&!/^(assets\/vendor\/qrcode-1\.0\.0\.min|guardian-workspace|app|finance-core|finance-accounts|finance-payroll|finance-invoices-v1|tenant-accountant-dashboard-v1|archive-records|edusentia-billing|ghana-standards|parity-[\w-]+|enterprise-sticky-headers-v[78]|tenant-class-teacher-workspace-parity-v1|tenant-accountant-student-roles-v2|tenant-student-services-v1|tenant-hr-staff-v1|teacher-planning-library|sba-scores|school-admin)\.js$/.test(file))return route.fulfill({body:"",contentType:"text/javascript"});
+    if(file.endsWith(".js")&&!/^(assets\/vendor\/qrcode-1\.0\.0\.min|guardian-workspace|app|finance-core|finance-accounts|accountant-content|tenant-accountant-parent-follow-up-v1|finance-payroll|finance-invoices-v1|tenant-accountant-dashboard-v1|archive-records|edusentia-billing|ghana-standards|parity-[\w-]+|enterprise-sticky-headers-v[78]|tenant-class-teacher-workspace-parity-v1|tenant-accountant-student-roles-v2|tenant-student-services-v1|tenant-hr-staff-v1|teacher-planning-library|sba-scores|school-admin)\.js$/.test(file))return route.fulfill({body:"",contentType:"text/javascript"});
     try{
       let body=readFileSync("frontend/"+file);
       if(file==="app.js")body=body.toString().split('  if("serviceWorker" in navigator){')[0]+"  window.qaNav=renderNav;})();";
@@ -552,7 +552,8 @@ for(const width of [1440,390]){
     qaStart();
     const s=EdusentiaShell.state;
     s.session.membership.role=width===390?"accounts_office":"accountant";
-    const row={student:"Example learner",receipt_no:"QA-234",class_name:"Basic 3",transaction_amount:240,balance:110};
+    s.boot.license.plan.feature_flags={finance_exports:true,financial_holds:true};
+    const row={student:"Example learner",student_id:"learner",transaction_id:"txn",status:"partial_paid",term_name:"Term 1",due:350,paid:240,method:"cash",transaction_date:"2026-09-02",receipt_no:"QA-234",class_name:"Basic 3",transaction_amount:240,balance:110};
     const original=EdusentiaCompatClient.rpc;
     s.boot.classes=[];
     window.qaCaps={finance_read:true,finance_classes:[{id:"class",name:"Basic 4"},{id:"empty",name:"Basic 5"}],fee_collect:width===1440,fee_config:width===1440};
@@ -561,6 +562,8 @@ for(const width of [1440,390]){
         if(args.target_class_id==="empty"){await new Promise(done=>setTimeout(done,300));return {data:{students:[]}}}
         return {data:{students:[{student:"Example learner",student_id:"learner",account_id:window.qaFee?"account":null,term_fee:window.qaFee?.amount||0}]}};
       }
+      if(name==="finance_guardian_follow_up")return {data:{period:{academic_year_id:"year",term_id:"term"},metrics:{missing_guardian_contact:1,...(window.qaContacts?{children:1,guardians:1,outstanding:110}:{})},rows:window.qaContacts?[{guardian_name:"Test guardian",guardian_phone:"0200000000",total_outstanding:110,children:[row]}]:[]}};
+      if(name==="finance_guardian_contact_history")return {data:{total:0,rows:[]}};
       if(name==="finance_save_fee_schedule"){window.qaFee=args.payload;return {data:{accounts_synchronized:1}}}
       if(name==="finance_record_payment"){window.qaPayment=args;return {data:{receipt_no:"QA-235"}}}
       if(name==="finance_class_fee_statement")return {data:{rows:[row]}};
@@ -569,7 +572,7 @@ for(const width of [1440,390]){
       if(name==="finance_accounts_console")return {data:{fee_groups:[
         {id:"primary",code:"std_basic_1_6",active:true,classes:qaCaps.finance_classes,students_by_year:{year:1}}
       ],metrics:{expected:350,collected:240,outstanding:110,partial_paid:1},statements:[row]}};
-      if(name==="finance_payment_register")return {data:{rows:[row]}};
+      if(name==="finance_payment_register")return {data:{rows:window.qaMulti?Array.from({length:11},(_,i)=>({...row,receipt_no:"TEST-"+i})): [row]}};
       return original(name,args);
     };
     qaNav();
@@ -580,11 +583,37 @@ for(const width of [1440,390]){
   assert.match(await page.locator(".finance-metrics").innerText(),/240/);
   assert.equal(await page.locator("#accountNav-payroll").count(),0);
   assert.equal(await page.locator("#accountNav-settings").count(),width===1440?1:0);
+  async function capture(name){
+    await page.locator("#content .ac .ac-pages").first().waitFor();
+    await page.waitForTimeout(120);
+    assert(await page.evaluate(()=>[...document.querySelectorAll("#content .ac :is(.finance-tab,.guardian-followup-tab).active")].every(el=>{
+      const b=el.getBoundingClientRect();return b.left>=0&&b.right<=innerWidth+1;
+    })),name+" active tab clipped");
+    await page.screenshot({fullPage:true,style:screenshotStyle,path:"school-screens/office-"+name+"-"+width+".png"});
+    assert.equal(await page.locator("#content .ac .page-head,.bottom-nav,[data-bottom-nav],.eds-banner-dock").count(),0);
+    assert.equal(await page.locator(".ac-register table").count()>0,width===1440,name);
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),name+" overflow");
+  }
+  await capture("dashboard");
   await page.screenshot({style:screenshotStyle,path:"school-screens/accountant-"+width+".png"});
   await page.evaluate(()=>document.querySelector("#accountNav-payments").click());
   await page.locator("#financeTabBody").getByText("QA-234",{exact:false}).first().waitFor();
   assert.equal(await page.locator("#paymentAdd").count(),width===1440?1:0);
   assert.equal(await page.locator("#financeClass option").count(),3);
+  await capture("payments");
+  await page.locator(".ac-manage>button").first().click();
+  await page.locator(".ac-menu:popover-open").getByText("View receipt").click();
+  await page.locator("#acPrint").waitFor();
+  await page.keyboard.press("Escape");
+  await page.evaluate(()=>{window.qaMulti=true;document.getElementById("accountNav-payments").click()});
+  const pager=page.locator("#financeTabBody .ac-pages");
+  await pager.getByText("Showing 1–10 of 11 payments").waitFor();
+  await pager.getByText("Next").click();
+  await pager.getByText("Showing 11–11 of 11 payments").waitFor();
+  await pager.getByText("Previous").click();
+  await pager.getByText("Showing 1–10 of 11 payments").waitFor();
+  await page.evaluate(()=>{window.qaMulti=false;document.getElementById("accountNav-payments").click()});
+  await pager.getByText("Showing 1–1 of 1 payments").waitFor();
   if(width===1440){
     const form=page.locator("#financePaymentForm"),save=form.locator("button[type=submit]");
     await page.click("#paymentAdd");
@@ -617,6 +646,41 @@ for(const width of [1440,390]){
     await page.locator("#financeInvoiceClass").waitFor();
     assert.equal(await page.locator("#financeInvoiceClass option").count(),3);
   }
+  await page.evaluate(async()=>{Object.assign(qaCaps,{financial_hold:true,fee_collect:true,fee_config:true});await EdusentiaShell.navigate("dashboard")});
+  await page.locator("#accountNav-settings").waitFor({state:"attached"});
+  await page.locator("#accountantDashSettings").waitFor();
+  await capture("permitted-dashboard");
+  await page.locator("#accountNav-overview").evaluate(b=>b.click());
+  await page.locator("#financeTabBody[data-section=overview] .ac-pages").waitFor();
+  await capture("overview");
+  assert.equal(await page.locator("#financeTabBody .ac-kpi").count(),6);
+  await page.locator("#accountNav-payments").evaluate(b=>b.click());
+  await page.locator("#paymentAdd").waitFor();
+  await capture("permitted-payments");
+  for(const tab of ["statements","settings","holds"]){
+    await page.evaluate(tab=>document.getElementById("accountNav-"+tab).click(),tab);
+    await page.locator("#financeTabBody[data-section="+tab+"] .ac-pages").waitFor();
+    await capture(tab);
+    if(tab==="settings"){
+      await page.click("#feeScheduleAdd");
+      await page.locator("#feeScheduleForm").waitFor();
+      await page.screenshot({path:"school-screens/office-sheet-"+width+".png"});
+      await page.click("#feeScheduleCancel");
+    }
+  }
+  await page.locator(".accountant-parent-followup-nav-item").evaluate(b=>b.click());
+  await page.locator("#guardianFollowUpRows .ac-pages").waitFor();
+  await capture("guardians");
+  await page.evaluate(()=>{window.qaContacts=true});
+  await page.click("#guardianFollowUpRefresh");
+  await page.locator("#guardianFollowUpRows").getByText("Test guardian").waitFor();
+  await capture("contacts");
+  await page.locator("#guardianFollowUpRows .ac-manage>button").click();
+  await page.locator(".ac-menu:popover-open").getByText("Send reminder").click();
+  await page.locator(".guardian-reminder-preview").waitFor();
+  await page.keyboard.press("Escape");
+  await page.locator('[data-guardian-followup-tab=history]').click();
+  await page.locator("#guardianFollowUpHistory .ac-pages").waitFor();
   await page.evaluate(()=>EdusentiaShell.navigate("dashboard"));
   await page.locator("[data-accountant-dashboard-root]").waitFor();
   assert.equal(await page.locator("#studentServicesNav,[data-view=student_services],[data-student-services],.eds-banner-dock").count(),0);

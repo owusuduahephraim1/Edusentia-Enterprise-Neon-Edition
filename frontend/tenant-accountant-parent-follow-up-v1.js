@@ -40,7 +40,7 @@
   }
 
   function isAccountant() {
-    return String(F()?.S?.role || "") === "accountant";
+    return ["accountant","accounts_office"].includes(F()?.S?.role);
   }
 
   function formatDateTime(value) {
@@ -124,7 +124,18 @@
     if (F()?.S) F().S.active = false;
   }
 
+  let activeSession;
+  function resetSessionFilters(){
+    const session=window.EdusentiaShell?.state?.session;
+    if(session===activeSession)return;
+    activeSession=session;
+    clearTimeout(state.searchTimer);
+    Object.assign(state,{active:false,tab:'outstanding',yearId:'',termId:'',classId:'',status:'outstanding',search:'',data:null,history:null});
+    state.requestToken++;
+  }
+
   function ensureNav() {
+    resetSessionFilters();
     const nav = byId("mainNav");
     let button = nav?.querySelector(".accountant-parent-followup-nav-item");
     if (!isAccountant()) {
@@ -140,6 +151,7 @@
       button.title = "Parent & Guardian Follow-up";
       button.innerHTML = '<span class="nav-icon">☎</span><span class="nav-label">Parent &amp; Guardian Follow-up</span><span class="nav-active-dot"></span>';
       button.addEventListener("click", async () => {
+        resetSessionFilters();
         state.active = true;
         setNavActive();
         await renderWorkspace();
@@ -189,6 +201,11 @@
       metric("Outstanding", money(metrics.outstanding || 0), "Live authoritative Finance ledger balance"),
       metric("Missing phone", String(metrics.missing_phone || 0), "Messaging and calls require a saved phone number"),
     ].join("");
+    const ui=window.EdusentiaAccountContent;
+    if(ui&&metricHolder)ui.metrics(metricHolder,[
+      ["Parents / Guardians",metrics.guardians||0,"people","blue"],["Children",metrics.children||0,"user","green"],
+      ["Outstanding",money(metrics.outstanding),"wallet","orange"],["Missing phone",metrics.missing_phone||0,"phone","amber"]
+    ]);
     const notice = byId("guardianFollowUpNotice");
     if (notice) {
       const missing = Number(metrics.missing_guardian_contact || 0);
@@ -196,8 +213,16 @@
       notice.innerHTML = missing > 0 ? `<strong>${missing} student record${missing === 1 ? "" : "s"} missing guardian contact details.</strong> Update guardian information from Student Management as System Administrator. This Accountant workspace remains read-only.` : "";
     }
     const holder = byId("guardianFollowUpRows");
-    if (holder) holder.innerHTML = rows.length ? `<div class="guardian-followup-list">${rows.map(rowCard).join("")}</div>` : emptyFollowUp(data);
-    bindRowActions(rows);
+    if (!ui && holder) holder.innerHTML = rows.length ? `<div class="guardian-followup-list">${rows.map(rowCard).join("")}</div>` : emptyFollowUp(data);
+    if(!ui)return bindRowActions(rows);
+    if(notice&&!notice.hidden){
+      notice.innerHTML=ui.icon('warn')+'<strong>'+Number(metrics.missing_guardian_contact)+' student record'+(Number(metrics.missing_guardian_contact)===1?'':'s')+' missing guardian contact details</strong><span>Contact details are needed to send fee reminders.</span><button type="button" class="button secondary">View missing contacts</button>';
+      notice.querySelector('button').onclick=ui.safe(()=>ui.missing(data.period,Number(metrics.missing_guardian_contact)));
+    }
+    if(holder)ui.guardians(holder,rows,{call:openCall,compose:openReminderComposer,copy:copyReminder,history:r=>{
+      state.search=r.guardian_phone||r.guardian_name||'';
+      state.tab='history';void renderWorkspace();
+    }});
   }
 
   function reminderMessage(row) {
@@ -318,7 +343,7 @@
         status_filter: state.status,
         search_text: state.search || null,
       });
-      if (!state.active || token !== state.requestToken) return;
+      if (!state.active || token !== state.requestToken || !holder?.isConnected || activeSession!==window.EdusentiaShell.state.session) return;
       renderFollowUpResults(data);
     } catch (error) {
       if (holder) holder.innerHTML = `<div class="guardian-followup-empty"><strong>Parent and guardian follow-up could not be loaded</strong><span>${esc(friendly(error))}</span><button class="button secondary" id="guardianFollowUpRetry" type="button" style="margin-top:10px">Retry</button></div>`;
@@ -333,7 +358,7 @@
     return `<div class="guardian-followup-history-scroll" id="guardianFollowUpHistoryScroll" data-tenant-scroll-ignore="1"><table><thead><tr><th>Date</th><th>Parent / Guardian</th><th>Channel</th><th>Period</th><th>Children</th><th>Outstanding</th><th>Accountant</th></tr></thead><tbody>${rows.map((row) => `<tr><td>${esc(formatDateTime(row.created_at))}</td><td><strong>${esc(row.guardian_name || "Parent / Guardian")}</strong><small>${esc(row.guardian_phone || "No phone")}</small></td><td><span class="guardian-followup-status">${esc(statusLabel(row.channel))} ${esc(statusLabel(row.action_state))}</span></td><td>${esc(row.academic_year_name || "—")}<small>${esc(row.term_name || "")}${row.class_name ? ` • ${esc(row.class_name)}` : ""}</small></td><td>${esc(String(row.child_count || 0))}</td><td><strong>${esc(money(row.total_outstanding || 0))}</strong></td><td>${esc(row.actor_name || "Accountant")}</td></tr>`).join("")}</tbody></table></div>`;
   }
 
-  async function refreshHistory() {
+  async function refreshHistory(page=0) {
     const token = ++state.requestToken;
     const holder = byId("guardianFollowUpHistory");
     if (holder) holder.innerHTML=window.EdusentiaShell?.loading?.("Loading contact history")||
@@ -343,12 +368,15 @@
         target_academic_year_id: state.yearId || null,
         target_term_id: state.termId || null,
         search_text: state.search || null,
-        page_number: 1,
-        page_size: 200,
+        page_number: page+1,
+        page_size: 10,
       });
-      if (!state.active || token !== state.requestToken) return;
+      if (!state.active || token !== state.requestToken || !holder?.isConnected || activeSession!==window.EdusentiaShell.state.session) return;
       state.history = data;
-      if (holder) holder.innerHTML = historyMarkup(data);
+      if(holder){
+        holder.innerHTML='<div id="guardianFollowUpHistoryScroll" class="guardian-followup-scroll"><div></div></div>';
+        window.EdusentiaAccountContent.history(holder.firstElementChild.firstElementChild,data,page,refreshHistory);
+      }
       const subtitle = byId("guardianHistorySubtitle");
       if (subtitle) subtitle.textContent = `${Number(data?.total || 0).toLocaleString("en-GH")} recorded contact action${Number(data?.total || 0) === 1 ? "" : "s"}`;
     } catch (error) {
@@ -436,7 +464,7 @@
     runtime.heading?.("Parent & Guardian Follow-up", "Guardian contacts, linked children, outstanding fees and payment reminders");
 
     if (state.tab === "history") {
-      content.innerHTML = `<div class="guardian-followup-workspace">${tabs()}${filters(true)}<section class="guardian-followup-panel"><div class="guardian-followup-panel-head"><div><h3>Contact History</h3><p id="guardianHistorySubtitle">Loading recorded contact actions…</p></div><button class="button ghost small" id="guardianHistoryExpand" type="button" aria-expanded="false">Expand list</button></div><div id="guardianFollowUpHistory">${window.EdusentiaShell?.loading?.("Loading contact history")||
+      content.innerHTML = `<div class="guardian-followup-workspace ac">${tabs()}${filters(true)}<section class="guardian-followup-panel"><div class="guardian-followup-panel-head"><div><h3>Contact History</h3><p id="guardianHistorySubtitle">Loading recorded contact actions…</p></div><button class="button ghost small" id="guardianHistoryExpand" type="button" aria-expanded="false">Expand list</button></div><div id="guardianFollowUpHistory">${window.EdusentiaShell?.loading?.("Loading contact history")||
       '<div class="guardian-followup-empty"><span>Loading contact history…</span></div>'}</div></section></div>`;
       bindTabs();
       bindFilters(true);
@@ -445,7 +473,7 @@
       return;
     }
 
-    content.innerHTML = `<div class="guardian-followup-workspace">${tabs()}${filters(false)}<div class="guardian-followup-metrics" id="guardianFollowUpMetrics">${metric("Parents / Guardians","…","")}${metric("Children","…","")}${metric("Outstanding","…","")}${metric("Missing phone","…","")}</div><div class="guardian-followup-notice" id="guardianFollowUpNotice" hidden></div><section class="guardian-followup-panel"><div class="guardian-followup-panel-head"><div><h3>${state.status === "outstanding" ? "Parents requiring fee follow-up" : "Parent and guardian directory"}</h3><p>Sibling records are grouped under one parent. Contact information cannot be edited by the Accountant.</p></div><button class="button ghost small" id="guardianFollowUpExpand" type="button" aria-expanded="false">Expand list</button></div><div class="guardian-followup-scroll" id="guardianFollowUpScroll" data-tenant-scroll-ignore="1"><div id="guardianFollowUpRows">${window.EdusentiaShell?.loading?.("Loading parent and guardian records")||
+    content.innerHTML = `<div class="guardian-followup-workspace ac">${tabs()}${filters(false)}<div class="guardian-followup-metrics" id="guardianFollowUpMetrics">${metric("Parents / Guardians","…","")}${metric("Children","…","")}${metric("Outstanding","…","")}${metric("Missing phone","…","")}</div><div class="guardian-followup-notice" id="guardianFollowUpNotice" hidden></div><section class="guardian-followup-panel"><div class="guardian-followup-panel-head"><div><h3>${state.status === "outstanding" ? "Parents requiring fee follow-up" : "Parent and guardian directory"}</h3><p>Sibling records are grouped under one parent. Contact information cannot be edited by the Accountant.</p></div><button class="button ghost small" id="guardianFollowUpExpand" type="button" aria-expanded="false">Expand list</button></div><div class="guardian-followup-scroll" id="guardianFollowUpScroll" data-tenant-scroll-ignore="1"><div id="guardianFollowUpRows">${window.EdusentiaShell?.loading?.("Loading parent and guardian records")||
       '<div class="guardian-followup-empty"><span>Loading parent and guardian records…</span></div>'}</div></div></section></div>`;
     bindTabs();
     bindFilters(false);
@@ -453,6 +481,18 @@
     await refreshFollowUp();
   }
 
+  window.EdusentiaFeeFollowUp={async remind(student){
+    const runtime=F(),s=runtime.S,session=window.EdusentiaShell.state.session;
+    const year=student.academic_year_id||s.yearId,term=student.term_id||s.termId;
+    const data=await runtime.rpc("finance_guardian_follow_up",{
+      target_academic_year_id:year,target_term_id:term,target_class_id:student.class_id||s.classId||null,status_filter:"all",search_text:null
+    });
+    if(session!==window.EdusentiaShell.state.session||!isAccountant())return;
+    const row=data.rows.find(r=>r.children.some(c=>c.student_id===student.student_id));
+    if(!row)return notify("Guardian contact unavailable","Ask the school administrator to update Student Management.","warning");
+    state.yearId=year;state.termId=term;state.classId=data.period.class_id||"";state.data=data;
+    openReminderComposer(row);
+  }};
   async function install() {
     installStyles();
     const runtime = await waitForRuntime();

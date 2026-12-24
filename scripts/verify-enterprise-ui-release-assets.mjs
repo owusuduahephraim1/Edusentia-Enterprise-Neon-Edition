@@ -9,6 +9,7 @@ import {createHash} from "node:crypto";
 const origin="https://app.edusentia.com/";
 const schoolPage="index.html",platformPage="platform-saas-admin.html",applicantPage="applicant-status.html",adminSetupPage="admin-setup.html",registrationPage="register.html",applicantSetupPage="applicant-setup.html";
 const schoolAssets=[
+  "accountant-content.js","accountant-content.css","tenant-accountant-parent-follow-up-v1.js",
   "tenant-r40-product-fixes.js","finance-core.js","finance-accounts.js","tenant-accountant-student-roles-v2.js","tenant-accountant-dashboard-v1.js",
   "enterprise-workspace-sky-theme.css",
   "tenant-class-teacher-workspace-parity-v1.js","parity-audit-security-finance.js",

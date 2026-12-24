@@ -157,7 +157,7 @@
       byId("accountantDashSettings")?.addEventListener("click", () => openFinance("settings"));
       byId("accountantDashPayroll")?.addEventListener("click", () => openFinance("payroll"));
       byId("accountantDashAllPayments")?.addEventListener("click", () => openFinance("payments"));
-      byId("accountantDashAllStatements")?.addEventListener("click", () => openFinance("statements"));
+      window.EdusentiaAccountContent?.dashboard(content.firstElementChild,payments,statements,metrics);
     } catch (error) {
       if (request !== revision || !dashboardIsActive() || !isAccountant()) return;
       content.innerHTML = `<section class="panel pad"><strong>Accountant Dashboard could not be loaded</strong><p>${esc(error.message?.startsWith("Ask your") ? error.message : "Check your connection and school finance access, then retry.")}</p><button class="button secondary" id="accountantDashboardRetry" type="button">Retry</button></section>`;
