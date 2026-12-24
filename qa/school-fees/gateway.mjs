@@ -33,6 +33,11 @@ export async function provider(key,path,body){
  if(!r.ok){
    const error=new Error('Paystack request failed');
    error.httpStatus=r.status;
+   // Classify known fields without exposing a provider response or request values.
+   const detail=await r.json().catch(()=>null);
+   const fields=['email','reference','currency','channel','amount','charge','bearer','split','subaccount','sub-account','verified','active','permission','domain','test','key','invalid','limit','merchant','country','settlement','minimum','maximum','enabled','restricted','business','bank','suspended','metadata','format','mobile money','card','account','balance','allowed','available','support','required'];
+   const reason=[detail?.message,detail?.code,detail?.meta?.nextStep].join(' ').toLowerCase();
+   error.categories=fields.filter(field=>reason.includes(field));
    throw error;
  }
  const result=await r.json();check(result.status===true&&result.data);

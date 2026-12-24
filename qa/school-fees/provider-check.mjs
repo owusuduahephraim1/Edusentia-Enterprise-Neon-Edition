@@ -29,11 +29,12 @@ if(missing.length){
     else if(data.business_name!==spec.name) stage='recipient name';
     return data;
   }
-  await start(key,target,'SFTEST-'+spec.code+'-'+randomUUID().replaceAll('-',''),100,'fees-test@example.invalid',request);
+  await start(key,target,'SFTEST-'+spec.code+'-'+randomUUID().replaceAll('-',''),100,'fees-test@example.com',request);
   report('PASS: Paystack test recipient matched and a GHS 1.00 test checkout was initialized. No debit, settlement or receipt.');
  }catch(error){
   const status=Number.isInteger(error?.httpStatus)?' HTTP '+error.httpStatus:'';
-  report('BLOCKED: '+stage+status+'. No payment was authorized.');
+  const categories=error?.categories?.join(', ')||'';
+  report('BLOCKED: '+stage+status+' '+categories+'. No payment was authorized.');
   process.exitCode=1;
  }
 }
