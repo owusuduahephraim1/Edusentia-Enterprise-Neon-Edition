@@ -2,7 +2,7 @@ import type { Env, SessionContext } from './types';
 import { tenantTx } from './db';
 import { tenantDb } from './tenant-db';
 import { json, readJson } from './http';
-import { check, school, selection, provider, start, verifyCharge, signedEvent, signedV2, evidence } from './gateway.mjs';
+import { check, school, selection, provider, wallet, start, verifyCharge, signedEvent, signedV2, evidence } from './gateway.mjs';
 
 type TestEnv=Env&{SCHOOL_FEE_TEST_MODE?:string;SCHOOL_FEE_TEST_SECRET?:string;SCHOOL_FEE_TEST_WEBHOOK_SECRET?:string};
 const codeOf=(ref:string)=>{
@@ -19,6 +19,7 @@ async function reconcile(env:TestEnv,ref:string){
  const data=await provider(env.SCHOOL_FEE_TEST_SECRET,'transaction/verify/'+ref);
  if(data.status!=='success')return 'pending';
  const p=verifyCharge(s,ref,data);
+ await wallet(env.SCHOOL_FEE_TEST_SECRET,s);
  const [result]=await sql`select fee_test.finalize(${ref},${s.id}::uuid,${s.subaccount},${p.amount}::bigint,${p.id},${p.method}) state`;
  return result.state;
 }
@@ -84,6 +85,7 @@ export async function feeTest(request:Request,env:TestEnv,ctx:SessionContext){
    check(order);return json({state:await reconcile(env,order.ref)});
   }
   check(parent&&body.op==='start');
+  check(!('channel' in body || 'channels' in body || 'payment_method' in body));
   const items=selection(body.lines);
   const ref='SFTEST-'+s.code+'-'+crypto.randomUUID().replaceAll('-','');
   const [rows]=await tenantTx<any[]>(sql,ctx,tx=>[tx`select fee_test.reserve(${s.id}::uuid,${s.subaccount},${ref},${JSON.stringify(items)}::jsonb) amount`]);

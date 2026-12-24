@@ -11,7 +11,7 @@
    const data=await api({op:'list'}).catch(()=>null);
    if(!host.isConnected||!Array.isArray(data?.orders))return;
    const panel=make('section','');panel.className='fee-test';
-   panel.append(make('strong','TEST ONLY · '+data.school+' · '+data.code),make('p','No real funds. Only synthetic school accounts are eligible.'));
+   panel.append(make('strong','TEST ONLY · '+data.school+' · '+data.code),make('p','Mobile Money only · GHS · Test payments only.'));
    host.append(panel);
    if(data.approval){
     panel.append(make('p','Approved test destination · '+data.approval.expected));
@@ -39,13 +39,13 @@
     const lines=()=>inputs.map(({account,student,input})=>({account,student,pesewas:Math.round(Number(input.value)*100)})).filter(l=>l.pesewas>0);
     const review=()=>{
      for(const item of inputs)item.remaining.textContent=item.input.validity.valid?'Remaining '+money(item.max-Math.round(Number(item.input.value)*100)):'Check amount';
-     const total=lines().reduce((a,l)=>a+l.pesewas,0);pay.disabled=!total;pay.textContent='Pay '+money(total)+' · Test checkout'};
+     const total=lines().reduce((a,l)=>a+l.pesewas,0);pay.disabled=!total;pay.textContent='Pay '+money(total)+' · MoMo test checkout'};
     form.oninput=review;full.onclick=()=>{inputs.forEach(i=>i.input.value=(i.max/100).toFixed(2));review()};
     form.onsubmit=async e=>{
       e.preventDefault();if(pay.disabled)return;
       const chosen=lines();
       const confirm=make('section','');confirm.className='review';
-      confirm.append(make('strong','Review payment to '+data.school+' · '+data.code));
+      confirm.append(make('strong','Review MoMo payment to '+data.school+' · '+data.code));
       for(const item of inputs.filter(i=>Number(i.input.value)>0)){
        confirm.append(make('p',item.title),make('b','Pay '+money(Math.round(Number(item.input.value)*100))+' · '+item.remaining.textContent));
       }

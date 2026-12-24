@@ -89,7 +89,7 @@ try {
  }finally{await browser.close()}
  globalThis.fetch=async(url,opts)=>{
    let data;
-   if(url.endsWith('/subaccount/ACCT_first'))data={active:true,subaccount_code:school.subaccount,business_name:school.name};
+   if(url.endsWith('/subaccount/ACCT_first'))data={active:true,settlement_bank:'MTN',account_number:'0551234987',percentage_charge:0,subaccount_code:school.subaccount,business_name:school.name};
    else if(url.endsWith('/transaction/initialize')){
      transaction=JSON.parse(opts.body);
      data={reference:transaction.reference,authorization_url:'https://checkout.paystack.com/fixture'};
@@ -101,7 +101,7 @@ try {
  };
  const payment=await (await call({op:'start',lines,subaccount:'ACCT_wrong'})).json();
  assert.equal(transaction?.subaccount,school.subaccount);
- assert.equal(transaction.amount,41000);
+ assert.deepEqual(transaction.channels,['mobile_money']);assert.equal(transaction.amount,41000);
  const raw=JSON.stringify({event:'charge.success',data:{reference:payment.ref}});
  const sig=createHmac('sha512',key).update(raw).digest('hex');
  const deliver=(config=env)=>feeHook(new Request('https://example.invalid/api/test-school-fees/webhook',{method:'POST',body:raw,headers:{'x-paystack-signature':sig}}),config);
@@ -136,7 +136,7 @@ try {
    if(url.endsWith('/dispute/88'))return Response.json({status:true,data:{status:'open',id:88,transaction:{id:6789,domain:'test',currency:'GHS'}}});
    if(url.includes('/settlement?'))return Response.json({status:true,data:[{id:77,currency:'GHS',domain:'test',subaccount:42,status:'success'}]});
    if(url.includes('/settlement/77/transactions'))return Response.json({status:true,data:[{id:6789,amount:41000,currency:'GHS',reference:payment.ref,status:'success'}]});
-   if(url.includes('/subaccount/'))return Response.json({status:true,data:{id:42,subaccount_code:school.subaccount,business_name:school.name}});
+   if(url.includes('/subaccount/'))return Response.json({status:true,data:{id:42,active:true,settlement_bank:'MTN',account_number:'0551234987',percentage_charge:0,subaccount_code:school.subaccount,business_name:school.name}});
    return original(url,opts);
  };
  assert.equal((await inspect('refund','99',ctx)).status,409);
