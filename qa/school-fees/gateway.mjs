@@ -28,7 +28,7 @@ export function selection(lines){
 export async function provider(key,path,body){
  check(testKey(key));
  const r=await fetch('https://api.paystack.co/'+path,{method:body?'POST':'GET',redirect:'error',
-   headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},
+   headers:{'User-Agent':'Edusentia-School-Fees-QA/1.0',Authorization:'Bearer '+key,'Content-Type':'application/json'},
    body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(10000)});
  if(!r.ok){
    const error=new Error('Paystack request failed');
