@@ -1,0 +1,95 @@
+// Exercise the test Worker handlers against disposable PostgreSQL. Replace only
+// the Neon transport, session fixture and external checkout service.
+import {stripTypeScriptTypes} from 'node:module';
+import fs from 'node:fs';
+import assert from 'node:assert/strict';
+import {createHmac} from 'node:crypto';
+import pg from 'pg';
+import {chromium} from 'playwright';
+const file=path=>fs.readFileSync(path,'utf8');
+const adapt=s=>stripTypeScriptTypes(s).replace(/import .* from ['"]\.\/(db|tenant-db|http)['"];/g,'');
+const src=adapt(file('school-fee-test.ts')).replace("'./gateway.mjs'","'"+new URL('./gateway.mjs',import.meta.url).href+"'");
+const http=adapt(file('../../worker/src/http.ts'));
+const db=new pg.Client({database:'edusentia_fqa_000001',host:'/var/run/postgresql'});
+await db.connect();
+let transaction;
+try {
+ await db.query(file('test.sql').split('\\ir ledger.sql')[0]+file('ledger.sql'));
+ const id=()=>crypto.randomUUID(),tenant=id(),parent=id(),a=id(),b=id(),c=id(),d=id();
+ await db.query("insert into app.tenants values($1,'active','FQA-000001')",[tenant]);
+ await db.query("insert into students(id) values($1),($2)",[a,b]);
+ await db.query("insert into guardian_links values($1,$3),($2,$3)",[a,b,parent]);
+ await db.query("insert into finance_fee_accounts values($1,$2,545),($3,$4,110)",[c,a,d,b]);
+ await db.query("select set_config('qa.uid',$1,true),set_config('qa.role','parent_guardian',true)",[parent]);
+ const sql=async(strings,...values)=>(await db.query(strings.reduce((q,s,i)=>q+(i?'$'+i:'')+s,''),values)).rows;
+ globalThis.testDB={tenantDb:(_,name)=>{assert.equal(name,'edusentia_fqa_000001');return sql},tenantTx:(_,ctx,f)=>Promise.all(f(sql))};
+ const module=http+'\nconst {tenantDb,tenantTx}=globalThis.testDB;\n'+src;
+ const {feeTest,feeHook}=await import('data:text/javascript;base64,'+Buffer.from(module).toString('base64'));
+ const school={id:tenant,code:'FQA-000001',name:'Test School',approved:true,subaccount:'ACCT_first'};
+ const key='sk_test_fixture',env={SCHOOL_FEE_TEST_MODE:'synthetic-only',SCHOOL_FEE_TEST_SCHOOLS:JSON.stringify([school]),SCHOOL_FEE_TEST_SECRET:key};
+ const ctx={userId:parent,role:'parent_guardian',tenantName:school.name,tenantId:tenant,tenantCode:school.code,databaseName:'edusentia_fqa_000001',email:'parent@example.invalid'};
+ const call=(body,user=ctx)=>feeTest(new Request('https://example.invalid/api/test-school-fees',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}),env,user);
+ assert.equal((await call({op:'list'},{...ctx,tenantId:id()})).status,409);
+ const admin={...ctx,role:'system_admin',assuranceLevel:2};
+ const enable={op:'activate',school:tenant,expected:school.subaccount,enabled:true};
+ assert.equal((await call(enable,ctx)).status,409);
+ assert.equal((await call(enable,{...admin,assuranceLevel:1})).status,409);
+ assert.equal((await call({...enable,expected:'ACCT_other'},admin)).status,409);
+ await db.query("set local qa.role='system_admin'");
+ assert.equal((await call(enable,admin)).status,200);
+ await db.query("set local qa.role='parent_guardian'");
+ assert.equal((await (await call({op:'list'})).json()).enabled,true);
+ const browser=await chromium.launch({args:['--no-sandbox']});
+ let lines;
+ try{
+  for(const width of [390,1440]){
+   const page=await browser.newPage({viewport:{width,height:940}});
+   await page.setContent('<main></main>');
+   await page.addStyleTag({path:'checkout.css'});
+   await page.addScriptTag({path:'checkout.js'});
+   await page.evaluate(async ({a,b,c,d})=>{
+    window.EDS_MASTER_CONFIG={apiBaseUrl:'https://example.invalid'};
+    window.fetch=async(url,{body})=>{
+     window.sent=JSON.parse(body);
+     return Response.json(window.sent.op==='list'?{enabled:true,orders:[],school:'Test School',code:'FQA-000001'}:{url:'https://example.invalid'});
+    };
+    await mountSchoolFeeTest(document.querySelector('main'),[[a,c,545],[b,d,110]].map(([id,account,balance],i)=>({id,full_name:'Learner '+i,statement:{accounts:[{id:account,academic_year_name:'2026/2027',term_name:'Term 1',balance}]}})));
+   },{a,b,c,d});
+   await page.getByText('Pay full balances').click();
+   await page.locator('input').first().fill('300');
+   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+   await page.screenshot({path:'checkout-'+width+'.png',fullPage:true});
+   await page.getByText('Pay GHS 410.00',{exact:false}).click();
+   await page.getByText('Continue to Paystack test').click();
+   lines=await page.evaluate(()=>window.sent.lines);
+   assert.deepEqual(lines,[{student:a,account:c,pesewas:30000},{student:b,account:d,pesewas:11000}]);
+   await page.close();
+  }
+ }finally{await browser.close()}
+ globalThis.fetch=async(url,opts)=>{
+   let data;
+   if(url.endsWith('/subaccount/ACCT_first'))data={active:true,subaccount_code:school.subaccount,business_name:school.name};
+   else if(url.endsWith('/transaction/initialize')){
+     transaction=JSON.parse(opts.body);
+     data={reference:transaction.reference,authorization_url:'https://checkout.paystack.com/fixture'};
+   }else{
+     assert(url.endsWith('/transaction/verify/'+transaction.reference));
+     data={...transaction,id:6789,domain:'test',status:'success',channel:'mobile_money',subaccount:{subaccount_code:transaction.subaccount}};
+   }
+   return Response.json({status:true,data});
+ };
+ const payment=await (await call({op:'start',lines,subaccount:'ACCT_wrong'})).json();
+ assert.equal(transaction?.subaccount,school.subaccount);
+ assert.equal(transaction.amount,41000);
+ const raw=JSON.stringify({event:'charge.success',data:{reference:payment.ref}});
+ const sig=createHmac('sha512',key).update(raw).digest('hex');
+ const deliver=()=>feeHook(new Request('https://example.invalid/api/test-school-fees/webhook',{method:'POST',body:raw,headers:{'x-paystack-signature':sig}}),env);
+ assert.equal((await deliver()).status,200);
+ assert.equal((await deliver()).status,200);
+ assert.equal((await (await call({op:'check',ref:payment.ref})).json()).state,'posted');
+ assert.equal((await (await call({op:'list'},{...ctx,userId:id()})).json()).orders.length,0);
+ const staff=await (await call({op:'list'},{...ctx,userId:id(),role:'accountant',assuranceLevel:2})).json();
+ assert.equal(staff.orders[0].receipts.length,2);
+ assert.equal(Number((await db.query('select sum(balance) as due from finance_fee_account_balances')).rows[0].due),245);
+ console.log('PASS synthetic two-child checkout, routing, repeated webhook, receipts, staff review and exact balance');
+}finally{await db.query('rollback');await db.end()}

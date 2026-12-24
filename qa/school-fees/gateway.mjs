@@ -1,0 +1,54 @@
+// Deliberately no live mode and no fallback to platform subscription credentials.
+export function check(ok){if(!ok)throw Error('School payment validation failed')}
+export function school(env, code){
+ check(env.SCHOOL_FEE_TEST_MODE==='synthetic-only' && /^sk_test_[a-z0-9]+$/i.test(env.SCHOOL_FEE_TEST_SECRET));
+ const all=JSON.parse(env.SCHOOL_FEE_TEST_SCHOOLS);
+ for(const row of all){
+   check(/^FQA-\d{6}$/.test(row.code)&&/^ACCT_[a-zA-Z0-9]+$/.test(row.subaccount)&&row.name&&row.id);
+ }
+ for(const field of ['id','code','subaccount'])check(new Set(all.map(x=>x[field])).size===all.length);
+ const r=all.find(x=>x.code===code);
+ check(r?.approved===true);
+ return {...r,db:'edusentia_'+code.toLowerCase().replace('-','_')};
+}
+export function selection(lines){
+ check(Array.isArray(lines)&&lines.length>0&&lines.length<=30);
+ const ids=new Set();
+ return lines.map(({student,account,pesewas})=>{
+   for(const id of [student,account])check(typeof id==='string'&&/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id));
+   check(!ids.has(account)&&Number.isSafeInteger(pesewas)&&pesewas>0&&pesewas<=100000000);
+   ids.add(account);
+   return {student,account,pesewas};
+ });
+}
+export async function provider(key,path,body){
+ check(/^sk_test_[a-z0-9]+$/i.test(key));
+ const r=await fetch('https://api.paystack.co/'+path,{method:body?'POST':'GET',redirect:'error',
+   headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},
+   body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(10000)});
+ check(r.ok);
+ const result=await r.json();check(result.status===true&&result.data);
+ return result.data;
+}
+export async function start(key,s,ref,amount,email,api=provider){
+ const dest=await api(key,'subaccount/'+s.subaccount);
+ check(dest.subaccount_code===s.subaccount && dest.active===true && dest.business_name===s.name);
+ const data=await api(key,'transaction/initialize',{email,amount,currency:'GHS',reference:ref,
+   subaccount:s.subaccount,transaction_charge:0,bearer:'subaccount',channels:['mobile_money','card'],
+   metadata:{purpose:'school-fee-test',school:s.id}});
+ check(data.reference===ref&&new URL(data.authorization_url).origin==='https://checkout.paystack.com');
+ return data.authorization_url;
+}
+export function verifyCharge(s,ref,p){
+ check(p.domain==='test'&&p.status==='success'&&p.currency==='GHS'&&p.reference===ref&&
+   p.metadata?.purpose==='school-fee-test'&&p.metadata.school===s.id&&p.subaccount?.subaccount_code===s.subaccount&&
+   Number.isSafeInteger(p.amount)&&p.amount>0&&Number.isSafeInteger(p.id)&&p.id>0&&['card','mobile_money'].includes(p.channel));
+ return {id:String(p.id),amount:p.amount,method:p.channel};
+}
+export async function signedEvent(raw,sig,secret){
+ check(typeof sig==='string'&&/^[a-f0-9]{128}$/i.test(sig)&&raw.length<=131072&&secret.startsWith('sk_test_'));
+ const enc=new TextEncoder();
+ const key=await crypto.subtle.importKey('raw',enc.encode(secret),{name:'HMAC',hash:'SHA-512'},false,['verify']);
+ check(await crypto.subtle.verify('HMAC',key,Uint8Array.from(sig.match(/../g),v=>parseInt(v,16)),enc.encode(raw)));
+ return JSON.parse(raw);
+}

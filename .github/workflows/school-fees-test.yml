@@ -1,0 +1,45 @@
+name: School fees test-only checkout
+on:
+  pull_request:
+    paths: ['qa/school-fees/**','.github/workflows/school-fees-test.yml']
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Validate synthetic-only build
+        run: |
+          set -euo pipefail
+          node --test qa/school-fees/gateway.test.mjs
+          tmp=$(node qa/school-fees/build.mjs)
+          node --check "$tmp/frontend/guardian-workspace.js"
+          node --check "$tmp/frontend/accountant-content.js"
+          cd "$tmp/worker"
+          npm install --ignore-scripts --no-audit --no-fund
+          npm run check
+      - name: Test isolated allocations and simulated checkout
+        working-directory: qa/school-fees
+        run: |
+          set -euo pipefail
+          sudo systemctl start postgresql
+          sudo -u postgres createdb edusentia_fqa_000001
+          sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d edusentia_fqa_000001 < <(sed "/\\\\ir ledger.sql/r ledger.sql" test.sql | grep -v "ir ledger.sql")
+          sudo -u postgres createuser --createrole "$USER"
+          sudo -u postgres psql -X -c "ALTER DATABASE edusentia_fqa_000001 OWNER TO \"$USER\";"
+          npm install --no-save --ignore-scripts pg@8.16.3 playwright@1.65.1
+          npx playwright install chromium
+          node integration.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: synthetic-fee-checkout
+          path: qa/school-fees/checkout-*.png
+          retention-days: 3

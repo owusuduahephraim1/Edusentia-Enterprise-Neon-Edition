@@ -1,0 +1,23 @@
+.fee-test{background:white;border:1px solid #bbd8f7;border-radius:16px;padding:20px;margin:16px 0;color:#14345c;overflow-wrap:anywhere}
+.fee-test>strong{color:#914600}
+.fee-test form,.fee-test label{display:grid;gap:12px;margin:12px 0}
+.fee-test input,.fee-test button{border:1px solid #b1c7dd;border-radius:10px;padding:12px;font:inherit;min-height:48px;width:100%;box-sizing:border-box}
+.fee-test button{background:#0755b9;color:white;cursor:pointer}
+.fee-test button[type=submit]{background:#008154}
+.fee-test :disabled{opacity:.5}
+.fee-test>div{border-top:1px solid #d7e0ee;padding:14px 0}
+.fee-test{font:15px/1.45 system-ui,sans-serif;max-width:920px;margin:18px auto;box-shadow:0 6px 24px #163f720a}
+.fee-test [hidden]{display:none!important}
+.fee-test *{box-sizing:border-box;min-width:0}
+.fee-test>strong{display:inline-block;border-radius:10px;background:#fff2d9;padding:8px 12px}
+.fee-test form{gap:14px}
+.fee-test label,.fee-test .review{background:#f4f8ff;border:1px solid #dfebff;border-radius:14px;padding:16px;margin:0;font-weight:650;align-content:start}
+.fee-test input{font-weight:700;color:#0c3264;background:white;font-size:16px}
+.fee-test small{color:#006d50}
+.fee-test button{font-weight:700}
+.fee-test button:focus-visible,.fee-test input:focus-visible{outline:3px solid #3f89ed;outline-offset:2px}
+.fee-test .review button+button{background:white;color:#144991;margin-top:10px}
+@media(min-width:768px){
+ .fee-test form{grid-template-columns:1fr 1fr}
+ .fee-test form button:first-of-type{grid-column:1;background:white;color:#144991}
+}

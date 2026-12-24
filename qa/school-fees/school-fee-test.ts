@@ -1,0 +1,67 @@
+import type { Env, SessionContext } from './types';
+import { tenantTx } from './db';
+import { tenantDb } from './tenant-db';
+import { json, readJson } from './http';
+import { check, school, selection, provider, start, verifyCharge, signedEvent } from './gateway.mjs';
+
+type TestEnv=Env&{SCHOOL_FEE_TEST_SECRET?:string};
+const codeOf=(ref:string)=>{
+ const code=/^SFTEST-(FQA-\d{6})-[0-9a-f]{32}$/.exec(ref)?.[1];
+ if(!code)throw Error('Unknown reference');
+ return code;
+};
+async function reconcile(env:TestEnv,ref:string){
+ const s=school(env,codeOf(ref));
+ const sql=tenantDb(env,s.db);
+ const [order]=await sql`select state from fee_test.orders where ref=${ref} and tenant=${s.id} and destination=${s.subaccount}`;
+ check(order);
+ if(order.state==='posted'||order.state==='review')return order.state;
+ const data=await provider(env.SCHOOL_FEE_TEST_SECRET,'transaction/verify/'+ref);
+ if(data.status!=='success')return 'pending';
+ const p=verifyCharge(s,ref,data);
+ const [result]=await sql`select fee_test.finalize(${ref},${s.id}::uuid,${s.subaccount},${p.amount}::bigint,${p.id},${p.method}) state`;
+ return result.state;
+}
+export async function feeHook(request:Request,env:TestEnv){
+ try{
+  const evt=await signedEvent(await request.text(),request.headers.get('x-paystack-signature'),env.SCHOOL_FEE_TEST_SECRET);
+  if(evt.event==='charge.success')await reconcile(env,evt.data.reference);
+  return json({received:true});
+ }catch{return new Response(null,{status:400})}
+}
+export async function feeTest(request:Request,env:TestEnv,ctx:SessionContext){
+ try{
+  const s=school(env,ctx.tenantCode);
+  check(s.id===ctx.tenantId&&s.db===ctx.databaseName&&s.name===ctx.tenantName);
+  const sql=tenantDb(env,s.db);
+  const body=await readJson<any>(request);
+  const parent=ctx.role==='parent_guardian';
+  const staff=['accountant','accounts_office','system_admin'].includes(ctx.role)&&ctx.assuranceLevel>=2;
+  check(parent||staff);
+  const admin=staff&&ctx.role==='system_admin';
+  if(body.op==='activate'){
+   check(admin&&typeof body.enabled==='boolean'&&body.expected===s.subaccount&&body.school===s.id);
+   await tenantTx(sql,ctx,tx=>[tx`select fee_test.opt_in(${s.id}::uuid,${s.subaccount},${body.enabled}::boolean)`]);
+   return json({ok:true});
+  }
+  if(body.op==='list'){
+   const [active]=await sql`select enabled from fee_test.activation where tenant=${s.id}::uuid and destination=${s.subaccount}`;
+   const rows=await sql`select ref,state,amount,receipts,created from fee_test.orders
+     where tenant=${s.id}::uuid and (${staff}::boolean or payer=${ctx.userId}::uuid) order by created desc limit 100`;
+   return json({school:s.name,code:s.code,orders:rows,staff,enabled:active?.enabled===true,approval:admin?{school:s.id,expected:s.subaccount}:undefined});
+  }
+  if(body.op==='check'){
+   check(codeOf(body.ref)===s.code);
+   const [order]=await sql`select ref from fee_test.orders where ref=${body.ref} and tenant=${s.id}::uuid and (${staff}::boolean or payer=${ctx.userId}::uuid)`;
+   check(order);return json({state:await reconcile(env,order.ref)});
+  }
+  check(parent&&body.op==='start');
+  const items=selection(body.lines);
+  const ref='SFTEST-'+s.code+'-'+crypto.randomUUID().replaceAll('-','');
+  const [rows]=await tenantTx<any[]>(sql,ctx,tx=>[tx`select fee_test.reserve(${s.id}::uuid,${s.subaccount},${ref},${JSON.stringify(items)}::jsonb) amount`]);
+  const amount=Number(rows[0].amount);
+  check(Number.isSafeInteger(amount)&&amount>0);
+  const url=await start(env.SCHOOL_FEE_TEST_SECRET,s,ref,amount,ctx.email);
+  return json({ref,url});
+ }catch{return json({error:'Checkout unavailable. Check payment history before retrying.'},409)}
+}

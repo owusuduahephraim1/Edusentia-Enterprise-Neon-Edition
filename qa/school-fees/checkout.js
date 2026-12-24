@@ -1,0 +1,84 @@
+(() => {
+ const money=n=>'GHS '+(Number(n)/100).toFixed(2);
+ const make=(tag,text)=>{const e=document.createElement(tag);e.textContent=text;return e};
+ async function api(body){
+   const res=await fetch(window.EDS_MASTER_CONFIG.apiBaseUrl.replace(/\/+$/,'')+'/api/test-school-fees',
+    {method:'POST',credentials:'include',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+   if(!res.ok)throw Error('Check your payment history before trying again.');
+   return res.json();
+ }
+ window.mountSchoolFeeTest=async(host,children=[])=>{
+   const data=await api({op:'list'}).catch(()=>null);
+   if(!host.isConnected||!Array.isArray(data?.orders))return;
+   const panel=make('section','');panel.className='fee-test';
+   panel.append(make('strong','TEST ONLY · '+data.school+' · '+data.code),make('p','No real funds. Only synthetic school accounts are eligible.'));
+   host.append(panel);
+   if(data.approval){
+    panel.append(make('p','Approved test destination · '+data.approval.expected));
+    const activate=make('button',data.enabled?'Disable school fee tests':'Enable school fee tests');
+    activate.onclick=async()=>{
+     activate.disabled=true;
+     try{await api({op:'activate',...data.approval,enabled:!data.enabled});location.reload()}
+     catch{activate.textContent='Activation failed. Refresh and confirm the approved destination.'}
+    };
+    panel.append(activate);
+   }
+   if(!data.enabled)panel.append(make('p','Online fee payments are disabled for this school.'));
+   if(!data.staff&&data.enabled){
+    const form=make('form',''),inputs=[];
+    for(const child of children)for(const account of child.statement?.accounts||[]){
+      const max=Math.round(Number(account.balance)*100);
+      if(!Number.isSafeInteger(max)||max<=0||!account.id)continue;
+      const label=make('label',child.full_name+' · '+account.academic_year_name+' · '+account.term_name+' · '+money(max)+' due');
+      const input=make('input','');input.type='number';input.min='0';input.max=(max/100).toFixed(2);input.step='0.01';input.placeholder='0.00';input.inputMode='decimal';
+      const remaining=make('small','');
+      const title=label.textContent;label.append(input,remaining);form.append(label);inputs.push({account:account.id,student:child.id,input,max,remaining,title});
+    }
+    const full=make('button','Pay full balances'),pay=make('button','Review payment'),status=make('p','');
+    full.type='button';pay.type='submit';status.setAttribute('role','status');
+    const lines=()=>inputs.map(({account,student,input})=>({account,student,pesewas:Math.round(Number(input.value)*100)})).filter(l=>l.pesewas>0);
+    const review=()=>{
+     for(const item of inputs)item.remaining.textContent=item.input.validity.valid?'Remaining '+money(item.max-Math.round(Number(item.input.value)*100)):'Check amount';
+     const total=lines().reduce((a,l)=>a+l.pesewas,0);pay.disabled=!total;pay.textContent='Pay '+money(total)+' · Test checkout'};
+    form.oninput=review;full.onclick=()=>{inputs.forEach(i=>i.input.value=(i.max/100).toFixed(2));review()};
+    form.onsubmit=async e=>{
+      e.preventDefault();if(pay.disabled)return;
+      const chosen=lines();
+      const confirm=make('section','');confirm.className='review';
+      confirm.append(make('strong','Review payment to '+data.school+' · '+data.code));
+      for(const item of inputs.filter(i=>Number(i.input.value)>0)){
+       confirm.append(make('p',item.title),make('b','Pay '+money(Math.round(Number(item.input.value)*100))+' · '+item.remaining.textContent));
+      }
+      const proceed=make('button','Continue to Paystack test'),back=make('button','Change amounts');
+      confirm.append(make('h3','Total '+money(chosen.reduce((n,l)=>n+l.pesewas,0))),proceed,back);
+      form.hidden=true;form.after(confirm);proceed.focus();
+      back.onclick=()=>{confirm.remove();form.hidden=false;pay.focus()};
+      proceed.onclick=async()=>{
+      proceed.disabled=true;back.disabled=true;
+      try{
+       const {url}=await api({op:'start',lines:chosen});
+       if(host.isConnected&&new URL(url).origin==='https://checkout.paystack.com')location.assign(url);
+       else throw Error('Checkout unavailable.');
+      }catch(err){confirm.append(make("p",err.message))}
+      }
+    };
+    if(inputs.length){form.append(full,pay,status);panel.append(form);review()}
+   }
+   panel.append(make('h3',data.staff?'Online payments · Test reconciliation':'Test payment history'));
+   if(!data.orders.length)panel.append(make('p','No test payments yet.'));
+   for(const order of data.orders){
+     const row=make('div',order.ref+' · '+money(order.amount)+' · '+order.state);
+     for(const receipt of order.receipts)row.append(make('p',receipt.receipt+' · '+money(receipt.pesewas)));
+     if(order.state==='pending'){
+       const button=make('button','Check payment');button.type='button';
+       button.onclick=async()=>{button.disabled=true;try{
+         const result=await api({op:'check',ref:order.ref});
+         if(result.state==='posted')location.reload();
+         else button.textContent=result.state==='review'?'Needs review':'Still pending · Check again';
+       }catch{button.textContent='Not confirmed · Check again'}finally{button.disabled=false}};
+       row.append(button);
+     }
+     panel.append(row);
+   }
+ };
+})();
