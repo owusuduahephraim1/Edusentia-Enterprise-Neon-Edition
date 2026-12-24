@@ -111,3 +111,13 @@ test('stateless receiver verifies the school independently and discards shared m
  settings.SCHOOL_FEE_TEST_SUBACCOUNT='ACCT_wrong';
  assert.equal((await send(tx)).status,503);
 });
+
+import {provider} from './gateway.mjs';
+test('Worker provider refuses redirects before any credential forwarding',async t=>{
+ const stub=t.mock.method(globalThis,'fetch',async(url,init)=>{
+   assert.equal(init.redirect,'manual');
+   return new Response(null,{status:307,headers:{Location:'https://example.invalid/other'}});
+ });
+ await assert.rejects(provider(key,'transaction/verify/test'),{httpStatus:307});
+ assert.equal(stub.mock.callCount(),1);
+});

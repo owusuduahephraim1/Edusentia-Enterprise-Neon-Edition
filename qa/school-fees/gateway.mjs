@@ -30,9 +30,11 @@ export async function provider(key,path,body){
  const controller=new AbortController();
  const timer=setTimeout(()=>controller.abort(),10000);
  try{
- const r=await fetch('https://api.paystack.co/'+path,{method:body?'POST':'GET',redirect:'error',
+ const r=await fetch('https://api.paystack.co/'+path,{method:body?'POST':'GET',redirect:'manual',
    headers:{'User-Agent':'Edusentia-School-Fees-QA/1.0',Authorization:'Bearer '+key,'Content-Type':'application/json'},
    body:body?JSON.stringify(body):undefined,signal:controller.signal});
+ // Workers supports manual and follow. Reject every redirect without forwarding credentials.
+ if(r.status>=300&&r.status<400)throw Object.assign(new Error('Redirect rejected'),{httpStatus:r.status});
  if(!r.ok){
    const error=new Error('Paystack request failed');
    error.httpStatus=r.status;
