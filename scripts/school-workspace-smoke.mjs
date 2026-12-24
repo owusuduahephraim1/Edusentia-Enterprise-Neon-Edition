@@ -53,6 +53,20 @@ function fixtures(){
       }
       if(key==="get_class_timetable_console")return {class:config.classes[0],academic_year:config.academic_years[0],can_manage:true,entries:["Own Teacher","Other Teacher"].map((teacher_name,i)=>({teacher_name,teacher_id:i?"other":"owner",day_of_week:"Monday",period_start:"09:00",period_end:"10:00",subject_name:"Science"}))};
     }
+    if(key==="get_student_academic_history"){
+      const student=directory.find(row=>row.id===args.target_student_id);
+      const issuances=["valid","superseded","revoked"].map((status,i)=>({
+        id:"qa-issued-"+i,issued_at:"2026-01-02",transcript_number:"QA-TR-"+i,status,
+        revoked_at:i===2?"2026-01-03":null,verification_token:"11111111-1111-4111-8111-11111111111"+i
+      })).filter(item=>item.id!==window.removedTranscript?.target_issuance_id);
+      return {transcript:{student,academic_records:[]},issuances};
+    }
+    if(key==="delete_transcript_issuance_permanently"){
+      window.deleteAttempts=(window.deleteAttempts||0)+1;
+      if(window.deleteAttempts===1)throw Error("Synthetic access check");
+      window.removedTranscript=args;
+      return {status:"deleted",id:args.target_issuance_id,student_id:directory[0].id};
+    }
     if(key==="set_my_headteacher_signature"){
       if(args.expected_updated_at!==rows[0].updated_at||args.target_signature_path!=="principal-signatures/test-0.png")throw Error("Wrong principal or version");
       window.qaSignature=args.target_signature_path;
@@ -184,6 +198,39 @@ for(const width of [1440,390,320,1024]){
     }
     if([1440,390].includes(width))await page.screenshot({style:screenshotStyle,path:"school-screens/"+width+"-"+view+".png"});
     if(/is not a function|Use Refresh to retry|Cannot read properties/.test(info.fragment)||info.bad.length||info.wide||info.duplicate||info.tables.some(t=>t!==(width<851?"block":"table")))errors.push(width+" "+view+" layout");
+    if(view==="history"){
+      const actions=page.locator("[data-transcript-delete]");
+      assert.equal(await actions.count(),3);
+      await actions.first().click();
+      assert.match(await page.locator("#modalBody").innerText(),/QA-TR-0/);
+      await page.click("#transcriptDeleteCancel");
+      assert.equal(await page.evaluate(()=>window.deleteAttempts),undefined);
+      await page.locator('[data-transcript-delete="qa-issued-1"]').click();
+      const confirm=page.locator("#transcriptDeleteSubmit");
+      await page.fill("#transcriptDeleteReason","bad");
+      await page.fill("#transcriptDeleteWord","DELETE");
+      assert.equal(await confirm.isDisabled(),true);
+      await page.fill("#transcriptDeleteReason"," Duplicate issue ");
+      await page.fill("#transcriptDeleteWord","delete");
+      assert.equal(await confirm.isDisabled(),true);
+      await page.fill("#transcriptDeleteWord","DELETE");
+      await confirm.click();
+      await page.locator("#transcriptDeleteError").waitFor();
+      assert.equal(await actions.count(),3);
+      await page.fill("#transcriptDeleteWord","DELETE");
+      await confirm.click();
+      await page.waitForFunction(()=>document.querySelectorAll("[data-transcript-delete]").length===2);
+      assert.deepEqual(await page.evaluate(()=>window.removedTranscript),{target_issuance_id:"qa-issued-1",confirmation_text:"DELETE",reason_text:"Duplicate issue"});
+      assert.equal(await page.locator('[data-transcript-delete="qa-issued-1"]').count(),0);
+      await page.evaluate(async()=>{
+        const s=EdusentiaShell;
+        s.state.session.membership.role=s.state.boot.capabilities.role="principal";
+        await s.navigate("history");
+      });
+      assert.equal(await actions.count(),0);
+      assert.equal(await page.locator("[data-transcript-revoke]").count(),1);
+      await page.evaluate(async()=>{qaStart();EdusentiaShell.state.boot.capabilities.role="system_admin";await EdusentiaShell.navigate("history");});
+    }
     if(view==="timetable"){
       assert.match(await page.locator("#timetableResults tbody tr").first().innerText(),/Monday/);
       await page.locator("#timetableResults thead button").evaluate(b=>b.click());

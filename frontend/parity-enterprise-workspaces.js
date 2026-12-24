@@ -438,6 +438,66 @@
     }
   }
 
+  function confirmTranscriptRemoval(button,item,student,selected,session){
+    const active=()=>button.isConnected&&role()==="system_admin"&&
+      window.EdusentiaShell.state.session===session&&String(local.history.studentId)===String(selected)&&
+      String(student.id)===String(selected);
+    if(!active()||!item?.id)return;
+    const reference=item.transcript_number||item.id;
+    const dialog=openModal("Delete issued transcript?",
+      "This permanently removes this issuance. Its QR code and verification link will stop working.",
+      '<div class="form-stack" style="overflow-wrap:anywhere">'+
+      '<p><strong>'+esc(student.full_name)+'</strong> · '+esc(student.admission_no||"")+'</p>'+
+      '<p><strong>'+esc(reference)+'</strong> · '+esc(formatDateTime(item.issued_at))+' · '+esc(item.status||"")+'</p>'+
+      '<p>Published reports and grades will remain unchanged. Previously downloaded files cannot be recalled. This action is logged and cannot be undone.</p>'+
+      '<label class="field"><span>Reason for deletion (at least 5 characters)</span><textarea id="transcriptDeleteReason" required maxlength="500" rows="3"></textarea></label>'+
+      '<label class="field"><span>Type DELETE to confirm</span><input id="transcriptDeleteWord" required autocomplete="off" spellcheck="false"></label>'+
+      '<p role="alert" id="transcriptDeleteError" class="form-message hidden"></p></div>',
+      '<button type="button" class="button ghost" id="transcriptDeleteCancel">Cancel</button>'+
+      '<button type="button" class="button danger" id="transcriptDeleteSubmit" disabled>Delete permanently</button>');
+    const reason=byId("transcriptDeleteReason"),word=byId("transcriptDeleteWord"),
+      submit=byId("transcriptDeleteSubmit"),cancel=byId("transcriptDeleteCancel"),close=byId("modalClose");
+    let busy=false;
+    const valid=()=>reason.value.trim().length>=5&&word.value==="DELETE";
+    const validate=()=>{submit.disabled=busy||!valid();};
+    const blockClose=event=>{if(busy)event.preventDefault();};
+    dialog.addEventListener("cancel",blockClose);
+    dialog.addEventListener("close",()=>dialog.removeEventListener("cancel",blockClose),{once:true});
+    reason.oninput=word.oninput=validate;
+    cancel.onclick=()=>{if(!busy)closeModal();};
+    reason.focus();
+    submit.onclick=async()=>{
+      if(busy||!valid()||!dialog.open)return;
+      if(!active()){closeModal();return;}
+      busy=true;
+      submit.disabled=cancel.disabled=reason.disabled=word.disabled=true;
+      if(close)close.disabled=true;
+      submit.textContent="Deleting…";
+      try{
+        const result=await certified("delete_transcript_issuance_permanently",{
+          target_issuance_id:item.id,reason_text:reason.value.trim(),confirmation_text:word.value
+        });
+        if(result?.status!=="deleted"||String(result.id)!==String(item.id)||String(result.student_id)!==String(selected))
+          throw Error("Deletion could not be confirmed. Refresh academic history before trying again.");
+      }catch(e){
+        busy=false;
+        cancel.disabled=reason.disabled=word.disabled=false;
+        word.value="";
+        submit.textContent="Delete permanently";
+        if(submit.isConnected&&dialog.open)showMessage("transcriptDeleteError",friendly(e));
+        return;
+      }finally{
+        if(close)close.disabled=false;
+      }
+      busy=false;
+      if(submit.isConnected&&dialog.open)closeModal();
+      if(active()){
+        notify("Transcript deleted",reference+" can no longer be verified.");
+        await renderHistory();
+      }
+    };
+  }
+
   async function renderHistory(){
     byId("content").innerHTML=sectionHead("Student Academic History","Cumulative records, lifecycle events, transcripts, and public verification")+loading("Loading student history");
     try{
@@ -476,7 +536,7 @@
         '<p class="muted">Review this learner’s local term and subject records. These are NOT WAEC-confirmed continuous assessment scores, portal submissions or an eligibility decision.</p>'+
         '<button type="button" id="ghanaCandidateReview" class="button secondary">Review local assessment history</button>'+
         '<div id="ghanaCandidateResult" role="status" aria-live="polite"></div></section>':"";
-      const issuanceHtml=issuances.length?'<div class="table-wrap"><table><thead><tr><th>Issued</th><th>Purpose</th><th>Verification</th><th>Status</th><th></th></tr></thead><tbody>'+issuances.map(item=>'<tr><td>'+formatDateTime(item.issued_at)+'</td><td>'+esc(item.purpose||"Academic transcript")+'</td><td><code>'+esc(item.verification_token||"—")+'</code></td><td>'+status(item.revoked_at?"revoked":item.status||"valid")+'</td><td><div class="table-actions">'+(item.verification_token?'<button class="button ghost small" data-transcript-copy="'+esc(item.verification_token)+'">Copy token</button><button class="button secondary small" data-transcript-verification-link="'+esc(item.verification_token)+'">Copy verification link</button>':"")+(officialPdfAvailable&&String(item.id)===String(currentIssuance.id)?'<button class="button primary small" data-transcript-official-pdf="'+esc(item.id)+'" type="button">Download official PDF</button>':"")+(!item.revoked_at&&role()==="principal"?'<button class="button danger small" data-transcript-revoke="'+esc(item.id)+'">Revoke</button>':"")+'</div></td></tr>').join("")+'</tbody></table></div>':empty("No official transcript has been issued");
+      const issuanceHtml=issuances.length?'<div class="table-wrap"><table><thead><tr><th>Issued</th><th>Purpose</th><th>Verification</th><th>Status</th><th>Actions</th></tr></thead><tbody>'+issuances.map(item=>'<tr><td>'+formatDateTime(item.issued_at)+'</td><td>'+esc(item.purpose||"Academic transcript")+'</td><td><code>'+esc(item.verification_token||"—")+'</code></td><td>'+status(item.revoked_at?"revoked":item.status||"valid")+'</td><td><div class="table-actions" style="flex-wrap:wrap">'+(item.verification_token?'<button class="button ghost small" data-transcript-copy="'+esc(item.verification_token)+'">Copy token</button><button class="button secondary small" data-transcript-verification-link="'+esc(item.verification_token)+'">Copy verification link</button>':"")+(officialPdfAvailable&&String(item.id)===String(currentIssuance.id)?'<button class="button primary small" data-transcript-official-pdf="'+esc(item.id)+'" type="button">Download official PDF</button>':"")+(!item.revoked_at&&role()==="principal"?'<button class="button danger small" data-transcript-revoke="'+esc(item.id)+'">Revoke</button>':"")+(role()==="system_admin"&&item.id?'<button class="button danger small" type="button" data-transcript-delete="'+esc(item.id)+'">Delete transcript</button>':"")+'</div></td></tr>').join("")+'</tbody></table></div>':empty("No official transcript has been issued");
       byId("content").innerHTML=sectionHead("Student Academic History","Cumulative records, lifecycle events, transcripts, and public verification",selected&&["system_admin","principal"].includes(role())?'<button id="issueTranscript" class="button primary" type="button">Issue transcript</button>':"")+
         '<section class="panel pad"><div class="form-grid"><label class="field"><span>Find student</span><input id="historySearch" type="search" value="'+esc(search)+'" placeholder="Search name or admission number"></label><label class="field"><span>Student</span><select id="historyStudent">'+studentOptions+'</select></label></div></section>'+
         (student.id?'<section class="panel pad" style="margin-top:18px"><div class="section-title"><h4>'+esc(student.full_name||"Student")+'</h4>'+status(student.status||"active")+'</div><div class="metric-row wrap"><div class="metric"><span>Admission number</span><strong>'+esc(student.admission_no||"—")+'</strong></div><div class="metric"><span>Academic periods</span><strong>'+records.length+'</strong></div><div class="metric"><span>Transcript issuances</span><strong>'+issuances.length+'</strong></div></div><div class="button-row" style="margin-top:15px"><button class="button ghost" id="enterpriseTranscriptPreview" type="button" '+(records.length?"":"disabled")+'>Preview transcript</button><button class="button outline" id="enterpriseTranscriptDownload" type="button" '+(records.length?"":"disabled")+'>Download transcript preview</button>'+(officialPdfAvailable?'<button class="button primary" id="enterpriseTranscriptOfficialDownload" type="button">Download official transcript PDF</button>':"")+'<button class="button secondary" id="enterpriseTranscriptCsv" type="button">Export CSV</button></div><div class="template-information" style="margin-top:12px"><span>Transcript rule: latest currently valid published report per term only. Draft, submitted, approved-only, withdrawn, revoked and superseded report versions are excluded.</span></div></section>':"")+
@@ -532,6 +592,13 @@
         try{await copyOfficialVerificationLink(button.dataset.transcriptVerificationLink,"transcript");}
         catch(error){notify("Verification link unavailable",friendly(error),"warning");}
       });
+      if(role()==="system_admin"){
+        const session=window.EdusentiaShell.state.session;
+        byId("content").querySelectorAll("[data-transcript-delete]").forEach(button=>{
+          const item=issuances.find(row=>String(row.id)===button.dataset.transcriptDelete);
+          button.onclick=()=>confirmTranscriptRemoval(button,item,student,selected,session);
+        });
+      }
       byId("content").querySelectorAll("[data-transcript-revoke]").forEach(button=>button.onclick=async()=>{const reason=await window.EdusentiaPrompt("Enter the reason for revoking this transcript:")||"";if(reason.trim().length<5)return;try{await certified("revoke_student_transcript",{target_issuance_id:button.dataset.transcriptRevoke,reason_text:reason.trim()});notify("Transcript revoked");await renderHistory();}catch(e){notify("Transcript not revoked",friendly(e),"error");}});
     }catch(e){byId("content").innerHTML=sectionHead("Student Academic History","Cumulative records, lifecycle events, transcripts, and public verification")+pageError(e);}
   }

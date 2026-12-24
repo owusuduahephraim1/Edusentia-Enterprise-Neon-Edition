@@ -52,7 +52,7 @@ test("Directory alone uses vertical scrolling and responsive table-as-card layou
 });
 test("Global school frontend and offline PWA expose matching versioned assets",()=>{
  const url="users-access-responsive-v1.css?v=20261215-users-directory-no-xscroll-v1";
- const script="parity-enterprise-workspaces.js?v=20261215-user-actions-responsive-v2";
+ const script="parity-enterprise-workspaces.js?v=20261224-transcript-removal-v1";
  for(const asset of [url,script]){
    assert(html.includes(asset),"school UI missing "+asset);
    assert(sw.includes(asset),"offline school shell missing "+asset);
