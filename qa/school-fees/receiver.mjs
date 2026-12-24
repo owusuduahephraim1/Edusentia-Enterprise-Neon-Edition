@@ -1,5 +1,5 @@
 // Verify provider delivery before invoking the bounded synthetic ledger.
-import {signedV2,verifyCharge,provider,check} from './gateway.mjs';
+import {requireWallet,signedV2,verifyCharge,provider,check} from './gateway.mjs';
 export async function receive(request,env,api=provider,post){
  if(new URL(request.url).pathname!=='/school-fees/test'||request.method!=='POST')return new Response(null,{status:404});
  const signing=env.SCHOOL_FEE_TEST_WEBHOOK_SECRET,key=env.SCHOOL_FEE_TEST_SECRET;
@@ -32,7 +32,7 @@ export async function receive(request,env,api=provider,post){
   stage='recipient lookup';
   const dest=await api(key,'subaccount/'+s.subaccount);
   stage='recipient identity';
-  check(dest.active===true&&dest.business_name===env.SCHOOL_FEE_TEST_BUSINESS_NAME&&dest.subaccount_code===s.subaccount);
+  requireWallet(dest,{...s,name:env.SCHOOL_FEE_TEST_BUSINESS_NAME});
   stage='test ledger';
   check(typeof post==='function');
   const result=await post(tx.reference,s,proof);
