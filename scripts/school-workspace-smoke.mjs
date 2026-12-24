@@ -566,7 +566,9 @@ for(const width of [1440,390]){
       if(name==="finance_class_fee_statement")return {data:{rows:[row]}};
       if(name==="finance_invoice_register")return {data:{rows:[]}};
       if(name==="finance_session_capabilities")return {data:window.qaCaps};
-      if(name==="finance_accounts_console")return {data:{metrics:{expected:350,collected:240,outstanding:110,partial_paid:1},statements:[row]}};
+      if(name==="finance_accounts_console")return {data:{fee_groups:[
+        {id:"primary",code:"std_basic_1_6",active:true,classes:qaCaps.finance_classes,students_by_year:{year:1}}
+      ],metrics:{expected:350,collected:240,outstanding:110,partial_paid:1},statements:[row]}};
       if(name==="finance_payment_register")return {data:{rows:[row]}};
       return original(name,args);
     };
@@ -593,10 +595,14 @@ for(const width of [1440,390]){
     await page.click("#accountNav-settings");
     await page.click("#feeScheduleAdd");
     const fee=page.locator("#feeScheduleForm");
-    await fee.locator('[name=scope]').selectOption("class:class");
+    const scope=fee.locator('[name=scope]');
+    assert.deepEqual(await scope.locator("option").allTextContents(),["Select fee class range","Basic 1–6","Basic 7–9","Kindergarten 1–2","Nursery 1–2","Crèche"]);
+    assert.equal(await scope.locator("option:disabled").count(),4);
+    await scope.selectOption("std_basic_1_6");
+    assert.match(await fee.locator("small").innerText(),/Basic 4, Basic 5.*1 enrolled student/);
     await fee.locator('[name=amount]').fill("350");
     await fee.locator('button[type=submit]').click();
-    await page.waitForFunction(()=>window.qaFee?.class_id==="class"&&qaFee.term_id==="term"&&qaFee.academic_year_id==="year"&&qaFee.fee_group_id===null);
+    await page.waitForFunction(()=>window.qaFee?.class_ids.join(",")==="class,empty"&&qaFee.term_id==="term"&&qaFee.academic_year_id==="year"&&qaFee.fee_group_id==="primary");
     await page.click("#accountNav-payments");await page.click("#paymentAdd");
     await form.locator('[name=class_id]').selectOption("empty");
     await form.locator('[name=class_id]').selectOption("class");
