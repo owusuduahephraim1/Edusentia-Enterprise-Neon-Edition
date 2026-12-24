@@ -25,3 +25,7 @@
 .fee-test .case{background:#eaf2fe;padding:8px;border-radius:8px;font-size:14px}
 .fee-test .case.review{background:#fff2d9;color:#714800}
 .fee-test .case.matched,.fee-test .case.applied{background:#dbf7e7;color:#075338}
+.fee-test>div small{display:block;color:#435c7e;font-weight:400;margin-top:5px}
+.fee-test .case.review small{color:inherit}
+.fee-test form:has(select) button:first-of-type{background:#0b4f9c;color:white}
+.fee-test form:has(select) [role=status]{margin:0;align-self:center}

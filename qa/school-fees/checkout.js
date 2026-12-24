@@ -67,13 +67,16 @@
    panel.append(make('h3',data.staff?'Online payments · Test reconciliation':'Test payment history'));
    if(!data.orders.length)panel.append(make('p','No test payments yet.'));
    for(const order of data.orders){
-     const row=make('div',order.ref+' · '+money(order.amount)+' · '+order.state);
+     const row=make('div','');
+     row.append(make('strong',money(order.amount)+' · '+order.state),make('small',order.ref));
      for(const receipt of order.receipts)row.append(make('p',receipt.receipt+' · '+money(receipt.pesewas)));
      for(const item of order.cases||[]){
-       const label=make('p',item.kind.toUpperCase()+' · '+item.status+' · '+money(item.amount)+' · '+item.outcome);
+       const label=make('p',item.kind.toUpperCase()+' · '+item.status+' · '+money(item.amount)+(item.outcome===item.status?'':' · '+item.outcome));
+       if(item.outcome==='review')label.append(make('small','Check the provider case before adjusting any balance.'));
        label.className='case '+item.outcome;row.append(label);
      }
      if(data.staff&&order.state==='posted'){
+       row.append(make('small','Look up an existing provider record. A confirmed refund can reopen unpaid balances. This does not send money.'));
        const form=make('form',''),kind=make('select',''),code=make('input',''),submit=make('button','Verify record'),message=make('p','');
        kind.setAttribute('aria-label','Provider record type');
        for(const k of ['settlement','refund','dispute'])kind.add(new Option(k[0].toUpperCase()+k.slice(1),k));
