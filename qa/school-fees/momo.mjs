@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 import {randomUUID as id} from 'node:crypto';
 import {setTimeout as wait} from 'node:timers/promises';
 import pg from 'pg';
-import {check,school,provider,verifyCharge} from './gateway.mjs';
+import {requireWallet,check,school,provider,verifyCharge} from './gateway.mjs';
 
 const key=process.env.SCHOOL_FEE_TEST_SECRET;
 const s={code:'FQA-000001',id:id(),approved:true,name:process.env.SCHOOL_FEE_TEST_BUSINESS_NAME,
@@ -18,7 +18,7 @@ try{
  school({SCHOOL_FEE_TEST_MODE:'synthetic-only',SCHOOL_FEE_TEST_SECRET:key,SCHOOL_FEE_TEST_SCHOOLS:JSON.stringify([s])},s.code);
  stage='recipient';
  const dest=await provider(key,'subaccount/'+s.subaccount);
- check(dest.active===true&&dest.subaccount_code===s.subaccount&&dest.business_name===s.name);
+ requireWallet(dest,s);
  check(dest.percentage_charge!=null&&Number(dest.percentage_charge)===0);
  console.log('PASS: active test recipient matched with zero platform share');
  stage='disposable ledger';
