@@ -30,7 +30,11 @@ export async function provider(key,path,body){
  const r=await fetch('https://api.paystack.co/'+path,{method:body?'POST':'GET',redirect:'error',
    headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},
    body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(10000)});
- check(r.ok);
+ if(!r.ok){
+   const error=new Error('Paystack request failed');
+   error.httpStatus=r.status;
+   throw error;
+ }
  const result=await r.json();check(result.status===true&&result.data);
  return result.data;
 }
