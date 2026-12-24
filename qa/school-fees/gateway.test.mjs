@@ -88,3 +88,26 @@ test('Paystack v2 authenticates exact UTF-8 bytes, timestamp and rotating signat
  await assert.rejects(signedV2(bytes.subarray(0,-1),header,secret,ts));
  await assert.rejects(signedV2(bytes,header,'whsec_other',ts));
 });
+
+import {receive} from './receiver.mjs';
+test('stateless receiver verifies the school independently and discards shared merchant traffic',async()=>{
+ const secret='whsec_fixture',settings={SCHOOL_FEE_TEST_WEBHOOK_SECRET:secret,SCHOOL_FEE_TEST_SECRET:'rk_test_sample_for_testing_only',
+  SCHOOL_FEE_TEST_SUBACCOUNT:row.subaccount,SCHOOL_FEE_TEST_BUSINESS_NAME:row.name};
+ const tx={id:99,status:'success',reference:'SFTEST-FQA-000001-'+'1'.repeat(32),domain:'test',amount:100,channel:'mobile_money',
+  currency:'GHS',metadata:{purpose:'school-fee-test',school:row.id},subaccount:{subaccount_code:row.subaccount}};
+ let calls=0;
+ async function send(data,sign=secret){
+  const body=JSON.stringify({event:'charge.success',data}),ts=Math.floor(Date.now()/1000);
+  const mac=createHmac('sha512',sign).update(ts+'.'+body).digest('hex');
+  return receive(new Request('https://example.invalid/school-fees/test',{method:'POST',body,headers:{'Paystack-Signature':'t='+ts+',v1=whk_fixture:'+mac}}),settings,
+    async(_,path)=>{calls++;return path.startsWith('transaction/')?tx:{active:true,business_name:row.name,subaccount_code:row.subaccount}});
+ }
+ assert.equal((await send(tx,'whsec_other')).status,401);
+ assert.equal(await (await send({reference:'other'})).text(),'ignored');
+ assert.equal(calls,0);
+ assert.equal(await (await send(tx)).text(),'verified test payment');
+ assert.equal((await send({...tx,amount:101})).status,503);
+ assert.equal((await send({...tx,domain:'live'})).status,503);
+ settings.SCHOOL_FEE_TEST_SUBACCOUNT='ACCT_wrong';
+ assert.equal((await send(tx)).status,503);
+});

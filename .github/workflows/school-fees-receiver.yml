@@ -1,0 +1,56 @@
+name: Isolated school fee test webhook
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/school-fees-receiver.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: school-fees-provider-test
+  cancel-in-progress: false
+jobs:
+  preflight:
+    if: github.ref == 'refs/heads/main' && github.repository == 'owusuduahephraim1/Edusentia-Enterprise-Neon-Edition' && github.actor == 'owusuduahephraim1' && github.triggering_actor == github.actor
+    runs-on: ubuntu-24.04
+    environment: school-fees-webhook-test
+    timeout-minutes: 6
+    defaults:
+      run:
+        working-directory: qa/school-fees
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Test and bundle isolated receiver
+        run: |
+          node --test gateway.test.mjs
+          npm install --prefix "$RUNNER_TEMP/cli" --ignore-scripts --no-fund --no-audit wrangler@4.151.3
+          "$RUNNER_TEMP/cli/node_modules/.bin/wrangler" deploy --dry-run
+      - name: Publish only the test endpoint
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          SCHOOL_FEE_TEST_SECRET: ${{ secrets.SCHOOL_FEE_TEST_SECRET }}
+          SCHOOL_FEE_TEST_WEBHOOK_SECRET: ${{ secrets.SCHOOL_FEE_TEST_WEBHOOK_SECRET }}
+          SCHOOL_FEE_TEST_SUBACCOUNT: ${{ secrets.SCHOOL_FEE_TEST_SUBACCOUNT }}
+          SCHOOL_FEE_TEST_BUSINESS_NAME: ${{ secrets.SCHOOL_FEE_TEST_BUSINESS_NAME }}
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN" && test -n "$CLOUDFLARE_ACCOUNT_ID" || exit 1
+          [[ "$SCHOOL_FEE_TEST_SECRET" == rk_test_* && "$SCHOOL_FEE_TEST_WEBHOOK_SECRET" == whsec_* && "$SCHOOL_FEE_TEST_SUBACCOUNT" == ACCT_* && -n "$SCHOOL_FEE_TEST_BUSINESS_NAME" ]]
+          cli="$RUNNER_TEMP/cli/node_modules/.bin/wrangler"
+          "$cli" deploy --name edusentia-school-fees-hook-qa
+          node -e "process.stdout.write(JSON.stringify(Object.fromEntries(Object.entries(process.env).filter(([k])=>k.startsWith('SCHOOL_FEE_TEST_')))))" | "$cli" secret bulk --name edusentia-school-fees-hook-qa
+          endpoint=https://edusentia-school-fees-hook-qa.edusentia-enterprise-neon.workers.dev/school-fees/test
+          for i in {1..8}; do
+            if [[ "$(curl --max-time 8 -s -o /dev/null -w '%{http_code}' -X POST "$endpoint")" == 401 ]]; then
+              echo 'PASS: deployed receiver rejects unsigned events'
+              exit 0
+            fi
+            sleep 5
+          done
+          exit 1
