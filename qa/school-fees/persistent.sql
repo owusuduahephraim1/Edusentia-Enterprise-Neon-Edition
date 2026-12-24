@@ -87,7 +87,7 @@ declare o fee_test.orders%rowtype; tx uuid; item record; receipt text; issued js
 begin
  select * into strict o from fee_test.orders where ref=reference for update;
  if (o.tenant,o.destination,o.amount) is distinct from (t,dest,value_minor)
-   or nullif(provider,'') is null or method is null or method not in ('card','mobile_money') then raise insufficient_privilege; end if;
+   or nullif(provider,'') is null or method is null or method<>'mobile_money' then raise insufficient_privilege; end if;
  if o.provider_id is not null and o.provider_id<>provider then raise insufficient_privilege; end if;
  if o.state in ('posted','review') then return o.state; end if;
  if o.state<>'pending' or o.created<now()-interval '30 minutes' then
