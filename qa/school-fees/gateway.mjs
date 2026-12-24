@@ -49,11 +49,25 @@ export async function provider(key,path,body){
  return result.data;
  }finally{clearTimeout(timer)}
 }
+// Synthetic Ghana MTN fixture only. There is no real-school or bank fallback.
+export function requireWallet(dest,s){
+ check(dest.active===true&&dest.subaccount_code===s.subaccount&&dest.business_name===s.name);
+ check(dest.percentage_charge!=null&&Number(dest.percentage_charge)===0);
+ const network=String(dest.settlement_bank||'').trim().toUpperCase();
+ check(['MTN','MTN MOBILE MONEY','MTN MOMO'].includes(network));
+ check(/^(?:0|\+?233)551234987$/.test(String(dest.account_number)));
+ check(dest.currency==null||dest.currency==='GHS');
+ check(dest.domain==null||dest.domain==='test');
+ if(dest.account_type!=null)check(['mobile_money','mobile money','momo'].includes(String(dest.account_type).toLowerCase()));
+ return {network:'MTN',masked:'•••• 4987',verified:dest.is_verified===true};
+}
+export async function wallet(key,s,api=provider){
+ return requireWallet(await api(key,'subaccount/'+s.subaccount),s);
+}
 export async function start(key,s,ref,amount,email,api=provider){
- const dest=await api(key,'subaccount/'+s.subaccount);
- check(dest.subaccount_code===s.subaccount && dest.active===true && dest.business_name===s.name);
+ await wallet(key,s,api);
  const data=await api(key,'transaction/initialize',{email,amount,currency:'GHS',reference:ref,
-   subaccount:s.subaccount,transaction_charge:0,bearer:'subaccount',channels:['mobile_money','card'],
+   subaccount:s.subaccount,transaction_charge:0,bearer:'subaccount',channels:['mobile_money'],
    metadata:{purpose:'school-fee-test',school:s.id}});
  check(data.reference===ref&&new URL(data.authorization_url).origin==='https://checkout.paystack.com');
  return data.authorization_url;
@@ -64,7 +78,7 @@ export function verifyCharge(s,ref,p){
 function identity(s,ref,p){
  check(p.domain==='test'&&p.currency==='GHS'&&p.reference===ref&&
    p.metadata?.purpose==='school-fee-test'&&p.metadata.school===s.id&&p.subaccount?.subaccount_code===s.subaccount&&
-   Number.isSafeInteger(p.amount)&&p.amount>0&&Number.isSafeInteger(p.id)&&p.id>0&&['card','mobile_money'].includes(p.channel));
+   Number.isSafeInteger(p.amount)&&p.amount>0&&Number.isSafeInteger(p.id)&&p.id>0&&p.channel==='mobile_money');
  return {id:String(p.id),amount:p.amount,method:p.channel};
 }
 export async function signedEvent(raw,sig,secret){
@@ -85,6 +99,7 @@ export async function evidence(key,s,order,kind,id,api=provider){
  check(verified.id===order.provider_id&&verified.amount===Number(order.amount));
  if(kind==='settlement'){
    const account=await api(key,'subaccount/'+s.subaccount);
+   requireWallet(account,s);
    check(account.subaccount_code===s.subaccount&&account.business_name===s.name&&Number.isSafeInteger(account.id));
    const payouts=await api(key,'settlement?subaccount='+s.subaccount+'&perPage=100');
    const batch=payouts.find(x=>String(x.id)===String(id));
