@@ -203,12 +203,33 @@
    }
    return [];
  }
+ // Use only public letterhead fields. Never copy an account email into a PDF.
+ // Keep the issuer, academic facts, signature and verification identity frozen.
+ function letterhead(school,official){
+   const tenant=window.EdusentiaShell?.state?.boot?.tenant;
+   const code=clean(school.tenant_code).toUpperCase();
+   const active=clean(tenant?.code||tenant?.tenant_code).toUpperCase();
+   if(code&&active&&code!==active)throw Error("Transcript belongs to another school. Reopen academic history.");
+   const matched=!!code&&code===active;
+   const settings=matched?tenant.settings||{}:{};
+   const safe=value=>{const text=clean(value);return text.includes("@")?"":text;};
+   const field=key=>safe(settings[key])||safe(school[key]);
+   const override=settings.transcript_letterhead;
+   const address=override&&clean(override.profile_address)===clean(settings.address)?safe(override.address):"";
+   const issuer=safe(school.school_name);
+   const name=(!official&&matched&&safe(tenant.name))||issuer;
+   if(!name)throw Error("A registered school name is required.");
+   return {name:name.toUpperCase(),address:address||field("address"),
+     motto:field("motto").replace(/\s*[,•]\s*/g," • "),phone:field("phone"),
+     website:field("website").replace(/^https?:\/\//i,"").replace(/\/$/,"")};
+ }
  async function build(snapshot,deps,issue=null,year=""){
    const school=snapshot.school||{},student=snapshot.student||{},principal=snapshot.principal||{};
    const records=published(snapshot).filter(r=>!year||yearKey(r)===year);
    if(!student.id||!clean(student.full_name)||!clean(school.school_name)||!records.length)
      throw Error("School, student and published academic records are required.");
    if(!records.some(r=>r.subjects.length))throw Error("No recorded published marks for this selection.");
+   const identity=letterhead(school,!!issue);
    const pdf=writer(deps.fonts||await fonts()),pages=[];
    const toJpeg=deps.jpeg||jpeg;
    if(school.logo_url||school.logo_path){
@@ -242,14 +263,16 @@
    function start(group){
      p=pdf.page();pages.push(p);y=24;
      p.rect(18,y,W-36,1.3,gold);y+=21;
-     const name=clean(school.school_name).toUpperCase();
-     const lines=pdf.wrap(name,A-125,19,"S");
-     for(const line of lines){centered(line,y,19,"S",navy);y+=19;}
-     y-=6;
-     for(const [value,color] of [[school.address,ink],[school.motto,"866A13"],[[school.phone,school.email].filter(Boolean).join("   |   "),navy],[school.website,navy]]){
-       for(const line of pdf.wrap(value,A-130,8.3,"R")){centered(line,y,8.3,"R",color);y+=10;}
+     const titleSize=Math.max(17,Math.min(22,(A-132)*22/pdf.measure(identity.name,22,"S")));
+     const lines=pdf.wrap(identity.name,A-130,titleSize,"S");
+     y+=7;
+     for(const line of lines){centered(line,y,titleSize,"S",navy);y+=titleSize;}
+     y+=14-titleSize;
+     for(const [value,color,size,font] of [[identity.address,ink,10,"R"],[identity.motto,"B66906",8,"R"],
+       [identity.phone,navy,9,"S"],[identity.website,navy,9,"S"]]){
+       for(const line of pdf.wrap(value,A-138,size,font)){centered(line,y,size,font,color);y+=10;}
      }
-     p.image("Logo",L,31,62,65);y=Math.max(y+8,105);
+     p.image("Logo",L,35,70,72);y=Math.max(y+7,112);
      centered("ACADEMIC TRANSCRIPT",y,17,"S",navy);
      y+=14;
      centered(issue?"OFFICIAL ACADEMIC RECORD":"UNOFFICIAL PREVIEW  |  NOT VALID FOR CERTIFICATION",y,8.5,"B","856307");
@@ -355,9 +378,11 @@
        p.text("Not issued",R-110,735,9,"R",muted,"center");
      }
      if(p.legend)p.legend(p,782);
-     centered(issue?"Scan the QR code to confirm current validity with the issuing school.":"For review only. An official transcript requires authorized issuance.",794,8.3,"S",navy);
+     fit("THE LOGO OF THE INSTITUTION IS PRINTED IN COLOUR     BLACK AND WHITE DOCUMENT IS NOT OFFICIAL",M,794,A,9,"S","000000","center");
      p.rect(18,798,W-36,1.1,gold);p.rect(18,803,W-36,2.4,navy);
-     centered("EDUSENTIA ENTERPRISE NEON EDITION   |   "+(issue?"OFFICIAL":"UNOFFICIAL PREVIEW")+"   |   Page "+(i+1)+" of "+pages.length,821,7.5,"B",muted);
+     const suffix=" | "+(issue?"OFFICIAL":"UNOFFICIAL PREVIEW")+" | Page "+(i+1)+" of "+pages.length;
+     const footer=pdf.wrap(identity.name+suffix,A,7.5,"B");
+     footer.forEach((line,n)=>centered(line,821+(n-(footer.length-1)/2)*9,7.5,"B",muted));
    });
    return pdf.finish();
  }

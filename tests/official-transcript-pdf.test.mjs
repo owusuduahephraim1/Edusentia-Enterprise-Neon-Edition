@@ -35,9 +35,9 @@ const immutable={
 const fonts=JSON.parse(fs.readFileSync("frontend/assets/transcript/fonts-v1.json","utf8"));
 const reverse=Object.fromEntries(Object.entries(fonts).filter(([,v])=>v.glyphs).map(([f,v])=>
  [f,new Map(Object.entries(v.glyphs).map(([k,[id]])=>[id,String.fromCodePoint(+k)]))]));
-function harness(){
+function harness(tenant){
   const log=[],pages=[],seen={signaturePaths:[],urls:[],signatureDraws:0};
-  const window={};
+  const window={EdusentiaShell:{state:{boot:{tenant}}}};
   vm.runInNewContext(source,{window,console,Blob,atob});
   const api=window.EdusentiaOfficialTranscriptPdf;
   const image={width:150,height:65,bytes:Uint8Array.of(255,216,255,217)};
@@ -131,7 +131,7 @@ test("unavailable stored signature rejects instead of outputting an unsigned off
 });
 
 test("official download is gated to valid frozen issuance while preview remains clearly unofficial",()=>{
-  assert.ok(index.indexOf('src="official-transcript-pdf.js?v=20261224-a4-colour-grades-v1"')<index.indexOf('src="parity-enterprise-workspaces.js?v=20261215-user-actions-responsive-v2"'));
+  assert.ok(index.indexOf('src="official-transcript-pdf.js?v=20261224-issuer-letterhead-v2"')<index.indexOf('src="parity-enterprise-workspaces.js?v=20261215-user-actions-responsive-v2"'));
   assert.match(workspace,/currentIssuance=obj\(data\?\.current_issuance\)/);
   assert.match(workspace,/currentIssuance\.status==="valid"/);
   assert.match(workspace,/data-transcript-official-pdf/);
@@ -223,4 +223,40 @@ test("six letter grades fit the same footer without substituting numeric grades"
  const pdf=await x.inspect(await x.api.preview(s,x.deps));
  assert.equal(pdf.raw.split("\n").filter(l=>l.startsWith("BT /B ")&&l.includes(" 59.89 Tm ")).length,7);
  assert.ok(x.log.includes("[F=0–39.99]"));
+});
+
+test("matching public school profile corrects historical letterhead without changing the issued record",async()=>{
+ const tenant={code:"QAD-900001",name:"Current school",settings:{
+   address:"Town",transcript_letterhead:{profile_address:"Town",address:"Campus Road"},
+   motto:"Study, Service, Excellence",phone:"(+233) 000000000 / (+233) 111111111",
+   email:"private@example.invalid",website:"https://www.school.example/"
+ }};
+ for(const official of [false,true]){
+   const x=harness(tenant),issued=fixture();
+   issued.snapshot.school.email="login@school.invalid";
+   const original=structuredClone(issued);
+   if(official)await x.render(issued,x.deps);
+   else await x.inspect(await x.api.preview(issued.snapshot,x.deps));
+   const name=official?"EDUSENTIA QA SCHOOL":"CURRENT SCHOOL";
+   assert.deepEqual(x.log.slice(0,6),[name,"Campus Road","Study • Service • Excellence",tenant.settings.phone,"www.school.example","ACADEMIC TRANSCRIPT"]);
+   assert.ok(x.log.includes(name+" | "+(official?"OFFICIAL":"UNOFFICIAL PREVIEW")+" | Page 1 of 1"));
+   assert.ok(x.log.includes("THE LOGO OF THE INSTITUTION IS PRINTED IN COLOUR BLACK AND WHITE DOCUMENT IS NOT OFFICIAL"));
+   assert.doesNotMatch(x.log.join(" "),/@|EDUSENTIA ENTERPRISE NEON EDITION/);
+   assert.deepEqual(issued,original);
+ }
+ tenant.settings.address="Updated address";
+ const x=harness(tenant);
+ await x.render(fixture(),x.deps);
+ assert.ok(x.log.includes("Updated address"));
+ assert.ok(!x.log.includes("Campus Road"));
+});
+test("cross-school header mixing fails closed and legacy fallback never prints account email",async()=>{
+ const x=harness({code:"ABC-000002",settings:{address:"Wrong campus"}});
+ await assert.rejects(x.render(fixture(),x.deps),/another school/);
+ const y=harness(),issued=fixture();
+ issued.snapshot.school.email="account@example.invalid";
+ issued.snapshot.school.website="https://account@example.invalid";
+ await y.render(issued,y.deps);
+ assert.ok(y.log.includes("Test Campus, Ghana"));
+ assert.doesNotMatch(y.log.join(" "),/@/);
 });
