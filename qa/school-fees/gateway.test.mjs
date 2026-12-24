@@ -30,3 +30,36 @@ test('signed raw event and independently verified test charge',async()=>{
  assert.equal(verifyCharge(row,'r',p).amount,30000);
  for(const bad of [{domain:'live'},{status:'pending'},{currency:'USD'},{reference:'other'},{metadata:{}},{subaccount:{subaccount_code:'ACCT_other'}}])assert.throws(()=>verifyCharge(row,'r',{...p,...bad}));
 });
+
+import {evidence} from './gateway.mjs';
+test('a settlement requires the correct school, reference, transaction ID, currency and value',async()=>{
+ const order={ref:'order1',destination:row.subaccount,state:'posted',provider_id:'86',amount:'54500'};
+ const tx={domain:'test',id:86,amount:54500,currency:'GHS',reference:order.ref,channel:'card',status:'success',metadata:{purpose:'school-fee-test',school:row.id},subaccount:{subaccount_code:row.subaccount}};
+ const settlement={status:'success',domain:'test',currency:'GHS',id:12,subaccount:22};
+ let batch=settlement,entry=tx;
+ const api=async(_,path)=>{
+   if(path.startsWith('transaction/'))return tx;
+   if(path.startsWith('subaccount/'))return {id:22,subaccount_code:row.subaccount,business_name:row.name};
+   if(path.startsWith('settlement?'))return [batch];
+   return [entry];
+ };
+ const run=()=>evidence(key,row,order,'settlement','12',api);
+ assert.equal((await run()).status,'matched');
+ for(const bad of [{id:18},{status:'pending'},{domain:'live'},{currency:'USD'},{subaccount:23}]){
+   batch={...settlement,...bad};await assert.rejects(run());
+ }
+ batch=settlement;
+ for(const bad of [{id:19},{reference:'other'},{amount:123},{currency:'USD'}]){
+   entry={...tx,...bad};await assert.rejects(run());
+ }
+});
+test('reject unrelated or oversized refund and dispute evidence',async()=>{
+ const order={ref:'r',destination:row.subaccount,state:'posted',provider_id:'7',amount:'30000'};
+ const tx={domain:'test',status:'reversed',currency:'GHS',reference:'r',amount:30000,id:7,channel:'mobile_money',
+  metadata:{purpose:'school-fee-test',school:row.id},subaccount:{subaccount_code:row.subaccount}};
+ const refund={domain:'test',transaction:7,id:4,currency:'GHS',amount:10000,status:'processed'};
+ const run=(record,kind='refund')=>evidence(key,row,order,kind,'4',async(_,path)=>path.startsWith('transaction/')?tx:record);
+ assert.equal((await run(refund)).amount,10000);
+ for(const bad of [{transaction:8},{id:3},{currency:'USD'},{amount:-1},{amount:30001},{domain:'live'}])await assert.rejects(run({...refund,...bad}));
+ await assert.rejects(run({...refund,status:'open',transaction:11},'dispute'));
+});

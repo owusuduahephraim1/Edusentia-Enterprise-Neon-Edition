@@ -40,7 +40,10 @@ export async function start(key,s,ref,amount,email,api=provider){
  return data.authorization_url;
 }
 export function verifyCharge(s,ref,p){
- check(p.domain==='test'&&p.status==='success'&&p.currency==='GHS'&&p.reference===ref&&
+ check(p.status==='success');return identity(s,ref,p);
+}
+function identity(s,ref,p){
+ check(p.domain==='test'&&p.currency==='GHS'&&p.reference===ref&&
    p.metadata?.purpose==='school-fee-test'&&p.metadata.school===s.id&&p.subaccount?.subaccount_code===s.subaccount&&
    Number.isSafeInteger(p.amount)&&p.amount>0&&Number.isSafeInteger(p.id)&&p.id>0&&['card','mobile_money'].includes(p.channel));
  return {id:String(p.id),amount:p.amount,method:p.channel};
@@ -51,4 +54,37 @@ export async function signedEvent(raw,sig,secret){
  const key=await crypto.subtle.importKey('raw',enc.encode(secret),{name:'HMAC',hash:'SHA-512'},false,['verify']);
  check(await crypto.subtle.verify('HMAC',key,Uint8Array.from(sig.match(/../g),v=>parseInt(v,16)),enc.encode(raw)));
  return JSON.parse(raw);
+}
+
+// Re-read provider records. A notification or staff-supplied ID only locates a record.
+export async function evidence(key,s,order,kind,id,api=provider){
+ check(['settlement','refund','dispute'].includes(kind)&&/^[1-9]\d{0,15}$/.test(String(id))&&Number.isSafeInteger(Number(id)));
+ check(order.destination===s.subaccount&&order.state==='posted'&&order.provider_id);
+ const tx=await api(key,'transaction/verify/'+encodeURIComponent(order.ref));
+ check(tx.status==='success'||(kind!=='settlement'&&tx.status==='reversed'));
+ const verified=identity(s,order.ref,tx);
+ check(verified.id===order.provider_id&&verified.amount===Number(order.amount));
+ if(kind==='settlement'){
+   const account=await api(key,'subaccount/'+s.subaccount);
+   check(account.subaccount_code===s.subaccount&&account.business_name===s.name&&Number.isSafeInteger(account.id));
+   const payouts=await api(key,'settlement?subaccount='+s.subaccount+'&perPage=100');
+   const batch=payouts.find(x=>String(x.id)===String(id));
+   check(batch?.status==='success'&&batch.domain==='test'&&batch.currency==='GHS'&&
+     (batch.subaccount?.subaccount_code===s.subaccount||batch.subaccount===account.id));
+   const entries=await api(key,'settlement/'+id+'/transactions?perPage=100');
+   const entry=entries.find(x=>x.reference===order.ref&&String(x.id)===verified.id);
+   check(entry?.currency==='GHS'&&entry.amount===verified.amount&&entry.status==='success');
+   return {kind,id:String(id),status:'matched',amount:verified.amount};
+ }
+ const record=await api(key,kind+'/'+id);
+ const original=record.transaction;
+ check(String(record.id)===String(id)&&String(original?.id??original)===verified.id&&
+    (record.domain??original?.domain)==='test'&&(record.currency??original?.currency)==='GHS');
+ if(kind==='refund'){
+   check(Number.isSafeInteger(record.amount)&&record.amount>0&&record.amount<=verified.amount);
+   check(['pending','processing','processed','failed','needs-attention'].includes(record.status));
+   return {kind,id:String(id),status:record.status,amount:record.amount};
+ }
+ check(['pending','awaiting-merchant-feedback','awaiting-bank-feedback','resolved','open','archived'].includes(record.status));
+ return {kind,id:String(id),status:record.status,amount:verified.amount};
 }

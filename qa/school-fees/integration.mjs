@@ -63,6 +63,27 @@ try {
    await page.getByText('Continue to Paystack test').click();
    lines=await page.evaluate(()=>window.sent.lines);
    assert.deepEqual(lines,[{student:a,account:c,pesewas:30000},{student:b,account:d,pesewas:11000}]);
+   await page.evaluate(async()=>{
+     const main=document.querySelector('main');
+     main.replaceChildren();
+     window.fetch=async(url,{body})=>{
+       const request=JSON.parse(body);window.sent=request;
+       if(request.op==='list')return Response.json({staff:true,enabled:true,school:'Test School',code:'FQA-000001',
+         orders:[{ref:'SFTEST-FQA-000001-1234567890abcdef1234567890abcdef',amount:41000,state:'posted',receipts:[{receipt:'TEST-01',pesewas:30000},{receipt:'TEST-02',pesewas:11000}],
+          cases:[{kind:'settlement',status:'matched',outcome:'matched',amount:41000},{kind:'dispute',status:'open',outcome:'review',amount:41000}]}]});
+       return Response.json({state:'review'});
+     };
+     await mountSchoolFeeTest(main);
+   });
+   await page.getByLabel('Provider record type').selectOption('dispute');
+   await page.getByPlaceholder('Paystack record ID').fill('88');
+   await page.getByText('Verify record').click();
+   await page.getByText('Result: review.',{exact:false}).waitFor();
+   assert.equal(await page.evaluate(()=>window.sent.op),'reconcile');
+   assert.equal(await page.evaluate(()=>window.sent.id),'88');
+   assert.equal(await page.locator('.case').count(),2);
+   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+   await page.screenshot({path:'checkout-review-'+width+'.png',fullPage:true});
    await page.close();
   }
  }finally{await browser.close()}
@@ -91,5 +112,34 @@ try {
  const staff=await (await call({op:'list'},{...ctx,userId:id(),role:'accountant',assuranceLevel:2})).json();
  assert.equal(staff.orders[0].receipts.length,2);
  assert.equal(Number((await db.query('select sum(balance) as due from finance_fee_account_balances')).rows[0].due),245);
+ const original=globalThis.fetch;
+ const staffUser={...ctx,userId:id(),role:'accountant',assuranceLevel:2};
+ const inspect=(kind,id,user=staffUser)=>call({op:'reconcile',ref:payment.ref,kind,id},user);
+ globalThis.fetch=async(url,opts)=>{
+   if(url.endsWith('/refund/99'))return Response.json({status:true,data:{status:'processed',id:99,domain:'test',currency:'GHS',transaction:6789,amount:41000}});
+   if(url.endsWith('/dispute/88'))return Response.json({status:true,data:{status:'open',id:88,transaction:{id:6789,domain:'test',currency:'GHS'}}});
+   if(url.includes('/settlement?'))return Response.json({status:true,data:[{id:77,currency:'GHS',domain:'test',subaccount:42,status:'success'}]});
+   if(url.includes('/settlement/77/transactions'))return Response.json({status:true,data:[{id:6789,amount:41000,currency:'GHS',reference:payment.ref,status:'success'}]});
+   if(url.includes('/subaccount/'))return Response.json({status:true,data:{id:42,subaccount_code:school.subaccount,business_name:school.name}});
+   return original(url,opts);
+ };
+ assert.equal((await inspect('refund','99',ctx)).status,409);
+ assert.equal((await inspect('settlement','77',{...staffUser,assuranceLevel:1})).status,409);
+ assert.equal((await (await inspect('settlement','77')).json()).state,'matched');
+ const refundBody=JSON.stringify({event:'refund.processed',data:{id:99,transaction_reference:payment.ref}});
+ const refundSig=createHmac('sha512',key).update(refundBody).digest('hex');
+ const refundHook=()=>feeHook(new Request('https://example.invalid/api/test-school-fees/webhook',{method:'POST',headers:{'x-paystack-signature':refundSig},body:refundBody}),env);
+ assert.equal((await refundHook()).status,200);
+ assert.equal((await refundHook()).status,200);
+ assert.equal((await (await inspect('refund','99')).json()).state,'applied');
+ assert.equal((await (await inspect('dispute','88')).json()).state,'review');
+ assert.equal(Number((await db.query('select sum(balance) as due from finance_fee_account_balances')).rows[0].due),655);
+ assert.equal((await db.query("select * from finance_fee_transactions where entry_type='refund'")).rowCount,2);
+ const after=(await (await call({op:'list'},staffUser)).json()).orders[0];
+ assert.equal(after.cases.length,3);
+ assert.equal(after.receipts.length,2);
+ const family=(await (await call({op:'list'})).json()).orders[0];
+ assert.deepEqual(family.cases.map(c=>[c.kind,c.id]),[['refund',null]]);
+ console.log('PASS settlement match, duplicate full refund, restricted evidence and dispute review');
  console.log('PASS synthetic two-child checkout, routing, repeated webhook, receipts, staff review and exact balance');
 }finally{await db.query('rollback');await db.end()}

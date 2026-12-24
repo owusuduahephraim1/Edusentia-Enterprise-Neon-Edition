@@ -2,7 +2,7 @@ import type { Env, SessionContext } from './types';
 import { tenantTx } from './db';
 import { tenantDb } from './tenant-db';
 import { json, readJson } from './http';
-import { check, school, selection, provider, start, verifyCharge, signedEvent } from './gateway.mjs';
+import { check, school, selection, provider, start, verifyCharge, signedEvent, evidence } from './gateway.mjs';
 
 type TestEnv=Env&{SCHOOL_FEE_TEST_SECRET?:string};
 const codeOf=(ref:string)=>{
@@ -22,10 +22,24 @@ async function reconcile(env:TestEnv,ref:string){
  const [result]=await sql`select fee_test.finalize(${ref},${s.id}::uuid,${s.subaccount},${p.amount}::bigint,${p.id},${p.method}) state`;
  return result.state;
 }
+async function inspectRecord(env:TestEnv,ref:string,kind:string,id:string){
+ const s=school(env,codeOf(ref));
+ const sql=tenantDb(env,s.db);
+ const [order]=await sql`select ref,state,amount,provider_id,destination from fee_test.orders
+   where ref=${ref} and tenant=${s.id}::uuid and destination=${s.subaccount}`;
+ check(order);
+ const p=await evidence(env.SCHOOL_FEE_TEST_SECRET,s,order,kind,id);
+ const [result]=await sql`select fee_test.observe(${ref},${s.id}::uuid,${s.subaccount},${order.provider_id},${p.kind},${p.id},${p.status},${p.amount}::bigint) state`;
+ return result.state;
+}
 export async function feeHook(request:Request,env:TestEnv){
  try{
   const evt=await signedEvent(await request.text(),request.headers.get('x-paystack-signature'),env.SCHOOL_FEE_TEST_SECRET);
   if(evt.event==='charge.success')await reconcile(env,evt.data.reference);
+  if(/^(refund[.](processed|failed|pending|processing)|charge[.]dispute[.](create|resolve|remind))$/.test(evt.event)){
+    const ref=evt.data.transaction_reference??evt.data.transaction?.reference;
+    await inspectRecord(env,ref,evt.event.startsWith('refund.')?'refund':'dispute',String(evt.data.id));
+  }
   return json({received:true});
  }catch{return new Response(null,{status:400})}
 }
@@ -46,9 +60,17 @@ export async function feeTest(request:Request,env:TestEnv,ctx:SessionContext){
   }
   if(body.op==='list'){
    const [active]=await sql`select enabled from fee_test.activation where tenant=${s.id}::uuid and destination=${s.subaccount}`;
-   const rows=await sql`select ref,state,amount,receipts,created from fee_test.orders
+   const rows=await sql`select o.ref,o.state,o.amount,o.receipts,o.created,
+    coalesce((select jsonb_agg(jsonb_build_object('kind',c.kind,'status',c.status,'outcome',c.result,
+       'amount',c.amount,'id',case when ${staff}::boolean then c.external_id else null end) order by c.updated_at desc)
+       from fee_test.cases c where c.ref=o.ref and (${staff}::boolean or c.kind='refund')),'[]'::jsonb) cases
+    from fee_test.orders o
      where tenant=${s.id}::uuid and (${staff}::boolean or payer=${ctx.userId}::uuid) order by created desc limit 100`;
    return json({school:s.name,code:s.code,orders:rows,staff,enabled:active?.enabled===true,approval:admin?{school:s.id,expected:s.subaccount}:undefined});
+  }
+  if(body.op==='reconcile'){
+   check(staff&&codeOf(body.ref)===s.code);
+   return json({state:await inspectRecord(env,body.ref,body.kind,body.id)});
   }
   if(body.op==='check'){
    check(codeOf(body.ref)===s.code);
