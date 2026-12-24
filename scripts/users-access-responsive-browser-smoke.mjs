@@ -200,7 +200,7 @@ try{
       guide:{rows:[{grade:"A",remark:"Excellent",min_mark:90,max_mark:100},{grade:"B",remark:"Good",min_mark:70,max_mark:89}]},
       positions:[],principal:{full_name:"Test Principal"}},
      subjects:[{subject:"Arts",grade:"A",total_score:90},{subject:"Maths",grade:"B",total_score:80}]}:
-    {children:[{id:"hidden-id",reports:[{status:"draft",term_name:"Internal draft"},{id:"r",status:"published",term_name:"Term one",average:85,publication:{id:"pub"}}],statement:{outstanding:1250,accounts:[],payments:[{receipt_no:'G-01',amount:20,transaction_date:'2026-12-15'}]}}]}};
+    {children:[{id:"hidden-id",reports:[{status:"draft",term_name:"Internal draft"},{id:"r",status:"published",term_name:"Term one",average:85,publication:{id:"pub"}}],statement:{outstanding:1250,accounts:[{balance_remaining:true,balance:"545.00",term_name:"Term 1"},{balance_remaining:true,balance:705,term_name:"Term 2"},{balance_remaining:false,balance:0,term_name:"Term 3"}],payments:[{receipt_no:'G-01',amount:20,transaction_date:'2026-12-15'}]}}]}};
    const now=Date.now();
    const updates=["attendance","report"].map((kind,i)=>({id:"n"+i,kind,detail:"Test update "+i,due_at:new Date(now-i*86400000).toISOString(),read_at:null}));
    window.fetch=async(url,opts)=>{
@@ -304,6 +304,9 @@ try{
     assert.equal(await page.locator(".gw-exceptions .gw-row").count(),0);await click("days");assert.equal(await page.locator(".gw-exceptions .gw-row").count(),2);
    }
    if(name==="family_fees"){
+    assert.match(visible,/545\.00 due/);
+    assert.match(visible,/705\.00 due/);
+    assert.doesNotMatch(visible,/₵\u200b?1\.00 due/);
     assert(await page.locator(".gw-balance h2").evaluate(el=>el.clientHeight<parseFloat(getComputedStyle(el).lineHeight)*1.5),"Balance should fit one line at "+width);
     await click("receipt");assert.match(await page.locator("dialog").innerText(),/G-01/);await click("close");
     await click("momo");assert.match(await page.locator("dialog a").getAttribute("href"),/^mailto:fees@school.invalid/);await click("close");

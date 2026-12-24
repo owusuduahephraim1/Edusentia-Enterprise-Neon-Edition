@@ -151,7 +151,18 @@
   const blocked=child=>record(child)?.financial_hold?.block_grade_details;
   const list=child=>blocked(child)?[]:(record(child)?.reports||[]).filter(r=>r.status==="published");
   const statement=child=>fees.value?.children?.find(x=>x.id===child.id)?.statement;
-  const balance=child=>{const st=statement(child);return st?.outstanding??(st?.accounts?.length?st.accounts.reduce((s,a)=>s+Math.max(Number(a.balance_remaining??a.balance),0),0):null);};
+  // balance_remaining is a yes/no flag. Only the numeric ledger fields are amounts.
+  const amount=v=>(typeof v==="number"||typeof v==="string"&&v.trim())&&Number.isFinite(Number(v))?Number(v):null;
+  const balance=child=>{
+   const st=statement(child),total=amount(st?.outstanding);
+   if(total!==null)return Math.max(total,0);
+   if(!st?.accounts?.length||st.accounts.some(a=>amount(a.balance)===null))return null;
+   return st.accounts.reduce((sum,a)=>sum+Math.max(0,Math.round(amount(a.balance)*100)),0)/100;
+  };
+  const termBalance=a=>{
+   const n=amount(a.balance);
+   return n===null?"Balance unavailable":cash(Math.abs(n))+(n<0?" credit":" due");
+  };
   const currentReport=child=>list(child).find(r=>r.term_name===child.term&&r.academic_year_name===child.school_year)||list(child)[0];
   const rows=k?list(k):[],a=summary(k?.attendance||[]),st=k&&statement(k);
   const profile=(child,detail=false,switchable=true)=>`<div class="gw-profile">
@@ -307,7 +318,7 @@
    const due=balance(k),payments=st.payments||[],accounts=st.accounts||[];
    const paid=payments.filter(p=>!p.reversed).reduce((total,p)=>total+Number(p.amount),0);
    return `<section class="gw-hero gw-balance"><div><span>Balance due</span><h2>${cash(due)}</h2><p>${due===null?"No balance posted":due>0?"Outstanding school fees":"You’re all paid up"}</p></div>${icon("shield")}</section>`+
-    childCard()+`<div class="gw-grid">${card("Total paid",`<b class="gw-amount">${cash(paid)}</b><small>All recorded payments</small>`+accounts.map(a=>line(period(a),cash(a.balance_remaining??a.balance)+" due")).join("")+
+    childCard()+`<div class="gw-grid">${card("Total paid",`<b class="gw-amount">${cash(paid)}</b><small>All recorded payments</small>`+accounts.map(a=>line(period(a),termBalance(a))).join("")+
       (due>0?action("Request MoMo instructions","momo","","momo","wallet"):""))}
      ${card("Payment history",payments.map((p,i)=>`<div class="gw-payment">${tile(p.reversed?"cross":"check",p.reversed?"pink":"green")}<div><strong>${esc(p.receipt_no||"School fees")}</strong><small>${esc([date(p.transaction_date),p.method].filter(Boolean).join(" · "))}</small></div><div><b>${cash(p.amount)}</b>${p.reversed?"<small>Reversed</small>":p.receipt_no?action("Receipt","receipt",i,"link"):"<small>Paid</small>"}</div></div>`).join("")||note("No payments yet. Your payment history will appear here."))}</div>`;
   }
