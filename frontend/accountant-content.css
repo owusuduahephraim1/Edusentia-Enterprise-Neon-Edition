@@ -171,3 +171,11 @@
 @media(min-width:1351px) and (max-width:1550px){
  #appShell.accounts-portal #content .ac .finance-metrics:not(.ac-wide) .ac-kpi:nth-child(-n+3) strong{font-size:clamp(20px,1.56vw,24px)!important}
 }
+#financeDialog:has(#feeDeleteForm){width:min(560px,92vw)!important;padding:0!important}
+#financeDialog:has(#feeDeleteForm) .modal-frame{width:100%!important}
+#feeDeleteForm p{margin:0;line-height:1.55}
+#feeDeleteForm .button-row{justify-content:flex-end}
+@media(max-width:767px){
+ #feeDeleteForm .button-row{display:grid;grid-template-columns:1fr}
+ #feeDeleteForm .button{width:100%!important;min-height:48px!important}
+}
