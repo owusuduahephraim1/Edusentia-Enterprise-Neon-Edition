@@ -230,7 +230,7 @@
   }
 
   function enterpriseTranscriptCsv(transcript={}){
-    const student=obj(transcript.student),records=arr(transcript.academic_records),cell=v=>'"'+String(v??"").replaceAll('"','""')+'"',lines=["student,admission_number,academic_year,term,class,report_number,subject,score,grade,remark"];
+    const student=obj(transcript.student),records=window.EdusentiaOfficialTranscriptPdf?.published(transcript)??arr(transcript.academic_records),cell=v=>'"'+String(v??"").replaceAll('"','""')+'"',lines=["student,admission_number,academic_year,term,class,report_number,subject,score,grade,remark"];
     for(const record of records){
       const subjects=arr(record.subjects);
       if(!subjects.length)lines.push([student.full_name,student.admission_no,record.academic_year_name,record.term_name,record.class_name,record.report_number,"","","",""].map(cell).join(","));
@@ -238,25 +238,18 @@
     }
     return lines.join("\n");
   }
-  function enterpriseTranscriptPreview(transcript={}){
-    const student=obj(transcript.student),records=arr(transcript.academic_records),school=window.EdusentiaShell?.state?.boot?.tenant||{},w=window.open("","_blank");
-    if(!w){notify("Transcript preview blocked","Allow pop-ups for this school workspace and try again.","warning");return;}
-    const periods=records.map(record=>'<section><h3>'+esc((record.academic_year_name||"Academic year")+" • "+(record.term_name||"Term"))+'</h3><p><b>Class:</b> '+esc(record.class_name||"—")+' &nbsp; <b>Report:</b> '+esc(record.report_number||"—")+' &nbsp; <b>Average:</b> '+Number(record.average||0).toFixed(1)+'%</p>'+(arr(record.subjects).length?'<table><thead><tr><th>Subject</th><th>Score</th><th>Grade</th><th>Remark</th></tr></thead><tbody>'+arr(record.subjects).map(subject=>'<tr><td>'+esc(subject.subject_name||"Subject")+'</td><td>'+esc(Number(subject.total_score||0).toFixed(1))+'</td><td>'+esc(subject.grade||"—")+'</td><td>'+esc(subject.remark||"")+'</td></tr>').join("")+'</tbody></table>':'<p>No published subject results.</p>')+'</section>').join("");
-    w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>Academic Transcript Preview</title><style>@page{size:A4;margin:12mm}body{font:11pt Arial,sans-serif;color:#17233b;max-width:900px;margin:24px auto;padding:0 20px}header{border-bottom:3px solid #123a79;margin-bottom:16px}h1{margin:0}h2{color:#123a79}.meta{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;padding:12px;background:#f4f7fb}.rule{margin:14px 0;padding:10px;border:1px solid #d8e0ec;background:#f8fafc}table{width:100%;border-collapse:collapse}th,td{border-bottom:1px solid #d8e0ec;padding:7px;text-align:left}.watermark{position:fixed;top:45%;left:10%;right:10%;text-align:center;transform:rotate(-25deg);font-size:64px;color:#123a7910;font-weight:800}.actions{margin-bottom:15px}@media print{.actions{display:none}}</style></head><body><div class="watermark">UNOFFICIAL PREVIEW</div><div class="actions"><button onclick="window.print()">Print / Save as PDF</button></div><header><h1>'+esc(school.name||"School")+'</h1><h2>Academic Transcript Preview</h2></header><div class="meta"><div><small>Student</small><br><b>'+esc(student.full_name||"Student")+'</b></div><div><small>Admission number</small><br><b>'+esc(student.admission_no||"—")+'</b></div><div><small>Status</small><br><b>'+esc(String(student.status||"active").replaceAll("_"," "))+'</b></div></div><div class="rule">Transcript rule: latest currently valid published report per term only. Draft, submitted, approved-only, withdrawn, revoked and superseded report versions are excluded.</div>'+periods+'</body></html>');
-    w.document.close();
-  }
-  function enterpriseTranscriptPdfBlob(transcript={}){
-    const student=obj(transcript.student),records=arr(transcript.academic_records),lines=[(window.EdusentiaShell?.state?.boot?.tenant?.name||"School"),"ACADEMIC TRANSCRIPT PREVIEW","Student: "+(student.full_name||"Student"),"Admission number: "+(student.admission_no||"—"),""];
-    for(const record of records){
-      lines.push((record.academic_year_name||"Academic year")+" | "+(record.term_name||"Term")+" | "+(record.class_name||"Class")+" | Average "+Number(record.average||0).toFixed(1)+"%");
-      for(const subject of arr(record.subjects))lines.push("  "+(subject.subject_name||"Subject")+" | "+Number(subject.total_score||0).toFixed(1)+" | "+(subject.grade||"—")+" | "+(subject.remark||""));
-      lines.push("");
-    }
-    const clean=v=>String(v??"").normalize("NFKD").replace(/[^\x20-\x7E]/g,"?").replace(/([\\()])/g,"\\$1"),pages=[];for(let i=0;i<lines.length;i+=48)pages.push(lines.slice(i,i+48));if(!pages.length)pages.push(["ACADEMIC TRANSCRIPT PREVIEW"]);
-    const count=3+pages.length*2,offsets=new Array(count+1).fill(0);let pdf="%PDF-1.4\n";const add=(id,body)=>{offsets[id]=pdf.length;pdf+=id+" 0 obj\n"+body+"\nendobj\n";},pageIds=pages.map((_,i)=>4+i*2),contentIds=pages.map((_,i)=>5+i*2);
-    add(1,"<< /Type /Catalog /Pages 2 0 R >>");add(2,"<< /Type /Pages /Kids ["+pageIds.map(id=>id+" 0 R").join(" ")+"] /Count "+pages.length+" >>");add(3,"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>");
-    pages.forEach((page,index)=>{const stream=["BT","/F1 10 Tf","50 800 Td","14 TL"];page.forEach((line,i)=>{if(i)stream.push("T*");stream.push("("+clean(line)+") Tj");});stream.push("ET");const content=stream.join("\n");add(pageIds[index],"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /Font << /F1 3 0 R >> >> /Contents "+contentIds[index]+" 0 R >>");add(contentIds[index],"<< /Length "+content.length+" >>\nstream\n"+content+"\nendstream");});
-    const xref=pdf.length;pdf+="xref\n0 "+(count+1)+"\n0000000000 65535 f \n";for(let i=1;i<=count;i++)pdf+=String(offsets[i]).padStart(10,"0")+" 00000 n \n";pdf+="trailer\n<< /Size "+(count+1)+" /Root 1 0 R >>\nstartxref\n"+xref+"\n%%EOF";return new Blob([pdf],{type:"application/pdf"});
+  function transcriptAssets(){
+    return {
+      readPrivateImage:async path=>{
+          const blob=await api().downloadFile(path);
+          if(blob.type&&!/^image\/(png|jpeg|webp)$/i.test(blob.type))
+            throw new Error("The Principal signature must be a PNG, JPEG, or WebP image.");
+          return idCardBlobImage(blob);
+        },
+        loadSchoolLogo:window.EdusentiaOfficialTranscriptPdf.loadSchoolLogo,
+        verificationUrl:officialDocumentVerificationUrl,
+        qrCanvas:idCardQrCanvas
+      };
   }
   // The official download is derived solely from an immutable valid issuance.
   // This does not overwrite the separate, clearly labelled unofficial preview.
@@ -273,28 +266,9 @@
     if(button)button.disabled=true;
     try{
       const verification=obj(await certified("verify_transcript",{token:issuance.verification_token}));
-      if(verification.valid!==true||verification.status!=="valid"||String(verification.transcript_number||"")!==String(issuance.transcript_number))
+      if(!issuance.snapshot_checksum||verification.snapshot_checksum!==issuance.snapshot_checksum||verification.valid!==true||verification.status!=="valid"||String(verification.transcript_number||"")!==String(issuance.transcript_number))
         throw new Error("This transcript no longer verifies as the current authentic issuance. Refresh the academic history before downloading.");
-      const deps={
-        readPrivateImage:async path=>{
-          const blob=await api().downloadFile(path);
-          if(blob.type&&!/^image\/(png|jpeg|webp)$/i.test(blob.type))
-            throw new Error("The Principal signature must be a PNG, JPEG, or WebP image.");
-          return idCardBlobImage(blob);
-        },
-        loadSchoolLogo:async school=>{
-          const reference=school.logo_url||school.logo_path||"";
-          return loadImage(await logoPreviewSource(reference));
-        },
-        verificationUrl:officialDocumentVerificationUrl,
-        qrCanvas:idCardQrCanvas,
-        safeColour:idCardSafeColour,
-        drawImageContain,
-        drawSignature:idCardDrawSignatureOnLine,
-        canvasBlob:idCardCanvasBlob,
-        imagesPdf:idCardImagesPdf,
-        releaseCanvas:idCardReleaseCanvas
-      };
+      const deps=transcriptAssets();
       const pdf=await window.EdusentiaOfficialTranscriptPdf.render(issuance,deps);
       const file=idCardFilename(issuance.transcript_number,"transcript")+"_"+idCardFilename(issuance.snapshot?.student?.full_name,"student")+"_Official_Transcript.pdf";
       await downloadBlob(file,pdf);
@@ -472,10 +446,10 @@
       const students=arr(found?.rows).map(row=>({...row,full_name:row.full_name||[row.first_name,row.middle_name,row.last_name].filter(Boolean).join(" ")}));
       if(local.history.studentId&&!students.some(row=>String(row.id)===String(local.history.studentId)))local.history.studentId="";
       const selected=local.history.studentId||students[0]?.id||"";local.history.studentId=selected;
-      const data=selected?await certified("get_student_academic_history",{target_student_id:selected}):null,transcript=obj(data?.transcript),student=obj(transcript.student),records=arr(transcript.academic_records),lifecycle=arr(transcript.lifecycle),issuances=arr(data?.issuances);
+      const data=selected?await certified("get_student_academic_history",{target_student_id:selected}):null,transcript=obj(data?.transcript),student=obj(transcript.student),records=window.EdusentiaOfficialTranscriptPdf?.published(transcript)??arr(transcript.academic_records),lifecycle=arr(transcript.lifecycle),issuances=arr(data?.issuances);
       const currentIssuance=obj(data?.current_issuance),officialPdfAvailable=["system_admin","principal"].includes(role())&&currentIssuance.status==="valid"&&Boolean(currentIssuance.snapshot?.academic_records?.length)&&Boolean(currentIssuance.verification_token);
       const studentOptions='<option value="">Select student</option>'+students.map(row=>'<option value="'+esc(row.id)+'" '+(String(row.id)===String(selected)?"selected":"")+'>'+esc(row.full_name||"Student")+(row.admission_no?" • "+esc(row.admission_no):"")+'</option>').join("");
-      const recordHtml=records.length?records.map(record=>'<article class="panel pad" style="margin-top:12px"><div class="section-title"><div><h4>'+esc((record.academic_year_name||"Academic year")+" • "+(record.term_name||"Term"))+'</h4><p>'+esc(record.class_name||"Class")+' • '+esc(record.report_number||"")+'</p></div><strong>'+Number(record.average||0).toFixed(1)+'%</strong></div>'+(arr(record.subjects).length?'<div class="table-wrap"><table><thead><tr><th>Subject</th><th>Score</th><th>Grade</th><th>Remark</th></tr></thead><tbody>'+arr(record.subjects).map(subject=>'<tr><td>'+esc(subject.subject_name||"Subject")+'</td><td>'+Number(subject.total_score||0).toFixed(1)+'</td><td>'+esc(subject.grade||"—")+'</td><td>'+esc(subject.remark||"")+'</td></tr>').join("")+'</tbody></table></div>':empty("No subject results recorded."))+'</article>').join(""):empty("No cumulative academic record");
+      const recordHtml=records.length?records.map(record=>'<article class="panel pad" style="margin-top:12px"><div class="section-title"><div><h4>'+esc((record.academic_year_name||"Academic year")+" • "+(record.term_name||"Term"))+'</h4><p>'+esc(record.class_name||"Class")+' • '+esc(record.report_number||"")+'</p></div><strong>'+(record.average==null?"—":Number(record.average).toFixed(1)+"%")+'</strong></div>'+(arr(record.subjects).length?'<div class="table-wrap"><table><thead><tr><th>Subject</th><th>Score</th><th>Grade</th><th>Remark</th></tr></thead><tbody>'+arr(record.subjects).map(subject=>'<tr><td>'+esc(subject.subject_name||"Subject")+'</td><td>'+Number(subject.total_score||0).toFixed(1)+'</td><td>'+esc(subject.grade||"—")+'</td><td>'+esc(subject.remark||"")+'</td></tr>').join("")+'</tbody></table></div>':empty("No subject results recorded."))+'</article>').join(""):empty("No cumulative academic record");
       const canReviewGhanaHistory=Boolean(selected)&&["system_admin","principal"].includes(role());
       const ghanaSchool=window.EdusentiaShell?.state?.boot?.tenant||{};
       const ghanaLevels=ghanaSchool.settings?.ghana_standards?.levels||[];
@@ -503,7 +477,7 @@
         '<button type="button" id="ghanaCandidateReview" class="button secondary">Review local assessment history</button>'+
         '<div id="ghanaCandidateResult" role="status" aria-live="polite"></div></section>':"";
       const issuanceHtml=issuances.length?'<div class="table-wrap"><table><thead><tr><th>Issued</th><th>Purpose</th><th>Verification</th><th>Status</th><th></th></tr></thead><tbody>'+issuances.map(item=>'<tr><td>'+formatDateTime(item.issued_at)+'</td><td>'+esc(item.purpose||"Academic transcript")+'</td><td><code>'+esc(item.verification_token||"—")+'</code></td><td>'+status(item.revoked_at?"revoked":item.status||"valid")+'</td><td><div class="table-actions">'+(item.verification_token?'<button class="button ghost small" data-transcript-copy="'+esc(item.verification_token)+'">Copy token</button><button class="button secondary small" data-transcript-verification-link="'+esc(item.verification_token)+'">Copy verification link</button>':"")+(officialPdfAvailable&&String(item.id)===String(currentIssuance.id)?'<button class="button primary small" data-transcript-official-pdf="'+esc(item.id)+'" type="button">Download official PDF</button>':"")+(!item.revoked_at&&role()==="principal"?'<button class="button danger small" data-transcript-revoke="'+esc(item.id)+'">Revoke</button>':"")+'</div></td></tr>').join("")+'</tbody></table></div>':empty("No official transcript has been issued");
-      byId("content").innerHTML=sectionHead("Student Academic History","Cumulative records, lifecycle events, transcripts, and public verification",selected?'<button id="issueTranscript" class="button primary" type="button">Issue transcript</button>':"")+
+      byId("content").innerHTML=sectionHead("Student Academic History","Cumulative records, lifecycle events, transcripts, and public verification",selected&&["system_admin","principal"].includes(role())?'<button id="issueTranscript" class="button primary" type="button">Issue transcript</button>':"")+
         '<section class="panel pad"><div class="form-grid"><label class="field"><span>Find student</span><input id="historySearch" type="search" value="'+esc(search)+'" placeholder="Search name or admission number"></label><label class="field"><span>Student</span><select id="historyStudent">'+studentOptions+'</select></label></div></section>'+
         (student.id?'<section class="panel pad" style="margin-top:18px"><div class="section-title"><h4>'+esc(student.full_name||"Student")+'</h4>'+status(student.status||"active")+'</div><div class="metric-row wrap"><div class="metric"><span>Admission number</span><strong>'+esc(student.admission_no||"—")+'</strong></div><div class="metric"><span>Academic periods</span><strong>'+records.length+'</strong></div><div class="metric"><span>Transcript issuances</span><strong>'+issuances.length+'</strong></div></div><div class="button-row" style="margin-top:15px"><button class="button ghost" id="enterpriseTranscriptPreview" type="button" '+(records.length?"":"disabled")+'>Preview transcript</button><button class="button outline" id="enterpriseTranscriptDownload" type="button" '+(records.length?"":"disabled")+'>Download transcript preview</button>'+(officialPdfAvailable?'<button class="button primary" id="enterpriseTranscriptOfficialDownload" type="button">Download official transcript PDF</button>':"")+'<button class="button secondary" id="enterpriseTranscriptCsv" type="button">Export CSV</button></div><div class="template-information" style="margin-top:12px"><span>Transcript rule: latest currently valid published report per term only. Draft, submitted, approved-only, withdrawn, revoked and superseded report versions are excluded.</span></div></section>':"")+
         '<section class="panel pad" style="margin-top:18px"><div class="section-title"><h4>Lifecycle</h4></div>'+(lifecycle.length?'<div class="timeline">'+lifecycle.map(item=>'<div class="timeline-item"><span class="timeline-dot"></span><div class="timeline-copy"><strong>'+esc(title(item.event_type||"Update"))+'</strong><small>'+formatDate(item.effective_date)+(item.reason?" • "+esc(item.reason):"")+'</small></div></div>').join("")+'</div>':'<p class="muted">No transfer, withdrawal, graduation, or reactivation event recorded.</p>')+'</section>'+
@@ -537,12 +511,22 @@
       });
       byId("historyStudent")?.addEventListener("change",()=>{local.history.studentId=byId("historyStudent").value;renderHistory();});
       let timer;byId("historySearch")?.addEventListener("input",()=>{clearTimeout(timer);timer=setTimeout(()=>{local.history.search=byId("historySearch").value.trim();local.history.studentId="";renderHistory();},250);});
-      byId("enterpriseTranscriptPreview")?.addEventListener("click",()=>enterpriseTranscriptPreview(transcript));
-      byId("enterpriseTranscriptDownload")?.addEventListener("click",()=>downloadBlob((student.full_name||"Student").replace(/[^A-Za-z0-9_-]+/g,"_")+"_Academic_Transcript_Preview.pdf",enterpriseTranscriptPdfBlob(transcript)));
+      window.EdusentiaOfficialTranscriptPdf?.bind(transcript,"enterprise");
       byId("enterpriseTranscriptOfficialDownload")?.addEventListener("click",e=>downloadOfficialIssuedTranscript(currentIssuance,e.currentTarget));
       byId("content").querySelectorAll("[data-transcript-official-pdf]").forEach(button=>button.onclick=()=>downloadOfficialIssuedTranscript(currentIssuance,button));
       byId("enterpriseTranscriptCsv")?.addEventListener("click",()=>downloadBlob((student.full_name||"Student").replace(/[^A-Za-z0-9_-]+/g,"_")+"_academic_history.csv",new Blob([enterpriseTranscriptCsv(transcript)],{type:"text/csv;charset=utf-8"})));
-      byId("issueTranscript")?.addEventListener("click",async()=>{openModal("Issue official transcript","A new issuance supersedes any currently valid transcript for this student.",'<label class="field"><span>Purpose</span><input id="enterpriseTranscriptPurpose" value="Academic transcript"></label>','<button class="button ghost" id="enterpriseTranscriptCancel">Cancel</button><button class="button primary" id="enterpriseTranscriptConfirm">Issue transcript</button>');byId("enterpriseTranscriptCancel").onclick=closeModal;byId("enterpriseTranscriptConfirm").onclick=async()=>{const b=byId("enterpriseTranscriptConfirm");b.disabled=true;try{await certified("issue_student_transcript",{target_student_id:selected,purpose_text:byId("enterpriseTranscriptPurpose").value.trim()});closeModal();notify("Transcript issued");await renderHistory();}catch(e){showMessage("enterpriseTranscriptMessage",friendly(e));}finally{b.disabled=false;}};});
+      byId("issueTranscript")?.addEventListener("click",async()=>{
+        if(!transcript.principal?.signature_path){notify("Signature required","Ask the School System Admin to configure the authorized Principal signature.","warning");return;}
+        if(!records.some(r=>arr(r.subjects).length)){notify("Transcript unavailable","No eligible published marks.","warning");return;}
+        openModal("Issue official transcript","All published academic years will be included. A new issuance supersedes the current transcript.",'<label class="field"><span>Purpose</span><input id="enterpriseTranscriptPurpose" value="Academic transcript"></label>','<button class="button ghost" id="enterpriseTranscriptCancel">Cancel</button><button class="button primary" id="enterpriseTranscriptConfirm">Issue transcript</button>');byId("enterpriseTranscriptCancel").onclick=closeModal;byId("enterpriseTranscriptConfirm").onclick=async()=>{const b=byId("enterpriseTranscriptConfirm");b.disabled=true;try{
+          const assets=transcriptAssets(),session=window.EdusentiaShell.state.session;
+          // Check readability before replacing a valid issuance.
+          await assets.readPrivateImage(transcript.principal.signature_path);
+          const seal=transcript.school?.stamp_path||transcript.school?.seal_path;
+          if(seal)await assets.readPrivateImage(seal);
+          await window.EdusentiaOfficialTranscriptPdf.preview(transcript,assets);
+          if(!b.isConnected||session!==window.EdusentiaShell.state.session)return;
+          await certified("issue_student_transcript",{target_student_id:selected,purpose_text:byId("enterpriseTranscriptPurpose").value.trim()});closeModal();notify("Transcript issued");await renderHistory();}catch(e){showMessage("enterpriseTranscriptMessage",friendly(e));}finally{b.disabled=false;}};});
       byId("content").querySelectorAll("[data-transcript-copy]").forEach(button=>button.onclick=async()=>{try{await navigator.clipboard.writeText(button.dataset.transcriptCopy);notify("Verification token copied");}catch{notify("Copy unavailable","Select and copy the token manually.","warning");}});
       byId("content").querySelectorAll("[data-transcript-verification-link]").forEach(button=>button.onclick=async()=>{
         try{await copyOfficialVerificationLink(button.dataset.transcriptVerificationLink,"transcript");}

@@ -148,6 +148,7 @@ run_once "0107_sba_existing_report_write_guard" "$DIR/0107_sba_existing_report_w
 # Universally enable the five-component school-approved rollout RPC and
 # future-school default. Existing scored schools are never auto-converted.
 run_once "0105_universal_five_component_sba" "$DIR/0105_universal_five_component_sba.sql"
+run_once "0108_transcript_publication_policy" "$DIR/0108_transcript_publication_policy.sql"
 
 # Schema, row-level security and restricted grants are mandatory even for the
 # empty template. Do not expose the Worker before the post-migration check.

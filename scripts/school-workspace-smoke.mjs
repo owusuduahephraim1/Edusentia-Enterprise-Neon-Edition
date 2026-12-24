@@ -534,5 +534,6 @@ for(const width of [1440,390]){
   assert.equal(await page.locator("[data-account-tab]").count(),0);
   await page.close();
 }
+await (await import("./transcript-browser-smoke.mjs")).transcriptSmoke(browser);
 assert.deepEqual(errors,[]);
 }finally{await browser.close();}

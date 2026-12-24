@@ -86,3 +86,29 @@ test("malformed public document reference never reaches backend",async()=>{
   assert.equal(x.pending.length,0);
   assert.equal(x.nodes.verificationLabel.textContent,"Invalid verification link");
 });
+
+test("transcript verification limits requests, isolates the requested school and omits academic and personal fields",async()=>{
+  const {stripTypeScriptTypes}=await import("node:module");
+  const lookups=[];
+  const context={
+    URL,error:(code,message,status)=>({status,code}),json:body=>({body,headers:new Headers()}),
+    db:()=>async(strings,school)=>[{database_name:school==="AAA-000001"?"first":"other"}],
+    tenantDb:(_,name)=>async()=>{
+      lookups.push(name);
+      return [{result:name==="first"?{found:true,valid:true,status:"valid",transcript_number:"QA-1",school_name:"Campus",
+        student_name:"Private",purpose:"Private",admission_no:"Private",snapshot:"Private",cumulative_average:73}:{found:false}}];
+    }
+  };
+  const handler=vm.runInNewContext(stripTypeScriptTypes(doc.replace(/^import .*$/gm,"").replace(/^export /gm,""))+"\nhandlePublicDocumentVerification",context);
+  const check=(school,success)=>handler(new Request("https://qa.invalid/api/public/document-verification?transcript="+token+"&school="+school),
+    success===undefined?{}:{TRANSCRIPT_VERIFY_LIMIT:{limit:async()=>({success})}},"qa");
+  assert.equal((await check("AAA-000001")).status,503);
+  assert.equal((await check("AAA-000001",false)).status,429);
+  assert.equal(lookups.length,0);
+  assert.equal((await check("BBB-000002",true)).body.verification.found,false);
+  assert.deepEqual(lookups,["other"]);
+  const data=(await check("AAA-000001",true)).body.verification;
+  assert.equal(data.valid,true);
+  assert.equal(data.document_number,"QA-1");
+  assert.deepEqual(Object.keys(data).sort(),["document_number","found","issued_at","kind","school_name","status","valid"]);
+});

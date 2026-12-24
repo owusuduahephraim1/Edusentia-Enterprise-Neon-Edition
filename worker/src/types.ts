@@ -1,4 +1,5 @@
 export interface Env {
+  TRANSCRIPT_VERIFY_LIMIT?: {limit(input:{key:string}):Promise<{success:boolean}>};
   DATABASE_URL: string;
   /** Separate master-only restricted login for renewal proposal operations. Never fall back to DATABASE_URL. */
   LICENSE_RENEWAL_DATABASE_URL?: string;

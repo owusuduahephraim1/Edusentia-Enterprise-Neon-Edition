@@ -13,7 +13,7 @@ const schoolAssets=[
   "enterprise-workspace-sky-theme.css",
   "tenant-class-teacher-workspace-parity-v1.js","parity-audit-security-finance.js",
   "guardian-workspace.js","guardian-workspace.css","tenant-attendance-register-pdf-v1.js","canonical-report-card-v1.js","native-smart-push-optin.js","tenant-student-services-v1.js",
-  "app.js",
+  "app.js","official-transcript-pdf.js",
   // System-wide Users and Access must be verified on the actual live
   // Cloudflare custom domain, not inferred from a successful GitHub merge.
   "parity-enterprise-workspaces.js","edusentia-billing.js",
@@ -89,6 +89,12 @@ function manifest(){
       if(selected.has(name))assert.equal(selected.get(name).ref,ref,"School and platform must share the same versioned URL for "+name);
       selected.set(name,{name,ref,sha256:hash(bytes),size:bytes.length});
     }
+  }
+  {
+    const name="assets/transcript/fonts-v1.json",bytes=file(name);
+    const fonts=JSON.parse(bytes);
+    assert(["R","B","S"].every(k=>fonts[k].glyphs[65]&&fonts[k].bytes.length>1000)&&worker.includes('"./'+name+'"'),"Missing transcript font assets");
+    selected.set(name,{name,ref:name,sha256:hash(bytes),size:bytes.length});
   }
   const loader=file("enterprise-sticky-headers-v8.js").toString("utf8");
   for(const name of ["school-admin.js","school-admin.css"]){

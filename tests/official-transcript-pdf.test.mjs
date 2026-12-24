@@ -32,51 +32,45 @@ const immutable={
     lifecycle:[]
   }
 };
+const fonts=JSON.parse(fs.readFileSync("frontend/assets/transcript/fonts-v1.json","utf8"));
+const reverse=Object.fromEntries(Object.entries(fonts).filter(([,v])=>v.glyphs).map(([f,v])=>
+ [f,new Map(Object.entries(v.glyphs).map(([k,[id]])=>[id,String.fromCodePoint(+k)]))]));
 function harness(){
   const log=[],pages=[],seen={signaturePaths:[],urls:[],signatureDraws:0};
-  const document={
-    createElement(type){
-      assert.equal(type,"canvas");
-      const ctx={
-        fillStyle:"",strokeStyle:"",font:"",lineWidth:1,textAlign:"left",
-        fillRect(){},strokeRect(){},beginPath(){},moveTo(){},lineTo(){},stroke(){},
-        drawImage(){},fillText(text){log.push(String(text));},
-        measureText(value){return {width:String(value).length*9};}
-      };
-      const canvas={width:0,height:0,getContext:()=>ctx};
-      pages.push(canvas);
-      return canvas;
-    }
-  };
   const window={};
-  vm.runInNewContext(source,{document,window,console});
-  const deps={
-    readPrivateImage:async path=>{seen.signaturePaths.push(path);return {width:150,height:65};},
+  vm.runInNewContext(source,{window,console,Blob,atob});
+  const api=window.EdusentiaOfficialTranscriptPdf;
+  const image={width:150,height:65,bytes:Uint8Array.of(255,216,255,217)};
+  const deps={fonts,jpeg:async x=>x,
+    readPrivateImage:async path=>{seen.signaturePaths.push(path);return image;},
     verificationUrl:(token,kind,school)=>{
       seen.urls.push({token,kind,school});
       return "https://verify.edusentia.com/?transcript="+token+"&school="+school.tenant_code;
     },
-    qrCanvas:async()=>({width:152,height:152}),
-    loadSchoolLogo:async()=>({width:200,height:200}),
-    safeColour:(value,fallback)=>value||fallback,
-    drawImageContain:()=>{},
-    drawSignature:()=>{seen.signatureDraws++;},
-    canvasBlob:async() =>new Blob(["JPEG"],{type:"image/jpeg"}),
-    imagesPdf:async (blobs,w,h,iW,iH)=>({pages:blobs.length,w,h,iW,iH}),
-    releaseCanvas:()=>{}
+    qrCanvas:async()=>image,loadSchoolLogo:async()=>image
   };
-  return {render:window.EdusentiaOfficialTranscriptPdf.render,deps,log,pages,seen};
+  async function inspect(blob){
+    const raw=Buffer.from(await blob.arrayBuffer()).toString("latin1");
+    assert.match(raw,/^%PDF-1.7/);
+    assert.match(raw,/\/ToUnicode/);
+    assert.match(raw,/\/FontFile2/);
+    assert.doesNotMatch(raw,/\/AcroForm/);
+    for(const [,f,str] of raw.matchAll(/BT \/([RBS]) [^\n]+?<([a-f0-9]+)> Tj ET/g))
+      log.push(str.match(/..../g).map(hex=>reverse[f].get(parseInt(hex,16))).join(""));
+    pages.push(...raw.match(/\/Type \/Page /g));
+    seen.signatureDraws=(raw.match(/\/Signature Do/g)||[]).length;
+    return {pages:pages.length,raw};
+  }
+  return {api,inspect,render:async(...args)=>inspect(await api.render(...args)),deps,log,pages,seen};
 }
 const fixture=()=>structuredClone(immutable);
 
 test("a current issued transcript renders official portrait A4 pages with academic facts and verification QR",async()=>{
   const x=harness(),pdf=await x.render(fixture(),x.deps);
   assert.equal(pdf.pages,1);
-  assert.equal(pdf.w,595.28);
-  assert.equal(pdf.h,841.89);
-  assert.equal(pdf.iW,1240);
-  assert.equal(pdf.iH,1754);
-  for(const value of ["OFFICIAL ACADEMIC TRANSCRIPT","Frozen Student A","QAD-TR-2026-000001","Mathematics","Integrated Science","85.0","82.5%","Frozen Principal"])
+  assert.match(pdf.raw,/\/MediaBox \[0 0 595.28 841.89\]/);
+  assert.match(pdf.raw,/\/QR Do/);
+  for(const value of ["ACADEMIC TRANSCRIPT","Frozen Student A","QAD-TR-2026-000001","Mathematics","Integrated Science","85.0","82.5%","Frozen Principal"])
     assert.ok(x.log.some(t=>t.includes(value)),"Missing "+value);
   assert.equal(x.seen.signatureDraws,1);
   assert.deepEqual(x.seen.signaturePaths,["tenants/synthetic/principal-signatures/frozen.png"]);
@@ -99,11 +93,11 @@ test("long transcripts paginate and repeat subject table headings without droppi
     subject_name:"Published subject "+(i+1),total_score:72+i%10,grade:"B",remark:"Satisfactory performance"
   }));
   const pdf=await x.render(issued,x.deps);
-  assert.ok(pdf.pages>=4);
+  assert.ok(pdf.pages>=2);
   assert.equal(x.log.filter(t=>t==="Published subject 83").length,1);
-  assert.ok(x.log.filter(t=>t==="SUBJECT").length>=4);
-  assert.equal(x.seen.signatureDraws,1);
-  assert.ok(x.log.some(t=>t==="Page "+pdf.pages+" of "+pdf.pages));
+  assert.ok(x.log.filter(t=>t==="Subject").length===pdf.pages);
+  assert.equal(x.seen.signatureDraws,pdf.pages);
+  assert.ok(x.log.some(t=>t.endsWith("Page "+pdf.pages+" of "+pdf.pages)));
 });
 
 test("revoked and superseded issuances cannot generate official PDFs",async()=>{
@@ -145,7 +139,7 @@ test("official download is gated to valid frozen issuance while preview remains 
   assert.match(workspace,/window\.EdusentiaOfficialTranscriptPdf\.render\(issuance,deps\)/);
   assert.match(workspace,/Official_Transcript\.pdf/);
   assert.match(workspace,/Download transcript preview/);
-  assert.match(workspace,/ACADEMIC TRANSCRIPT PREVIEW/);
+  assert.match(source,/UNOFFICIAL PREVIEW/);
 });
 
 test("official issuance includes school, Principal, immutable published results and digest validation",()=>{
@@ -156,4 +150,77 @@ test("official issuance includes school, Principal, immutable published results 
   assert.match(provider,/snapshot_checksum/);
   assert.match(provider,/public\.verify_transcript\(token uuid\)/);
   assert.match(provider,/i\.status='valid'/);
+});
+
+test("latest valid report, missing results and genuine zeros",()=>{
+ const {api}=harness(),r=fixture().snapshot.academic_records[0];
+ const records=api.published({academic_records:[r,{...r,publication_revision:2,average:0,
+   subjects:[{subject_name:"A",total_score:0},{subject_name:"B",total_score:null},{subject_name:"C",total_score:""}]},
+   ...["draft","withdrawn","revoked","superseded"].map(status=>({...r,status,publication_revision:3}))]});
+ assert.equal(records.length,1);
+ assert.equal(records[0].subjects.length,1);
+ assert.equal(records[0].subjects[0].total_score,0);
+ assert.equal(records[0].average,0);
+});
+test("annual values require a known rule and respect partial years",()=>{
+ const {api}=harness(),rs=[0,70,90].map((average,i)=>({term_sequence:i+1,average}));
+ assert.equal(api.annual(rs,{}).value,null);
+ const policy={academic_policy:{term_weights:[1,2,2]}};
+ assert.equal(api.annual(rs,policy).value,64);
+ assert.equal(api.annual(rs.slice(1),policy).value,80);
+ assert.equal(api.annual(rs.slice(1),policy).complete,false);
+ assert.equal(api.annual(rs.slice(0,1),policy).value,0);
+});
+test("year-scoped previews omit credentials and keep historical classes",async()=>{
+ const x=harness(),s=fixture().snapshot,r=s.academic_records[0];
+ s.academic_records.push({...r,academic_year_name:"2025/2026",class_name:"Basic 6"});
+ const pdf=await x.inspect(await x.api.preview(s,x.deps));
+ assert.equal(pdf.pages,2);
+ assert.ok(x.log.findIndex(t=>t.includes("Basic 6"))<x.log.findIndex(t=>t.includes("JHS 1")));
+ assert.doesNotMatch(pdf.raw,/\/(Signature|QR) Do/);
+ assert.equal(x.seen.urls.length,0);
+ const y=harness();
+ assert.equal((await y.inspect(await y.api.preview(s,y.deps,"2026/2027"))).pages,1);
+ assert.ok(!y.log.some(t=>t.includes("Basic 6")));
+});
+
+test("one normal year fits A4 with optional logo missing and a long subject wraps",async()=>{
+ const x=harness(),s=fixture().snapshot,r=s.academic_records[0];
+ s.school.logo_url="tenants/synthetic/missing";
+ x.deps.loadSchoolLogo=async()=>{throw Error("missing");};
+ s.academic_policy={equal_term_weighting:true};
+ s.academic_records=[1,2,3].map(n=>({...r,term_sequence:n,term_name:"Term "+n,
+   subjects:Array.from({length:8},(_,i)=>({subject_name:i?"Course "+i:"History and Social Studies with a special focus on Ghanaian cultural and linguistic diversity",total_score:82.5,grade:"B",remark:"Very good"}))}));
+ const pdf=await x.inspect(await x.api.preview(s,x.deps));
+ assert.equal(pdf.pages,1);
+ assert.equal(x.log.filter(t=>t==="Course 7").length,3);
+ assert.ok(x.log.some(t=>t.endsWith("diversity")));
+ assert.ok(x.log.includes("Annual average: 82.5%"));
+ assert.equal(x.seen.signaturePaths.length,0);
+});
+
+test("grade colours follow the sample and keep school-specific decimal cutoffs",async()=>{
+ for(const official of [false,true]){
+   const x=harness(),issued=fixture(),s=issued.snapshot;
+   s.academic_records[0].grading_scale=[90,80,70,60,55,50,46,40,0].map((min_mark,i,all)=>({
+     min_mark,max_mark:i?all[i-1]-0.01:100,grade:String(i+1)
+   })).reverse();
+   const pdf=official?await x.render(issued,x.deps):await x.inspect(await x.api.preview(s,x.deps));
+   assert.equal(pdf.pages,1);
+   assert.ok(x.log.includes("[7=46–49.99]"));
+   const footer=pdf.raw.split("\n").filter(l=>l.startsWith("BT /B ")&&l.includes(" 59.89 Tm "));
+   assert.equal(footer.length,10);
+   const colours=footer.slice(1).map(l=>l.split(" Tf ")[1].split(" rg")[0].split(" ").map(n=>Math.round(n*255).toString(16).padStart(2,"0")).join(""));
+   assert.deepEqual(colours,["00b050","92d050","0070c0","7030a0","e46c0a","ffc000","f79646","ee0000","c00000"]);
+ }
+});
+
+test("six letter grades fit the same footer without substituting numeric grades",async()=>{
+ const x=harness(),s=fixture().snapshot;
+ s.grading_scale=[80,70,60,50,40,0].map((min_mark,i,all)=>({
+   grade:"ABCDEF"[i],min_mark,max_mark:i?all[i-1]-0.01:100
+ }));
+ const pdf=await x.inspect(await x.api.preview(s,x.deps));
+ assert.equal(pdf.raw.split("\n").filter(l=>l.startsWith("BT /B ")&&l.includes(" 59.89 Tm ")).length,7);
+ assert.ok(x.log.includes("[F=0–39.99]"));
 });
