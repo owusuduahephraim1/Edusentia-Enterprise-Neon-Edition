@@ -20,15 +20,24 @@ export async function receive(request,env,api=provider){
  }catch{return new Response(null,{status:401})}
  const tx=event?.data;
  if(event?.event!=='charge.success'||!/^SFTEST-FQA-000001-[a-f0-9]{32}$/.test(tx?.reference))return new Response('ignored');
+ let stage='event fields';
  try{
   const s={id:tx.metadata?.school,subaccount:env.SCHOOL_FEE_TEST_SUBACCOUNT};
   check(typeof s.id==='string'&&/^[a-f0-9-]{36}$/.test(s.id)&&tx.domain==='test'&&tx.currency==='GHS'&&tx.status==='success'&&tx.metadata?.purpose==='school-fee-test');
+  stage='verify request';
   const confirmed=await api(key,'transaction/verify/'+tx.reference);
+  stage='verified identity';
   const proof=verifyCharge(s,tx.reference,confirmed);
   check(proof.id===String(tx.id)&&proof.amount===tx.amount&&proof.method===tx.channel);
+  stage='recipient lookup';
   const dest=await api(key,'subaccount/'+s.subaccount);
+  stage='recipient identity';
   check(dest.active===true&&dest.business_name===env.SCHOOL_FEE_TEST_BUSINESS_NAME&&dest.subaccount_code===s.subaccount);
   return new Response('verified test payment');
- }catch{return new Response(null,{status:503})}
+ }catch(error){
+  const reason=Number.isInteger(error.httpStatus)?String(error.httpStatus):
+    ['TypeError','TimeoutError','SyntaxError','Error'].includes(error.name)?error.name:'unavailable';
+  return new Response(stage+' '+reason,{status:503});
+ }
 }
 export default {fetch(request,env){return receive(request,env)}};

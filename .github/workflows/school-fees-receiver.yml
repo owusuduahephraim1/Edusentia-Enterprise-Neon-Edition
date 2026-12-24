@@ -49,8 +49,32 @@ jobs:
           for i in {1..8}; do
             if [[ "$(curl --max-time 8 -s -o /dev/null -w '%{http_code}' -X POST "$endpoint")" == 401 ]]; then
               echo 'PASS: deployed receiver rejects unsigned events'
-              exit 0
+              ready=yes; break
             fi
             sleep 5
           done
-          exit 1
+          test "${ready:-no}" = yes
+          node --input-type=module <<'JS'
+          import {provider,verifyCharge,check} from './gateway.mjs';
+          import {createHmac} from 'node:crypto';
+          const key=process.env.SCHOOL_FEE_TEST_SECRET;
+          // Replay only the synthetic QA fixture. No checkout creation or financial writes.
+          const tx=await provider(key,'transaction/6894620170');
+          const {id,domain,status,reference,channel,currency,amount}=tx;
+          check(id===6894620170&&amount===100&&/^SFTEST-FQA-000001-[0-9a-f]{32}$/.test(reference));
+          const metadata={purpose:tx.metadata?.purpose,school:tx.metadata?.school};
+          const s={id:metadata.school,subaccount:process.env.SCHOOL_FEE_TEST_SUBACCOUNT};
+          const verified=await provider(key,'transaction/verify/'+reference);
+          check(verifyCharge(s,reference,verified).id===String(id));
+          const body=JSON.stringify({event:'charge.success',data:{id,domain,status,reference,channel,currency,amount,metadata}});
+          const ts=Math.floor(Date.now()/1000);
+          const mac=createHmac('sha512',process.env.SCHOOL_FEE_TEST_WEBHOOK_SECRET).update(ts+'.'+body).digest('hex');
+          const response=await fetch('https://edusentia-school-fees-hook-qa.edusentia-enterprise-neon.workers.dev/school-fees/test',
+            {method:'POST',body,redirect:'error',headers:{'Content-Type':'application/json','Paystack-Signature':'t='+ts+',v1=whk_fixture:'+mac}});
+          const result=await response.text();
+          if(!response.ok||result!=='verified test payment'){
+            const safe=/^(event fields|verify request|verified identity|recipient lookup|recipient identity) (\\d{3}|TypeError|TimeoutError|SyntaxError|Error|unavailable)$/.test(result);
+            console.error('BLOCKED: receiver',response.status,safe?result:'check deployment');
+            process.exitCode=1;
+          }else console.log('PASS: signed sandbox replay verified independently by the deployed receiver');
+          JS
