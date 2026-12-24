@@ -564,7 +564,9 @@ for(const width of [1440,390]){
         if(args.target_class_id==="empty"){await new Promise(done=>setTimeout(done,300));return {data:{students:[]}}}
         return {data:{students:[{student:"Example learner",student_id:"learner",account_id:window.qaFee?"account":null,term_fee:window.qaFee?.amount||0}]}};
       }
-      if(name==="finance_guardian_follow_up")return {data:{period:{academic_year_id:"year",term_id:"term"},metrics:{missing_guardian_contact:1,...(window.qaContacts?{children:1,guardians:1,outstanding:110}:{})},rows:window.qaContacts?[{guardian_name:"Test guardian",guardian_phone:"0200000000",total_outstanding:110,children:[row]}]:[]}};
+      if(name==="finance_guardian_follow_up")return {data:{period:{academic_year_id:"year",term_id:"term",academic_year_name:"2026/2027",term_name:"Term 1"},
+        missing_students:window.qaContacts?[]:Array.from({length:7},(_,i)=>({student:"Test learner "+(i+1),admission_no:"DEMO-00"+(i+1),class_name:i<3?"Basic 3":"Basic 4",has_link:i%2===1})),
+        metrics:{missing_guardian_contact:window.qaContacts?0:7,...(window.qaContacts?{children:1,guardians:1,outstanding:110}:{})},rows:window.qaContacts?[{guardian_name:"Test guardian",guardian_phone:"0200000000",total_outstanding:110,children:[row]}]:[]}};
       if(name==="finance_guardian_contact_history")return {data:{total:0,rows:[]}};
       if(name==="finance_save_fee_schedule"){
         const fee=window.qaFee=args.payload;
@@ -702,9 +704,28 @@ for(const width of [1440,390]){
   await page.locator(".accountant-parent-followup-nav-item").evaluate(b=>b.click());
   await page.locator("#guardianFollowUpRows .ac-pages").waitFor();
   await capture("guardians");
+  await page.getByRole("button",{name:"View missing contacts"}).click();
+  const missing=page.locator("#acMissing");
+  await missing.getByText("Showing 1–6 of 7 students").waitFor();
+  assert.equal(await missing.locator("table").count(),width===1440?1:0);
+  assert(await page.evaluate(()=>{
+    const dialog=document.querySelector("#financeDialog"),frame=dialog.querySelector(".modal-frame"),body=document.querySelector("#financeDialogBody");
+    return Math.abs(dialog.clientWidth-frame.offsetWidth)<4&&body.scrollWidth<=body.clientWidth+1;
+  }),"missing contacts dialog should fill frame without overflow");
+  await page.screenshot({path:"school-screens/missing-contacts-"+width+".png"});
+  await missing.getByText("Next",{exact:true}).click();
+  await missing.getByText("Showing 7–7 of 7 students").waitFor();
+  await missing.locator("input").fill("demo-002");
+  await missing.getByText("Showing 1–1 of 1 students").waitFor();
+  await missing.getByText("Phone or email",{exact:true}).waitFor();
+  await missing.locator("input").fill("No match");
+  await missing.getByText("Clear search").click();
+  await missing.getByText("Showing 1–6 of 7 students").waitFor();
+  await page.click("#financeDialogClose");
   await page.evaluate(()=>{window.qaContacts=true});
   await page.click("#guardianFollowUpRefresh");
   await page.locator("#guardianFollowUpRows").getByText("Test guardian").waitFor();
+  assert(await page.locator("#guardianFollowUpNotice").isHidden());
   await capture("contacts");
   await page.locator("#guardianFollowUpRows .ac-manage>button").click();
   await page.locator(".ac-menu:popover-open").getByText("Send reminder").click();

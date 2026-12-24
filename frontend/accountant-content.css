@@ -179,3 +179,29 @@
  #feeDeleteForm .button-row{display:grid;grid-template-columns:1fr}
  #feeDeleteForm .button{width:100%!important;min-height:48px!important}
 }
+/* One dialog surface, with the heading kept above the scrollable results. */
+#financeDialog:has(#acMissing){
+ width:min(820px,94vw)!important;max-width:94vw!important;padding:0!important;border:0!important;
+ border-radius:18px!important;overflow:hidden!important;background:white
+}
+#financeDialog:has(#acMissing) .modal-frame{
+ display:flex;flex-direction:column;width:100%!important;max-width:none!important;max-height:88dvh!important;
+ margin:0!important;box-shadow:none!important;border:0!important;border-radius:inherit
+}
+#financeDialog:has(#acMissing) .modal-header{flex:none;padding:20px 24px}
+#financeDialogBody:has(#acMissing){overflow:auto;min-height:0;max-height:none!important;padding:18px 24px 22px;overscroll-behavior:contain}
+#acMissing{gap:14px}
+#acMissing .ac-contact-note{display:flex;align-items:center;gap:12px;background:#f0f6ff;border:1px solid #dae8fa;border-radius:13px;padding:14px}
+#acMissing .ac-contact-search{display:flex;position:relative;align-items:center;color:#58759a}
+#acMissing .ac-contact-search svg{position:absolute;left:14px;pointer-events:none}
+#acMissing .ac-contact-search input{height:44px;width:100%;border:1px solid #ccd8e7;border-radius:11px;padding:0 12px 0 43px!important;font-size:14px}
+#acMissing .ac-contact-list.ac-register{border:1px solid #e4eaf2!important;border-radius:12px!important;overflow:hidden!important}
+#acMissing [data-field=Student] small{font-weight:400}
+@media(max-width:767px){
+ #financeDialog:has(#acMissing) .modal-header,#financeDialogBody:has(#acMissing){padding:15px}
+ #acMissing .ac-contact-search input{font-size:16px}
+ #acMissing .ac-contact-list.ac-register{border:0!important}
+ #acMissing .ac-card>div:first-child{display:block;grid-column:1/-1}
+ #acMissing .ac-card>div:first-child small{text-align:left}
+ #acMissing .ac-contact-note .ac-icon{display:none}
+}
