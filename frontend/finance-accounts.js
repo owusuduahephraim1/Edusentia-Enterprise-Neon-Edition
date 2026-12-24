@@ -78,7 +78,7 @@
       }
     }
     function updateAmounts(){const x=candidates.find(c=>c.student_id===studentSel.value);submit.disabled=saving||!x?.account_id;
-      hint.textContent=x&&!x.account_id?'No fee account for this period. Check enrolment, then add or re-save the active fee in Term Fee Settings.':'';
+      hint.textContent=x&&!x.account_id?'No fee account for this period. Check enrolment and the active class range in Term Fee Settings.':'';
       form.querySelector('#paymentDue').textContent=money(x?.term_fee);form.querySelector('#paymentPrevious').textContent=money(x?.paid);form.querySelector('#paymentBalance').textContent=money(x?.balance);form.querySelector('#paymentOutstanding').textContent=money(x?.total_outstanding)}setTerms();yearSel.onchange=()=>{setTerms();loadStudents()};termSel.onchange=loadStudents;classSel.onchange=loadStudents;studentSel.onchange=updateAmounts;byId('paymentCancel').onclick=()=>d.close();form.onsubmit=async e=>{e.preventDefault();const x=candidates.find(c=>c.student_id===studentSel.value);if(saving)return;if(!x?.account_id){notify('Fee not configured','Configure the selected class term fee before recording payment.','warning');return}const fd=new FormData(form),button=form.querySelector('button[type=submit]');saving=true;button.disabled=true;
       const controls=[...form.elements].filter(el=>!el.disabled);
       controls.forEach(el=>el.disabled=true);
@@ -91,25 +91,29 @@
   async function openStatement(studentId){const s=await rpc('finance_student_statement',{target_student_id:studentId}),d=dialog('Student Fee Statement','Read-only financial statement');byId('financeDialogBody').innerHTML=statementHtml(s)+`<div class="button-row"><button class="button primary" id="statementPrint">Print statement</button><button class="button ghost" id="statementClose">Close</button></div>`;byId('statementPrint').onclick=()=>printStatement(s);byId('statementClose').onclick=()=>d.close();d.showModal()}
   function statementHtml(s){const accounts=s.accounts||[],payments=s.payments||[];return `<div class="finance-statement-head"><h3>${esc(s.student?.full_name||'Student')}</h3><span>${esc(s.student?.admission_no||'')} • Outstanding ${esc(money(s.outstanding))}</span></div><div class="finance-print-block"><h4>Term obligations</h4><div class="finance-table-scroll small"><table><thead><tr><th>Academic year</th><th>Term</th><th>Class</th><th>Fee</th><th>Paid</th><th>Balance</th><th>Status</th></tr></thead><tbody>${accounts.map(a=>`<tr><td>${esc(a.academic_year_name)}</td><td>${esc(a.term_name)}</td><td>${esc(a.class_name)}</td><td>${money(a.term_fee)}</td><td>${money(a.paid)}</td><td>${money(a.balance)}</td><td>${esc(statusLabel(a.status))}</td></tr>`).join('')||'<tr><td colspan="7">No fee obligations</td></tr>'}</tbody></table></div><h4>Payment history</h4><div class="finance-table-scroll small"><table><thead><tr><th>Receipt</th><th>Date</th><th>Amount</th><th>Method</th><th>Reference</th><th>Status</th></tr></thead><tbody>${payments.map(p=>`<tr><td>${esc(p.receipt_no||'—')}</td><td>${esc(date(p.transaction_date))}</td><td>${money(p.amount)}</td><td>${esc(statusLabel(p.method))}</td><td>${esc(p.reference||'—')}</td><td>${p.reversed?'Reversed':'Posted'}</td></tr>`).join('')||'<tr><td colspan="6">No payments</td></tr>'}</tbody></table></div></div>`}
   function printStatement(s){printHtml(`Fee Statement - ${s.student?.full_name||''}`,`<h2>${esc(schoolName())}</h2><h3>Student Fee Statement</h3>${statementHtml(s)}`)}
-  async function renderSettings(root){if(!A.caps?.fee_config){root.innerHTML='<section class="panel pad"><strong>Fee configuration access is not assigned to this account.</strong></section>';return}const d=await loadConsole(),rows=d.schedules||[];root.innerHTML=`<section class="panel"><div class="panel-header"><div><h3>Term Fee Settings</h3><p>Set fees by year, term and class. To include new enrolments, edit and save the active fee again.</p></div><button class="button primary" id="feeScheduleAdd">Add term fee</button></div><div class="finance-table-scroll"><table><thead><tr><th>Academic Year</th><th>Term</th><th>Class or fee group</th><th>Amount</th><th>Due date</th><th>Status</th><th></th></tr></thead><tbody>${rows.length?rows.map(r=>`<tr><td>${esc(r.academic_year_name)}</td><td>${esc(r.term_name)}</td><td>${esc(r.class_name)}</td><td>${money(r.amount)}</td><td>${esc(date(r.due_date))}</td><td><span class="status ${r.active?'published':'withdrawn'}">${r.active?'Active':'Inactive'}</span></td><td><button class="button ghost small" data-fee-edit="${attr(r.id)}">Edit</button></td></tr>`).join(''):'<tr><td colspan="7"><div class="empty"><strong>No term fees configured</strong></div></td></tr>'}</tbody></table></div></section>`;byId('feeScheduleAdd').onclick=()=>openFeeSchedule();root.querySelectorAll('[data-fee-edit]').forEach(b=>b.onclick=()=>openFeeSchedule(rows.find(x=>x.id===b.dataset.feeEdit)))}
+  async function renderSettings(root){if(!A.caps?.fee_config){root.innerHTML='<section class="panel pad"><strong>Fee configuration access is not assigned to this account.</strong></section>';return}const d=await loadConsole(),rows=d.schedules||[];root.innerHTML=`<section class="panel"><div class="panel-header"><div><h3>Term Fee Settings</h3><p>Set one fee per student for each range and term. New enrolments in the configured classes are included automatically.</p></div><button class="button primary" id="feeScheduleAdd">Add term fee</button></div><div class="finance-table-scroll"><table><thead><tr><th>Academic Year</th><th>Term</th><th>Fee Class Range</th><th>Amount</th><th>Due date</th><th>Status</th><th></th></tr></thead><tbody>${rows.length?rows.map(r=>`<tr><td>${esc(r.academic_year_name)}</td><td>${esc(r.term_name)}</td><td>${esc(r.class_name)}</td><td>${money(r.amount)}</td><td>${esc(date(r.due_date))}</td><td><span class="status ${r.active?'published':'withdrawn'}">${r.active?'Active':'Inactive'}</span></td><td><button class="button ghost small" data-fee-edit="${attr(r.id)}">Edit</button></td></tr>`).join(''):'<tr><td colspan="7"><div class="empty"><strong>No term fees configured</strong></div></td></tr>'}</tbody></table></div></section>`;byId('feeScheduleAdd').onclick=()=>openFeeSchedule();root.querySelectorAll('[data-fee-edit]').forEach(b=>b.onclick=()=>openFeeSchedule(rows.find(x=>x.id===b.dataset.feeEdit)))}
   function openFeeSchedule(row={}){
     if(!A.caps?.fee_config)return;
     const years=S.boot?.academic_years||[],classes=S.boot?.classes||[];
-    const groups=(A.console?.fee_groups||[]).filter(g=>g.active!==false&&g.classes?.some(m=>classes.some(c=>c.id===m.id)));
     const year=row.academic_year_id||S.yearId||activeYear()?.id||'';
+    const groups=A.console?.fee_groups||[];
     const targets=[
-      ...classes.map(c=>({key:'class:'+c.id,label:c.name,class_id:c.id,members:[c]})),
-      ...groups.map(g=>({key:'group:'+g.id,label:'Group • '+g.name,fee_group_id:g.id,members:g.classes.filter(m=>classes.some(c=>c.id===m.id))}))
-    ];
-    const selected=row.fee_group_id?'group:'+row.fee_group_id:'class:'+(row.class_id||S.classId||'');
-    if(row.id&&!targets.some(t=>t.key===selected))return notify('Fee unavailable','The original class or fee group is no longer active.','warning');
-    const d=dialog(row.id?'Edit term fee':'Add term fee','An active fee creates obligations for students enrolled in the selected class or group.');
+      ['std_basic_1_6','Basic 1–6'],['std_basic_7_9','Basic 7–9'],
+      ['std_kg','Kindergarten 1–2'],['std_nursery','Nursery 1–2'],['std_creche','Crèche']
+    ].map(([key,label])=>{
+      const g=groups.find(item=>item.active!==false&&item.code===key);
+      return {key,label,fee_group_id:g?.id,members:g?.classes||[],counts:g?.students_by_year};
+    });
+    const selected=row.id&&row.fee_group_id?targets.find(t=>t.fee_group_id===row.fee_group_id):null;
+    if(row.id&&!selected?.members.length)return notify('Fee unavailable','This previous fee has no active standard range. Its records are preserved.','warning');
+    const scopeOptions=targets.map(t=>`<option value="${t.key}" ${t.members.length?'':'disabled'} ${selected===t?'selected':''}>${esc(t.label)}</option>`).join('');
+    const d=dialog(row.id?'Edit term fee':'Add term fee','The full amount applies to each eligible student in the selected range.');
     byId('financeDialogBody').innerHTML=`<form id="feeScheduleForm" class="finance-form">
       <label><span>Academic year</span><select name="academic_year_id" required>${options(years,'id','name',year)}</select></label>
       <label><span>Term</span><select name="term_id" required></select></label>
-      <label class="full"><span>Class or fee group</span><select name="scope" required><option value="">Select class or fee group</option>${options(targets,'key','label',selected)}</select>
+      <label class="full"><span>Fee Class Range</span><select name="scope" required><option value="">Select fee class range</option>${scopeOptions}</select>
       <small role="status"></small></label>
-      <label><span>Amount (GHS)</span><input name="amount" type="number" min="0" step="0.01" value="${attr(row.amount??'')}" required></label>
+      <label><span>Amount per student (GHS)</span><input name="amount" type="number" min="0" step="0.01" value="${attr(row.amount??'')}" required></label>
       <label><span>Due date</span><input name="due_date" type="date" value="${attr(row.due_date||'')}"></label>
       <label class="full"><span>Description</span><input name="description" value="${attr(row.description||'Term fee')}"></label>
       <label class="finance-check full"><input name="active" type="checkbox" ${row.active!==false?'checked':''}><span>Active fee configuration</span></label>
@@ -121,12 +125,24 @@
     function review(){
       const t=target();
       const conflict=t&&!row.id&&(A.console.schedules||[]).some(r=>r.term_id===ts.value&&
-        (r.class_id?t.members.some(c=>c.id===r.class_id):groups.some(g=>g.id===r.fee_group_id&&g.classes.some(m=>t.members.some(c=>c.id===m.id)))));
-      hint.textContent=!classes.length?'Ask the administrator to check active classes and finance access.':
-        !ts.value?'Configure a term for this academic year first.':conflict?'This selection overlaps an existing fee. Edit that fee instead.':
-        t?'Applies to '+t.members.map(c=>c.name).join(', '):'';
-      button.disabled=saving||!t||!ts.value||!ys.value||!!conflict;
+        (r.fee_group_id===t.fee_group_id||t.members.some(c=>c.id===r.class_id)));
+      const students=Number(t?.counts?.[ys.value]||0);
+      const ready=t?.members.length&&t.counts&&ts.value&&ys.value;
+      const amount=f.amount.valueAsNumber;
+      const preview=t&&ready?[
+        'Classes: '+t.members.map(c=>c.name).join(', '),
+        students+' enrolled student'+(students===1?'':'s'),
+        Number.isFinite(amount)&&amount>=0?money(amount)+' per student':'',
+        f.active.checked?'':'Inactive. No new obligations will be issued.'
+      ].filter(Boolean).join(' • '):'';
+      hint.textContent=!classes.length?'No active classes. Ask your school administrator to check class setup.':
+        !targets.some(x=>x.members.length)?'No matching classes. Check the school’s class names and refresh.':
+        !ts.value?'Configure a term for this academic year first.':
+        conflict?'This range overlaps an existing fee. Edit that fee instead.':
+        t&&!ready?'Refresh Term Fee Settings to load the current preview.':preview;
+      button.disabled=saving||!ready||!!conflict;
     }
+    f.amount.oninput=f.active.onchange=review;
     function setTerms(){
       const terms=ys.value?termsForYear(ys.value):[];
       ts.innerHTML=options(terms,'id','name',row.term_id||terms.find(t=>t.id===S.termId)?.id||terms.find(t=>t.is_active)?.id);
@@ -139,7 +155,7 @@
     form.onsubmit=async e=>{
       e.preventDefault();review();if(button.disabled)return;
       const t=target(),payload={academic_year_id:ys.value,term_id:ts.value,
-        class_id:t.class_id||null,fee_group_id:t.fee_group_id||null,amount:f.amount.valueAsNumber,
+        id:row.id||null,class_ids:t.members.map(c=>c.id),fee_group_id:t.fee_group_id,amount:f.amount.valueAsNumber,
         due_date:f.due_date.value||null,description:f.description.value.trim(),active:f.active.checked};
       saving=true;review();
       try{
