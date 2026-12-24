@@ -62,3 +62,17 @@ The school-fees-views workflow tests the fee components with a read-only snapsho
 ## Mobile Money only
 
 Online school fees accept only Paystack mobile_money in GHS. Do not offer bank transfer, bank debit or card. A school must nominate an eligible, institution-owned merchant wallet. Verify the provider, merchant identity, authorization, exact wallet, currency, beneficiary name and recipient code independently before enablement. Pause collections on changes. Never replace a failed wallet with another school or a bank. Reconcile gross tuition, fees and net merchant-wallet settlement. Sandbox MTN 0551234987 is a public synthetic fixture only. It is never evidence of a school's merchant eligibility.
+
+### Temporary MoMo pilot simulation
+
+Disposable synthetic databases only. Set `pilot: true` in the protected school entry for this exercise. Leave the existing fake MTN destination and test keys in place. Without an approval the pilot stays closed. The ordinary fixture remains available for regression testing. Never point this build at a real school.
+
+1. The QA database owner inserts one synthetic approval into `fee_test.pilot_approvals` as in test.sql. Use distinct simulated school signer, independent reviewer and guardian tester IDs, separate school and provider evidence references and an expiry within 24 hours. References model review. They do not authenticate documents or establish Paystack permission.
+2. The named school administrator activates the destination under MFA. Only the named linked guardian can reserve a single GHS 1.00 to GHS 5.00 checkout across all children. Even an interrupted attempt consumes this approval.
+3. Disable before replacement. Inserting a fresh approval pauses the previous activation, including when reusing a destination. Require a fresh school activation. Late verified charges for a superseded approval go to review. Preserve prior payments and reconcile outstanding references before changing provider routing.
+
+Live rollout remains blocked. Obtain written school authorization, verify ownership and confirm eligibility directly with Paystack Ghana. Then separately verify real settlement to the approved school wallet before wider access.
+
+Suggested question for Paystack Ghana
+
+> Can a Ghanaian school use a temporarily authorized personal MoMo wallet for one internal live settlement test through a platform subaccount before switching to the school's own merchant wallet? Please confirm beneficiary name rules, required documents, eligibility for MoMo-only settlement, and how pending settlements and refunds are handled during replacement.

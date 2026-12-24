@@ -5,7 +5,21 @@ do $$ begin
 end $$;
 create schema fee_test;
 revoke all on schema fee_test from public;
+-- Only the independent QA control plane can insert an approval. The school
+-- runtime cannot author approvals or edit their evidence and expiry.
+create table fee_test.pilot_approvals(
+ revision bigint generated always as identity primary key,
+ tenant uuid not null, destination text not null check(destination ~ '^ACCT_[A-Za-z0-9]+$'),
+ tester uuid not null, school_signer uuid not null, reviewer uuid not null,
+ school_evidence uuid not null unique, provider_evidence uuid not null unique,
+ approved_at timestamptz not null default clock_timestamp(), expires_at timestamptz not null,
+ check(reviewer<>school_signer and reviewer<>tester and school_signer<>tester),
+ check(school_evidence<>provider_evidence),
+ check(expires_at>approved_at and expires_at<=approved_at+interval '24 hours')
+);
+create index on fee_test.pilot_approvals(tenant,revision desc);
 create table fee_test.orders (
+ pilot_revision bigint unique references fee_test.pilot_approvals,
  ref text primary key, tenant uuid not null, payer uuid not null, destination text not null,
  amount bigint not null check(amount>0), lines jsonb not null, created timestamptz not null default now(),
  state text not null default 'pending' check(state in ('pending','posted','review','failed','expired')),
@@ -37,20 +51,25 @@ end $$;
 
 create function fee_test.reserve(t uuid, destination_code text, reference text, items jsonb)
  returns bigint language plpgsql security definer set search_path=pg_catalog,public as $$
-declare n bigint; uid uuid:=auth.uid();
+declare n bigint; uid uuid:=auth.uid(); pilot fee_test.pilot_approvals%rowtype;
 begin
  if uid is null or public.current_app_role()::text is distinct from 'parent_guardian'
    or not coalesce(public.finance_feature_enabled('finance_fees'),false)
    or not coalesce(public.finance_feature_enabled('finance_statements'),false)
  then raise insufficient_privilege; end if;
- perform 1 from fee_test.activation where tenant=t and destination=destination_code and enabled for share;
+ perform pg_advisory_xact_lock(hashtextextended('wallet:'||t::text,0));
+ perform 1 from fee_test.activation where tenant=t and destination=destination_code and enabled for update;
  if not found then raise insufficient_privilege;end if;
  n:=fee_test.check_lines(t,uid,items);
+ select * into pilot from fee_test.pilot_approvals where tenant=t order by revision desc limit 1;
+ if found and (pilot.tester<>uid or pilot.destination<>destination_code or n not between 100 and 500
+    or clock_timestamp()>=pilot.expires_at or exists(select from fee_test.orders where pilot_revision=pilot.revision))
+ then raise insufficient_privilege; end if;
  update fee_test.orders set state='expired' where state='pending' and created<now()-interval '30 minutes';
  if exists(select from fee_test.orders o cross join jsonb_array_elements(o.lines) x
     join jsonb_array_elements(items) y on (x->>'account')::uuid=(y->>'account')::uuid where o.state='pending')
  then raise exception 'Payment pending for this account'; end if;
- insert into fee_test.orders(ref,tenant,payer,destination,amount,lines) values(reference,t,uid,destination_code,n,items);
+ insert into fee_test.orders(ref,tenant,payer,destination,amount,lines,pilot_revision) values(reference,t,uid,destination_code,n,items,pilot.revision);
  insert into fee_test.events(ref,event) values(reference,'reserved');
  return n;
 end $$;
@@ -60,14 +79,19 @@ create function fee_test.finalize(reference text,t uuid,dest text,value_minor bi
  returns text language plpgsql security definer set search_path=pg_catalog,public as $$
 declare o fee_test.orders%rowtype; tx uuid; item record; receipt text; issued jsonb:='[]';
 begin
+ perform pg_advisory_xact_lock(hashtextextended('wallet:'||t::text,0));
  select * into strict o from fee_test.orders where ref=reference for update;
  if (o.tenant,o.destination,o.amount) is distinct from (t,dest,value_minor)
    or nullif(provider,'') is null or method is null or method<>'mobile_money' then raise insufficient_privilege; end if;
  if o.provider_id is not null and o.provider_id<>provider then raise insufficient_privilege; end if;
  if o.state in ('posted','review') then return o.state; end if;
- if o.state<>'pending' or o.created<now()-interval '30 minutes' then
+ if o.state<>'pending' or o.created<clock_timestamp()-interval '30 minutes'
+    or exists(select from fee_test.pilot_approvals where tenant=t and
+       (revision>coalesce(o.pilot_revision,0) or (revision=o.pilot_revision and expires_at<=clock_timestamp())))
+    or (o.pilot_revision is not null and not exists(select from fee_test.activation where tenant=t and destination=dest and enabled))
+ then
     update fee_test.orders set state='review',provider_id=provider where ref=reference;
-    insert into fee_test.events(ref,event) values(reference,'late charge'); return 'review';
+    insert into fee_test.events(ref,event) values(reference,'late or suspended charge'); return 'review';
  end if;
  begin
    if fee_test.check_lines(t,o.payer,o.lines)<>o.amount then raise exception 'Selection changed'; end if;
@@ -104,13 +128,38 @@ begin
  if public.current_app_role()::text is distinct from 'system_admin' or auth.uid() is null
     or not exists(select from app.tenants where id=t and status='active' and 'edusentia_'||lower(replace(code,'-','_'))=current_database())
  then raise insufficient_privilege;end if;
- insert into fee_test.activation values(t,dest,on_off,auth.uid(),now())
+ perform pg_advisory_xact_lock(hashtextextended('wallet:'||t::text,0));
+ if on_off and exists(select from (select * from fee_test.pilot_approvals where tenant=t order by revision desc limit 1) p
+   where p.destination<>dest or p.expires_at<=clock_timestamp() or p.reviewer=auth.uid() or p.school_signer<>auth.uid()
+   or exists(select from fee_test.orders where pilot_revision=p.revision)) then raise insufficient_privilege;end if;
+ insert into fee_test.activation values(t,dest,on_off,auth.uid(),clock_timestamp())
  on conflict(tenant) do update set destination=excluded.destination,enabled=excluded.enabled,actor=excluded.actor,changed_at=excluded.changed_at;
  insert into fee_test.activation_audit values(t,dest,on_off,auth.uid(),now());
 end $$;
 revoke all on function fee_test.opt_in(uuid,text,boolean) from public;
 grant execute on function fee_test.opt_in(uuid,text,boolean) to edusentia_worker_runtime;
 grant select on fee_test.activation to edusentia_worker_runtime;
+
+-- Approval changes close the previous checkout window. No reassignment of funds.
+create function fee_test.pause_for_pilot() returns trigger language plpgsql set search_path=pg_catalog,public as $$
+begin
+ perform pg_advisory_xact_lock(hashtextextended('wallet:'||new.tenant::text,0));
+ if new.approved_at>clock_timestamp() or new.expires_at<=clock_timestamp()
+   or not exists(select from app.tenants where id=new.tenant and status='active'
+    and 'edusentia_'||lower(replace(code,'-','_'))=current_database())
+ then raise insufficient_privilege;end if;
+ update fee_test.activation set enabled=false,actor=new.reviewer,changed_at=clock_timestamp() where tenant=new.tenant;
+ insert into fee_test.activation_audit select * from fee_test.activation where tenant=new.tenant;
+ return new;
+end $$;
+create trigger pause_wallet before insert on fee_test.pilot_approvals for each row execute function fee_test.pause_for_pilot();
+revoke all on function fee_test.pause_for_pilot() from public;
+create view fee_test.pilot_status as
+ select p.tenant,p.destination,p.tester,p.expires_at,p.revision,
+   (p.approved_at<=clock_timestamp() and p.expires_at>clock_timestamp()
+    and not exists(select from fee_test.orders o where o.pilot_revision=p.revision)) as available
+ from (select distinct on(tenant) * from fee_test.pilot_approvals order by tenant,revision desc) p;
+grant select on fee_test.pilot_status to edusentia_worker_runtime;
 
 -- Separate payout evidence from tuition. Only verified, attributable refunds
 -- reopen an account. Preserve all original receipt and allocation rows.
