@@ -1,0 +1,176 @@
+(() => {
+ const money=n=>'GHS '+(Number(n)/100).toFixed(2);
+ const make=(tag,text)=>{const e=document.createElement(tag);e.textContent=text;return e};
+ async function api(body){
+   const res=await fetch(window.EDS_MASTER_CONFIG.apiBaseUrl.replace(/\/+$/,'')+'/api/school-fees',
+    {method:'POST',credentials:'include',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+   if(!res.ok)throw Error('Check your payment history before trying again.');
+   return res.json();
+ }
+ window.mountSchoolFees=async(host,children=[])=>{
+   const data=await api({op:'list'}).catch(()=>null);
+   if(!host.isConnected||!Array.isArray(data?.orders))return;
+   if(host.querySelector('.school-momo'))return;
+   const panel=make('section','');panel.className='school-momo';
+   panel.append(make('strong','Pay school fees · '+data.school+' · '+data.code),make('p','Mobile Money only · GHS · Confirm the school before paying.'));
+   host.append(panel);
+   const pilot=data.pilot;
+   const updates=data.orders.filter(o=>o.updated).sort((a,b)=>Date.parse(b.updated)-Date.parse(a.updated));
+   if(updates.length){
+    const last=updates[0],info=make('p','Latest update · '+money(last.amount)+' · '+(last.cases?.[0]?.kind||last.state)+' · '+new Date(last.updated).toLocaleString('en-GB',{timeZone:'Africa/Accra'}));
+    info.className='notice';info.setAttribute('role','status');panel.append(info);
+   }
+   const expired=()=>pilot&&!(Date.parse(pilot.expires)>Date.now());
+   if(pilot)panel.append(make('p',pilot.available&&!expired()
+    ?'One pilot checkout · GHS 1.00 to GHS 5.00 · Expires '+new Date(pilot.expires).toLocaleString('en-GB',{timeZone:'Africa/Accra'})+' Ghana time'
+    :'Pilot closed or awaiting approval.'));
+   if(data.approval){
+    const switchedOn=data.approval.switchedOn??data.enabled;
+    const {merchant,school,expected}=data.approval;
+    const settings=make('section','');settings.className='wallet-settings';
+    const heading=make('h3','School Payment Settings');
+    const badge=make('span',data.enabled?'Collections enabled':'Collections off');
+    if(data.enabled)badge.className='on';
+    heading.append(badge);
+    const facts=make('dl','');
+    for(const [title,value] of [
+     ['Collection method','Mobile Money only'],
+     ['Merchant wallet',merchant?merchant.network+' · '+merchant.masked:'Unavailable'],
+     ['Paystack verification',!merchant?'Check required':merchant.verified?'Verified':'Unverified'],
+     ['School share','100% before processing fees']
+    ]){const group=make('div','');group.append(make('dt',title),make('dd',value));facts.append(group)}
+    const note=make('p',merchant?'Confirm the approved wallet before enabling collections.':'The approved wallet could not be confirmed. Check the destination before collecting fees.');
+    note.setAttribute('role','status');
+    const refresh=make('button','Refresh wallet status');refresh.onclick=()=>location.reload();
+    const actions=make('div','');actions.className='wallet-actions';
+    settings.append(heading,facts,note,actions);panel.append(settings);
+    const activate=make('button',switchedOn?'Disable MoMo payments':'Enable MoMo payments');
+    activate.disabled=!switchedOn&&(!merchant||!data.approval.eligible||pilot&&(!pilot.available||expired()));
+    activate.onclick=async()=>{
+     activate.disabled=true;
+     try{await api({op:'activate',school,expected,enabled:!switchedOn});location.reload()}
+     catch{note.textContent='Could not update collections. Refresh the wallet status and try again.';activate.disabled=false}
+    };
+    actions.append(refresh,activate);
+   }
+   if(!data.enabled)panel.append(make('p','Online fee payments are disabled for this school.'));
+   if(!data.staff&&data.enabled){
+    const form=make('form',''),inputs=[];
+    for(const child of children)for(const account of child.statement?.accounts||[]){
+      const max=Math.round(Number(account.balance)*100);
+      if(!Number.isSafeInteger(max)||max<=0||!account.id)continue;
+      const label=make('label',child.full_name+' · '+account.academic_year_name+' · '+account.term_name+' · '+money(max)+' due');
+      const input=make('input','');input.type='number';input.min='0';input.max=((pilot?Math.min(500,max):max)/100).toFixed(2);input.step='0.01';input.placeholder='0.00';input.inputMode='decimal';
+      const remaining=make('small','');
+      const title=label.textContent;label.append(input,remaining);form.append(label);inputs.push({account:account.id,student:child.id,input,max,remaining,title});
+    }
+    const full=make('button','Pay full balances'),pay=make('button','Review payment'),status=make('p','');
+    full.type='button';pay.type='submit';status.setAttribute('role','status');
+    const lines=()=>inputs.map(({account,student,input})=>({account,student,pesewas:Math.round(Number(input.value)*100)})).filter(l=>l.pesewas>0);
+    const review=()=>{
+     for(const item of inputs)item.remaining.textContent=item.input.validity.valid?'Remaining '+money(item.max-Math.round(Number(item.input.value)*100)):'Check amount';
+     const total=lines().reduce((a,l)=>a+l.pesewas,0);pay.disabled=!total||!!pilot&&(expired()||total<100||total>500);pay.textContent='Pay '+money(total)+' · MTN MoMo'};
+    form.oninput=review;full.onclick=()=>{inputs.forEach(i=>i.input.value=(i.max/100).toFixed(2));review()};
+    form.onsubmit=async e=>{
+      e.preventDefault();if(pay.disabled)return;
+      review();if(pay.disabled)return;
+      const chosen=lines();
+      const confirm=make('section','');confirm.className='review';
+      confirm.append(make('strong','Review MoMo payment to '+data.school+' · '+data.code));
+      for(const item of inputs.filter(i=>Number(i.input.value)>0)){
+       confirm.append(make('p',item.title),make('b','Pay '+money(Math.round(Number(item.input.value)*100))+' · '+item.remaining.textContent));
+      }
+      const proceed=make('button','Continue to Paystack'),back=make('button','Change amounts');
+      confirm.append(make('h3','Total '+money(chosen.reduce((n,l)=>n+l.pesewas,0))),proceed,back);
+      form.hidden=true;form.after(confirm);proceed.focus();
+      back.onclick=()=>{confirm.remove();form.hidden=false;pay.focus()};
+      proceed.onclick=async()=>{
+      if(expired()){proceed.disabled=true;proceed.textContent='Pilot expired';return}
+      proceed.disabled=true;back.disabled=true;
+      try{
+       const {url}=await api({op:'start',lines:chosen});
+       if(host.isConnected&&new URL(url).origin==='https://checkout.paystack.com')location.assign(url);
+       else throw Error('Checkout unavailable.');
+      }catch(err){confirm.append(make("p",err.message))}
+      }
+    };
+    if(inputs.length){if(!pilot)form.append(full);form.append(pay,status);panel.append(form);review()}
+   }
+   panel.append(make('h3',data.staff?'Online payments · Reconciliation':'Online payment history'));
+   if(!data.orders.length)panel.append(make('p','No online payments yet.'));
+   const list=make('section','');panel.append(list);
+   const filter=make('select','');filter.setAttribute('aria-label','Payment status');
+   for(const state of ['All payments','Posted','Pending','Failed','Expired','Review','Refund','Dispute','Settlement'])filter.add(new Option(state,state.toLowerCase()));
+   if(data.staff)panel.insertBefore(filter,list);
+   let page=0;
+   function render(){
+   list.replaceChildren();
+   const selected=filter.value;
+   const items=data.orders.filter(o=>selected==='all payments'||o.state===selected||o.cases?.some(c=>c.kind===selected));
+   if(!items.length&&data.orders.length)list.append(make('p','No matching payments.'));
+   for(const order of items.slice(page*8,page*8+8)){
+     const row=make('div','');
+     row.className='payment';
+     const state=make('span',order.state);state.className='state '+order.state;
+     row.append(make('strong',money(order.amount)),state,make('small',new Date(order.created).toLocaleString('en-GB',{timeZone:'Africa/Accra'})+' · '+order.ref));
+     if(order.state==='review')row.append(make('p','Contact the accounts office before paying again.'));
+     if(order.state==='pending')row.append(make('p','Check your payment before retrying. A MoMo prompt alone does not confirm payment.'));
+     for(const receipt of order.receipts)row.append(make('p',receipt.receipt+' · '+money(receipt.pesewas)));
+     for(const item of order.cases||[]){
+       const label=make('p',item.kind.toUpperCase()+' · '+item.status+' · '+money(item.amount)+(item.outcome===item.status?'':' · '+item.outcome));
+       if(item.outcome==='review')label.append(make('small','Check the provider case before adjusting any balance.'));
+       label.className='case '+item.outcome;row.append(label);
+     }
+     if(data.staff&&data.canAdjust&&order.state==='posted'){
+       row.append(make('small','Look up an existing provider record. A confirmed refund can reopen unpaid balances. This does not send money.'));
+       const form=make('form',''),kind=make('select',''),code=make('input',''),submit=make('button','Verify record'),message=make('p','');
+       kind.setAttribute('aria-label','Provider record type');
+       for(const k of ['settlement','refund','dispute'])kind.add(new Option(k[0].toUpperCase()+k.slice(1),k));
+       code.required=true;code.inputMode='numeric';code.pattern='[1-9][0-9]{0,15}';code.placeholder='Paystack record ID';code.setAttribute('aria-label',code.placeholder);
+       message.setAttribute('role','status');
+       form.onsubmit=async event=>{
+        event.preventDefault();submit.disabled=true;
+        try{
+         const result=await api({op:'reconcile',ref:order.ref,kind:kind.value,id:code.value});
+         message.textContent='Result: '+result.state+'. Refresh to see the updated record.';
+        }catch{message.textContent='Could not verify this record against the school payment.'}
+        finally{submit.disabled=false}
+       };
+       form.append(kind,code,submit,message);row.append(form);
+     }
+     if(order.state==='pending'){
+       const button=make('button','Check payment');button.type='button';
+       button.onclick=async()=>{button.disabled=true;try{
+         const result=await api({op:'check',ref:order.ref});
+         if(result.state==='posted')location.reload();
+         else button.textContent=result.state==='review'?'Needs review':'Still pending · Check again';
+       }catch{button.textContent='Not confirmed · Check again'}finally{button.disabled=false}};
+       row.append(button);
+     }
+     list.append(row);
+   }
+   if(items.length){
+    const pager=make('div',''),prev=make('button','Previous'),next=make('button','Next');
+    pager.className='wallet-actions';prev.disabled=!page;next.disabled=(page+1)*8>=items.length;
+    prev.onclick=()=>{page--;render()};next.onclick=()=>{page++;render()};
+    pager.append(prev,make('small','Showing '+(page*8+1)+'–'+Math.min(items.length,(page+1)*8)+' of '+items.length),next);list.append(pager);
+   }
+   }
+   if(data.more){
+    const older=make('button','Load older payments');
+    older.onclick=async()=>{
+     older.disabled=true;
+     try{
+      const next=await api({op:'list',before:data.orders.at(-1).ref});
+      if(next.code!==data.code||next.staff!==data.staff)throw Error();
+      data.orders.push(...next.orders);if(!next.more)older.remove();
+      render();
+     }catch{older.textContent='Could not load older payments · Retry'}
+     finally{older.disabled=false}
+    };
+    panel.append(older);
+   }
+   filter.onchange=()=>{page=0;render()};render();
+ };
+})();
+
