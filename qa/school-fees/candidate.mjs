@@ -2,7 +2,7 @@
 import {stripTypeScriptTypes} from 'node:module';
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
-import {createHmac,randomUUID as uuid} from 'node:crypto';
+import {createHmac,createHash,randomUUID as uuid} from 'node:crypto';
 import pg from 'pg';
 import {chromium} from 'playwright';
 import * as gateway from '../../school-fees/momo.mjs';
@@ -32,8 +32,8 @@ try{
  await sql`insert into manual_hold values(${b})`;
  await sql`insert into guardian_links values(${a},${parent}),(${b},${parent}),(${a},${second})`;
  await sql`insert into finance_fee_accounts values(${c},${a},10),(${d},${b},5)`;
- const approve=async(destination,tester=null)=>sql`insert into school_momo.approvals(tenant,destination,tester,school_signer,reviewer,school_evidence,provider_evidence,expires_at)
- values(${tenant},${destination},${tester},${signer},gen_random_uuid(),gen_random_uuid(),gen_random_uuid(),case when ${!!tester} then clock_timestamp()+interval '1 hour' end)`;
+ const approve=async(destination,tester=null)=>sql`insert into school_momo.approvals(tenant,destination,wallet_digest,tester,school_signer,reviewer,school_evidence,provider_evidence,expires_at)
+ values(${tenant},${destination},${createHash('sha256').update([tenant,destination,route.wallet].join('|')).digest('hex')},${tester},${signer},gen_random_uuid(),gen_random_uuid(),gen_random_uuid(),case when ${!!tester} then clock_timestamp()+interval '1 hour' end)`;
  let tx;
  const fake=async(_,url,body)=>{
   if(url.startsWith('subaccount/'))return dest;
@@ -68,6 +68,10 @@ try{
  env.SCHOOL_MOMO_ENABLED='yes';
  assert.equal((await call(enable,{...admin,assuranceLevel:1})).status,409);
  assert.equal((await call(enable,admin)).status,200);
+ const altered={...route,wallet:'0550000000'};
+ env.SCHOOL_MOMO_ROUTES=JSON.stringify([altered]);
+ assert.equal((await list()).enabled,false);
+ env.SCHOOL_MOMO_ROUTES=JSON.stringify([route]);
  const family=await list();
  assert(family.enabled&&!JSON.stringify(family).includes(route.wallet));
  const lines=[{student:a,account:c,pesewas:1000},{student:b,account:d,pesewas:500}];
