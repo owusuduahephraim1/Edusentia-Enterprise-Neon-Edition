@@ -151,6 +151,7 @@ async function checkPageEnd(page,view,width,role){
 const browser=await chromium.launch();
 const errors=[];
 try{
+const principalOnly=process.argv.includes("--principal");
 for(const width of [1440,390,320,1024]){
   const page=await browser.newPage({viewport:{width,height:940},serviceWorkers:"block"});
   page.setDefaultTimeout(5000);
@@ -159,7 +160,7 @@ for(const width of [1440,390,320,1024]){
   await page.route("**/*",route=>{
     const u=new URL(route.request().url()),file=u.pathname.slice(1);
     if(u.hostname!=="school.invalid"||!/^[a-z0-9./_-]+$/i.test(file)||file.includes(".."))return route.abort();
-    if(file.endsWith(".js")&&!/^(assets\/vendor\/qrcode-1\.0\.0\.min|guardian-workspace|app|archive-records|edusentia-billing|ghana-standards|parity-[\w-]+|enterprise-sticky-headers-v[78]|tenant-class-teacher-workspace-parity-v1|tenant-accountant-student-roles-v2|tenant-student-services-v1|tenant-hr-staff-v1|teacher-planning-library|sba-scores|school-admin)\.js$/.test(file))return route.fulfill({body:"",contentType:"text/javascript"});
+    if(file.endsWith(".js")&&!/^(assets\/vendor\/qrcode-1\.0\.0\.min|guardian-workspace|app|archive-records|edusentia-billing|ghana-standards|parity-[\w-]+|enterprise-sticky-headers-v[78]|tenant-principal-attendance-navigator-v1|tenant-class-teacher-workspace-parity-v1|tenant-accountant-student-roles-v2|tenant-student-services-v1|tenant-hr-staff-v1|teacher-planning-library|sba-scores|school-admin)\.js$/.test(file))return route.fulfill({body:"",contentType:"text/javascript"});
     try{
       let body=readFileSync("frontend/"+file);
       if(file==="app.js")body=body.toString().split('  if("serviceWorker" in navigator){')[0]+"  window.qaNav=renderNav;})();";
@@ -173,6 +174,61 @@ for(const width of [1440,390,320,1024]){
   const routes=await page.locator("#mainNav .nav-item").evaluateAll(nodes=>nodes.map(n=>n.dataset.view||"accounts"));
   console.log("Menu",width,routes.join(" "));
   if(JSON.stringify(routes)!==JSON.stringify(order))errors.push("menu "+routes.join(" "));
+  if(principalOnly){
+    await page.waitForSelector("#appShell.sa-admin");
+    const reference=await inspectHeader(page);
+    assert(reference.gradient.includes(headerReference));
+    await page.evaluate(async()=>{
+      const s=EdusentiaShell;
+      window.decisions=[];
+      const rpc=EdusentiaApi.certifiedRpc;
+      EdusentiaApi.certifiedRpc=async(key,args)=>{
+        if(key==="get_report_correction_console")return {result:{requests:[{id:"pending",status:"pending",student_name:"Example Learner",reason:"Check mark"}]}};
+        if(key==="review_report_correction"){decisions.push(args);return {result:{}};}
+        return rpc(key,args);
+      };
+      s.state.session.membership.role=s.state.boot.capabilities.role="principal";
+      s.state.boot.tenant.name="Second Example School";
+      s.state.boot.license.plan.feature_flags.notifications=true;
+      s.state.boot.license.plan.feature_flags.governance=true;
+      s.state.boot.license.plan.feature_flags.report_cards=true;
+      qaNav();
+      await s.navigate("dashboard");
+    });
+    const menu=await page.locator("#mainNav [data-view]").evaluateAll(nodes=>nodes.map(n=>n.dataset.view));
+    console.log("Principal menu",width,menu.join(" "));
+    assert.equal(new Set(menu).size,menu.length);
+    for(const id of ["operations","compliance","personal_security","student_services","settings","users"])assert(!menu.includes(id),id);
+    for(const id of ["staff","history","attendance_navigator","reports","teacher_library","notifications","delegations"])assert(menu.includes(id),id);
+    assert.equal(await page.locator(".profile-chip #staffSignInSecurity").count(),1);
+    const checkBanner=async()=>{
+      const h=await inspectHeader(page);
+      assert.equal(h.gradient,reference.gradient);assert.equal(h.headerCount,1);
+      assert.equal(h.tenant,"Second Example School");assert.equal(h.titleCount,1);
+      assert.deepEqual(h.repeated,[]);assert.deepEqual(h.clipped,[]);
+      assert(h.bellVisible&&h.refreshVisible&&h.subtitleVisible);
+      assert.equal(h.menuVisible,reference.menuVisible);
+    };
+    await checkBanner();
+    assert.equal((await inspectHeader(page)).title,"Principal Dashboard");
+    const approve=page.locator(".principal-reviews button[value=approved]");
+    await approve.click();await page.locator("[data-action-cancel]").click();
+    assert.equal(await page.evaluate(()=>decisions.length),0);
+    await approve.click();await page.locator("[data-action-confirm]").click();
+    await page.getByText("All pending report corrections have been reviewed.").waitFor();
+    assert.deepEqual(await page.evaluate(()=>decisions),[{target_request_id:"pending",decision:"approved",review_note_text:null}]);
+    for(const id of ["operations","compliance","history","reports","notifications"]){
+      await page.evaluate(id=>EdusentiaShell.navigate(id),id);
+      await checkBanner();
+      assert.equal(await page.evaluate(()=>EdusentiaShell.state.view),["operations","compliance"].includes(id)?"dashboard":id);
+    }
+    await page.evaluate(()=>{qaStart();EdusentiaShell.state.boot.capabilities.role="system_admin";});
+    await page.waitForSelector("#appShell.sa-admin");
+    assert.equal(await page.locator("#mainNav [data-view=operations],#mainNav [data-view=compliance]").count(),2);
+    assert.equal(await page.locator(".profile-chip #staffSignInSecurity").count(),0);
+    console.log("PASS Principal header, menus and report decisions",width);
+    await page.close();continue;
+  }
   let firstGradient=null;
   for(const view of order){
     if(view==="accounts")await page.locator("#mainNav .accounts-directory-nav-item").evaluate(b=>b.click());
@@ -405,6 +461,7 @@ for(const width of [1440,390,320,1024]){
   }));
   await page.close();
 }
+if(!principalOnly){
 for(const width of [1440,390]){
   const page=await browser.newPage({viewport:{width,height:940},serviceWorkers:"block"});
   page.setDefaultTimeout(5000);
@@ -742,5 +799,6 @@ for(const width of [1440,390]){
   await page.close();
 }
 await (await import("./transcript-browser-smoke.mjs")).transcriptSmoke(browser);
+}
 assert.deepEqual(errors,[]);
 }finally{await browser.close();}
