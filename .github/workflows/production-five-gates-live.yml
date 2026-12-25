@@ -1,0 +1,169 @@
+name: Live five-gate Edusentia production readiness (read-only)
+
+# Deliberately no push or workflow_dispatch path; this audit cannot deploy.
+on:
+  pull_request:
+    paths:
+      - 'scripts/production-five-gates-live-audit.mjs'
+      - 'tests/production-five-gates-live-audit.test.mjs'
+      - 'scripts/production-anonymous-access-smoke.mjs'
+      - 'scripts/edusentia-mail-domain-preflight.mjs'
+      - 'scripts/edusentia-business-mail-dns-evidence.mjs'
+      - 'tests/edusentia-business-mail-dns-evidence.test.mjs'
+      - 'scripts/edusentia-resend-worker-binding-evidence.mjs'
+      - 'tests/edusentia-resend-worker-binding-evidence.test.mjs'
+      - 'tests/production-anonymous-access-smoke.test.mjs'
+      - '.github/workflows/production-five-gates-live.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  live-five-gates:
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.head_ref == 'ops/production-five-gates-readonly-20261207'
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    env:
+      NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL || secrets.DATABASE_URL }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      PRODUCTION_FIVE_GATE_REPORT_PATH: /tmp/edusentia-five-gate-evidence.json
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Install dependencies without lifecycle scripts
+        run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Test impossible release claims fail closed
+        run: node --test tests/production-five-gates-live-audit.test.mjs
+      - name: Perform read-only Nipe/Cloudflare/Paystack-config/public-DNS/Worker audit
+        run: node scripts/production-five-gates-live-audit.mjs
+      - name: Save factual release status and evidence
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: edusentia-five-gates-factual-readonly-evidence
+          path: /tmp/edusentia-five-gate-evidence.json
+          retention-days: 14
+          if-no-files-found: error
+      - name: Explicitly prohibit production release from this audit
+        if: success()
+        run: |
+          echo '### Edusentia five-gate assessment: actual read-only evidence collected' >> "$GITHUB_STEP_SUMMARY"
+          echo 'This workflow does not grant production GO, merge, deployment, live merchant activation or backup restore approval.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Independent same-archive isolated Neon restore, live merchant/settlement, complete mail authentication and signed production release are separate gates.' >> "$GITHUB_STEP_SUMMARY"
+
+  production-code-regression:
+    # Runs all existing offline tests without any production credentials.
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Install dependencies without lifecycle scripts
+        run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Verify Neon-only runtime, Pages asset contracts and Worker TypeScript
+        run: npm run check
+      - name: Execute full nonproduction regression including billing and access policies
+        run: npm test
+      - name: State QA-only boundary
+        if: success()
+        run: |
+          echo 'Offline static and simulated regression PASSED.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'This cannot prove real Nipe isolated restore, live merchant settlement, mailbox delivery, or live production Worker CPU.' >> "$GITHUB_STEP_SUMMARY"
+
+  production-anonymous-security-smoke:
+    # Non-destructive GET only, no account credentials or student data.
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Validate guest-denial regression contract without network
+        run: node --test tests/production-anonymous-access-smoke.test.mjs
+      - name: Confirm production platform and tenant endpoint access is denied to guest
+        run: node scripts/production-anonymous-access-smoke.mjs
+      - name: State scope
+        if: success()
+        run: |
+          echo 'Guest session and selected protected GET routes denied access in live production.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'No authenticated role, AAL2, live tenant isolation or student operations certified.' >> "$GITHUB_STEP_SUMMARY"
+
+  read-only-domain-mail-inspection:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    permissions:
+      contents: read
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Read existing Cloudflare MX/SPF/DMARC/DKIM record counts, never edit
+        run: node scripts/edusentia-mail-domain-preflight.mjs
+      - name: Record no-mutation limit
+        if: success()
+        run: |
+          echo 'The domain check only reads provider DNS record metadata and never writes DNS, sends email or claims inbox acceptance.' >> "$GITHUB_STEP_SUMMARY"
+
+  independent-zoho-dns-acceptance:
+    # No private Cloudflare or Zoho access is needed for public DNS checks.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Prove SPF/MX/DKIM/DMARC acceptance rejects conflicts
+        run: node --test tests/edusentia-business-mail-dns-evidence.test.mjs
+      - name: Reconcile external public DNS against Zoho configuration screenshots
+        run: node scripts/edusentia-business-mail-dns-evidence.mjs
+      - name: Save sanitized independent domain evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: edusentia-zoho-public-dns-verification
+          path: /tmp/edusentia-business-mail-dns-evidence.json
+          retention-days: 14
+          if-no-files-found: error
+      - name: Keep independent domains separate
+        if: success()
+        run: |
+          echo 'Zoho business mailbox public DNS was independently evaluated.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Resend production mail, Paystack Live and private Neon restoration require separate verification.' >> "$GITHUB_STEP_SUMMARY"
+
+  protected-resend-binding-inventory:
+    # Inspects binding NAMES only, never extracts staging or production keys.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      RESEND_GITHUB_KEY_PRESENT: ${{ secrets.RESEND_API_KEY != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Fail closed when staging sender is confused with production setup
+        run: node --test tests/edusentia-resend-worker-binding-evidence.test.mjs
+      - name: Inspect staging and production Worker binding presence via existing Cloudflare token
+        run: node scripts/edusentia-resend-worker-binding-evidence.mjs
+      - name: Store sanitized binding names-only evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: edusentia-resend-worker-nonsecret-inventory
+          path: /tmp/edusentia-resend-worker-readonly.json
+          retention-days: 14
+          if-no-files-found: error
