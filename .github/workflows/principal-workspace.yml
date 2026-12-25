@@ -1,0 +1,27 @@
+name: Principal workspace checks
+on:
+  pull_request:
+    paths:
+      - 'frontend/app.js'
+      - 'frontend/parity-*.js'
+      - 'frontend/school-admin.*'
+      - 'scripts/school-workspace-smoke.mjs'
+      - '.github/workflows/principal-workspace.yml'
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm install --ignore-scripts --no-audit --no-fund
+      - run: npm run verify:pages && npm test > /tmp/results.log || { grep -E '^not ok|^✖|^⨯|^ℹ' /tmp/results.log | tail -40; exit 1; }
+      - run: npm install --no-save --ignore-scripts playwright@1.65.1
+      - run: npx playwright install chromium
+      - run: node scripts/school-workspace-smoke.mjs --principal
