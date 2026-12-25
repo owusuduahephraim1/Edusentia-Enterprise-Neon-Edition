@@ -53,7 +53,8 @@ create function school_momo.check_lines(t uuid, payer_id uuid, items jsonb) retu
  language plpgsql set search_path=pg_catalog,public as $$
 declare item record; n bigint:=0; avail numeric;
 begin
- if not exists(select from app.tenants where id=t and status='active' and 'edusentia_'||lower(replace(code,'-','_'))=current_database())
+ if not exists(select from app.tenant_memberships where tenant_id=t and user_id=payer_id and role='parent_guardian' and status='active')
+   or not exists(select from app.tenants where id=t and status='active' and 'edusentia_'||lower(replace(code,'-','_'))=current_database())
    or jsonb_typeof(items) is distinct from 'array' or jsonb_array_length(items) not between 1 and 30
    or (select count(distinct (l->>'account')::uuid) from jsonb_array_elements(items) l)<>jsonb_array_length(items)
  then raise exception 'Invalid school or selection'; end if;
@@ -109,6 +110,9 @@ begin
    or nullif(provider,'') is null or method is null or method<>'mobile_money' then raise insufficient_privilege; end if;
  if o.provider_id is not null and o.provider_id<>provider then raise insufficient_privilege; end if;
  if o.state in ('posted','review') then return o.state; end if;
+ -- The provider has no browser session. Scope trigger lookups to the locked
+ -- order without adopting a guardian or administrator identity.
+ perform set_config('app.tenant_id',o.tenant::text,true);
  if not coalesce(public.finance_feature_enabled('finance_fees'),false) or o.state<>'pending' or o.created<clock_timestamp()-interval '30 minutes'
     or exists(select from school_momo.approvals where tenant=t and
        (revision>coalesce(o.approval_id,0) or (revision=o.approval_id and expires_at<=clock_timestamp())))
@@ -128,11 +132,21 @@ begin
    insert into public.finance_fee_transactions(student_id,entry_type,credit_amount,payment_method,payment_reference,receipt_no,transaction_date,notes)
    values(item.student,'payment',item.pesewas/100.0,method,reference,receipt,current_date,'Online school fees') returning id into tx;
    insert into public.finance_fee_allocations(transaction_id,account_id,amount) values(tx,item.account,item.pesewas/100.0);
+   -- The normal family_event trigger skips anonymous callback transactions.
+   if auth.uid() is null then
+    perform public.family_enqueue(item.student,'payment','A fee payment was recorded. Check your statement for details.',tx,'received');
+   end if;
    -- Re-evaluate using the existing policy. Never update manual holds.
    perform public.finance_student_hold_status(item.student);
    issued:=issued||jsonb_build_array(jsonb_build_object('account',item.account,'receipt',receipt,'pesewas',item.pesewas));
  end loop;
  update school_momo.orders set state='posted',provider_id=provider,receipts=issued where ref=reference;
+ if public.finance_feature_enabled('notifications') then
+   insert into public.notifications(recipient_id,title,body,category,entity_type)
+   select distinct p.id,'MoMo payment received','A school fee payment was posted. Open Accounts Overview to reconcile it.','payment','fee_payment'
+   from public.profiles p join app.tenant_memberships m on p.id=m.user_id
+   where p.active and p.role::text='accountant' and m.tenant_id=o.tenant and m.status='active' and m.role='accountant';
+ end if;
  insert into school_momo.events(ref,event) values(reference,'posted');
  return 'posted';
 end $$;
@@ -213,7 +227,7 @@ create unique index single_settlement on school_momo.cases(ref) where kind='sett
 create function school_momo.observe(reference text,t uuid,dest text,provider text,k text,eid text,stage text,n bigint)
  returns text language plpgsql security definer set search_path=pg_catalog,public as $$
 declare o school_momo.orders%rowtype; prior school_momo.cases%rowtype; result_state text;
- item record; tx uuid; refund bigint; used bigint;
+ item record; tx uuid; original_payment uuid; refund bigint; used bigint;
 begin
  select * into strict o from school_momo.orders where ref=reference for update;
  if o.state<>'posted' or (o.tenant,o.destination,o.provider_id) is distinct from (t,dest,provider)
@@ -237,11 +251,17 @@ begin
      for item in select * from jsonb_to_recordset(o.lines) as l(student uuid,account uuid,pesewas bigint) order by student,account loop
        perform pg_advisory_xact_lock(hashtextextended('finance_student_'||item.student::text,0));
        refund:=case when jsonb_array_length(o.lines)=1 then n else item.pesewas end;
-       if not exists(select from public.finance_fee_transactions p join public.finance_fee_allocations a on a.transaction_id=p.id
+       select p.id into strict original_payment from public.finance_fee_transactions p join public.finance_fee_allocations a on a.transaction_id=p.id
           where p.payment_reference=reference and p.entry_type='payment' and p.student_id=item.student
-          and a.account_id=item.account and a.amount*100=item.pesewas) then raise exception 'Check original allocation';end if;
-       insert into public.finance_fee_transactions(student_id,entry_type,debit_amount,payment_reference,transaction_date,notes)
+          and a.account_id=item.account and a.amount*100=item.pesewas and p.credit_amount*100=item.pesewas;
+       -- Full refunds must invalidate the original receipt and reduce amount_paid.
+       if used=0 and refund=item.pesewas then
+        insert into public.finance_fee_transactions(student_id,entry_type,debit_amount,payment_reference,transaction_date,notes,reversal_of_id)
+         values(item.student,'payment_reversal',refund/100.0,reference,current_date,'Verified refund '||eid,original_payment) returning id into tx;
+       else
+        insert into public.finance_fee_transactions(student_id,entry_type,debit_amount,payment_reference,transaction_date,notes)
          values(item.student,'refund',refund/100.0,reference,current_date,'Verified refund '||eid) returning id into tx;
+       end if;
        insert into public.finance_fee_allocations(transaction_id,account_id,amount) values(tx,item.account,refund/100.0);
        perform public.finance_student_hold_status(item.student);
      end loop;

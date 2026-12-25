@@ -13,6 +13,8 @@
    if(host.querySelector('.school-momo'))return;
    const panel=make('section','');panel.className='school-momo';
    panel.append(make('strong','Pay school fees · '+data.school+' · '+data.code),make('p','Mobile Money only · GHS · Confirm the school before paying.'));
+   // The family workspace routes unknown bubbling forms to account security.
+   panel.addEventListener('submit',event=>event.stopPropagation());
    host.append(panel);
    const pilot=data.pilot;
    const updates=data.orders.filter(o=>o.updated).sort((a,b)=>Date.parse(b.updated)-Date.parse(a.updated));
