@@ -165,7 +165,7 @@ for(const width of [1440,390,320,1024]){
   await page.route("**/*",route=>{
     const u=new URL(route.request().url()),file=u.pathname.slice(1);
     if(u.hostname!=="school.invalid"||!/^[a-z0-9./_-]+$/i.test(file)||file.includes(".."))return route.abort();
-    if(file.endsWith(".js")&&!/^(assets\/vendor\/qrcode-1\.0\.0\.min|guardian-workspace|app|archive-records|edusentia-billing|ghana-standards|parity-[\w-]+|enterprise-sticky-headers-v[78]|tenant-principal-attendance-navigator-v1|tenant-class-teacher-workspace-parity-v1|tenant-accountant-student-roles-v2|tenant-student-services-v1|tenant-hr-staff-v1|teacher-planning-library|sba-scores|school-admin)\.js$/.test(file))return route.fulfill({body:"",contentType:"text/javascript"});
+    if(file.endsWith(".js")&&!/^(assets\/vendor\/qrcode-1\.0\.0\.min|guardian-workspace|app|archive-records|edusentia-billing|ghana-standards|parity-[\w-]+|enterprise-sticky-headers-v[78]|tenant-attendance-register-pdf-v1|tenant-principal-attendance-navigator-v1|tenant-class-teacher-workspace-parity-v1|tenant-accountant-student-roles-v2|tenant-student-services-v1|tenant-hr-staff-v1|teacher-planning-library|sba-scores|school-admin)\.js$/.test(file))return route.fulfill({body:"",contentType:"text/javascript"});
     try{
       let body=readFileSync("frontend/"+file);
       if(file==="app.js")body=body.toString().split('  if("serviceWorker" in navigator){')[0]+"  window.qaNav=renderNav;})();";
@@ -188,6 +188,12 @@ for(const width of [1440,390,320,1024]){
       window.decisions=[];
       const rpc=EdusentiaApi.certifiedRpc;
       EdusentiaApi.certifiedRpc=async(key,args)=>{
+        if(key==="list_attendance_export_classes")return {result:[{id:"class",name:"Basic 4",main_teacher:"Example Teacher"}]};
+        if(key==="get_attendance_register_export")return {result:{
+          weeks:[{week_start:args.target_through_week_start,start_date:args.target_through_week_start,week_number:1}],
+          students:[{enrollment_id:"test",name:"Example Learner"}],
+          calendar:[{date:args.target_through_week_start,day_status:"recorded"}],
+          marks:[{date:args.target_through_week_start,status:"late",enrollment_id:"test"}]}};
         if(key==="get_report_correction_console")return {result:{requests:[{id:"pending",status:"pending",student_name:"Example Learner",reason:"Check mark"}]}};
         if(key==="review_report_correction"){decisions.push(args);return {result:{}};}
         return rpc(key,args);
@@ -197,7 +203,8 @@ for(const width of [1440,390,320,1024]){
       s.state.boot.license.plan.feature_flags.notifications=true;
       s.state.boot.license.plan.feature_flags.governance=true;
       s.state.boot.license.plan.feature_flags.attendance=true;
-      s.state.boot.license.plan.feature_flags.report_cards=true;
+      Object.assign(s.state.boot.license.plan.feature_flags,{report_cards:true,analytics:true,timetable:true});
+      s.state.boot.sba_entry_enabled=true;
       qaNav();
       await s.navigate("dashboard");
     });
@@ -217,16 +224,40 @@ for(const width of [1440,390,320,1024]){
     };
     await checkBanner();
     assert.equal((await inspectHeader(page)).title,"Principal Dashboard");
+    assert.equal(await page.locator(".pr-overview>.sa-kpi").count(),4);
+    assert.equal(await page.locator(".pr-ring strong").textContent(),"67%");
+    assert.equal(await page.locator(".pr-quick [data-dashboard-view=reports]").count(),1);
+    assert.equal(await page.locator(".pr-overview").evaluate(n=>getComputedStyle(n).gridTemplateColumns.split(" ").length),width>1140?4:2);
     const approve=page.locator(".principal-reviews button[value=approved]");
     await approve.click();await page.locator("[data-action-cancel]").click();
     assert.equal(await page.evaluate(()=>decisions.length),0);
     await approve.click();await page.locator("[data-action-confirm]").click();
     await page.getByText("All pending report corrections have been reviewed.").waitFor();
     assert.deepEqual(await page.evaluate(()=>decisions),[{target_request_id:"pending",decision:"approved",review_note_text:null}]);
-    for(const id of ["operations","compliance","history","reports","notifications"]){
+    for(const id of ["operations","compliance","staff","history","attendance_navigator","timetable","delegations","reports","archive_records","certificates","insights","ghana_standards","teacher_library","sba_scores","notifications"]){
+      if(!menu.includes(id)&&!["operations","compliance"].includes(id))continue;
       await page.evaluate(id=>EdusentiaShell.navigate(id),id);
       await checkBanner();
+      console.log("Principal layout",width,id,await page.evaluate(()=>[document.documentElement.scrollWidth-innerWidth,document.querySelector("#content").innerText.slice(0,60)]));
+      if(id==="notifications")assert.equal(await page.locator("[data-pr-view]").count(),0);
+      if(id==="timetable"){
+        await page.locator(".pr-week").waitFor();
+        await page.getByText("List view",{exact:true}).click();
+        await page.locator("#timetableResults tbody tr").first().waitFor();
+        await page.getByText("Week view",{exact:true}).click();
+      }
+      if(id==="attendance_navigator"){
+        await page.getByText("View records",{exact:true}).click();
+        await page.locator(".pr-attendance tbody").getByText("100.0%").waitFor();
+      }
       if(id==="reports"){
+        await page.locator(".pr-report-summary .sa-kpi").first().waitFor();
+        await page.locator(".pr-tabs").getByText("Draft",{exact:true}).click();
+        assert.equal(await page.locator("#reportStatus").inputValue(),"draft");
+        await page.locator(".pr-tabs").getByText("All reports").click();
+        await page.locator("#reportResults .sa-trigger").first().click();
+        await page.locator("#reportResults [data-report-open]").first().waitFor();
+        await page.keyboard.press("Escape");
         const results=page.locator("#reportResults"),next=results.locator("#reportNext"),prev=results.locator("#reportPrevious");
         await results.getByText("Showing 1–10 of 24").waitFor();
         assert.equal(await results.locator("tbody tr:visible").count(),10);
