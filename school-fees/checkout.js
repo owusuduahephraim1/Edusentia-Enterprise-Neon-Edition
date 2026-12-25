@@ -156,6 +156,20 @@
     pager.append(prev,make('small','Showing '+(page*8+1)+'–'+Math.min(items.length,(page+1)*8)+' of '+items.length),next);list.append(pager);
    }
    }
+   if(data.more){
+    const older=make('button','Load older payments');
+    older.onclick=async()=>{
+     older.disabled=true;
+     try{
+      const next=await api({op:'list',before:data.orders.at(-1).ref});
+      if(next.code!==data.code||next.staff!==data.staff)throw Error();
+      data.orders.push(...next.orders);if(!next.more)older.remove();
+      render();
+     }catch{older.textContent='Could not load older payments · Retry'}
+     finally{older.disabled=false}
+    };
+    panel.append(older);
+   }
    filter.onchange=()=>{page=0;render()};render();
  };
 })();
