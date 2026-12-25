@@ -246,6 +246,31 @@ for(const width of [1440,390,320,1024]){
       }
       assert.equal(await page.evaluate(()=>EdusentiaShell.state.view),["operations","compliance"].includes(id)?"dashboard":id);
     }
+    // Exercise the common record pager with mirrored attendance and grouped alerts.
+    await page.evaluate(()=>{
+      const nodes=(n,html)=>Array.from({length:n},(_,i)=>html(i)).join("");
+      document.getElementById("content").innerHTML=
+        '<div class="attendance-body"><div class="attendance-mobile-list">'+nodes(22,i=>'<article data-attendance-card>'+i+'</article>')+
+        '</div><div class="table-wrap attendance-desktop-table"><table><thead><tr><th>Student</th></tr></thead><tbody>'+
+        nodes(22,i=>'<tr><td><input value="'+i+'"></td></tr>')+'</tbody></table></div></div>'+
+        '<div id="gw-inbox"><h3>Today</h3>'+nodes(10,i=>'<button class="gw-update">'+i+'</button>')+
+        '<h3>Yesterday</h3><button class="gw-update">Older alert</button></div>';
+    });
+    const register=page.locator(".attendance-body"),inbox=page.locator("#gw-inbox");
+    assert.equal(await register.locator(".sa-pages").count(),1);
+    await register.getByText("Next").click();
+    for(const selector of ["tr:not(.sa-away) input","[data-attendance-card]:not(.sa-away)"])
+      assert.equal(await register.locator(selector).count(),10);
+    await register.locator("[data-attendance-card]").evaluateAll(nodes=>nodes.forEach((n,i)=>n.hidden=i!==21));
+    await register.getByText("Showing 1–1 of 1").waitFor();
+    assert.equal(await register.locator("tr:not(.sa-away) input").inputValue(),"21");
+    assert.equal(await register.locator("input").count(),22);
+    await inbox.getByText("Next").click();
+    assert.equal(await inbox.locator("h3:visible").innerText(),"Yesterday");
+    assert.equal(await inbox.locator(".gw-update:visible").count(),1);
+    await inbox.getByText("Previous").click();
+    assert.equal(await inbox.locator(".gw-update:visible").count(),10);
+    console.log("PASS mirrored register and grouped notifications",width);
     await page.evaluate(()=>{qaStart();EdusentiaShell.state.boot.capabilities.role="system_admin";});
     await page.waitForSelector("#appShell.sa-admin");
     assert.equal(await page.locator("#mainNav [data-view=operations],#mainNav [data-view=compliance]").count(),2);
