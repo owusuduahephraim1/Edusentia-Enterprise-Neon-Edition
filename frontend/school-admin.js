@@ -166,7 +166,7 @@
       const link=button("Link login in Users and Access",()=>$('[data-view="users"]',nav)?.click());
       controls[0].parentNode.append(link);controls.push(link);
     }
-    if(!["students","teachers","staff","accounts","delegations","timetable","academics","student_services"].includes(view))return;
+    if(!["principal","students","teachers","staff","accounts","delegations","timetable","academics","student_services"].includes(view))return;
     if(view==="academics"&&(!cell.querySelector("[data-class-edit],[data-assignment-edit],[data-subject-edit]")))return;
     if(view==="student_services"&&controls.length<3&&!$('[data-sstab="admissions"].on'))return;
     const holder=controls[0].parentElement;
@@ -340,6 +340,7 @@
     for(const row of [...rows,...mirrors])refresh.observe(row,{attributes:true,attributeFilter:["hidden","style"]});
     footer.dispose=()=>refresh.disconnect();
     footer.source=rows[0].closest("table")||host;
+    if(host.closest("#timetableResults")&&host.hidden)footer.hidden=true;
   }
   function tables(view){
     for(const table of all("table")){
@@ -922,6 +923,173 @@
     void populate();
   }
 
+  // Principal presentation only. Routes retain their own permission checks,
+  // original controls, selected periods and server-side queries.
+  const principalIcons={dashboard:"chart",staff:"people",history:"cap",attendance_navigator:"calendar",timetable:"calendar",delegations:"shield",reports:"file",archive_records:"storage",certificates:"check",insights:"chart",ghana_standards:"book",teacher_library:"book",sba_scores:"file"};
+  function leaderStats(items){
+    return row("metric-row pr-overview",...items.map(([name,value,hint])=>{
+      const card=row("metric",el("span","",name),el("strong","",value??"—"));
+      if(hint)card.append(el("small","",hint));
+      return card;
+    }));
+  }
+  function leaderReports(){
+    const status=$("#reportStatus"),term=$("#reportTerm"),panel=status?.closest(".panel");
+    if(!panel||!term||panel.dataset.prBound)return;
+    panel.dataset.prBound="1";
+    const tabs=row("pr-tabs"),summary=el("div","pr-report-summary");
+    const session=shell.state.session;
+    for(const [value,title] of [["","All reports"],["submitted","Submitted"],["approved","Approved"],["published","Published"],["draft","Draft"]]){
+      const b=button(title,()=>{status.value=value;status.dispatchEvent(new Event("change",{bubbles:true}));});
+      b.value=value;tabs.append(b);
+    }
+    function selectTab(){
+      for(const b of tabs.children)b.setAttribute("aria-pressed",String(b.value===status.value));
+    }
+    let serial=0;
+    async function refresh(){
+      const key=term.value,id=++serial;
+      summary.replaceChildren();
+      if(!key)return;
+      try{
+        const data=await window.EdusentiaParity.certified("get_role_dashboard",{target_term_id:key});
+        if(!panel.isConnected||id!==serial||key!==term.value||shell.state.session!==session||shell.role()!=="principal")return;
+        if(data?.reports==null)return;
+        const scope=term.selectedOptions[0].text+" · All classes";
+        summary.replaceChildren(leaderStats([["Reports",data.reports,scope],["Published",data.published,scope],["Pending reviews",data.pending_review??data.by_status?.submitted,scope],["Draft",data.by_status?.draft??0,scope]]));
+      }catch{ /* The independent report list remains usable. */ }
+    }
+    panel.before(tabs,summary);
+    status.addEventListener("change",selectTab);term.addEventListener("change",refresh);
+    selectTab();void refresh();
+  }
+  function leaderAttendance(){
+    const host=$("#navigatorSummary"),controls=["navigatorTerm","navigatorClass","navigatorFromWeek","navigatorToWeek"].map(id=>$("#"+id));
+    if(!host||host.dataset.prBound||controls.some(c=>!c)||!window.EdusentiaAttendancePdf?.getRecords)return;
+    host.dataset.prBound="1";
+    const section=el("section","panel pad"),out=el("div","pr-attendance"),session=shell.state.session;
+    out.setAttribute("aria-live","polite");
+    const load=button("View records",fetchRows,"primary");
+    section.append(row("section-title",el("h4","","Attendance by student"),load),out);
+    host.after(section);
+    let request=0;
+    function reset(){
+      request++;out.replaceChildren();load.disabled=controls.some(c=>!c.value);
+    }
+    for(const control of controls)control.addEventListener("change",reset);
+    reset();
+    async function fetchRows(){
+      const id=++request,[term,group,from,to]=controls.map(c=>c.value);
+      const valid=()=>section.isConnected&&session===shell.state.session&&shell.role()==="principal"&&id===request;
+      load.disabled=true;out.textContent="Loading attendance…";
+      try{
+        const data=await window.EdusentiaParity.certified("get_attendance_register_export",{target_term_id:term,target_class_id:group,target_through_week_start:to});
+        if(!valid())return;
+        const api=window.EdusentiaAttendancePdf,index=api.getRecords(data,{fromWeek:from,toWeek:to});
+        if(!index.students.length){out.textContent="No students in this register.";return;}
+        const table=el("table",""),head=table.createTHead().insertRow(),body=table.createTBody();
+        for(const name of ["Student","Present incl. late","Absent","Late","Excused","Attendance"])head.append(el("th","",name));
+        const rate=(p,a)=>p+a?(100*p/(p+a)).toFixed(1)+"%":"—";
+        const weeks=index.weeks.map(w=>({week:w,p:0,a:0}));
+        let present=0,absent=0;
+        for(const student of index.students){
+          const sums={p:0,a:0,l:0,e:0};
+          for(const w of weeks){
+            const mark=index.stats(student,w.week.start_date,api.teachingWeekEnd(w.week));
+            for(const k of Object.keys(sums))sums[k]+=mark[k];
+            w.p+=mark.p;w.a+=mark.a;
+          }
+          present+=sums.p;absent+=sums.a;
+          const tr=body.insertRow();
+          for(const value of [student.name,sums.p,sums.a,sums.l,sums.e,rate(sums.p,sums.a)])tr.insertCell().textContent=value;
+        }
+        const graph=row("bar-list");
+        for(const {week,p,a} of weeks){
+          const value=rate(p,a),bar=el("span","");bar.style.width=p+a?value:"0%";
+          graph.append(row("bar-item",el("label","","Week "+week.week_number),row("bar-track",bar),el("b","",value)));
+        }
+        out.replaceChildren(leaderStats([["Students",index.students.length],["Present",present,"Student days"],["Absent",absent,"Student days"],["Attendance",rate(present,absent),"Recorded marks"]]),el("h4","","Weekly attendance"),graph,row("table-wrap",table));
+      }catch{if(valid())out.textContent="Unable to load this register. Check the selected weeks and try again.";}
+      finally{if(valid())load.disabled=false;}
+    }
+  }
+  function leaderSchedule(){
+    const table=$("#timetableResults table");
+    if(!table||table.dataset.prBound||!table.tBodies[0]?.rows.length)return;
+    table.dataset.prBound="1";
+    const wrap=table.parentElement,rows=Array.from(table.tBodies[0].rows).filter(r=>r.cells.length>=5);
+    if(!rows.length)return;
+    const days=["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"];
+    const byDay=new Map(days.slice(0,5).map(d=>[d,[]]));
+    const values=i=>new Set(rows.map(r=>label(r.cells[i])).filter(Boolean)).size;
+    for(const r of rows){
+      const raw=label(r.cells[0]),day=days.find(d=>d.toLowerCase()===raw.toLowerCase())||days[Number(raw)-1]||raw||"Other";
+      if(!byDay.has(day))byDay.set(day,[]);
+      byDay.get(day).push(r);
+    }
+    const board=row("pr-week"),tabs=row("pr-tabs pr-days"),panel=row("pr-schedule");
+    const choose=day=>{
+      for(const col of board.children)col.classList.toggle("pr-picked",col.dataset.day===day);
+      for(const b of tabs.children)b.setAttribute("aria-pressed",String(b.value===day));
+    };
+    let first;
+    for(const [day,lessons] of byDay){
+      const col=el("section","");col.dataset.day=day;col.append(el("h4","",day));
+      const b=button(day.slice(0,3),()=>choose(day));b.value=day;tabs.append(b);
+      if(lessons.length&&!first)first=day;
+      for(const r of lessons.sort((a,b)=>label(a.cells[1]).localeCompare(label(b.cells[1])))){
+        const [time,name,teacher,note]=Array.from(r.cells).slice(1,5).map(label);
+        const lesson=row("pr-lesson",el("small","",time),el("strong","",name),el("span","",teacher));
+        if(note)lesson.append(el("small","",note));
+        col.append(lesson);
+      }
+      if(!lessons.length)col.append(el("small","","No lessons"));
+      board.append(col);
+    }
+    choose(first);
+    const toggle=button("List view",()=>{
+      panel.hidden=!panel.hidden;wrap.hidden=!panel.hidden;
+      toggle.textContent=panel.hidden?"Week view":"List view";
+      const pager=wrap.nextElementSibling;if(pager?.matches(".sa-pages"))pager.hidden=wrap.hidden;
+    });
+    panel.append(tabs,board);
+    wrap.before(leaderStats([["Class",$("#timetableClass")?.selectedOptions[0]?.text],["Lessons",rows.length],["Subjects",values(2)],["Teachers",values(3)]]),toggle,panel);
+    wrap.hidden=true;
+  }
+  function principalWorkspace(view){
+    const art=principalIcons[view];
+    if(!art||!shell.state.session||shell.state.access?.mode==="restricted"){delete root.dataset.prView;return;}
+    if(root.dataset.prView!==view)root.dataset.prView=view;
+    if(view==="reports")leaderReports();
+    if(view==="attendance_navigator")leaderAttendance();
+    if(view==="timetable")leaderSchedule();
+    if(view==="delegations"){
+      const table=$("table");
+      if(table&&!table.dataset.prBound){
+        table.dataset.prBound="1";
+        const states=all("tbody tr td:first-child .status",table).map(node=>label(node).toLowerCase());
+        if(states.length)table.closest(".panel")?.before(leaderStats([["Delegations",states.length],...["Active","Expired","Revoked"].map(name=>[name,states.filter(s=>s===name.toLowerCase()).length])]));
+      }
+    }
+    decorate();
+    for(const card of all(".ar-metrics>div"))if(!$(".sa-icon",card)){card.prepend(icon(symbol(label(card))));card.classList.add("sa-kpi");}
+    for(const b of all(".pr-link"))if(!$(".sa-icon",b))b.prepend(icon(principalIcons[b.dataset.dashboardView]||"file"));
+    for(const h of all(".page-head>div:first-child")){
+      if(!$("button,input,select,a,textarea",h))h.classList.add("pr-caption");
+    }
+    for(const table of all("table")){
+      if(!table.tHead||!table.tBodies[0]||table.closest("dialog,.pr-schedule"))continue;
+      table.classList.add("pr-table");
+      const columns=Array.from(table.tHead.rows[table.tHead.rows.length-1]?.cells||[],label);
+      for(const r of table.tBodies[0].rows){
+        if(r.cells.length<2)continue;
+        Array.from(r.cells).forEach((cell,i)=>{cell.dataset.prLabel=columns[i]||"";});
+        const cell=r.cells[r.cells.length-1];
+        if(view!=="sba_scores"&&(!columns.at(-1)||/^actions?$/i.test(columns.at(-1))))manage(cell,"principal",label(r.cells[0]));
+      }
+    }
+  }
+
   function sync(){
     observer.disconnect();
     try{
@@ -932,6 +1100,8 @@
       app.classList.toggle("sa-admin",active);
       const principal=shell.role()==="principal";
       app.classList.toggle("sa-principal",principal);
+      if(principal&&Object.hasOwn(principalIcons,shell.state.view))principalWorkspace(shell.state.view);
+      else delete root.dataset.prView;
       if(!active){
         for(const table of all("table"))if(table.tHead&&table.tBodies.length)paginate(table,shell.state.view,true);
         cards();
