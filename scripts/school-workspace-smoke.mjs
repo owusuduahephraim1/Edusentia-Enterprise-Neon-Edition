@@ -190,7 +190,7 @@ for(const width of [1440,390,320,1024]){
       EdusentiaApi.certifiedRpc=async(key,args)=>{
         if(key==="list_attendance_export_classes")return {result:[{id:"class",name:"Basic 4",main_teacher:"Example Teacher"}]};
         if(key==="get_attendance_register_export")return {result:{
-          weeks:[{week_start:args.target_through_week_start,start_date:args.target_through_week_start,week_number:1}],
+          weeks:Array.from(document.querySelector("#navigatorToWeek").options,(o,i)=>({week_start:o.value,start_date:o.value,week_number:i+1})).filter(w=>w.week_start<=args.target_through_week_start),
           students:[{enrollment_id:"test",name:"Example Learner"}],
           calendar:[{date:args.target_through_week_start,day_status:"recorded"}],
           marks:[{date:args.target_through_week_start,status:"late",enrollment_id:"test"}]}};
