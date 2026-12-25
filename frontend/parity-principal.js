@@ -325,26 +325,77 @@
   // workspace registration API to supply a read-only Principal dashboard.
   const shell=window.EdusentiaShell;
   const sharedDashboard=shell.orderedNavItems().find(item=>item.id==="dashboard")?.render;
+  // Keep academic decisions accessible without exposing the administration console.
+  async function correctionReviews(host,valid){
+    const current=()=>host.isConnected&&valid();
+    host.setAttribute("aria-busy","true");
+    try{
+      const data=await certified("get_report_correction_console",{target_term_id:null,target_class_id:null});
+      if(!current())return;
+      if(!Array.isArray(data?.requests))throw Error("Report corrections unavailable");
+      const pending=data.requests.filter(item=>item.status==="pending"&&item.id);
+      host.hidden=!pending.length;
+      host.innerHTML='<div class="panel-header"><h3>Report corrections awaiting review</h3><span class="chip">'+pending.length+'</span></div>';
+      for(const item of pending){
+        const row=document.createElement("article");
+        const context=[item.student_name,item.class_name,item.term_name,item.report_number].filter(Boolean).join(" · ");
+        row.innerHTML='<strong>'+esc(context||"Published report")+'</strong><p>'+esc(item.requester_name||"School staff")+' · '+esc(item.reason||"No reason provided")+'</p>'+
+          '<div class="button-row"><button type="button" class="button success small" value="approved">Approve</button><button type="button" class="button warning small" value="rejected">Reject</button></div><p role="status"></p>';
+        host.append(row);
+        row.onclick=async event=>{
+          const button=event.target.closest("button");
+          if(!button||button.disabled||!current())return;
+          const decision=button.value,approve=decision==="approved";
+          const controls=row.querySelectorAll("button");
+          controls.forEach(b=>b.disabled=true);
+          try{
+            const note=await shell.promptAction(approve?"Approval conditions (optional)":"Reason for rejection","",
+              {title:(approve?"Approve correction for ":"Reject correction for ")+context,confirmLabel:button.textContent,required:!approve});
+            if(note===null||!current())return;
+            await certified("review_report_correction",{target_request_id:item.id,decision,review_note_text:note.trim()||null});
+            if(current()){
+              row.remove();
+              host.querySelector(".chip").textContent=host.querySelectorAll("article").length;
+              if(!host.querySelector("article"))host.innerHTML='<div class="panel-body" role="status">All pending report corrections have been reviewed.</div>';
+            }
+          }catch(error){if(current())row.querySelector('[role="status"]').textContent=friendly(error);}
+          finally{controls.forEach(b=>b.disabled=false);}
+        };
+      }
+    }catch(error){
+      if(!current())return;
+      host.hidden=false;
+      host.innerHTML='<div class="panel-body" role="status">Report corrections could not be loaded. <button type="button" class="button secondary small">Retry</button></div>';
+      host.querySelector("button").onclick=()=>correctionReviews(host,valid);
+    }finally{host.removeAttribute("aria-busy");}
+  }
   async function renderPrincipalDashboard(){
-      const {state}=shell;
+      const {state}=shell,session=state.session;
+      const valid=()=>role()==="principal"&&state.session===session&&state.view==="dashboard";
       if(state.initialDashboardBootstrap&&state.boot)state.initialDashboardBootstrap=false;
-      else state.boot=await api().bootstrap();
+      else {
+        const fresh=await api().bootstrap();
+        if(!valid())return;
+        state.boot=fresh;
+      }
       const data=state.boot;
       const terms=Array.isArray(data.terms)?data.terms:[],years=Array.isArray(data.academic_years)?data.academic_years:[],term=terms.find(item=>item.is_active)||terms[0]||null,year=years.find(item=>item.is_active)||years.find(item=>String(item.id)===String(term?.academic_year_id))||years[0]||null;
       const [metrics,signatureRecord]=await Promise.all([
         certified("get_role_dashboard",{target_term_id:term?.id||null}).catch(()=>({})),
         certified("get_my_headteacher_signature",{}).catch(error=>({linked:false,error:friendly(error)}))
       ]);
+      if(!valid())return;
       const statuses=metrics?.by_status||{},reports=Number(metrics?.reports||0),published=Number(metrics?.published||0),completion=reports?Math.round(published/reports*100):0;
       const signatureLinked=signatureRecord?.linked!==false&&Boolean(signatureRecord?.id||signatureRecord?.full_name||signatureRecord?.signature_path);
       byId("content").innerHTML=`
-        <div class="page-head eds-principal-dashboard-head"><div><h3>Principal Dashboard</h3><p>School performance, approvals, and publication</p></div><div class="page-actions"><button class="button secondary" data-dashboard-view="teacher_library">Review Lesson Plans</button><button class="button secondary" data-dashboard-view="reports">Review Report Cards</button><button class="button secondary" data-dashboard-view="delegations">Emergency Delegation</button></div></div>
+        <div class="page-head eds-principal-dashboard-head"><div class="page-actions"><button class="button secondary" data-dashboard-view="teacher_library">Review Lesson Plans</button><button class="button secondary" data-dashboard-view="reports">Review Report Cards</button><button class="button secondary" data-dashboard-view="delegations">Emergency Delegation</button></div></div>
         <section class="stat-grid">
           <article class="stat-card"><span class="stat-icon blue">◉</span><div><span>Active Students</span><strong>${Number(metrics?.active_students||0)}</strong></div></article>
           <article class="stat-card"><span class="stat-icon gold">⌛</span><div><span>Awaiting Action</span><strong>${Number(metrics?.pending_review||0)}</strong></div></article>
           <article class="stat-card"><span class="stat-icon green">✓</span><div><span>Published Reports</span><strong>${published}</strong></div></article>
           <article class="stat-card"><span class="stat-icon purple">%</span><div><span>Published Average</span><strong>${Number(metrics?.average||0).toFixed(1)}%</strong></div></article>
         </section>
+        <section class="panel principal-reviews" hidden></section>
         <section class="panel signature-panel" style="margin-top:18px"><div class="panel-header"><div><h3>Digital Signature</h3><p>The current signature replaces any signature embedded in report templates</p></div>${status(signatureRecord?.signature_path?"uploaded":"not uploaded")}</div>
           <div class="panel-body signature-layout">
             <div class="signature-preview-wrap">${signatureRecord?.signature_path?'<img id="principalDashboardSignaturePreview" alt="Principal signature">':'<div class="signature-empty">No signature uploaded</div>'}</div>
@@ -357,7 +408,14 @@
           <section class="panel"><div class="panel-header"><div><h3>Class Performance</h3><p>Published report averages</p></div></div><div class="panel-body"><div class="bar-list">${Array.isArray(metrics?.class_performance)&&metrics.class_performance.length?metrics.class_performance.map(row=>`<div class="bar-item"><label>${esc(row.class_name||"Class")}</label><div class="bar-track"><span style="width:${Math.min(100,Number(row.average||0))}%"></span></div><b>${Number(row.average||0).toFixed(1)}</b></div>`).join(""):'<div class="empty"><strong>No published results</strong></div>'}</div></div></section>
         </div>
         <section class="panel" style="margin-top:18px"><div class="panel-header"><div><h3>Recent Report Cards</h3><p>Latest authorised activity</p></div><button class="button secondary small" data-dashboard-view="reports">View reports</button></div><div class="table-wrap"><table><thead><tr><th>Student</th><th>Class</th><th>Term</th><th>Status</th><th>Average</th><th>Updated</th></tr></thead><tbody>${Array.isArray(metrics?.recent)&&metrics.recent.length?metrics.recent.map(row=>`<tr><td>${esc(row.student_name||row.full_name||"—")}</td><td>${esc(row.class_name||"—")}</td><td>${esc(row.term_name||"—")}</td><td>${status(row.status||"draft")}</td><td>${row.average==null?"—":esc(Number(row.average||0).toFixed(1)+"%")}</td><td>${formatDateTime(row.updated_at||row.published_at)}</td></tr>`).join(""):'<tr><td colspan="6"><div class="empty"><strong>No report cards</strong><span>Records will appear here when available.</span></div></td></tr>'}</tbody></table></div></section>`;
-      byId("content").querySelectorAll("[data-dashboard-view]").forEach(button=>button.onclick=()=>shell.navigate(button.dataset.dashboardView));
+      const available=new Set(shell.orderedNavItems().map(item=>item.id));
+      byId("content").querySelectorAll("[data-dashboard-view]").forEach(button=>{
+        if(!available.has(button.dataset.dashboardView))button.remove();
+        else button.onclick=()=>shell.navigate(button.dataset.dashboardView);
+      });
+      const reviews=byId("content").querySelector(".principal-reviews");
+      if(available.has("reports")&&shell.featureEnabled("governance"))void correctionReviews(reviews,valid);
+      else reviews.remove();
       await paintSignature(byId("principalDashboardSignaturePreview"),signatureRecord?.signature_path);
   }
   if(sharedDashboard)registerView({id:"dashboard",render:()=>role()==="principal"?renderPrincipalDashboard():sharedDashboard()});
