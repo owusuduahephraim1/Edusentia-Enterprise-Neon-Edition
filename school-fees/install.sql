@@ -11,6 +11,7 @@ revoke all on schema school_momo from public;
 create table school_momo.approvals(
  revision bigint generated always as identity primary key,
  tenant uuid not null, destination text not null check(destination ~ '^ACCT_[A-Za-z0-9]+$'),
+ wallet_digest text not null check(wallet_digest ~ '^[a-f0-9]{64}$'),
  tester uuid, school_signer uuid not null, reviewer uuid not null,
  school_evidence uuid not null unique, provider_evidence uuid not null unique,
  approved_at timestamptz not null default clock_timestamp(), expires_at timestamptz,
@@ -33,6 +34,9 @@ create table school_momo.notices(
  ref text references school_momo.orders, event text not null, audience text check(audience in ('payer','finance')),
  at_time timestamptz not null default clock_timestamp(),primary key(ref,event,audience)
 );
+create index orders_history on school_momo.orders(tenant,created desc,ref desc);
+create index payer_history on school_momo.orders(tenant,payer,created desc,ref desc);
+create index pending_orders on school_momo.orders(tenant,created) where state='pending';
 create table school_momo.events(ref text references school_momo.orders, at_time timestamptz default now(), event text not null);
 create function school_momo.notify() returns trigger language plpgsql set search_path=pg_catalog as $$
 begin
@@ -180,7 +184,7 @@ end $$;
 create trigger pause_wallet before insert on school_momo.approvals for each row execute function school_momo.pause_for_pilot();
 revoke all on function school_momo.pause_for_pilot() from public;
 create view school_momo.destination_status as
- select p.tenant,p.destination,p.tester,p.expires_at,p.revision,
+ select p.tenant,p.destination,p.wallet_digest,p.tester,p.expires_at,p.revision,
    (p.tester is null or p.expires_at>clock_timestamp()
     and not exists(select from school_momo.orders o where o.approval_id=p.revision)) as available
  from (select distinct on(tenant) * from school_momo.approvals order by tenant,revision desc) p;
