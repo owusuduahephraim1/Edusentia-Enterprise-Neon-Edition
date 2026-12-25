@@ -67,16 +67,21 @@ export async function schoolFees(request:Request,env:FeeEnv,ctx:SessionContext){
   const staff=['accountant','system_admin'].includes(ctx.role)&&ctx.assuranceLevel>=2;
   check(parent||staff);
   check(request.headers.get('content-type')?.split(';')[0]==='application/json');
+  let canAdjust=false;
   if(staff){
    const [rows]=await tenantTx<any[]>(sql,ctx,tx=>[tx`select public.finance_session_capabilities() as caps`]);
    const caps=rows[0]?.caps;
    check(caps?.finance_read===true);
-   if(body.op==='reconcile')check(caps.fee_adjust===true);
+   canAdjust=caps.fee_adjust===true;
+   if(body.op==='reconcile')check(canAdjust);
    if(body.op==='activate')check(caps.fee_config===true);
   }
   const admin=staff&&ctx.role==='system_admin';
-  const [route]=await sql`select destination,tester,expires_at,available from school_momo.destination_status where tenant=${s.id}::uuid`;
-  const eligible=env.SCHOOL_MOMO_ENABLED==='yes'&&!!route&&route.destination===s.subaccount&&route.available===true&&
+  const [route]=await sql`select destination,wallet_digest,tester,expires_at,available from school_momo.destination_status where tenant=${s.id}::uuid`;
+  // Independent approval must match even if a provider subaccount is edited in place.
+  const binding=new TextEncoder().encode([s.id,s.subaccount,s.wallet].join('|'));
+  const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',binding)),n=>n.toString(16).padStart(2,'0')).join('');
+  const eligible=route?.wallet_digest===digest&&env.SCHOOL_MOMO_ENABLED==='yes'&&!!route&&route.destination===s.subaccount&&route.available===true&&
     (!route.tester||staff||route.tester===ctx.userId);
   if(body.op==='activate'){
    check(!body.enabled||eligible);
@@ -101,7 +106,7 @@ export async function schoolFees(request:Request,env:FeeEnv,ctx:SessionContext){
          where x.ref=${cursor} and x.tenant=${s.id}::uuid and (${staff}::boolean or x.payer=${ctx.userId}::uuid)))
       order by created desc,ref desc limit 101`;
    const merchant=admin?await wallet(env.SCHOOL_MOMO_SECRET,s).catch(()=>null):null;
-   return json({school:s.name,code:s.code,orders:rows.slice(0,100),more:rows.length>100,staff,enabled:active?.enabled===true&&eligible,
+   return json({school:s.name,code:s.code,orders:rows.slice(0,100),more:rows.length>100,canAdjust,staff,enabled:active?.enabled===true&&eligible,
     pilot:route?.tester&&(admin||eligible)?{expires:route.expires_at,available:eligible}:undefined,
     approval:admin?{eligible,switchedOn:active?.enabled===true,school:s.id,expected:s.subaccount,merchant}:undefined});
   }
