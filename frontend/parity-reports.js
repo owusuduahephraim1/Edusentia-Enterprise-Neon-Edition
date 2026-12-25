@@ -169,7 +169,8 @@
   }
 
   // ---------- Reports ----------
-  let reportConfig=null,reportPage=1;
+  const reportLimit=10;
+  let reportConfig=null,reportPage=1,reportRequest=0;
   let releaseRequest=0;
   async function schoolReadiness(note=""){
     const host=byId("schoolReadiness"),select=byId("reportTerm");
@@ -224,6 +225,7 @@
     }
   }
   async function renderReports(){
+    reportPage=1;
     byId("content").innerHTML=`<div class="page-head"><div><h3>Report Cards</h3><p>Transactional assessment, review, approval, and publication</p></div></div>${loading("Loading report cards")}`;
     try{
       reportConfig=await academicConfig();
@@ -260,15 +262,21 @@
     }catch(error){byId("content").innerHTML=pageError(error);}
   }
   async function loadReportList(){
+    const request=++reportRequest,page=reportPage;
     const box=byId("reportResults");if(!box)return;box.innerHTML=loading("Loading report cards");
     try{
-      const data=await certified("list_report_cards_v6",{target_term_id:byId("reportTerm")?.value||null,target_class_id:byId("reportClass")?.value||null,target_status:byId("reportStatus")?.value||null,search_text:byId("reportSearch")?.value?.trim()||"",archive_filter:"active",page_number:reportPage,page_size:50}),rows=Array.isArray(data?.rows)?data.rows:[],total=Number(data?.total??rows.length),start=total?(reportPage-1)*50+1:0,end=Math.min(reportPage*50,total);
-      box.innerHTML=(rows.length?`<div class="table-wrap"><table><thead><tr><th>Student</th><th>Class</th><th>Term</th><th>Average</th><th>Status</th><th>Updated</th><th></th></tr></thead><tbody>${rows.map(row=>`<tr><td><div class="cell-copy"><strong>${esc(row.student_name||"Student")}</strong><small>${esc(row.report_number||row.admission_no||"")}</small></div></td><td>${esc(row.class_name||"—")}</td><td>${esc(row.term_name||"—")}</td><td><strong>${row.average==null?"—":Number(row.average).toFixed(1)+"%"}</strong></td><td>${status(row.status||"draft")}</td><td>${formatDateTime(row.updated_at)}</td><td><button class="button secondary small" data-report-open="${esc(row.id)}">Open</button>${(!["class_teacher","subject_teacher"].includes(currentRole())||row.status==="draft")&&["draft","returned"].includes(String(row.status||""))&&!row.published_at&&currentRole()!=="principal"?'<button class="button danger small" data-report-delete="'+esc(row.id)+'">Delete</button>':""}</td></tr>`).join("")}</tbody></table></div>`:empty("No report cards match the current filters."))+`<div class="panel-footer"><span>${start}–${end} of ${total}</span><div class="button-row"><button class="button ghost small" id="reportPrevious" type="button" ${reportPage<=1?"disabled":""}>Previous</button><button class="button ghost small" id="reportNext" type="button" ${end>=total?"disabled":""}>Next</button></div></div>`;
+      const data=await certified("list_report_cards_v6",{target_term_id:byId("reportTerm")?.value||null,target_class_id:byId("reportClass")?.value||null,target_status:byId("reportStatus")?.value||null,search_text:byId("reportSearch")?.value?.trim()||"",archive_filter:"active",page_number:page,page_size:reportLimit});
+      if(request!==reportRequest||!box.isConnected)return;
+      const rows=Array.isArray(data?.rows)?data.rows:[],total=Number(data?.total??rows.length);
+      const last=Math.max(1,Math.ceil(total/reportLimit));
+      if(page>last){reportPage=last;return loadReportList();}
+      const start=rows.length?(page-1)*reportLimit+1:0,end=rows.length?start+rows.length-1:0;
+      box.innerHTML=(rows.length?`<div class="table-wrap"><table><thead><tr><th>Student</th><th>Class</th><th>Term</th><th>Average</th><th>Status</th><th>Updated</th><th></th></tr></thead><tbody>${rows.map(row=>`<tr><td><div class="cell-copy"><strong>${esc(row.student_name||"Student")}</strong><small>${esc(row.report_number||row.admission_no||"")}</small></div></td><td>${esc(row.class_name||"—")}</td><td>${esc(row.term_name||"—")}</td><td><strong>${row.average==null?"—":Number(row.average).toFixed(1)+"%"}</strong></td><td>${status(row.status||"draft")}</td><td>${formatDateTime(row.updated_at)}</td><td><button class="button secondary small" data-report-open="${esc(row.id)}">Open</button>${(!["class_teacher","subject_teacher"].includes(currentRole())||row.status==="draft")&&["draft","returned"].includes(String(row.status||""))&&!row.published_at&&currentRole()!=="principal"?'<button class="button danger small" data-report-delete="'+esc(row.id)+'">Delete</button>':""}</td></tr>`).join("")}</tbody></table></div>`:empty("No report cards match the current filters."))+`<div class="panel-footer"><span role="status">Showing ${start?start+"–"+end:0} of ${total}</span><div class="button-row"><button class="button ghost small" id="reportPrevious" type="button" ${reportPage<=1?"disabled":""}>Previous</button><span class="reg-page-no" aria-current="page">${page}</span><button class="button ghost small" id="reportNext" type="button" ${end>=total?"disabled":""}>Next</button></div></div>`;
       byId("reportPrevious")?.addEventListener("click",()=>{if(reportPage>1){reportPage-=1;loadReportList();}});
       byId("reportNext")?.addEventListener("click",()=>{if(end<total){reportPage+=1;loadReportList();}});
       box.querySelectorAll("[data-report-open]").forEach(b=>b.onclick=()=>openReportEditor(b.dataset.reportOpen,null,null));
       box.querySelectorAll("[data-report-delete]").forEach(b=>b.onclick=async()=>{if(!await window.EdusentiaConfirm("Permanently delete this never-approved draft report?"))return;try{await certified("delete_report_card_permanently",{target_report_id:b.dataset.reportDelete,reason_text:"Draft report deleted by authorised school user"});await loadReportList();}catch(error){alert(friendly(error));}});
-    }catch(error){box.innerHTML=pageError(error);}
+    }catch(error){if(request===reportRequest&&box.isConnected)box.innerHTML=pageError(error);}
   }
   function openManualReportTemplate(){
     const years=Array.isArray(reportConfig?.academic_years)?reportConfig.academic_years:[],terms=Array.isArray(reportConfig?.terms)?reportConfig.terms:[],classes=Array.isArray(reportConfig?.classes)?reportConfig.classes:[],subjects=Array.isArray(reportConfig?.subjects)?reportConfig.subjects.filter(x=>x.active!==false):[];
