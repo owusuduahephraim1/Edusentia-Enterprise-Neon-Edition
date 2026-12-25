@@ -8,38 +8,38 @@
 body.eds-enterprise-ui #appShell.sa-admin .workspace {
   background:#f1f5fb!important;color:var(--ink);min-width:0;
 }
-#appShell.sa-admin .eds-banner-dock {display:none!important}
+#appShell:is(.sa-admin,.sa-principal) .eds-banner-dock {display:none!important}
 #appShell.sa-admin #sidebar :is(#brandName,#userName,.nav-label,.profile-chip>div,.sidebar-brand>div){
   min-width:0;max-width:100%;white-space:normal!important;overflow:visible!important;
   overflow-wrap:anywhere;text-overflow:clip!important;line-height:1.35
 }
 #appShell.sa-admin #mainNav .nav-item{height:auto}
-#appShell.sa-admin .sa-icon{
+#appShell:is(.sa-admin,.sa-principal) .sa-icon{
   display:inline-grid;place-items:center;flex:none;vertical-align:middle;
   color:inherit;line-height:1;pointer-events:none;
 }
-#appShell.sa-admin .sa-icon svg{width:1.25em;height:1.25em;display:block}
-#appShell.sa-admin #notificationButton .sa-icon{font-size:18px}
+#appShell:is(.sa-admin,.sa-principal) .sa-icon svg{width:1.25em;height:1.25em;display:block}
+#appShell:is(.sa-admin,.sa-principal) #notificationButton .sa-icon{font-size:18px}
 /* One shared identity header for all school System Admin routes. The
  * Upgrade Plan banner is the approved design, not a route-specific skin. */
-body #appShell.sa-admin .topbar{
+body #appShell:is(.sa-admin,.sa-principal) .topbar{
   top:0!important;
   background:radial-gradient(ellipse at 77% 155%,#2220af 0,transparent 49%),linear-gradient(110deg,#031740,#010a34 70%,#0a1966)!important;
   color:white!important;overflow:hidden;isolation:isolate;border-radius:0 0 17px 17px;
   border-bottom:1px solid #28458a;box-shadow:0 2px 6px #1e365007;
   padding:13px clamp(15px,2vw,32px);gap:14px;min-height:72px;height:auto!important;flex-wrap:nowrap!important;
 }
-#appShell.sa-admin .topbar::after{content:"";display:block;position:absolute;width:62%;height:250%;bottom:5%;right:17%;border-bottom:2px solid #69bdff;border-right:2px solid #8960ff;border-radius:0 0 125px 0;box-shadow:2px 4px 13px #155eff,4px 5px 24px #6736ff;transform:skewX(-22deg);z-index:-1;pointer-events:none;mask-image:linear-gradient(90deg,transparent,#000)}
-#appShell.sa-admin .topbar :is(.topbar-title,.topbar-title>div,.topbar-actions){min-width:0}
-#appShell.sa-admin .topbar .topbar-title{flex:1 1 auto;align-items:center}
-#appShell.sa-admin .topbar .topbar-actions{display:flex;flex:0 0 auto;align-items:center}
-#appShell.sa-admin #pageTitle{color:#fff!important;font-size:clamp(20px,1.7vw,27px);font-weight:800;letter-spacing:-.035em;white-space:normal!important;overflow-wrap:anywhere;line-height:1.13}
-#appShell.sa-admin #pageSubtitle{display:block!important;color:#d8e7ff!important;font-size:clamp(11px,1.2vw,14px);margin-top:3px;white-space:normal!important;overflow-wrap:anywhere;line-height:1.22}
-#appShell.sa-admin .topbar .icon-button{color:white!important;background:#ffffff0e!important;border:1px solid #ffffff42;box-shadow:inset 0 0 9px #5991ff33;flex:none}
-#appShell.sa-admin .topbar .icon-button:focus-visible{outline:3px solid #a6e7ff;outline-offset:2px}
-#appShell.sa-admin .topbar-title>div{position:relative;padding-left:42px}
-#appShell.sa-admin .topbar-title>div::before{position:absolute;left:0;top:50%;transform:translateY(-50%);width:34px;height:34px;content:"";background:center/contain no-repeat url("data:image/svg+xml,%3Csvg viewBox='0 0 32 32' xmlns='http://www.w3.org/2000/svg' stroke='white' stroke-linejoin='round' stroke-width='2' fill='none'%3E%3Cpath d='M2 29h28M9 29V11l7-5 7 5v18M9 15H3v14M23 15h6v14M16 6V1h6v3h-6M13 29v-8h6v8M6 18v3m20-3v3M6 23v3m20-3v3'/%3E%3Ccircle cx='16' cy='14' r='2'/%3E%3C/svg%3E")}
-#appShell.sa-admin #content [data-sa-duplicate-title]{display:none!important}
+#appShell:is(.sa-admin,.sa-principal) .topbar::after{content:"";display:block;position:absolute;width:62%;height:250%;bottom:5%;right:17%;border-bottom:2px solid #69bdff;border-right:2px solid #8960ff;border-radius:0 0 125px 0;box-shadow:2px 4px 13px #155eff,4px 5px 24px #6736ff;transform:skewX(-22deg);z-index:-1;pointer-events:none;mask-image:linear-gradient(90deg,transparent,#000)}
+#appShell:is(.sa-admin,.sa-principal) .topbar :is(.topbar-title,.topbar-title>div,.topbar-actions){min-width:0}
+#appShell:is(.sa-admin,.sa-principal) .topbar .topbar-title{flex:1 1 auto;align-items:center}
+#appShell:is(.sa-admin,.sa-principal) .topbar .topbar-actions{display:flex;flex:0 0 auto;align-items:center}
+#appShell:is(.sa-admin,.sa-principal) #pageTitle{color:#fff!important;font-size:clamp(20px,1.7vw,27px);font-weight:800;letter-spacing:-.035em;white-space:normal!important;overflow-wrap:anywhere;line-height:1.13}
+#appShell:is(.sa-admin,.sa-principal) #pageSubtitle{display:block!important;color:#d8e7ff!important;font-size:clamp(11px,1.2vw,14px);margin-top:3px;white-space:normal!important;overflow-wrap:anywhere;line-height:1.22}
+#appShell:is(.sa-admin,.sa-principal) .topbar .icon-button{color:white!important;background:#ffffff0e!important;border:1px solid #ffffff42;box-shadow:inset 0 0 9px #5991ff33;flex:none}
+#appShell:is(.sa-admin,.sa-principal) .topbar .icon-button:focus-visible{outline:3px solid #a6e7ff;outline-offset:2px}
+#appShell:is(.sa-admin,.sa-principal) .topbar-title>div{position:relative;padding-left:42px}
+#appShell:is(.sa-admin,.sa-principal) .topbar-title>div::before{position:absolute;left:0;top:50%;transform:translateY(-50%);width:34px;height:34px;content:"";background:center/contain no-repeat url("data:image/svg+xml,%3Csvg viewBox='0 0 32 32' xmlns='http://www.w3.org/2000/svg' stroke='white' stroke-linejoin='round' stroke-width='2' fill='none'%3E%3Cpath d='M2 29h28M9 29V11l7-5 7 5v18M9 15H3v14M23 15h6v14M16 6V1h6v3h-6M13 29v-8h6v8M6 18v3m20-3v3M6 23v3m20-3v3'/%3E%3Ccircle cx='16' cy='14' r='2'/%3E%3C/svg%3E")}
+#appShell:is(.sa-admin,.sa-principal) #content [data-sa-duplicate-title]{display:none!important}
 #appShell.sa-admin #content {
   padding:clamp(16px,2vw,30px) clamp(14px,2vw,32px) 58px;min-width:0;
   max-width:1720px;margin-inline:auto;width:100%;overflow-wrap:anywhere;color:var(--ink);
@@ -220,15 +220,15 @@ body #appShell.sa-admin .topbar{
   #appShell.sa-admin #content .stat-grid:has(>:nth-child(4):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media(max-width:850px){
-  #appShell.sa-admin .topbar{height:auto!important;min-height:60px!important;padding:12px!important;gap:8px!important}
-  #appShell.sa-admin .topbar .topbar-title{flex:1 1 0;gap:8px;min-width:0}
-  #appShell.sa-admin .topbar .topbar-actions{flex:0 0 auto;gap:5px}
-  #appShell.sa-admin .topbar-title>div{padding-left:31px}
-  #appShell.sa-admin .topbar-title>div::before{width:25px;height:25px}
-  #appShell.sa-admin .topbar .icon-button{width:37px;height:37px;flex:none}
-  #appShell.sa-admin #syncIndicator{display:none}
-  #appShell.sa-admin #pageTitle{font-size:18px}
-  #appShell.sa-admin #pageSubtitle{font-size:11px}
+  #appShell:is(.sa-admin,.sa-principal) .topbar{height:auto!important;min-height:60px!important;padding:12px!important;gap:8px!important}
+  #appShell:is(.sa-admin,.sa-principal) .topbar .topbar-title{flex:1 1 0;gap:8px;min-width:0}
+  #appShell:is(.sa-admin,.sa-principal) .topbar .topbar-actions{flex:0 0 auto;gap:5px}
+  #appShell:is(.sa-admin,.sa-principal) .topbar-title>div{padding-left:31px}
+  #appShell:is(.sa-admin,.sa-principal) .topbar-title>div::before{width:25px;height:25px}
+  #appShell:is(.sa-admin,.sa-principal) .topbar .icon-button{width:37px;height:37px;flex:none}
+  #appShell:is(.sa-admin,.sa-principal) #syncIndicator{display:none}
+  #appShell:is(.sa-admin,.sa-principal) #pageTitle{font-size:18px}
+  #appShell:is(.sa-admin,.sa-principal) #pageSubtitle{font-size:11px}
   #appShell.sa-admin #content{padding:14px 12px 42px!important}
   #appShell.sa-admin #content :is(.stat-grid,.ssms,.hr-metrics,.gh-stats,.metric-row,.teacher-library-metrics,.sba-metrics,.sa-links){
     grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:9px;margin-bottom:14px;
@@ -1109,4 +1109,15 @@ body #appShell.sa-admin .topbar{
     & .teacher-inbox .gw-update time{max-width:none}
     & .teacher-inbox h4{font-size:15px}
   }
+}
+
+#appShell.sa-principal{--eds-banner-dock-height:0px!important}
+#appShell.sa-principal .eds-principal-dashboard-head .page-actions{flex-wrap:wrap;max-width:100%}
+#appShell.sa-principal .principal-reviews{margin-top:18px;overflow-wrap:anywhere}
+#appShell.sa-principal .principal-reviews article{padding:16px;border-top:1px solid #e1e8f2}
+#appShell.sa-principal .principal-reviews p{margin:6px 0 10px}
+#appShell.sa-principal .principal-reviews .button-row{display:flex;gap:10px;flex-wrap:wrap}
+@media(max-width:767px){
+ #appShell.sa-principal .eds-principal-dashboard-head .page-actions{display:grid;width:100%;grid-template-columns:minmax(0,1fr)}
+ #appShell.sa-principal .eds-principal-dashboard-head .button{white-space:normal;min-height:44px}
 }
