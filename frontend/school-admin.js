@@ -249,9 +249,10 @@
         ":scope > :is(.ar-line,article,.gh-evidence-item,.gh-record,.eds-billing-order,.bar-item,.diff-row,.timeline-item,.sa-guardians>p,.sa-agenda>div)"],
       ["#gw-inbox",".gw-update"],
       [".gw-card",":scope > :is(.gw-row,.gw-payment)"],
+      [".chip-list",":scope > .chip"],
       [".gw-grid",":scope > .gw-card"],
-      [".principal-reviews,.student-portal-notifications,.student-portal-result-list,.attendance-mobile-list",
-        ":scope > :is(article,.student-portal-result-card,.attendance-student-card)"],
+      [".principal-reviews,.student-portal-notifications,.student-portal-result-list",
+        ":scope > :is(article,.student-portal-result-card)"],
       [".card-list,.event-list,.history-list,.audit-list,.notification-list,.record-list,.panel-body > ul,.panel-body > ol",
         ":scope > :is(li,article,div:not(.empty,.panel-header,.button-row))"]
     ];
@@ -276,14 +277,21 @@
     const info=el("span",""),group=el("div","");
     info.setAttribute("aria-live","polite");
     const limit=10;
+    // The attendance editor mounts both layouts. Drive both from one page
+    // and keep every select mounted for the full-register save.
+    const mirrors=host.matches(".attendance-desktop-table")?
+      all(".attendance-mobile-list [data-attendance-card]",host.parentElement):[];
     const remote=host.parentElement?.directoryPages;
     const offset=remote?(remote.index-1)*remote.size:0;
     let page=remote?.last?Math.ceil(rows.length/limit):1;
     function draw(){
-      const list=rows.filter(row=>!row.hidden&&row.style.display!=="none"&&(!filter||filter.match(row)));
+      const list=rows.filter((row,i)=>!mirrors[i]?.hidden&&!row.hidden&&row.style.display!=="none"&&(!filter||filter.match(row)));
       page=Math.min(page,Math.max(1,Math.ceil(list.length/limit)));
       const start=(page-1)*limit,shown=new Set(list.slice(start,start+limit));
-      rows.forEach(row=>row.classList.toggle("sa-away",!shown.has(row)));
+      rows.forEach((row,i)=>{
+        row.classList.toggle("sa-away",!shown.has(row));
+        mirrors[i]?.classList.toggle("sa-away",!shown.has(row));
+      });
       if(view==="id_cards"){
         for(const record of shown)if(record.loadPortrait){record.loadPortrait();delete record.loadPortrait;}
       }
@@ -308,7 +316,8 @@
           }
           return;
         }
-        page=p;draw();if(host.getBoundingClientRect().top<0)host.scrollIntoView({block:"start"});
+        page=p;draw();const target=mirrors.length?host.parentElement:host;
+        if(target.getBoundingClientRect().top<0)target.scrollIntoView({block:"start"});
       };
       const prev=button("Previous",()=>jump(page-1),"ghost"),next=button("Next",()=>jump(page+1),"ghost");
       prev.disabled=page===1&&!offset;next.disabled=page>=pages&&(!remote||offset+list.length>=remote.total);
@@ -328,7 +337,7 @@
     // Filtering changes visibility independently of pagination. Ignore our
     // own display class and observe only records, never the pager controls.
     const refresh=new MutationObserver(()=>{if(footer.isConnected){page=1;draw();}});
-    for(const row of rows)refresh.observe(row,{attributes:true,attributeFilter:["hidden","style"]});
+    for(const row of [...rows,...mirrors])refresh.observe(row,{attributes:true,attributeFilter:["hidden","style"]});
     footer.dispose=()=>refresh.disconnect();
     footer.source=rows[0].closest("table")||host;
   }
