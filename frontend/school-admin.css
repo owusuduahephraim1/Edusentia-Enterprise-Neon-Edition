@@ -1121,3 +1121,5 @@ body #appShell:is(.sa-admin,.sa-principal) .topbar{
  #appShell.sa-principal .eds-principal-dashboard-head .page-actions{display:grid;width:100%;grid-template-columns:minmax(0,1fr)}
  #appShell.sa-principal .eds-principal-dashboard-head .button{white-space:normal;min-height:44px}
 }
+#appShell.sa-principal .profile-chip>#staffSignInSecurity{display:inline-flex;align-items:center;padding:0;border:0;border-radius:12px;background:transparent;color:inherit;font:inherit;cursor:pointer}
+#appShell.sa-principal .profile-chip>#staffSignInSecurity:focus-visible{outline:2px solid #fff;outline-offset:2px}
