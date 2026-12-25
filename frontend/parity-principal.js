@@ -385,30 +385,72 @@
         certified("get_my_headteacher_signature",{}).catch(error=>({linked:false,error:friendly(error)}))
       ]);
       if(!valid())return;
-      const statuses=metrics?.by_status||{},reports=Number(metrics?.reports||0),published=Number(metrics?.published||0),completion=reports?Math.round(published/reports*100):0;
-      const signatureLinked=signatureRecord?.linked!==false&&Boolean(signatureRecord?.id||signatureRecord?.full_name||signatureRecord?.signature_path);
-      byId("content").innerHTML=`
-        <div class="page-head eds-principal-dashboard-head"><div class="page-actions"><button class="button secondary" data-dashboard-view="teacher_library">Review Lesson Plans</button><button class="button secondary" data-dashboard-view="reports">Review Report Cards</button><button class="button secondary" data-dashboard-view="delegations">Emergency Delegation</button></div></div>
-        <section class="stat-grid">
-          <article class="stat-card"><span class="stat-icon blue">◉</span><div><span>Active Students</span><strong>${Number(metrics?.active_students||0)}</strong></div></article>
-          <article class="stat-card"><span class="stat-icon gold">⌛</span><div><span>Awaiting Action</span><strong>${Number(metrics?.pending_review||0)}</strong></div></article>
-          <article class="stat-card"><span class="stat-icon green">✓</span><div><span>Published Reports</span><strong>${published}</strong></div></article>
-          <article class="stat-card"><span class="stat-icon purple">%</span><div><span>Published Average</span><strong>${Number(metrics?.average||0).toFixed(1)}%</strong></div></article>
-        </section>
-        <section class="panel principal-reviews" hidden></section>
-        <section class="panel signature-panel" style="margin-top:18px"><div class="panel-header"><div><h3>Digital Signature</h3><p>The current signature replaces any signature embedded in report templates</p></div>${status(signatureRecord?.signature_path?"uploaded":"not uploaded")}</div>
-          <div class="panel-body signature-layout">
-            <div class="signature-preview-wrap">${signatureRecord?.signature_path?'<img id="principalDashboardSignaturePreview" alt="Principal signature">':'<div class="signature-empty">No signature uploaded</div>'}</div>
-            <div class="form-stack"><div><strong>${esc(signatureRecord?.full_name||"Principal")}</strong><p class="muted">${signatureLinked?"Managed by your school System Admin. Contact them to request a change.":esc(signatureRecord?.error||"Ask the System Administrator to link this account to a Principal record.")}</p></div>
-            </div>
-          </div>
-        </section>
-        <div class="grid two" style="margin-top:18px">
-          <section class="panel"><div class="panel-header"><div><h3>Current Academic Period</h3><p>${esc(year?.name||"No active academic year")} • ${esc(term?.name||"No active term")}</p></div></div><div class="panel-body"><div class="metric-row"><div class="metric eds-metric-draft"><span>Draft</span><strong>${Number(statuses.draft||0)}</strong></div><div class="metric eds-metric-submitted"><span>Submitted</span><strong>${Number(statuses.submitted||0)}</strong></div><div class="metric eds-metric-approved"><span>Approved</span><strong>${Number(statuses.approved||0)}</strong></div><div class="metric eds-metric-completion"><span>Completion</span><strong>${completion}%</strong></div></div><div class="progress"><span style="width:${completion}%"></span></div></div></section>
-          <section class="panel"><div class="panel-header"><div><h3>Class Performance</h3><p>Published report averages</p></div></div><div class="panel-body"><div class="bar-list">${Array.isArray(metrics?.class_performance)&&metrics.class_performance.length?metrics.class_performance.map(row=>`<div class="bar-item"><label>${esc(row.class_name||"Class")}</label><div class="bar-track"><span style="width:${Math.min(100,Number(row.average||0))}%"></span></div><b>${Number(row.average||0).toFixed(1)}</b></div>`).join(""):'<div class="empty"><strong>No published results</strong></div>'}</div></div></section>
-        </div>
-        <section class="panel" style="margin-top:18px"><div class="panel-header"><div><h3>Recent Report Cards</h3><p>Latest authorised activity</p></div><button class="button secondary small" data-dashboard-view="reports">View reports</button></div><div class="table-wrap"><table><thead><tr><th>Student</th><th>Class</th><th>Term</th><th>Status</th><th>Average</th><th>Updated</th></tr></thead><tbody>${Array.isArray(metrics?.recent)&&metrics.recent.length?metrics.recent.map(row=>`<tr><td>${esc(row.student_name||row.full_name||"—")}</td><td>${esc(row.class_name||"—")}</td><td>${esc(row.term_name||"—")}</td><td>${status(row.status||"draft")}</td><td>${row.average==null?"—":esc(Number(row.average||0).toFixed(1)+"%")}</td><td>${formatDateTime(row.updated_at||row.published_at)}</td></tr>`).join(""):'<tr><td colspan="6"><div class="empty"><strong>No report cards</strong><span>Records will appear here when available.</span></div></td></tr>'}</tbody></table></div></section>`;
       const available=new Set(shell.orderedNavItems().map(item=>item.id));
+      const count=v=>v==null||!Number.isFinite(Number(v))?"—":String(Number(v));
+      const percent=v=>v!=null&&Number(v)>=0&&Number(v)<=100?Number(v).toFixed(1)+"%":"—";
+      const total=Number(metrics?.reports||0),published=Number(metrics?.published||0);
+      const draft=Number(metrics?.by_status?.draft||0);
+      const other=Math.max(0,total-published-draft);
+      const share=v=>total?Math.min(100,Math.max(0,100*v/total)):0;
+      const signatureLinked=signatureRecord?.linked!==false&&Boolean(signatureRecord?.id||signatureRecord?.full_name||signatureRecord?.signature_path);
+      const metric=(label,value,note)=>`<div class="metric"><span>${label}</span><strong>${value}</strong><small>${note}</small></div>`;
+      const route=(id,title,detail="")=>available.has(id)?`<button type="button" class="pr-link" data-dashboard-view="${id}"><span>${title}${detail?'<small>'+detail+'</small>':''}</span><b>${detail?"Review":"›"}</b></button>`:"";
+      const shortcuts=[["attendance_navigator","Attendance records"],["timetable","Timetable"],["history","Student academic history"],["reports","Report cards"]].map(pair=>route(...pair)).join("");
+      const attendance=available.has("attendance_navigator")&&available.has("insights");
+      const container=byId("content");
+      container.innerHTML=`
+        <div class="pr-period">${esc(year?.name||"Academic year unavailable")} <span>·</span> ${esc(term?.name||"No active term")}</div>
+        <section class="metric-row pr-overview">
+          ${metric("Enrolled students",count(metrics?.active_students),"Active students")}
+          ${attendance?metric("Attendance",'<span id="prAttendance">—</span>',"Selected term"):metric("Published",count(metrics?.published),"Report cards")}
+          ${metric("Mean score",published?percent(metrics?.average):"—","Published reports")}
+          ${metric("Pending reviews",count(metrics?.pending_review),"Report cards")}
+        </section>
+        <div class="pr-columns">
+          <section class="panel pad pr-plot"><div class="section-title"><h4>${attendance?"Attendance by class":"Class performance"}</h4></div><div id="prGraph" class="pr-scroll"></div></section>
+          <section class="panel pad"><div class="section-title"><h4>Report publication</h4></div>
+            <div class="pr-publication"><div class="pr-ring" style="--published:${share(published)}%;--tracked:${share(published+other)}%"><div><strong>${total?Math.round(share(published))+"%":"—"}</strong>published</div></div>
+            <div class="pr-key"><span>Published <b>${count(metrics?.published)}</b></span><span>Other stages <b>${metrics?.reports==null?"—":other}</b></span><span>Draft <b>${metrics?.reports==null?"—":draft}</b></span></div></div>
+          </section>
+        </div>
+        <div class="pr-columns">
+          <section class="panel pad"><div class="section-title"><h4>Awaiting your review</h4></div>
+            ${route("reports","Report cards",metrics?.pending_review==null?"Open register":count(metrics.pending_review)+" pending")}
+            ${route("teacher_library","Lesson plans","Teacher submissions")}
+            ${route("sba_scores","SBA registers","Assessment submissions")}
+          </section>
+          ${shortcuts?'<section class="panel pad pr-quick"><div class="section-title"><h4>Quick access</h4></div>'+shortcuts+'</section>':""}
+        </div>
+        <section class="panel principal-reviews" hidden></section>
+        <details class="pr-sign"><summary>${signatureRecord?.signature_path?"Digital signature on file":"Digital signature unavailable"}</summary>
+          ${signatureRecord?.signature_path?'<img id="principalDashboardSignaturePreview" alt="Principal signature">':""}
+          <p>${signatureLinked?"Managed by your school System Administrator.":esc(signatureRecord?.error||"Ask the System Administrator to link your Principal record.")}</p>
+        </details>
+        ${attendance?'<section class="panel pad"><div class="section-title"><h4>Class performance</h4></div><div id="prScores" class="pr-scroll"></div></section>':""}
+        <section class="panel" style="margin-top:18px"><div class="panel-header"><div><h3>Recent Report Cards</h3><p>Latest authorised activity</p></div><button class="button secondary small" data-dashboard-view="reports">View reports</button></div><div class="table-wrap"><table><thead><tr><th>Student</th><th>Class</th><th>Term</th><th>Status</th><th>Average</th><th>Updated</th></tr></thead><tbody>${Array.isArray(metrics?.recent)&&metrics.recent.length?metrics.recent.map(row=>`<tr><td>${esc(row.student_name||row.full_name||"—")}</td><td>${esc(row.class_name||"—")}</td><td>${esc(row.term_name||"—")}</td><td>${status(row.status||"draft")}</td><td>${row.average==null?"—":esc(Number(row.average||0).toFixed(1)+"%")}</td><td>${formatDateTime(row.updated_at||row.published_at)}</td></tr>`).join(""):'<tr><td colspan="6"><div class="empty"><strong>No report cards</strong><span>Records will appear here when available.</span></div></td></tr>'}</tbody></table></div></section>`;
+      function chart(host,items,key){
+        const rows=(Array.isArray(items)?items:[]).filter(r=>percent(r[key])!=="—");
+        if(!rows.length){host.textContent="No recorded results for this term.";return;}
+        const width=Math.max(330,rows.length*87+54);
+        const points=rows.map((r,i)=>[54+i*(width-95)/Math.max(1,rows.length-1),142-Number(r[key])*1.14]);
+        const path=points.map(pt=>pt.join(",")).join(" ");
+        host.innerHTML=`<svg role="img" aria-label="${esc(rows.map(r=>r.class_name+" "+percent(r[key])).join(", "))}" width="${width}" height="184" viewBox="0 0 ${width} 184">
+          <defs><linearGradient id="${host.id}Fade" x2="0%" y2="100%"><stop stop-color="#81baff" stop-opacity=".54"/><stop offset="1" stop-color="#f1f8ff" stop-opacity=".24"/></linearGradient></defs>
+          ${[0,25,50,75,100].map(n=>'<path d="M36 '+(142-n*1.14)+'H'+width+'" stroke="#dfe7f1"/><text x="2" y="'+(146-n*1.14)+'">'+n+'%</text>').join("")}
+          <polygon points="${points[0][0]},142 ${path} ${points.at(-1)[0]},142" fill="url(#${host.id}Fade)"/>
+          <polyline points="${path}" stroke="#0c5ed8" stroke-width="3" fill="none"/>
+          ${points.map(([x,y],i)=>'<g text-anchor="middle"><title>'+esc(rows[i].class_name)+' '+percent(rows[i][key])+'</title><circle cx="'+x+'" cy="'+y+'" r="5" fill="#0c5ed8" stroke="white"/><text x="'+x+'" y="'+(y-10)+'">'+percent(rows[i][key])+'</text><text x="'+x+'" y="167">'+esc(String(rows[i].class_name||"Class").slice(0,13))+'</text></g>').join("")}</svg>`;
+      }
+      const plot=byId("prGraph");
+      chart(byId("prScores")||plot,metrics?.class_performance,"average");
+      if(attendance){
+        plot.textContent="Attendance unavailable";
+        if(term?.id)void certified("academic_analytics",{target_term_id:term.id,target_class_id:null}).then(data=>{
+          if(!valid()||!plot.isConnected)return;
+          byId("prAttendance").textContent=percent(data?.summary?.attendance_rate);
+          chart(plot,data?.classes,"attendance_rate");
+        }).catch(()=>{if(valid()&&plot.isConnected)plot.textContent="Attendance unavailable. Refresh to try again.";});
+      }
       byId("content").querySelectorAll("[data-dashboard-view]").forEach(button=>{
         if(!available.has(button.dataset.dashboardView))button.remove();
         else button.onclick=()=>shell.navigate(button.dataset.dashboardView);
@@ -416,7 +458,7 @@
       const reviews=byId("content").querySelector(".principal-reviews");
       if(available.has("reports")&&shell.featureEnabled("governance"))void correctionReviews(reviews,valid);
       else reviews.remove();
-      await paintSignature(byId("principalDashboardSignaturePreview"),signatureRecord?.signature_path);
+      if(signatureRecord?.signature_path)await paintSignature(byId("principalDashboardSignaturePreview"),signatureRecord?.signature_path);
   }
   if(sharedDashboard)registerView({id:"dashboard",render:()=>role()==="principal"?renderPrincipalDashboard():sharedDashboard()});
 
