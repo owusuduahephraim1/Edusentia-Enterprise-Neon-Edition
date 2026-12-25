@@ -89,6 +89,17 @@ function identity(s,ref,p){
  return {id:String(p.id),amount:p.amount,method:p.channel};
 }
 // Re-read provider records. A notification or staff-supplied ID only locates a record.
+// Bound network work per request. Never assume a missing batch was settled.
+async function findRecord(api,key,path,predicate){
+ for(let page=1;page<=5;page++){
+  const rows=await api(key,path+(page===1?'':'&page='+page));
+  check(Array.isArray(rows));
+  const result=rows.find(predicate);
+  if(result)return result;
+  if(rows.length<100)break;
+ }
+ throw Error('Provider record requires review');
+}
 export async function evidence(key,s,order,kind,id,api=provider){
  check(['settlement','refund','dispute'].includes(kind)&&/^[1-9]\d{0,15}$/.test(String(id))&&Number.isSafeInteger(Number(id)));
  check(order.destination===s.subaccount&&order.state==='posted'&&order.provider_id);
@@ -100,12 +111,10 @@ export async function evidence(key,s,order,kind,id,api=provider){
    const account=await api(key,'subaccount/'+s.subaccount);
    requireWallet(account,s);
    check(account.subaccount_code===s.subaccount&&account.business_name===s.name&&Number.isSafeInteger(account.id));
-   const payouts=await api(key,'settlement?subaccount='+s.subaccount+'&perPage=100');
-   const batch=payouts.find(x=>String(x.id)===String(id));
+   const batch=await findRecord(api,key,'settlement?subaccount='+s.subaccount+'&perPage=100',x=>String(x.id)===String(id));
    check(batch?.status==='success'&&batch.domain==='live'&&batch.currency==='GHS'&&
      (batch.subaccount?.subaccount_code===s.subaccount||batch.subaccount===account.id));
-   const entries=await api(key,'settlement/'+id+'/transactions?perPage=100');
-   const entry=entries.find(x=>x.reference===order.ref&&String(x.id)===verified.id);
+   const entry=await findRecord(api,key,'settlement/'+id+'/transactions?perPage=100',x=>x.reference===order.ref&&String(x.id)===verified.id);
    check(entry?.currency==='GHS'&&entry.amount===verified.amount&&entry.status==='success');
    return {kind,id:String(id),status:'matched',amount:verified.amount};
  }
