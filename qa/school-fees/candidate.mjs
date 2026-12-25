@@ -1,5 +1,6 @@
 // Run only after integration.mjs, with a fresh rollback-only synthetic schema.
 import {stripTypeScriptTypes} from 'node:module';
+import {execFileSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {createHmac,createHash,randomUUID as uuid} from 'node:crypto';
@@ -7,6 +8,7 @@ import pg from 'pg';
 import {chromium} from 'playwright';
 import * as gateway from '../../school-fees/momo.mjs';
 const path='../../school-fees/',file=p=>readFileSync(p,'utf8');
+const built=execFileSync(process.execPath,['school-fees/build.mjs'],{cwd:'../..',encoding:'utf8'}).trim()+'/frontend/';
 const db=new pg.Client({database:'edusentia_fqa_000001',host:'/var/run/postgresql'});
 await db.connect();
 try{
@@ -150,11 +152,17 @@ try{
 // Feed the tenant-shaped statement to the actual parent workspace and PDF renderer.
 async function verifyReceipt(page,width,id,paid,reversed){
  await page.setContent('<main id="content"></main>');
- await page.addScriptTag({path:'../../frontend/canonical-report-card-v1.js'});
- await page.addScriptTag({path:'../../frontend/guardian-workspace.js'});
+ await page.addScriptTag({path:built+'canonical-report-card-v1.js'});
+ await page.addScriptTag({path:built+'guardian-workspace.js'});
  await page.evaluate(async({id,paid})=>{
   const child={id,full_name:'Fixture Learner',class_name:'Basic 3'};
-  window.fetch=async()=>Response.json({children:[child]});
+  window.unexpected=[];
+  window.fetch=async(url,options)=>{
+   const op=JSON.parse(options.body).op;
+   if(op==='list')return Response.json({enabled:true,school:paid.school.school_name,code:'FQA-000001',orders:[]});
+   if(op!=='workspace')window.unexpected.push(op);
+   return Response.json({children:[child]});
+  };
   window.EdusentiaShell={
    role:()=>'parent_guardian',featureEnabled:()=>true,escapeHtml:x=>String(x),
    state:{view:'family_fees',session:{user:{}},boot:{tenant:{name:paid.school.school_name}}},
@@ -181,8 +189,16 @@ async function verifyReceipt(page,width,id,paid,reversed){
  for(const value of ['Fixture School','Fixture Learner','Basic 3',paid.payments[0].receipt_no,'10.00','mobile_money'])assert(content.includes(value),value);
  await page.evaluate(async({id,reversed})=>{
   window.EdusentiaShell.certified=async()=>({children:[{id,statement:reversed}]});
-  await window.renderFees();
  },{id,reversed});
+ await page.locator('[data-gw="save"]').click();
+ await page.getByText('Receipt unavailable. Refresh your fee statement.').waitFor({timeout:3000});
+ await page.evaluate(async()=>{
+  await window.renderFees();
+ });
+ await page.getByText('Pay full balances').click({timeout:3000});
+ await page.locator('.school-momo button[type=submit]').click();
+ await page.getByText('Total GHS 10.00').waitFor({timeout:3000});
+ assert.deepEqual(await page.evaluate(()=>window.unexpected),[]);
  assert.equal(await page.locator('[data-gw="receipt"]').count(),0);
  assert(await page.getByText('Reversed',{exact:true}).isVisible());
  console.log('PASS parent receipt PDF, reversal and content at',width);
