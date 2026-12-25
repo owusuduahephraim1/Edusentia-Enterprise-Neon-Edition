@@ -1,4 +1,4 @@
-.school-momo{background:white;border:1px solid #bbd8f7;border-radius:16px;padding:20px;margin:16px 0;color:#14345c;overflow-wrap:anywhere}
+.school-momo{box-sizing:border-box;min-width:0;background:white;border:1px solid #bbd8f7;border-radius:16px;padding:20px;margin:16px 0;color:#14345c;overflow-wrap:anywhere}
 .school-momo>strong{color:#914600}
 .school-momo form,.school-momo label{display:grid;gap:12px;margin:12px 0}
 .school-momo input,.school-momo button{border:1px solid #b1c7dd;border-radius:10px;padding:12px;font:inherit;min-height:48px;width:100%;box-sizing:border-box}
@@ -30,7 +30,7 @@
 .school-momo form:has(select) button:first-of-type{background:#0b4f9c;color:white}
 .school-momo form:has(select) [role=status]{margin:0;align-self:center}
 
-.school-momo .school-momo .wallet-settings{padding:18px;border:1px solid #d8e5f4;border-radius:16px;background:#f7faff}
+.school-momo .wallet-settings{padding:18px;border:1px solid #d8e5f4;border-radius:16px;background:#f7faff}
 .school-momo .wallet-settings h3,.school-momo .wallet-settings .wallet-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin:0}
 .school-momo .wallet-settings h3 span{font-size:12px;font-weight:650;padding:6px 12px;border-radius:20px;background:#e2e8f0;color:#475569}
 .school-momo .wallet-settings h3 span.on{background:#dcfce7;color:#166534}
@@ -51,5 +51,5 @@
 .school-momo .notice{padding:14px;border-radius:12px}
 .school-momo .payment small{display:block;color:#465e78;margin:8px 0}
 .school-momo select{width:100%;padding:12px;border:1px solid #b1c7dd;border-radius:10px;background:white;color:#123}
-.school-momo .wallet-actions{align-items:center}
+.school-momo .wallet-actions{display:flex;justify-content:space-between;gap:10px;align-items:center}
 @media(max-width:767px){.school-momo{padding:14px;width:100%}.school-momo .wallet-actions{display:grid;grid-template-columns:1fr}}
