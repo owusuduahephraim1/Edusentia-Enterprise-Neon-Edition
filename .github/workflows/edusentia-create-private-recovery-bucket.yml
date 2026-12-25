@@ -1,0 +1,40 @@
+name: Edusentia one-time private platform recovery R2 bucket
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        type: string
+        required: true
+        description: Enter CREATE-PRIVATE-EDUSENTIA-PLATFORM-RECOVERY-BUCKET-ONLY
+permissions:
+  contents: read
+concurrency:
+  group: edusentia-platform-recovery-bucket-once
+  cancel-in-progress: false
+jobs:
+  ensure-private-bucket:
+    if: ${{ github.ref == 'refs/heads/main' && github.actor == 'owusuduahephraim1' && inputs.confirmation == 'CREATE-PRIVATE-EDUSENTIA-PLATFORM-RECOVERY-BUCKET-ONLY' }}
+    runs-on: ubuntu-24.04
+    environment:
+      name: edusentia-platform-recovery
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Create only the shared recovery bucket, then verify private
+        env:
+          EDUSENTIA_RECOVERY_CREATE_BUCKET_APPROVAL: CREATE-PRIVATE-EDUSENTIA-PLATFORM-RECOVERY-BUCKET-ONLY
+          EDUSENTIA_RECOVERY_CF_ACCOUNT_ID: ${{ secrets.EDUSENTIA_RECOVERY_CF_ACCOUNT_ID }}
+          EDUSENTIA_RECOVERY_CF_API_TOKEN: ${{ secrets.EDUSENTIA_RECOVERY_CF_API_TOKEN }}
+          EDUSENTIA_RECOVERY_SOURCE_BUCKET: edusentia-enterprise-neon
+          EDUSENTIA_RECOVERY_TARGET_BUCKET: edusentia-platform-recovery
+        run: |
+          set -euo pipefail
+          node scripts/tenant-recovery-provision-bucket.mjs
+      - name: No live files were changed
+        if: always()
+        run: echo 'Only the distinct private platform recovery R2 bucket was in scope; no source object was modified.' >> "$GITHUB_STEP_SUMMARY"

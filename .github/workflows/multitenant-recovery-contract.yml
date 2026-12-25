@@ -1,0 +1,46 @@
+name: Central multi-tenant physical recovery contracts (synthetic only)
+on:
+  pull_request:
+    paths:
+      - 'scripts/tenant-*.mjs'
+      - 'tests/tenant-*.test.mjs'
+      - 'worker/src/tenant-recovery-service.ts'
+      - '.github/workflows/edusentia-multitenant-isolated-recovery.yml'
+      - '.github/workflows/multitenant-recovery-contract.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/tenant-*.mjs'
+      - 'tests/tenant-*.test.mjs'
+      - 'worker/src/tenant-recovery-service.ts'
+      - '.github/workflows/edusentia-multitenant-isolated-recovery.yml'
+      - '.github/workflows/multitenant-recovery-contract.yml'
+permissions:
+  contents: read
+jobs:
+  contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Execute synthetic cross-tenant and physical recovery contracts
+        run: |
+          set -euo pipefail
+          node --test tests/tenant-recovery-multitenant.test.mjs tests/tenant-real-physical-recovery-contract.test.mjs tests/tenant-retained-pg-archive.test.mjs tests/tenant-retained-r2-atomic-write.test.mjs tests/tenant-recovery-readiness-preflight.test.mjs
+      - name: Describe the synthetic test boundary
+        run: |
+          echo 'This CI job used synthetic data and cannot certify production recovery.'
+      - name: Exercise source-offline restore with synthetic PostgreSQL 17 data
+        env:
+          RUN_RETAINED_PG17_TEST: 'true'
+        run: |
+          set -euo pipefail
+          docker run --rm --user postgres --network none \
+            -v "$GITHUB_WORKSPACE:/project:ro" -v "$(command -v node):/usr/local/bin/node:ro" \
+            -w /project -e RUN_RETAINED_PG17_TEST=true postgres:17-bookworm \
+            node --test tests/tenant-retained-postgres17.test.mjs
