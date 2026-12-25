@@ -73,6 +73,21 @@
   }
   function mountStaffMfa(){
     const nav=byId("mainNav"),state=window.EdusentiaShell?.state;
+    const avatar=byId("userAvatar");
+    const principal=role()==="principal"&&state?.session&&state.access?.mode!=="restricted";
+    const profile=avatar?.closest("button#staffSignInSecurity");
+    if(profile&&!principal)profile.replaceWith(avatar);
+    if(principal){
+      if(!avatar||profile||!nav?.querySelector("[data-view]"))return;
+      const entry=document.createElement("button");
+      entry.type="button";entry.id="staffSignInSecurity";
+      entry.title="Sign-in security";
+      entry.setAttribute("aria-label",entry.title);
+      entry.setAttribute("aria-haspopup","dialog");
+      entry.onclick=openPersonalMfa;
+      avatar.replaceWith(entry);entry.append(avatar);
+      return;
+    }
     if(!nav||!state?.session||state.access?.mode==="restricted"||!personalMfaRole()||byId("staffSignInSecurity")||!nav.querySelector("[data-view]"))return;
     const security=document.createElement("button");
     security.className="nav-item";
