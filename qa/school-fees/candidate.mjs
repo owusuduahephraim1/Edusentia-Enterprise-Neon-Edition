@@ -24,14 +24,17 @@ try{
  await sql`select set_config('fees.expected_tenant',${tenant},true)`;
  await db.query(`create function finance_session_capabilities() returns jsonb language sql as $$
  select jsonb_build_object('finance_read',true,'fee_adjust',current_app_role()='system_admin','fee_config',true) $$;
- create table manual_hold(student uuid primary key);
- create function finance_student_hold_status(s uuid) returns boolean language sql as $$
- select exists(select from manual_hold where student=s) or exists(select from finance_fee_account_balances where student_id=s and balance>0) $$;`);
+
+ `);
+ await db.query(file('school-contract.sql'));
+ await sql`insert into app.tenant_memberships values(${tenant},${parent},'parent_guardian','active'),(${tenant},${second},'parent_guardian','active'),(${tenant},${signer},'accountant','active'),(gen_random_uuid(),${a},'accountant','active')`;
+ await sql`insert into profiles values(${signer},true,'accountant'),(${a},true,'accountant')`;
  await db.query(file(path+'install.sql'));
  await sql`insert into students(id) values(${a}),(${b})`;
- await sql`insert into manual_hold values(${b})`;
+ await sql`insert into finance_hold_overrides(student_id,mode,reason) values(${b},'force_lock','Fixture')`;
  await sql`insert into guardian_links values(${a},${parent}),(${b},${parent}),(${a},${second})`;
- await sql`insert into finance_fee_accounts values(${c},${a},10),(${d},${b},5)`;
+ await sql`update guardian_links set can_receive_notifications=false where auth_user_id=${second}`;
+ await sql`insert into finance_fee_accounts(id,student_id,term_fee_amount) values(${c},${a},10),(${d},${b},5)`;
  const approve=async(destination,tester=null)=>sql`insert into school_momo.approvals(tenant,destination,wallet_digest,tester,school_signer,reviewer,school_evidence,provider_evidence,expires_at)
  values(${tenant},${destination},${createHash('sha256').update([tenant,destination,route.wallet].join('|')).digest('hex')},${tester},${signer},gen_random_uuid(),gen_random_uuid(),gen_random_uuid(),case when ${!!tester} then clock_timestamp()+interval '1 hour' end)`;
  let tx;
@@ -80,6 +83,8 @@ try{
  assert.equal((await call(pay,{...ctx,tenantId:uuid()})).status,409);
  const {ref}=await (await call(pay)).json();assert(ref);
  assert.equal((await list({...ctx,userId:second})).orders.length,0);
+ await db.query("create or replace function auth.uid() returns uuid language sql as $$select nullif(current_setting('qa.uid',true),'')::uuid$$");
+ await sql`select set_config('qa.uid','',true),set_config('app.tenant_id','',true)`;
  const raw=JSON.stringify({event:'charge.success',data:{reference:ref}});
  const stamp=Math.floor(Date.now()/1000);
  const sig=createHmac('sha512',env.SCHOOL_MOMO_WEBHOOK_SECRET).update(stamp+'.'+raw).digest('hex');
@@ -89,7 +94,14 @@ try{
  for(let i=0;i<2;i++)assert.equal((await deliver(raw)).status,200);
  assert.equal((await list()).orders[0].receipts.length,2);
  assert.equal((await sql`select * from school_momo.notices`).length,2);
- const holds=async()=> (await sql`select finance_student_hold_status(${a}) auto,finance_student_hold_status(${b}) manual`)[0];
+ assert.equal((await sql`select * from family_alerts where recipient=${parent} and tenant_id=${tenant}`).length,2);
+ assert.equal((await sql`select * from family_alerts`).length,2);
+ assert.deepEqual(await sql`select recipient_id from notifications`,[{recipient_id:signer}]);
+ const statement=async()=> (await sql`select finance_student_statement(${a}) as st`)[0].st;
+ const paid=await statement();
+ assert.equal(paid.outstanding,0);assert.equal(paid.accounts[0].paid,10);
+ assert.match(paid.payments[0].receipt_no,/^FQA-RCP-\d{4}-\d{6}$/);
+ const holds=async()=> (await sql`select (finance_student_hold_status(${a})->>'locked')::boolean auto,(finance_student_hold_status(${b})->>'locked')::boolean manual`)[0];
  assert.deepEqual(await holds(),{auto:false,manual:true});
  assert.equal((await call({op:'reconcile',ref,kind:'refund',id:'23'},{...admin,role:'accountant'})).status,409);
  assert.equal((await (await call({op:'list',before:ref})).json()).orders.length,0);
@@ -97,6 +109,9 @@ try{
  assert.equal((await inspect('settlement','22')).state,'matched');
  for(let i=0;i<2;i++)assert.equal((await inspect('refund','23')).state,'applied');
  assert.deepEqual(await holds(),{auto:true,manual:true});
+ await list();
+ const reversed=await statement();
+ assert.equal(reversed.accounts[0].paid,0);assert.equal(reversed.payments[0].reversed,true);
  const staff=await list(admin);
  const browser=await chromium.launch({args:['--no-sandbox']});
  try{
@@ -120,6 +135,7 @@ try{
    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
    await page.screenshot({path:'checkout-candidate-'+width+'-'+data.staff+'.png',fullPage:true});
   }
+  await verifyReceipt(page,width,a,paid,reversed);
   await page.close();
  }
  }finally{await browser.close()}
@@ -130,3 +146,44 @@ try{
  assert.equal((await sql`select sum(balance) as due from finance_fee_account_balances`)[0].due*1,15);
  console.log('PASS staged checkout, school isolation, duplicate webhook, settlement, refund, hold policy fixture, wallet rotation and responsive views');
 }finally{await db.query('rollback');await db.end()}
+
+// Feed the tenant-shaped statement to the actual parent workspace and PDF renderer.
+async function verifyReceipt(page,width,id,paid,reversed){
+ await page.setContent('<main id="content"></main>');
+ await page.addScriptTag({path:'../../frontend/canonical-report-card-v1.js'});
+ await page.addScriptTag({path:'../../frontend/guardian-workspace.js'});
+ await page.evaluate(async({id,paid})=>{
+  const child={id,full_name:'Fixture Learner',class_name:'Basic 3'};
+  window.fetch=async()=>Response.json({children:[child]});
+  window.EdusentiaShell={
+   role:()=>'parent_guardian',featureEnabled:()=>true,escapeHtml:x=>String(x),
+   state:{view:'family_fees',session:{user:{}},boot:{tenant:{name:paid.school.school_name}}},
+   certified:async()=>({children:[{...child,statement:paid}]})
+  };
+  window.EdusentiaParity={downloadBlob:async(name,blob)=>{
+   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();
+   return {saved:true};
+  }};
+  window.renderFees=()=>window.EdusentiaFamily.menu().find(m=>m.id==='family_fees').render();
+  window.drawn=[];
+  const draw=CanvasRenderingContext2D.prototype.fillText;
+  CanvasRenderingContext2D.prototype.fillText=function(text,...args){window.drawn.push(text);return draw.call(this,text,...args)};
+  await window.renderFees();
+ },{id,paid});
+ await page.locator('[data-gw="receipt"]').click({timeout:4000});
+ const download=page.waitForEvent('download',{timeout:8000});
+ await page.locator('[data-gw="save"]').click();
+ const file=await download;
+ assert.equal(file.suggestedFilename(),'Receipt.pdf');
+ const pdf=readFileSync(await file.path());
+ assert(pdf.length>4096&&pdf.subarray(0,5).toString()==='%PDF-'&&pdf.subarray(-64).toString().includes('%%EOF'));
+ const content=await page.evaluate(()=>window.drawn.join(' '));
+ for(const value of ['Fixture School','Fixture Learner','Basic 3',paid.payments[0].receipt_no,'10.00','mobile_money'])assert(content.includes(value),value);
+ await page.evaluate(async({id,reversed})=>{
+  window.EdusentiaShell.certified=async()=>({children:[{id,statement:reversed}]});
+  await window.renderFees();
+ },{id,reversed});
+ assert.equal(await page.locator('[data-gw="receipt"]').count(),0);
+ assert(await page.getByText('Reversed',{exact:true}).isVisible());
+ console.log('PASS parent receipt PDF, reversal and content at',width);
+}
