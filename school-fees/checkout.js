@@ -121,7 +121,7 @@
        if(item.outcome==='review')label.append(make('small','Check the provider case before adjusting any balance.'));
        label.className='case '+item.outcome;row.append(label);
      }
-     if(data.staff&&order.state==='posted'){
+     if(data.staff&&data.canAdjust&&order.state==='posted'){
        row.append(make('small','Look up an existing provider record. A confirmed refund can reopen unpaid balances. This does not send money.'));
        const form=make('form',''),kind=make('select',''),code=make('input',''),submit=make('button','Verify record'),message=make('p','');
        kind.setAttribute('aria-label','Provider record type');
