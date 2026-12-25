@@ -221,48 +221,81 @@
   }
   // Keep server pagination and the original table intact, including editable
   // inputs, export data, and bindings on individual rows.
-  function paginate(table,view){
+  function paginate(table,view,shared=false){
     const body=table.tBodies[0];
-    if(!body||!body.rows.length||table.closest("dialog")||
+    if(!body||table.closest("dialog,.ac,#reportResults")||
       (view==="reports"&&$("#reportPrevious")&&table.querySelector("[data-report-open],[data-open-report]")))return;
     const host=table.parentElement.matches(".table-wrap,.sst,.gh-table-wrap,.sba-table-scroll,.wrap,.hr-table,[class*='scroll']")?table.parentElement:table;
     if(host.nextElementSibling?.querySelector("#reportPrevious")||host.nextElementSibling?.matches(".pagination,.pager"))return;
+    if(host.nextElementSibling?.matches(".panel-footer")&&host.nextElementSibling.querySelector("button"))return;
+    if(shared&&table.parentElement.querySelector(":scope > footer .tw-pager"))return;
     const old=pagers.get(table);
-    if(old?.body===body&&old.first===body.rows[0]&&old.count===body.rows.length&&old.footer.isConnected)return;
-    old?.footer.remove();old?.filter?.bar?.remove();
+    if(old?.body===body&&old.rows.length===body.rows.length&&old.rows.every((r,i)=>body.rows[i]===r)&&old.footer.isConnected)return;
+    old?.footer.dispose?.();old?.footer.remove();old?.filter?.bar?.remove();pagers.delete(table);
     const footer=el("div","sa-pages");
     const rows=Array.from(body.rows).filter(r=>!(r.cells.length===1&&r.cells[0].colSpan>1));
+    if(shared&&rows.length<=10&&!host.parentElement?.directoryPages){
+      rows.forEach(r=>r.classList.remove("sa-away"));return;
+    }
     if(!rows.length)return;
-    const filter=table.localFilter||((table.closest("#auditRows")||view==="school_calendar"||view==="certificates"&&label(table.tHead?.rows[0]?.cells[0])==="Batch")?filters(table,view):null);
+    const filter=shared?null:table.localFilter||((table.closest("#auditRows")||view==="school_calendar"||view==="certificates"&&label(table.tHead?.rows[0]?.cells[0])==="Batch")?filters(table,view):null);
     pages(rows,host,footer,filter,view);
-    pagers.set(table,{body,footer,filter,count:body.rows.length,first:body.rows[0]});
+    pagers.set(table,{body,footer,filter,rows:Array.from(body.rows)});
   }
+  // Keep the original records mounted for editing, selection, print and export.
   function cards(){
-    for(const list of all(".ar-list,.managed-card-list,.gh-evidence-list,.gh-records,.stack-list,.eds-billing-orders,.bar-list,.timeline,.sa-guardians,.sa-agenda")){
-      const rows=all(":scope > :is(.ar-line,article,.gh-evidence-item,.gh-record,.eds-billing-order,.bar-item,.diff-row,.timeline-item,.sa-guardians>p,.sa-agenda>div)",list);
-      const old=pagers.get(list);
-      if(old?.count===rows.length&&old.first===rows[0]&&old.footer.isConnected)continue;
-      old?.footer.remove();if(!rows.length)continue;
+    const lists=[
+      [".ar-list,.managed-card-list,.gh-evidence-list,.gh-records,.stack-list,.eds-billing-orders,.bar-list,.timeline,.sa-guardians,.sa-agenda",
+        ":scope > :is(.ar-line,article,.gh-evidence-item,.gh-record,.eds-billing-order,.bar-item,.diff-row,.timeline-item,.sa-guardians>p,.sa-agenda>div)"],
+      ["#gw-inbox",".gw-update"],
+      [".gw-card",":scope > :is(.gw-row,.gw-payment)"],
+      [".gw-grid",":scope > .gw-card"],
+      [".principal-reviews,.student-portal-notifications,.student-portal-result-list,.attendance-mobile-list",
+        ":scope > :is(article,.student-portal-result-card,.attendance-student-card)"],
+      [".card-list,.event-list,.history-list,.audit-list,.notification-list,.record-list,.panel-body > ul,.panel-body > ol",
+        ":scope > :is(li,article,div:not(.empty,.panel-header,.button-row))"]
+    ];
+    for(const [selector,items] of lists)for(const list of all(selector)){
+      if(list.closest("dialog,.ac"))continue;
+      const rows=all(items,list),old=pagers.get(list);
+      if(old?.rows.length===rows.length&&old.rows.every((r,i)=>r===rows[i])&&old.footer.isConnected)continue;
+      old?.footer.dispose?.();old?.footer.remove();pagers.delete(list);
+      if(rows.length<=10){
+        if(old){
+          rows.forEach(r=>r.classList.remove("sa-away"));
+          if(list.id==="gw-inbox")all("h3,.notice-group",list).forEach(n=>n.classList.remove("sa-away"));
+        }
+        continue;
+      }
       const footer=el("div","sa-pages");
       pages(rows,list,footer,null,"cards");
-      pagers.set(list,{footer,count:rows.length,first:rows[0]});
+      pagers.set(list,{footer,rows});
     }
   }
   function pages(rows,host,footer,filter,view){
     const info=el("span",""),group=el("div","");
     info.setAttribute("aria-live","polite");
-    let limit=view==="sba_scores"?20:10;
+    const limit=10;
     const remote=host.parentElement?.directoryPages;
     const offset=remote?(remote.index-1)*remote.size:0;
     let page=remote?.last?Math.ceil(rows.length/limit):1;
     function draw(){
       const list=rows.filter(row=>!row.hidden&&row.style.display!=="none"&&(!filter||filter.match(row)));
+      page=Math.min(page,Math.max(1,Math.ceil(list.length/limit)));
       const start=(page-1)*limit,shown=new Set(list.slice(start,start+limit));
       rows.forEach(row=>row.classList.toggle("sa-away",!shown.has(row)));
       if(view==="id_cards"){
         for(const record of shown)if(record.loadPortrait){record.loadPortrait();delete record.loadPortrait;}
       }
-      info.textContent=list.length?(offset+start+1)+"–"+(offset+Math.min(start+limit,list.length))+" of "+(remote?.total||list.length):"No matching records";
+      if(host.id==="gw-inbox"){
+        for(const section of all(".notice-group",host))section.classList.toggle("sa-away",!section.querySelector(".gw-update:not(.sa-away)"));
+        for(const day of all(":scope > h3",host)){
+          let visible=false;
+          for(let n=day.nextElementSibling;n&&!n.matches("h3");n=n.nextElementSibling)if(shown.has(n)){visible=true;break;}
+          day.classList.toggle("sa-away",!visible);
+        }
+      }
+      info.textContent=list.length?"Showing "+(offset+start+1)+"–"+(offset+Math.min(start+limit,list.length))+" of "+(remote?.total||list.length):"Showing 0 of 0";
       const pages=Math.max(1,Math.ceil(list.length/limit));
       const jump=p=>{
         if(p>pages||p<1){
@@ -288,17 +321,16 @@
     }
     if(filter?.bar){host.before(filter.bar);filter.bar.oninput=()=>{page=1;draw();};}
     for(const control of filter?.controls||[])control.addEventListener("input",()=>{if(footer.isConnected){page=1;draw();}},{signal:filter.signal});
-    host.after(footer);footer.append(info,group);draw();
-    if(view==="id_cards"||view==="headteachers"){
-      const count=select("Rows per page",[10,20,50]);count.remove(0);count.value="10";
-      count.onchange=()=>{limit=Number(count.value);page=1;draw();};
-      footer.append(row("reg-row","Rows per page",count));
-    }
-    if(view==="sba_scores"){
-      const refresh=new MutationObserver(()=>{page=1;draw();});
-      const body=rows[0]?.parentElement;
-      if(body)refresh.observe(body,{subtree:true,attributes:true,attributeFilter:["hidden"]});
-    }
+    footer.setAttribute("role","group");footer.setAttribute("aria-label","Record pages");
+    if(host.matches("#gw-inbox,.gw-card,.principal-reviews"))host.append(footer);
+    else host.after(footer);
+    footer.append(info,group);draw();
+    // Filtering changes visibility independently of pagination. Ignore our
+    // own display class and observe only records, never the pager controls.
+    const refresh=new MutationObserver(()=>{if(footer.isConnected){page=1;draw();}});
+    for(const row of rows)refresh.observe(row,{attributes:true,attributeFilter:["hidden","style"]});
+    footer.dispose=()=>refresh.disconnect();
+    footer.source=rows[0].closest("table")||host;
   }
   function tables(view){
     for(const table of all("table")){
@@ -621,7 +653,7 @@
       descending=!descending;
       headings[0].setAttribute("aria-sort",descending?"descending":"ascending");
       records.sort((a,b)=>compare(a,b,descending?-1:1));
-      body.append(...records);pagers.delete(table);
+      body.append(...records);pagers.get(table)?.footer.dispose?.();pagers.delete(table);
       $(".sa-pages",container)?.remove();
     },"ghost");
     headings[0].setAttribute("aria-sort","ascending");headings[0].replaceChildren(sort);
@@ -690,8 +722,7 @@
         },"ghost"),button("Show this student",()=>{const input=$("#reportSearch");input.value=name;input.dispatchEvent(new Event("input",{bubbles:true}));},"ghost"));
         more.setAttribute("aria-label","More for "+name);c[6].append(more,menu);popover(more,menu);
       }
-      const prev=$("#reportPrevious"),range=label($("#reportResults .panel-footer span"));
-      if(prev)prev.after(el("span","reg-page-no",Math.max(1,Math.ceil(parseInt(range,10)/50))));
+
     }
   }
   function metrics(items,cls){
@@ -885,10 +916,17 @@
   function sync(){
     observer.disconnect();
     try{
+      for(const footer of all(".sa-pages"))if(footer.source&&!root.contains(footer.source)){
+        footer.dispose();footer.remove();
+      }
       const active=shell.role()==="system_admin";
       app.classList.toggle("sa-admin",active);
       const principal=shell.role()==="principal";
       app.classList.toggle("sa-principal",principal);
+      if(!active){
+        for(const table of all("table"))if(table.tHead&&table.tBodies.length)paginate(table,shell.state.view,true);
+        cards();
+      }
       if(principal){
         app.classList.remove("reg-page");delete root.dataset.saView;
         header(shell.state.view,true);
