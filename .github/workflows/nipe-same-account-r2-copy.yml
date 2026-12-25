@@ -1,0 +1,96 @@
+name: Nipe encrypted same-account R2 recovery copy (manually approved)
+
+# No scheduled copy, no production Worker publication, no school database writes.
+on:
+  pull_request:
+    paths:
+      - 'scripts/nipe-r2-recovery-copy.mjs'
+      - 'tests/nipe-r2-recovery-copy.test.mjs'
+      - 'scripts/nipe-r2-existing-token-copy.mjs'
+      - 'tests/nipe-r2-existing-token-copy.test.mjs'
+      - '.github/workflows/nipe-same-account-r2-copy.yml'
+  workflow_dispatch:
+    inputs:
+      tenant_id:
+        description: 'Exact Nipe tenant UUID from current approved backup metadata'
+        required: true
+        type: string
+      backup_id:
+        description: 'Exact current completed encrypted full-backup UUID'
+        required: true
+        type: string
+      backup_key:
+        description: 'Exact backup_key from SAME backup metadata (not an API credential)'
+        required: true
+        type: string
+      encrypted_storage_objects:
+        description: 'Actual encrypted storage inventory count (93 as of 6 Dec 2026)'
+        required: true
+        type: number
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nipe-r2-recovery-copy
+  cancel-in-progress: false
+
+jobs:
+  safety-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Offline security unit tests, no Cloudflare credentials
+        run: |
+          node --test tests/nipe-r2-recovery-copy.test.mjs tests/nipe-r2-existing-token-copy.test.mjs
+          node scripts/nipe-r2-existing-token-copy.mjs --self-test
+
+  production-readonly-to-recovery-copy:
+    needs: safety-tests
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.repository == 'owusuduahephraim1/Edusentia-Enterprise-Neon-Edition' &&
+      github.ref == 'refs/heads/main' &&
+      vars.NIPE_R2_RECOVERY_COPY_APPROVED == 'true'
+    runs-on: ubuntu-latest
+    environment: nipe-recovery-copy
+    timeout-minutes: 48
+    env:
+      NIPE_TENANT_ID: ${{ inputs.tenant_id }}
+      NIPE_BACKUP_ID: ${{ inputs.backup_id }}
+      NIPE_BACKUP_KEY: ${{ inputs.backup_key }}
+      EXPECTED_ENCRYPTED_STORAGE_OBJECTS: ${{ inputs.encrypted_storage_objects }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      R2_EVIDENCE_PATH: /tmp/nipe-r2-copy-readback.json
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Require existing Cloudflare token R2 list rights
+        run: node scripts/nipe-r2-existing-token-preflight.mjs
+      - name: Copy selected encrypted archive and independently read back each object
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/nipe-r2-existing-token-copy.mjs
+          test -s "$R2_EVIDENCE_PATH"
+      - name: Save limited cipher-copy evidence; this is NOT a restore certificate
+        uses: actions/upload-artifact@v4
+        with:
+          name: nipe-encrypted-r2-copy-proof
+          path: /tmp/nipe-r2-copy-readback.json
+          retention-days: 14
+          if-no-files-found: error
+      - name: Record release boundary
+        run: |
+          {
+            echo '### Nipe same-account encrypted R2 archive copy'
+            echo 'Readback verified only. Source untouched, no Neon restore, no Worker deployment.'
+            echo '**Does not establish account independence or full database recoverability.**'
+            echo 'Reset repository variable NIPE_R2_RECOVERY_COPY_APPROVED=false after this run.'
+          } >> "$GITHUB_STEP_SUMMARY"

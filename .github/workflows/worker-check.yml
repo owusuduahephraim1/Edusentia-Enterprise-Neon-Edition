@@ -24,3 +24,32 @@ jobs:
       - run: bash -n scripts/paystack-qa-tenant-bootstrap.sh
       - run: npm run check
       - run: npm test
+
+  nipe-exact-backup-inventory-readonly:
+    # The owner-authorized, source-only inventory probe. No student data read,
+    # object GET/PUT/DELETE or school DB writes; uses existing protected secrets.
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.head_ref == 'ops/nipe-r2-same-account-recovery-20261207'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL || secrets.DATABASE_URL }}
+      NIPE_R2_PREFLIGHT_OUTPUT: /tmp/nipe-readonly-r2-inventory.json
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Compare Nipe latest encrypted backup in Neon with actual R2 object inventory
+        run: node scripts/nipe-r2-live-inventory.mjs
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: nipe-source-r2-inventory-only
+          path: /tmp/nipe-readonly-r2-inventory.json
+          retention-days: 7
+          if-no-files-found: error

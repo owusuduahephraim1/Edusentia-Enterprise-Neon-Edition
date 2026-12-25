@@ -1,0 +1,68 @@
+name: Probe existing GitHub Cloudflare credential for same-account R2 (read only)
+
+on:
+  pull_request:
+    paths:
+      - 'scripts/nipe-r2-existing-token-preflight.mjs'
+      - 'scripts/nipe-r2-live-inventory.mjs'
+      - 'scripts/nipe-r2-existing-token-write-probe.mjs'
+      - '.github/workflows/nipe-r2-existing-token-preflight.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  token-scope-readonly:
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.head_ref == 'ops/nipe-r2-same-account-recovery-20261207'
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL || secrets.DATABASE_URL }}
+      NIPE_R2_PREFLIGHT_OUTPUT: /tmp/nipe-readonly-r2-inventory.json
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify EXISTING token can list only the two R2 bucket metadata pages
+        run: node scripts/nipe-r2-existing-token-preflight.mjs
+      - name: Install pinned workspace dependencies for read-only Neon inspection
+        run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Cross-check Nipe's exact latest encrypted archive and private recovery destination
+        run: node scripts/nipe-r2-live-inventory.mjs
+      - name: Retain count-only original-to-recovery inventory proof
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nipe-encrypted-r2-readonly-inventory
+          path: /tmp/nipe-readonly-r2-inventory.json
+          retention-days: 7
+          if-no-files-found: error
+      - name: State permitted results
+        if: success()
+        run: |
+          echo 'Existing GitHub Cloudflare bearer token has R2 REST List access to both buckets.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'No object body, R2 write, backup copy, Neon mutation, or Worker deploy was performed.' >> "$GITHUB_STEP_SUMMARY"
+
+  recovery-bucket-synthetic-permissions:
+    needs: token-scope-readonly
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.head_ref == 'ops/nipe-r2-same-account-recovery-20261207' &&
+      vars.NIPE_R2_SYNTHETIC_PROBE_APPROVED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Create, read back and remove only one synthetic diagnostic in recovery bucket
+        run: node scripts/nipe-r2-existing-token-write-probe.mjs
