@@ -191,6 +191,7 @@ for(const width of [1440,390,320,1024]){
       s.state.boot.tenant.name="Second Example School";
       s.state.boot.license.plan.feature_flags.notifications=true;
       s.state.boot.license.plan.feature_flags.governance=true;
+      s.state.boot.license.plan.feature_flags.attendance=true;
       s.state.boot.license.plan.feature_flags.report_cards=true;
       qaNav();
       await s.navigate("dashboard");
