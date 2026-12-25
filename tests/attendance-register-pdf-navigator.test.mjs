@@ -177,7 +177,7 @@ test("PDF week range validation prevents inverted or unknown week choices",()=>{
 });
 
 test("role-based navigator and teacher controls are registered and protected",()=>{
-  assert.match(shell,/principal:\["dashboard","operations","staff","history","attendance_navigator","timetable"/);
+  assert.match(shell,/principal:\["dashboard","staff","history","attendance_navigator","timetable"/);
   assert.match(principalSource,/id:"attendance_navigator",label:"Attendance Records"/);
   assert.ok(principalSource.includes("<h3>Attendance Records</h3>"));
   assert.doesNotMatch(principalSource,/Attendance Navigator/);

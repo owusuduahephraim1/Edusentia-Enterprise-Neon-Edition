@@ -364,7 +364,7 @@ try{
      window.role=()=>role;
      window.EdusentiaShell={state:{session:{}}};
      window.byId=id=>document.getElementById(id);
-     document.body.innerHTML='<nav id="mainNav"><button data-view="dashboard">Dashboard</button></nav>';
+     document.body.innerHTML='<nav id="mainNav"><button data-view="dashboard">Dashboard</button></nav><span id="userAvatar">P</span>';
      window.friendly=e=>e.message;
      window.testWrites=[];
      window.api=()=>({request:async(path,options)=>{
@@ -375,6 +375,10 @@ try{
    },{role,enabled});
    await page.addScriptTag({content:choice});
    assert.equal(await page.locator("#staffSignInSecurity").count(),role==="system_admin"?0:1);
+   if(role==="principal"){
+     assert.equal(await page.locator("#mainNav #staffSignInSecurity").count(),0);
+     assert.equal(await page.locator('button[aria-label="Sign-in security"] #userAvatar').count(),1);
+   }
    if(role!=="system_admin")await page.locator("#staffSignInSecurity").click();
    const dialog=page.locator("#staffMfaDialog");
    if(role==="system_admin")assert.equal(await dialog.count(),0);

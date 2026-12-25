@@ -65,14 +65,15 @@
   const pageTitle=$("#pageTitle",app),pageSubtitle=$("#pageSubtitle",app);
   let lastTenantSubtitle=null,previousSubtitle="";
   const headingText=node=>label(node).replace(/\s+/g," ").toLocaleLowerCase("en");
-  function header(view){
+  function header(view,principal=false){
     const history=$('[data-view="history"] .nav-label',nav);
     if(history?.firstChild?.nodeType===3&&label(history.firstChild)==="Academic History")history.firstChild.data=titles.history;
     for(const n of [bell,$('[data-view="notifications"] .nav-icon',nav)])if(n&&!$("svg",n))n.replaceChildren(icon("bell"));
     // The shell's live route title remains the source of truth, including
     // externally registered routes and Student Services subpages.
     if(label(pageTitle)==="Password Change Required")return;
-    if(pageTitle&&titles[view]&&label(pageTitle)!==titles[view])pageTitle.textContent=titles[view];
+    const title=principal?(view==="dashboard"?"Principal Dashboard":null):titles[view];
+    if(pageTitle&&title&&label(pageTitle)!==title)pageTitle.textContent=title;
     const tenant=shell.state.boot?.tenant||{};
     const name=String(tenant.name||shell.state.session?.membership?.tenantName||"Registered school");
     if(pageSubtitle){
@@ -886,6 +887,14 @@
     try{
       const active=shell.role()==="system_admin";
       app.classList.toggle("sa-admin",active);
+      const principal=shell.role()==="principal";
+      app.classList.toggle("sa-principal",principal);
+      if(principal){
+        app.classList.remove("reg-page");delete root.dataset.saView;
+        header(shell.state.view,true);
+        removeDuplicateTitles();
+        return;
+      }
       if(!active){
         app.classList.remove("reg-page");restoreSubtitle();delete root.dataset.saView;
         for(const h of all("[data-sa-duplicate-title]"))h.removeAttribute("data-sa-duplicate-title");
