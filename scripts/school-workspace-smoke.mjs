@@ -32,6 +32,11 @@ function fixtures(){
   const data={...config,capabilities:{role:"system_admin",assuranceLevel:2},tenant:{name:"Example International School",code:"QA001"},license:{plan:{name:"Professional",feature_flags:{}}},metrics};
   const directory=Array.from({length:105},(_,i)=>({...rows[i%24],status:"active",id:"pupil-"+i,last_name:"Student "+(i+1)}));
   const rpc=async (key,args={})=>{
+    if(key==="list_report_cards_v6"){
+      const filtered=rows.filter(r=>!args.search_text||r.student_name.includes(args.search_text));
+      const offset=(args.page_number-1)*args.page_size;
+      return {rows:filtered.slice(offset,offset+args.page_size),total:filtered.length};
+    }
     if(data.capabilities.role.endsWith("_teacher")){
       const group={class_id:"class",class_name:"Basic 4",student_count:24,subject_count:7};
       if(key==="academic_analytics")return {summary:{students:args.target_class_id==="class"?24:58,reports:24,attendance_rate:78},classes:[{class_name:"Basic 4",attendance_rate:467.1}],subjects:[{subject_id:"s0",subject_name:"Subject 0",average:71,scored:6}]};
@@ -82,7 +87,7 @@ function fixtures(){
     get_id_card_console:{stats:{issued:2,active:2},cards:rows.slice(0,2).map((r,i)=>({...r,card_number:"QA-SCH-482"+i,verification_token:"11111111-1111-4111-8111-111111111111",status:"active",issue_date:"2026-01-13",expires_on:"2027-01-12"}))},
     get_staff_id_card_console:{stats:{issued:1,active:1},cards:[{id:"st1",staff_name:"Test Teacher",staff_no:"QA-T001",role_label:"Teacher",status:"active",card_number:"QA-EMP-123",issue_date:"2026-01-13",expires_on:"2027-01-12"}]},
     get_class_timetable_console:{class:config.classes[0],academic_year:config.academic_years[0],can_manage:true,entries:[{id:"period2",day_of_week:"Wednesday",period_start:"09:00",period_end:"09:45",teacher_name:"Other Teacher",subject_name:"Science",notes:"Room: Lab"}, {notes:"Room: Room 1",id:"period",day_of_week:"Monday",period_start:"08:00",period_end:"08:45",teacher_name:"Test Teacher",subject_name:"Mathematics"}]},
-    list_report_cards_v6:{rows,total:24},list_headteachers:{rows:[{...rows[0],full_name:"Example School Principal",staff_no:"QA-STF-00001",active:true,profile_role:"principal",profile_id:"example",profile_active:true,phone:"000 000 0000",email:"principal@qa.invalid",signature_path:window.qaSignature}]},list_teachers:{rows:rows.slice(0,3)},
+    list_headteachers:{rows:[{...rows[0],full_name:"Example School Principal",staff_no:"QA-STF-00001",active:true,profile_role:"principal",profile_id:"example",profile_active:true,phone:"000 000 0000",email:"principal@qa.invalid",signature_path:window.qaSignature}]},list_teachers:{rows:rows.slice(0,3)},
     list_school_closures:[{id:"school-break",closure_type:"public_holiday",reason:"School holiday",start_date:"2026-09-15",end_date:"2026-09-15"}],
     get_school_license_capacity_console:{capacity:[{used:24,limit:500}],snapshot:{computed_status:"active",expires_at:new Date(Date.now()+1.9*86400000).toISOString(),starts_at:new Date(Date.now()-98*86400000).toISOString()},plan:{name:"Professional",code:"professional"}},
     list_audit_events_v2:{rows:[{action:"SELECT",created_at:"2026-12-21T08:00Z",record_id:"00000000-0000-4444-bbbb-555555555555",table_name:"school_records"}]},
@@ -124,7 +129,7 @@ async function checkPageEnd(page,view,width,role){
     };
     const old=root.scrollTop;
     const pager=document.querySelector("#sbaGrid + .sa-pages");
-    if(view==="sba_scores"&&pager)pager.querySelector("button:last-child").click();
+    if(view==="sba_scores"&&pager)for(let i=0;i<2;i++)pager.querySelector("button:last-child").click();
     await scroll(root.scrollHeight);
     const gap=Math.round(innerHeight-shell.getBoundingClientRect().bottom);
     const grid=document.querySelector("#sbaGrid");
@@ -140,7 +145,7 @@ async function checkPageEnd(page,view,width,role){
         result.last=rect.top<innerHeight&&rect.bottom>document.querySelector(".topbar").getBoundingClientRect().bottom;
       }
     }
-    if(view==="sba_scores"&&pager)pager.querySelector("button:first-child").click();
+    if(view==="sba_scores"&&pager)for(let i=0;i<2;i++)pager.querySelector("button:first-child").click();
     await scroll(old);
     return result;
   },view);
@@ -221,8 +226,51 @@ for(const width of [1440,390,320,1024]){
     for(const id of ["operations","compliance","history","reports","notifications"]){
       await page.evaluate(id=>EdusentiaShell.navigate(id),id);
       await checkBanner();
+      if(id==="reports"){
+        const results=page.locator("#reportResults"),next=results.locator("#reportNext"),prev=results.locator("#reportPrevious");
+        await results.getByText("Showing 1–10 of 24").waitFor();
+        assert.equal(await results.locator("tbody tr:visible").count(),10);
+        assert(await prev.isDisabled());
+        await next.click();await results.getByText("Showing 11–20 of 24").waitFor();
+        await next.click();await results.getByText("Showing 21–24 of 24").waitFor();
+        assert.equal(await results.locator("tbody tr:visible").count(),4);
+        assert(await next.isDisabled());
+        await prev.click();await results.getByText("Showing 11–20 of 24").waitFor();
+        await page.fill("#reportSearch","no-match");
+        await results.getByText("Showing 0 of 0").waitFor();
+        assert(await prev.isDisabled()&&await next.isDisabled());
+        await page.fill("#reportSearch","");
+        await results.getByText("Showing 1–10 of 24").waitFor();
+        assert.equal(await results.locator(".sa-pages").count(),0);
+        console.log("PASS Report Cards ten-row pagination",width);
+      }
       assert.equal(await page.evaluate(()=>EdusentiaShell.state.view),["operations","compliance"].includes(id)?"dashboard":id);
     }
+    // Exercise the common record pager with mirrored attendance and grouped alerts.
+    await page.evaluate(()=>{
+      const nodes=(n,html)=>Array.from({length:n},(_,i)=>html(i)).join("");
+      document.getElementById("content").innerHTML=
+        '<div class="attendance-body"><div class="attendance-mobile-list">'+nodes(22,i=>'<article data-attendance-card>'+i+'</article>')+
+        '</div><div class="table-wrap attendance-desktop-table"><table><thead><tr><th>Student</th></tr></thead><tbody>'+
+        nodes(22,i=>'<tr><td><input value="'+i+'"></td></tr>')+'</tbody></table></div></div>'+
+        '<div id="gw-inbox"><h3>Today</h3>'+nodes(10,i=>'<button class="gw-update">'+i+'</button>')+
+        '<h3>Yesterday</h3><button class="gw-update">Older alert</button></div>';
+    });
+    const register=page.locator(".attendance-body"),inbox=page.locator("#gw-inbox");
+    assert.equal(await register.locator(".sa-pages").count(),1);
+    await register.getByText("Next").click();
+    for(const selector of ["tr:not(.sa-away) input","[data-attendance-card]:not(.sa-away)"])
+      assert.equal(await register.locator(selector).count(),10);
+    await register.locator("[data-attendance-card]").evaluateAll(nodes=>nodes.forEach((n,i)=>n.hidden=i!==21));
+    await register.getByText("Showing 1–1 of 1").waitFor();
+    assert.equal(await register.locator("tr:not(.sa-away) input").inputValue(),"21");
+    assert.equal(await register.locator("input").count(),22);
+    await inbox.getByText("Next").click();
+    assert.equal(await inbox.locator("h3:visible").innerText(),"Yesterday");
+    assert.equal(await inbox.locator(".gw-update:visible").count(),1);
+    await inbox.getByText("Previous").click();
+    assert.equal(await inbox.locator(".gw-update:visible").count(),10);
+    console.log("PASS mirrored register and grouped notifications",width);
     await page.evaluate(()=>{qaStart();EdusentiaShell.state.boot.capabilities.role="system_admin";});
     await page.waitForSelector("#appShell.sa-admin");
     assert.equal(await page.locator("#mainNav [data-view=operations],#mainNav [data-view=compliance]").count(),2);

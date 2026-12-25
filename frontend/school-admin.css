@@ -1123,3 +1123,33 @@ body #appShell:is(.sa-admin,.sa-principal) .topbar{
 }
 #appShell.sa-principal .profile-chip>#staffSignInSecurity{display:inline-flex;align-items:center;padding:0;border:0;border-radius:12px;background:transparent;color:inherit;font:inherit;cursor:pointer}
 #appShell.sa-principal .profile-chip>#staffSignInSecurity:focus-visible{outline:2px solid #fff;outline-offset:2px}
+
+/* Record pages are a shell feature, independent of administrator styling. */
+@media screen {
+  #appShell #content .sa-away { display:none!important }
+  #appShell #content :is(.sa-pages,#reportResults .panel-footer) {
+    display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;
+    gap:10px;padding:12px 16px;background:white;color:#43566f;font-size:13px;
+    border-top:1px solid #e5e7eb;min-width:0;grid-column:1/-1;
+  }
+  #appShell #content :is(.sa-pages,#reportResults .panel-footer)>div {
+    display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:4px
+  }
+  #appShell #content :is(.sa-pages,#reportResults .panel-footer) .button {
+    min-height:36px;min-width:30px;width:auto;padding:6px 9px
+  }
+  #appShell #content :is(.sa-pages,#reportResults .panel-footer) [aria-current=page] {
+    background:#0b4f9c;color:white;border-radius:8px;padding:7px 10px
+  }
+  #appShell #content :is(.sa-pages,#reportResults .panel-footer) button:disabled {opacity:.52;cursor:default}
+  #appShell #content :is(.sa-pages,#reportResults .panel-footer) button:focus-visible {outline:2px solid #0b4f9c;outline-offset:1px}
+}
+@media screen and (max-width:600px) {
+  #appShell #content :is(.sa-pages,#reportResults .panel-footer) {justify-content:center;padding:10px 4px}
+  #appShell #content :is(.sa-pages,#reportResults .panel-footer)>span {text-align:center;width:100%}
+  #appShell #content :is(.sa-pages,#reportResults .panel-footer) .button {min-height:44px;padding:6px}
+  #appShell #content .sa-pages .button:not(:first-child,:last-child,[aria-current]) {display:none}
+}
+@media print {
+  #appShell #content .sa-pages, #appShell #reportResults .panel-footer {display:none!important}
+}
