@@ -64,9 +64,16 @@ export async function schoolFees(request:Request,env:FeeEnv,ctx:SessionContext){
   const sql=tenantDb(env,s.db);
   const body=await readJson<any>(request);
   const parent=ctx.role==='parent_guardian';
-  const staff=['accountant','accounts_office','system_admin'].includes(ctx.role)&&ctx.assuranceLevel>=2;
+  const staff=['accountant','system_admin'].includes(ctx.role)&&ctx.assuranceLevel>=2;
   check(parent||staff);
   check(request.headers.get('content-type')?.split(';')[0]==='application/json');
+  if(staff){
+   const [rows]=await tenantTx<any[]>(sql,ctx,tx=>[tx`select public.finance_session_capabilities() as caps`]);
+   const caps=rows[0]?.caps;
+   check(caps?.finance_read===true);
+   if(body.op==='reconcile')check(caps.fee_adjust===true);
+   if(body.op==='activate')check(caps.fee_config===true);
+  }
   const admin=staff&&ctx.role==='system_admin';
   const [route]=await sql`select destination,tester,expires_at,available from school_momo.destination_status where tenant=${s.id}::uuid`;
   const eligible=env.SCHOOL_MOMO_ENABLED==='yes'&&!!route&&route.destination===s.subaccount&&route.available===true&&
@@ -80,6 +87,8 @@ export async function schoolFees(request:Request,env:FeeEnv,ctx:SessionContext){
   }
   if(body.op==='list'){
    const [active]=await sql`select enabled from school_momo.activation where tenant=${s.id}::uuid and destination=${s.subaccount}`;
+   const cursor=body.before??null;
+   check(cursor===null||codeOf(cursor)===s.code);
    const rows=await sql`select o.ref,o.state,o.amount,o.receipts,o.created,
     (select max(n.at_time) from school_momo.notices n where n.ref=o.ref and n.audience=${staff?'finance':'payer'}) as updated,
 
@@ -87,9 +96,12 @@ export async function schoolFees(request:Request,env:FeeEnv,ctx:SessionContext){
        'amount',c.amount,'id',case when ${staff}::boolean then c.external_id else null end) order by c.updated_at desc)
        from school_momo.cases c where c.ref=o.ref and (${staff}::boolean or c.kind='refund')),'[]'::jsonb) cases
     from school_momo.orders o
-     where tenant=${s.id}::uuid and (${staff}::boolean or payer=${ctx.userId}::uuid) order by created desc,ref limit 100`;
+     where tenant=${s.id}::uuid and (${staff}::boolean or payer=${ctx.userId}::uuid) and
+       (${cursor}::text is null or (o.created,o.ref)<(select x.created,x.ref from school_momo.orders x
+         where x.ref=${cursor} and x.tenant=${s.id}::uuid and (${staff}::boolean or x.payer=${ctx.userId}::uuid)))
+      order by created desc,ref desc limit 101`;
    const merchant=admin?await wallet(env.SCHOOL_MOMO_SECRET,s).catch(()=>null):null;
-   return json({school:s.name,code:s.code,orders:rows,staff,enabled:active?.enabled===true&&eligible,
+   return json({school:s.name,code:s.code,orders:rows.slice(0,100),more:rows.length>100,staff,enabled:active?.enabled===true&&eligible,
     pilot:route?.tester&&(admin||eligible)?{expires:route.expires_at,available:eligible}:undefined,
     approval:admin?{eligible,switchedOn:active?.enabled===true,school:s.id,expected:s.subaccount,merchant}:undefined});
   }
