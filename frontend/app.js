@@ -38,7 +38,7 @@
 
   const ROLE_NAV_IDS=Object.freeze({
     system_admin:["dashboard","operations","students","staff","history","teachers","headteachers","academics","school_calendar","timetable","prospectus","delegations","reports","certificates","id_cards","insights","users","compliance","audit","backup_restore","plan_upgrade","license_capacity","notifications","settings"],
-    principal:["dashboard","operations","staff","history","attendance_navigator","timetable","delegations","reports","certificates","insights","notifications","compliance"],
+    principal:["dashboard","staff","history","attendance_navigator","timetable","delegations","reports","certificates","insights","notifications"],
     class_teacher:["dashboard","teacher_profile","my_class","attendance","my_subjects","students","history","timetable","reports","insights","notifications"],
     subject_teacher:["dashboard","teacher_profile","my_subjects","students","history","timetable","reports","insights","notifications"],
     parent_guardian:["dashboard","children","notifications"],
@@ -110,7 +110,7 @@
     }
     if(["system_admin","principal"].includes(role())){
       // Ghana readiness is additive; preserve legacy school-calendar and role parity order.
-      const anchor=role()==="system_admin"?"school_calendar":"compliance";
+      const anchor=role()==="system_admin"?"school_calendar":"notifications";
       const index=order.indexOf(anchor);
       order=index<0?[...order,"ghana_standards"]:
         [...order.slice(0,index+1),"ghana_standards",...order.slice(index+1)];
@@ -953,8 +953,8 @@
         <section class="panel signature-panel" style="margin-top:18px"><div class="panel-header"><div><h3>Digital Signature</h3><p>The current signature replaces any signature embedded in report templates</p></div>${status(signatureRecord?.signature_path?"uploaded":"not uploaded")}</div>
           <div class="panel-body signature-layout">
             <div class="signature-preview-wrap">${signatureRecord?.signature_path?'<img id="principalDashboardSignaturePreview" alt="Principal signature">':'<div class="signature-empty">No signature uploaded</div>'}</div>
-            <div class="form-stack"><div><strong>${escapeHtml(signatureRecord?.full_name||"Principal")}</strong><p class="muted">${signatureLinked?"Use a clear PNG, JPEG or WebP signature. A transparent PNG gives the best result.":escapeHtml(signatureRecord?.error||"Ask the System Administrator to link this account to a Principal record.")}</p></div>
-              ${signatureLinked?'<label class="field"><span>Signature Image</span><input id="principalDashboardSignatureFile" type="file" accept="image/png,image/jpeg,image/webp"></label><div class="button-row"><button class="button primary" id="principalDashboardSignatureUpload" type="button">Upload signature</button>'+(signatureRecord?.signature_path?'<button class="button danger" id="principalDashboardSignatureRemove" type="button">Remove signature</button>':"")+'</div>':""}
+            <div class="form-stack"><div><strong>${escapeHtml(signatureRecord?.full_name||"Principal")}</strong><p class="muted">${signatureLinked?"Managed by your school System Admin. Contact them to request a change.":escapeHtml(signatureRecord?.error||"Ask the System Administrator to link this account to a Principal record.")}</p></div>
+
             </div>
           </div>
         </section>
@@ -967,20 +967,6 @@
       if(signatureRecord?.signature_path&&byId("principalDashboardSignaturePreview")){
         try{const blob=await api().downloadFile(signatureRecord.signature_path);byId("principalDashboardSignaturePreview").src=URL.createObjectURL(blob);}catch{}
       }
-      byId("principalDashboardSignatureUpload")?.addEventListener("click",async()=>{
-        const input=byId("principalDashboardSignatureFile"),file=input?.files?.[0],button=byId("principalDashboardSignatureUpload");
-        if(!file){notifyAction("Signature not uploaded","Select a signature image first.","error");return;}
-        if(!["image/png","image/jpeg","image/webp"].includes(String(file.type||"").toLowerCase())){notifyAction("Signature not uploaded","Use a PNG, JPEG or WebP image.","error");return;}
-        if(file.size>5*1024*1024){notifyAction("Signature not uploaded","The image must be 5 MB or smaller.","error");return;}
-        button.disabled=true;
-        try{const uploaded=await api().uploadFile(file,"principal-signatures");await certified("set_my_headteacher_signature",{target_signature_path:uploaded.objectKey,expected_updated_at:signatureRecord?.updated_at||null});notifyAction("Digital signature uploaded","New and regenerated official report cards will use this signature.");await renderDashboard();}
-        catch(error){notifyAction("Signature not uploaded",friendly(error),"error");}
-        finally{button.disabled=false;}
-      });
-      byId("principalDashboardSignatureRemove")?.addEventListener("click",async()=>{
-        if(!await confirmAction("Remove the Principal digital signature?",{title:"Remove Digital Signature",confirmLabel:"Remove"}))return;
-        try{await certified("set_my_headteacher_signature",{target_signature_path:"",expected_updated_at:signatureRecord?.updated_at||null});notifyAction("Digital signature removed");await renderDashboard();}catch(error){notifyAction("Signature not removed",friendly(error),"error");}
-      });
       return;
     }
     if(role()==="parent_guardian"){
