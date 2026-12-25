@@ -22,7 +22,9 @@ try{
  await db.query(file('test.sql').split('\\ir ledger.sql')[0]);
  await sql`insert into app.tenants values(${tenant},'active',${route.code})`;
  await sql`select set_config('fees.expected_tenant',${tenant},true)`;
- await db.query(`create table manual_hold(student uuid primary key);
+ await db.query(`create function finance_session_capabilities() returns jsonb language sql as $$
+ select jsonb_build_object('finance_read',true,'fee_adjust',current_app_role()='system_admin','fee_config',true) $$;
+ create table manual_hold(student uuid primary key);
  create function finance_student_hold_status(s uuid) returns boolean language sql as $$
  select exists(select from manual_hold where student=s) or exists(select from finance_fee_account_balances where student_id=s and balance>0) $$;`);
  await db.query(file(path+'install.sql'));
@@ -41,7 +43,8 @@ try{
    return {reference:tx.reference,authorization_url:'https://checkout.paystack.com/fixture'};
   }
   if(url==='transaction/verify/'+tx.reference)return tx;
-  if(url==='settlement?subaccount=ACCT_school&perPage=100')return [{id:22,status:'success',domain:'live',currency:'GHS',subaccount:44}];
+  if(url==='settlement?subaccount=ACCT_school&perPage=100')return Array.from({length:100},()=>({id:9}));
+  if(url==='settlement?subaccount=ACCT_school&perPage=100&page=2')return [{id:22,status:'success',domain:'live',currency:'GHS',subaccount:44}];
   if(url==='settlement/22/transactions?perPage=100')return [tx];
   if(url==='refund/23')return {transaction:tx.id,id:23,domain:'live',currency:'GHS',amount:tx.amount,status:'processed'};
   throw Error('Unexpected provider operation');
@@ -84,6 +87,8 @@ try{
  assert.equal((await sql`select * from school_momo.notices`).length,2);
  const holds=async()=> (await sql`select finance_student_hold_status(${a}) auto,finance_student_hold_status(${b}) manual`)[0];
  assert.deepEqual(await holds(),{auto:false,manual:true});
+ assert.equal((await call({op:'reconcile',ref,kind:'refund',id:'23'},{...admin,role:'accountant'})).status,409);
+ assert.equal((await (await call({op:'list',before:ref})).json()).orders.length,0);
  const inspect=async(kind,id)=>(await call({op:'reconcile',ref,kind,id},admin)).json();
  assert.equal((await inspect('settlement','22')).state,'matched');
  for(let i=0;i<2;i++)assert.equal((await inspect('refund','23')).state,'applied');
