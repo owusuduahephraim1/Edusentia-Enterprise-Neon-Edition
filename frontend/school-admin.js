@@ -933,6 +933,34 @@
       return card;
     }));
   }
+  function leaderHistory(){
+    const select=$("#historyStudent"),panel=select?.closest(".panel");
+    if(!select||!panel||select.dataset.prBound||select.options.length<2)return;
+    select.dataset.prBound="1";
+    // Reuse the authorised search results. Do not request a transcript for
+    // every student just to populate a directory.
+    const details=el("details","pr-directory");
+    details.append(el("summary","","Learner records · "+(select.options.length-1)));
+    panel.append(details);
+    details.addEventListener("toggle",()=>{
+      if(!details.open||$("table",details))return;
+      const table=el("table",""),head=table.createTHead().insertRow(),body=table.createTBody();
+      for(const name of ["Student","Admission number","Action"])head.append(el("th","",name));
+      for(const option of select.options){
+        if(!option.value)continue;
+        const tr=body.insertRow(),[name,number]=option.text.split(" • ");
+        tr.insertCell().textContent=name;
+        tr.insertCell().textContent=number||"—";
+        const open=button("View history",()=>{
+          select.value=option.value;
+          select.dispatchEvent(new Event("change",{bubbles:true}));
+          root.scrollIntoView({block:"start"});
+        });
+        tr.insertCell().append(open);
+      }
+      details.append(row("table-wrap",table));
+    });
+  }
   function leaderReports(){
     const status=$("#reportStatus"),term=$("#reportTerm"),panel=status?.closest(".panel");
     if(!panel||!term||panel.dataset.prBound)return;
@@ -1060,6 +1088,7 @@
     const art=principalIcons[view];
     if(!art||!shell.state.session||shell.state.access?.mode==="restricted"){delete root.dataset.prView;return;}
     if(root.dataset.prView!==view)root.dataset.prView=view;
+    if(view==="history")leaderHistory();
     if(view==="reports")leaderReports();
     if(view==="attendance_navigator")leaderAttendance();
     if(view==="timetable")leaderSchedule();
@@ -1084,8 +1113,23 @@
       for(const r of table.tBodies[0].rows){
         if(r.cells.length<2)continue;
         Array.from(r.cells).forEach((cell,i)=>{cell.dataset.prLabel=columns[i]||"";});
+        if(view==="reports"&&r.closest("#reportResults")&&r.cells[0]&&!$(".sa-icon",r.cells[0])){
+          r.cells[0].prepend(icon("file"));
+        }
+        if(view==="insights"&&!r.dataset.prScore){
+          r.dataset.prScore="1";
+          columns.forEach((title,i)=>{
+            if(!["Average","Attendance"].includes(title)||!r.cells[i])return;
+            const n=parseFloat(label(r.cells[i]));
+            if(n>=0&&n<=100){
+              const meter=el("progress","pr-measure");
+              meter.max=100;meter.value=n;meter.setAttribute("aria-label",title);
+              r.cells[i].append(meter);
+            }
+          });
+        }
         const cell=r.cells[r.cells.length-1];
-        if(view!=="sba_scores"&&(!columns.at(-1)||/^actions?$/i.test(columns.at(-1))))manage(cell,"principal",label(r.cells[0]));
+        if(view!=="sba_scores"&&!table.closest(".pr-directory")&&(!columns.at(-1)||/^actions?$/i.test(columns.at(-1))))manage(cell,"principal",label(r.cells[0]));
       }
     }
   }
