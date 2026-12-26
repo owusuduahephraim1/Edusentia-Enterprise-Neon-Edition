@@ -1294,3 +1294,20 @@ body #appShell:is(.sa-admin,.sa-principal) .topbar{
   & .ar-line{grid-template-columns:minmax(0,1fr)!important;overflow-wrap:anywhere}
  }
 }
+#appShell.sa-principal #content[data-pr-view] {
+  & .pr-directory{margin-top:16px;padding-top:14px;border-top:1px solid var(--pr-line)}
+  & .pr-directory summary{color:#0b4f9c;font-size:14px;margin-bottom:8px}
+  & .pr-measure{display:block;accent-color:#0c5ed8;width:72px;height:8px;margin-top:4px}
+  & [data-pr-label="Attendance"] .pr-measure{accent-color:#008267}
+  & .pr-table :is(.status,.hr-badge):before{content:"";width:6px;height:6px;display:inline-block;vertical-align:middle;border-radius:50%;background:currentColor;margin-right:5px}
+  & .pr-table td:first-child .cell-copy{overflow-wrap:anywhere;min-width:0}
+  & .sa-menu{width:214px;max-height:65vh;overflow:auto}
+  & .pr-link:focus-visible,& button:focus-visible,& summary:focus-visible{outline:3px solid #5399f6;outline-offset:2px}
+}
+#appShell.sa-principal #content[data-pr-view="reports"] #reportResults {
+  & .pr-table td:first-child .sa-icon{float:left;margin-right:10px}
+  & tr:nth-child(4n+2){--tone:#008267;--wash:#dff8ef}
+  & tr:nth-child(4n+3){--tone:#7343ca;--wash:#efe9ff}
+  & tr:nth-child(4n){--tone:#b25a05;--wash:#fff1d9}
+  & .pr-table td:last-child,& .pr-table th:last-child{text-align:right}
+}
