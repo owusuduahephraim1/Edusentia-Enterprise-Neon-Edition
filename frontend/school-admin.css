@@ -1401,12 +1401,17 @@ body #appShell:is(.sa-admin,.sa-principal) .topbar{
     font:inherit;font-size:13px;font-weight:700;box-shadow:0 3px 0 #e9eff8
   }
   & .teach-links button:is(:hover,:focus-visible){border-color:var(--hue);color:var(--hue)}
-  & .teach-summary .panel-body{padding:0}
+  & .teach-summary .panel-body:has(.teach-progress){padding:0}
+  & .teach-summary .panel-body:has(.bar-list){padding:18px}
+  & .teach-summary .bar-item{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr) auto;gap:12px;align-items:center;padding:8px 0}
+  & .teach-summary .bar-item label{white-space:normal;overflow-wrap:anywhere;line-height:1.4}
   & .teach-progress{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:22px;padding:20px}
   & .teach-ring{display:grid;place-items:center;width:136px;aspect-ratio:1;border-radius:50%;background:conic-gradient(var(--accent) var(--published),#e8eff9 0)}
   & .teach-ring strong{display:grid;place-items:center;background:white;width:75%;aspect-ratio:1;border-radius:50%;font-size:24px}
   & .teach-progress dl{flex:1 1 140px;margin:0}
   & .teach-progress dl div{display:flex;justify-content:space-between;align-items:center;padding:8px 0;gap:8px;font-size:13px}
+  & .teach-progress dl>div:first-child{--hue:#8594aa}
+  & .teach-progress dl>div:last-child{--hue:var(--accent)}
   & .teach-progress dt:before{content:"";display:inline-block;width:9px;height:9px;background:var(--hue);border-radius:50%;margin-right:8px}
   & .teach-progress dd{margin:0;font-weight:750}
   & .teach-summary .bar-track span{background:var(--hue)}
