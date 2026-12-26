@@ -217,12 +217,104 @@
     };
   }
 
-  function assessment(){
-    const rows=arr(S.data?.assessment_schemes);
-    byId("academicPanel").innerHTML='<section class="panel"><div class="panel-header"><div><h3>Assessment Schemes</h3><p>Weighted components by academic scope</p></div><button class="button primary small" id="addScheme">Add scheme</button></div><div class="table-wrap"><table><thead><tr><th>Scheme</th><th>Scope</th><th>Components</th><th>Weight</th><th>Status</th><th></th></tr></thead><tbody>'+rows.map(r=>'<tr><td><strong>'+esc(r.name)+'</strong></td><td>'+esc(scopeName(r))+'</td><td>'+arr(r.components).map(x=>'<span class="chip">'+esc(x.code||x.name)+' '+num(x.weight).toFixed(1)+'%</span>').join(" ")+'</td><td><strong>'+num(r.total_weight,arr(r.components).reduce((s,x)=>s+num(x.weight),0)).toFixed(1)+'%</strong></td><td>'+status(r.active===false?"inactive":"active")+'</td><td><button class="button ghost small" data-scheme-edit="'+esc(r.id)+'">Edit</button></td></tr>').join("")+'</tbody></table></div></section>';
-    byId("addScheme").onclick=()=>schemeEditor();byId("academicPanel").querySelectorAll("[data-scheme-edit]").forEach(b=>b.onclick=()=>schemeEditor(b.dataset.schemeEdit));
+  const standard=[
+    ["TEST1","Class Test 1",20,10],["TEST2","Class Test 2",20,10],
+    ["GROUP","Group Work",40,20],["PROJECT","Project Work",20,10],
+    ["EXAM","End-of-Term Examination",100,50]
+  ].map(([code,name,maximum_score,weight],i)=>({code,name,maximum_score,weight,display_order:i+1,required:true}));
+  const matchesStandard=row=>arr(row.components).length===5&&standard.every((s,i)=>{
+    const c=row.components[i];
+    return c.code===s.code&&+c.weight===s.weight&&+c.maximum_score===s.maximum_score&&+c.display_order===i+1&&c.required===true;
+  });
+  const termOrder=()=>[...arr(S.data.terms)].sort((a,b)=>String(a.start_date||"").localeCompare(String(b.start_date||""))||a.sequence-b.sequence);
+  const universal=r=>!r.class_id&&!r.subject_id;
+  function termPolicy(term){
+    const schemes=arr(S.data.assessment_schemes).filter(r=>!r.academic_year_id||r.academic_year_id===term.academic_year_id);
+    const exact=schemes.filter(r=>r.term_id===term.id);
+    const configs=exact.filter(universal);
+    const legacy=exact.filter(r=>!universal(r)&&r.active);
+    const defaults=schemes.filter(r=>!r.term_id&&r.active);
+    const row=configs[0],fallback=defaults.find(r=>universal(r)&&matchesStandard(r));
+    const review=configs.length>1||legacy.some(r=>!matchesStandard(r))||(row&&!matchesStandard(row))||
+      (!row&&defaults.some(r=>!matchesStandard(r)));
+    return {row,legacy,fallback,review};
   }
-  function schemeEditor(id=""){const row=arr(S.data?.assessment_schemes).find(x=>x.id===id)||{components:[{name:"Continuous Assessment",code:"CA",maximum_score:30,weight:30,display_order:1,required:true},{name:"End of Term Examination",code:"EXAM",maximum_score:70,weight:70,display_order:2,required:true}]};S.components=arr(row.components).map(x=>({...x}));openModal(id?"Edit Assessment Scheme":"Add Assessment Scheme",scopeName(row),'<form id="schemeForm" class="form-stack"><div class="form-grid three"><input type="hidden" name="id" value="'+esc(row.id||"")+'"><label class="field"><span>Name</span><input name="name" value="'+esc(row.name||"")+'" required></label><label class="field"><span>Academic year</span><select name="academic_year_id">'+list(S.data?.academic_years,row.academic_year_id,"All years")+'</select></label><label class="field"><span>Term</span><select name="term_id">'+list(S.data?.terms,row.term_id,"All terms")+'</select></label><label class="field"><span>Class</span><select name="class_id">'+list(S.data?.classes,row.class_id,"All classes")+'</select></label><label class="field"><span>Subject</span><select name="subject_id">'+list(S.data?.subjects,row.subject_id,"All subjects")+'</select></label><label class="check-field"><input type="checkbox" name="active" '+(row.active!==false?"checked":"")+'><span>Active scheme</span></label></div><div class="section-title"><h4>Components</h4><button class="button secondary small" id="addComponent" type="button">Add component</button></div><div id="componentRows"></div><p id="schemeMessage" class="form-message hidden"></p></form>','<button class="button ghost" id="schemeCancel">Cancel</button><button class="button primary" id="schemeSave">Save scheme</button>');const draw=()=>{byId("componentRows").innerHTML=S.components.map((x,i)=>'<div class="form-grid three component-row" data-index="'+i+'"><label class="field"><span>Component name</span><input data-key="name" value="'+esc(x.name||"")+'" required></label><label class="field"><span>Code</span><input data-key="code" value="'+esc(x.code||"")+'" required></label><label class="field"><span>Maximum score</span><input data-key="maximum_score" type="number" min=".01" step=".01" value="'+num(x.maximum_score)+'" required></label><label class="field"><span>Weight (%)</span><input data-key="weight" type="number" min=".001" max="100" step=".001" value="'+num(x.weight)+'" required></label><label class="field"><span>Display order</span><input data-key="display_order" type="number" value="'+num(x.display_order,i+1)+'"></label><div class="button-row"><label class="check-field"><input data-key="required" type="checkbox" '+(x.required!==false?"checked":"")+'><span>Required</span></label><button class="button danger small" type="button" data-component-remove="'+i+'">Remove</button></div></div>').join("");byId("componentRows").querySelectorAll(".component-row").forEach(rowEl=>rowEl.querySelectorAll("[data-key]").forEach(input=>input.oninput=()=>{const item=S.components[num(rowEl.dataset.index)],k=input.dataset.key;item[k]=input.type==="checkbox"?input.checked:input.type==="number"?num(input.value):input.value;}));byId("componentRows").querySelectorAll("[data-component-remove]").forEach(b=>b.onclick=()=>{S.components.splice(num(b.dataset.componentRemove),1);draw();});};draw();byId("addComponent").onclick=()=>{S.components.push({name:"",code:"",maximum_score:100,weight:0,display_order:S.components.length+1,required:true});draw();};byId("schemeCancel").onclick=closeModal;byId("schemeSave").onclick=async()=>{const form=byId("schemeForm"),v=formValues(form),b=byId("schemeSave");if(!form.reportValidity())return;b.disabled=true;try{await certified("save_assessment_scheme",{payload:{id:v.id||null,name:v.name,academic_year_id:v.academic_year_id||null,term_id:v.term_id||null,class_id:v.class_id||null,subject_id:v.subject_id||null,active:form.elements.active.checked,components:S.components,reason:id?"Assessment scheme updated":"Assessment scheme created"}});closeModal();toast("Assessment scheme saved");await refresh();}catch(e){showMessage("schemeMessage",friendly(e));}finally{b.disabled=false;}};}
+  function assessment(){
+    const terms=termOrder(),year=activeYear(),first=activeTerm();
+    const root=byId("academicPanel");
+    root.innerHTML='<section class="panel"><div class="panel-header"><div><h3>Assessment Schemes</h3><p>One scheme for all classes and subjects in the selected term.</p></div><button class="button primary small" id="addScheme">Add scheme</button></div>'+
+      '<div class="toolbar"><label class="field">Academic year<select id="schemeYear">'+list(S.data.academic_years,first?.academic_year_id||year?.id)+'</select></label><label class="field">Term<select id="schemeTerm"></select></label><button class="button secondary small" id="schemeCopy">Copy to next term</button></div><div id="termScheme"></div></section>';
+    const yearPicker=byId("schemeYear"),termPicker=byId("schemeTerm");
+    const render=()=>{
+      const term=terms.find(t=>t.id===termPicker.value),host=byId("termScheme");
+      const add=byId("addScheme"),copy=byId("schemeCopy");
+      add.hidden=false;add.disabled=!term;copy.disabled=true;
+      if(!term){host.innerHTML='<p class="empty">Select an academic year and term in Academic Periods.</p>';return;}
+      const {row,legacy,fallback,review}=termPolicy(term);
+      const next=terms[terms.indexOf(term)+1];
+      const shown=row||fallback;
+      add.hidden=!!row||!!legacy.length||!!review;add.disabled=add.hidden;
+      add.onclick=()=>schemeEditor(term);
+      if(review||(!row&&legacy.length)){
+        host.innerHTML='<p class="empty" role="alert">Review required. Existing assessment settings differ or have protected records. No scores have been changed.</p>';return;
+      }
+      if(!shown){host.innerHTML='<p class="empty">No term scheme yet. Add the standard 50/50 scheme.</p>';return;}
+      const scope=scopeName({academic_year_id:term.academic_year_id,term_id:term.id});
+      const chips=shown.components.map(c=>'<span class="chip weight-'+esc(c.code)+'">'+esc(c.code)+' '+num(c.weight).toFixed(1)+'%</span>').join(" ");
+      host.innerHTML='<div class="table-wrap"><table><thead><tr><th>Scheme</th><th>Scope</th><th>Components</th><th>Weight</th><th>Status</th><th>Actions</th></tr></thead><tbody><tr>'+
+        '<td><strong>'+esc(row?.name||"SBA 50/50")+'</strong>'+(!row?'<small>School default</small>':'')+'</td><td>'+esc(scope)+'</td><td>'+chips+'</td><td><strong>100%</strong></td><td>'+status(shown.active?"active":"inactive")+'</td><td><button class="button ghost small" data-scheme-edit>Edit</button></td></tr></tbody></table></div>'+
+        (row&&!row.active?'<p class="muted">The school default applies while this term configuration is inactive.</p>':'');
+      host.querySelector("[data-scheme-edit]").onclick=()=>schemeEditor(term,row);
+      if(next&&shown.active){
+        const dest=termPolicy(next);
+        copy.disabled=!!(dest.row||dest.legacy.length||dest.review);
+        copy.onclick=()=>schemeEditor(next,null,shown);
+      }
+    };
+    function selectYear(id){
+      const options=terms.filter(t=>t.academic_year_id===yearPicker.value);
+      termPicker.innerHTML=list(options,options.find(t=>t.id===id)?.id||options[0]?.id);
+      render();
+    }
+    yearPicker.onchange=()=>selectYear();termPicker.onchange=render;
+    const selected=terms.find(t=>t.id===S.savedTerm)||first;
+    if(selected)yearPicker.value=selected.academic_year_id;
+    selectYear(selected?.id);
+  }
+  function schemeEditor(term,row,source){
+    const year=arr(S.data.academic_years).find(y=>y.id===term.academic_year_id);
+    const components=standard.map((c,i)=>({...c,name:(row||source)?.components[i]?.name||c.name}));
+    const name=row?.name||source?.name||"SBA 50/50";
+    const protectedTerm=!!row&&termPolicy(term).legacy.length>0;
+    openModal(source?"Copy to next term":row?"Edit Assessment Scheme":"Add Assessment Scheme","All classes and subjects • 50% coursework and 50% examination",
+      '<form id="schemeForm" class="form-stack"><label class="field">Scheme name<input name="name" value="'+esc(name)+'" required></label>'+
+      '<div class="form-grid"><label class="field">Academic year<input readonly value="'+esc(year?.name||"")+'"></label><label class="field">Term<input readonly value="'+esc(term.name)+'"></label></div>'+
+      '<div class="section-title"><h4>Components</h4><strong>100%</strong></div><p class="muted">The five SBA codes, maximum scores and weights follow the standard register.</p>'+
+      components.map(c=>'<div class="form-grid three component-row"><label class="field">'+c.code+'<input data-key="name" value="'+esc(c.name)+'" required></label>'+
+        '<label class="field">Maximum score<input data-key="maximum_score" type="number" min=".01" step=".01" value="'+c.maximum_score+'" readonly></label>'+
+        '<label class="field">Weight (%)<input data-key="weight" type="number" min=".001" max="100" step=".001" value="'+c.weight+'" readonly></label>'+
+        '<label class="check-field"><input data-key="required" type="checkbox" checked disabled>Required</label></div>').join("")+
+      '<label class="check-field"><input type="checkbox" name="active" '+(row?.active===false?"":"checked")+'>Active scheme</label>'+(protectedTerm?'<small>Existing SBA approvals and results keep this term active.</small>':"")+'<p id="schemeMessage" class="form-message hidden"></p></form>',
+      '<button class="button ghost" id="schemeCancel">Cancel</button><button class="button primary" id="schemeSave" type="submit" form="schemeForm">Save scheme</button>');
+    const form=byId("schemeForm");
+    form.elements.active.disabled=protectedTerm;
+    byId("schemeCancel").onclick=closeModal;
+    form.onsubmit=async e=>{
+      e.preventDefault();
+      const b=byId("schemeSave");if(b.disabled)return;
+      form.querySelectorAll(".component-row").forEach((el,i)=>el.querySelectorAll("[data-key]").forEach(input=>{
+        components[i][input.dataset.key]=input.type==="checkbox"?input.checked:input.type==="number"?num(input.value):input.value.trim();
+      }));
+      if(!matchesStandard({components}))return showMessage("schemeMessage","Restore the five standard components totalling 100%.");
+      b.disabled=true;
+      try{
+        await certified("save_assessment_scheme",{payload:{id:row?.id||null,name:form.elements.namedItem("name").value.trim(),academic_year_id:term.academic_year_id,
+          term_id:term.id,class_id:null,subject_id:null,active:form.elements.active.checked,components,reason:"All classes and subjects • term SBA"}});
+        S.savedTerm=term.id;closeModal();toast("Assessment scheme saved");
+        await refresh();
+      }catch(err){showMessage("schemeMessage",friendly(err));}finally{b.disabled=false;}
+    };
+  }
 
   function grading(){const rows=arr(S.data?.grading_scales);byId("academicPanel").innerHTML='<section class="panel"><div class="panel-header"><div><h3>Grading Scales</h3><p>Scope-aware grade ranges and points</p></div><button class="button primary small" id="addGrade">Add grade</button></div><div class="table-wrap"><table><thead><tr><th>Grade</th><th>Range</th><th>Remark</th><th>Interpretation</th><th>Point</th><th>Scope</th><th></th></tr></thead><tbody>'+rows.map(r=>'<tr><td><strong>'+esc(r.grade)+'</strong></td><td>'+num(r.min_mark).toFixed(2)+'–'+num(r.max_mark).toFixed(2)+'</td><td>'+esc(r.remark||"")+'</td><td>'+esc(r.interpretation||"")+'</td><td>'+num(r.grade_point).toFixed(2)+'</td><td>'+esc(scopeName(r))+'</td><td><div class="table-actions"><button class="button ghost small" data-grade-edit="'+esc(r.id)+'">Edit</button><button class="button danger small" data-grade-remove="'+esc(r.id)+'">Remove</button></div></td></tr>').join("")+'</tbody></table></div></section>';byId("addGrade").onclick=()=>gradeEditor();byId("academicPanel").querySelectorAll("[data-grade-edit]").forEach(b=>b.onclick=()=>gradeEditor(b.dataset.gradeEdit));byId("academicPanel").querySelectorAll("[data-grade-remove]").forEach(b=>b.onclick=async()=>{if(!await window.EdusentiaConfirm("Remove this grade from future calculations?"))return;try{await certified("archive_grading_scale",{target_grade_id:b.dataset.gradeRemove,reason_text:"Grading scale removed"});toast("Grade removed");await refresh();}catch(e){toast("Grade not removed",friendly(e),"error");}});}
   function gradeEditor(id=""){const row=arr(S.data?.grading_scales).find(x=>x.id===id)||{};openModal(id?"Edit Grade":"Add Grade","",'<form id="gradeForm" class="form-grid three"><label class="field"><span>Grade</span><input name="grade" value="'+esc(row.grade||"")+'" required></label><label class="field"><span>Minimum mark</span><input type="number" min="0" max="100" step=".01" name="min_mark" value="'+esc(row.min_mark??"")+'" required></label><label class="field"><span>Maximum mark</span><input type="number" min="0" max="100" step=".01" name="max_mark" value="'+esc(row.max_mark??"")+'" required></label><label class="field"><span>Remark</span><input name="remark" value="'+esc(row.remark||"")+'" required></label><label class="field full"><span>Interpretation guide</span><textarea name="interpretation" maxlength="180" required>'+esc(row.interpretation||"")+'</textarea></label><label class="field"><span>Grade point</span><input type="number" step=".01" name="grade_point" value="'+esc(row.grade_point||0)+'"></label><label class="field"><span>Display order</span><input type="number" name="display_order" value="'+esc(row.display_order||0)+'"></label><label class="field"><span>Academic year</span><select name="academic_year_id">'+list(S.data?.academic_years,row.academic_year_id,"All years")+'</select></label><label class="field"><span>Class</span><select name="class_id">'+list(S.data?.classes,row.class_id,"All classes")+'</select></label><label class="field"><span>Subject</span><select name="subject_id">'+list(S.data?.subjects,row.subject_id,"All subjects")+'</select></label><p id="gradeMessage" class="form-message hidden full"></p></form>','<button class="button ghost" id="gradeCancel">Cancel</button><button class="button primary" id="gradeSave">Save</button>');byId("gradeCancel").onclick=closeModal;byId("gradeSave").onclick=async()=>{const form=byId("gradeForm"),v=formValues(form),b=byId("gradeSave");if(!form.reportValidity())return;b.disabled=true;try{await certified("save_grading_scale",{payload:{id:id||null,grade:v.grade,remark:v.remark,interpretation:v.interpretation,min_mark:num(v.min_mark),max_mark:num(v.max_mark),grade_point:num(v.grade_point),display_order:num(v.display_order),academic_year_id:v.academic_year_id||null,class_id:v.class_id||null,subject_id:v.subject_id||null,reason:id?"Grading scale updated":"Grading scale created"}});closeModal();toast("Grading scale saved");await refresh();}catch(e){showMessage("gradeMessage",friendly(e));}finally{b.disabled=false;}};}

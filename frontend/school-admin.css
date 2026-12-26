@@ -1443,3 +1443,22 @@ body #appShell:is(.sa-admin,.sa-principal) .topbar{
     & .teach-ring strong{font-size:19px}
   }
 }
+
+/* Universal term policy. The shared table renderer supplies mobile field labels. */
+#academicPanel:has(#termScheme) .toolbar{display:flex;align-items:flex-end;gap:14px;flex-wrap:wrap;padding:16px 20px}
+#academicPanel:has(#termScheme) .toolbar label{flex:1 1 180px;min-width:0}
+#termScheme .chip{display:inline-flex;white-space:nowrap;padding:6px 9px;margin:3px 0;border:0;border-radius:9px;background:#e5efff;color:#134fba;font-weight:700;font-size:12px}
+#termScheme .weight-TEST2{color:#086855;background:#dcf7ed}
+#termScheme .weight-GROUP{color:#683ab0;background:#f1eaff}
+#termScheme .weight-PROJECT{color:#92530b;background:#fff0d8}
+#termScheme .weight-EXAM{color:#9c304b;background:#ffe9ef}
+#termScheme td small{display:block;color:#586d89}
+#termScheme .muted{padding:12px 18px}
+#schemeForm .component-row{border-top:1px solid #dfe7f1;padding-top:10px}
+#schemeForm input[readonly]{background:#f4f7fc;color:#36506e}
+@media(min-width:1051px){#appShell #content #termScheme th{white-space:nowrap}}
+@media(max-width:700px){
+  #academicPanel:has(#termScheme) .toolbar>*{width:100%;flex-basis:100%}
+  #schemeForm .component-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  #schemeForm .component-row label:first-child{grid-column:1/-1}
+}

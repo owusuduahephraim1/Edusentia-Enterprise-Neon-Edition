@@ -404,6 +404,40 @@ for(const width of [1440,390,320,1024]){
       assert.equal(await page.locator("[data-transcript-revoke]").count(),1);
       await page.evaluate(async()=>{qaStart();EdusentiaShell.state.boot.capabilities.role="system_admin";await EdusentiaShell.navigate("history");});
     }
+    if(view==="academics"){
+      await page.evaluate(async()=>{
+        const original=EdusentiaApi.certifiedRpc;
+        const components=["TEST1","TEST2","GROUP","PROJECT","EXAM"].map((code,i)=>({
+          name:code,code,weight:[10,10,20,10,50][i],maximum_score:[20,20,40,20,100][i],required:true,display_order:i+1
+        }));
+        const common={name:"Example SBA",term_id:"term",academic_year_id:"year",active:true,components};
+        const schemes=[{...common,id:"policy"},...Array.from({length:33},(_,i)=>({...common,id:"old"+i,class_id:"c",subject_id:"s"+i}))];
+        EdusentiaApi.certifiedRpc=async(key,args)=>{
+          if(key==="save_assessment_scheme"){window.savedScheme=args.payload;return {result:{}};}
+          const reply=await original(key,args);
+          if(key!=="get_academic_configuration")return reply;
+          return {result:{...reply.result,assessment_schemes:schemes,terms:[...reply.result.terms,
+            {id:"second",name:"Term 2",academic_year_id:"year",start_date:"2027-01-04",sequence:2}]}};
+        };
+        window.restoreScheme=()=>EdusentiaApi.certifiedRpc=original;
+        await EdusentiaShell.navigate("academics");
+      });
+      await page.locator('[data-academic-tab=assessment]').click();
+      const policy=page.locator("#termScheme");
+      await policy.locator("[data-scheme-edit]").waitFor();
+      assert.equal(await policy.locator("tbody tr").count(),1);
+      assert.equal(await policy.locator(".chip").count(),5);
+      await policy.locator("[data-scheme-edit]").click();
+      assert.equal(await page.locator('#schemeForm [name=class_id],#schemeForm [name=subject_id]').count(),0);
+      await page.locator("#schemeCancel").click();
+      await page.locator("#schemeCopy").click();
+      await page.locator('#schemeSave').click();
+      await page.waitForFunction(()=>window.savedScheme&&document.querySelector("#schemeTerm")?.value==="second");
+      const saved=await page.evaluate(()=>{window.restoreScheme();return window.savedScheme;});
+      assert.equal(saved.term_id,"second");assert.equal(saved.id,null);
+      assert.equal(saved.class_id,null);assert.equal(saved.subject_id,null);
+      assert.deepEqual(saved.components.map(c=>c.weight),[10,10,20,10,50]);
+    }
     if(view==="timetable"){
       assert.match(await page.locator("#timetableResults tbody tr").first().innerText(),/Monday/);
       await page.locator("#timetableResults thead button").evaluate(b=>b.click());
