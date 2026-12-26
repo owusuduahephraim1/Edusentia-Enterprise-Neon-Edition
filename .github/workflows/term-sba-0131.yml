@@ -1,0 +1,41 @@
+name: Universal term SBA (OWNER-PROTECTED)
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'scripts/term-sba-schools.mjs'
+      - 'database/reference-compat/0131_term_sba.sql'
+      - 'tests/assessment-scheme-input-parity.test.mjs'
+      - '.github/workflows/term-sba-0131.yml'
+  push:
+    branches: [main]
+    paths: ['.github/workflows/term-sba-0131.yml']
+permissions:
+  contents: read
+concurrency:
+  group: cloudflare-worker-production
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: node --check scripts/term-sba-schools.mjs && node --test tests/assessment-scheme-input-parity.test.mjs
+  release:
+    needs: verify
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'owusuduahephraim1/Edusentia-Enterprise-Neon-Edition' && github.actor == 'owusuduahephraim1' && github.triggering_actor == github.actor
+    environment: paystack-live-verification
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          path: release
+          persist-credentials: false
+      - name: Verify school identities, apply universal term SBA migration and verify template lock
+        env:
+          BOOTSTRAP_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL || secrets.DATABASE_URL }}
+        run: node release/scripts/term-sba-schools.mjs
