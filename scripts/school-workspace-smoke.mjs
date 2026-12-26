@@ -465,6 +465,7 @@ for(const width of [1440,390,320,1024]){
         s.state.boot.capabilities.role="principal";
         await s.navigate("dashboard");
       });
+      await page.locator(".pr-sign summary").click();
       await page.locator("#principalDashboardSignaturePreview").waitFor();
       assert.equal(await page.locator(".signature-panel input,.signature-panel button").count(),0);
       assert.match(await page.locator(".signature-panel").innerText(),/Managed by your school System Admin/);
