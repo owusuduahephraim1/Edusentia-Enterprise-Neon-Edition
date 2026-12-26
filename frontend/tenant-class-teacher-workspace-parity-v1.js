@@ -477,21 +477,148 @@
       '<div class="tw-ring" style="--rate:'+pct+'%"><strong>'+(reports?pct+"%":"—")+'</strong></div>'+
       '<div class="tw-key"><span>Published <b>'+published+'</b></span><span>Unpublished <b>'+Math.max(0,reports-published)+'</b></span></div></section></div>';
   }
+  // School leadership uses the same authorised aggregates as the old register.
+  // Keep drill-downs separate from teacher assignment and administrator views.
+  function principalInsights(cfg,termId,data,request){
+    const host=byId("content"),session=state().session;
+    const valid=()=>role()==="principal"&&session===state().session&&state().view==="insights"&&request===local.insightsRequest;
+    if(!valid())return;
+    const terms=arr(cfg.terms),summary=obj(data?.summary),classes=arr(data?.classes);
+    const term=terms.find(t=>t.id===termId),year=arr(cfg.academic_years).find(y=>y.id===term?.academic_year_id);
+    const number=v=>v==null||v===""||!Number.isFinite(Number(v))?null:Number(v);
+    const pct=v=>number(v)!=null&&v>=0&&v<=100?Number(v).toFixed(1)+"%":"—";
+    const name=r=>r.class_name||r.subject_name||"Unnamed";
+    const options=classes.map((r,i)=>'<option value="'+i+'">'+esc(name(r))+'</option>').join("");
+    const option=t=>'<option value="'+esc(t.id)+'" '+(termId===t.id?"selected":"")+'>'+esc(t.name||"Term")+'</option>';
+    const metric=(label,value,hint)=>'<div class="metric"><span>'+label+'</span><strong>'+esc(value??"—")+'</strong><small>'+esc(hint)+'</small></div>';
+    const resolveId=(r,choices)=>{
+      if(r.class_id)return r.class_id;
+      const matches=choices.filter(c=>(c.name||c.class_name)===r.class_name);
+      return matches.length===1?matches[0].id:null;
+    };
+    const ids=classes.map(r=>resolveId(r,arr(cfg.classes)));
+    let tab="Overview",scope=null,search="",serial=0,subjects=arr(data?.subjects),busy=false,failed=false;
+    host.innerHTML=`<div class="pi-top"><div class="pr-period"><span>${esc(year?.name||"Academic period")}</span>
+      <select id="insightsTerm" aria-label="Term">${terms.map(option).join("")}</select></div>
+      <button class="button outline small" id="insightsExport" type="button">Export summary</button></div>
+      <div class="pr-tabs pi-tabs" role="group" aria-label="Insights views">${["Overview","Classes","Subjects"].map(t=>'<button type="button" aria-pressed="'+(t===tab)+'">'+t+'</button>').join("")}</div>
+      <div class="metric-row pr-overview" id="piTiles"></div>
+      <div class="pr-columns" id="piCharts">
+        <section class="panel pad"><div class="section-title"><h4>Academic performance</h4></div><div id="piGraph"></div></section>
+        <section class="panel pad"><div class="section-title"><h4>Report publication</h4></div><div id="piPublication" aria-live="polite">Loading report totals…</div></section>
+      </div>
+      <section class="panel pi-register"><div class="panel-header"><h3 id="piHeading">Class performance</h3>
+        <div class="pi-tools"><input type="search" aria-label="Search records" placeholder="Search records" id="piSearch">
+        <button type="button" class="button outline" id="piFilters" aria-expanded="false" aria-controls="piFields">Filters</button></div></div>
+        <div id="piFields" hidden><label>Class <select id="insightsClass"><option value="">All authorised classes</option>${options}</select></label>
+        <button class="button ghost small" type="button" id="piReset">Reset filters</button></div>
+        <div id="piRecords"></div></section>`;
+    const select=byId("insightsClass"),fields=byId("piFields"),filter=byId("piFilters"),input=byId("piSearch");
+    function showFilters(open){fields.hidden=!open;filter.setAttribute("aria-expanded",String(open));}
+    filter.onclick=()=>showFilters(fields.hidden);
+    byId("insightsTerm").onchange=e=>{
+      local.insights={termId:e.target.value,classId:""};void renderInsights();
+    };
+    const selected=()=>scope===null?null:classes[scope];
+    const selectedRows=()=>selected()?[selected()]:classes;
+    function graph(){
+      const plot=byId("piGraph");
+      const bySubject=!!selected()||tab==="Subjects";
+      const entries=(bySubject?subjects:classes).filter(r=>pct(r.average)!=="—");
+      const caption=bySubject?"Mean score by subject (%)":"Mean score by class (%)";
+      if(!entries.length){plot.textContent=busy?"Loading scores…":failed?"Subject scores unavailable.":"No scores recorded for this selection.";return;}
+      const width=Math.max(450,entries.length*88+55);
+      const points=entries.map((r,i)=>[entries.length===1?width/2:65+(width-115)*i/(entries.length-1),156-1.24*Number(r.average)]);
+      const coords=points.map(pt=>pt.join(",")).join(" ");
+      plot.innerHTML='<small>'+caption+'</small><div class="pi-plot" tabindex="0" aria-label="'+caption+'"><svg role="img" aria-label="'+esc(entries.map(r=>name(r)+" "+pct(r.average)).join(", "))+'" viewBox="0 0 '+width+' 192" width="'+width+'" style="min-width:'+Math.max(0,(entries.length-1)*62)+'px">'+
+        '<defs><linearGradient id="piFade" x2="0%" y2="100%"><stop stop-color="#81baff" stop-opacity=".6"/><stop offset="1" stop-color="#f1f8ff" stop-opacity=".2"/></linearGradient></defs>'+
+        [0,25,50,75,100].map(v=>'<path d="M30 '+(156-v*1.24)+' H'+width+'" stroke="#dfe7f1"/><text x="1" y="'+(160-v*1.24)+'">'+v+'</text>').join("")+
+        '<polygon points="'+points[0][0]+',156 '+coords+' '+points.at(-1)[0]+',156" fill="url(#piFade)"/><polyline points="'+coords+'" stroke="#0c5ed8" stroke-width="3.3" stroke-linejoin="round" fill="none"/>'+
+        points.map(([x,y],i)=>'<g text-anchor="middle"><title>'+esc(name(entries[i]))+' · '+pct(entries[i].average)+'</title><circle cx="'+x+'" cy="'+y+'" r="5" fill="#0c5ed8" stroke="white"/><text x="'+x+'" y="'+(y-11)+'">'+pct(entries[i].average)+'</text><text x="'+x+'" y="181">'+esc(name(entries[i]).length>12?name(entries[i]).slice(0,11)+"…":name(entries[i]))+'</text></g>').join("")+'</svg></div>';
+    }
+    function publication(m){
+      const total=number(m?.reports),published=number(m?.published),draft=number(m?.by_status?.draft)??0;
+      const panel=byId("piPublication");
+      if(total==null||published==null||published+draft>total||Math.min(total,published,draft)<0){panel.textContent="Report breakdown unavailable for this selection.";return;}
+      if(!total){panel.textContent="No reports recorded for this term.";return;}
+      const share=published/total*100,other=total-published-draft;
+      const review=["submitted","class_reviewed","approved"].reduce((sum,k)=>sum+(number(m.by_status?.[k])??0),0);
+      panel.innerHTML='<div class="pr-publication"><div class="pr-ring" style="--published:'+share+'%;--tracked:'+((total-draft)*100/total)+'%"><div><strong>'+Math.round(share)+'%</strong>published</div></div>'+
+        '<div class="pr-key"><span>Published <b>'+published+'</b></span><span>'+(review===other?"In review":"Other stages")+' <b>'+other+'</b></span><span>Draft <b>'+draft+'</b></span></div></div><small>All classes · '+total+' reports</small>';
+    }
+    function records(){
+      const box=byId("piRecords"),isSubject=tab==="Subjects";
+      const list=(isSubject?subjects:selectedRows()).filter(r=>name(r).toLowerCase().includes(search));
+      if(!list.length){box.innerHTML=empty(busy&&isSubject?"Loading subjects…":failed&&isSubject?"Subject records unavailable. Try another class.":"No records match this view.");return;}
+      const columns=isSubject?["Subject","Scores","Mean score","Lowest","Highest"]:["Class","Students","Mean score","Attendance","Action"];
+      box.innerHTML='<div class="table-wrap" data-tenant-scroll-ignore="1"><table><thead><tr>'+columns.map(t=>'<th>'+t+'</th>').join("")+'</tr></thead><tbody>'+
+        list.map(r=>'<tr><td><strong>'+esc(name(r))+'</strong>'+(isSubject?'':'<small class="pi-sub">'+esc(r.published??"—")+' published</small>')+'</td><td>'+esc((isSubject?r.scored:r.students)??"—")+'</td><td>'+pct(r.average)+'</td>'+
+          (isSubject?'<td>'+esc(r.lowest??"—")+'</td><td>'+esc(r.highest??"—")+'</td>':'<td><span class="pi-rate">'+pct(r.attendance_rate)+'</span></td><td><button type="button" class="button secondary small" data-pi-class="'+classes.indexOf(r)+'">View class</button>'+(ids[classes.indexOf(r)]?'<button type="button" class="button secondary small" data-pi-subject="'+classes.indexOf(r)+'">View subjects</button>':'')+'</td>')+'</tr>').join("")+'</tbody></table></div>';
+      if(list.length<=10)box.insertAdjacentHTML("beforeend",'<div class="sa-pages"><span>Showing 1–'+list.length+' of '+list.length+'</span><div><button type="button" disabled class="button small">Previous</button><button type="button" aria-current="page" class="button small">1</button><button type="button" disabled class="button small">Next</button></div></div>');
+      for(const b of box.querySelectorAll("[data-pi-class],[data-pi-subject]"))b.onclick=()=>{
+        const subject=b.hasAttribute("data-pi-subject");
+        select.value=b.dataset.piClass??b.dataset.piSubject;
+        tab=subject?"Subjects":"Classes";showFilters(true);changeScope();
+        host.scrollIntoView({block:"start"});
+      };
+    }
+    function draw(){
+      const current=selected()||summary;
+      for(const b of host.querySelectorAll(".pi-tabs button"))b.setAttribute("aria-pressed",String(b.textContent===tab));
+      byId("piTiles").innerHTML=metric("Mean score",pct(current.average),"Academic results")+metric("Attendance",pct(current.attendance_rate),"Selected term")+metric("Students",current.students,"Enrolled this term")+metric("Classes",selectedRows().length,selected()?name(current):"Across the school");
+      byId("piCharts").hidden=tab!=="Overview";
+      if(tab==="Overview")graph();
+      const h=byId("piHeading");h.replaceChildren(tab==="Subjects"?"Subject performance":"Class performance");
+      records();
+    }
+    async function changeScope(){
+      const turn=++serial;scope=select.value===""?null:Number(select.value);
+      input.value=search="";subjects=scope===null?arr(data.subjects):[];failed=scope!==null&&!ids[scope];busy=scope!==null&&!failed;
+      draw();
+      if(!busy)return;
+      try{
+        const result=await certified("academic_analytics",{target_term_id:termId,target_class_id:ids[scope]});
+        if(!valid()||turn!==serial)return;
+        subjects=arr(result?.subjects);
+      }catch{if(!valid()||turn!==serial)return;failed=true;}
+      busy=false;draw();
+    }
+    select.onchange=changeScope;
+    byId("piReset").onclick=()=>{select.value="";changeScope();};
+    for(const b of host.querySelectorAll(".pi-tabs button"))b.onclick=()=>{tab=b.textContent;input.value=search="";draw();};
+    input.oninput=()=>{search=input.value.trim().toLowerCase();records();};
+    byId("insightsExport").onclick=()=>{
+      const lines=["class,students,average,attendance_rate,published",...selectedRows().map(r=>[r.class_name,r.students,r.average,r.attendance_rate,r.published].map(csv).join(","))];
+      downloadBlob("academic-insights.csv",new Blob([lines.join("\n")],{type:"text/csv;charset=utf-8"}));
+    };
+    draw();
+    if(ids.some(id=>!id)&&S.orderedNavItems().some(item=>item.id==="attendance_navigator")){
+      void certified("list_attendance_export_classes",{target_term_id:termId}).then(rows=>{
+        if(!valid())return;
+        classes.forEach((r,i)=>{ids[i] ||= resolveId(r,arr(rows));});
+        if(failed&&ids[scope])void changeScope();
+        else if(tab!=="Subjects")records();
+      }).catch(()=>{ /* Name-only class records remain filterable. */ });
+    }
+    void certified("get_role_dashboard",{target_term_id:termId}).then(m=>{if(valid())publication(m);}).catch(()=>{if(valid())publication(null);});
+  }
   async function renderInsights(){
     const request=Symbol();
+    const isPrincipalView=role()==="principal",session=state().session;
     local.insightsRequest=request;
     byId("content").innerHTML=sectionHead("Academic Insights","Privacy-aware class, subject, attendance, and report-completion trends")+loading("Loading academic insights");
     try{
       const cfg=await academicConfig(),terms=arr(cfg?.terms);
       const profile=isTeacher()?await certified("get_my_teacher_profile",{}):null;
       const classes=profile?await window.EdusentiaTeacherClasses(profile):isTeacher()?[]:arr(cfg?.classes);
-      const termId=local.insights.termId||terms.find(t=>t.is_active)?.id||terms[0]?.id||"";
-      const classId=classes.some(c=>c.id===local.insights.classId)?local.insights.classId:"";
-      if(local.insightsRequest!==request||state().view!=="insights")return;
+      const termId=terms.find(t=>t.id===local.insights.termId)?.id||terms.find(t=>t.is_active)?.id||terms[0]?.id||"";
+      const classId=!isPrincipalView&&classes.some(c=>c.id===local.insights.classId)?local.insights.classId:"";
+      if(local.insightsRequest!==request||state().session!==session||state().view!=="insights")return;
       local.insights={termId,classId};
       if(!termId){byId("content").innerHTML=sectionHead("Academic Insights","Privacy-aware class, subject, attendance, and report-completion trends")+empty("No academic term is configured.");return;}
       const data=isTeacher()?await assignedInsights(profile,classes,termId,classId):await certified("academic_analytics",{target_term_id:termId,target_class_id:classId||null}),summary=obj(data?.summary),subjects=arr(data?.subjects),classRows=arr(data?.classes);
-      if(local.insightsRequest!==request||state().view!=="insights")return;
+      if(local.insightsRequest!==request||state().session!==session||state().view!=="insights")return;
+      if(role()==="principal")return principalInsights(cfg,termId,data,request);
       const percent=value=>value==null?"—":n(value,1)+"%";
       const termOptions=terms.map(x=>'<option value="'+esc(x.id)+'" '+(String(x.id)===String(termId)?"selected":"")+'>'+esc(x.name||"Term")+'</option>').join("");
       const classOptions='<option value="">All authorised classes</option>'+classes.map(x=>'<option value="'+esc(x.id)+'" '+(String(x.id)===String(classId)?"selected":"")+'>'+esc(x.name||x.class_name||"Class")+'</option>').join("");
@@ -507,7 +634,7 @@
       byId("insightsTerm").addEventListener("change",()=>{local.insights.termId=byId("insightsTerm").value;local.insights.classId=byId("insightsClass").value;renderInsights();});
       byId("insightsClass").addEventListener("change",()=>{local.insights.classId=byId("insightsClass").value;renderInsights();});
       byId("insightsExport").addEventListener("click",()=>{const lines=[["class","students","average","attendance_rate","published"].join(","),...classRows.map(item=>[item.class_name,item.students,item.average,item.attendance_rate,item.published].map(csv).join(","))];downloadBlob("academic-insights.csv",new Blob([lines.join("\n")],{type:"text/csv;charset=utf-8"}));});
-    }catch(error){if(local.insightsRequest!==request||state().view!=="insights")return;byId("content").innerHTML=sectionHead("Academic Insights","Privacy-aware class, subject, attendance, and report-completion trends")+pageError(error);}
+    }catch(error){if(local.insightsRequest!==request||state().session!==session||state().view!=="insights")return;byId("content").innerHTML=sectionHead("Academic Insights","Privacy-aware class, subject, attendance, and report-completion trends")+pageError(error);}
   }
 
 

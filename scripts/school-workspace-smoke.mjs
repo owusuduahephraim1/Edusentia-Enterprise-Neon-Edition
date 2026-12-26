@@ -194,6 +194,11 @@ for(const width of [1440,390,320,1024]){
           students:[{enrollment_id:"test",name:"Example Learner"}],
           calendar:[{date:args.target_through_week_start,day_status:"recorded"}],
           marks:[{date:args.target_through_week_start,status:"late",enrollment_id:"test"}]}};
+        if(key==="academic_analytics")return {result:{
+          summary:{students:24,average:78.2,reports:24,attendance_rate:92},
+          subjects:[{subject_name:args.target_class_id?"Class mathematics":"School mathematics",scored:10,average:72,lowest:52,highest:88}],
+          classes:Array.from({length:12},(_,i)=>({class_name:"Group "+(i+1),class_id:"group-"+i,average:i===0?null:65+i,students:2,attendance_rate:92,published:1}))
+        }};
         if(key==="get_report_correction_console")return {result:{requests:[{id:"pending",status:"pending",student_name:"Example Learner",reason:"Check mark"}]}};
         if(key==="review_report_correction"){decisions.push(args);return {result:{}};}
         return rpc(key,args);
@@ -241,6 +246,28 @@ for(const width of [1440,390,320,1024]){
       console.log("Principal layout",width,id,await page.evaluate(()=>[document.documentElement.scrollWidth-innerWidth,document.querySelector("#content").innerText.slice(0,60)]));
       assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),id+" overflow at "+width);
       if(id==="notifications")assert.equal(await page.locator("[data-pr-view]").count(),0);
+      if(id==="insights"){
+        const register=page.locator("#piRecords"),tabs=page.locator(".pi-tabs");
+        await page.locator("#piGraph svg").waitFor();
+        assert.equal(await page.locator("#piPublication .pr-ring strong").textContent(),"67%");
+        assert.equal(await page.locator("#piTiles .metric").count(),4);
+        await register.getByText("Showing 1–10 of 12").waitFor();
+        await register.getByText("Next",{exact:true}).click();
+        await register.getByText("Showing 11–12 of 12").waitFor();
+        await page.locator("#piSearch").fill("Group 12");
+        await register.getByText("Showing 1–1 of 1").waitFor();
+        await register.locator(".sa-trigger").click();
+        await register.getByText("View subjects",{exact:true}).click();
+        await register.getByText("Class mathematics").waitFor();
+        await page.locator("#piReset").click();
+        await register.getByText("School mathematics").waitFor();
+        await tabs.getByText("Classes",{exact:true}).click();
+        assert.equal(await register.locator("tbody tr:visible").count(),10);
+        await tabs.getByText("Overview",{exact:true}).click();
+        await page.locator("#piGraph svg").waitFor();
+        assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+        console.log("PASS Principal Insights charts, filters, drill-down and pagination",width);
+      }
       if(id==="history"){
         await page.locator(".pr-directory summary").click();
         const list=page.locator(".pr-directory");
