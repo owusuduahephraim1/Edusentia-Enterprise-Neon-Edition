@@ -1,3 +1,4 @@
+// Refresh Principal content, academic charts and register layouts.
 // Refresh ten-record pagination for school portals.
 // Refresh shared school identity header and Principal navigation, 2026-12-25.
 // Reference-parity front/back ID-card rendering refresh, cache generation v40.
