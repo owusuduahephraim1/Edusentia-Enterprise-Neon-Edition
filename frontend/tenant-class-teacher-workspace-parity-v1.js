@@ -749,6 +749,55 @@
     copy:"M9 9h12v12H9zM15 6V3H3v12h3"
   };
   const vector=key=>'<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[key]+'"/></svg>';
+  // Reuse the shell's role-scoped metrics and wired buttons on each new dashboard.
+  function styleTeacherDashboard(root){
+    const head=root.querySelector(".eds-teacher-dashboard-head");
+    const grid=root.querySelector(".stat-grid");
+    const summary=grid?.nextElementSibling;
+    const period=summary?.querySelector(".panel-header p");
+    const chart=summary?.querySelector(".metric-row");
+    const progress=summary?.querySelector(".progress");
+    if(!head||!grid||!period||!chart||!progress)return;
+    const shell=window.EdusentiaShell;
+    const allowed=new Set(shell.orderedNavItems().map(item=>item.id));
+    const links=document.createElement("section");
+    links.className="teach-links";
+    links.setAttribute("aria-label","Quick actions");
+    const icons={my_class:"group",attendance:"calendar",my_subjects:"book",teacher_library:"school",sba_scores:"chart",reports:"paper"};
+    for(const id of Object.keys(icons)){
+      if(!allowed.has(id))continue;
+      let button=head.querySelector('[data-dashboard-view="'+id+'"]');
+      if(!button&&id==="sba_scores"){
+        button=document.createElement("button");
+        button.textContent="SBA Scores Entry";
+        button.onclick=()=>shell.navigate(id);
+      }
+      if(!button)continue;
+      button.className="";
+      button.type="button";
+      button.dataset.teacherIcon=icons[id];
+      button.insertAdjacentHTML("afterbegin",'<span class="teacher-icon">'+vector(icons[id])+'</span>');
+      links.append(button);
+    }
+    period.className="teach-period";
+    head.replaceWith(period);
+    if(links.childElementCount)grid.after(links);
+    summary.classList.add("teach-summary");
+    const title=summary.querySelector(".panel-header h3");
+    if(title)title.textContent="Report publication";
+    const rate=chart.querySelector(".eds-metric-completion strong")?.textContent;
+    if(!rate)return;
+    const body=document.createElement("div");
+    body.className="teach-progress";
+    body.innerHTML='<div class="teach-ring" style="--published:'+Math.min(100,Math.max(0,parseFloat(rate)||0))+'%"><strong>'+esc(rate)+'</strong></div><dl></dl>';
+    for(const metric of chart.querySelectorAll(".metric")){
+      const label=metric.querySelector("span")?.textContent;
+      const value=metric.querySelector("strong")?.textContent;
+      if(label&&value)body.lastElementChild.insertAdjacentHTML("beforeend","<div><dt>"+esc(label)+"</dt><dd>"+esc(value)+"</dd></div>");
+    }
+    chart.replaceWith(body);
+    progress.remove();
+  }
   function teacherPresentation(){
     const shell=byId("appShell"),root=byId("content");
     if(!shell||!root||typeof MutationObserver==="undefined")return;
@@ -778,6 +827,7 @@
         for(const [id,val] of [["pageTitle",meta[0]],["pageSubtitle",subtitle],["sbaSaveAll","Save draft"],["sbaSubmit","Submit for approval"]]){
           const el=byId(id);if(el&&el.textContent!==val)el.textContent=val;
         }
+        if(view==="dashboard")styleTeacherDashboard(root);
         if(view==="dashboard"&&role()==="subject_teacher"){
           const grid=root.querySelector(".stat-grid");
           if(grid&&!grid.dataset.assigned){

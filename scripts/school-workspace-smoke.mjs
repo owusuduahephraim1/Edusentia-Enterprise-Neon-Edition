@@ -579,7 +579,6 @@ for(const width of [1440,390,320,1024]){
   }));
   await page.close();
 }
-if(!principalOnly){
 for(const width of [1440,390]){
   const page=await browser.newPage({viewport:{width,height:940},serviceWorkers:"block"});
   page.setDefaultTimeout(5000);
@@ -624,6 +623,19 @@ for(const width of [1440,390]){
         assert.match(h.gradient,/linear-gradient/);
         assert.deepEqual(h.repeated,[]);
         assert.deepEqual(h.clipped,[]);
+      }
+      if(view==="dashboard"){
+        assert(await page.locator("#content .teach-period").isVisible());
+        assert.equal(await page.locator("#content .stat-card").count(),4);
+        assert(await page.locator("#content .teach-ring").isVisible());
+        const links=page.locator(".teach-links [data-dashboard-view]");
+        const ids=await links.evaluateAll(nodes=>nodes.map(n=>n.dataset.dashboardView));
+        assert(ids.includes("my_subjects"));
+        for(const id of ["attendance","my_class"])assert.equal(ids.includes(id),role==="class_teacher");
+        const allowed=await page.evaluate(()=>EdusentiaShell.orderedNavItems().map(i=>i.id));
+        assert(ids.every(id=>allowed.includes(id)));
+        await page.locator('.teach-links [data-dashboard-view="my_subjects"]').click();
+        await page.waitForSelector('#appShell[data-teacher-view="my_subjects"] #content table');
       }
       if(view==="insights"){
         assert.equal(await page.locator("#content .stat-card strong").first().innerText(),"24");
@@ -706,6 +718,7 @@ for(const width of [1440,390]){
   }
   await page.close();
 }
+if(!principalOnly){
 for(const width of [1440,390]){
   const page=await browser.newPage({viewport:{width,height:940},serviceWorkers:"block"});
   page.setDefaultTimeout(5000);
