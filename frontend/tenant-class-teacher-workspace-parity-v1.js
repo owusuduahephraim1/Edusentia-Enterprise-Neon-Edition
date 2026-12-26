@@ -778,17 +778,12 @@
         for(const [id,val] of [["pageTitle",meta[0]],["pageSubtitle",subtitle],["sbaSaveAll","Save draft"],["sbaSubmit","Submit for approval"]]){
           const el=byId(id);if(el&&el.textContent!==val)el.textContent=val;
         }
-        if(view==="dashboard"&&role()==="subject_teacher"){
-          const grid=root.querySelector(".stat-grid");
-          if(grid&&!grid.dataset.assigned){
-            grid.dataset.assigned="loading";
-            const active=arr(state().boot?.terms).find(t=>t.is_active);
-            certified("get_role_dashboard",{target_term_id:active?.id||null}).then(m=>{
-              if(!grid.isConnected||m?.active_students==null)return;
-              grid.innerHTML=stat("blue","","Assigned Classes",m.assigned_classes)+stat("purple","","Assigned Subjects",m.assigned_subjects)+stat("green","","Visible Students",m.active_students)+stat("gold","","Draft or Returned",m.draft_returned);
-            }).catch(()=>{grid.dataset.assigned="unavailable";});
-          }
-        }
+        const shortcuts={my_class:"group",attendance:"calendar",my_subjects:"book",teacher_library:"school",sba_scores:"chart",reports:"paper"};
+        root.querySelectorAll(".teach-links button:not([data-teacher-icon])").forEach(button=>{
+          const key=shortcuts[button.dataset.dashboardView]||"paper";
+          button.dataset.teacherIcon=key;
+          button.insertAdjacentHTML("afterbegin",'<span class="teacher-icon">'+vector(key)+'</span>');
+        });
         if(byId("studentSearchCertified"))byId("studentSearchCertified").placeholder="Search by name, student ID, or class";
         
         root.querySelectorAll(".stat-card,.teacher-library-metric,.sba-metric,.ssm,.panel-header h3,.section-title h4,.ssp h3,.ar-metrics>div,.ar-card h3").forEach(el=>{

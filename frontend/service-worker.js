@@ -1,3 +1,4 @@
+// Refresh shared Class Teacher and Subject Teacher content.
 // Refresh the Principal Insights view and class performance register.
 // Refresh Principal content, academic charts and register layouts.
 // Refresh ten-record pagination for school portals.
