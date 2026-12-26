@@ -422,7 +422,7 @@
           ${shortcuts?'<section class="panel pad pr-quick"><div class="section-title"><h4>Quick access</h4></div>'+shortcuts+'</section>':""}
         </div>
         <section class="panel principal-reviews" hidden></section>
-        <details class="pr-sign"><summary>${signatureRecord?.signature_path?"Digital signature on file":"Digital signature unavailable"}</summary>
+        <details class="pr-sign signature-panel"><summary>${signatureRecord?.signature_path?"Digital signature on file":"Digital signature unavailable"}</summary>
           ${signatureRecord?.signature_path?'<img id="principalDashboardSignaturePreview" alt="Principal signature">':""}
           <p>${signatureLinked?"Managed by your school System Administrator.":esc(signatureRecord?.error||"Ask the System Administrator to link your Principal record.")}</p>
         </details>
