@@ -1394,7 +1394,6 @@ body #appShell:is(.sa-admin,.sa-principal) .topbar{
     &>small{grid-column:1}
   }
   & .teach-period{display:flex;align-items:center;gap:14px;font-size:14px;margin-bottom:16px;flex-wrap:wrap}
-  & .teach-period span{border-left:1px solid #c2cede;padding-left:14px;color:#526681}
   & .teach-links{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(136px,1fr));margin:0 0 18px}
   & .teach-links button{
     display:flex;gap:9px;align-items:center;text-align:left;min-width:0;padding:12px;cursor:pointer;
@@ -1402,6 +1401,7 @@ body #appShell:is(.sa-admin,.sa-principal) .topbar{
     font:inherit;font-size:13px;font-weight:700;box-shadow:0 3px 0 #e9eff8
   }
   & .teach-links button:is(:hover,:focus-visible){border-color:var(--hue);color:var(--hue)}
+  & .teach-summary .panel-body{padding:0}
   & .teach-progress{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:22px;padding:20px}
   & .teach-ring{display:grid;place-items:center;width:136px;aspect-ratio:1;border-radius:50%;background:conic-gradient(var(--accent) var(--published),#e8eff9 0)}
   & .teach-ring strong{display:grid;place-items:center;background:white;width:75%;aspect-ratio:1;border-radius:50%;font-size:24px}
