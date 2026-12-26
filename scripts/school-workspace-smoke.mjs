@@ -239,7 +239,17 @@ for(const width of [1440,390,320,1024]){
       await page.evaluate(id=>EdusentiaShell.navigate(id),id);
       await checkBanner();
       console.log("Principal layout",width,id,await page.evaluate(()=>[document.documentElement.scrollWidth-innerWidth,document.querySelector("#content").innerText.slice(0,60)]));
+      assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),id+" overflow at "+width);
       if(id==="notifications")assert.equal(await page.locator("[data-pr-view]").count(),0);
+      if(id==="history"){
+        await page.locator(".pr-directory summary").click();
+        const list=page.locator(".pr-directory");
+        await list.locator(".sa-pages").getByText("Next").click();
+        await list.getByText("Showing 11–20 of 105").waitFor();
+        assert.equal(await list.locator("tbody tr:visible").count(),10);
+        await list.getByText("View history").nth(10).click();
+        await page.waitForFunction(()=>document.getElementById("historyStudent")?.value==="pupil-10");
+      }
       if(id==="timetable"){
         await page.locator(".pr-week").waitFor();
         await page.getByText("List view",{exact:true}).click();
