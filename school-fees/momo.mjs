@@ -11,7 +11,7 @@ export function school(env,code,destination){
      /^0[0-9]{9}$/.test(r.wallet)&&typeof r.current==='boolean'&&r.approved===true);
    if(r.pilotHolder!==undefined){
      check(typeof r.pilotHolder==='string'&&r.pilotHolder.length>0&&r.pilotHolder.length<=160&&
-       r.pilotHolder===r.pilotHolder.trim()&&!/[\p{Cc}\p{Cf}|]/u.test(r.pilotHolder)&&r.pilotHolder!==r.name);
+       r.pilotHolder===r.pilotHolder.trim()&&!/[\p{Cc}\p{Cf}|]/u.test(r.pilotHolder)&&nameKey(r.pilotHolder)!==nameKey(r.name));
    }
    check(!seen.has(r.code)||seen.get(r.code)===r.id);
    seen.set(r.code,r.id);
@@ -59,19 +59,43 @@ export async function provider(key,path,body){
  return result.data;
  }finally{clearTimeout(timer)}
 }
-// Ghana MTN only. Verify the full number on the server before showing a masked destination.
+// Compare ordered name tokens. Never change the signed route or its display name.
+function nameKey(value){
+ if(typeof value!=='string'||/[\p{Cc}\p{Cf}]/u.test(value))return '';
+ return value.normalize('NFC').trim().toLowerCase()
+   .replace(/(\p{L})\s*[-\u2010\u2011]\s*(?=\p{L})/gu,'$1 ').replace(/\s+/gu,' ');
+}
+const mtnNames=new Set(['MTN','MTN MOBILE MONEY','MTN MOMO']);
+const momoTypes=new Set(['mobile_money','mobile money','mobile-money','momo']);
+// Return only predefined diagnostic labels. No provider values reach logs.
+export function walletIssues(dest,s){
+ const failures=[];
+ const expected=nameKey(s.pilotHolder??s.name);
+ if(!expected||nameKey(dest.business_name)!==expected)failures.push('business name mismatch');
+ if(dest.account_name!=null&&nameKey(dest.account_name)!==expected)failures.push('registered holder mismatch');
+ if(dest.active!==true)failures.push('active status');
+ if(dest.is_verified!==true)failures.push('verification');
+ if(!/^ACCT_[a-zA-Z0-9]+$/.test(s.subaccount)||dest.subaccount_code!==s.subaccount)failures.push('destination');
+ if(typeof s.wallet!=='string'||!/^0[0-9]{9}$/.test(s.wallet)||typeof dest.account_number!=='string'||
+    dest.account_number.trim().replace(/^\+?233/,'0')!==s.wallet)failures.push('wallet');
+ if(![0,'0','0.00'].includes(dest.percentage_charge))failures.push('split');
+ const network=typeof dest.settlement_bank==='string'?dest.settlement_bank.trim().toUpperCase():'';
+ if(!mtnNames.has(network))failures.push('network');
+ if(dest.currency!=null&&dest.currency!=='GHS')failures.push('currency');
+ if(dest.domain!=null&&dest.domain!=='live')failures.push('mode');
+ // A missing type needs affirmative MTN evidence plus BOTH name checks.
+ // An explicit bank or unknown type never falls back to the network.
+ if(dest.account_type==null){
+   if(!mtnNames.has(network)||!expected||nameKey(dest.account_name)!==expected)
+     failures.push('missing account type and insufficient MTN holder evidence');
+ }else if(typeof dest.account_type!=='string'||!momoTypes.has(dest.account_type.trim().toLowerCase())){
+   failures.push('unsupported account type');
+ }
+ return failures;
+}
 export function requireWallet(dest,s){
- const expected=s.pilotHolder??s.name;
- check(dest.active===true&&dest.subaccount_code===s.subaccount&&dest.business_name===expected);
- if(s.pilotHolder&&dest.account_name!=null)check(dest.account_name===expected);
- check(dest.is_verified===true&&[0,'0','0.00'].includes(dest.percentage_charge));
- const network=String(dest.settlement_bank||'').trim().toUpperCase();
- check(['MTN','MTN MOBILE MONEY','MTN MOMO'].includes(network));
- check(String(dest.account_number).replace(/^\+?233/,'0')===s.wallet);
- check(dest.currency==null||dest.currency==='GHS');
- check(dest.domain==null||dest.domain==='live');
- check(['mobile_money','mobile money','momo'].includes(String(dest.account_type).toLowerCase()));
- return {network:'MTN',masked:'•••• '+s.wallet.slice(-4),verified:dest.is_verified===true};
+ check(walletIssues(dest,s).length===0);
+ return {network:'MTN',masked:'•••• '+s.wallet.slice(-4),verified:true};
 }
 export async function wallet(key,s,api=provider){
  return requireWallet(await api(key,'subaccount/'+s.subaccount),s);

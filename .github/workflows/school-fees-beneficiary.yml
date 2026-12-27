@@ -30,5 +30,8 @@ jobs:
         env:
           SCHOOL_MOMO_SECRET: ${{ secrets.SCHOOL_MOMO_SECRET }}
           SCHOOL_MOMO_WEBHOOK_SECRET: ${{ secrets.SCHOOL_MOMO_WEBHOOK_SECRET }}
-          SCHOOL_MOMO_NIPE_BENEFICIARY: ${{ secrets.SCHOOL_MOMO_NIPE_BENEFICIARY }}
+          SCHOOL_MOMO_EXPECTED_CODE: NIS-000001
+          SCHOOL_MOMO_EXPECTED_NAME: Nipe International School
+          SCHOOL_MOMO_ROUTE_KIND: personal_pilot
+          SCHOOL_MOMO_BENEFICIARY: ${{ secrets.SCHOOL_MOMO_NIPE_BENEFICIARY }}
         run: node school-fees/check-beneficiary.mjs

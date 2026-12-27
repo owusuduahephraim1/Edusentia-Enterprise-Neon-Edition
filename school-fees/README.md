@@ -12,7 +12,7 @@ This directory is excluded from normal application builds. Running node school-f
 
 ## Temporary beneficiary (isolated candidate only)
 
-Use a separately approved route with the official school name unchanged. The optional protected field `pilotHolder` must match the provider's verified subaccount name exactly. If Paystack also supplies an account name it must agree. Never infer that the school owns a personal wallet. Verification of the number alone does not establish school authorization or Paystack eligibility.
+Use a separately approved route with the official school name unchanged. The optional protected field `pilotHolder` must match the verified subaccount name under the shared name comparison below. If Paystack also supplies an account name it must agree. Never infer that the school owns a personal wallet. Verification of the number alone does not establish school authorization or Paystack eligibility.
 
 For this route the independent operator must set `personal_pilot=true`, supply the designated tester, expiry, signer, reviewer and evidence, and compute the lowercase SHA-256 digest of the UTF-8 output of `JSON.stringify(["pilot-v1",id,code,name,subaccount,wallet,pilotHolder])` using independently checked values. A normal approval cannot activate this route. The school and holder are displayed separately to the designated tester at checkout. Keep the old route until refunds and settlements are reconciled. Callbacks check the original approval even after the pilot closes. Never put real personal identifiers into fixtures or source control.
 
@@ -47,3 +47,9 @@ After database release review, the database owner can run provision-namespace.sq
 ### Disabled installation for Nipe
 
 The separate protected installation job runs the pinned SQL in a rollback transaction before committing and verifies the disabled state in a fresh session. It never creates an approval, enrols a tester, sets a destination or enables a Worker. The original readiness job is for an unprovisioned database only. After provisioning use the installer checks instead. If a commit outcome is uncertain, inspect the existing namespace before taking action. Do not repeat installation or remove objects automatically.
+
+### MTN beneficiary verification
+
+Each protected check pins the expected tenant code, school name and route kind independently of its secret. Use a separate scoped secret for each school. The live GET, checkout and settlement use the same validator. Compare names in order with Unicode NFC, case and spacing normalization. A hyphen between letters may represent a space. Never reorder, abbreviate or omit names. These comparisons leave the stored identity and approval digest unchanged.
+
+An explicit account type must identify mobile money. If the provider omits the type, require the MTN settlement network and both matching business and registered account names alongside the exact subaccount, wallet, verified and active flags, zero platform share and all currency and mode checks. Any discrepancy blocks the route. Log only field categories.
