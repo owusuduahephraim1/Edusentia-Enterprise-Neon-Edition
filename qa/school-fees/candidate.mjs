@@ -213,7 +213,7 @@ try{
  assert(trial.ref);
  assert.equal(tx.amount,100);
  assert.equal(tx.currency,'GHS');
- assert.equal(tx.subaccount,route.subaccount);
+ assert.equal(tx.subaccount.subaccount_code,route.subaccount);
  assert.deepEqual(tx.channels,['mobile_money']);
  assert.equal((await list()).enabled,false);
  assert.equal((await call(one(100))).status,409);
