@@ -402,7 +402,7 @@
   else body=reports();
   show(body);
   const root=by(".gw");
-  if(id==="family_fees"&&root)void window.mountSchoolFees(root,fees.value?.children);
+  if(id==="family_fees"&&root)void window.mountSchoolFees?.(root,fees.value?.children);
   const go=key=>{if(valid()&&allowed(key))return H.navigate(key);};
   function photos(root){
   for(const span of root.querySelectorAll("[data-pic]")){

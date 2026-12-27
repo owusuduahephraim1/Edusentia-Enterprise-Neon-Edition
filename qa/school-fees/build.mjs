@@ -18,8 +18,8 @@ patch('worker/src/index.ts',"pathname==='/api/billing/paystack/webhook'","(pathn
 patch('worker/src/routes.ts','export async function route(', 'import {feeTest,feeHook} from "./school-fee-test";\nexport async function route(');
 patch('worker/src/routes.ts','  // Public card verification', '  if(method==="POST"&&p==="/api/test-school-fees/webhook")return feeHook(request,env);\n  // Public card verification');
 patch('worker/src/routes.ts','  const billingResponse=', '  if(method==="POST"&&p==="/api/test-school-fees")return feeTest(request,env,ctx);\n  const billingResponse=');
-patch('frontend/index.html','</head>','<link rel="stylesheet" href="checkout.css"><script src="checkout.js"></script></head>');
-patch('frontend/guardian-workspace.js','  const root=by(".gw");','  const root=by(".gw");\n  if(id==="family_fees"&&root)void window.mountSchoolFeeTest(root,fees.value?.children);');
-patch('frontend/accountant-content.js'," if(tab==='overview'){"," if(tab==='overview'){\n   const slot=document.createElement('div');root.append(slot);void window.mountSchoolFeeTest(slot);");
-patch('frontend/finance-accounts.js','    await renderTab()}','    await renderTab();if(S.role==="system_admin"){const body=byId("financeTabBody");if(body)void window.mountSchoolFeeTest(body)}}');
+// Replace the live entry points in the disposable test copy only.
+for(const file of ['guardian-workspace.js','accountant-content.js','finance-accounts.js']){
+ patch('frontend/'+file,'window.mountSchoolFees?.(','window.mountSchoolFeeTest(');
+}
 console.log(out);

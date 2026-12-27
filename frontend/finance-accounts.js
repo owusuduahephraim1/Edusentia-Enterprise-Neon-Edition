@@ -43,7 +43,7 @@
       next.focus({preventScroll:true});
       void renderTab();
     });
-    await renderTab();if(S.role==="system_admin"){const body=byId("financeTabBody");if(body)void window.mountSchoolFees(body)}}
+    await renderTab();if(S.role==="system_admin"){const body=byId("financeTabBody");if(body)void window.mountSchoolFees?.(body)}}
   async function renderTab(){byId('content').querySelectorAll('[data-finance-tab]').forEach(b=>{const active=b.dataset.financeTab===S.tab;b.classList.toggle('active',active);b.setAttribute('aria-selected',String(active));b.tabIndex=active?0:-1;});const body=byId('financeTabBody');if(body)body.setAttribute('aria-labelledby','financeTab-'+S.tab);if(!body)return;body.dataset.section=S.tab;body.innerHTML='<div class="finance-loading">Loading…</div>';try{if(S.tab==='overview')await renderOverview(body);else if(S.tab==='payments')await renderPayments(body);else if(S.tab==='statements')await renderStatements(body);else if(S.tab==='settings')await renderSettings(body);else if(S.tab==='holds')await renderHolds(body);else if(S.tab==='staff')await renderStaff(body);else if(S.tab==='payroll')await window.EdusentiaPayrollModule.renderAdmin(body,A.caps);else S.tab='overview'}catch(e){body.innerHTML=`<section class="panel pad finance-error"><strong>Finance section could not be loaded</strong><span>${esc(F.friendly(e))}</span><button class="button secondary" id="financeTabRetry">Retry</button></section>`;byId('financeTabRetry')?.addEventListener('click',renderTab)}}
   async function renderOverview(root){
     if(window.EdusentiaAccountant?.owns(S.role)&&window.EdusentiaAccountContent?.overview)return renderPayments(root,true);
