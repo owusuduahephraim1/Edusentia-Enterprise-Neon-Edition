@@ -37,8 +37,8 @@ try{
  await sql`insert into guardian_links values(${a},${parent}),(${b},${parent}),(${a},${second})`;
  await sql`update guardian_links set can_receive_notifications=false where auth_user_id=${second}`;
  await sql`insert into finance_fee_accounts(id,student_id,term_fee_amount) values(${c},${a},10),(${d},${b},5)`;
- const approve=async(destination,tester=null)=>sql`insert into school_momo.approvals(tenant,destination,wallet_digest,tester,school_signer,reviewer,school_evidence,provider_evidence,expires_at)
- values(${tenant},${destination},${createHash('sha256').update([tenant,destination,route.wallet].join('|')).digest('hex')},${tester},${signer},gen_random_uuid(),gen_random_uuid(),gen_random_uuid(),case when ${!!tester} then clock_timestamp()+interval '1 hour' end)`;
+ const approve=async(destination,tester=null,wallet=route.wallet)=>sql`insert into school_momo.approvals(tenant,destination,wallet_digest,tester,school_signer,reviewer,school_evidence,provider_evidence,expires_at)
+ values(${tenant},${destination},${createHash('sha256').update([tenant,destination,wallet].join('|')).digest('hex')},${tester},${signer},gen_random_uuid(),gen_random_uuid(),gen_random_uuid(),case when ${!!tester} then clock_timestamp()+interval '1 hour' end)`;
  let tx;
  const fake=async(_,url,body)=>{
   if(url.startsWith('subaccount/'))return dest;
@@ -188,10 +188,45 @@ try{
  }
  }finally{await browser.close()}
  const pending=await (await call(pay)).json();assert(pending.ref);
- await approve('ACCT_new',parent);
+ await approve('ACCT_new',parent,'0550000001');
  assert.equal((await list()).enabled,false);
  assert.equal((await sql`select school_momo.finalize(${pending.ref},${tenant},${route.subaccount},1500,'502','mobile_money') state`)[0].state,'review');
  assert.equal((await sql`select sum(balance) as due from finance_fee_account_balances`)[0].due*1,15);
+ // Rehearse one temporary pilot, retaining the original route for reconciliation.
+ const old={...route,current:false};
+ Object.assign(route,{subaccount:'ACCT_new',wallet:'0550000001'});
+ Object.assign(dest,{subaccount_code:route.subaccount,account_number:route.wallet});
+ env.SCHOOL_MOMO_ROUTES=JSON.stringify([old,route]);
+ const activatePilot={...enable,expected:route.subaccount};
+ assert.equal((await call(activatePilot,{...admin,assuranceLevel:1})).status,409);
+ assert.equal((await call(activatePilot,admin)).status,200);
+ const one=pesewas=>({op:'start',lines:[{student:a,account:c,pesewas}]});
+ assert.equal((await list()).pilot.available,true);
+ assert.equal((await call(one(100),{...ctx,userId:second})).status,409);
+ // Rejected SQL operations require savepoints inside this rollback-only fixture.
+ for(const amount of [99,501]){
+   await db.query('savepoint rejected');
+   assert.equal((await call(one(amount))).status,409);
+   await db.query('rollback to savepoint rejected; release savepoint rejected');
+ }
+ const trial=await (await call(one(100))).json();
+ assert(trial.ref);
+ assert.equal(tx.amount,100);
+ assert.equal(tx.currency,'GHS');
+ assert.equal(tx.subaccount,route.subaccount);
+ assert.deepEqual(tx.channels,['mobile_money']);
+ assert.equal((await list()).enabled,false);
+ assert.equal((await call(one(100))).status,409);
+ tx.id=504;
+ for(let attempt=0;attempt<2;attempt++){
+   const result=await (await call({op:'check',ref:trial.ref})).json();
+   assert.equal(result.state,'posted');
+ }
+ assert.equal((await statement()).outstanding,9);
+ assert.equal((await sql`select finance_student_outstanding(${b}) as balance`)[0].balance*1,5);
+ assert.equal((await list()).orders.find(x=>x.ref===trial.ref).receipts.length,1);
+ assert.equal((await call(activatePilot,admin)).status,409);
+ console.log('PASS one-use GHS 1.00 MTN pilot, signer MFA, designated payer, amount limits, replay and sibling balances');
  console.log('PASS staged checkout, school isolation, duplicate webhook, settlement, refund, hold policy fixture, wallet rotation and responsive views');
 }finally{await db.query('rollback');await db.end()}
 
