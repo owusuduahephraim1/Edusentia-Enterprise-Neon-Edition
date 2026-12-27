@@ -40,9 +40,11 @@ patch('frontend/guardian-workspace.js','()=>saveCopy("Receipt.pdf","Payment rece
 patch('worker/src/certified-rpc-registry.ts','  const text=spec.setof',`
   let net=false;
   if(["finance_student_statement","finance_my_children_fees","finance_accounts_console"].includes(operation)){
+    // The owner may have created only the empty namespace. Any object in it
+    // requires net reporting, so a partial install cannot hide refunds.
     // PostgreSQL resolves function names before CASE evaluation. Select the
     // query before parsing it, using this tenant's connection only.
-    const [probe]=await tenantTx<any[]>(sql,ctx,txn=>[(txn as any).query("select to_regnamespace('school_momo') is not null as installed",[])]);
+    const [probe]=await tenantTx<any[]>(sql,ctx,txn=>[(txn as any).query("select exists(select from pg_catalog.pg_depend where refclassid='pg_catalog.pg_namespace'::regclass and refobjid=pg_catalog.to_regnamespace('school_momo')) as installed",[])]);
     if(typeof probe[0]?.installed!=="boolean")throw Error("Cannot determine school fee installation");
     net=probe[0].installed;
   }
