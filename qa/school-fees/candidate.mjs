@@ -48,9 +48,9 @@ try{
    return {reference:tx.reference,authorization_url:'https://checkout.paystack.com/fixture'};
   }
   if(url==='transaction/verify/'+tx.reference)return tx;
-  if(url==='settlement?subaccount=ACCT_school&perPage=100')return Array.from({length:100},()=>({id:9}));
-  if(url==='settlement?subaccount=ACCT_school&perPage=100&page=2')return [{id:22,status:'success',domain:'live',currency:'GHS',subaccount:44}];
-  if(url==='settlement/22/transactions?perPage=100')return [tx];
+  if(url==='settlement?subaccount='+route.subaccount+'&perPage=100')return Array.from({length:100},()=>({id:9}));
+  if(url==='settlement?subaccount='+route.subaccount+'&perPage=100&page=2')return [{id:route.pilotHolder?33:22,status:'success',domain:'live',currency:'GHS',subaccount:44}];
+  if(url==='settlement/'+(route.pilotHolder?33:22)+'/transactions?perPage=100')return [tx];
   if(url==='refund/24'||url==='refund/25')return {transaction:tx.id,id:Number(url.slice(7)),domain:'live',currency:'GHS',amount:url==='refund/24'?325:675,status:'processed'};
   if(url==='refund/23')return {transaction:tx.id,id:23,domain:'live',currency:'GHS',amount:tx.amount,status:'processed'};
   throw Error('Unexpected provider operation');
@@ -241,7 +241,7 @@ try{
      },{pilotData,a,c});
      await page.locator('form input[type=number]').fill('1');
      await page.locator('form button[type=submit]').click();
-     const review=await page.locator('.review').innerText();
+     const review=await page.locator('section.review').innerText();
      assert(review.includes(route.name)&&review.includes(holder)&&review.includes('GHS 1.00'));
      assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
      await page.close();
@@ -272,6 +272,12 @@ try{
    assert.equal(result.state,'posted');
  }
  assert.equal((await statement()).outstanding,9);
+ const settlement={op:'reconcile',kind:'settlement',ref:trial.ref,id:'33'};
+ dest.account_name='Changed Holder';
+ assert.equal((await call(settlement,admin)).status,409);
+ dest.account_name=holder;
+ assert.equal((await (await call(settlement,admin)).json()).state,'matched');
+ assert.equal((await list()).enabled,false);
  assert.equal((await sql`select finance_student_outstanding(${b}) as balance`)[0].balance*1,5);
  assert.equal((await list()).orders.find(x=>x.ref===trial.ref).receipts.length,1);
  console.log('PASS exact pilot holder, separate school identity, expiry, restricted disclosure, review on both widths and bound callback');
