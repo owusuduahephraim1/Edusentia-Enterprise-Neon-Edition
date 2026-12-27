@@ -31,6 +31,8 @@ self.addEventListener("activate", e => e.waitUntil(caches.keys().then(keys => Pr
 self.addEventListener("fetch", e => {
   const url = new URL(e.request.url);
   if (url.origin !== self.location.origin || e.request.method !== "GET") return;
+  // Never store payment references in Cache Storage or replay a cached callback.
+  if(/\/payment-return(?:\.html)?\/?$/.test(url.pathname))return;
   const liveCodeAsset=e.request.mode==="navigate"||["document","script","style","worker"].includes(e.request.destination)||/\.(?:json|webmanifest)$/i.test(url.pathname);
   const networkRequest=liveCodeAsset?new Request(e.request,{cache:"no-store"}):e.request;
   e.respondWith(fetch(networkRequest).then(r => {

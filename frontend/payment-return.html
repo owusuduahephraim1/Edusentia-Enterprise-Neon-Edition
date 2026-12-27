@@ -11,23 +11,24 @@
 </head>
 <body>
 <main class="eds-payment-shell">
-  <div class="eds-payment-brand"><img src="assets/edusentia-mark.svg" alt="Edusentia"><div><strong>Edusentia Enterprise</strong><span>School subscription management</span></div></div>
+  <div class="eds-payment-brand"><img src="assets/edusentia-mark.svg" alt="Edusentia"><div><strong>Edusentia Enterprise</strong><span id="edsPaymentKind">Payment verification</span></div></div>
   <section class="eds-payment-card" aria-labelledby="edsPaymentTitle">
-    <div class="eds-payment-symbol" id="edsPaymentSymbol" aria-hidden="true">✓</div>
+    <div class="eds-payment-symbol" id="edsPaymentSymbol" aria-hidden="true">…</div>
     <p class="eds-payment-eyebrow">SECURE PAYMENT VERIFICATION</p>
     <h1 id="edsPaymentTitle">Checking your payment</h1>
-    <p id="edsPaymentMessage" role="status" aria-live="polite">We are verifying the transaction directly with the payment provider. This page will not activate your school licence without authorization.</p>
-    <div class="eds-payment-note"><strong>What happens next?</strong><p>Once payment is verified, the Edusentia Platform Super Administrator reviews the subscription and issues a one-time activation code. Your school activates it under <strong>Upgrade Plan → Activate or renew</strong>.</p></div>
+    <p id="edsPaymentMessage" role="status" aria-live="polite">Checking the transaction against your Edusentia account. Please do not pay twice.</p>
+    <div id="edsSubscriptionNote" class="eds-payment-note" hidden><strong>What happens next?</strong><p>Once payment is verified, the Edusentia Platform Super Administrator reviews the subscription and issues a one-time activation code. Your school activates it under <strong>Upgrade Plan → Activate or renew</strong>.</p></div>
+    <div class="eds-payment-note" id="edsFeeNote" hidden><strong>Where to find your receipt</strong><p>Sign in as the parent or guardian who paid. Open Fees, then Payment history to view the payment and download your receipt.</p></div>
     <div class="eds-payment-actions">
       <button type="button" id="edsPaymentRetry" hidden>Check payment status again</button>
       <a id="edsPaymentReturn" href="./index.html">Return to Edusentia</a>
     </div>
-    <p class="eds-payment-foot">Do not pay twice if your transaction is still processing. You can check its status from Upgrade Plan.</p>
+    <p id="edsPaymentFoot" class="eds-payment-foot">Do not pay twice if your transaction is still processing.</p>
   </section>
   <p class="eds-payment-copyright">© 2026 Edusentia Enterprise. Licensed school operations.</p>
 </main>
 <script src="config.js"></script>
 <script src="api-client.js"></script>
-<script src="payment-return.js?v=20261204-billing-callback-v1"></script>
+<script src="payment-return.js?v=20261227-school-fees-v2"></script>
 </body>
 </html>
