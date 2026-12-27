@@ -167,7 +167,11 @@ try{
  assert.equal((await dispatch()).accounts[0].paid,6.75);
  const awaitedStatement=await statement();
  await db.query('savepoint runtime_report');
+ // Only grant SET in this disposable transaction. The synthetic role was
+ // created by this fixture and the savepoint rolls back the membership.
+ await db.query('grant edusentia_worker_runtime to current_user with set true');
  await db.query('set local role edusentia_worker_runtime');
+ assert.equal((await sql`select current_user as role`)[0].role,'edusentia_worker_runtime');
  assert.equal((await sql`select school_momo.net_report(${tenant},${JSON.stringify(awaitedStatement)}::jsonb) as st`)[0].st.accounts[0].paid,6.75);
  await db.query('rollback to savepoint runtime_report; release savepoint runtime_report');
  console.log('PASS refund projection through Worker dispatch and restricted runtime role');
@@ -215,6 +219,24 @@ try{
    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
    await page.screenshot({path:'checkout-candidate-'+width+'-'+data.staff+'.png',fullPage:true});
   }
+  // A missing callback must never manufacture a successful payment.
+  for(const [before,after] of [['expired','review'],['pending','failed']]){
+    await page.evaluate(async({before,after})=>{
+      const host=document.querySelector('main');host.replaceChildren();
+      window.fetch=async(url,request)=>{
+        const body=JSON.parse(request.body);
+        if(body.op==='list')return Response.json({school:'Fixture',code:'FQA-000001',enabled:false,orders:[{
+          ref:'late-reference',created:new Date().toISOString(),state:before,amount:100,receipts:[]}]});
+        if(body.op!=='check'||body.ref!=='late-reference')throw Error('Unexpected operation');
+        return Response.json({state:after});
+      };
+      await mountSchoolFees(host);
+    },{before,after});
+    await page.getByRole('button',{name:'Check payment',exact:true}).click({timeout:4000});
+    await page.locator('.payment .state.'+after).waitFor({timeout:4000});
+    assert.equal(await page.locator('.payment .posted').count(),0);
+  }
+  console.log('PASS expired and failed checkout recovery at',width);
   await verifyReceipt(page,width,a,paid,reversed,netStatement,cumulative);
   await page.close();
  }
