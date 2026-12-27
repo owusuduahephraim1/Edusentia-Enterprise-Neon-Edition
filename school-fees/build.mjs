@@ -35,4 +35,15 @@ patch('frontend/guardian-workspace.js','   await download(filename,await familyC
    }
    await download(filename,await familyCopy(title,schoolName,child.full_name,child.class_name||sub,lines),save);`);
 patch('frontend/guardian-workspace.js','()=>saveCopy("Receipt.pdf","Payment receipt",k.class_name,lines)','()=>saveCopy("Receipt.pdf","Payment receipt",k.class_name,lines,p)');
+// Run the existing access-controlled RPC first in the same tenant transaction.
+// Add only a server-supplied tenant parameter. No additional browser RPC.
+patch('worker/src/certified-rpc-registry.ts','  const text=spec.setof',`
+  const net=["finance_student_statement","finance_my_children_fees","finance_accounts_console"].includes(operation);
+  if(net)values.push(ctx.tenantId);
+  const text=net
+    ?"select school_momo.net_report($"+values.length+"::uuid,public."+fn+"("+callArgs+")) as result"
+    :spec.setof`);
+patch('frontend/guardian-workspace.js','<b>${cash(p.amount)}</b>${p.reversed?', '<b>${cash(p.amount)}</b>${p.refunded?"<small>Refunded "+cash(p.refunded)+"</small>":""}${p.reversed?');
+patch('frontend/guardian-workspace.js','["Paid",cash(p.amount)],["Payment date",date(p.transaction_date)]',
+ '...(p.refunded?[["Original payment",cash(p.gross_amount)],["Refunded",cash(p.refunded)],["Net paid",cash(p.amount)]]:[["Paid",cash(p.amount)]]),["Payment date",date(p.transaction_date)]');
 console.log(out);

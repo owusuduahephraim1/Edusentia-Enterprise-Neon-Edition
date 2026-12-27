@@ -129,10 +129,28 @@ try{
  assert.deepEqual(await net(),[1000,325,675]);
  assert.equal((await statement()).outstanding,3.25);
  assert.equal((await list({...ctx,userId:second})).orders.length,0);
+ const projected=async()=> (await sql`select school_momo.net_report(${tenant},jsonb_build_object('children',jsonb_build_array(
+   jsonb_build_object('id',${a}::uuid,'statement',finance_student_statement(${a}))))) as st`)[0].st.children[0].statement;
+ const netStatement=await projected();
+ assert.equal(netStatement.accounts[0].paid,6.75);
+ const netPayment=netStatement.payments.find(p=>p.reference===single.ref);
+ assert.equal(netPayment.amount,6.75);
+ assert.equal(netPayment.gross_amount,10);
+ assert.equal(netPayment.refunded,3.25);
+ const consoleData={statements:[{account_id:c,paid:10,balance:3.25,status:'partial_paid'}],
+   metrics:{collected:10,expected:13.25,partial_paid:1,unpaid:0}};
+ const accountReport=async t=>(await sql`select school_momo.net_report(${t},${JSON.stringify(consoleData)}::jsonb) report`)[0].report;
+ assert.deepEqual((await accountReport(tenant)).metrics,{expected:10,collected:6.75,partial_paid:1,unpaid:0});
+ assert.deepEqual(await accountReport(uuid()),consoleData);
  const partial=await list();
  const staff=await list(admin);
  assert.equal(await refund('25'),'applied');
  assert.deepEqual(await net(),[1000,1000,0]);
+ const cumulative=await projected();
+ assert.equal(cumulative.accounts[0].paid,0);
+ assert.equal(cumulative.accounts[0].status,'unpaid');
+ assert(cumulative.payments.every(p=>p.reversed));
+ assert.equal((await accountReport(tenant)).metrics.unpaid,1);
  assert.equal((await statement()).outstanding,10);
  console.log('PASS pending, repeated, partial and cumulative refunds in payer and finance history');
  const browser=await chromium.launch({args:['--no-sandbox']});
@@ -159,7 +177,7 @@ try{
    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
    await page.screenshot({path:'checkout-candidate-'+width+'-'+data.staff+'.png',fullPage:true});
   }
-  await verifyReceipt(page,width,a,paid,reversed);
+  await verifyReceipt(page,width,a,paid,reversed,netStatement,cumulative);
   await page.close();
  }
  }finally{await browser.close()}
@@ -172,7 +190,7 @@ try{
 }finally{await db.query('rollback');await db.end()}
 
 // Feed the tenant-shaped statement to the actual parent workspace and PDF renderer.
-async function verifyReceipt(page,width,id,paid,reversed){
+async function verifyReceipt(page,width,id,paid,reversed,netStatement,cumulative){
  await page.setContent('<main id="content"></main>');
  await page.addScriptTag({path:built+'canonical-report-card-v1.js'});
  await page.addScriptTag({path:built+'guardian-workspace.js'});
@@ -223,5 +241,22 @@ async function verifyReceipt(page,width,id,paid,reversed){
  assert.deepEqual(await page.evaluate(()=>window.unexpected),[]);
  assert.equal(await page.locator('[data-gw="receipt"]').count(),0);
  assert(await page.getByText('Reversed',{exact:true}).isVisible());
+ await page.evaluate(async({id,netStatement})=>{
+   window.EdusentiaShell.certified=async()=>({children:[{id,statement:netStatement}]});
+   await window.renderFees();
+ },{id,netStatement});
+ await page.locator('[data-gw="receipt"]').click({timeout:4000});
+ const corrected=page.waitForEvent('download',{timeout:8000});
+ await page.locator('[data-gw="save"]').click();
+ await corrected;
+ const adjustedContent=await page.evaluate(()=>window.drawn.join(' '));
+ for(const label of ['Refunded','Net paid','6.75','3.25'])assert(adjustedContent.includes(label),label);
+ await page.evaluate(async({id,cumulative})=>{
+    window.EdusentiaShell.certified=async()=>({children:[{id,statement:cumulative}]});
+ },{id,cumulative});
+ await page.locator('[data-gw="save"]').click();
+ await page.getByText('Receipt unavailable. Refresh your fee statement.').waitFor({timeout:3000});
+ await page.evaluate(()=>window.renderFees());
+ assert.equal(await page.locator('[data-gw="receipt"]').count(),0);
  console.log('PASS parent receipt PDF, reversal and content at',width);
 }
