@@ -936,7 +936,7 @@ body #appShell:is(.sa-admin,.sa-principal) .topbar{
   & #content .attendance-status-button{border-radius:30px}
   & #content .sba-components{display:grid;grid-template-columns:1fr;gap:0;padding:12px}
   & #content .sba-component{display:grid;grid-template-columns:2fr 1fr 1fr;align-items:center;border:0;border-bottom:1px solid var(--line);padding:8px;background:white}
-  & #content .sba-components:before{content:"Assessment components";font-weight:750;padding:10px}
+  & #content .sba-components:before{content:"Term assessment";font-weight:750;padding:10px}
   @media(max-width:1050px){
     & #content :is(.grid.two,.teacher-profile-layout,.sba-filter-row,.form-grid){grid-template-columns:1fr!important}
     & #content :is(.table-wrap,.eds-student-directory-scroll,.sba-grid-wrap){max-height:none!important;overflow:visible!important}
@@ -993,8 +993,6 @@ body #appShell:is(.sa-admin,.sa-principal) .topbar{
   & .teacher-library-welcome>p{margin-bottom:18px}
   & .attendance-week-days{gap:10px}
   & .attendance-week-day{height:auto;border-radius:12px}
-  & .teacher-subject-table td:nth-child(2){color:#0b3986}
-  & .teacher-subject-table td:nth-child(2) strong:before{content:"";display:inline-block;width:9px;height:9px;background:var(--hue,#116cdd);border-radius:3px;margin-right:8px}
   @media(min-width:1051px){
     & .teacher-profile-layout>section:first-child{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:16px}
     & .teacher-profile-layout>section:first-child>:nth-child(n+3){grid-column:1/-1}
@@ -1522,23 +1520,11 @@ body #appShell:is(.sa-admin,.sa-principal) .topbar{
   & .sba-components:before{grid-column:1/-1;padding:4px}
   & .sba-components .sba-component{display:flex!important;align-items:flex-start;flex-direction:column;gap:4px;padding:12px;border-radius:12px;border:0;background:color-mix(in srgb,var(--hue) 9%,white);font-size:12px}
   & .sba-component :is(strong,small){color:var(--hue);font-weight:700}
-  & :is(.sba-component,.td-bars>div,.td-task,.td-lesson,.teacher-subject-table tbody tr):nth-child(4n+1){--hue:#135dc8}
-  & :is(.sba-component,.td-bars>div,.td-task,.td-lesson,.teacher-subject-table tbody tr):nth-child(4n+2){--hue:#008265}
-  & :is(.sba-component,.td-bars>div,.td-task,.td-lesson,.teacher-subject-table tbody tr):nth-child(4n+3){--hue:#7545d4}
-  & :is(.sba-component,.td-bars>div,.td-task,.td-lesson,.teacher-subject-table tbody tr):nth-child(4n){--hue:#ad5107}
+  & :is(.sba-component,.td-bars>div,.td-task,.td-lesson):nth-child(4n+1){--hue:#135dc8}
+  & :is(.sba-component,.td-bars>div,.td-task,.td-lesson):nth-child(4n+2){--hue:#008265}
+  & :is(.sba-component,.td-bars>div,.td-task,.td-lesson):nth-child(4n+3){--hue:#7545d4}
+  & :is(.sba-component,.td-bars>div,.td-task,.td-lesson):nth-child(4n){--hue:#ad5107}
   & .sba-components .sba-component:nth-child(5){--hue:#c33258}
-  & .teacher-subject-table .table-wrap{padding:14px;max-height:none!important;overflow:visible}
-  & .teacher-subject-table table{display:block!important;width:100%;min-width:0}
-  & .teacher-subject-table table thead{display:none}
-  & .teacher-subject-table table tbody{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:14px}
-  & .teacher-subject-table table tbody tr:not([hidden]){display:flex!important;flex-direction:column;background:white!important;min-width:0;border:1px solid var(--line);border-radius:15px;padding:14px;margin:0;box-shadow:0 2px 5px #153d760d}
-  & .teacher-subject-table table tbody tr[hidden]{display:none!important}
-  & .teacher-subject-table table tbody tr td{display:flex!important;align-items:center;justify-content:space-between;gap:8px;padding:7px 3px!important;height:auto;width:100%;border:none;font-size:13px;overflow-wrap:anywhere}
-  & .teacher-subject-table table tbody tr td:nth-child(2){order:-1;font-size:16px;color:var(--hue);padding:9px 10px!important;background:color-mix(in srgb,var(--hue) 8%,white);border-radius:9px;text-align:left}
-  & .teacher-subject-table table tbody tr td:nth-child(2):before,& .teacher-subject-table table tbody tr td:last-child:before{display:none!important}
-  & .teacher-subject-table table tbody tr td:not(:nth-child(2),:last-child):before{content:attr(data-teacher-label);font-size:12px;color:#536785;font-weight:600;margin-right:auto}
-  & .teacher-subject-table td .progress{width:40%;min-width:0}
-  & .teacher-subject-table td:last-child{justify-content:flex-end!important;margin-top:auto}
   & .teacher-week .gw-period{border:1px solid #e1e9f5;border-radius:14px;padding:16px}
   & .teacher-week .gw-tabs{background:#edf3fb;border-radius:13px;padding:5px}
   & .teacher-week .gw-tabs [aria-pressed=true]{background:#115bda!important;color:white!important;border-radius:9px}
@@ -1569,5 +1555,48 @@ body #appShell:is(.sa-admin,.sa-principal) .topbar{
     & .td-bars>div{flex-basis:21%}
     & .sba-components{grid-template-columns:repeat(2,minmax(0,1fr))!important}
     & .sba-components .sba-component:nth-child(5){grid-column:1/-1}
+  }
+}
+/* Teacher preview cards, controls and register hierarchy. */
+#appShell.teacher-portal #content {
+  & .ta-period:not([hidden]){display:flex;align-items:center;gap:9px;color:#324c70;font-size:14px;font-weight:650;margin:0 0 18px}
+  & .ta-period svg{color:#165edc;width:18px}
+  & .ta-assignments{scroll-margin-top:112px}
+  & .ta-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(295px,100%),1fr));gap:15px}
+  & .ta-tile{background:white;min-width:0;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:17px;box-shadow:0 3px 8px #1e498006,0 2px 1px #dae5f680}
+  & .ta-tile header{display:flex;align-items:center;gap:10px;padding:18px 20px 14px}
+  & .ta-tile header>span{width:33px;height:33px;border-radius:10px;display:grid;place-items:center;flex:none;color:var(--tone);background:color-mix(in srgb,var(--tone) 11%,white)}
+  & .ta-tile svg{width:19px;height:19px}
+  & .ta-tile h3{margin:0;flex:1;font-size:17px;color:var(--ink);font-weight:750;overflow-wrap:anywhere}
+  & .ta-tile details{position:relative;flex:none}
+  & .ta-tile summary{background:transparent;color:#476186;padding:6px}
+  & .ta-tile details[open]{z-index:5}
+  & .ta-tile details[open] button{position:absolute;top:100%;right:0;width:165px;box-shadow:0 4px 14px #16376117;border:1px solid var(--line);border-radius:9px;font-size:13px;height:42px}
+  & .ta-tile details[open] button+button{top:calc(100% + 41px)}
+  & .ta-pad{margin-top:auto;padding:6px 20px 18px;font-size:14px;color:var(--ink)}
+  & .ta-meter{margin:14px 0;font-size:12px;color:#476186}
+  & .ta-meter>div:first-child{display:flex;align-items:center;justify-content:space-between}
+  & .ta-meter b{color:var(--tone)}
+  & .ta-track{height:7px;margin-top:8px;background:#eaf0f8;border-radius:9px;overflow:hidden}
+  & .ta-track i{display:block;height:100%;border-radius:9px;width:0;background:var(--tone)}
+  & .ta-tile .td-actions .button{padding:9px 13px!important;border-radius:11px!important;display:inline-flex;align-items:center;font-size:13px!important;white-space:nowrap}
+  & .ta-tile .td-actions svg{width:16px;height:16px}
+  & .ta-assignments footer{margin-top:16px;background:white;border-radius:14px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:12px}
+  & .ta-summary:not(:empty){margin-bottom:18px}
+  & .ta-publication{display:flex;align-items:center;gap:24px;padding:16px 20px}
+  & .ta-publication .teach-ring{flex:none;--accent:#008265;width:106px}
+  & .ta-publication>div+div{flex:1;font-size:13px;font-weight:600}
+  & .ta-publication>div+div>div{padding:7px 0;display:flex;justify-content:space-between;border-bottom:1px solid #edf2f8}
+  & .sba-components .ta-title{grid-column:1/-1;flex-basis:100%;padding:0 0 8px;border:none}
+  & .sba-components{flex-wrap:wrap}
+  & .teacher-profile-layout .ta-title{padding:0 0 14px}
+  & .ta-title h3{display:flex;align-items:center;gap:9px}
+  & .teacher-week .gw-period:nth-child(3n+2){background:#f1fbf8;border-color:#ceece3}
+  & .teacher-week .gw-period:nth-child(3n){background:#f6f3ff;border-color:#e5dafa}
+  @media(max-width:600px){
+    & .ta-tile header{padding:15px}
+    & .ta-pad{padding:6px 15px 15px}
+    & .ta-publication{gap:14px;padding:14px}
+    & .ta-publication .teach-ring{width:80px}
   }
 }

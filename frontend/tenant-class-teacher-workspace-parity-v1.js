@@ -121,7 +121,7 @@
       const result=await certifiedAllRows("search_students_v5",{search_text:"",target_class_id:item.class_id,target_status:null,archive_filter:"active"});
       if(!host.isConnected)return;
       const rows=arr(result.rows).filter(r=>r.class_id===item.class_id);
-      host.innerHTML='<div class="panel-header"><h3>Learners</h3></div><table><thead><tr><th>Student</th><th>Roll no.</th><th>Status</th><th>Action</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+esc(r.full_name||[r.first_name,r.middle_name,r.last_name].filter(Boolean).join(" "))+'</td><td>'+esc(r.roll_number??"—")+'</td><td>'+status(r.status)+'</td><td></td></tr>').join("")+'</tbody></table>';
+      host.innerHTML='<div class="panel-header"><h3>Class register</h3></div><table><thead><tr><th>Student</th><th>Roll no.</th><th>Status</th><th>Action</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+esc(r.full_name||[r.first_name,r.middle_name,r.last_name].filter(Boolean).join(" "))+'</td><td>'+esc(r.roll_number??"—")+'</td><td>'+status(r.status)+'</td><td></td></tr>').join("")+'</tbody></table>';
       host.querySelectorAll("tbody tr").forEach((tr,i)=>tr.lastChild.append(window.EdusentiaTeacherActions(rows[i])));
       paginate(host,rows.length);
     }catch(error){host.innerHTML=pageError(error);}
@@ -152,39 +152,84 @@
   }
 
   async function renderMySubjects(){
-    byId("content").innerHTML=sectionHead("My Subjects","Assigned classes and assessment workload")+loading("Loading subject workspace");
+    const root=byId("content"), session=state().session;
+    root.innerHTML=loading("Loading subject workspace");
+    const marker=root.firstElementChild, live=()=>state().view==="my_subjects"&&session===state().session;
     try{
       const term=arr(state().boot?.terms).find(t=>t.is_active);
-      const [data,profile,metrics]=await Promise.all([
-        certified("get_role_workspace",{}).catch(()=>({})),
-        certified("get_my_teacher_profile",{}),
-        certified("get_role_dashboard",{target_term_id:term?.id||null}).catch(()=>({}))
-      ]);
-      if(state().view!=="my_subjects")return;
-      const groups=new Map();
+      const [data,profile]=await Promise.all([certified("get_role_workspace",{}).catch(()=>({})),certified("get_my_teacher_profile",{})]);
+      if(!live()||marker!==root.firstElementChild)return;
+      const groups=new Map(),allowed=new Set(S.orderedNavItems().map(o=>o.id));
       for(const item of [...arr(profile.subjects),...arr(data.subjects)]){
         const key=item.class_id+":"+(item.subject_id||item.subject_name);
         groups.set(key,{...groups.get(key),...item});
       }
-      const rows=[...groups.values()];
-      const root=byId("content");
-      root.innerHTML='<section class="stat-grid">'+stat("blue","","Assigned Subjects",metrics.assigned_subjects??uniqueSubjectNames(rows).length)+stat("purple","","Assigned Classes",metrics.assigned_classes??new Set(rows.map(r=>r.class_id)).size)+stat("green","","Learners",metrics.active_students??"—")+stat("gold","","Open Reports",metrics.draft_returned??"—")+'</section>'+
-        '<section class="panel teacher-subject-table"><div class="panel-header"><h3>Subject Allocation</h3></div><div class="table-wrap"><table><thead><tr><th>Class</th><th>Subject</th><th>Learners</th><th>Open reports</th><th>Scored</th><th>Progress</th><th>Action</th></tr></thead><tbody>'+
-        rows.map(r=>{
-          const group=arr(data.classes).find(c=>c.class_id===r.class_id);
-          const pct=r.scored_reports!=null&&r.expected_reports?progress(r.scored_reports,r.expected_reports):null;
-          return '<tr><td>'+esc(r.class_name)+'</td><td><strong>'+esc(r.subject_name)+'</strong></td><td>'+esc(r.student_count??group?.student_count??"—")+'</td><td>'+esc(r.open_reports??group?.open_reports??"—")+'</td><td>'+esc(r.scored_reports??"—")+'</td><td>'+(pct==null?"—":pct+'%<div class="progress"><span style="width:'+pct+'%"></span></div>')+'</td><td></td></tr>';
-        }).join("")+'</tbody></table></div>'+(rows.length?"":empty("No teaching assignments for this academic period."))+'</section>';
-      root.querySelectorAll("tbody tr").forEach((tr,i)=>{
-        const r=rows[i];
-        tr.lastChild.append(menu([
-          ...(S.orderedNavItems().some(o=>o.id==="sba_scores")?[["Enter SBA scores",()=>{state().teacherScoreTarget=r;nav("sba_scores");}]]:[]),
-          ["View report cards",()=>{state().reportClassFilter=r.class_id;nav("reports");}],
-          ["View timetable",()=>{state().teacherTimetable=r.class_id;nav("timetable");}]
-        ]));
-      });
-      paginate(root.querySelector(".panel"),rows.length);
-    }catch(error){byId("content").innerHTML=sectionHead("My Subjects","Assigned classes and assessment workload")+pageError(error);}
+      const rows=[...groups.values()], host=document.createElement("section");
+      host.className="ta-assignments";host.ariaLabel="Assigned subjects";
+      root.replaceChildren(host);
+      if(!rows.length){host.innerHTML=empty("No teaching assignments for this academic period.");return;}
+      const colors=["#165edc","#008265","#7545d4","#bd590a","#c33258","#007796"];
+      const pending=new Map();
+      function draw(start){
+        host.innerHTML='<div class="ta-tiles"></div>';
+        const grid=host.firstChild;
+        rows.slice(start,start+10).forEach((r,i)=>{
+          const group=arr(data.classes).find(c=>c.class_id===r.class_id),name=r.class_name||group?.class_name||"Assigned class";
+          const card=document.createElement("article");
+          card.className="ta-tile";card.style.setProperty("--tone",colors[(i+start)%6]);
+          card.innerHTML='<header><span>'+vector("book")+'</span><h3>'+esc(r.subject_name||"Subject")+'</h3></header>'+
+            '<div class="ta-pad"><strong></strong><div class="ta-meter"><div>Mean score <b>—</b></div><div class="ta-track"><i></i></div></div><div class="td-actions"></div></div>';
+          grid.append(card);
+          function count(total){card.querySelector("strong").textContent=name+(total==null?"":" · "+total+(Number(total)===1?" learner":" learners"));}
+          const size=r.student_count??group?.student_count;
+          count(size);
+          const actions=card.querySelector(".td-actions");
+          function link(id,label,icon){
+            if(!allowed.has(id))return;
+            const button=document.createElement("button");button.type="button";button.className="button "+(icon?"primary":"secondary");
+            button.innerHTML=(icon?vector(icon):"")+label;
+            button.onclick=()=>{
+              if(!live())return;
+              if(id==="sba_scores")state().teacherScoreTarget={...r,teacherTerm:term?.id||""};
+              else state().teacherLessonTarget={classId:r.class_id,subject:r.subject_id,term:term?.id,session};
+              nav(id);
+            };
+            actions.append(button);
+          }
+          link("sba_scores","Enter scores","edit");link("teacher_library","Lessons");
+          const extra=[];
+          if(allowed.has("reports"))extra.push(["View report cards",()=>{state().reportClassFilter=r.class_id;nav("reports");}]);
+          if(allowed.has("timetable"))extra.push(["View timetable",()=>{state().teacherTimetable=r.class_id;nav("timetable");}]);
+          if(extra.length){
+            const more=menu(extra);more.firstChild.textContent="•••";more.firstChild.setAttribute("aria-label","More actions for "+r.subject_name+" "+name);
+            card.querySelector("header").append(more);
+          }
+          const value=card.querySelector("b");
+          if(!term||!r.class_id||!allowed.has("insights")){value.textContent="Unavailable";return;}
+          if(!pending.has(r.class_id))pending.set(r.class_id,assignedInsights(profile,[{id:r.class_id,name}],term.id,r.class_id).catch(()=>null));
+          value.textContent="Loading…";
+          pending.get(r.class_id).then(result=>{
+            if(!live()||!card.isConnected)return;
+            if(size==null)count(result?.classes[0]?.students);
+            const match=result?.subjects.find(s=>s.subject_id&&r.subject_id?s.subject_id===r.subject_id:s.subject_name===r.subject_name);
+            const score=match?.average;
+            if(!Number.isFinite(score)||score<0||score>100){value.textContent=result?"No scores yet":"Unavailable";return;}
+            value.textContent=score.toFixed(1)+"%";card.querySelector("i").style.width=score+"%";
+          });
+        });
+        if(rows.length<=10)return;
+        const footer=document.createElement("footer");
+        footer.className="panel-footer";
+        footer.innerHTML='<span>Showing '+(start+1)+'–'+Math.min(start+10,rows.length)+' of '+rows.length+'</span><div class="tw-pager"><button class="button secondary small">Previous</button><button class="button primary small">Next</button></div>';
+        host.append(footer);
+        footer.querySelectorAll("button").forEach((b,i)=>{
+          const next=start+(i?10:-10);
+          b.disabled=next<0||next>=rows.length;
+          b.onclick=()=>{draw(next);host.scrollIntoView({block:"start"});};
+        });
+      }
+      draw(0);
+    }catch(error){if(live()&&marker===root.firstElementChild)root.innerHTML=pageError(error);}
   }
 
   const attendanceStatusOptions=selected=>[["present","Present"],["absent","Absent"],["late","Late"],["excused","Excused"]].map(([value,label])=>'<option value="'+value+'" '+(selected===value?"selected":"")+'>'+label+'</option>').join("");
@@ -369,8 +414,8 @@
       const options=(rows,selected)=>rows.map(x=>'<option value="'+esc(x.id)+'" '+(String(x.id)===String(selected)?"selected":"")+'>'+esc(x.name||x.class_name||"")+'</option>').join("");
       byId("content").innerHTML=sectionHead("Class Attendance","Mark daily attendance for your assigned class. Term totals update report cards automatically.")+
         '<section class="panel pad"><div class="form-grid three attendance-controls"><label class="field"><span>Academic term</span><select id="attendanceTerm">'+options(terms,local.attendance.termId)+'</select></label><label class="field"><span>Assigned class</span><select id="attendanceClass">'+(classes.length?options(classes,classId):'<option value="">No assigned class</option>')+'</select></label><label class="field"><span>School date</span><input id="attendanceDate" type="date" value="'+esc(date)+'" '+(term?.start_date?'min="'+esc(term.start_date)+'"':"")+' max="'+esc(maxDate)+'"></label></div></section>'+
-        '<section class="panel attendance-weekly-panel" id="attendanceWeeklyHistory">'+loading("Loading weekly attendance records")+'</section>'+
-        '<section class="panel" id="attendanceResults">'+loading("Loading attendance register")+'</section>';
+        '<section class="panel" id="attendanceResults">'+loading("Loading attendance register")+'</section>' +
+        '<section class="panel attendance-weekly-panel" id="attendanceWeeklyHistory">'+loading("Loading weekly attendance records")+'</section>';
       byId("attendanceTerm").addEventListener("change",()=>{local.attendance.termId=byId("attendanceTerm").value;local.attendance.classId="";local.attendance.date="";local.attendance.weekStart="";renderAttendance();});
       byId("attendanceClass").addEventListener("change",()=>{local.attendance.classId=byId("attendanceClass").value;loadAttendanceRegister();loadWeeklyAttendanceHistory();});
       byId("attendanceDate").addEventListener("change",()=>{local.attendance.date=byId("attendanceDate").value;local.attendance.weekStart=weekMonday(local.attendance.date);loadAttendanceRegister();loadWeeklyAttendanceHistory();});
@@ -447,7 +492,7 @@
       for(const item of subjects){
         const key=item.subject_id||item.subject_name,prior=groups.get(key);
         const scored=Number(item.scored||0),count=(prior?.scored||0)+scored;
-        if(!count)continue;
+        if(!count||item.average==null||!Number.isFinite(Number(item.average)))continue;
         groups.set(key,{...item,scored:count,average:((prior?.average||0)*(prior?.scored||0)+Number(item.average)*scored)/count,
           lowest:Math.min(prior?.lowest??item.lowest,item.lowest),highest:Math.max(prior?.highest??item.highest,item.highest)});
       }
@@ -739,6 +784,7 @@
     timetable:["Timetable","Class Timetable"],reports:["Report Cards","Draft, approval and publication"]
   };
   const paths={
+    edit:"M12 4H4v16h16v-8M10 14l1-4 8-8 3 3-8 8z",
     group:"M9 12a4 4 0 1 0 0-8 4 4 0 1 0 0 8M2 21v-2q0-4 7-4t7 4v2M16 4q6 4 0 8m3 4q3 1 3 5",
     book:"M12 6Q7 3 2 5v15q5-2 10 1 5-3 10-1V5q-5-2-10 1v15",
     school:"M3 21V9l9-6 9 6v12H3m6 0v-7h6v7M12 8v2",
@@ -948,6 +994,58 @@
     title?.insertAdjacentHTML("afterend","<p>Across all assignments</p>");
     teacherDay(root,grid,period,links,allowed);
   }
+  // Shared academic context, kept separate from the application's page banner.
+  function teacherRegisters(root,view){
+    if(["notifications","dashboard","student_services"].includes(view))return;
+    if(!root.querySelector(".panel,.ta-assignments,.ar-root,.ssp"))return;
+    const boot=state().boot;
+    const select=root.querySelector("#reportTerm,#insightsTerm,#attendanceTerm,#sbaTerm,#teacherLibraryTerm");
+    const terms=arr(boot?.terms),term=terms.find(t=>select?t.id===select.value:t.is_active);
+    const year=arr(boot?.academic_years).find(y=>y.id===term?.academic_year_id);
+    const label=[year?.name,term?.name||select?.selectedOptions[0]?.textContent].filter(Boolean).join(" · ");
+    let strip=root.querySelector(":scope > .ta-period");
+    if(!strip&&view!=="archive_records"){
+      strip=document.createElement("div");strip.className="ta-period";
+      strip.innerHTML=vector("calendar")+"<span></span>";root.prepend(strip);
+    }
+    if(strip){
+      const period=view==="timetable"?byId("timetableYear")?.selectedOptions[0]?.textContent:label;
+      strip.hidden=!period;if(strip.lastChild.textContent!==(period||""))strip.lastChild.textContent=period||"";
+    }
+    const heading=(parent,title)=>{
+      if(!parent||parent.querySelector(":scope > .ta-title"))return;
+      const head=document.createElement("div");head.className="panel-header ta-title";
+      head.innerHTML="<h3>"+esc(title)+"</h3>";parent.prepend(head);
+    };
+    if(view==="teacher_profile")heading(root.querySelector(".teacher-profile-hero")?.parentElement,"Teacher details");
+
+    if(!["reports","students"].includes(view))return;
+    const reports=view==="reports";
+    const panel=root.querySelector(reports?"#reportResults":"#studentCertifiedResults")?.closest(".panel");
+    if(!panel)return;
+    heading(panel,reports?"Term reports":"Learner directory");
+    const key=reports?select?.value:term?.id;
+    let slot=root.querySelector(".ta-summary");
+    if(slot?.dataset.scope===view+key)return;
+    slot?.remove();
+    if(!key)return;
+    slot=document.createElement("div");slot.className="ta-summary";slot.dataset.scope=view+key;
+    panel.before(slot);
+    certified("get_role_dashboard",{target_term_id:key}).then(m=>{
+      if(!slot.isConnected||state().view!==view||!m)return;
+      const total=Number(m.reports),published=Number(m.published);
+      if(reports){
+        if(!Number.isFinite(total)||!Number.isFinite(published)||published>total||published<0)return;
+        const percent=progress(published,total);
+        slot.innerHTML='<section class="panel"><div class="panel-header"><div><h3>Report publication</h3><p>All assigned classes · '+esc(label)+'</p></div></div>'+
+          '<div class="ta-publication"><div class="teach-ring" style="--published:'+percent+'%"><strong>'+(total?percent+"%":"—")+'</strong></div>'+
+          '<div><div>Published <b>'+published+'</b></div><div>Unpublished <b>'+(total-published)+'</b></div><div>Total reports <b>'+total+'</b></div></div></div></section>';
+      }else{
+        slot.innerHTML='<div class="stat-grid">'+stat("blue","","Assigned classes",m.assigned_classes??"—")+stat("green","","Learners",m.active_students??"—")+stat("purple","","Assigned subjects",m.assigned_subjects??"—")+stat("gold","","Open reports",m.draft_returned??"—")+'</div>';
+      }
+    }).catch(()=>slot.hidden=true);
+  }
+
   function teacherPresentation(){
     const shell=byId("appShell"),root=byId("content");
     if(!shell||!root||typeof MutationObserver==="undefined")return;
@@ -978,6 +1076,7 @@
           const el=byId(id);if(el&&el.textContent!==val)el.textContent=val;
         }
         if(view==="dashboard")styleTeacherDashboard(root);
+        else teacherRegisters(root,view);
         if(byId("studentSearchCertified"))byId("studentSearchCertified").placeholder="Search by name, student ID, or class";
         
         root.querySelectorAll(".stat-card,.teacher-library-metric,.sba-metric,.ssm,.panel-header h3,.section-title h4,.ssp h3,.ar-metrics>div,.ar-card h3").forEach(el=>{

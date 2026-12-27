@@ -1,3 +1,4 @@
+// Refresh assignment cards and teacher registers.
 // Refresh the assigned teacher day, registers and subject cards.
 // Refresh the universal term SBA editor.
 // Refresh shared Class Teacher and Subject Teacher content.
