@@ -62,25 +62,35 @@ export async function prepare(e,tenant){
  apply(false);
  return {secrets:{SCHOOL_MOMO_ROUTES,SCHOOL_MOMO_SECRET:e.SCHOOL_MOMO_SECRET,SCHOOL_MOMO_WEBHOOK_SECRET:e.SCHOOL_MOMO_WEBHOOK_SECRET},approve:()=>apply(true)};
 }
-export async function probe(key){
+export async function probe(key,revision){
+ ensure(/^[a-f0-9]{40}$/.test(revision),'Invalid webhook revision');
  const body=JSON.stringify({event:'charge.success',data:{reference:'nonpayment-probe'}});
- // An old edge may still serve the billing-only Worker after a successful
- // control-plane promotion. Wait only on the unsigned, non-payment request.
- for(let attempt=0;attempt<13;attempt++){
-  const r=await fetch('https://api.edusentia.com/api/school-fees/webhook',{method:'POST',redirect:'error',signal:AbortSignal.timeout(9000),
-   headers:{'Content-Type':'application/json','Paystack-Signature':'invalid'},body});
-  if(r.status===401)break;
-  const data=await r.json().catch(()=>null);
-  const stale=r.status===403&&(data?.error?.code==='origin_denied'||data?.code==='origin_denied');
-  ensure(stale&&attempt<12,'School webhook probe failed HTTP '+r.status+(stale?' origin denied':data?' JSON':' non-JSON'));
-  if(!attempt)console.log('Waiting for billing-only edge to update');
-  await new Promise(resolve=>setTimeout(resolve,5000));
- }
- const t=Math.floor(Date.now()/1000);
- const sig=createHmac('sha512',key).update(t+'.'+body).digest('hex');
- for(const [header,status] of [['invalid',401],['t='+t+',v1=whk_probe:'+sig,200]]){
-  const r=await fetch('https://api.edusentia.com/api/school-fees/webhook',{method:'POST',redirect:'error',signal:AbortSignal.timeout(15000),
+ // Each POST may hit a different edge. An outdated response invalidates
+ // the entire pair. Never add an Origin header or relax signature checks.
+ let consecutive=0;
+ for(let attempt=0;attempt<19;attempt++){
+  const t=Math.floor(Date.now()/1000);
+  const sig=createHmac('sha512',key).update(t+'.'+body).digest('hex');
+  let stale=false;
+  for(const [header,status] of [['invalid',401],['t='+t+',v1=whk_probe:'+sig,200]]){
+   const r=await fetch('https://api.edusentia.com/api/school-fees/webhook',{method:'POST',redirect:'error',signal:AbortSignal.timeout(9000),
     headers:{'Content-Type':'application/json','Paystack-Signature':header},body});
-  ensure(r.status===status&&(status===401||(await r.json()).received===true),'School webhook probe failed HTTP '+r.status);
+   const data=await r.json().catch(()=>null);
+   const source=r.headers.get('X-Edusentia-Fees-Revision');
+   const label='School webhook probe failed '+(status===401?'invalid':'signed')+' HTTP '+r.status;
+   if(!source&&r.status===403&&(data?.error?.code==='origin_denied'||data?.code==='origin_denied')){
+    ensure(attempt<18,label+' prior Worker origin denied');
+    stale=true;
+    break;
+   }
+   ensure(source===revision,label+' unexpected revision');
+   ensure(r.status===status&&(status===401||data?.received===true),label+' current revision');
+  }
+  if(stale){
+   consecutive=0;
+   console.log('Previous Worker still serving. Rechecking the complete webhook pair.');
+  }else if(++consecutive===2)return;
+  if(attempt<18)await new Promise(resolve=>setTimeout(resolve,5000));
  }
+ throw Error('School webhook probe failed to stabilize');
 }

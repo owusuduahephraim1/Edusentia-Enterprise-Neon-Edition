@@ -54,6 +54,12 @@ async function inspectRecord(env:FeeEnv,ref:string,kind:string,id:string){
  return result.state;
 }
 export async function feeHook(request:Request,env:FeeEnv){
+ const result=await receiveFeeHook(request,env);
+ result.headers.set("X-Edusentia-Fees-Revision","__FEES_REVISION__");
+ result.headers.set("Cache-Control","no-store");
+ return result;
+}
+async function receiveFeeHook(request:Request,env:FeeEnv){
  try{
   const signingKey=env.SCHOOL_MOMO_WEBHOOK_SECRET;
   if(!signingKey||signingKey===env.SCHOOL_MOMO_SECRET||!signingKey.startsWith('whsec_'))return new Response(null,{status:400});

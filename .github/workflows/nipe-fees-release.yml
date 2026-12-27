@@ -115,7 +115,7 @@ jobs:
           cd candidate
           node --check school-fees/nipe-pilot.mjs
           node --check ../release/scripts/nipe-fees-release.mjs
-          node --test ../release/qa/school-fees/beneficiary.test.mjs
+          node --test ../release/qa/school-fees/beneficiary.test.mjs ../release/qa/school-fees/webhook-readiness.test.mjs
           out=$(node school-fees/build.mjs)
           test "$(grep -c 'const released=false;' "$out/worker/src/momo.mjs")" = 1
           sed -i 's/const released=false;/const released=true;/' "$out/worker/src/momo.mjs"
@@ -123,6 +123,8 @@ jobs:
           for file in guardian-workspace.js finance-accounts.js accountant-content.js checkout.js; do
             node --check "$out/frontend/$file"
           done
+          test "$(grep -c '__FEES_REVISION__' "$out/worker/src/school-fees.ts")" = 1
+          sed -i "s/__FEES_REVISION__/$GITHUB_SHA/" "$out/worker/src/school-fees.ts"
           cp -R "$out/worker/src/." worker/src/
           cp "$out/worker/tsconfig.json" worker/
           npm run check:worker
@@ -249,7 +251,7 @@ jobs:
           cd candidate
           node --check school-fees/nipe-pilot.mjs
           node --check ../release/scripts/nipe-fees-release.mjs
-          node --test ../release/qa/school-fees/beneficiary.test.mjs
+          node --test ../release/qa/school-fees/beneficiary.test.mjs ../release/qa/school-fees/webhook-readiness.test.mjs
           out=$(node school-fees/build.mjs)
           test "$(grep -c 'const released=false;' "$out/worker/src/momo.mjs")" = 1
           sed -i 's/const released=false;/const released=true;/' "$out/worker/src/momo.mjs"
@@ -257,6 +259,8 @@ jobs:
           for file in guardian-workspace.js finance-accounts.js accountant-content.js checkout.js; do
             node --check "$out/frontend/$file"
           done
+          test "$(grep -c '__FEES_REVISION__' "$out/worker/src/school-fees.ts")" = 1
+          sed -i "s/__FEES_REVISION__/$GITHUB_SHA/" "$out/worker/src/school-fees.ts"
           cp -R "$out/worker/src/." worker/src/
           cp "$out/worker/tsconfig.json" worker/
           npm run check:worker
