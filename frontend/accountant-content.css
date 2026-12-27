@@ -344,3 +344,37 @@
 #appShell.accounts-portal #content .ac .finance-filterbar.ac-searchable label{flex:1 1 120px}
 #appShell.accounts-portal #content .ac .finance-filterbar.ac-searchable label:has(.ac-search-input){flex:1.45 1 155px}
 #appShell.accounts-portal #content .ac .finance-filterbar.ac-searchable .button{min-width:72px}
+
+/* Term account from Outstanding fee accounts */
+#appShell.accounts-portal #content .ac #acQuick{
+ width:min(552px,calc(100vw - 28px));max-width:none;max-height:92dvh;overflow:auto;
+ margin:auto;padding:0;border:none;border-radius:21px;background:white;color:#102544;
+ font:inherit;font-size:15px;box-shadow:0 24px 90px #11294a30;
+ &::backdrop{background:#11244277;backdrop-filter:blur(4px)}
+ & header,& footer,& dl>div{display:flex;align-items:center;justify-content:space-between;gap:10px}
+ & header{padding:18px 23px;border-bottom:1px solid #edf0f5}
+ & h3{font-size:19px;font-weight:750;margin:0;letter-spacing:-.4px}
+ & header button{border:0;border-radius:12px;width:38px;height:38px;color:#405873;background:#f2f6fc;font-size:22px;cursor:pointer}
+ & section{padding:10px 25px 25px}
+ & .ac-person strong{font-size:16px}
+ & .ac-person small{display:block;font-size:12px;color:#61718a}
+ & .ac-person i{width:38px;height:38px;font-size:13px}
+ & p{margin:10px 0 16px;color:#61718a;font-size:14px}
+ & dl,& dd{margin:0}
+ & dl>div{min-height:50px;border-bottom:1px solid #e5e9ef;padding:12px 0}
+ & dd{font-weight:700;text-align:right;overflow-wrap:anywhere}
+ & .ac-due{color:#c02e55}
+ & .ac-status{font-size:12px}
+ & footer{justify-content:flex-start;flex-wrap:wrap;padding:24px 25px;border-top:1px solid #edf0f5}
+ & footer .button{min-height:45px;font-size:14px;padding:0 14px;border-radius:12px;gap:9px}
+ @media(max-width:540px){
+  & header,& section,& footer{padding-inline:16px}
+  & footer{display:grid;grid-template-columns:1fr 1fr;padding-block:16px}
+  & #acQuickPay{grid-column:1/-1}
+  & footer .button{width:100%;padding:0 6px}
+ }
+}
+body:has(#appShell.accounts-portal) #financeDialog:has(#financePaymentForm){
+ width:min(760px,96vw)!important;padding:0!important;
+ & .modal-frame{width:100%!important}
+}

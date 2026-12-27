@@ -848,7 +848,7 @@ for(const width of [1440,390]){
     const s=EdusentiaShell.state;
     s.session.membership.role=width===390?"accounts_office":"accountant";
     s.boot.license.plan.feature_flags={finance_exports:true,financial_holds:true};
-    const row={student:"Example learner",student_id:"learner",transaction_id:"txn",status:"partial_paid",term_name:"Term 1",due:350,paid:240,method:"cash",transaction_date:"2026-09-02",receipt_no:"QA-234",class_name:"Basic 3",transaction_amount:240,balance:110};
+    const row={account_id:"quick",admission_no:"QA-01",academic_year_id:"year",academic_year_name:"2026/2027",term_id:"term",class_id:"class",student:"Example learner",student_id:"learner",transaction_id:"txn",status:"partial_paid",term_name:"Term 1",due:350,paid:240,method:"cash",transaction_date:"2026-09-02",receipt_no:"QA-234",class_name:"Basic 3",transaction_amount:240,balance:110};
     const original=EdusentiaCompatClient.rpc;
     s.boot.classes=[];
     s.boot.terms=[...s.boot.terms,{id:"second",academic_year_id:"year",name:"Term 2",is_active:false}];
@@ -856,6 +856,7 @@ for(const width of [1440,390]){
     window.qaCaps={finance_read:true,finance_classes:[{id:"class",name:"Basic 4"},{id:"empty",name:"Basic 5"}],fee_collect:width===1440,fee_config:width===1440};
     EdusentiaCompatClient.rpc=async (name,args)=>{
       if(name==="finance_payment_candidates"){
+        if(window.qaQuick)return {data:{students:[{...row,term_fee:350,account_id:qaQuick==="mismatch"?"different":"quick",balance:qaQuick==="settled"?0:110}]}};
         if(args.target_class_id==="empty"){await new Promise(done=>setTimeout(done,300));return {data:{students:[]}}}
         return {data:{students:[{student:"Example learner",student_id:"learner",account_id:window.qaFee?"account":null,term_fee:window.qaFee?.amount||0}]}};
       }
@@ -907,6 +908,15 @@ for(const width of [1440,390]){
   assert.match(await page.locator(".ac-key").innerText(),/240/);
   await page.locator(".ac-charts select").selectOption("12");
   assert.equal(await page.locator("#accountantDashAddPayment").innerText(),width===1440?"Record payment":"Fee payments");
+  async function viewDue(){
+    await page.locator(".account-registers .ac-manage>button").last().click();
+    await page.locator(".ac-menu:popover-open").getByText("View statement",{exact:true}).click();
+    await page.locator("#acQuick[open]").waitFor();
+  }
+  await viewDue();
+  assert.equal(await page.locator("#acQuickPay").count(),width===1440?1:0);
+  assert.match(await page.locator("#acQuick").innerText(),/GHS 110.00/);
+  await page.keyboard.press("Escape");
   await capture("dashboard");
   await page.screenshot({style:screenshotStyle,path:"school-screens/accountant-"+width+".png"});
   await page.evaluate(()=>document.querySelector("#accountNav-payments").click());
@@ -963,6 +973,31 @@ for(const width of [1440,390]){
   await page.locator("#accountNav-settings").waitFor({state:"attached"});
   await page.locator("#accountantDashSettings").waitFor();
   await capture("permitted-dashboard");
+  for(const mode of ["mismatch","settled","open"]){
+    await page.evaluate(mode=>window.qaQuick=mode,mode);
+    await viewDue();
+    const modal=page.locator("#acQuick");
+    assert(await modal.evaluate(d=>d.scrollWidth<=d.clientWidth+1));
+    if(mode==="open")await page.screenshot({path:"school-screens/office-statement-"+width+".png"});
+    await page.click("#acQuickPay");
+    const payment=page.locator("#financePaymentForm");
+    if(mode!=="open"){
+      await payment.getByText(/account has changed/).waitFor();
+      assert(await payment.locator("[type=submit]").isDisabled());
+      await page.click("#paymentCancel");
+      continue;
+    }
+    await payment.locator("[type=submit]:enabled").waitFor();
+    assert.equal(await payment.locator("[name=student_id]").inputValue(),"learner");
+    assert.equal(await payment.locator("select:disabled").count(),4);
+    await payment.locator("[name=amount]").fill("20");
+    await payment.locator("[type=submit]").click();
+    await page.waitForFunction(()=>window.qaPayment?.amount_value===20&&qaPayment.target_account_id==="quick"&&qaPayment.target_student_id==="learner");
+    await page.locator("#financeDialog[open]").waitFor({state:"hidden"});
+    await page.locator("#accountantDashSettings").waitFor();
+  }
+  await page.evaluate(()=>window.qaQuick=null);
+
   await page.locator("#accountantDashAddPayment").click();
   await page.locator("#financePaymentForm").waitFor();
   await page.click("#paymentCancel");

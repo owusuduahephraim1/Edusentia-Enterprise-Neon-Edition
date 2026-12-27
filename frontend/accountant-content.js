@@ -23,6 +23,7 @@ const paths={
  award:'M5 2h14v13H5zM9 15v7l3-2 3 2v-7M8 6h8M9 10h6',
  phone:'M6 2h12v20H6zM10 18h4M4 4l16 16',
  plus:'M12 4v16M4 12h16',arrow:'M4 12h16m-6-6 6 6-6 6',
+ mail:'M2 4h20v16H2zM2 6l10 7 10-7',
  print:'M6 8V3h12v5M6 17H2V8h20v9h-4M6 14h12v7H6zM17 11h1',
  excel:'M7 3h13v18H7zM3 8h11v10H3zM7 11l4 4m-4 0 4-4M15 8h5m-5 5h5',
  search:'M16 10a6 6 0 1 1-12 0 6 6 0 0 1 12 0m-2 4 7 7',
@@ -288,10 +289,53 @@ function dashboard(root,payments,statements,m,{caps,year,term,accountName,planNa
  root.querySelectorAll('.account-registers h3').forEach((h,i)=>h.insertAdjacentHTML('afterbegin',badge(i?'file':'receipt')));
  const posted=payments.filter(r=>!r.reversed&&r.status!=='reversed');
  register(recent,['Student','Receipt','Class','Paid','Method','Date','Account','Action'],posted.map(r=>[person(r),esc(r.receipt_no),esc(r.class_name),money(r.transaction_amount),esc(statusLabel(r.method)),esc(date(r.transaction_date)),pill(r.status),manage([act('View receipt',()=>receipt(r)),act('Print receipt',()=>printReceipt(r))])]),{size:5,noun:'payments',title:'No fee payments recorded yet',description:'Payments will appear here with receipt details.',action:act('Fee payments',()=>open('payments')),glyph:'receipt'});
- register(due,['Student','Class','Due','Paid','Balance','Status','Action'],statements.filter(r=>Number(r.balance)>0).sort((a,b)=>b.balance-a.balance).map(accountRow),{size:5,noun:'accounts',title:'No outstanding accounts',description:'Outstanding balances will be listed here.',action:act('Accounts overview',()=>open('overview')),glyph:'people'});
+ register(due,['Student','Class','Due','Paid','Balance','Status','Action'],statements.filter(r=>Number(r.balance)>0).sort((a,b)=>b.balance-a.balance).map(r=>accountRow(r,caps,()=>window.EdusentiaShell.navigate('dashboard'))),{size:5,noun:'accounts',title:'No outstanding accounts',description:'Outstanding balances will be listed here.',action:act('Accounts overview',()=>open('overview')),glyph:'people'});
 }
-function accountRow(r){
- return [person(r),esc(r.class_name),money(r.due),money(r.paid),money(r.balance),pill(r.status),manage([act('View statement',()=>statement(r.student_id)),act('Send reminder',()=>reminder(r),!(r.balance>0))])];
+function accountRow(r,caps,refresh){
+ const actions=[];
+ if(Number(r.balance)>0)actions.push(act('View statement',()=>quickStatement(r,caps,refresh)));
+ actions.push(act(actions.length?'Full account history':'View statement',()=>statement(r.student_id)),act('Send reminder',()=>reminder(r),!(r.balance>0)));
+ return [person(r),esc(r.class_name),money(r.due),money(r.paid),money(r.balance),pill(r.status),manage(actions)];
+}
+function quickStatement(r,caps,refresh){
+ const root=document.querySelector('#content .ac');
+ if(!own()||!root||!r.student_id)return;
+ const dialog=document.createElement('dialog');
+ dialog.id='acQuick';
+ dialog.setAttribute('aria-labelledby','acQuickTitle');
+ const canPay=caps?.fee_collect&&r.account_id&&r.class_id&&r.academic_year_id&&r.term_id;
+ const scope=[r.class_name,r.academic_year_name,r.term_name].filter(Boolean).join(' · ');
+ dialog.innerHTML=`<header><h3 id="acQuickTitle">Fee statement</h3><button type="button" aria-label="Close" autofocus>×</button></header>
+ <section>${person(r)}<p>${esc(scope)}</p>
+ <dl><div><dt>Term fee</dt><dd>${money(r.due)}</dd></div>
+ <div><dt>Paid</dt><dd>${money(r.paid)}</dd></div>
+ <div><dt>Outstanding</dt><dd class="ac-due">${money(r.balance)}</dd></div>
+ <div><dt>Account</dt><dd>${pill(r.status)}</dd></div></dl></section>
+ <footer>${canPay?button('Record payment','acQuickPay','primary','plus'):''}
+ ${button('Reminder','acQuickRemind','secondary','mail')}${button('Print','acQuickPrint','secondary','print')}</footer>`;
+ root.append(dialog);
+ dialog.onclose=()=>dialog.remove();
+ dialog.querySelector('header button').onclick=()=>dialog.close();
+ if(canPay)byId('acQuickPay').onclick=safe(()=>{
+   dialog.close();
+   return window.EdusentiaFinanceAccounts.collectAccount(r,refresh);
+ });
+ byId('acQuickRemind').onclick=safe(()=>{dialog.close();return reminder(r)});
+ byId('acQuickPrint').onclick=()=>{
+   const w=window.open('','_blank','width=720,height=700');
+   if(!w)return notify('Print window blocked','Allow pop-ups to print.','warning');
+   w.opener=null;
+   const doc=w.document;
+   doc.title='Fee statement';
+   const css=doc.createElement('style');
+   css.textContent='body{font:16px/1.6 sans-serif;margin:40px;color:#12294a}i{display:none}small{display:block}dl div{display:flex;justify-content:space-between;padding:12px 0;border-bottom:1px solid #ddd}dd{font-weight:bold}';
+   doc.head.append(css);
+   const title=doc.createElement('h2');
+   title.textContent=F.schoolName()+' · Fee statement';
+   doc.body.append(title,doc.importNode(dialog.querySelector('section'),true));
+   w.focus();w.print();
+ };
+ dialog.showModal();
 }
 function receipt(r){
  const d=F.dialog('Fee receipt',r.receipt_no);
@@ -425,7 +469,7 @@ function history(host,data,page,load){
  const rows=data.rows||[];
  register(host,['Date','Parent / Guardian','Channel','Period','Children','Outstanding','Accountant'],rows.map(r=>[esc(new Date(r.created_at).toLocaleString('en-GH')),esc(r.guardian_name||r.guardian_phone),esc(statusLabel(r.channel)+' · '+statusLabel(r.action_state)),esc([r.academic_year_name,r.term_name,r.class_name].filter(Boolean).join(' · ')),String(Number(r.child_count||0)),money(r.total_outstanding),esc(r.actor_name||'—')]),{total:Number(data.total??rows.length),page,load,noun:'actions',title:'No contact history for this period',description:'Calls and reminder activity will appear here.',action:act('All parents',()=>document.querySelector('[data-guardian-followup-tab="all"]').click())});
 }
-function overview(root,data){
+function overview(root,data,caps){
  const host=document.createElement('div');host.className='finance-metrics';
  root.querySelector('.finance-filterbar').after(host);
  totals(host,data.metrics||{});
@@ -434,7 +478,7 @@ function overview(root,data){
  root.append(extra);
  extra.ontoggle=()=>{
    if(!extra.open||extra.lastElementChild.classList.contains("ac-register"))return;
-   register(extra.lastElementChild,['Student','Class','Due','Paid','Balance','Status','Action'],(data.statements||[]).map(accountRow),{noun:'accounts',title:'No fee accounts'});
+   register(extra.lastElementChild,['Student','Class','Due','Paid','Balance','Status','Action'],(data.statements||[]).map(r=>accountRow(r,caps,()=>window.EdusentiaFinanceAccounts.renderTab())),{noun:'accounts',title:'No fee accounts'});
  };
 }
 window.EdusentiaAccountContent={overview,dashboard,enhance,statements,guardians,history,metrics,missing,icon,safe,register,act,manage};
