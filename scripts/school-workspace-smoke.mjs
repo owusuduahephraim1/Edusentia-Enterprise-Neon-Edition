@@ -848,7 +848,7 @@ for(const width of [1440,390]){
     const s=EdusentiaShell.state;
     s.session.membership.role=width===390?"accounts_office":"accountant";
     s.boot.license.plan.feature_flags={finance_exports:true,financial_holds:true};
-    const row={student:"Example learner",student_id:"learner",transaction_id:"txn",status:"partial_paid",term_name:"Term 1",due:350,paid:240,method:"cash",transaction_date:"2026-09-02",receipt_no:"QA-234",class_name:"Basic 3",transaction_amount:240,balance:110};
+    const row={account_id:"quick",admission_no:"QA-01",academic_year_id:"year",academic_year_name:"2026/2027",term_id:"term",class_id:"class",student:"Example learner",student_id:"learner",transaction_id:"txn",status:"partial_paid",term_name:"Term 1",due:350,paid:240,method:"cash",transaction_date:"2026-09-02",receipt_no:"QA-234",class_name:"Basic 3",transaction_amount:240,balance:110};
     const original=EdusentiaCompatClient.rpc;
     s.boot.classes=[];
     s.boot.terms=[...s.boot.terms,{id:"second",academic_year_id:"year",name:"Term 2",is_active:false}];
@@ -856,6 +856,7 @@ for(const width of [1440,390]){
     window.qaCaps={finance_read:true,finance_classes:[{id:"class",name:"Basic 4"},{id:"empty",name:"Basic 5"}],fee_collect:width===1440,fee_config:width===1440};
     EdusentiaCompatClient.rpc=async (name,args)=>{
       if(name==="finance_payment_candidates"){
+        if(window.qaQuick)return {data:{students:[{...row,term_fee:350,paid:0,account_id:qaQuick==="mismatch"?"different":"quick",balance:qaQuick==="settled"?0:350}]}};
         if(args.target_class_id==="empty"){await new Promise(done=>setTimeout(done,300));return {data:{students:[]}}}
         return {data:{students:[{student:"Example learner",student_id:"learner",account_id:window.qaFee?"account":null,term_fee:window.qaFee?.amount||0}]}};
       }
@@ -875,7 +876,7 @@ for(const width of [1440,390]){
       if(name==="finance_session_capabilities")return {data:window.qaCaps};
       if(name==="finance_accounts_console")return {data:{schedules:window.qaSchedules,fee_groups:[
         {id:"primary",code:"std_basic_1_6",active:true,classes:qaCaps.finance_classes,students_by_year:{year:1}}
-      ],metrics:{expected:350,collected:240,outstanding:110,partial_paid:1},statements:[row]}};
+      ],metrics:{expected:350,collected:240,outstanding:110,partial_paid:1},statements:[window.qaUnpaid?{...row,paid:0,balance:350,status:"unpaid"}:row]}};
       if(name==="finance_payment_register")return {data:{rows:window.qaMulti?Array.from({length:11},(_,i)=>({...row,receipt_no:"TEST-"+i})): [row]}};
       return original(name,args);
     };
@@ -907,6 +908,15 @@ for(const width of [1440,390]){
   assert.match(await page.locator(".ac-key").innerText(),/240/);
   await page.locator(".ac-charts select").selectOption("12");
   assert.equal(await page.locator("#accountantDashAddPayment").innerText(),width===1440?"Record payment":"Fee payments");
+  async function viewDue(){
+    await page.locator(".account-registers .ac-manage>button").last().click();
+    await page.locator(".ac-menu:popover-open").getByText("View statement",{exact:true}).click();
+    await page.locator("#acQuick[open]").waitFor();
+  }
+  await viewDue();
+  assert.equal(await page.locator("#acQuickPay").count(),width===1440?1:0);
+  assert.match(await page.locator("#acQuick").innerText(),/GHS 110.00/);
+  await page.keyboard.press("Escape");
   await capture("dashboard");
   await page.screenshot({style:screenshotStyle,path:"school-screens/accountant-"+width+".png"});
   await page.evaluate(()=>document.querySelector("#accountNav-payments").click());
@@ -959,10 +969,48 @@ for(const width of [1440,390]){
     await page.locator("#financeInvoiceClass").waitFor();
     assert.equal(await page.locator("#financeInvoiceClass option").count(),3);
   }
-  await page.evaluate(async()=>{Object.assign(qaCaps,{financial_hold:true,fee_collect:true,fee_config:true});await EdusentiaShell.navigate("dashboard")});
+  await page.evaluate(async()=>{window.qaUnpaid=true;Object.assign(qaCaps,{financial_hold:true,fee_collect:true,fee_config:true});await EdusentiaShell.navigate("dashboard")});
   await page.locator("#accountNav-settings").waitFor({state:"attached"});
   await page.locator("#accountantDashSettings").waitFor();
   await capture("permitted-dashboard");
+  await viewDue();
+  await page.locator("#acQuick").getByText("Unpaid",{exact:true}).waitFor();
+  const printed=page.waitForEvent("popup");
+  await page.click("#acQuickPrint");
+  const printPage=await printed;
+  assert.match(await printPage.locator("body").innerText(),/QA-01/);
+  assert.match(await printPage.locator("body").innerText(),/GHS 350.00/);
+  await printPage.close();
+  await page.evaluate(()=>window.qaContacts=true);
+  await page.click("#acQuickRemind");
+  await page.locator("#guardianReminderMessage").waitFor();
+  await page.click("#financeDialogClose");
+  await page.evaluate(()=>window.qaContacts=false);
+  for(const mode of ["mismatch","settled","open"]){
+    await page.evaluate(mode=>window.qaQuick=mode,mode);
+    await viewDue();
+    const modal=page.locator("#acQuick");
+    assert(await modal.evaluate(d=>d.scrollWidth<=d.clientWidth+1));
+    if(mode==="open")await page.screenshot({path:"school-screens/office-statement-"+width+".png"});
+    await page.click("#acQuickPay");
+    const payment=page.locator("#financePaymentForm");
+    if(mode!=="open"){
+      await payment.getByText(/account has changed/).waitFor();
+      assert(await payment.locator("[type=submit]").isDisabled());
+      await page.click("#paymentCancel");
+      continue;
+    }
+    await payment.locator("[type=submit]:enabled").waitFor();
+    assert.equal(await payment.locator("[name=student_id]").inputValue(),"learner");
+    assert.equal(await payment.locator("select:disabled").count(),4);
+    await payment.locator("[name=amount]").fill("20");
+    await payment.locator("[type=submit]").click();
+    await page.waitForFunction(()=>window.qaPayment?.amount_value===20&&qaPayment.target_account_id==="quick"&&qaPayment.target_student_id==="learner");
+    await page.locator("#financeDialog[open]").waitFor({state:"hidden"});
+    await page.locator("#accountantDashSettings").waitFor();
+  }
+  await page.evaluate(()=>{window.qaQuick=null;window.qaUnpaid=false});
+
   await page.locator("#accountantDashAddPayment").click();
   await page.locator("#financePaymentForm").waitFor();
   await page.click("#paymentCancel");
