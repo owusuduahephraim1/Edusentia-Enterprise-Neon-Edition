@@ -35,10 +35,17 @@ patch('frontend/guardian-workspace.js','   await download(filename,await familyC
    }
    await download(filename,await familyCopy(title,schoolName,child.full_name,child.class_name||sub,lines),save);`);
 patch('frontend/guardian-workspace.js','()=>saveCopy("Receipt.pdf","Payment receipt",k.class_name,lines)','()=>saveCopy("Receipt.pdf","Payment receipt",k.class_name,lines,p)');
-// Run the existing access-controlled RPC first in the same tenant transaction.
+// Wrap only installed schools’ existing access-controlled RPC results.
 // Add only a server-supplied tenant parameter. No additional browser RPC.
 patch('worker/src/certified-rpc-registry.ts','  const text=spec.setof',`
-  const net=["finance_student_statement","finance_my_children_fees","finance_accounts_console"].includes(operation);
+  let net=false;
+  if(["finance_student_statement","finance_my_children_fees","finance_accounts_console"].includes(operation)){
+    // PostgreSQL resolves function names before CASE evaluation. Select the
+    // query before parsing it, using this tenant's connection only.
+    const [probe]=await tenantTx<any[]>(sql,ctx,txn=>[(txn as any).query("select to_regnamespace('school_momo') is not null as installed",[])]);
+    if(typeof probe[0]?.installed!=="boolean")throw Error("Cannot determine school fee installation");
+    net=probe[0].installed;
+  }
   if(net)values.push(ctx.tenantId);
   const text=net
     ?"select school_momo.net_report($"+values.length+"::uuid,public."+fn+"("+callArgs+")) as result"
