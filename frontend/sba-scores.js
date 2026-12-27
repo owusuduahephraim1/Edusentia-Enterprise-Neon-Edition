@@ -228,7 +228,13 @@
       const shell=window.EdusentiaShell?.state, target=shell?.teacherScoreTarget;
       if(target){
         delete shell.teacherScoreTarget;
-        const scope=approvedScopes().find(x=>x.class_id===target.class_id&&x.subject_id===target.subject_id);
+        const scope=approvedScopes().find(x=>x.class_id===target.class_id&&x.subject_id===target.subject_id&&
+          (target.teacherTerm===undefined||x.term_id===target.teacherTerm));
+        if(target.teacherTerm!==undefined&&state.context.enabled&&!scope){
+          setContent('<section class="panel pad"><h3>No approved register for this assignment</h3><p>'+esc(target.class_name)+' · '+esc(target.subject_name)+'</p><p>Ask your school administrator to confirm the term and subject assignment.</p><button class="button secondary" id="returnToSubjects">Back to My Subjects</button></section>');
+          byId("returnToSubjects").onclick=()=>window.EdusentiaShell.navigate("my_subjects");
+          return;
+        }
         state.classId=target.class_id;state.subject=target.subject_id;
         if(scope)state.term=scope.term_id;
       }

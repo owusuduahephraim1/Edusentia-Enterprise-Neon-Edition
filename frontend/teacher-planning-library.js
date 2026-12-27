@@ -45,8 +45,16 @@
     return result?.result||{};
   }
   async function reload(){
+    const shell=window.EdusentiaShell?.state,target=shell?.teacherLessonTarget;
+    if(target)delete shell.teacherLessonTarget;
     const response=await api().request("/api/teaching-library/context");
     state.context=response?.result||{};
+    if(target&&shell.session===target.session&&!roleReviewer()&&state.context.settings?.enabled===true){
+      const assigned=arr(state.context.assignments).some(a=>a.class_id===target.classId&&a.subject_id===target.subject);
+      const term=arr(state.context.terms).find(t=>t.id===target.term);
+      if(!assigned||!term)throw new Error("This assignment is unavailable in Teacher Library. Check the academic term and teaching assignments.");
+      Object.assign(state,{year:term.academic_year_id,term:term.id,classId:target.classId,subject:target.subject,section:"weekly",planStatus:"all",scheme:""});
+    }
     const years=arr(state.context.academic_years);
     if(!years.some(y=>y.id===state.year))state.year=(years.find(y=>y.is_active)||years[0]||{}).id||"";
     const terms=arr(state.context.terms).filter(t=>t.academic_year_id===state.year);

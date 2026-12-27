@@ -102,7 +102,7 @@ function fixtures(){
     createBillingCheckout:async payload=>{window.qaCheckout=payload;throw Error("Synthetic checkout only");},
     verifyBillingPayment:async ref=>{window.qaVerify=ref;},activateLicense:async code=>{window.qaActivation=code;throw Error("Synthetic code only");},guardianAccountRecords:empty,ghanaProfile:async()=>({profile:{levels:[],evidence:{}}}),ghanaReadiness:empty,ghanaExamReadiness:empty,ghanaAcademicAlignment:empty,ghanaCurriculum:empty,
     request:async(url,options)=>url.endsWith("/personal-mfa")?{enabled:false}:({result:url.includes("school-readiness")?{issues:[{class_name:"Basic 4",subject_name:"Science",teacher:"Test Teacher",issue:"Missing scores",affected:8}],learners:24,published:16,blocked:8,writable:true,ready:false,classes:1}:
-      url.includes("teaching-library/context")&&data.capabilities.role.endsWith("_teacher")?{...config,settings:{enabled:true},assignments:[{class_id:"class",class_name:"Basic 4",subject_id:"arts",subject_name:"Creative Arts"}]}:
+      url.includes("teaching-library/context")&&data.capabilities.role.endsWith("_teacher")?{...config,settings:{enabled:true},assignments:[{class_id:"class",class_name:"Basic 4",subject_id:"arts",subject_name:"Creative Arts"},{class_id:"class",class_name:"Basic 4",subject_id:"s1",subject_name:"Subject 1"}]}:
       url.includes("sba/context")?{...config,enabled:true,assignments:[{class_id:"class",subject_id:"arts",class_name:"Basic 4",subject_name:"Creative Arts"}],scopes:[{class_id:"class",subject_id:"arts",term_id:"term"}]}:
       url.includes("sba/roster")?{rows:rows.map(x=>({...x,enrollment_id:x.id,raw_scores:{}})),components:["TEST1","TEST2","GROUP","PROJECT","EXAM"].map((code,i)=>({code,name:code,id:code,required:true,maximum_score:[20,20,40,20,100][i],weight:[10,10,20,10,50][i]}))}:
       url.includes("archive-records")?(options.body.op==="terms"?[{year:"2026/2027",term:"Term 1",active:true,id:"term"}]:{rows:[],documents:[]}):config})});
@@ -722,7 +722,7 @@ for(const width of [1440,390]){
         const allowed=await page.evaluate(()=>EdusentiaShell.orderedNavItems().map(i=>i.id));
         assert(ids.every(id=>allowed.includes(id)));
         await page.locator('.teach-links [data-dashboard-view="my_subjects"]').click();
-        await page.waitForSelector('#appShell[data-teacher-view="my_subjects"] #content table');
+        await page.waitForSelector('#appShell[data-teacher-view="my_subjects"] #content .ta-tile');
       }
       if(view==="insights"){
         assert.equal(await page.locator("#content .stat-card strong").first().innerText(),"24");
@@ -739,7 +739,13 @@ for(const width of [1440,390]){
         assert.equal(await page.locator("#pageTitle").innerText(),"Archive Records");
       }
       assert.equal(result.overflow,0);
-      if(view==="history")assert.equal(await page.locator(".academic-period-card").count(),1);
+      if(view==="history"){
+        assert.equal(await page.locator(".academic-period-card").count(),1);
+        assert.equal(await page.locator(".ta-records tbody tr:visible").count(),10);
+      }
+      if(view==="teacher_profile")assert.equal(await page.locator(".ta-links .ta-row").count(),3);
+      if(view==="reports")await page.locator(".ta-publication").waitFor();
+      if(view==="insights")await page.locator(".ta-breakdown .ta-meter").first().waitFor();
       if(view==="reports")assert.equal(await page.locator("#reportResults tr:has(.published) [data-report-delete]").count(),0);
       if(view==="students"){
         const footer=page.locator("#studentCertifiedResults footer");
@@ -747,7 +753,14 @@ for(const width of [1440,390]){
         await page.getByText("Showing 11–20 of 24").waitFor();
       }
       if(view==="my_subjects"){
-        assert.equal(await page.locator("#content tbody tr").count(),7);
+        assert.equal(await page.locator("#content .ta-tile").count(),7);
+        const cards=page.locator(".ta-tile");
+        await cards.first().getByText("71.0%").waitFor();
+        assert.equal(await cards.nth(1).locator(".ta-meter b").innerText(),"No scores yet");
+        assert.equal(await page.locator("#content table").count(),0);
+        assert.equal(await cards.first().getByText("Enter scores").count(),1);
+        assert.equal(await cards.first().getByText("Lessons").count(),1);
+        assert.equal(await cards.first().evaluate(e=>e.scrollWidth>e.clientWidth+1),false);
         await page.evaluate(async()=>{
           const original=EdusentiaApi.certifiedRpc;
           EdusentiaApi.certifiedRpc=async (key,args)=>{
@@ -760,9 +773,17 @@ for(const width of [1440,390]){
         const pager=page.locator(".tw-pager");
         assert(await pager.evaluate(p=>Math.abs(p.lastChild.getBoundingClientRect().left-p.firstChild.getBoundingClientRect().right)<=10));
         await pager.getByText("Next").click();
-        assert.equal(await page.locator("#content tbody tr:visible").count(),4);
+        assert.equal(await page.locator("#content .ta-tile:visible").count(),4);
         await pager.getByText("Previous").click();
-        assert.equal(await page.locator("#content tbody tr:visible").count(),10);
+        assert.equal(await page.locator("#content .ta-tile:visible").count(),10);
+        await cards.nth(1).getByText("Lessons").click();
+        await page.waitForSelector('[data-library-tab="weekly"][aria-selected=true]');
+        assert.equal(await page.locator("#teacherLibrarySubject").inputValue(),"s1");
+        await page.evaluate(()=>EdusentiaShell.navigate("my_subjects"));
+        await cards.first().getByText("Enter scores").click();
+        await page.waitForSelector("#returnToSubjects");
+        await page.locator("#returnToSubjects").click();
+        await cards.first().waitFor();
       }
       if(view==="notifications"){
         const inbox=page.locator(".school-inbox"),tabs=inbox.locator(".gw-tabs button");
@@ -800,7 +821,6 @@ for(const width of [1440,390]){
         assert(!(await page.locator("#content").innerText()).includes("Other Teacher"));
         assert((await page.locator("#content").innerText()).includes("Own Teacher"));
       }
-      if(width===390&&view==="my_subjects")assert.equal(await page.locator("#content table").evaluate(t=>getComputedStyle(t).display),"block");
     }
   }
   await page.close();
