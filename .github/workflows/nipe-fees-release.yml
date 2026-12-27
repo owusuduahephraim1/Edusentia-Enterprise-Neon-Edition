@@ -131,7 +131,7 @@ jobs:
           grep -qF '/api/billing/paystack/webhook' "$RUNNER_TEMP/school-fees/"*.js
           echo 'PASS combined portal and Worker build with isolated fee and subscription endpoints'
 
-      - name: Verify serving version, rehearse approval, upload inactive version and verify bindings
+      - name: Verify serving version, attest upload and wait for signed webhook readiness
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

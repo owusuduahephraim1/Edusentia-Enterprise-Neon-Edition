@@ -64,6 +64,18 @@ export async function prepare(e,tenant){
 }
 export async function probe(key){
  const body=JSON.stringify({event:'charge.success',data:{reference:'nonpayment-probe'}});
+ // An old edge may still serve the billing-only Worker after a successful
+ // control-plane promotion. Wait only on the unsigned, non-payment request.
+ for(let attempt=0;attempt<13;attempt++){
+  const r=await fetch('https://api.edusentia.com/api/school-fees/webhook',{method:'POST',redirect:'error',signal:AbortSignal.timeout(9000),
+   headers:{'Content-Type':'application/json','Paystack-Signature':'invalid'},body});
+  if(r.status===401)break;
+  const data=await r.json().catch(()=>null);
+  const stale=r.status===403&&(data?.error?.code==='origin_denied'||data?.code==='origin_denied');
+  ensure(stale&&attempt<12,'School webhook probe failed HTTP '+r.status+(stale?' origin denied':data?' JSON':' non-JSON'));
+  if(!attempt)console.log('Waiting for billing-only edge to update');
+  await new Promise(resolve=>setTimeout(resolve,5000));
+ }
  const t=Math.floor(Date.now()/1000);
  const sig=createHmac('sha512',key).update(t+'.'+body).digest('hex');
  for(const [header,status] of [['invalid',401],['t='+t+',v1=whk_probe:'+sig,200]]){
