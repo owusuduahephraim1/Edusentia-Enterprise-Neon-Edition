@@ -33,3 +33,7 @@ Use Check payment on a pending or expired payment if the callback is missing. A 
 ### Installation rehearsal
 
 Run the candidate workflow in disposable PostgreSQL first. The tenant installer checks the active school against the expected UUID and database name, verifies required ledger columns and permissions, and rejects existing installations. A fresh installation has no approvals, activations or orders. The workflow tests rollback and rejects inherited runtime writes. Always run the migration inside one transaction with stop-on-error. Roll back on any error. Never drop a populated schema to retry an installation.
+
+### Independent review for a personal pilot
+
+A designation alone cannot activate a pilot. Use three distinct active members of the same school. The parent must have an active student link. The assigned accountant signs in with MFA and checks the masked destination against independently obtained ownership, school authorization and written provider evidence before confirming the specific revision. Only the named system administrator can then enable it. The operator must verify the evidence separately. The application cannot authenticate external documents. Role and link checks run again at activation, reservation and posting. A payment that arrives after loss of eligibility goes to review.

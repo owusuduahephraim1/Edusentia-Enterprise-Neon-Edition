@@ -19,6 +19,24 @@
    const pilot=data.pilot;
    const beneficiary=pilot?.personal&&pilot.holder?'Temporary MTN wallet holder · '+pilot.holder:'';
    if(beneficiary)panel.append(make('p',beneficiary));
+   if(data.approval?.awaitingReview)panel.append(make('p','Waiting for independent accountant review.'));
+   if(data.review){
+    const r=data.review;
+    panel.append(make('h3','Independent pilot review'),
+     make('p','Temporary personal MTN wallet · '+r.holder+' · ending '+r.last4+' · expires '+new Date(r.expires).toLocaleString()));
+    if(r.reviewed)panel.append(make('p','Accountant review recorded.'));
+    else{
+     const button=make('button','Confirm independent review');
+     button.type='button';
+     const note=make('p','Check the school authorization, provider eligibility and wallet ownership evidence. Confirmation leaves activation with the school administrator.');
+     button.onclick=async()=>{
+      button.disabled=true;
+      try{await api({op:'reviewPilot',revision:r.revision});location.reload()}
+      catch{note.textContent='Review could not be confirmed. Refresh and check the current approval.'}
+     };
+     panel.append(note,button);
+    }
+   }
    const updates=data.orders.filter(o=>o.updated).sort((a,b)=>Date.parse(b.updated)-Date.parse(a.updated));
    if(updates.length){
     const last=updates[0],info=make('p','Latest update · '+(last.refunded>0?'Net paid '+money(last.net_pesewas):money(last.amount))+' · '+(last.cases?.[0]?.kind||last.state)+' · '+new Date(last.updated).toLocaleString('en-GB',{timeZone:'Africa/Accra'}));

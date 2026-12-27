@@ -13,7 +13,7 @@ const db=new pg.Client({database:'edusentia_fqa_000001',host:'/var/run/postgresq
 await db.connect();
 try{
  const sql=async(strings,...values)=>(await db.query(strings.reduce((q,s,i)=>q+(i?'$'+i:'')+s,''),values)).rows;
- const tenant=uuid(),parent=uuid(),signer=uuid(),second=uuid(),a=uuid(),b=uuid(),c=uuid(),d=uuid();
+ const tenant=uuid(),parent=uuid(),signer=uuid(),reviewer=uuid(),second=uuid(),a=uuid(),b=uuid(),c=uuid(),d=uuid();
  const route={code:'FQA-000001',id:tenant,name:'Fixture School',subaccount:'ACCT_school',wallet:'0551234987',current:true,approved:true};
  const env={SCHOOL_MOMO_ROUTES:JSON.stringify([route]),SCHOOL_MOMO_WEBHOOK_SECRET:'whsec_fixture'};
  assert.throws(()=>gateway.school({...env,SCHOOL_MOMO_ROUTES:JSON.stringify([route,{...route,id:uuid(),code:'FQA-000002',subaccount:'ACCT_other'}])},route.code));
@@ -29,8 +29,8 @@ try{
 
  `);
  await db.query(file('school-contract.sql'));
- await sql`insert into app.tenant_memberships values(${tenant},${parent},'parent_guardian','active'),(${tenant},${second},'parent_guardian','active'),(${tenant},${signer},'accountant','active'),(gen_random_uuid(),${a},'accountant','active')`;
- await sql`insert into profiles values(${signer},true,'accountant'),(${a},true,'accountant')`;
+ await sql`insert into app.tenant_memberships values(${tenant},${parent},'parent_guardian','active'),(${tenant},${second},'parent_guardian','active'),(${tenant},${signer},'system_admin','active'),(${tenant},${reviewer},'accountant','active'),(gen_random_uuid(),${a},'accountant','active')`;
+ await sql`insert into profiles values(${signer},true,'system_admin'),(${reviewer},true,'accountant'),(${parent},true,'parent_guardian'),(${second},true,'parent_guardian'),(${a},true,'accountant')`;
 
  await sql`insert into students(id) values(${a}),(${b})`;
  await sql`insert into finance_hold_overrides(student_id,mode,reason) values(${b},'force_lock','Fixture')`;
@@ -70,7 +70,7 @@ try{
  assert.equal((await dispatch()).outstanding,10);
  console.log('PASS generated fee statement route before and after optional school installation');
  const approve=async(destination,tester=null,wallet=route.wallet,holder=null)=>sql`insert into school_momo.approvals(tenant,destination,wallet_digest,personal_pilot,tester,school_signer,reviewer,school_evidence,provider_evidence,expires_at)
- values(${tenant},${destination},${createHash('sha256').update(holder?JSON.stringify(['pilot-v1',tenant,route.code,route.name,destination,wallet,holder]):[tenant,destination,wallet].join('|')).digest('hex')},${!!holder},${tester},${signer},gen_random_uuid(),gen_random_uuid(),gen_random_uuid(),case when ${!!tester} then clock_timestamp()+interval '1 hour' end)`;
+ values(${tenant},${destination},${createHash('sha256').update(holder?JSON.stringify(['pilot-v1',tenant,route.code,route.name,destination,wallet,holder]):[tenant,destination,wallet].join('|')).digest('hex')},${!!holder},${tester},${signer},${reviewer},gen_random_uuid(),gen_random_uuid(),case when ${!!tester} then clock_timestamp()+interval '1 hour' end)`;
  let tx;
  const fake=async(_,url,body)=>{
   if(url.startsWith('subaccount/'))return dest;
@@ -145,7 +145,7 @@ try{
  assert.equal((await sql`select * from school_momo.notices`).length,2);
  assert.equal((await sql`select * from family_alerts where recipient=${parent} and tenant_id=${tenant}`).length,2);
  assert.equal((await sql`select * from family_alerts`).length,2);
- assert.deepEqual(await sql`select recipient_id from notifications`,[{recipient_id:signer}]);
+ assert.deepEqual(await sql`select recipient_id from notifications`,[{recipient_id:reviewer}]);
  const statement=async()=> (await sql`select finance_student_statement(${a}) as st`)[0].st;
  const paid=await statement();
  assert.equal(paid.outstanding,0);assert.equal(paid.accounts[0].paid,10);
@@ -267,6 +267,10 @@ try{
  await db.query('savepoint bad_approval');
  await assert.rejects(approve('ACCT_new',null,'0550000001',holder),e=>e.code==='23514');
  await db.query('rollback to savepoint bad_approval; release savepoint bad_approval');
+ await db.query('savepoint wrong_team');
+ await sql`update profiles set active=false where id=${reviewer}`;
+ await assert.rejects(approve('ACCT_new',parent,'0550000001',holder),e=>e.code==='42501');
+ await db.query('rollback to savepoint wrong_team; release savepoint wrong_team');
  await approve('ACCT_new',parent,'0550000001',holder);
  assert.equal((await list()).enabled,false);
  assert.equal((await sql`select school_momo.finalize(${pending.ref},${tenant},${route.subaccount},1500,'502','mobile_money') state`)[0].state,'review');
@@ -279,7 +283,27 @@ try{
  const activatePilot={...enable,expected:route.subaccount};
  // A school label alone cannot stand in for a personal beneficiary.
  assert.equal((await call(activatePilot,admin)).status,409);
+ const accountant={...admin,role:'accountant',userId:reviewer};
+ const reviewData=(await list(accountant)).review;
+ assert.equal(reviewData.reviewed,false);
+ assert.equal((await list()).review,undefined);
+ const confirmPilot={op:'reviewPilot',revision:reviewData.revision};
+ assert.equal((await call(confirmPilot,accountant)).status,409);
  Object.assign(dest,{business_name:holder,account_name:holder});
+ assert.equal((await call(activatePilot,admin)).status,409);
+ for(const other of [ctx,admin,{...accountant,userId:a},{...accountant,assuranceLevel:1}]){
+   assert.equal((await call(confirmPilot,other)).status,409);
+ }
+ assert.equal((await call({...confirmPilot,revision:'0'},accountant)).status,409);
+ assert.equal((await call(confirmPilot,accountant)).status,200);
+ assert.equal((await list(accountant)).review.reviewed,true);
+ assert.equal((await list()).enabled,false);
+ await list(admin);
+ await db.query('savepoint inactive_team');
+ await sql`update profiles set active=false where id=${reviewer}`;
+ await assert.rejects(sql`select school_momo.opt_in(${tenant},${route.subaccount},true)`,e=>e.code==='42501');
+ await db.query('rollback to savepoint inactive_team; release savepoint inactive_team');
+ console.log('PASS separate accountant review, MFA, wrong reviewer, inactive profile and stale revision');
  assert.throws(()=>gateway.requireWallet({...dest,account_name:'Wrong Holder'},route));
  assert.throws(()=>gateway.requireWallet({...dest,is_verified:false},route));
  assert.throws(()=>gateway.requireWallet(dest,{...route,pilotHolder:undefined}));
