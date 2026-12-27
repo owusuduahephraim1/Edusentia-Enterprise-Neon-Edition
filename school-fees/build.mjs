@@ -10,6 +10,7 @@ for(const file of ['momo.mjs','school-fees.ts'])copy(file,'worker/src');
 for(const file of ['tsconfig.json','package.json'])cpSync('worker/'+file,join(out,'worker',file));
 function patch(file,match,insert){
  const path=join(out,file),s=readFileSync(path,'utf8');
+ if(file.startsWith('frontend/')&&s.includes(insert))return;
  if(s.split(match).length!==2)throw Error(file+' integration point changed: '+match);
  writeFileSync(path,s.replace(match,()=>insert));
 }
@@ -18,10 +19,10 @@ patch('worker/src/index.ts',"pathname==='/api/billing/paystack/webhook'","(pathn
 patch('worker/src/routes.ts','export async function route(', 'import {schoolFees,feeHook} from "./school-fees";\nexport async function route(');
 patch('worker/src/routes.ts','  // Public card verification', '  if(method==="POST"&&p==="/api/school-fees/webhook")return feeHook(request,env);\n  // Public card verification');
 patch('worker/src/routes.ts','  const billingResponse=', '  if(method==="POST"&&p==="/api/school-fees")return schoolFees(request,env,ctx);\n  const billingResponse=');
-patch('frontend/index.html','</head>','<link rel="stylesheet" href="checkout.css"><script src="checkout.js"></script></head>');
-patch('frontend/guardian-workspace.js','  const root=by(".gw");','  const root=by(".gw");\n  if(id==="family_fees"&&root)void window.mountSchoolFees(root,fees.value?.children);');
-patch('frontend/accountant-content.js',"function overview(root,data,caps){","function overview(root,data,caps){\n   const slot=document.createElement('div');queueMicrotask(()=>{if(root.isConnected){root.append(slot);void window.mountSchoolFees(slot)}});");
-patch('frontend/finance-accounts.js','    await renderTab()}','    await renderTab();if(S.role==="system_admin"){const body=byId("financeTabBody");if(body)void window.mountSchoolFees(body)}}');
+patch('frontend/index.html','<link rel="stylesheet" href="enterprise-workspace-sky-theme.css','<link rel="stylesheet" href="checkout.css"><script src="checkout.js"></script>\n<link rel="stylesheet" href="enterprise-workspace-sky-theme.css');
+patch('frontend/guardian-workspace.js','  const root=by(".gw");','  const root=by(".gw");\n  if(id==="family_fees"&&root)void window.mountSchoolFees?.(root,fees.value?.children);');
+patch('frontend/accountant-content.js',"function overview(root,data,caps){","function overview(root,data,caps){\n   const slot=document.createElement('div');queueMicrotask(()=>{if(root.isConnected){root.append(slot);void window.mountSchoolFees?.(slot)}});");
+patch('frontend/finance-accounts.js','    await renderTab()}','    await renderTab();if(S.role==="system_admin"){const body=byId("financeTabBody");if(body)void window.mountSchoolFees?.(body)}}');
 // Re-authorize the payment at download time in case the dialog has gone stale.
 patch('frontend/guardian-workspace.js','async function saveCopy(filename,title,sub,lines){','async function saveCopy(filename,title,sub,lines,payment){');
 patch('frontend/guardian-workspace.js','   await download(filename,await familyCopy(title,schoolName,k.full_name,sub,lines),save);',`
