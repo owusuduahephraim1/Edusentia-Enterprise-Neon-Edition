@@ -9,15 +9,11 @@ begin
  if not pg_try_advisory_xact_lock(hashtextextended('school-momo-install:'||current_database(),0)) then
    raise exception 'School payment installation already running';
  end if;
- if to_regnamespace('school_momo') is not null then
-   raise exception 'Existing school payment schema requires review';
- end if;
  if not exists(select from app.tenants where id=target and status='active'
      and 'edusentia_'||lower(replace(code,'-','_'))=current_database())
     or (select count(*) from app.tenants where status='active')<>1
  then raise exception 'Wrong school'; end if;
  if current_user='edusentia_worker_runtime' or to_regrole('edusentia_worker_runtime') is null
-   or not has_database_privilege(current_database(),'CREATE')
    or not has_table_privilege('public.finance_fee_accounts','UPDATE')
    or not has_table_privilege('public.finance_fee_transactions','INSERT')
    or not has_table_privilege('public.finance_fee_allocations','INSERT')
@@ -44,8 +40,28 @@ begin
    then raise exception 'Missing or inaccessible payment dependency'; end if;
  end loop;
 end $preflight$;
-create schema school_momo;
-revoke all on schema school_momo from public;
+-- Only a reviewed, empty, database-owner-provisioned namespace may be reused.
+do $namespace$
+declare ns oid:=to_regnamespace('school_momo');
+begin
+ if ns is null then
+   if not has_database_privilege(current_database(),'CREATE') then
+     raise exception 'Database owner must provision the isolated school_momo namespace first';
+   end if;
+   create schema school_momo;
+   revoke all on schema school_momo from public;
+   grant usage on schema school_momo to edusentia_worker_runtime;
+ elsif current_user<>'edusentia_runtime'
+   or not exists(select from pg_namespace n join pg_database d on d.datdba=n.nspowner
+     where d.datname=current_database() and n.oid=ns)
+   or not has_schema_privilege(ns,'CREATE') or not has_schema_privilege(ns,'USAGE')
+   or not has_schema_privilege('edusentia_worker_runtime',ns,'USAGE')
+   or has_schema_privilege('edusentia_worker_runtime',ns,'CREATE')
+   or exists(select from pg_namespace n, lateral aclexplode(coalesce(n.nspacl,acldefault('n',n.nspowner))) a
+      where n.oid=ns and a.grantee not in (n.nspowner,current_user::regrole::oid,'edusentia_worker_runtime'::regrole::oid))
+   or exists(select from pg_depend where refclassid='pg_namespace'::regclass and refobjid=ns)
+ then raise exception 'Existing school payment schema requires review'; end if;
+end $namespace$;
 -- Only the independent operator can insert an approval. The school
 -- runtime cannot author approvals or edit their evidence and expiry.
 create table school_momo.approvals(
@@ -229,7 +245,6 @@ end $$;
 revoke all on all functions in schema school_momo from public;
 revoke all on all tables in schema school_momo from public;
 grant execute on function school_momo.confirm_review(uuid,bigint) to edusentia_worker_runtime;
-grant usage on schema school_momo to edusentia_worker_runtime;
 grant execute on function school_momo.reserve(uuid,text,text,jsonb),school_momo.finalize(text,uuid,text,bigint,text,text) to edusentia_worker_runtime;
 grant select on school_momo.notices,school_momo.orders to edusentia_worker_runtime;
 

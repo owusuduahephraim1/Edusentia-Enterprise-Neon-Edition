@@ -37,3 +37,9 @@ Run the candidate workflow in disposable PostgreSQL first. The tenant installer 
 ### Independent review for a personal pilot
 
 A designation alone cannot activate a pilot. Use three distinct active members of the same school. The parent must have an active student link. The assigned accountant signs in with MFA and checks the masked destination against independently obtained ownership, school authorization and written provider evidence before confirming the specific revision. Only the named system administrator can then enable it. The operator must verify the evidence separately. The application cannot authenticate external documents. Role and link checks run again at activation, reservation and posting. A payment that arrives after loss of eligibility goes to review.
+
+### Separate schema owner
+
+The protected Nipe check verifies the registry and ledger with the deployment login and inspects the database owner's schema capability separately. A pass means the two prerequisites are present. It does not execute DDL, authenticate the owner or authorize a release.
+
+Only after release review, the database owner can run provision-namespace.sql inside a transaction with fees.expected_database set locally to the approved isolated database name. This creates an empty namespace with CREATE limited to that namespace for the installer and USAGE for the Worker. Never grant database CREATE to the application. Then use the normal installer transaction with fees.expected_tenant set independently. An occupied or unexpected namespace is rejected. If the second transaction fails, roll it back and have the owner inspect the empty namespace before retrying. Never use CASCADE. A protected check after provisioning flags an existing schema for review.

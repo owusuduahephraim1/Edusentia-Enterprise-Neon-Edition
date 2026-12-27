@@ -4,10 +4,10 @@ import {spawnSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 const source=readFileSync(new URL('./install.sql',import.meta.url),'utf8');
-if(createHash('sha256').update(source).digest('hex')!=='12c1fd8ad501129a545d1327b63eaadf4c085617cbaf9c59f0de05903ab886e1')
+if(createHash('sha256').update(source).digest('hex')!=='0f9e3217da21c60db1b2d0f51fa1d67492066e9946dde80d0db199639b8ce682')
  throw Error('Re-review changed installer before checking production');
 const end='end $preflight$;';
-if(!source.includes(end+'\ncreate schema school_momo;'))throw Error('Preflight boundary changed');
+if(!source.includes(end+'\n-- Only a reviewed,'))throw Error('Preflight boundary changed');
 const preflight=source.slice(0,source.indexOf(end)+end.length);
 if(process.argv[2]==='--validate'){
  console.log('PASS reviewed preflight boundary');
@@ -26,10 +26,17 @@ function check(db,statement,stage){
  END $identity$;
  ${statement}
  ROLLBACK;`;
- const r=spawnSync('psql',['-XqAtw','-v','ON_ERROR_STOP=1'],{input,encoding:'utf8',timeout:30000,
+ const r=spawnSync('psql',['-XqAtw','-v','ON_ERROR_STOP=1','-v','VERBOSITY=verbose'],{input,encoding:'utf8',timeout:30000,
   env:{PATH:process.env.PATH,PGHOST:u.hostname,PGDATABASE:db,PGUSER:REQUIRED_ROLE,
     PGPASSWORD:decodeURIComponent(u.password),PGSSLMODE:'verify-full',PGSSLROOTCERT:'/etc/ssl/certs/ca-certificates.crt',PGCONNECT_TIMEOUT:'10'}});
- if(r.status!==0||r.stdout.trim()!=='ready')throw Error('Read-only check failed at '+stage);
+ if(r.status!==0||r.stdout.trim()!=='ready'){
+  const state=r.stderr?.match(/ERROR:\s+([0-9A-Z]{5}):/)?.[1];
+  const reason=['Wrong school','School payment installer permissions incomplete',
+   'School payment installation already running','Missing or inaccessible payment dependency',
+   'Identity mismatch','Owner provisioning unavailable','Existing schema requires review']
+   .find(label=>r.stderr?.includes(label));
+  throw Error([stage,reason||'check failed',state||'no SQL state'].join(' / '));
+ }
  console.log('PASS '+stage);
 }
 check('edusentia',`select 'ready' from platform.tenant_control where tenant_code='NIS-000001'
@@ -39,3 +46,13 @@ check(school,`do $scope$ begin
  end $scope$;
  ${preflight}
  select 'ready';`,'isolated school and ledger preflight');
+check(school,`do $owner$ begin
+ if to_regnamespace('school_momo') is not null then raise exception 'Existing schema requires review'; end if;
+ if not exists(select from pg_database d join pg_roles r on r.oid=d.datdba
+    where d.datname=current_database() and r.rolname='edusentia_provisioner_login'
+    and r.rolcanlogin and has_database_privilege(r.oid,d.oid,'CREATE'))
+    or has_database_privilege('edusentia_worker_runtime',current_database(),'CREATE')
+ then raise exception 'Owner provisioning unavailable'; end if;
+ end $owner$;
+ select 'ready';`,'database owner schema capability');
+console.log('Read-only checks complete. Separate owner provisioning required before installation.');
