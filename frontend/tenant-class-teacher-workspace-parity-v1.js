@@ -126,7 +126,7 @@
       paginate(host,rows.length);
     }catch(error){host.innerHTML=pageError(error);}
   }
-  function paginate(host,count){
+  function paginate(host,count,index=0){
     if(count<=10)return;
     const footer=document.createElement("footer"),rows=host.querySelectorAll("tbody tr");
     footer.className="panel-footer";host.append(footer);
@@ -137,7 +137,7 @@
       prev.disabled=!start;next.disabled=start+10>=count;
       prev.onclick=()=>draw(start-10);next.onclick=()=>draw(start+10);
     }
-    draw(0);
+    draw(Math.floor(index/10)*10);
   }
   async function renderMyClass(){
     byId("content").innerHTML=sectionHead("My Class","Assigned learners, subjects, and report completion")+loading("Loading class workspace");
@@ -453,29 +453,42 @@
     downloadBlob(safeTranscriptName(student.full_name)+"_academic_history.csv",new Blob([lines.join("\n")],{type:"text/csv;charset=utf-8"}));
   }
   async function renderTeacherHistory(){
+    const generation=Symbol(),session=state().session;
+    local.historyRequest=generation;
+    const valid=()=>local.historyRequest===generation&&session===state().session&&state().view==="history";
     byId("content").innerHTML=sectionHead("Student Academic History","Cumulative records, lifecycle events, transcripts, and public verification")+loading("Loading student history");
     try{
       const search=String(local.history.search||"").trim();
       const found=await certifiedAllRows("search_students_v5",{search_text:search,target_class_id:null,target_status:null,archive_filter:"active"});
+      if(!valid())return;
       const students=arr(found?.rows).map(row=>({...row,full_name:row.full_name||[row.first_name,row.middle_name,row.last_name].filter(Boolean).join(" ")}));
       if(local.history.studentId&&!students.some(row=>String(row.id)===String(local.history.studentId)))local.history.studentId="";
       const selected=local.history.studentId||students[0]?.id||"";local.history.studentId=selected;
       const data=selected?await certified("get_student_academic_history",{target_student_id:selected}):null;
+      if(!valid())return;
       const transcript=obj(data?.transcript),student=obj(transcript.student),records=window.EdusentiaOfficialTranscriptPdf?.published(transcript)??arr(transcript.academic_records),lifecycle=arr(transcript.lifecycle),issuances=arr(data?.issuances);
-      const studentOptions='<option value="">'+(students.length?"Select student":"No accessible students")+'</option>'+students.map(row=>'<option value="'+esc(row.id)+'" '+(String(row.id)===String(selected)?"selected":"")+'>'+esc((row.full_name||"Student")+(row.admission_no?" • "+row.admission_no:""))+'</option>').join("");
       const hasRecords=records.length>0,disabled=hasRecords?"":" disabled";
       byId("content").innerHTML=sectionHead("Student Academic History","Cumulative records, lifecycle events, transcripts, and public verification")+
-        '<section class="panel pad"><div class="form-grid"><label class="field"><span>Find student</span><input id="teacherHistorySearch" type="search" value="'+esc(search)+'" placeholder="Search name or admission number"></label><label class="field"><span>Student</span><select id="teacherHistoryStudent">'+studentOptions+'</select></label></div></section>'+
+        '<section class="panel ta-records"><div class="panel-header"><h3>Academic records</h3></div><div class="form-grid"><label class="field"><span>Find student</span><input id="teacherHistorySearch" type="search" value="'+esc(search)+'" placeholder="Search learner or ID"></label></div></section>'+
         (student.id?'<section class="panel pad transcript-profile" style="margin-top:18px"><div class="section-title"><span class="teacher-avatar">'+esc(initials(student.full_name))+'</span><h4>'+esc(student.full_name||"Student")+'</h4>'+status(student.status||"active")+'</div><div class="metric-row wrap"><div class="metric"><span>Admission number</span><strong>'+esc(student.admission_no||"—")+'</strong></div><div class="metric"><span>Academic periods</span><strong>'+records.length+'</strong></div><div class="metric"><span>Transcript issuances</span><strong>'+issuances.length+'</strong></div></div><div class="button-row" style="margin-top:15px"><button class="button ghost" id="teacherTranscriptPreview" type="button"'+disabled+'>Preview transcript</button><button class="button outline" id="teacherTranscriptDownload" type="button"'+disabled+'>Download transcript preview</button><button class="button secondary" id="teacherTranscriptCsv" type="button">Export CSV</button></div><div class="eds-tr-rule" style="margin-top:12px;padding:10px 12px;border-radius:10px;background:#f8fafc;border:1px solid #dbe4ef;color:#475569;font-size:13px">Transcript includes only approved and published results. Transcript rule: latest currently valid published report per term only.</div></section>'+
         '<section class="panel" style="margin-top:18px"><div class="panel-header"><div><h3>Published Academic Results</h3><p>Official transcript source • currently valid published results organized term by term</p></div></div><div class="panel-body">'+(records.length?records.map(historyRecordHtml).join(""):empty("No cumulative academic record is available yet."))+'</div></section>'+
         '<section class="panel pad" style="margin-top:18px"><div class="section-title"><h4>Lifecycle</h4><span class="status">'+lifecycle.length+' events</span></div>'+(lifecycle.length?'<div class="timeline">'+lifecycle.map(item=>'<div class="timeline-item"><span class="timeline-dot"></span><div class="timeline-copy"><strong>'+esc(String(item.event_type||"Update").replaceAll("_"," "))+'</strong><small>'+esc(formatDate(item.effective_date))+(item.from_class_name?" • "+esc(item.from_class_name):"")+(item.to_class_name?" → "+esc(item.to_class_name):"")+(item.reason?" • "+esc(item.reason):"")+'</small></div></div>').join("")+'</div>':'<p class="help-text">No lifecycle events recorded.</p>')+'</section>'+
         '<section class="panel" style="margin-top:18px"><div class="panel-header"><div><h3>Transcript issuances</h3><p>Official transcript history is read-only in the teacher workspace.</p></div></div>'+(issuances.length?'<div class="table-wrap"><table><thead><tr><th>Issued</th><th>Purpose</th><th>Status</th></tr></thead><tbody>'+issuances.map(item=>'<tr><td>'+esc(formatDateTime(item.issued_at))+'</td><td>'+esc(item.purpose||"Academic transcript")+'</td><td>'+status(item.status||"valid")+'</td></tr>').join("")+'</tbody></table></div>':'<div class="panel-body"><p class="muted">No official transcript has been issued.</p></div>')+'</section>':
         '<section class="panel pad" style="margin-top:18px">'+empty("Select an accessible student to view academic history.")+'</section>');
-      byId("teacherHistoryStudent")?.addEventListener("change",()=>{local.history.studentId=byId("teacherHistoryStudent").value;renderTeacherHistory();});
+      const list=byId("teacherHistorySearch").closest(".ta-records");
+      const register=document.createElement("div");list.append(register);
+      register.className="table-wrap";
+      register.innerHTML=students.length?'<table><thead><tr><th>Student</th><th>Class</th><th>Status</th><th>Action</th></tr></thead><tbody>'+students.map(r=>'<tr><td><strong>'+esc(r.full_name)+'</strong><small>'+esc(r.admission_no||"")+'</small></td><td>'+esc(r.class_name||"—")+'</td><td>'+status(r.status||"active")+'</td><td><button class="button secondary small" type="button">Open</button></td></tr>').join("")+'</tbody></table>':empty("No matching students.");
+      register.querySelectorAll("button").forEach((b,i)=>b.onclick=async()=>{
+        local.history.studentId=students[i].id;
+        await renderTeacherHistory();
+        byId("content").querySelector(".transcript-profile")?.scrollIntoView({block:"start"});
+      });
+      paginate(list,students.length,Math.max(0,students.findIndex(r=>r.id===selected)));
       window.EdusentiaOfficialTranscriptPdf?.bind(transcript,"teacher");
       byId("teacherTranscriptCsv")?.addEventListener("click",()=>exportTeacherTranscriptCsv(transcript));
-      let timer;byId("teacherHistorySearch")?.addEventListener("input",()=>{clearTimeout(timer);timer=setTimeout(()=>{local.history.search=byId("teacherHistorySearch").value.trim();local.history.studentId="";renderTeacherHistory();},250);});
-    }catch(error){byId("content").innerHTML=sectionHead("Student Academic History","Cumulative records, lifecycle events, transcripts, and public verification")+pageError(error);}
+      let timer;byId("teacherHistorySearch")?.addEventListener("input",()=>{clearTimeout(timer);timer=setTimeout(()=>{if(!valid())return;local.history.search=byId("teacherHistorySearch").value.trim();local.history.studentId="";renderTeacherHistory();},250);});
+    }catch(error){if(!valid())return;byId("content").innerHTML=sectionHead("Student Academic History","Cumulative records, lifecycle events, transcripts, and public verification")+pageError(error);}
   }
 
   // The unfiltered analytics summary covers the whole school. Teachers use
@@ -995,7 +1008,88 @@
     teacherDay(root,grid,period,links,allowed);
   }
   // Shared academic context, kept separate from the application's page banner.
+  function teacherDetails(root,view){
+    const allowed=id=>S.orderedNavItems().some(x=>x.id===id);
+    const action=(host,id,icon,name,hint,run)=>{
+      const el=document.createElement("button");el.dataset.destination=id;el.type="button";el.className="ta-row";
+      el.innerHTML=vector(icon)+"<span><b>"+esc(name)+"</b><small>"+esc(hint)+"</small></span><span aria-hidden='true'>›</span>";
+      el.onclick=run;host.append(el);
+    };
+    if(view==="teacher_library"){
+      const tab=root.querySelector(".teacher-workspace-tab[aria-selected=true]");
+      if(tab&&!tab.dataset.positioned){
+        tab.dataset.positioned="1";
+        const area=tab.parentElement;
+        area.scrollLeft=Math.max(0,tab.offsetLeft-area.offsetLeft-12);
+      }
+    }
+    if(view==="teacher_profile"){
+      const profile=root.querySelector(".teacher-profile-layout");
+      if(!profile||profile.querySelector(".ta-links"))return;
+      const host=document.createElement("section");host.className="panel ta-links";
+      host.innerHTML='<div class="panel-header"><h3>Teaching responsibilities</h3></div>';
+      profile.firstElementChild.after(host);
+      if(allowed("my_subjects"))action(host,"my_subjects","book","Subject allocations","Assigned subjects and classes",()=>nav("my_subjects"));
+      if(allowed("timetable"))action(host,"timetable","calendar","Weekly schedule","View teaching periods",()=>nav("timetable"));
+      if(allowed("notifications"))action(host,"notifications","bell","Notification preferences","School and academic updates",async()=>{
+        await nav("notifications");
+        if(state().view==="notifications")root.querySelector(".school-inbox .gw-tabs button:last-child")?.click();
+      });
+    }
+    if(view==="archive_records"){
+      const main=root.querySelector("#ar-main"),term=root.querySelector('select[data-field="term"]');
+      if(!main||!term||main.previousElementSibling?.classList.contains("ta-links"))return;
+      const prior=[...term.options].filter(o=>o.value&&!o.selected&&!o.textContent.includes("· Current"));
+      if(!prior.length)return;
+      const host=document.createElement("section");host.className="panel ta-links";
+      host.innerHTML='<div class="panel-header"><h3>Other archived terms</h3></div>';
+      main.before(host);
+      const year=root.querySelector('select[data-field="year"]')?.selectedOptions[0]?.textContent;
+      for(const option of prior)action(host,"archive","paper",[year,option.textContent].filter(Boolean).join(" · "),"View archived records",()=>{
+        term.value=option.value;term.dispatchEvent(new Event("change",{bubbles:true}));
+      });
+    }
+    if(view!=="insights"||!allowed("sba_scores"))return;
+    const chart=root.querySelector(".tw-charts");
+    if(!chart||root.querySelector(".ta-breakdown"))return;
+    const term=byId("insightsTerm")?.value,group=byId("insightsClass")?.value;
+    if(!term)return;
+    const holder=document.createElement("section");holder.className="panel ta-breakdown";
+    holder.innerHTML='<div class="panel-header"><h3>Assessment breakdown</h3><button class="button secondary small">Score register</button></div><div class="ta-pad"><label class="field"><span>Class and subject</span><select></select></label><div role="status">Loading assigned assessments…</div></div>';
+    chart.after(holder);
+    const select=holder.querySelector("select"),display=holder.querySelector("[role=status]"),link=holder.querySelector("button");
+    link.disabled=true;select.disabled=true;
+    const active=()=>holder.isConnected&&state().view==="insights";
+    api().request("/api/sba/context").then(({result:c})=>{
+      if(!active())return;
+      const list=arr(c?.assignments).filter(a=>c.enabled&&(!group||group===a.class_id)&&arr(c.scopes).some(s=>
+        s.term_id===term&&s.subject_id===a.subject_id&&s.class_id===a.class_id));
+      if(!list.length){display.textContent="No approved assessments for this selection.";select.parentElement.hidden=true;return;}
+      list.forEach((a,i)=>select.add(new Option(a.class_name+" · "+a.subject_name,String(i))));
+      select.disabled=link.disabled=false;
+      link.onclick=()=>{state().teacherScoreTarget={...list[select.selectedIndex],teacherTerm:term};nav("sba_scores");};
+      let token=0;
+      select.onchange=async()=>{
+        const current=++token,a=list[select.selectedIndex];
+        display.textContent="Loading component scores…";
+        try{
+          const query=new URLSearchParams({term_id:term,class_id:a.class_id,subject_id:a.subject_id});
+          const {result}=await api().request("/api/sba/roster?"+query);
+          if(!active()||current!==token)return;
+          display.innerHTML=arr(result?.components).map(c=>{
+            const maximum=Number(c.maximum_score);
+            const marks=arr(result.rows).map(r=>r.raw_scores?.[c.id]).filter(v=>v!=null&&v!==""&&maximum>0&&v>=0&&v<=maximum);
+            const pct=marks.length?100*marks.reduce((sum,v)=>sum+Number(v),0)/marks.length/maximum:null;
+            return '<div class="ta-meter"><div>'+esc(c.code||c.name)+' · '+esc(c.weight)+'% weight<b>'+(pct==null?"No scores yet":pct.toFixed(1)+"%")+'</b></div><div class="ta-track"><i style="width:'+(pct||0)+'%"></i></div></div>';
+          }).join("")||"No assessment components available.";
+        }catch{if(active()&&current===token)display.textContent="Assessment scores unavailable.";}
+      };
+      select.onchange();
+    }).catch(()=>{if(active())display.textContent="Assessment breakdown unavailable.";});
+  }
+
   function teacherRegisters(root,view){
+    teacherDetails(root,view);
     if(["notifications","dashboard","student_services"].includes(view))return;
     if(!root.querySelector(".panel,.ta-assignments,.ar-root,.ssp"))return;
     const boot=state().boot;

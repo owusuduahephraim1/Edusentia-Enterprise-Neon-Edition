@@ -739,7 +739,13 @@ for(const width of [1440,390]){
         assert.equal(await page.locator("#pageTitle").innerText(),"Archive Records");
       }
       assert.equal(result.overflow,0);
-      if(view==="history")assert.equal(await page.locator(".academic-period-card").count(),1);
+      if(view==="history"){
+        assert.equal(await page.locator(".academic-period-card").count(),1);
+        assert.equal(await page.locator(".ta-records tbody tr:visible").count(),10);
+      }
+      if(view==="teacher_profile")assert.equal(await page.locator(".ta-links .ta-row").count(),3);
+      if(view==="reports")await page.locator(".ta-publication").waitFor();
+      if(view==="insights")await page.locator(".ta-breakdown .ta-meter").first().waitFor();
       if(view==="reports")assert.equal(await page.locator("#reportResults tr:has(.published) [data-report-delete]").count(),0);
       if(view==="students"){
         const footer=page.locator("#studentCertifiedResults footer");

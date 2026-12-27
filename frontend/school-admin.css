@@ -1600,3 +1600,23 @@ body #appShell:is(.sa-admin,.sa-principal) .topbar{
     & .ta-publication .teach-ring{width:80px}
   }
 }
+#appShell.teacher-portal #content{
+  & .ta-links,& .ta-records,& .ta-period,& .transcript-profile,& .teacher-profile-layout>section:first-child>.ta-title{grid-column:1/-1}
+  & .ta-row{width:100%;padding:15px 20px;display:flex;gap:14px;align-items:center;border:0;border-top:1px solid var(--line);background:white;color:#165edc;text-align:left;cursor:pointer}
+  & .ta-row:hover{background:#f6f9ff}
+  & .ta-row svg{width:38px;height:38px;background:#e7f0ff;border-radius:12px;padding:9px;flex:none}
+  & .ta-row:nth-child(3) svg{color:#7545d4;background:#efe9ff}
+  & .ta-row:nth-child(4) svg{color:#bd590a;background:#fff0d9}
+  & .ta-row span:first-of-type{flex:1;color:var(--ink);font-size:14px}
+  & .ta-row small,& .ta-records td small{display:block;color:#576c89;margin-top:4px;font-size:12px}
+  & .ta-row span:last-child{font-size:22px}
+  & .ta-breakdown,& .ar-root .ta-links{margin:16px 0;--tone:#165edc}
+  & .ta-breakdown .ta-meter:nth-child(2){--tone:#008265}
+  & .ta-breakdown .ta-meter:nth-child(3){--tone:#7545d4}
+  & .ta-breakdown .ta-meter:nth-child(4){--tone:#bd590a}
+  & .ta-breakdown .ta-meter:nth-child(5){--tone:#c33258}
+  & .ta-records .form-grid{padding:12px 18px}
+  & .transcript-profile{scroll-margin-top:112px}
+  & .school-inbox .gw-tabs{border-radius:14px;background:#e9f0fd;padding:5px;gap:6px}
+  & .school-inbox .gw-tabs button[aria-pressed=true]{border-radius:11px;background:#165edc!important;color:white!important}
+}
