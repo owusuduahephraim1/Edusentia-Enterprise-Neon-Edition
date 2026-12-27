@@ -749,6 +749,152 @@
     copy:"M9 9h12v12H9zM15 6V3H3v12h3"
   };
   const vector=key=>'<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[key]+'"/></svg>';
+  const teachingArt= `<svg class="td-art" viewBox="0 0 420 210" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+<defs><linearGradient id="td-bk" x2="1" y2="1"><stop stop-color="#5b96ff"/><stop offset="1" stop-color="#1146c3"/></linearGradient><linearGradient id="td-ap" x2="1" y2="1"><stop stop-color="#ff9482"/><stop offset=".6" stop-color="#f94e52"/><stop offset="1" stop-color="#cc284c"/></linearGradient><linearGradient id="td-v" x2=".3" y2="1"><stop stop-color="#b795ff"/><stop offset="1" stop-color="#6647dc"/></linearGradient></defs>
+<circle cx="252" cy="141" r="143" fill="#fff" opacity=".37"/><g fill="none" stroke="#fff" opacity=".7"><circle cx="252" cy="141" r="159"/><circle cx="252" cy="141" r="171"/></g>
+<ellipse cx="234" cy="181" rx="150" ry="12" fill="#253fbc" opacity=".09"/>
+<g stroke="#7498eb" stroke-width="2" fill="none" stroke-linecap="round"><path d="M50 114q-29-57 24-46t5 12Q41 62 118 36" stroke-dasharray="4 6"/><path d="m105 32 39-12-19 31-5-12z" fill="#fff"/><path d="m120 39 24-19M360 47v15m-8-7h16m9 75v10m-5-5h10"/></g>
+<g transform="translate(309 24) rotate(17)"><path fill="#fb9e18" d="M0 9h24v131L12 166 0 140z"/><path fill="#ffdf74" d="M3 15h9v127H3z"/><path fill="#d07907" d="M18 15h6v127h-6z"/><rect width="24" height="22" rx="7" fill="#ff727c"/><path fill="#96b5dc" d="M0 15h24v12H0z"/><path fill="#ffe4c2" d="m0 140 6-4 6 4 6-4 6 4-12 26z"/><path fill="#193766" d="M7 155h10l-5 11z"/></g>
+<g transform="translate(94 99) rotate(-5)"><rect y="44" width="207" height="43" rx="10" fill="#1848bd"/><rect y="40" width="209" height="42" rx="10" fill="url(#td-bk)"/><path fill="#f5f9ff" d="M54 47h155q-7 14 0 28H54q-14-15 0-28"/><path stroke="#c6d8f0" stroke-width="2" d="M61 55h144M54 65h149"/><path stroke="#89baff" stroke-width="4" d="M17 44v35m10-35v35"/><path fill="#ffbd2e" d="M163 61v37l10-8 10 8V61z"/></g>
+<g transform="translate(112 99) rotate(3)"><rect width="187" height="37" rx="9" fill="#008e81"/><rect y="-4" width="187" height="36" rx="9" fill="#18bd9c"/><path fill="white" d="M0 2h142q12 13 0 24H0Q8 13 0 2"/><path stroke="#d9e4f5" stroke-width="2" d="M5 9h132M6 17h135"/><path stroke="#9df2d8" stroke-width="3" d="M160-1v31m8-31v31"/></g>
+<g transform="translate(118 78) rotate(-3)"><rect width="153" height="29" rx="8" fill="#5737c3"/><rect y="-4" width="154" height="30" rx="7" fill="url(#td-v)"/><path fill="#fff" d="M31 1h123q-4 9 0 20H31q-7-11 0-20"/><path stroke="#d1daf7" d="M33 9h118m-111 5h111"/></g>
+<g transform="translate(198 43)"><path fill="url(#td-ap)" d="M0-7C-49-26-34 34-14 33Q-1 30 8 33C35 37 47-25 0-7"/><path stroke="#653939" stroke-width="5" d="M0-5q-1-14-8-20"/><path fill="#009977" d="M0-10q0-25 29-22Q25-11 0-10"/><path stroke="#ffb9ad" stroke-linecap="round" stroke-width="5" d="M-17 0q-8 2-7 11" fill="none"/></g>
+<path fill="#fff" d="M75 119q2 11 12 12-10 2-12 13-2-11-13-13 11-1 13-12M281 25q1 8 8 9-7 1-8 9-1-8-8-9 7-1 8-9"/></svg>`;
+  // A private checklist for the life of this login. Never treat a check as a register write.
+  const dailyLists=new WeakMap();
+  function teacherDay(root,grid,period,links,allowed){
+    const session=state().session,teacherRole=role(),boot=state().boot;
+    const term=arr(boot?.terms).find(t=>t.is_active),year=term?.academic_year_id;
+    const now=new Date(),date=now.toISOString().slice(0,10),hour=now.getUTCHours();
+    const weekday=now.toLocaleDateString("en-GB",{weekday:"long",timeZone:"Africa/Accra"});
+    const calendar=now.toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long",year:"numeric",timeZone:"Africa/Accra"});
+    const inTerm=!!term&&(!term.start_date||date>=term.start_date)&&(!term.end_date||date<=term.end_date);
+    const week=inTerm&&term.start_date?1+Math.floor((Date.parse(date)-Date.parse(term.start_date))/604800000):null;
+    const hero=document.createElement("section"),pair=document.createElement("div");
+    hero.className="td-welcome";pair.className="grid two td-pair";
+    const action=(id,label,key)=>allowed.has(id)?'<button type="button" class="button secondary" data-td="'+id+'">'+vector(key)+label+'</button>':"";
+    hero.innerHTML='<div class="td-copy"><div class="td-date">'+vector("calendar")+esc(calendar)+'</div><h2></h2><p></p><div class="td-actions">'+
+      (teacherRole==="class_teacher"?action("attendance","Take attendance","calendar"):action("my_subjects","My subjects","book"))+
+      action("sba_scores","Enter scores","chart")+action("teacher_library","Lesson plans","paper")+'</div></div>'+teachingArt;
+    const title=hero.querySelector("h2"),intro=hero.querySelector("p");
+    const greet=hour<12?"Good morning":hour<17?"Good afternoon":"Good evening";
+    title.textContent=greet+"!";
+    intro.textContent="Loading your teaching day…";
+    pair.innerHTML='<section class="panel"><div class="panel-header"><h3>Today’s lessons</h3>'+action("timetable","Timetable","calendar")+'</div><div class="td-schedule" aria-live="polite"></div></section>'+
+      '<section class="panel"><div class="panel-header"><h3>My tasks</h3><span class="td-total"></span></div><div class="td-list"></div></section>';
+    const schedule=pair.querySelector(".td-schedule"),list=pair.querySelector(".td-list");
+    const scores=document.createElement("section");
+    scores.className="panel td-performance";
+    scores.innerHTML='<div class="panel-header"><h3>Subject performance</h3>'+action("insights","Insights","chart")+'</div><div class="td-results"></div>';
+    const results=scores.lastElementChild;
+    const summary=root.querySelector(".teach-summary");
+    const chooser=document.createElement("select");
+    chooser.setAttribute("aria-label","Dashboard class");
+    const sender=document.createElement("div");sender.className="td-context";
+    sender.append(period);if(week>0)period.append(" · Week "+week);
+    root.prepend(sender);sender.after(hero);grid.after(pair);
+    const tools=document.createElement("section");tools.className="panel td-tools";
+    tools.innerHTML='<div class="panel-header"><h3>Teaching tools</h3></div>';
+    links.replaceWith(tools);tools.append(links);root.append(tools);
+    const live=()=>hero.isConnected&&state().view==="dashboard"&&state().session===session&&role()===teacherRole;
+    let chosen=null,token=0;
+    const navigate=id=>{
+      if(!live()||!allowed.has(id))return;
+      if(chosen&&id==="timetable")state().teacherTimetable=chosen.id;
+      if(chosen&&id==="reports")state().reportClassFilter=chosen.id;
+      if(chosen&&id==="insights")local.insights={termId:term?.id,classId:chosen.id};
+      nav(id);
+    };
+    for(const host of [hero,pair,scores])host.addEventListener("click",e=>{
+      const id=e.target.closest("[data-td]")?.dataset.td;if(id)navigate(id);
+    });
+    if(hero.querySelector("button"))hero.querySelector("button").className="button primary";
+    const tasks=[
+      ["sba_scores","Review SBA scores","Check the assessment register","Assessments"],
+      ["reports","Review report cards","Check drafts and returned work","Reports"],
+      ["teacher_library","Prepare the next lesson","Open lesson plans and resources","Planning"],
+      teacherRole==="class_teacher"?["attendance","Check attendance","Review the class register","Class"]:["my_subjects","Review assignments","Check classes and subjects","Subjects"]
+    ].filter(([id])=>allowed.has(id));
+    function checklist(){
+      const key=[date,teacherRole,term?.id,chosen?.id].join(":");
+      if(!dailyLists.has(session))dailyLists.set(session,new Map());
+      const day=dailyLists.get(session);
+      if(!day.has(key))day.set(key,new Set());
+      const done=day.get(key);
+      list.innerHTML='<progress aria-label="Tasks completed" max="'+Math.max(1,tasks.length)+'"></progress>'+
+        tasks.map(([id,label,note,tag])=>'<div class="td-task"><input type="checkbox" aria-label="'+label+'" value="'+id+'"><button type="button" data-td="'+id+'"><strong>'+label+'</strong><small>'+note+'</small></button><span>'+tag+'</span></div>').join("")+
+        '<small>Personal checklist · This session only</small>';
+      function paint(){
+        pair.querySelector(".td-total").textContent=done.size+" of "+tasks.length+" done";
+        list.firstElementChild.value=done.size;
+      }
+      list.querySelectorAll("input").forEach(input=>{
+        input.checked=done.has(input.value);
+        input.onchange=()=>{if(input.checked)done.add(input.value);else done.delete(input.value);paint();};
+      });paint();
+    }
+    function showLessons(rows){
+      const minute=hour*60+now.getUTCMinutes(),mins=v=>Number(String(v).slice(0,2))*60+Number(String(v).slice(3,5));
+      const today=rows.filter(e=>String(e.day_of_week).trim().toLowerCase()===weekday.toLowerCase()||Number(e.day_of_week)===(now.getUTCDay()||7))
+        .sort((a,b)=>String(a.period_start).localeCompare(String(b.period_start)));
+      intro.textContent=chosen.name+" · "+(today.length?today.length+" scheduled lesson"+(today.length===1?"":"s")+" today.":"No lessons scheduled today.");
+      schedule.innerHTML=today.slice(0,10).map(e=>{
+        const past=minute>=mins(e.period_end),active=!past&&minute>=mins(e.period_start);
+        return '<button type="button" data-td="timetable" class="td-lesson '+(active?"now":past?"past":"")+'"><span>'+esc(String(e.period_start).slice(0,5))+'<small>'+esc(String(e.period_end).slice(0,5))+'</small></span><span>'+esc(e.subject_name||"Lesson")+'<small>'+esc(chosen.name)+'</small></span><b>'+(active?"Now":past?"Ended":"Upcoming")+'</b></button>';
+      }).join("")||'<p>No lessons for '+esc(weekday)+'. Open the timetable to see the week.</p>';
+      if(today.length>10)schedule.insertAdjacentHTML("beforeend","<small>Showing 10 of "+today.length+" periods. Open Timetable for the full day.</small>");
+    }
+    function showResults(data){
+      const a=data.summary,subjects=data.subjects.filter(s=>Number.isFinite(s.average)&&s.average>=0&&s.average<=100);
+      const kpi=(label,value,detail,id)=>'<article class="stat-card"><div><span>'+esc(label)+'</span><strong>'+esc(value)+'</strong><small>'+esc(detail)+'</small></div>'+(allowed.has(id)?'<button class="td-hit" data-td="'+id+'" aria-label="Open '+esc(label)+'"></button>':"")+'</article>';
+      const students=data.classes[0]?.students;
+      const first=teacherRole==="class_teacher"?kpi("Class size",students??"—",chosen.name,"my_class")+kpi("Attendance",a.attendance_rate==null?"—":n(a.attendance_rate,1)+"%","Term to date","attendance"):
+        kpi("Assigned classes",chooser.options.length,"Teaching assignments","my_subjects")+kpi("Learners",students??"—",chosen.name,"students");
+      grid.innerHTML=first+kpi("Mean score",a.average==null?"—":n(a.average,1)+"%",chosen.name,"insights")+kpi("Reports",data.classes[0]?.reports??"—",chosen.name+" · This term","reports");
+      grid.onclick=e=>{const id=e.target.closest("[data-td]")?.dataset.td;if(id)navigate(id);};
+      results.innerHTML='<p>'+esc(chosen.name)+' · '+esc(term.name)+' · Assigned subjects</p>'+(subjects.length?
+        '<div class="td-bars">'+subjects.slice(0,8).map(s=>'<div><b>'+n(s.average,1)+'%</b><i style="height:'+Math.min(100,Math.round(s.average))+'px"></i><small>'+esc(s.subject_name)+'</small></div>').join("")+'</div>'+
+        (subjects.length>8?'<small>Showing 8 of '+subjects.length+'. Open Insights for all subjects.</small>':""):'<p>No scored subjects yet.</p>');
+    }
+    const initial=grid.innerHTML;
+    async function start(){
+      const profile=await certified("get_my_teacher_profile",{});
+      if(!live())return;
+      const classes=await window.EdusentiaTeacherClasses(profile);
+      if(!live())return;
+      const name=String(profile?.teacher?.full_name||"").trim().split(/\s+/)[0];
+      if(name)title.textContent=greet+", "+name+"!";
+      if(!classes.length){intro.textContent="No class assigned yet.";schedule.textContent="Your lessons will appear after class assignment.";return;}
+      for(const c of classes)chooser.add(new Option(c.name||"Class",c.id));
+      sender.append(chooser);
+      if(term&&allowed.has("insights")){
+        const old=summary.lastElementChild,details=document.createElement("details");
+        details.className="td-extra";
+        details.innerHTML="<summary>Class performance across assignments</summary>";
+        summary.after(details);details.append(old);summary.prepend(scores);
+      }
+      function update(){
+        const request=++token,valid=()=>live()&&request===token;
+        chosen=classes[chooser.selectedIndex];checklist();
+        intro.textContent=chosen.name+" · "+currentRoleLabel();
+        grid.innerHTML=initial;
+        schedule.textContent="Loading timetable…";
+        if(!inTerm)schedule.textContent="No academic term is in session today.";
+        else if(!allowed.has("timetable")||!profile?.teacher?.id||!year)schedule.textContent="No timetable available.";
+        else certified("get_class_timetable_console",{target_academic_year_id:year,target_class_id:chosen.id}).then(data=>{
+          if(valid())showLessons(arr(data?.entries).filter(e=>e.teacher_id===profile.teacher.id));
+        }).catch(()=>{if(valid())schedule.textContent="Timetable unavailable. Open Timetable to retry.";});
+        if(!term||!allowed.has("insights"))return;
+        results.textContent="Loading assigned subjects…";
+        assignedInsights(profile,classes,term.id,chosen.id).then(data=>{if(valid())showResults(data);})
+          .catch(()=>{if(valid())results.textContent="Scores unavailable. Open Insights to retry.";});
+      }
+      chooser.onchange=update;update();
+    }
+    checklist();
+    start().catch(()=>{if(live()){intro.textContent=currentRoleLabel();schedule.textContent="Unable to load teaching assignments. Refresh to retry.";}});
+  }
+
   // Reuse the shell's role-scoped metrics and wired buttons on each new dashboard.
   function styleTeacherDashboard(root){
     const head=root.querySelector(".eds-teacher-dashboard-head");
@@ -757,7 +903,7 @@
     const period=summary?.querySelector(".panel-header p");
     const chart=summary?.querySelector(".metric-row");
     const progress=summary?.querySelector(".progress");
-    if(!head||!grid||!period||!chart||!progress)return;
+    if(!head||!grid||!period||!chart||!progress||!state().session)return;
     const shell=window.EdusentiaShell;
     const allowed=new Set(shell.orderedNavItems().map(item=>item.id));
     const links=document.createElement("section");
@@ -797,6 +943,8 @@
     }
     chart.replaceWith(body);
     progress.remove();
+    title?.insertAdjacentHTML("afterend","<p>Across all assignments</p>");
+    teacherDay(root,grid,period,links,allowed);
   }
   function teacherPresentation(){
     const shell=byId("appShell"),root=byId("content");
@@ -828,17 +976,6 @@
           const el=byId(id);if(el&&el.textContent!==val)el.textContent=val;
         }
         if(view==="dashboard")styleTeacherDashboard(root);
-        if(view==="dashboard"&&role()==="subject_teacher"){
-          const grid=root.querySelector(".stat-grid");
-          if(grid&&!grid.dataset.assigned){
-            grid.dataset.assigned="loading";
-            const active=arr(state().boot?.terms).find(t=>t.is_active);
-            certified("get_role_dashboard",{target_term_id:active?.id||null}).then(m=>{
-              if(!grid.isConnected||m?.active_students==null)return;
-              grid.innerHTML=stat("blue","","Assigned Classes",m.assigned_classes)+stat("purple","","Assigned Subjects",m.assigned_subjects)+stat("green","","Visible Students",m.active_students)+stat("gold","","Draft or Returned",m.draft_returned);
-            }).catch(()=>{grid.dataset.assigned="unavailable";});
-          }
-        }
         if(byId("studentSearchCertified"))byId("studentSearchCertified").placeholder="Search by name, student ID, or class";
         
         root.querySelectorAll(".stat-card,.teacher-library-metric,.sba-metric,.ssm,.panel-header h3,.section-title h4,.ssp h3,.ar-metrics>div,.ar-card h3").forEach(el=>{

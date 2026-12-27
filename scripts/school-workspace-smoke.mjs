@@ -643,6 +643,20 @@ for(const width of [1440,390]){
     for(const view of ["dashboard","teacher_profile","my_class","attendance","my_subjects","teacher_library","sba_scores","students","history","timetable","reports","archive_records","insights","notifications"]){
       if(role==="subject_teacher"&&["attendance","my_class"].includes(view))continue;
       await page.evaluate(view=>EdusentiaShell.navigate(view),view);
+      if(view==="dashboard"){
+        await page.locator(".td-bars").waitFor();
+        assert.match(await page.locator(".td-welcome h2").innerText(),/Own/);
+        assert.equal(await page.locator(".td-context select option").count(),1);
+        assert.equal(await page.locator(".td-welcome [data-td=attendance]").count(),role==="class_teacher"?1:0);
+        assert.match(await page.locator(".td-results").innerText(),/71.0%/);
+        assert.doesNotMatch(await page.locator(".td-pair").innerText(),/Other Teacher/);
+        const task=page.locator(".td-task input").first();
+        await task.check();
+        assert.match(await page.locator(".td-total").innerText(),/^1 of/);
+        await task.uncheck();
+        assert.equal(await page.locator(".td-welcome").evaluate(e=>e.scrollWidth>e.clientWidth+1),false);
+        await page.screenshot({style:screenshotStyle,path:"school-screens/teacher-"+role+"-"+width+"-day.png",fullPage:true});
+      }
       const result=await page.evaluate(()=>({
         view:EdusentiaShell.state.view,title:document.querySelector("#pageTitle").textContent,
         copy:document.querySelector("#content").innerText.slice(0,120),
