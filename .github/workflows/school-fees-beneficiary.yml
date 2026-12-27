@@ -1,0 +1,34 @@
+name: Nipe school fees live beneficiary check (GET only)
+on:
+  pull_request:
+    paths: ['.github/workflows/school-fees-beneficiary.yml','school-fees/check-beneficiary.mjs','qa/school-fees/beneficiary.test.mjs','school-fees/momo.mjs']
+  push:
+    branches: [main]
+    paths: ['.github/workflows/school-fees-beneficiary.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: node --test qa/school-fees/beneficiary.test.mjs
+  beneficiary:
+    needs: verify
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'owusuduahephraim1/Edusentia-Enterprise-Neon-Edition' && github.actor == 'owusuduahephraim1' && github.triggering_actor == github.actor
+    environment: edusentia-worker-production
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Compare current MTN destination without initiating payment
+        env:
+          SCHOOL_MOMO_SECRET: ${{ secrets.SCHOOL_MOMO_SECRET }}
+          SCHOOL_MOMO_WEBHOOK_SECRET: ${{ secrets.SCHOOL_MOMO_WEBHOOK_SECRET }}
+          SCHOOL_MOMO_NIPE_BENEFICIARY: ${{ secrets.SCHOOL_MOMO_NIPE_BENEFICIARY }}
+        run: node school-fees/check-beneficiary.mjs
