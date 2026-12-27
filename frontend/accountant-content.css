@@ -233,6 +233,7 @@
  & .ac-register th{background:#eff5fc!important;letter-spacing:.04em;font-size:10.5px}
  & .ac-register [data-field=Paid]{font-weight:700;color:#008265}
  & .ac-register :is([data-field=Outstanding],[data-field=Balance]){font-weight:700;color:#ba3156}
+ & .ac-register [data-field="Per learner"]{font-weight:700;color:#165edc}
  & .ac-register [data-field="Fee class range"] .ac-icon{margin-right:9px;vertical-align:middle}
  & .ac-register .ac-manage>.button{background:white!important;border:1px solid #d5dfed!important;color:var(--ink)!important}
  & .ac-context,& .ac-period,& .ac-date,& .ac-key,& .ac-axis,& .ac-count,& .ac-follow{display:flex;align-items:center;gap:9px}
