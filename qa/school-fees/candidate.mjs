@@ -31,12 +31,23 @@ try{
  await db.query(file('school-contract.sql'));
  await sql`insert into app.tenant_memberships values(${tenant},${parent},'parent_guardian','active'),(${tenant},${second},'parent_guardian','active'),(${tenant},${signer},'accountant','active'),(gen_random_uuid(),${a},'accountant','active')`;
  await sql`insert into profiles values(${signer},true,'accountant'),(${a},true,'accountant')`;
- await db.query(file(path+'install.sql'));
+
  await sql`insert into students(id) values(${a}),(${b})`;
  await sql`insert into finance_hold_overrides(student_id,mode,reason) values(${b},'force_lock','Fixture')`;
  await sql`insert into guardian_links values(${a},${parent}),(${b},${parent}),(${a},${second})`;
  await sql`update guardian_links set can_receive_notifications=false where auth_user_id=${second}`;
  await sql`insert into finance_fee_accounts(id,student_id,term_fee_amount) values(${c},${a},10),(${d},${b},5)`;
+ // Exercise generated Worker dispatch on an existing school before the optional install.
+ const registrySource=stripTypeScriptTypes(file(built+'../worker/src/certified-rpc-registry.ts'))
+   .replace(/import .* from "\.\/db";/,'const tenantTx=globalThis.fixtureRegistryTx;');
+ globalThis.fixtureRegistryTx=(_,ctx,build)=>Promise.all(build({query:async(q,v)=>(await db.query(q,v)).rows}));
+ const registry=await import('data:text/javascript;base64,'+Buffer.from(registrySource).toString('base64'));
+ const dispatch=()=>registry.invokeRegistryCertifiedRpc(null,{tenantId:tenant},'finance_student_statement',{target_student_id:a});
+ await sql`select set_config('qa.uid',${parent},true),set_config('qa.role','parent_guardian',true)`;
+ assert.equal((await dispatch()).outstanding,10);
+ await db.query(file(path+'install.sql'));
+ assert.equal((await dispatch()).outstanding,10);
+ console.log('PASS generated fee statement route before and after optional school installation');
  const approve=async(destination,tester=null,wallet=route.wallet,holder=null)=>sql`insert into school_momo.approvals(tenant,destination,wallet_digest,personal_pilot,tester,school_signer,reviewer,school_evidence,provider_evidence,expires_at)
  values(${tenant},${destination},${createHash('sha256').update(holder?JSON.stringify(['pilot-v1',tenant,route.code,route.name,destination,wallet,holder]):[tenant,destination,wallet].join('|')).digest('hex')},${!!holder},${tester},${signer},gen_random_uuid(),gen_random_uuid(),gen_random_uuid(),case when ${!!tester} then clock_timestamp()+interval '1 hour' end)`;
  let tx;
@@ -84,6 +95,20 @@ try{
  const pay={op:'start',lines};
  for(const body of [{...pay,subaccount:'ACCT_other'},{...pay,channel:'card'}])assert.equal((await call(body)).status,409);
  assert.equal((await call(pay,{...ctx,tenantId:uuid()})).status,409);
+ // A cash posting can change the remaining balance while a MoMo prompt is open.
+ await db.query('savepoint cash_overlap');
+ const concurrent=await (await call(pay)).json();
+ assert(concurrent.ref);
+ await sql`with payment as (
+   insert into finance_fee_transactions(student_id,entry_type,credit_amount,payment_method,transaction_date,receipt_no)
+   values(${a},'payment',2,'cash',current_date,'CASH-FIXTURE') returning id
+ ) insert into finance_fee_allocations(transaction_id,account_id,amount) select id,${c},2 from payment`;
+ for(let i=0;i<2;i++)assert.equal((await (await call({op:'check',ref:concurrent.ref})).json()).state,'review');
+ assert.equal((await dispatch()).outstanding,8);
+ assert.equal((await sql`select count(*)::int as n from finance_fee_transactions`)[0].n,1);
+ assert.equal((await list()).orders[0].receipts.length,0);
+ await db.query('rollback to savepoint cash_overlap; release savepoint cash_overlap');
+ console.log('PASS overlapping cash posting preserves the receipt and sends unmatched online payment to review');
  const {ref}=await (await call(pay)).json();assert(ref);
  assert.equal((await list({...ctx,userId:second})).orders.length,0);
  await db.query("create or replace function auth.uid() returns uuid language sql as $$select nullif(current_setting('qa.uid',true),'')::uuid$$");
@@ -139,6 +164,13 @@ try{
    jsonb_build_object('id',${a}::uuid,'statement',finance_student_statement(${a}))))) as st`)[0].st.children[0].statement;
  const netStatement=await projected();
  assert.equal(netStatement.accounts[0].paid,6.75);
+ assert.equal((await dispatch()).accounts[0].paid,6.75);
+ const awaitedStatement=await statement();
+ await db.query('savepoint runtime_report');
+ await db.query('set local role edusentia_worker_runtime');
+ assert.equal((await sql`select school_momo.net_report(${tenant},${JSON.stringify(awaitedStatement)}::jsonb) as st`)[0].st.accounts[0].paid,6.75);
+ await db.query('rollback to savepoint runtime_report; release savepoint runtime_report');
+ console.log('PASS refund projection through Worker dispatch and restricted runtime role');
  const netPayment=netStatement.payments.find(p=>p.reference===single.ref);
  assert.equal(netPayment.amount,6.75);
  assert.equal(netPayment.gross_amount,10);

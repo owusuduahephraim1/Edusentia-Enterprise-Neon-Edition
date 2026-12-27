@@ -123,6 +123,7 @@
        row.append(make('p','Refunded · '+money(order.refunded)),make('strong','Net paid · '+money(order.net_pesewas)));
      }
      if(order.state==='review')row.append(make('p','Contact the accounts office before paying again.'));
+     if(order.state==='expired')row.append(make('p','If your wallet was debited, check this payment and contact the accounts office before retrying.'));
      if(order.state==='pending')row.append(make('p','Check your payment before retrying. A MoMo prompt alone does not confirm payment.'));
      for(const receipt of order.receipts)row.append(make('p',(adjusted?'Original receipt · ':'')+receipt.receipt+' · '+money(receipt.pesewas)));
      for(const item of order.cases||[]){
@@ -147,12 +148,15 @@
        };
        form.append(kind,code,submit,message);row.append(form);
      }
-     if(order.state==='pending'){
+     if(order.state==='pending'||order.state==='expired'){
        const button=make('button','Check payment');button.type='button';
        button.onclick=async()=>{button.disabled=true;try{
          const result=await api({op:'check',ref:order.ref});
          if(result.state==='posted')location.reload();
-         else button.textContent=result.state==='review'?'Needs review':'Still pending · Check again';
+         else if(['failed','review','expired'].includes(result.state)){
+           order.state=result.state;
+           render();
+         }else button.textContent='Still pending · Check again';
        }catch{button.textContent='Not confirmed · Check again'}finally{button.disabled=false}};
        row.append(button);
      }
