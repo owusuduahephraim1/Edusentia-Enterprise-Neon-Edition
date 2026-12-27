@@ -95,12 +95,17 @@ export async function schoolFees(request:Request,env:FeeEnv,ctx:SessionContext){
    const cursor=body.before??null;
    check(cursor===null||codeOf(cursor)===s.code);
    const rows=await sql`select o.ref,o.state,o.amount,o.receipts,o.created,
+    totals.refunded,case when o.state='posted' then o.amount-totals.refunded end as net_pesewas,
     (select max(n.at_time) from school_momo.notices n where n.ref=o.ref and n.audience=${staff?'finance':'payer'}) as updated,
 
     coalesce((select jsonb_agg(jsonb_build_object('kind',c.kind,'status',c.status,'outcome',c.result,
        'amount',c.amount,'id',case when ${staff}::boolean then c.external_id else null end) order by c.updated_at desc)
        from school_momo.cases c where c.ref=o.ref and (${staff}::boolean or c.kind='refund')),'[]'::jsonb) cases
     from school_momo.orders o
+    cross join lateral (
+      select coalesce(sum(c.amount),0)::bigint as refunded from school_momo.cases c
+      where c.ref=o.ref and c.kind='refund' and c.status='processed' and c.result='applied'
+    ) totals
      where tenant=${s.id}::uuid and (${staff}::boolean or payer=${ctx.userId}::uuid) and
        (${cursor}::text is null or (o.created,o.ref)<(select x.created,x.ref from school_momo.orders x
          where x.ref=${cursor} and x.tenant=${s.id}::uuid and (${staff}::boolean or x.payer=${ctx.userId}::uuid)))

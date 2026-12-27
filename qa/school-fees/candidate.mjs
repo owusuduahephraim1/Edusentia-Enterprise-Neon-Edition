@@ -51,6 +51,7 @@ try{
   if(url==='settlement?subaccount=ACCT_school&perPage=100')return Array.from({length:100},()=>({id:9}));
   if(url==='settlement?subaccount=ACCT_school&perPage=100&page=2')return [{id:22,status:'success',domain:'live',currency:'GHS',subaccount:44}];
   if(url==='settlement/22/transactions?perPage=100')return [tx];
+  if(url==='refund/24'||url==='refund/25')return {transaction:tx.id,id:Number(url.slice(7)),domain:'live',currency:'GHS',amount:url==='refund/24'?325:675,status:'processed'};
   if(url==='refund/23')return {transaction:tx.id,id:23,domain:'live',currency:'GHS',amount:tx.amount,status:'processed'};
   throw Error('Unexpected provider operation');
  };
@@ -114,14 +115,33 @@ try{
  await list();
  const reversed=await statement();
  assert.equal(reversed.accounts[0].paid,0);assert.equal(reversed.payments[0].reversed,true);
+ const full=(await list()).orders[0];
+ assert.deepEqual([Number(full.refunded),Number(full.net_pesewas)],[1500,0]);
+ const single=await (await call({op:'start',lines:[lines[0]]})).json();
+ assert(single.ref);
+ tx.id=503;
+ assert.equal((await sql`select school_momo.finalize(${single.ref},${tenant},${route.subaccount},1000,'503','mobile_money') state`)[0].state,'posted');
+ const refund=async id=>(await (await call({op:'reconcile',ref:single.ref,kind:'refund',id},admin)).json()).state;
+ const net=async()=>{const o=(await list()).orders.find(o=>o.ref===single.ref);return [Number(o.amount),Number(o.refunded),Number(o.net_pesewas)]};
+ await sql`select school_momo.observe(${single.ref},${tenant},${route.subaccount},'503','refund','24','pending',325)`;
+ assert.deepEqual(await net(),[1000,0,1000]);
+ for(let i=0;i<2;i++)assert.equal(await refund('24'),'applied');
+ assert.deepEqual(await net(),[1000,325,675]);
+ assert.equal((await statement()).outstanding,3.25);
+ assert.equal((await list({...ctx,userId:second})).orders.length,0);
+ const partial=await list();
  const staff=await list(admin);
+ assert.equal(await refund('25'),'applied');
+ assert.deepEqual(await net(),[1000,1000,0]);
+ assert.equal((await statement()).outstanding,10);
+ console.log('PASS pending, repeated, partial and cumulative refunds in payer and finance history');
  const browser=await chromium.launch({args:['--no-sandbox']});
  try{
  for(const width of [390,1440]){
   const page=await browser.newPage({viewport:{width,height:940}});
   await page.setContent('<style>body{margin:16px;background:#f3f7fc}</style><main></main>');
   await page.addStyleTag({path:path+'checkout.css'});await page.addScriptTag({path:path+'checkout.js'});
-  for(const data of [family,staff]){
+  for(const data of [partial,staff]){
    await page.evaluate(async({data,a,b,c,d})=>{
     window.EDS_MASTER_CONFIG={apiBaseUrl:'https://example.invalid'};window.fetch=async()=>Response.json(data);
     const host=document.querySelector('main');host.replaceChildren();
@@ -132,8 +152,10 @@ try{
     await page.getByText('Total GHS 15.00').waitFor();
    }else{
     await page.getByLabel('Payment status').selectOption('refund');
-    assert.equal(await page.locator('.payment').count(),1);
+    assert.equal(await page.locator('.payment').count(),2);
    }
+   assert(await page.getByText('Net paid · GHS 6.75',{exact:true}).isVisible());
+   assert(await page.getByText('Net paid · GHS 0.00',{exact:true}).isVisible());
    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
    await page.screenshot({path:'checkout-candidate-'+width+'-'+data.staff+'.png',fullPage:true});
   }

@@ -20,7 +20,7 @@ patch('worker/src/routes.ts','  // Public card verification', '  if(method==="PO
 patch('worker/src/routes.ts','  const billingResponse=', '  if(method==="POST"&&p==="/api/school-fees")return schoolFees(request,env,ctx);\n  const billingResponse=');
 patch('frontend/index.html','</head>','<link rel="stylesheet" href="checkout.css"><script src="checkout.js"></script></head>');
 patch('frontend/guardian-workspace.js','  const root=by(".gw");','  const root=by(".gw");\n  if(id==="family_fees"&&root)void window.mountSchoolFees(root,fees.value?.children);');
-patch('frontend/accountant-content.js'," if(tab==='overview'){"," if(tab==='overview'){\n   const slot=document.createElement('div');root.append(slot);void window.mountSchoolFees(slot);");
+patch('frontend/accountant-content.js',"function overview(root,data,caps){","function overview(root,data,caps){\n   const slot=document.createElement('div');queueMicrotask(()=>{if(root.isConnected){root.append(slot);void window.mountSchoolFees(slot)}});");
 patch('frontend/finance-accounts.js','    await renderTab()}','    await renderTab();if(S.role==="system_admin"){const body=byId("financeTabBody");if(body)void window.mountSchoolFees(body)}}');
 // Re-authorize the payment at download time in case the dialog has gone stale.
 patch('frontend/guardian-workspace.js','async function saveCopy(filename,title,sub,lines){','async function saveCopy(filename,title,sub,lines,payment){');
