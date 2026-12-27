@@ -339,3 +339,8 @@
 #appShell.accounts-portal #content .ac .ac-find label+label{flex:2 1 200px}
 #appShell.accounts-portal #content .ac .ac-find :is(select,input){width:100%}
 @media(max-width:767px){#appShell.accounts-portal #content .ac .ac-find{display:grid;grid-template-columns:minmax(0,1fr)}}
+
+#appShell.accounts-portal #content .ac .finance-filterbar.ac-searchable{gap:10px;flex-wrap:wrap}
+#appShell.accounts-portal #content .ac .finance-filterbar.ac-searchable label{flex:1 1 120px}
+#appShell.accounts-portal #content .ac .finance-filterbar.ac-searchable label:has(.ac-search-input){flex:1.45 1 155px}
+#appShell.accounts-portal #content .ac .finance-filterbar.ac-searchable .button{min-width:72px}

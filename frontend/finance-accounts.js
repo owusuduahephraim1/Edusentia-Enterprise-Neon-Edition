@@ -102,10 +102,20 @@
   async function renderStatements(root){
     const ui=window.EdusentiaAccountContent;
     if(ui&&window.EdusentiaAccountant?.owns(S.role)){
-      root.innerHTML=filterHtml({classRequired:true})+'<div id="classStatementRows"></div>';
+      root.innerHTML=filterHtml()+'<div id="classStatementRows"></div>';
       const holder=byId('classStatementRows');
-      bindFilters(renderTab,true);
-      const data=S.yearId&&S.termId&&S.classId?await rpc('finance_class_fee_statement',{target_academic_year_id:S.yearId,target_term_id:S.termId,target_class_id:S.classId}):null;
+      bindFilters(renderTab);
+      let data=null;
+      if(S.yearId&&S.termId){
+        const scope={target_academic_year_id:S.yearId,target_term_id:S.termId,target_class_id:S.classId||null};
+        if(S.classId)data=await rpc('finance_class_fee_statement',scope);
+        else{
+          const year=S.boot.academic_years?.find(y=>y.id===S.yearId)?.name;
+          const term=S.boot.terms?.find(t=>t.id===S.termId)?.name;
+          const result=await rpc('finance_accounts_console',scope);
+          data={all:true,rows:result.statements||[],academic_year:year,term};
+        }
+      }
       if(holder.isConnected)ui.statements(holder,data,hasFeature('finance_exports'));
       return;
     }

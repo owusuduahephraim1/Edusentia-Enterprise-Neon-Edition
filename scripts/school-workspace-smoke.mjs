@@ -969,7 +969,7 @@ for(const width of [1440,390]){
   await page.locator("#accountNav-overview").evaluate(b=>b.click());
   await page.locator("#financeTabBody[data-section=overview] .ac-pages").waitFor();
   await capture("overview");
-  const find=page.locator(".ac-find input");
+  const find=page.locator(".ac-search-input");
   await find.fill("not-a-receipt");
   await page.locator(".ac-empty").getByText("No matching records").waitFor();
   await find.fill("QA-234");

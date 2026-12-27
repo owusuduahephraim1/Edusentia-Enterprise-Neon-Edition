@@ -103,7 +103,7 @@ function register(host,columns,rows,{noun='records',title='No records',descripti
    const controls=document.createElement('div');
    controls.className='ac-find';
    controls.innerHTML='<label>Payment status<select><option value="">All statuses</option></select></label><label>Search<input type="search" placeholder="Learner, ID or receipt"></label>'+button('Reset','','secondary');
-   const select=controls.querySelector('select'),input=controls.querySelector('input');
+   const select=controls.querySelector('select'),input=controls.querySelector('input');input.className='ac-search-input';
    const status=r=>r.reversed?'reversed':r.status;
    for(const value of new Set(source.map(status).filter(Boolean)))select.add(new Option(statusLabel(value),value));
    const filter=()=>{
@@ -115,7 +115,27 @@ function register(host,columns,rows,{noun='records',title='No records',descripti
      total=rows.length;page=0;draw();
    };
    controls.querySelector('button').onclick=()=>{select.value=input.value='';filter()};
-   input.oninput=select.onchange=filter;host.before(controls);
+   input.oninput=select.onchange=filter;
+   const body=host.closest('#financeTabBody'),bar=body?.querySelector('.finance-filterbar');
+   if(bar){
+     const apply=bar.querySelector('#financeApplyFilters');
+     const reset=controls.lastElementChild;
+     bar.insertBefore(controls.firstChild,apply);
+     bar.insertBefore(controls.firstChild,apply);
+     bar.append(reset);
+     const saved=body.acFind;
+     delete body.acFind;
+     if(saved?.tab===S.tab){
+       input.value=saved.text;
+       if(saved.status&&!Array.from(select.options).some(o=>o.value===saved.status))select.add(new Option(statusLabel(saved.status),saved.status));
+       select.value=saved.status;
+       filter();
+     }
+     apply.addEventListener('click',()=>{
+       body.acFind={tab:S.tab,text:input.value,status:select.value};
+     },{capture:true});
+     bar.classList.add('ac-searchable');
+   }else host.before(controls);
  }
  function draw(){
    const start=page*size,shown=load?rows:rows.slice(start,start+size);
@@ -296,7 +316,7 @@ function statements(host,data,canExport){
  const columns=['Student','Class','Due','Paid','Balance','Status'];
  const values=rows.map(r=>[r.student,data.class||r.class_name,money(r.due),money(r.paid),money(r.balance),statusLabel(r.status)]);
  const summary=rows.reduce((m,r)=>({expected:m.expected+Number(r.due||0),collected:m.collected+Number(r.paid||0),outstanding:m.outstanding+Math.max(0,Number(r.balance||0))}),{expected:0,collected:0,outstanding:0});
- host.innerHTML=`<div class="ac-note">ⓘ &nbsp; Every active student in the selected class is included.</div>
+ host.innerHTML=`<div class="ac-note">ⓘ &nbsp; ${data?.all?'Showing fee accounts for all classes. Select a class to include every active learner.':'Every active student in the selected class is included.'}</div>
  <div class="ac-summary"></div><section class="panel"><div class="panel-header"><h3>${badge('file')}Student fee statements</h3><div class="button-row">${canExport?button('Export Excel','acExport','secondary','excel'):''}${button('Print','acPrintClass','secondary','print')}</div></div><div class="ac-results"></div></section>`;
  for(const r of rows){
    const key=['fully_paid','partial_paid','unpaid'].includes(r.status)?r.status:null;
@@ -308,7 +328,7 @@ function statements(host,data,canExport){
  byId('acPrintClass').onclick=()=>F.printHtml('Class fee statements',`<h2>${esc(F.schoolName())}</h2><h3>${esc([data.class,data.academic_year,data.term].filter(Boolean).join(' • '))}</h3><table><thead><tr>${columns.map(c=>'<th>'+c+'</th>').join('')}</tr></thead><tbody>${values.map(line=>'<tr>'+line.map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join('')}</tbody></table>`);
  register(host.querySelector('.ac-results'),[...columns,'Action'],rows.map((r,i)=>[person(r),esc(values[i][1]),...values[i].slice(2,5),pill(r.status),manage([
  act('View statement',()=>statement(r.student_id)),act('Print',async()=>F.printHtml('Student Fee Statement','<h2>'+esc(F.schoolName())+'</h2>'+window.EdusentiaFinanceAccounts.statementHtml(await rpc('finance_student_statement',{target_student_id:r.student_id})))),act('Send reminder',()=>reminder(r),!(r.balance>0))
- ])]),{source:rows,noun:'students',title:data?'No students in this class':'Select a class and apply filters.',description:'Choose an academic year, term and class to view statements.',action:act('Select class',focusFilters)});
+ ])]),{source:rows,noun:'students',title:data?.all?'No fee accounts':data?'No students in this class':'Select a year and term.',description:'Choose an academic year, term and class to view statements.',action:act('Select class',focusFilters)});
 }
 function enhance(root,tab,data,caps){
  if(!own()||!root.isConnected||S.tab!==(tab==='overviewPayments'?'overview':tab))return;
@@ -412,7 +432,10 @@ function overview(root,data){
  const extra=document.createElement('details');extra.className='panel ac-accounts';
  extra.innerHTML='<summary>Outstanding and settled accounts</summary><div></div>';
  root.append(extra);
- register(extra.lastElementChild,['Student','Class','Due','Paid','Balance','Status','Action'],(data.statements||[]).map(accountRow),{noun:'accounts',title:'No fee accounts'});
+ extra.ontoggle=()=>{
+   if(!extra.open||extra.lastElementChild.classList.contains("ac-register"))return;
+   register(extra.lastElementChild,['Student','Class','Due','Paid','Balance','Status','Action'],(data.statements||[]).map(accountRow),{noun:'accounts',title:'No fee accounts'});
+ };
 }
 window.EdusentiaAccountContent={overview,dashboard,enhance,statements,guardians,history,metrics,missing,icon,safe,register,act,manage};
 })();
