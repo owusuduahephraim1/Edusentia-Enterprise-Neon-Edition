@@ -67,6 +67,11 @@ try{
  await rejectInstall('select 1',/Database owner must provision/);
  await db.query('reset role');
  await db.query(file(path+'provision-namespace.sql'));
+ assert.equal((await dispatch()).outstanding,10);
+ await db.query('savepoint incomplete; create table school_momo.partial_install(id int)');
+ await assert.rejects(dispatch(),e=>e.code==='42883');
+ await db.query('rollback to savepoint incomplete; release savepoint incomplete');
+ console.log('PASS empty owner namespace preserves statements and partial installation fails closed');
  await db.query('set local role edusentia_runtime');
  assert.equal((await sql`select has_database_privilege(current_database(),'CREATE') as allowed`)[0].allowed,false);
  await db.query('savepoint occupied; create table school_momo.unexpected(id int)');
@@ -304,7 +309,8 @@ try{
  // A school label alone cannot stand in for a personal beneficiary.
  assert.equal((await call(activatePilot,admin)).status,409);
  const accountant={...admin,role:'accountant',userId:reviewer};
- const reviewData=(await list(accountant)).review;
+ const reviewScreen=await list(accountant);
+ const reviewData=reviewScreen.review;
  assert.equal(reviewData.reviewed,false);
  assert.equal((await list()).review,undefined);
  const confirmPilot={op:'reviewPilot',revision:reviewData.revision};
@@ -353,6 +359,24 @@ try{
      await page.setContent('<main></main>');
      await page.addStyleTag({path:built+'checkout.css'});
      await page.addScriptTag({path:built+'checkout.js'});
+     await page.evaluate(async data=>{
+       window.EDS_MASTER_CONFIG={apiBaseUrl:'https://example.invalid'};
+       window.fetch=async(_,init)=>{
+         const request=JSON.parse(init.body);
+         if(request.op==='list')return Response.json(data);
+         window.reviewRequest=request;
+         return new Response(null,{status:409});
+       };
+       await mountSchoolFees(document.querySelector('main'));
+     },reviewScreen);
+     const reviewText=await page.locator('main').innerText();
+     assert(reviewText.includes(holder)&&reviewText.includes(route.wallet.slice(-4))&&!reviewText.includes(route.wallet));
+     await page.getByRole('button',{name:'Confirm independent review'}).click();
+     assert.deepEqual(await page.evaluate(()=>window.reviewRequest),confirmPilot);
+     await page.getByText('Review could not be confirmed.',{exact:false}).waitFor();
+     assert(await page.getByRole('button',{name:'Confirm independent review'}).isDisabled());
+     console.log('PASS masked accountant review, revision binding and rejected confirmation at '+width);
+     await page.evaluate(()=>document.querySelector('main').replaceChildren());
      await page.evaluate(async({pilotData,a,c})=>{
        window.EDS_MASTER_CONFIG={apiBaseUrl:'https://example.invalid'};
        window.fetch=async()=>Response.json(pilotData);
