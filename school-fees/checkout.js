@@ -17,6 +17,8 @@
    panel.addEventListener('submit',event=>event.stopPropagation());
    host.append(panel);
    const pilot=data.pilot;
+   const beneficiary=pilot?.personal&&pilot.holder?'Temporary MTN wallet holder · '+pilot.holder:'';
+   if(beneficiary)panel.append(make('p',beneficiary));
    const updates=data.orders.filter(o=>o.updated).sort((a,b)=>Date.parse(b.updated)-Date.parse(a.updated));
    if(updates.length){
     const last=updates[0],info=make('p','Latest update · '+(last.refunded>0?'Net paid '+money(last.net_pesewas):money(last.amount))+' · '+(last.cases?.[0]?.kind||last.state)+' · '+new Date(last.updated).toLocaleString('en-GB',{timeZone:'Africa/Accra'}));
@@ -37,9 +39,9 @@
     const facts=make('dl','');
     for(const [title,value] of [
      ['Collection method','Mobile Money only'],
-     ['Merchant wallet',merchant?merchant.network+' · '+merchant.masked:'Unavailable'],
+     [pilot?.personal?'Pilot wallet':'Merchant wallet',merchant?merchant.network+' · '+merchant.masked:'Unavailable'],
      ['Paystack verification',!merchant?'Check required':merchant.verified?'Verified':'Unverified'],
-     ['School share','100% before processing fees']
+     [pilot?.personal?'Pilot wallet share':'School share','100% before processing fees']
     ]){const group=make('div','');group.append(make('dt',title),make('dd',value));facts.append(group)}
     const note=make('p',merchant?'Confirm the approved wallet before enabling collections.':'The approved wallet could not be confirmed. Check the destination before collecting fees.');
     note.setAttribute('role','status');
@@ -79,6 +81,7 @@
       const chosen=lines();
       const confirm=make('section','');confirm.className='review';
       confirm.append(make('strong','Review MoMo payment to '+data.school+' · '+data.code));
+      if(beneficiary)confirm.append(make('p',beneficiary));
       for(const item of inputs.filter(i=>Number(i.input.value)>0)){
        confirm.append(make('p',item.title),make('b','Pay '+money(Math.round(Number(item.input.value)*100))+' · '+item.remaining.textContent));
       }

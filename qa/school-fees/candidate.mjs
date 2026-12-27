@@ -37,8 +37,8 @@ try{
  await sql`insert into guardian_links values(${a},${parent}),(${b},${parent}),(${a},${second})`;
  await sql`update guardian_links set can_receive_notifications=false where auth_user_id=${second}`;
  await sql`insert into finance_fee_accounts(id,student_id,term_fee_amount) values(${c},${a},10),(${d},${b},5)`;
- const approve=async(destination,tester=null,wallet=route.wallet)=>sql`insert into school_momo.approvals(tenant,destination,wallet_digest,tester,school_signer,reviewer,school_evidence,provider_evidence,expires_at)
- values(${tenant},${destination},${createHash('sha256').update([tenant,destination,wallet].join('|')).digest('hex')},${tester},${signer},gen_random_uuid(),gen_random_uuid(),gen_random_uuid(),case when ${!!tester} then clock_timestamp()+interval '1 hour' end)`;
+ const approve=async(destination,tester=null,wallet=route.wallet,holder=null)=>sql`insert into school_momo.approvals(tenant,destination,wallet_digest,personal_pilot,tester,school_signer,reviewer,school_evidence,provider_evidence,expires_at)
+ values(${tenant},${destination},${createHash('sha256').update(holder?JSON.stringify(['pilot-v1',tenant,route.code,route.name,destination,wallet,holder]):[tenant,destination,wallet].join('|')).digest('hex')},${!!holder},${tester},${signer},gen_random_uuid(),gen_random_uuid(),gen_random_uuid(),case when ${!!tester} then clock_timestamp()+interval '1 hour' end)`;
  let tx;
  const fake=async(_,url,body)=>{
   if(url.startsWith('subaccount/'))return dest;
@@ -48,9 +48,9 @@ try{
    return {reference:tx.reference,authorization_url:'https://checkout.paystack.com/fixture'};
   }
   if(url==='transaction/verify/'+tx.reference)return tx;
-  if(url==='settlement?subaccount=ACCT_school&perPage=100')return Array.from({length:100},()=>({id:9}));
-  if(url==='settlement?subaccount=ACCT_school&perPage=100&page=2')return [{id:22,status:'success',domain:'live',currency:'GHS',subaccount:44}];
-  if(url==='settlement/22/transactions?perPage=100')return [tx];
+  if(url==='settlement?subaccount='+route.subaccount+'&perPage=100')return Array.from({length:100},()=>({id:9}));
+  if(url==='settlement?subaccount='+route.subaccount+'&perPage=100&page=2')return [{id:route.pilotHolder?33:22,status:'success',domain:'live',currency:'GHS',subaccount:44}];
+  if(url==='settlement/'+(route.pilotHolder?33:22)+'/transactions?perPage=100')return [tx];
   if(url==='refund/24'||url==='refund/25')return {transaction:tx.id,id:Number(url.slice(7)),domain:'live',currency:'GHS',amount:url==='refund/24'?325:675,status:'processed'};
   if(url==='refund/23')return {transaction:tx.id,id:23,domain:'live',currency:'GHS',amount:tx.amount,status:'processed'};
   throw Error('Unexpected provider operation');
@@ -188,20 +188,65 @@ try{
  }
  }finally{await browser.close()}
  const pending=await (await call(pay)).json();assert(pending.ref);
- await approve('ACCT_new',parent,'0550000001');
+ const holder='Fixture Wallet Holder';
+ await db.query('savepoint bad_approval');
+ await assert.rejects(approve('ACCT_new',null,'0550000001',holder),e=>e.code==='23514');
+ await db.query('rollback to savepoint bad_approval; release savepoint bad_approval');
+ await approve('ACCT_new',parent,'0550000001',holder);
  assert.equal((await list()).enabled,false);
  assert.equal((await sql`select school_momo.finalize(${pending.ref},${tenant},${route.subaccount},1500,'502','mobile_money') state`)[0].state,'review');
  assert.equal((await sql`select sum(balance) as due from finance_fee_account_balances`)[0].due*1,15);
  // Rehearse one temporary pilot, retaining the original route for reconciliation.
  const old={...route,current:false};
- Object.assign(route,{subaccount:'ACCT_new',wallet:'0550000001'});
+ Object.assign(route,{subaccount:'ACCT_new',wallet:'0550000001',pilotHolder:holder});
  Object.assign(dest,{subaccount_code:route.subaccount,account_number:route.wallet});
  env.SCHOOL_MOMO_ROUTES=JSON.stringify([old,route]);
  const activatePilot={...enable,expected:route.subaccount};
+ // A school label alone cannot stand in for a personal beneficiary.
+ assert.equal((await call(activatePilot,admin)).status,409);
+ Object.assign(dest,{business_name:holder,account_name:holder});
+ assert.throws(()=>gateway.requireWallet({...dest,account_name:'Wrong Holder'},route));
+ assert.throws(()=>gateway.requireWallet({...dest,is_verified:false},route));
+ assert.throws(()=>gateway.requireWallet(dest,{...route,pilotHolder:undefined}));
+ for(const pilotHolder of ['Wrong Holder',undefined]){
+   env.SCHOOL_MOMO_ROUTES=JSON.stringify([old,{...route,pilotHolder}]);
+   assert.equal((await call(activatePilot,admin)).status,409);
+ }
+ env.SCHOOL_MOMO_ROUTES=JSON.stringify([old,route]);
+ await db.query('savepoint expired');
+ await db.query("update school_momo.approvals set approved_at=now()-interval '2 hours',expires_at=now()-interval '1 hour' where personal_pilot");
+ assert.equal((await call(activatePilot,admin)).status,409);
+ await db.query('rollback to savepoint expired; release savepoint expired');
  assert.equal((await call(activatePilot,{...admin,assuranceLevel:1})).status,409);
  assert.equal((await call(activatePilot,admin)).status,200);
  const one=pesewas=>({op:'start',lines:[{student:a,account:c,pesewas}]});
- assert.equal((await list()).pilot.available,true);
+ const pilotData=await list();
+ assert.equal(pilotData.pilot.available,true);
+ assert.equal(pilotData.school,route.name);
+ assert.equal(pilotData.pilot.holder,holder);
+ assert(!JSON.stringify(pilotData).includes(route.wallet));
+ assert(!JSON.stringify(await list({...ctx,userId:second})).includes(holder));
+ const pilotBrowser=await chromium.launch({args:['--no-sandbox']});
+ try{
+   for(const width of [390,1440]){
+     const page=await pilotBrowser.newPage({viewport:{width,height:900}});
+     page.setDefaultTimeout(4000);
+     await page.setContent('<main></main>');
+     await page.addStyleTag({path:built+'checkout.css'});
+     await page.addScriptTag({path:built+'checkout.js'});
+     await page.evaluate(async({pilotData,a,c})=>{
+       window.EDS_MASTER_CONFIG={apiBaseUrl:'https://example.invalid'};
+       window.fetch=async()=>Response.json(pilotData);
+       await mountSchoolFees(document.querySelector('main'),[{id:a,full_name:'Fixture Learner',statement:{accounts:[{id:c,balance:10,academic_year_name:'2026/2027',term_name:'Term 1'}]}}]);
+     },{pilotData,a,c});
+     await page.locator('form input[type=number]').fill('1');
+     await page.locator('form button[type=submit]').click();
+     const review=await page.locator('section.review').innerText();
+     assert(review.includes(route.name)&&review.includes(holder)&&review.includes('GHS 1.00'));
+     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+     await page.close();
+   }
+ }finally{await pilotBrowser.close()}
  assert.equal((await call(one(100),{...ctx,userId:second})).status,409);
  // Rejected SQL operations require savepoints inside this rollback-only fixture.
  for(const amount of [99,501]){
@@ -218,13 +263,24 @@ try{
  assert.equal((await list()).enabled,false);
  assert.equal((await call(one(100))).status,409);
  tx.id=504;
+ env.SCHOOL_MOMO_ROUTES=JSON.stringify([old,{...route,pilotHolder:'Wrong Holder'}]);
+ assert.equal((await call({op:'check',ref:trial.ref})).status,409);
+ assert.equal((await statement()).outstanding,10);
+ env.SCHOOL_MOMO_ROUTES=JSON.stringify([old,route]);
  for(let attempt=0;attempt<2;attempt++){
    const result=await (await call({op:'check',ref:trial.ref})).json();
    assert.equal(result.state,'posted');
  }
  assert.equal((await statement()).outstanding,9);
+ const settlement={op:'reconcile',kind:'settlement',ref:trial.ref,id:'33'};
+ dest.account_name='Changed Holder';
+ assert.equal((await call(settlement,admin)).status,409);
+ dest.account_name=holder;
+ assert.equal((await (await call(settlement,admin)).json()).state,'matched');
+ assert.equal((await list()).enabled,false);
  assert.equal((await sql`select finance_student_outstanding(${b}) as balance`)[0].balance*1,5);
  assert.equal((await list()).orders.find(x=>x.ref===trial.ref).receipts.length,1);
+ console.log('PASS exact pilot holder, separate school identity, expiry, restricted disclosure, review on both widths and bound callback');
  assert.equal((await call(activatePilot,admin)).status,409);
  console.log('PASS one-use GHS 1.00 MTN pilot, signer MFA, designated payer, amount limits, replay and sibling balances');
  console.log('PASS staged checkout, school isolation, duplicate webhook, settlement, refund, hold policy fixture, wallet rotation and responsive views');
