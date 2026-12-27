@@ -1,4 +1,4 @@
-// Protected, read-only readiness check. Never run the migration body.
+// Default to read-only. Only the dedicated owner-protected job may install.
 import {productionNeonDatabaseUrl, PRODUCTION_BRANCH_ID, REQUIRED_ROLE} from '../scripts/sba-universal-neon-target.mjs';
 import {spawnSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
@@ -14,9 +14,10 @@ if(process.argv[2]==='--validate'){
  process.exit(0);
 }
 const school='edusentia_nis_000001';
-function check(db,statement,stage){
+function check(db,statement,stage,mode='read'){
+ if(mode!=='read'&&db!==school)throw Error('Installation target mismatch');
  const u=new URL(productionNeonDatabaseUrl(process.env.BOOTSTRAP_DATABASE_URL,db));
- const input=`BEGIN READ ONLY;
+ const input=`BEGIN ${mode==='read'?'READ ONLY':'READ WRITE'};
  SET LOCAL statement_timeout='12s';
  SET LOCAL lock_timeout='2s';
  DO $identity$ BEGIN
@@ -25,7 +26,7 @@ function check(db,statement,stage){
  THEN RAISE EXCEPTION 'Identity mismatch'; END IF;
  END $identity$;
  ${statement}
- ROLLBACK;`;
+ ${mode==="commit"?"COMMIT":"ROLLBACK"};`;
  const r=spawnSync('psql',['-XqAtw','-v','ON_ERROR_STOP=1','-v','VERBOSITY=verbose'],{input,encoding:'utf8',timeout:30000,
   env:{PATH:process.env.PATH,PGHOST:u.hostname,PGDATABASE:db,PGUSER:REQUIRED_ROLE,
     PGPASSWORD:decodeURIComponent(u.password),PGSSLMODE:'verify-full',PGSSLROOTCERT:'/etc/ssl/certs/ca-certificates.crt',PGCONNECT_TIMEOUT:'10'}});
@@ -46,6 +47,31 @@ check(school,`do $scope$ begin
  end $scope$;
  ${preflight}
  select 'ready';`,'isolated school and ledger preflight');
+if(process.argv[2]==='--install-disabled'){
+ if(process.env.GITHUB_REPOSITORY!=='owusuduahephraim1/Edusentia-Enterprise-Neon-Edition'||
+    process.env.GITHUB_REF!=='refs/heads/main'||process.env.GITHUB_EVENT_NAME!=='push'||
+    process.env.GITHUB_WORKFLOW!=='Nipe school fees disabled installation'||
+    process.env.GITHUB_ACTOR!=='owusuduahephraim1')throw Error('Protected release required');
+ const disabled=`do $verify$ begin
+ if exists(select from school_momo.approvals) or exists(select from school_momo.activation)
+    or exists(select from school_momo.pilot_reviews) or exists(select from school_momo.orders)
+    or exists(select from school_momo.cases)
+    or has_schema_privilege('edusentia_worker_runtime','school_momo','CREATE')
+    or has_table_privilege('edusentia_worker_runtime','school_momo.pilot_reviews','INSERT')
+    or not has_function_privilege('edusentia_worker_runtime','school_momo.net_report(uuid,jsonb)','EXECUTE')
+ then raise exception 'Unsafe activation state'; end if;
+ end $verify$;
+ select 'ready';`;
+ const install=`do $target$ begin
+   if to_regnamespace('school_momo') is null then raise exception 'Owner provisioning unavailable'; end if;
+   perform set_config('fees.expected_tenant',(select id::text from app.tenants where code='NIS-000001' and status='active'),true);
+ end $target$;
+ ${source}
+ ${disabled}`;
+ check(school,install,'installation rollback rehearsal','rehearse');
+ check(school,install,'disabled installation','commit');
+ check(school,disabled,'independent post-commit check');
+}else{
 check(school,`do $owner$ begin
  if to_regnamespace('school_momo') is not null then raise exception 'Existing schema requires review'; end if;
  if not exists(select from pg_database d join pg_roles r on r.oid=d.datdba
@@ -56,3 +82,4 @@ check(school,`do $owner$ begin
  end $owner$;
  select 'ready';`,'database owner schema capability');
 console.log('Read-only checks complete. Separate owner provisioning required before installation.');
+}

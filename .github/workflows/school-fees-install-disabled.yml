@@ -1,0 +1,33 @@
+name: Nipe school fees disabled installation
+on:
+  pull_request:
+    paths: ['.github/workflows/school-fees-install-disabled.yml','school-fees/check-nipe.mjs','school-fees/install.sql','school-fees/provision-namespace.sql']
+  push:
+    branches: [main]
+    paths: ['.github/workflows/school-fees-install-disabled.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: node school-fees/check-nipe.mjs --validate
+  install:
+    concurrency: cloudflare-worker-production
+    needs: verify
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'owusuduahephraim1/Edusentia-Enterprise-Neon-Edition' && github.actor == 'owusuduahephraim1' && github.triggering_actor == github.actor
+    environment: paystack-live-verification
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify identity, rehearse rollback and install without enabling collections
+        env:
+          BOOTSTRAP_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL || secrets.DATABASE_URL }}
+        run: node school-fees/check-nipe.mjs --install-disabled
