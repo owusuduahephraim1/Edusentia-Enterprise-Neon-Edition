@@ -45,7 +45,28 @@ try{
  const dispatch=()=>registry.invokeRegistryCertifiedRpc(null,{tenantId:tenant},'finance_student_statement',{target_student_id:a});
  await sql`select set_config('qa.uid',${parent},true),set_config('qa.role','parent_guardian',true)`;
  assert.equal((await dispatch()).outstanding,10);
- await db.query(file(path+'install.sql'));
+ const install=file(path+'install.sql');
+ async function rejectInstall(setup,match){
+   await db.query('savepoint rejected_install');
+   await db.query(setup);
+   await assert.rejects(db.query(install),match);
+   await db.query('rollback to savepoint rejected_install; release savepoint rejected_install');
+   assert.equal((await sql`select to_regnamespace('school_momo') is null as clean`)[0].clean,true);
+ }
+ await rejectInstall("select set_config('fees.expected_tenant',gen_random_uuid()::text,true)",/Wrong school/);
+ await rejectInstall("alter table public.guardian_links rename column auth_user_id to unavailable",/auth_user_id/);
+ await rejectInstall("alter default privileges grant insert on tables to edusentia_worker_runtime",/Unsafe school payment installation/);
+ await db.query('savepoint dry_run');
+ await db.query(install);
+ assert.equal((await sql`select count(*)::int as n from school_momo.activation`)[0].n,0);
+ await db.query('rollback to savepoint dry_run; release savepoint dry_run');
+ assert.equal((await sql`select to_regnamespace('school_momo') is null as clean`)[0].clean,true);
+ assert.equal((await dispatch()).outstanding,10);
+ await db.query(install);
+ await db.query('savepoint duplicate_install');
+ await assert.rejects(db.query(install),/Existing school payment schema/);
+ await db.query('rollback to savepoint duplicate_install; release savepoint duplicate_install');
+ console.log('PASS wrong school, schema drift, inherited write grants, disabled install, rollback and duplicate installation');
  assert.equal((await dispatch()).outstanding,10);
  console.log('PASS generated fee statement route before and after optional school installation');
  const approve=async(destination,tester=null,wallet=route.wallet,holder=null)=>sql`insert into school_momo.approvals(tenant,destination,wallet_digest,personal_pilot,tester,school_signer,reviewer,school_evidence,provider_evidence,expires_at)

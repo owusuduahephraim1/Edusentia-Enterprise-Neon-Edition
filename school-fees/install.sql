@@ -1,9 +1,49 @@
 -- Staged tenant migration. Run inside a transaction after reviewing the target.
-do $$ begin
- if not exists(select from app.tenants where id=current_setting('fees.expected_tenant')::uuid
-  and status='active' and 'edusentia_'||lower(replace(code,'-','_'))=current_database())
+-- Fail before DDL if the operator cannot validate the target or the ledger.
+-- Zero-row queries check column names and SELECT rights without reading pupils.
+do $preflight$
+declare
+  target uuid:=current_setting('fees.expected_tenant')::uuid;
+  required regprocedure;
+begin
+ if not pg_try_advisory_xact_lock(hashtextextended('school-momo-install:'||current_database(),0)) then
+   raise exception 'School payment installation already running';
+ end if;
+ if to_regnamespace('school_momo') is not null then
+   raise exception 'Existing school payment schema requires review';
+ end if;
+ if not exists(select from app.tenants where id=target and status='active'
+     and 'edusentia_'||lower(replace(code,'-','_'))=current_database())
+    or (select count(*) from app.tenants where status='active')<>1
  then raise exception 'Wrong school'; end if;
-end $$;
+ if current_user='edusentia_worker_runtime' or to_regrole('edusentia_worker_runtime') is null
+   or not has_database_privilege(current_database(),'CREATE')
+   or not has_table_privilege('public.finance_fee_accounts','UPDATE')
+   or not has_table_privilege('public.finance_fee_transactions','INSERT')
+   or not has_table_privilege('public.finance_fee_allocations','INSERT')
+   or not has_table_privilege('public.notifications','INSERT')
+ then raise exception 'School payment installer permissions incomplete'; end if;
+ perform tenant_id,user_id,role,status from app.tenant_memberships where false;
+ perform id,active,role from public.profiles where false;
+ perform id,status,deleted_at from public.students where false;
+ perform student_id,auth_user_id from public.guardian_links where false;
+ perform id from public.finance_fee_accounts where false;
+ perform id,student_id,balance from public.finance_fee_account_balances where false;
+ perform id,student_id,entry_type,credit_amount,debit_amount,payment_reference,
+   receipt_no,transaction_date,payment_method,reversal_of_id,notes from public.finance_fee_transactions where false;
+ perform transaction_id,account_id,amount from public.finance_fee_allocations where false;
+ perform recipient_id,title,body,category,entity_type from public.notifications where false;
+ foreach required in array array['auth.uid()'::regprocedure,'public.current_app_role()'::regprocedure,
+   'public.finance_feature_enabled(text)'::regprocedure,'public.finance_generate_receipt_no()'::regprocedure,
+   'public.finance_student_hold_status(uuid)'::regprocedure,
+   coalesce(to_regprocedure('public.family_enqueue(uuid,text,text,uuid,text)'),
+     to_regprocedure('public.family_enqueue(uuid,text,text,uuid,text,timestamp with time zone)'))]
+ loop
+   if required is null or not has_function_privilege(required,'EXECUTE')
+      or (select pronargs-pronargdefaults>5 from pg_proc where oid=required)
+   then raise exception 'Missing or inaccessible payment dependency'; end if;
+ end loop;
+end $preflight$;
 create schema school_momo;
 revoke all on schema school_momo from public;
 -- Only the independent operator can insert an approval. The school
@@ -358,3 +398,15 @@ begin
 end $$;
 revoke all on function school_momo.net_report(uuid,jsonb) from public;
 grant execute on function school_momo.net_report(uuid,jsonb) to edusentia_worker_runtime;
+
+-- Refuse inherited write grants or an active route on a fresh installation.
+do $postflight$
+begin
+ if exists(select from school_momo.approvals) or exists(select from school_momo.activation)
+   or exists(select from school_momo.orders)
+   or has_schema_privilege('edusentia_worker_runtime','school_momo','CREATE')
+   or has_table_privilege('edusentia_worker_runtime','school_momo.approvals','SELECT')
+   or exists(select from pg_class c where c.relnamespace='school_momo'::regnamespace
+     and relkind in ('r','v') and has_table_privilege('edusentia_worker_runtime',c.oid,'INSERT,UPDATE,DELETE,TRUNCATE'))
+ then raise exception 'Unsafe school payment installation'; end if;
+end $postflight$;

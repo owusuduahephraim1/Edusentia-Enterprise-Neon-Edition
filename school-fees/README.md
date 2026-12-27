@@ -29,3 +29,7 @@ The rollback-only fixture in qa/school-fees/school-contract.sql reproduces the b
 The generated Worker checks for the optional schema in the current school database before wrapping statement results. Schools without it retain their existing fee queries. An incomplete installation must be repaired or rolled back. Never silently substitute gross totals when refund reporting fails.
 
 Use Check payment on a pending or expired payment if the callback is missing. A verified late charge or an amount that exceeds the balance after a cash posting goes to review. Reconcile the original reference against the provider and ledger before collecting again. A review case is not a receipt.
+
+### Installation rehearsal
+
+Run the candidate workflow in disposable PostgreSQL first. The tenant installer checks the active school against the expected UUID and database name, verifies required ledger columns and permissions, and rejects existing installations. A fresh installation has no approvals, activations or orders. The workflow tests rollback and rejects inherited runtime writes. Always run the migration inside one transaction with stop-on-error. Roll back on any error. Never drop a populated schema to retry an installation.
