@@ -1,0 +1,120 @@
+name: School fees protected Worker compatibility
+on:
+  pull_request:
+    paths: ['school-fees/**','.github/workflows/school-fees-bundle.yml']
+permissions:
+  contents: read
+jobs:
+  bundle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          path: release
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          path: source
+          ref: dc949bddbb7a1bde6e8034ec1cb82a251b137f40
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          path: candidate
+          ref: a99447274d9ddabd3a925049c6926878c095fe02
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          path: baseline
+          ref: 832bda7638826700313c18996e1357ca3efa62f5
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Reconstruct protected transcript Worker without credentials
+        run: |
+          set -euo pipefail
+          node release/scripts/nipe-smart-push-frozen-builder.mjs baseline
+          cd candidate
+          npm install --ignore-scripts --no-audit --no-fund
+          npm run check:worker
+          (cd worker && npx --yes wrangler@4.151.3 deploy --dry-run --outdir "$RUNNER_TEMP/fcm-existing-live-base")
+          cd ..
+          node release/scripts/nipe-smart-push-frozen-builder.mjs fingerprint "$RUNNER_TEMP/fcm-existing-live-base"
+          node release/scripts/nipe-smart-push-frozen-builder.mjs overlay
+          cd candidate
+          npm run check:worker
+          (cd worker && npx --yes wrangler@4.151.3 deploy --dry-run --outdir "$RUNNER_TEMP/fcm-reviewed-push-overlay")
+          test -n "$(find "$RUNNER_TEMP/fcm-reviewed-push-overlay" -name '*.js' -print -quit)"
+          cd ..
+          node release/scripts/smart-schools-overlay.mjs
+          cd candidate
+          npm run check:worker
+          (cd worker && npx --yes wrangler@4.151.3 deploy --dry-run --outdir "$RUNNER_TEMP/schools-fcm")
+          cd ..
+          node release/scripts/family-alerts-overlay.mjs
+          cd candidate
+          npm run check:worker
+          (cd worker && npx --yes wrangler@4.151.3 deploy --dry-run --outdir "$RUNNER_TEMP/family-fcm")
+          cd ..
+          node release/scripts/family-alerts-workspace.mjs
+          cd candidate
+          npm run check:worker
+          (cd worker && npx --yes wrangler@4.151.3 deploy --dry-run --outdir "$RUNNER_TEMP/guardian-v2")
+          cd ..
+          node release/scripts/school-release-overlay.mjs
+          cd candidate
+          npm run check:worker
+          (cd worker && npx --yes wrangler@4.151.3 deploy --dry-run --outdir "$RUNNER_TEMP/school-release")
+          cd ..
+          node release/scripts/sba-intervention-overlay.mjs
+          cd candidate
+          npm run check:worker
+          (cd worker && npx --yes wrangler@4.151.3 deploy --dry-run --outdir "$RUNNER_TEMP/sba-intervention")
+          cd ..
+          node release/scripts/activation-mail-overlay.mjs
+          node release/tests/activation-mail.mjs
+          cd candidate
+          npm run check:worker
+          (cd worker && npx --yes wrangler@4.151.3 deploy --dry-run --outdir "$RUNNER_TEMP/activation-mail")
+          cd ..
+          node release/scripts/archive-records-overlay.mjs
+          cd candidate
+          npm run check:worker
+          (cd worker && npx --yes wrangler@4.151.3 deploy --dry-run --outdir "$RUNNER_TEMP/archive-records")
+          cd ..
+          node release/scripts/report-design-overlay.mjs
+          cd candidate
+          npm run check:worker
+          (cd worker && npx --yes wrangler@4.151.3 deploy --dry-run --outdir "$RUNNER_TEMP/report-design")
+          cd ..
+          node release/scripts/school-mfa-overlay.mjs
+          cd candidate
+          npm run check:worker
+          (cd worker && npx --yes wrangler@4.151.3 deploy --dry-run --outdir "$RUNNER_TEMP/school-mfa")
+          cd ..
+          node release/scripts/transcript-production-overlay.mjs
+          cd candidate
+          npm run check:worker
+          (cd worker && npx --yes wrangler@4.151.3 deploy --dry-run --outdir "$RUNNER_TEMP/transcript")
+
+
+          cd ..
+          # Apply only the fee changes on top of the complete protected Worker.
+          cp -R release/school-fees candidate/
+          cp -R release/frontend/. candidate/frontend/
+          cd candidate
+          out=$(node school-fees/build.mjs)
+          for file in guardian-workspace.js finance-accounts.js accountant-content.js checkout.js; do
+            node --check "$out/frontend/$file"
+          done
+          cp -R "$out/worker/src/." worker/src/
+          cp "$out/worker/tsconfig.json" worker/
+          npm run check:worker
+          (cd worker && npx --yes wrangler@4.151.3 deploy --dry-run --outdir "$RUNNER_TEMP/school-fees")
+          grep -qF '/api/school-fees/webhook' "$RUNNER_TEMP/school-fees/"*.js
+          grep -qF '/api/billing/paystack/webhook' "$RUNNER_TEMP/school-fees/"*.js
+          echo 'PASS combined portal and Worker build with isolated fee and subscription endpoints'
