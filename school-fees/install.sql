@@ -277,3 +277,73 @@ revoke all on function school_momo.observe(text,uuid,text,text,text,text,text,bi
 grant execute on function school_momo.observe(text,uuid,text,text,text,text,text,bigint) to edusentia_worker_runtime;
 grant select on school_momo.cases to edusentia_worker_runtime;
 
+
+-- Read-only projection over an already authorised RPC result. Partial refunds
+-- are debits, so the legacy view gets balance right but still reports gross paid.
+-- A one-step full reversal is already included in paid and must not be deducted twice.
+create index applied_school_refunds on school_momo.cases(ref)
+ where kind='refund' and status='processed' and result='applied';
+create function school_momo.net_report(t uuid, body jsonb)
+ returns jsonb language plpgsql stable strict security invoker set search_path=pg_catalog as $$
+declare
+ section text; entries jsonb; reductions jsonb; changed numeric; total numeric; debits numeric;
+begin
+ if jsonb_typeof(body->'children')='array' then
+   return jsonb_set(body,'{children}',coalesce((
+     select jsonb_agg(case when jsonb_typeof(child->'statement')='object'
+       then jsonb_set(child,'{statement}',school_momo.net_report(t,child->'statement'))
+       else child end order by pos)
+     from jsonb_array_elements(body->'children') with ordinality x(child,pos)
+   ),'[]'::jsonb));
+ end if;
+ section:=case when body?'statements' then 'statements' else 'accounts' end;
+ if jsonb_typeof(body->section) is distinct from 'array' then return body; end if;
+ -- Only a single-child, single-account order can have an applied partial refund.
+ -- The original receipt uniquely identifies a child even on sibling orders.
+ select jsonb_object_agg(receipt,jsonb_build_object('account',account,'ref',ref,'amount',amount,'debit',debit))
+ into reductions from (
+   select o.ref,r->>'account' account,r->>'receipt' receipt,
+     sum(case when c.amount=o.amount then 0 else c.amount end)/100.0 amount,
+     sum(case when c.amount=o.amount then (r->>'pesewas')::bigint else c.amount end)/100.0 debit
+   from school_momo.cases c join school_momo.orders o on o.ref=c.ref
+   cross join lateral jsonb_array_elements(o.receipts) r
+   where o.tenant=t and o.state='posted'
+     and c.kind='refund' and c.status='processed' and c.result='applied'
+     and exists(select from jsonb_array_elements(body->section) a
+       where coalesce(a->>'account_id',a->>'id')=r->>'account')
+   group by o.ref,r
+ ) applied;
+ if reductions is null then return body; end if;
+ if jsonb_typeof(body->'payments')='array' then
+   select jsonb_agg(case when adj->>'ref'=p->>'reference' and (adj->>'amount')::numeric>0 and p->>'reversed'='false'
+     then p||jsonb_build_object('gross_amount',p->'amount','refunded',adj->'amount',
+       'amount',(p->>'amount')::numeric-(adj->>'amount')::numeric,
+       'reversed',(p->>'amount')::numeric=(adj->>'amount')::numeric)
+     else p end order by pos) into entries
+   from jsonb_array_elements(body->'payments') with ordinality x(p,pos)
+   cross join lateral (select reductions->(p->>'receipt_no') adj) m;
+   body:=jsonb_set(body,'{payments}',coalesce(entries,'[]'::jsonb));
+ end if;
+ with offsets as (
+   select value->>'account' account,sum((value->>'amount')::numeric) refund,sum((value->>'debit')::numeric) debit from jsonb_each(reductions) group by 1
+ ), projected as (
+   select a,pos,refund,debit,(a->>'paid')::numeric-refund net
+   from jsonb_array_elements(body->section) with ordinality x(a,pos)
+   left join offsets on account=coalesce(a->>'account_id',a->>'id')
+ )
+ select jsonb_agg(case when refund is null then a else a||jsonb_build_object('paid',net,
+    'status',case when net=0 and (a->>'balance')::numeric>0 then 'unpaid' else a->>'status' end) end order by pos),
+    sum(refund),sum(debit),count(*) filter(where net=0 and (a->>'balance')::numeric>0 and a->>'status'='partial_paid')
+ into entries,total,debits,changed from projected;
+ body:=jsonb_set(body,array[section],entries);
+ if section='statements' and body?'metrics' then
+   body:=jsonb_set(body,'{metrics}',(body->'metrics')||jsonb_build_object(
+     'collected',(body#>>'{metrics,collected}')::numeric-total,
+     'expected',(body#>>'{metrics,expected}')::numeric-debits,
+     'partial_paid',(body#>>'{metrics,partial_paid}')::numeric-changed,
+     'unpaid',(body#>>'{metrics,unpaid}')::numeric+changed));
+ end if;
+ return body;
+end $$;
+revoke all on function school_momo.net_report(uuid,jsonb) from public;
+grant execute on function school_momo.net_report(uuid,jsonb) to edusentia_worker_runtime;

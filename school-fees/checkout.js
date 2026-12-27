@@ -19,7 +19,7 @@
    const pilot=data.pilot;
    const updates=data.orders.filter(o=>o.updated).sort((a,b)=>Date.parse(b.updated)-Date.parse(a.updated));
    if(updates.length){
-    const last=updates[0],info=make('p','Latest update · '+money(last.amount)+' · '+(last.cases?.[0]?.kind||last.state)+' · '+new Date(last.updated).toLocaleString('en-GB',{timeZone:'Africa/Accra'}));
+    const last=updates[0],info=make('p','Latest update · '+(last.refunded>0?'Net paid '+money(last.net_pesewas):money(last.amount))+' · '+(last.cases?.[0]?.kind||last.state)+' · '+new Date(last.updated).toLocaleString('en-GB',{timeZone:'Africa/Accra'}));
     info.className='notice';info.setAttribute('role','status');panel.append(info);
    }
    const expired=()=>pilot&&!(Date.parse(pilot.expires)>Date.now());
@@ -113,11 +113,15 @@
    for(const order of items.slice(page*8,page*8+8)){
      const row=make('div','');
      row.className='payment';
-     const state=make('span',order.state);state.className='state '+order.state;
-     row.append(make('strong',money(order.amount)),state,make('small',new Date(order.created).toLocaleString('en-GB',{timeZone:'Africa/Accra'})+' · '+order.ref));
+     const adjusted=order.state==='posted'&&order.refunded>0;
+     const state=make('span',adjusted?(Number(order.net_pesewas)===0?'Fully refunded':'Partially refunded'):order.state);state.className='state '+order.state;
+     row.append(make('strong',(adjusted?'Original payment · ':'')+money(order.amount)),state,make('small',new Date(order.created).toLocaleString('en-GB',{timeZone:'Africa/Accra'})+' · '+order.ref));
+     if(adjusted){
+       row.append(make('p','Refunded · '+money(order.refunded)),make('strong','Net paid · '+money(order.net_pesewas)));
+     }
      if(order.state==='review')row.append(make('p','Contact the accounts office before paying again.'));
      if(order.state==='pending')row.append(make('p','Check your payment before retrying. A MoMo prompt alone does not confirm payment.'));
-     for(const receipt of order.receipts)row.append(make('p',receipt.receipt+' · '+money(receipt.pesewas)));
+     for(const receipt of order.receipts)row.append(make('p',(adjusted?'Original receipt · ':'')+receipt.receipt+' · '+money(receipt.pesewas)));
      for(const item of order.cases||[]){
        const label=make('p',item.kind.toUpperCase()+' · '+item.status+' · '+money(item.amount)+(item.outcome===item.status?'':' · '+item.outcome));
        if(item.outcome==='review')label.append(make('small','Check the provider case before adjusting any balance.'));
