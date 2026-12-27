@@ -898,6 +898,15 @@ for(const width of [1440,390]){
     assert.equal(await page.locator(".ac-register table").count()>0,width===1440,name);
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),name+" overflow");
   }
+  await page.locator(".ac-wallet").waitFor();
+  assert.equal(await page.locator(".ac-four .ac-kpi").count(),4);
+  assert.match(await page.locator(".ac-four").innerText(),/69%/);
+  assert.equal(await page.locator(".ac-plot circle").count(),12);
+  await page.locator(".ac-charts select").selectOption("6");
+  assert.equal(await page.locator(".ac-plot circle").count(),6);
+  assert.match(await page.locator(".ac-key").innerText(),/240/);
+  await page.locator(".ac-charts select").selectOption("12");
+  assert.equal(await page.locator("#accountantDashAddPayment").innerText(),width===1440?"Record payment":"Fee payments");
   await capture("dashboard");
   await page.screenshot({style:screenshotStyle,path:"school-screens/accountant-"+width+".png"});
   await page.evaluate(()=>document.querySelector("#accountNav-payments").click());
@@ -954,10 +963,18 @@ for(const width of [1440,390]){
   await page.locator("#accountNav-settings").waitFor({state:"attached"});
   await page.locator("#accountantDashSettings").waitFor();
   await capture("permitted-dashboard");
+  await page.locator("#accountantDashAddPayment").click();
+  await page.locator("#financePaymentForm").waitFor();
+  await page.click("#paymentCancel");
   await page.locator("#accountNav-overview").evaluate(b=>b.click());
   await page.locator("#financeTabBody[data-section=overview] .ac-pages").waitFor();
   await capture("overview");
-  assert.equal(await page.locator("#financeTabBody .ac-kpi").count(),6);
+  const find=page.locator(".ac-search-input");
+  await find.fill("not-a-receipt");
+  await page.locator(".ac-empty").getByText("No matching records").waitFor();
+  await find.fill("QA-234");
+  await page.locator("#financeTabBody").getByText("QA-234",{exact:false}).first().waitFor();
+  assert.equal(await page.locator("#financeTabBody .ac-kpi").count(),4);
   await page.locator("#accountNav-payments").evaluate(b=>b.click());
   await page.locator("#paymentAdd").waitFor();
   await capture("permitted-payments");
