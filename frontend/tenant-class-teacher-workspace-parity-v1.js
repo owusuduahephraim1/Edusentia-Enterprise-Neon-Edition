@@ -800,6 +800,8 @@
     let chosen=null,token=0;
     const navigate=id=>{
       if(!live()||!allowed.has(id))return;
+      if(chosen&&id==="students")state().studentClassFilter=chosen.id;
+      if(chosen&&id==="attendance")local.attendance={termId:term?.id,classId:chosen.id};
       if(chosen&&id==="timetable")state().teacherTimetable=chosen.id;
       if(chosen&&id==="reports")state().reportClassFilter=chosen.id;
       if(chosen&&id==="insights")local.insights={termId:term?.id,classId:chosen.id};
@@ -864,7 +866,7 @@
       if(!live())return;
       const name=String(profile?.teacher?.full_name||"").trim().split(/\s+/)[0];
       if(name)title.textContent=greet+", "+name+"!";
-      if(!classes.length){intro.textContent="No class assigned yet.";schedule.textContent="Your lessons will appear after class assignment.";return;}
+      if(!profile?.linked||!classes.length){intro.textContent="No class assigned yet.";schedule.textContent="Your lessons will appear after class assignment.";return;}
       for(const c of classes)chooser.add(new Option(c.name||"Class",c.id));
       sender.append(chooser);
       if(term&&allowed.has("insights")){

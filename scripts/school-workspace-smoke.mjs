@@ -676,6 +676,45 @@ for(const width of [1440,390]){
         assert(await page.locator("#content .teach-period").isVisible());
         assert.equal(await page.locator("#content .stat-card").count(),4);
         assert(await page.locator("#content .teach-ring").isVisible());
+        // A delayed response from a previously selected class cannot replace the new one.
+        await page.evaluate(async()=>{
+          const original=EdusentiaApi.certifiedRpc;
+          const term=EdusentiaShell.state.boot.terms[0],saved={...term};
+          Object.assign(term,{start_date:new Date().toISOString().slice(0,10),end_date:null});
+          window.restoreDay=()=>{Object.assign(term,saved);EdusentiaApi.certifiedRpc=original;};
+          EdusentiaApi.certifiedRpc=async(key,args)=>{
+            const reply=await original(key,args);
+            if(key==="get_my_teacher_profile"){
+              const subject={class_id:"second",class_name:"Basic 5",subject_id:"s0",subject_name:"Subject 0"};
+              return {result:{...reply.result,subjects:[...reply.result.subjects,subject]}};
+            }
+            if(key==="get_class_timetable_console"){
+              const day_of_week=new Date().getUTCDay()||7;
+              return {result:{entries:reply.result.entries.map(e=>({...e,day_of_week,subject_name:e.teacher_id==="owner"?"My lesson":"Unassigned lesson"}))}};
+            }
+            if(key==="academic_analytics"&&args.target_class_id==="second"){
+              await new Promise(resolve=>{window.finishDay=resolve;});
+              reply.result.subjects[0].average=44;
+            }
+            return reply;
+          };
+          await EdusentiaShell.navigate("dashboard");
+        });
+        const scope=page.locator(".td-context select");
+        await page.locator(".td-lesson").first().waitFor();
+        assert.equal(await page.locator(".td-lesson").count(),1);
+        assert.match(await page.locator(".td-lesson").innerText(),/My lesson/);
+        await scope.selectOption("second");
+        await page.waitForFunction(()=>!!window.finishDay);
+        await scope.selectOption("class");
+        await page.locator(".td-bars").waitFor();
+        await page.evaluate(async()=>{
+          window.finishDay();delete window.finishDay;
+          await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+          window.restoreDay();
+        });
+        assert.match(await page.locator(".td-results").innerText(),/Basic 4/);
+        assert.doesNotMatch(await page.locator(".td-results").innerText(),/44.0%/);
         const links=page.locator(".teach-links [data-dashboard-view]");
         const ids=await links.evaluateAll(nodes=>nodes.map(n=>n.dataset.dashboardView));
         assert(ids.includes("my_subjects"));

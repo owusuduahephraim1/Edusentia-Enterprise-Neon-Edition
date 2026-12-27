@@ -1552,7 +1552,7 @@ body #appShell:is(.sa-admin,.sa-principal) .topbar{
   @media(max-width:700px){
     & .td-welcome{padding:17px;min-height:172px}
     & .td-copy{width:100%}
-    & .td-art{width:42%;height:66%;bottom:42px;right:-7px}
+    & .td-art{width:42%;height:66%;bottom:42px;right:0}
     & .td-welcome :is(h2,p){max-width:63%}
     & .td-welcome h2{font-size:21px}
     & .td-date{font-size:10px;gap:6px}
