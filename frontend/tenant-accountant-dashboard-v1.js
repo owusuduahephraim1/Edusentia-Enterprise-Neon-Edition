@@ -42,7 +42,7 @@
       button.id = id;
       button.dataset.accountTab = tab;
       button.innerHTML = '<span class="nav-icon" aria-hidden="true">'+icon+'</span><span class="nav-label">'+label+'</span>';
-      button.onclick = async () => {
+      button.onclick = async (event) => {
         if (!isAccountant() || !permissions?.[key]) return;
         const request = ++revision;
         const runtime = F();
@@ -50,6 +50,8 @@
         runtime.heading(label,"Accounts Office • "+runtime.schoolName());
         try {
           await window.EdusentiaFinanceAccounts.render();
+          if(event?.type==="accountant-payment" && request===revision && isAccountant() && runtime.S.tab==="payments")
+            byId("paymentAdd")?.click();
         } catch {
           if (revision === request && button.classList.contains("active"))
             byId("content").innerHTML = '<section class="panel pad">Finance unavailable. Refresh or ask your administrator to check access.</section>';
@@ -152,12 +154,16 @@
         </div>
       </div>`;
 
-      byId("accountantDashAddPayment")?.addEventListener("click", () => openFinance("payments"));
+      byId("accountantDashAddPayment")?.addEventListener("click", () => {
+        const link=byId("accountNav-payments");
+        if(caps.fee_collect && link?.onclick)link.onclick({type:"accountant-payment"});
+        else openFinance("payments");
+      });
       byId("accountantDashStatements")?.addEventListener("click", () => openFinance("statements"));
       byId("accountantDashSettings")?.addEventListener("click", () => openFinance("settings"));
       byId("accountantDashPayroll")?.addEventListener("click", () => openFinance("payroll"));
       byId("accountantDashAllPayments")?.addEventListener("click", () => openFinance("payments"));
-      window.EdusentiaAccountContent?.dashboard(content.firstElementChild,payments,statements,metrics);
+      window.EdusentiaAccountContent?.dashboard(content.firstElementChild,payments,statements,metrics,{caps,year:yearId?year:null,term:termId?term:null,accountName,planName});
     } catch (error) {
       if (request !== revision || !dashboardIsActive() || !isAccountant()) return;
       content.innerHTML = `<section class="panel pad"><strong>Accountant Dashboard could not be loaded</strong><p>${esc(error.message?.startsWith("Ask your") ? error.message : "Check your connection and school finance access, then retry.")}</p><button class="button secondary" id="accountantDashboardRetry" type="button">Retry</button></section>`;

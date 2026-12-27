@@ -1,3 +1,4 @@
+// Refresh the shared accountant workspace and finance registers.
 // Refresh assignment cards and teacher registers.
 // Refresh the assigned teacher day, registers and subject cards.
 // Refresh the universal term SBA editor.
