@@ -31,6 +31,7 @@
     {id:"staff",label:"Staff & HR",icon:"♙",subtitle:"Staff directory, employment records and leave",roles:["system_admin","principal"],render:renderStaff},
     {id:"teachers",label:"Teachers",icon:"♜",subtitle:"Teacher records and assignments",permission:"manage_teachers",render:renderTeachers},
     {id:"headteachers",label:"Principals",icon:"★",subtitle:"Principal records and appointments",permission:"manage_headteachers",render:renderPrincipal},
+    {id:"school_payments",label:"School Payment Settings",icon:"₵",subtitle:"Verify the school wallet and manage MoMo collections",feature:"finance_fees",roles:["system_admin"],render:()=>renderSchoolPayments()},
     {id:"finance",label:"Finance",icon:"¤",subtitle:"Fees, statements and payroll operations",feature:"finance_fees",roles:["system_admin","accountant","accounts_office","parent_guardian","student","class_teacher","subject_teacher"],nav:false,render:renderFinance},
     {id:"children",label:"My Children",icon:"♥",subtitle:"Published academic records",roles:["parent_guardian"],render:renderChildren},
     {id:"notifications",label:"Notifications",icon:"◆",subtitle:"School and workflow alerts",feature:"notifications",render:renderNotifications}
@@ -117,6 +118,10 @@
     }
     if(order.includes("reports")&&["system_admin","principal","class_teacher","subject_teacher"].includes(role())){
       order=order.flatMap(item=>item==="reports"?[item,"archive_records"]:[item]);
+    }
+    // School collections have their own role and feature checks, independent of payroll.
+    if(role()==="system_admin"){
+      order=order.flatMap(id=>id==="insights"?[id,"school_payments"]:[id]);
     }
     const byIdMap=new Map(NAV.map(item=>[item.id,item]));
     return order.map(id=>byIdMap.get(id)).filter(item=>item&&item.nav!==false&&can(item));
@@ -1183,6 +1188,28 @@
       finally{button.disabled=false;}
     };
     if(typeof dialog.showModal==="function")dialog.showModal();else dialog.setAttribute("open","");
+  }
+
+  async function renderSchoolPayments(){
+    const session=state.session;
+    if(!session||role()!=="system_admin"||!featureEnabled("finance_fees")||state.access?.mode==="restricted")return;
+    const host=document.createElement("div");
+    const current=()=>host.isConnected&&state.session===session&&state.view==="school_payments"&&role()==="system_admin";
+    byId("content").replaceChildren(host);
+    host.innerHTML=loading("Checking school payment settings",{layout:"page"});
+    const slot=document.createElement("div");
+    host.append(slot);
+    try{
+      await window.mountSchoolFees(slot);
+      if(!current())return;
+      if(!slot.querySelector(".wallet-settings")){
+        host.innerHTML=empty("Payment settings are unavailable. Check that this school has a configured payment destination and that you signed in with MFA. Use Refresh to try again.");
+        return;
+      }
+      host.replaceChildren(slot);
+    }catch{
+      if(current())host.innerHTML=empty("Could not load payment settings. Refresh the page and try again.");
+    }
   }
 
   async function renderFinance(){
