@@ -320,7 +320,7 @@
    return `<section class="gw-hero gw-balance"><div><span>Balance due</span><h2>${cash(due)}</h2><p>${due===null?"No balance posted":due>0?"Outstanding school fees":"You’re all paid up"}</p></div>${icon("shield")}</section>`+
     childCard()+`<div class="gw-grid">${card("Total paid",`<b class="gw-amount">${cash(paid)}</b><small>All recorded payments</small>`+accounts.map(a=>line(period(a),termBalance(a))).join("")+
       (due>0?action("Request MoMo instructions","momo","","momo","wallet"):""))}
-     ${card("Payment history",payments.map((p,i)=>`<div class="gw-payment">${tile(p.reversed?"cross":"check",p.reversed?"pink":"green")}<div><strong>${esc(p.receipt_no||"School fees")}</strong><small>${esc([date(p.transaction_date),p.method].filter(Boolean).join(" · "))}</small></div><div><b>${cash(p.amount)}</b>${p.reversed?"<small>Reversed</small>":p.receipt_no?action("Receipt","receipt",i,"link"):"<small>Paid</small>"}</div></div>`).join("")||note("No payments yet. Your payment history will appear here."))}</div>`;
+     ${card("Payment history",payments.map((p,i)=>`<div class="gw-payment">${tile(p.reversed?"cross":"check",p.reversed?"pink":"green")}<div><strong>${esc(p.receipt_no||"School fees")}</strong><small>${esc([date(p.transaction_date),p.method].filter(Boolean).join(" · "))}</small></div><div><b>${cash(p.amount)}</b>${p.refunded?"<small>Refunded "+cash(p.refunded)+"</small>":""}${p.reversed?"<small>Reversed</small>":p.receipt_no?action("Receipt","receipt",i,"link"):"<small>Paid</small>"}</div></div>`).join("")||note("No payments yet. Your payment history will appear here."))}</div>`;
   }
   let expanded=false,month=today.slice(0,7);
   const marks=k?.attendance||[];
@@ -402,6 +402,7 @@
   else body=reports();
   show(body);
   const root=by(".gw");
+  if(id==="family_fees"&&root)void window.mountSchoolFees(root,fees.value?.children);
   const go=key=>{if(valid()&&allowed(key))return H.navigate(key);};
   function photos(root){
   for(const span of root.querySelectorAll("[data-pic]")){
@@ -473,15 +474,24 @@
    });
    await download(filename,pdf,save);
   }
-  async function saveCopy(filename,title,sub,lines){
+  async function saveCopy(filename,title,sub,lines,payment){
    const save=window.EdusentiaNativeDownloads?.windowsPickerAvailable?window.EdusentiaNativeDownloads.prepareSave(filename,"application/pdf"):null;
-   await download(filename,await familyCopy(title,schoolName,k.full_name,sub,lines),save);
+
+   const latest=await H.certified("finance_my_children_fees",{});
+   const child=latest?.children?.find(x=>x.id===k.id);
+   const current=child?.statement?.payments?.find(x=>x.id===payment.id);
+   if(!valid()||!payment.id||!current||current.reversed!==false||current.receipt_no!==payment.receipt_no||
+      current.amount!==payment.amount||current.method!==payment.method||current.transaction_date!==payment.transaction_date){
+     if(valid())feedback("Receipt unavailable. Refresh your fee statement.");
+     return;
+   }
+   await download(filename,await familyCopy(title,schoolName,child.full_name,child.class_name||sub,lines),save);
   }
   function receipt(i){
    const p=st.payments[i];if(!p.receipt_no||p.reversed)return;
-   const lines=[["Receipt number",p.receipt_no],["Paid",cash(p.amount)],["Payment date",date(p.transaction_date)],["Method",p.method||"—"]];
+   const lines=[["Receipt number",p.receipt_no],...(p.refunded?[["Original payment",cash(p.gross_amount)],["Refunded",cash(p.refunded)],["Net paid",cash(p.amount)]]:[["Paid",cash(p.amount)]]),["Payment date",date(p.transaction_date)],["Method",p.method||"—"]];
    popup("Payment receipt",line("School",schoolName)+line("Student",k.full_name)+lines.map(x=>line(...x)).join("")+action("Download receipt","save","","primary","download"),
-    ()=>saveCopy("Receipt.pdf","Payment receipt",k.class_name,lines));
+    ()=>saveCopy("Receipt.pdf","Payment receipt",k.class_name,lines,p));
   }
   async function mark(u){
    const fresh=await call("read",{id:u?.id||"all"});

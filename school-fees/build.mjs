@@ -10,6 +10,7 @@ for(const file of ['momo.mjs','school-fees.ts'])copy(file,'worker/src');
 for(const file of ['tsconfig.json','package.json'])cpSync('worker/'+file,join(out,'worker',file));
 function patch(file,match,insert){
  const path=join(out,file),s=readFileSync(path,'utf8');
+ if(file.startsWith('frontend/')&&s.includes(insert))return;
  if(s.split(match).length!==2)throw Error(file+' integration point changed: '+match);
  writeFileSync(path,s.replace(match,()=>insert));
 }
