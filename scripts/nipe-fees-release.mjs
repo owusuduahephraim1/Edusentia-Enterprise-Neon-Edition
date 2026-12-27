@@ -207,7 +207,7 @@ async function promote(){
   const probe=await fetch('https://api.edusentia.com/api/public/document-verification?transcript=00000000-0000-4000-8000-000000000000&school=QAZ-999999',{redirect:'error',signal:AbortSignal.timeout(12000)});
   if(probe.status!==200||(await probe.json()).verification?.found!==false)fail('FEES_PROBE_FAILED');
   versionMatchesDeployment(await get(DEP),id);
-  await probeHook(e.SCHOOL_MOMO_WEBHOOK_SECRET);
+  await probeHook(e.SCHOOL_MOMO_WEBHOOK_SECRET,e.GITHUB_SHA);
   const pilot=await prepare(e,scope((await get(ver(CURRENT))).bindings).tenant);
   versionMatchesDeployment(await get(DEP),id);
   pilot.approve();
