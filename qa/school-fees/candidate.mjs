@@ -56,6 +56,26 @@ try{
  await rejectInstall("select set_config('fees.expected_tenant',gen_random_uuid()::text,true)",/Wrong school/);
  await rejectInstall("alter table public.guardian_links rename column auth_user_id to unavailable",/auth_user_id/);
  await rejectInstall("alter default privileges grant insert on tables to edusentia_worker_runtime",/Unsafe school payment installation/);
+ // Mirror the protected deployment login, which has ledger rights but no database CREATE.
+ await db.query(`savepoint split_owner;
+   create role edusentia_runtime;
+   grant edusentia_runtime to current_user;
+   grant usage on schema app,auth,public to edusentia_runtime;
+   grant select,insert,update on all tables in schema app,public to edusentia_runtime;
+   select set_config('fees.expected_database',current_database(),true);
+   set local role edusentia_runtime`);
+ await rejectInstall('select 1',/Database owner must provision/);
+ await db.query('reset role');
+ await db.query(file(path+'provision-namespace.sql'));
+ await db.query('set local role edusentia_runtime');
+ assert.equal((await sql`select has_database_privilege(current_database(),'CREATE') as allowed`)[0].allowed,false);
+ await db.query('savepoint occupied; create table school_momo.unexpected(id int)');
+ await assert.rejects(db.query(install),/Existing school payment schema requires review/);
+ await db.query('rollback to savepoint occupied; release savepoint occupied');
+ await db.query(install);
+ assert.equal((await sql`select count(*)::int as n from school_momo.activation`)[0].n,0);
+ await db.query('rollback to savepoint split_owner; release savepoint split_owner');
+ console.log('PASS owner namespace, restricted ledger installer and occupied namespace rejection');
  await db.query('savepoint dry_run');
  await db.query(install);
  assert.equal((await sql`select count(*)::int as n from school_momo.activation`)[0].n,0);
