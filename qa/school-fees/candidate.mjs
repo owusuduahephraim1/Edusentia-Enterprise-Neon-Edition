@@ -117,6 +117,12 @@ try{
  assert.equal(reversed.accounts[0].paid,0);assert.equal(reversed.payments[0].reversed,true);
  const full=(await list()).orders[0];
  assert.deepEqual([Number(full.refunded),Number(full.net_pesewas)],[1500,0]);
+ const siblingReport=(await sql`select school_momo.net_report(${tenant},${JSON.stringify({
+   statements:[{account_id:d,paid:0,balance:5,status:'partial_paid'}],
+   metrics:{collected:0,expected:10,partial_paid:1,unpaid:0}
+ })}::jsonb) as result`)[0].result;
+ assert.deepEqual(siblingReport.metrics,{expected:5,collected:0,partial_paid:0,unpaid:1});
+ assert.equal(siblingReport.statements[0].paid,0);
  const single=await (await call({op:'start',lines:[lines[0]]})).json();
  assert(single.ref);
  tx.id=503;
@@ -138,7 +144,7 @@ try{
  assert.equal(netPayment.gross_amount,10);
  assert.equal(netPayment.refunded,3.25);
  const consoleData={statements:[{account_id:c,paid:10,balance:3.25,status:'partial_paid'}],
-   metrics:{collected:10,expected:13.25,partial_paid:1,unpaid:0}};
+   metrics:{collected:10,expected:23.25,partial_paid:1,unpaid:0}};
  const accountReport=async t=>(await sql`select school_momo.net_report(${t},${JSON.stringify(consoleData)}::jsonb) report`)[0].report;
  assert.deepEqual((await accountReport(tenant)).metrics,{expected:10,collected:6.75,partial_paid:1,unpaid:0});
  assert.deepEqual(await accountReport(uuid()),consoleData);

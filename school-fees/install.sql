@@ -286,7 +286,7 @@ create index applied_school_refunds on school_momo.cases(ref)
 create function school_momo.net_report(t uuid, body jsonb)
  returns jsonb language plpgsql stable strict security invoker set search_path=pg_catalog as $$
 declare
- section text; entries jsonb; reductions jsonb; changed numeric; total numeric;
+ section text; entries jsonb; reductions jsonb; changed numeric; total numeric; debits numeric;
 begin
  if jsonb_typeof(body->'children')='array' then
    return jsonb_set(body,'{children}',coalesce((
@@ -299,43 +299,47 @@ begin
  section:=case when body?'statements' then 'statements' else 'accounts' end;
  if jsonb_typeof(body->section) is distinct from 'array' then return body; end if;
  -- Only a single-child, single-account order can have an applied partial refund.
- select jsonb_object_agg(ref,jsonb_build_object('account',account,'receipt',receipt,'amount',amount))
+ -- The original receipt uniquely identifies a child even on sibling orders.
+ select jsonb_object_agg(receipt,jsonb_build_object('account',account,'ref',ref,'amount',amount,'debit',debit))
  into reductions from (
-   select o.ref,o.lines->0->>'account' account,o.receipts->0->>'receipt' receipt,sum(c.amount)/100.0 amount
+   select o.ref,r->>'account' account,r->>'receipt' receipt,
+     sum(case when c.amount=o.amount then 0 else c.amount end)/100.0 amount,
+     sum(case when c.amount=o.amount then (r->>'pesewas')::bigint else c.amount end)/100.0 debit
    from school_momo.cases c join school_momo.orders o on o.ref=c.ref
-   where o.tenant=t and o.state='posted' and jsonb_array_length(o.lines)=1
-     and c.kind='refund' and c.status='processed' and c.result='applied' and c.amount<o.amount
+   cross join lateral jsonb_array_elements(o.receipts) r
+   where o.tenant=t and o.state='posted'
+     and c.kind='refund' and c.status='processed' and c.result='applied'
      and exists(select from jsonb_array_elements(body->section) a
-       where coalesce(a->>'account_id',a->>'id')=o.lines->0->>'account')
-   group by o.ref
+       where coalesce(a->>'account_id',a->>'id')=r->>'account')
+   group by o.ref,r
  ) applied;
  if reductions is null then return body; end if;
  if jsonb_typeof(body->'payments')='array' then
-   select jsonb_agg(case when adj->>'receipt'=p->>'receipt_no' and p->>'reversed'='false'
+   select jsonb_agg(case when adj->>'ref'=p->>'reference' and (adj->>'amount')::numeric>0 and p->>'reversed'='false'
      then p||jsonb_build_object('gross_amount',p->'amount','refunded',adj->'amount',
        'amount',(p->>'amount')::numeric-(adj->>'amount')::numeric,
        'reversed',(p->>'amount')::numeric=(adj->>'amount')::numeric)
      else p end order by pos) into entries
    from jsonb_array_elements(body->'payments') with ordinality x(p,pos)
-   cross join lateral (select reductions->(p->>'reference') adj) m;
+   cross join lateral (select reductions->(p->>'receipt_no') adj) m;
    body:=jsonb_set(body,'{payments}',coalesce(entries,'[]'::jsonb));
  end if;
  with offsets as (
-   select value->>'account' account,sum((value->>'amount')::numeric) refund from jsonb_each(reductions) group by 1
+   select value->>'account' account,sum((value->>'amount')::numeric) refund,sum((value->>'debit')::numeric) debit from jsonb_each(reductions) group by 1
  ), projected as (
-   select a,pos,refund,(a->>'paid')::numeric-refund net
+   select a,pos,refund,debit,(a->>'paid')::numeric-refund net
    from jsonb_array_elements(body->section) with ordinality x(a,pos)
    left join offsets on account=coalesce(a->>'account_id',a->>'id')
  )
  select jsonb_agg(case when refund is null then a else a||jsonb_build_object('paid',net,
     'status',case when net=0 and (a->>'balance')::numeric>0 then 'unpaid' else a->>'status' end) end order by pos),
-    sum(refund),count(*) filter(where net=0 and (a->>'balance')::numeric>0 and a->>'status'='partial_paid')
- into entries,total,changed from projected;
+    sum(refund),sum(debit),count(*) filter(where net=0 and (a->>'balance')::numeric>0 and a->>'status'='partial_paid')
+ into entries,total,debits,changed from projected;
  body:=jsonb_set(body,array[section],entries);
  if section='statements' and body?'metrics' then
    body:=jsonb_set(body,'{metrics}',(body->'metrics')||jsonb_build_object(
      'collected',(body#>>'{metrics,collected}')::numeric-total,
-     'expected',(body#>>'{metrics,expected}')::numeric-total,
+     'expected',(body#>>'{metrics,expected}')::numeric-debits,
      'partial_paid',(body#>>'{metrics,partial_paid}')::numeric-changed,
      'unpaid',(body#>>'{metrics,unpaid}')::numeric+changed));
  end if;
