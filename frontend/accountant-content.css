@@ -366,12 +366,14 @@
  & .ac-due{color:#c02e55}
  & .ac-status{font-size:12px}
  & footer{justify-content:flex-start;flex-wrap:wrap;padding:24px 25px;border-top:1px solid #edf0f5}
- & footer .button{min-height:45px;font-size:14px;padding:0 14px;border-radius:12px;gap:9px}
+ & footer .button{min-height:45px!important;font-size:14px!important;padding:0 14px!important;border-radius:12px!important;gap:9px}
+ & footer .button.secondary{background:white!important;border:1px solid #d6dce4!important;color:#102544!important}
+ & footer .button svg{width:18px;height:18px}
  @media(max-width:540px){
   & header,& section,& footer{padding-inline:16px}
   & footer{display:grid;grid-template-columns:1fr 1fr;padding-block:16px}
   & #acQuickPay{grid-column:1/-1}
-  & footer .button{width:100%;padding:0 6px}
+  & footer .button{width:100%;padding:0 6px!important}
  }
 }
 body:has(#appShell.accounts-portal) #financeDialog:has(#financePaymentForm){
