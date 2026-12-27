@@ -89,11 +89,18 @@ export async function schoolFees(request:Request,env:FeeEnv,ctx:SessionContext){
    if(body.op==='activate')check(caps.fee_config===true);
   }
   const admin=staff&&ctx.role==='system_admin';
-  const [route]=await sql`select destination,wallet_digest,personal_pilot,tester,expires_at,available from school_momo.destination_status where tenant=${s.id}::uuid`;
+  const [route]=await sql`select destination,wallet_digest,personal_pilot,tester,expires_at,available,revision,reviewer,reviewed from school_momo.destination_status where tenant=${s.id}::uuid`;
   // Independent approval must match even if a provider subaccount is edited in place.
   const bound=await matchesApproval(s,route)&&route.destination===s.subaccount&&
     (!route.personal_pilot||!!route.tester&&!!route.expires_at);
-  const eligible=bound&&env.SCHOOL_MOMO_ENABLED==='yes'&&route.available===true&&
+  const reviewer=staff&&ctx.role==='accountant'&&bound&&route.personal_pilot&&route.available&&route.reviewer===ctx.userId;
+  if(body.op==='reviewPilot'){
+   check(reviewer&&body.revision===String(route.revision));
+   await wallet(env.SCHOOL_MOMO_SECRET,s);
+   await tenantTx(sql,ctx,tx=>[tx`select school_momo.confirm_review(${s.id}::uuid,${route.revision}::bigint)`]);
+   return json({ok:true});
+  }
+  const eligible=bound&&(!route.personal_pilot||route.reviewed)&&env.SCHOOL_MOMO_ENABLED==='yes'&&route.available===true&&
     (!route.tester||staff||route.tester===ctx.userId);
   if(body.op==='activate'){
    check(!body.enabled||eligible);
@@ -126,7 +133,8 @@ export async function schoolFees(request:Request,env:FeeEnv,ctx:SessionContext){
    return json({school:s.name,code:s.code,orders:rows.slice(0,100),more:rows.length>100,canAdjust,staff,enabled:active?.enabled===true&&eligible,
     pilot:route?.tester&&(admin||eligible)?{expires:route.expires_at,available:eligible,
       personal:route.personal_pilot,holder:bound&&route.personal_pilot&&(admin||route.tester===ctx.userId)?s.pilotHolder:undefined}:undefined,
-    approval:admin?{eligible,switchedOn:active?.enabled===true,school:s.id,expected:s.subaccount,merchant}:undefined});
+    review:reviewer?{revision:String(route.revision),holder:s.pilotHolder,last4:s.wallet.slice(-4),expires:route.expires_at,reviewed:route.reviewed}:undefined,
+    approval:admin?{eligible,awaitingReview:bound&&route.personal_pilot&&!route.reviewed,switchedOn:active?.enabled===true,school:s.id,expected:s.subaccount,merchant}:undefined});
   }
   if(body.op==='reconcile'){
    check(staff&&codeOf(body.ref)===s.code);

@@ -63,6 +63,25 @@ create table school_momo.approvals(
    (tester is not null and expires_at is not null and expires_at>approved_at and expires_at<=approved_at+interval '24 hours')),
  unique(destination)
 );
+create table school_momo.pilot_reviews(
+ revision bigint primary key references school_momo.approvals,
+ reviewer uuid not null, reviewed_at timestamptz not null default clock_timestamp()
+);
+create function school_momo.team_valid(p school_momo.approvals) returns boolean
+ language sql stable set search_path=pg_catalog as $$
+ select not exists(
+   select from (values (p.tester,'parent_guardian'),(p.reviewer,'accountant'),(p.school_signer,'system_admin')) required(person,job)
+   where not exists(select from app.tenant_memberships m join public.profiles f on f.id=m.user_id
+    where m.tenant_id=p.tenant and m.user_id=required.person and m.status='active'
+      and f.active and m.role::text=required.job and f.role::text=required.job)
+ ) and exists(select from public.guardian_links g join public.students s on s.id=g.student_id
+    where g.auth_user_id=p.tester and s.status='active' and s.deleted_at is null)
+$$;
+create function school_momo.review_valid(p school_momo.approvals) returns boolean
+ language sql stable set search_path=pg_catalog as $$
+ select not p.personal_pilot or (school_momo.team_valid(p) and
+   exists(select from school_momo.pilot_reviews r where r.revision=p.revision and r.reviewer=p.reviewer))
+$$;
 create index on school_momo.approvals(tenant,revision desc);
 create table school_momo.orders (
  approval_id bigint not null references school_momo.approvals,
@@ -128,7 +147,7 @@ begin
  if not found then raise insufficient_privilege;end if;
  n:=school_momo.check_lines(t,uid,items);
  select * into pilot from school_momo.approvals where tenant=t order by revision desc limit 1;
- if not found or pilot.destination<>destination_code or (pilot.tester is not null and
+ if not found or not school_momo.review_valid(pilot) or pilot.destination<>destination_code or (pilot.tester is not null and
     (pilot.tester<>uid or n not between 100 and 500
     or clock_timestamp()>=pilot.expires_at or exists(select from school_momo.orders where approval_id=pilot.revision)))
  then raise insufficient_privilege; end if;
@@ -158,6 +177,7 @@ begin
  if not coalesce(public.finance_feature_enabled('finance_fees'),false) or o.state<>'pending' or o.created<clock_timestamp()-interval '30 minutes'
     or exists(select from school_momo.approvals where tenant=t and
        (revision>coalesce(o.approval_id,0) or (revision=o.approval_id and expires_at<=clock_timestamp())))
+    or exists(select from school_momo.approvals p where p.revision=o.approval_id and not school_momo.review_valid(p))
     or (o.approval_id is not null and not exists(select from school_momo.activation where tenant=t and destination=dest and enabled))
  then
     update school_momo.orders set state='review',provider_id=provider where ref=reference;
@@ -192,8 +212,23 @@ begin
  insert into school_momo.events(ref,event) values(reference,'posted');
  return 'posted';
 end $$;
+create function school_momo.confirm_review(t uuid,target_revision bigint) returns void
+ language plpgsql security definer set search_path=pg_catalog as $$
+declare p school_momo.approvals%rowtype;
+begin
+ perform pg_advisory_xact_lock(hashtextextended('wallet:'||t::text,0));
+ select * into p from school_momo.approvals where tenant=t order by revision desc limit 1;
+ if not found or p.revision is distinct from target_revision or not p.personal_pilot
+    or p.reviewer is distinct from auth.uid() or public.current_app_role()::text is distinct from 'accountant'
+    or p.expires_at<=clock_timestamp() or not school_momo.team_valid(p)
+    or not exists(select from app.tenants where id=t and status='active')
+    or exists(select from school_momo.orders where approval_id=p.revision)
+ then raise insufficient_privilege;end if;
+ insert into school_momo.pilot_reviews(revision,reviewer) values(p.revision,auth.uid()) on conflict do nothing;
+end $$;
 revoke all on all functions in schema school_momo from public;
 revoke all on all tables in schema school_momo from public;
+grant execute on function school_momo.confirm_review(uuid,bigint) to edusentia_worker_runtime;
 grant usage on schema school_momo to edusentia_worker_runtime;
 grant execute on function school_momo.reserve(uuid,text,text,jsonb),school_momo.finalize(text,uuid,text,bigint,text,text) to edusentia_worker_runtime;
 grant select on school_momo.notices,school_momo.orders to edusentia_worker_runtime;
@@ -212,7 +247,7 @@ begin
  then raise insufficient_privilege;end if;
  perform pg_advisory_xact_lock(hashtextextended('wallet:'||t::text,0));
  if on_off and not exists(select from (select * from school_momo.approvals where tenant=t order by revision desc limit 1) p
-   where p.destination=dest and p.school_signer=auth.uid() and (p.tester is null
+   where p.destination=dest and school_momo.review_valid(p::school_momo.approvals) and p.school_signer=auth.uid() and (p.tester is null
    or (p.expires_at>clock_timestamp() and not exists(select from school_momo.orders where approval_id=p.revision))))
    then raise insufficient_privilege;end if;
  insert into school_momo.activation values(t,dest,on_off,auth.uid(),clock_timestamp())
@@ -228,7 +263,8 @@ grant select on school_momo.activation to edusentia_worker_runtime;
 create function school_momo.pause_for_pilot() returns trigger language plpgsql set search_path=pg_catalog,public as $$
 begin
  perform pg_advisory_xact_lock(hashtextextended('wallet:'||new.tenant::text,0));
- if exists(select from school_momo.approvals where tenant=new.tenant and revision>=new.revision) or new.approved_at>clock_timestamp() or new.expires_at<=clock_timestamp()
+ if (new.personal_pilot and new.tester is not null and not school_momo.team_valid(new::school_momo.approvals))
+   or exists(select from school_momo.approvals where tenant=new.tenant and revision>=new.revision) or new.approved_at>clock_timestamp() or new.expires_at<=clock_timestamp()
    or not exists(select from app.tenants where id=new.tenant and status='active'
     and 'edusentia_'||lower(replace(code,'-','_'))=current_database())
  then raise insufficient_privilege;end if;
@@ -240,7 +276,8 @@ end $$;
 create trigger pause_wallet before insert on school_momo.approvals for each row execute function school_momo.pause_for_pilot();
 revoke all on function school_momo.pause_for_pilot() from public;
 create view school_momo.destination_status as
- select p.tenant,p.destination,p.wallet_digest,p.personal_pilot,p.tester,p.expires_at,p.revision,
+ select p.tenant,p.destination,p.wallet_digest,p.personal_pilot,p.tester,p.expires_at,p.revision,p.reviewer,
+   exists(select from school_momo.pilot_reviews r where r.revision=p.revision and r.reviewer=p.reviewer) as reviewed,
    (p.tester is null or p.expires_at>clock_timestamp()
     and not exists(select from school_momo.orders o where o.approval_id=p.revision)) as available
  from (select distinct on(tenant) * from school_momo.approvals order by tenant,revision desc) p;
