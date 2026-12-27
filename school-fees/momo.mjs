@@ -9,6 +9,10 @@ export function school(env,code,destination){
    check(codePattern.test(r.code)&&typeof r.name==='string'&&r.name.trim()&&
      /^[a-f0-9-]{36}$/.test(r.id)&&/^ACCT_[A-Za-z0-9]+$/.test(r.subaccount)&&
      /^0[0-9]{9}$/.test(r.wallet)&&typeof r.current==='boolean'&&r.approved===true);
+   if(r.pilotHolder!==undefined){
+     check(typeof r.pilotHolder==='string'&&r.pilotHolder.length>0&&r.pilotHolder.length<=160&&
+       r.pilotHolder===r.pilotHolder.trim()&&!/[\p{Cc}\p{Cf}|]/u.test(r.pilotHolder)&&r.pilotHolder!==r.name);
+   }
    check(!seen.has(r.code)||seen.get(r.code)===r.id);
    seen.set(r.code,r.id);
    if(r.current){check(!active.has(r.code));active.add(r.code)}
@@ -57,7 +61,9 @@ export async function provider(key,path,body){
 }
 // Ghana MTN only. Verify the full number on the server before showing a masked destination.
 export function requireWallet(dest,s){
- check(dest.active===true&&dest.subaccount_code===s.subaccount&&dest.business_name===s.name);
+ const expected=s.pilotHolder??s.name;
+ check(dest.active===true&&dest.subaccount_code===s.subaccount&&dest.business_name===expected);
+ if(s.pilotHolder&&dest.account_name!=null)check(dest.account_name===expected);
  check(dest.is_verified===true&&[0,'0','0.00'].includes(dest.percentage_charge));
  const network=String(dest.settlement_bank||'').trim().toUpperCase();
  check(['MTN','MTN MOBILE MONEY','MTN MOMO'].includes(network));
@@ -110,7 +116,7 @@ export async function evidence(key,s,order,kind,id,api=provider){
  if(kind==='settlement'){
    const account=await api(key,'subaccount/'+s.subaccount);
    requireWallet(account,s);
-   check(account.subaccount_code===s.subaccount&&account.business_name===s.name&&Number.isSafeInteger(account.id));
+   check(Number.isSafeInteger(account.id)); // requireWallet has already checked the bound beneficiary.
    const batch=await findRecord(api,key,'settlement?subaccount='+s.subaccount+'&perPage=100',x=>String(x.id)===String(id));
    check(batch?.status==='success'&&batch.domain==='live'&&batch.currency==='GHS'&&
      (batch.subaccount?.subaccount_code===s.subaccount||batch.subaccount===account.id));

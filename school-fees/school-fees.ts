@@ -10,12 +10,23 @@ const codeOf=(ref:string)=>{
  if(!code)throw Error('Unknown reference');
  return code;
 };
+// Personal beneficiaries require a separately authorised, time-limited route.
+// The school's public name and the provider's payee label are never interchangeable.
+async function matchesApproval(s:ReturnType<typeof school>,binding:any){
+ const personal=s.pilotHolder!==undefined;
+ if(!binding||binding.personal_pilot!==personal)return false;
+ const payload=personal?JSON.stringify(['pilot-v1',s.id,s.code,s.name,s.subaccount,s.wallet,s.pilotHolder])
+   :[s.id,s.subaccount,s.wallet].join('|');
+ const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(payload));
+ return binding.wallet_digest===Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('');
+}
 async function reconcile(env:FeeEnv,ref:string){
  const current=school(env,codeOf(ref));
  const sql=tenantDb(env,current.db);
- const [order]=await sql`select state,destination,amount from school_momo.orders where ref=${ref} and tenant=${current.id}`;
+ const [order]=await sql`select state,destination,amount,wallet_digest,personal_pilot from school_momo.orders join school_momo.order_binding using(ref,tenant) where ref=${ref} and tenant=${current.id}`;
  check(order);
  const s=school(env,current.code,order.destination);
+ check(await matchesApproval(s,order));
  if(order.state==='posted'||order.state==='review')return order.state;
  const data=await provider(env.SCHOOL_MOMO_SECRET,'transaction/verify/'+ref);
  if(['failed','abandoned'].includes(data.status)){
@@ -33,10 +44,11 @@ async function reconcile(env:FeeEnv,ref:string){
 async function inspectRecord(env:FeeEnv,ref:string,kind:string,id:string){
  const current=school(env,codeOf(ref));
  const sql=tenantDb(env,current.db);
- const [order]=await sql`select ref,state,amount,provider_id,destination from school_momo.orders
+ const [order]=await sql`select ref,state,amount,provider_id,destination,wallet_digest,personal_pilot from school_momo.orders join school_momo.order_binding using(ref,tenant)
    where ref=${ref} and tenant=${current.id}::uuid`;
  check(order);
  const s=school(env,current.code,order.destination);
+ check(await matchesApproval(s,order));
  const p=await evidence(env.SCHOOL_MOMO_SECRET,s,order,kind,id);
  const [result]=await sql`select school_momo.observe(${ref},${s.id}::uuid,${s.subaccount},${order.provider_id},${p.kind},${p.id},${p.status},${p.amount}::bigint) state`;
  return result.state;
@@ -77,11 +89,11 @@ export async function schoolFees(request:Request,env:FeeEnv,ctx:SessionContext){
    if(body.op==='activate')check(caps.fee_config===true);
   }
   const admin=staff&&ctx.role==='system_admin';
-  const [route]=await sql`select destination,wallet_digest,tester,expires_at,available from school_momo.destination_status where tenant=${s.id}::uuid`;
+  const [route]=await sql`select destination,wallet_digest,personal_pilot,tester,expires_at,available from school_momo.destination_status where tenant=${s.id}::uuid`;
   // Independent approval must match even if a provider subaccount is edited in place.
-  const binding=new TextEncoder().encode([s.id,s.subaccount,s.wallet].join('|'));
-  const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',binding)),n=>n.toString(16).padStart(2,'0')).join('');
-  const eligible=route?.wallet_digest===digest&&env.SCHOOL_MOMO_ENABLED==='yes'&&!!route&&route.destination===s.subaccount&&route.available===true&&
+  const bound=await matchesApproval(s,route)&&route.destination===s.subaccount&&
+    (!route.personal_pilot||!!route.tester&&!!route.expires_at);
+  const eligible=bound&&env.SCHOOL_MOMO_ENABLED==='yes'&&route.available===true&&
     (!route.tester||staff||route.tester===ctx.userId);
   if(body.op==='activate'){
    check(!body.enabled||eligible);
@@ -112,7 +124,8 @@ export async function schoolFees(request:Request,env:FeeEnv,ctx:SessionContext){
       order by created desc,ref desc limit 101`;
    const merchant=admin?await wallet(env.SCHOOL_MOMO_SECRET,s).catch(()=>null):null;
    return json({school:s.name,code:s.code,orders:rows.slice(0,100),more:rows.length>100,canAdjust,staff,enabled:active?.enabled===true&&eligible,
-    pilot:route?.tester&&(admin||eligible)?{expires:route.expires_at,available:eligible}:undefined,
+    pilot:route?.tester&&(admin||eligible)?{expires:route.expires_at,available:eligible,
+      personal:route.personal_pilot,holder:bound&&route.personal_pilot&&(admin||route.tester===ctx.userId)?s.pilotHolder:undefined}:undefined,
     approval:admin?{eligible,switchedOn:active?.enabled===true,school:s.id,expected:s.subaccount,merchant}:undefined});
   }
   if(body.op==='reconcile'){
