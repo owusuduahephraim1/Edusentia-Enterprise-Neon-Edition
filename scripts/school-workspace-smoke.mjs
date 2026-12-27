@@ -1036,6 +1036,10 @@ for(const width of [1440,390]){
       await page.screenshot({path:"school-screens/office-sheet-"+width+".png"});
       await page.click("#feeScheduleCancel");
       await page.evaluate(()=>{window.qaSchedules=[window.sampleRange];document.getElementById("accountNav-settings").click()});
+      const amount=page.locator('#financeTabBody [data-field="Per learner"]');
+      await amount.waitFor();
+      assert.deepEqual(await amount.evaluate(el=>{const s=getComputedStyle(el);return [s.color,s.fontWeight]}),["rgb(22, 94, 220)","700"]);
+      await capture("per-learner");
       const actions=page.locator("#financeTabBody .ac-manage>button");
       const menu=page.locator(".ac-menu:popover-open");
       await actions.click();
