@@ -7,6 +7,9 @@ window.EdusentiaPlatformWorkspace = function({
 }) {
   const root=document.getElementById("paContent");
   const paths={
+    calendar:"M4 5h16v16H4zM4 10h16M8 3v4m8-4v4M8 14h2m4 0h2m-8 3h2",
+    file:"M6 3h8l5 5v13H6zM14 3v6h5M9 13h7m-7 4h5",
+    sync:"M20 10A8 8 0 1 0 19 17M20 4v6h-6",
     school:"M2 21h20M4 21V10h4v11m8 0V10h4v11M7 10V7l5-3 5 3v3M12 4V1m-2 20v-6h4v6M12 9v2",
     users:"M15 21v-3a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v3m20 0v-3a5 5 0 0 0-4-5M9 3a4 4 0 1 0 .01 0M16 3a4 4 0 0 1 0 8",
     building:"M3 21h18M5 21V3h10v18m0-13h5v13M8 7h.5M12 7h.5M8 11h.5M12 11h.5M8 15h.5M12 15h.5",
@@ -44,7 +47,7 @@ window.EdusentiaPlatformWorkspace = function({
   const metrics=(...items)=>`<div class="pw-metrics ${items.length===4?"four":""}">${items.map(([name,value,k,t,sub,link])=>`<${link?'button type="button" data-view-jump="'+link+'"':'article'} class="pw-card pw-stat ${t}">${tile(k,t)}<div><span>${e(name)}</span><b>${e(value)}</b>${sub?muted(sub):""}</div></${link?"button":"article"}>`).join("")}</div>`;
   const plan=t=>tag(planByCode(t.plan_code)?.name||t.plan_code,t.plan_code==="professional"?"violet":t.plan_code==="starter"?"green":"amber");
   const schoolCode=t=>t.public_school_code||t.tenant_code||"";
-  const school=(t,i=0,sub=schoolCode(t))=>`<div class="pw-school">${tile("school",palette[i%5])}<div><strong>${e(t.school_name||"School")}</strong>${sub?muted(sub):""}</div></div>`;
+  const school=(t,i=0,sub=schoolCode(t))=>`<div class="pw-school"><span class="pw-icon ${["blue","violet","green","amber","cyan","red"][i%6]}" aria-hidden="true">${e(String(t.school_name||"School").trim().split(/\s+/).slice(0,2).map(x=>x[0]).join("").toUpperCase())}</span><div><strong>${e(t.school_name||"School")}</strong>${sub?muted(sub):""}</div></div>`;
   const ready=t=>t.database_state==="isolated_ready";
   const used=t=>Number(t.student_active_count||0);
   const limit=t=>t.student_capacity_limit==null?null:Number(t.student_capacity_limit);
@@ -65,7 +68,7 @@ window.EdusentiaPlatformWorkspace = function({
   const filters=new Map();
   function table(headers,rows,opts={}){
     const {key="",search="",pills=[],message="No records yet.",extra=""}=opts;
-    const controls=search?`<div class="pw-tools"><label>${icon("search")}<input type="search" aria-label="${e(search)}" placeholder="${e(search)}" maxlength="120" data-pw-search></label>${extra}</div>`:"";
+    const controls=search?`<div class="pw-tools"><label>${icon("search")}<input type="search" aria-label="${e(search)}" placeholder="${e(search)}" maxlength="120" data-pw-search></label>${extra}${cmd("Reset filters","reset")}</div>`:"";
     const tabs=pills.length?`<div class="pw-pills">${pills.map(p=>cmd(label(p)+` <span>${rows.filter(r=>p==="all"||r.status===p).length}</span>`,"filter",p)).join("")}</div>`:"";
     return `<div class="pw-list" data-list="${e(key)}">${controls}${tabs}${rows.length?`<table class="pw-table"><thead><tr>${headers.map(h=>`<th scope="col">${e(h)}</th>`).join("")}</tr></thead><tbody>${rows.map(r=>`<tr data-status="${e(r.status)}">${(r.cells||r).map((v,i)=>`<td data-label="${e(headers[i])}">${v}</td>`).join("")}</tr>`).join("")}</tbody></table>`:empty(message)}${key&&rows.length?'<footer class="pw-pager"></footer>':""}</div>`;
   }
@@ -75,40 +78,90 @@ window.EdusentiaPlatformWorkspace = function({
     const input=list.querySelector("input");
     if(input&&input.value!==f.query)input.value=f.query;
     list.querySelectorAll('[data-pw="filter"]').forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.value===f.status)));
-    const rows=[...list.querySelectorAll("tbody tr")],size=6;
+    const rows=[...list.querySelectorAll("tbody tr,.pw-job")],size=6;
     const matches=rows.filter(r=>(f.status==="all"||r.dataset.status===f.status)&&r.textContent.toLowerCase().includes(f.query.trim().toLowerCase()));
     f.page=Math.max(0,Math.min(f.page,Math.ceil(matches.length/size)-1));
     filters.set(key,f);
     const start=f.page*size,shown=new Set(matches.slice(start,start+size));
     rows.forEach(r=>r.hidden=!shown.has(r));
     const footer=list.querySelector("footer");
-    if(footer)footer.innerHTML=`<span role="status">${matches.length?`${start+1}–${start+shown.size} of ${matches.length}`:"No matching records"}</span>${matches.length>size?row(button("Previous",`data-pw="page" data-value="${f.page-1}" ${start?"":"disabled"}`),button("Next",`data-pw="page" data-value="${f.page+1}" ${start+size>=matches.length?"disabled":""}`)):""}`;
+    if(footer)footer.innerHTML=`<span role="status">${matches.length?`Showing ${start+1}–${start+shown.size} of ${matches.length}`:"No matching records"}</span>${matches.length?row(button("Previous",`data-pw="page" data-value="${f.page-1}" ${start?"":"disabled"}`),button("Next",`data-pw="page" data-value="${f.page+1}" ${start+size>=matches.length?"disabled":""}`)):""}`;
   }
   function paint(html){
-    root.innerHTML=`<div class="pw-root">${html}</div>`;
+    root.innerHTML=`<div class="pw-root px-content" data-section="${e(state.view)}">${banner(state.model)}${html}</div>`;
     root.querySelectorAll('[data-list]:not([data-list=""])').forEach(l=>filter(l));
   }
   const more=t=>button("•••",`aria-label="More actions for ${e(t.school_name)}" data-pw="more" data-value="${e(t.tenant_id)}"`);
-  function overview(m){
-    const tenants=m.tenants||[],active=tenants.filter(t=>t.status==="active");
-    const count=tenants.reduce((n,t)=>n+used(t),0);
-    const summary=metrics(["Total schools",num(tenants.length),"school","blue","All schools","tenants"],
-      ["Active schools",num(active.length),"check","green",num(percent(active.length,tenants.length))+"% of total","tenants"],
-      ["Active students",num(count),"users","violet","Recorded usage","capacity"],
-      ["Active tenants",num(m.summary?.activeTenants??active.length),"building","amber","Across "+tenants.length+" schools","tenants"]);
-    const cards=tenants.map((t,i)=>card(`<div class="pw-between">${school(t,i)}<div class="pw-flags">${plan(t)}${tag(t.status)}</div></div>
-      <div class="pw-divider pw-between"><span>Student capacity</span>${limit(t)!=null?muted(num(Math.max(0,limit(t)-used(t)))+" remaining"):""}</div>${usage(t)}
-      <div class="pw-end">${cmd("View school "+icon("arrow"),"more",t.tenant_id)}</div>`)).join("");
-    const ranking=tenants.slice().sort((a,b)=>used(b)-used(a)).slice(0,5);
-    return summary+title("Schools & tenants",jump("View tenants "+icon("arrow"),"tenants"))+
-      (cards?`<div class="pw-three">${cards}</div>`:empty("No schools have been set up yet."))+
-      `<div class="pw-split">${card(title("Platform usage",tile("chart"))+muted("Active student counts by school")+ranking.map(t=>`<div class="pw-between pw-item"><strong>${e(t.school_name)}</strong><b>${num(used(t))}</b></div>${meter(used(t),count)}`).join(""))}
-      ${card(title("Quick insights")+[
-        ["health","check",m.releaseGate?.ready?"Release gate ready":"Review release readiness",m.releaseGate?.ready?"green":"amber"],
-        ["registrations","school",num(m.summary?.pendingRegistrations||0)+" pending registration"+(m.summary?.pendingRegistrations===1?"":"s"),"blue"],
-        ["provisioning","clock",num(m.summary?.failedJobs||0)+" failed setup jobs","violet"]
-      ].map(([v,k,txt,t])=>button(tile(k,t)+e(txt)+icon("arrow"),`data-view-jump="${v}"`,"insight")).join("")+action("Run release gate","release-gate"))}</div>`;
+  const campus = `<svg viewBox="0 0 520 228" preserveAspectRatio="xMaxYMax meet" aria-hidden="true"><defs>
+<linearGradient id="px-wall" x2="0" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#97d0fc"/></linearGradient><linearGradient id="px-roof" x2="0" y2="1"><stop stop-color="#75ddff"/><stop offset="1" stop-color="#2e7bf1"/></linearGradient>
+<g id="px-win"><rect width="16" height="28" rx="1" fill="#2061bd"/><path d="M2 24V2H14" fill="#123d94"/><path d="M8 0V28M0 9H16M-2 28H18" stroke="#a9dbff" stroke-width="2"/></g>
+<g id="px-wing"><rect width="132" height="84" fill="url(#px-wall)"/><path d="M-8 0L8 -27H126L141 0" fill="url(#px-roof)"/><path d="M0 0H132V6H0M0 42H132V46H0" fill="#5c9edb"/><path d="M-7 0H139M0 42H132" stroke="#e1ffff" stroke-width="3"/>
+<use href="#px-win" x="10" y="10"/><use href="#px-win" x="10" y="51"/><use href="#px-win" x="41" y="10"/><use href="#px-win" x="41" y="51"/><use href="#px-win" x="72" y="10"/><use href="#px-win" x="72" y="51"/><use href="#px-win" x="103" y="10"/><use href="#px-win" x="103" y="51"/></g>
+<g id="px-tree"><ellipse cy="-36" rx="17" ry="37" fill="#0b6585"/><ellipse cx="-5" cy="-40" rx="13" ry="33" fill="#22c7ab"/><path d="M0 0V-56M0-28L-10-40M0-19L9-34" stroke="#104c83" stroke-width="3" fill="none"/></g>
+</defs>
+<circle cx="322" cy="160" r="152" fill="#91e2ff" opacity=".12"/><circle cx="322" cy="160" r="128" fill="#81eaff" opacity=".15"/><circle cx="322" cy="160" r="175" stroke="#defaff" opacity=".3" fill="none" stroke-dasharray="4 6"/>
+<path d="M58 82h95q-8-12-22-9q-13-31-37-6q-18-4-21 10zM378 56h99q-6-11-24-11q-17-31-38-3q-18-4-20 9z" fill="#bfeeff" opacity=".68"/>
+<g stroke="#d5faff" fill="none" stroke-width="2"><path d="M179 52q6-3 10 4q3-7 10-6M204 38q6-3 10 4q3-7 10-6M408 78q6-3 10 4q3-7 10-6"/></g>
+<path d="M0 228Q197 125 354 164Q430 143 520 121V228" fill="#1570c4"/>
+<use href="#px-wing" x="120" y="118"/><use href="#px-wing" x="364" y="118"/>
+<path d="M308 74V11" stroke="#fff" stroke-width="3"/><path d="M309 12q16 9 40 1v23q-18 8-40 0" fill="#ffbd3c"/>
+<path d="M265 103V70L308 44L351 70V103" fill="url(#px-wall)"/><path d="M257 74L308 41L359 74" fill="none" stroke="#153f9c" stroke-width="7"/><circle cx="308" cy="76" r="16" fill="white" stroke="#1852b5" stroke-width="4"/><path d="M308 65V76L316 80" stroke="#10387b" stroke-width="3" fill="none"/>
+<rect x="239" y="122" width="138" height="84" fill="#407fcb"/><path d="M226 123L308 88L390 123Z" fill="#e5f7ff" stroke="#133f91" stroke-width="5"/><path d="M252 117L308 95L364 117Z" fill="#65aff7"/><rect x="232" y="125" width="152" height="8" fill="white"/>
+<path d="M291 204V163a17 17 0 0 1 34 0v41" fill="#092c73"/><path d="M308 159V203M291 166H325" stroke="#458aea" stroke-width="2"/>
+<g transform="translate(244 133)"><rect width="12" height="68" fill="url(#px-wall)"/><path d="M-3 4H15M-3 66H15" stroke="#f5ffff" stroke-width="7"/></g><g transform="translate(270 133)"><rect width="12" height="68" fill="url(#px-wall)"/><path d="M-3 4H15M-3 66H15" stroke="#f5ffff" stroke-width="7"/></g><g transform="translate(334 133)"><rect width="12" height="68" fill="url(#px-wall)"/><path d="M-3 4H15M-3 66H15" stroke="#f5ffff" stroke-width="7"/></g><g transform="translate(360 133)"><rect width="12" height="68" fill="url(#px-wall)"/><path d="M-3 4H15M-3 66H15" stroke="#f5ffff" stroke-width="7"/></g>
+<path d="M100 201H515V228H95Z" fill="#164898"/><path d="M0 228Q102 181 254 211L386 208Q472 183 520 198V228" fill="#063779"/>
+<use href="#px-tree" transform="translate(91 211) scale(1.23)"/><use href="#px-tree" transform="translate(127 211) scale(0.8)"/><use href="#px-tree" transform="translate(188 211) scale(0.57)"/><use href="#px-tree" transform="translate(441 211) scale(0.72)"/><use href="#px-tree" transform="translate(488 211) scale(1.34)"/><use href="#px-tree" transform="translate(517 211) scale(0.9)"/>
+<path d="M211 228L238 201H378L405 228" fill="#94cafa"/><path d="M233 206H383M225 214H391M216 223H400" stroke="#4984ce" stroke-width="4"/><path d="M0 228Q124 183 182 213Q207 205 225 228M390 228Q411 193 455 210Q487 189 520 217V228" fill="#10a693"/></svg>`;
+  const pending = m => (m.registrations||[]).filter(r=>r.status==="pending");
+  const pendingCount = m => m.summary?.pendingRegistrations ?? pending(m).length;
+  function banner(m){
+    const v=state.view, home=v==="overview", n=pendingCount(m);
+    const today=new Date().toLocaleDateString("en-GB",{timeZone:"Africa/Accra",weekday:"long",day:"numeric",month:"long",year:"numeric"});
+    const heading=home?(n?num(n)+(n===1?" school awaits":" schools await")+" review":"All registrations reviewed"):document.getElementById("paPageTitle").textContent;
+    const subtitle=home?"Review new applications and monitor school operations.":document.getElementById("paPageSubtitle").textContent;
+    const cta=home?cmd("Review registrations "+icon("arrow"),"pending"):v==="health"?action("Run readiness checks","release-gate"):jump("Back to overview "+icon("arrow"),"overview");
+    return `<section class="px-hero">${campus}<div class="px-date">${icon("calendar")}${e(today)}</div><h1>${e(heading)}</h1><p>${e(subtitle)}</p>${cta}</section>`;
   }
+  // Build cumulative mini charts only from dated records in the current snapshot.
+  function spark(rows,i){
+    const times=rows.map(r=>Date.parse(r.created_at||r.updated_at)).filter(Number.isFinite);
+    if(times.length<2)return "";
+    const first=Math.min(...times),span=Math.max(...times)-first;
+    if(!span)return "";
+    const line=Array.from({length:9},(_,j)=>j*12.5+" "+(36-32*times.filter(t=>t<=first+span*j/8).length/times.length)).join(" L");
+    const id="px-trend-"+i;
+    return `<svg class="px-spark" viewBox="0 0 100 40" role="img" aria-label="Cumulative count of dated records in this group"><defs><linearGradient id="${id}" x2="0" y2="1"><stop stop-color="var(--accent)" stop-opacity=".24"/><stop offset="1" stop-color="var(--accent)" stop-opacity="0"/></linearGradient></defs><path d="M${line}V40H0Z" fill="url(#${id})"/><path d="M${line}" fill="none" stroke="var(--accent)" stroke-width="2.6" stroke-linejoin="round"/></svg>`;
+  }
+  function overview(m){
+    const tenants=m.tenants||[],active=tenants.filter(t=>t.status==="active"),jobs=m.jobs||[],queue=pending(m);
+    const failed=jobs.filter(j=>j.status==="failed"),setting=tenants.filter(t=>t.status==="provisioning"),s=m.summary||{};
+    const stats=[
+      ["Active tenants",s.activeTenants??active.length,"school","blue","tenants",active],
+      ["Pending reviews",pendingCount(m),"file","amber","registrations",queue],
+      ["Provisioning",s.provisioningTenants??setting.length,"sync","violet","provisioning",setting],
+      ["Failed jobs",s.failedJobs??failed.length,"alert","red","provisioning",failed]
+    ].map(([name,value,k,t,link,group],i)=>`<button type="button" class="pw-card pw-stat ${t}" ${i===1?'data-pw="pending"':i===3?'data-pw="failed"':'data-view-jump="'+link+'"'}><span class="px-label">${tile(k,t)}${name}</span><span class="px-value"><b>${num(value)}</b>${spark(group,i)}</span></button>`).join("");
+    const rows=queue.map((r,i)=>[school(r,i,r.city||r.town||label(r.institution_type)),e(r.requested_plan_code?label(r.requested_plan_code):"—"),tag(r.status),cmd("Review","review",r.id,"review")]);
+    const registrations=card(title("Registration queue",jump("View all "+icon("arrow"),"registrations"))+
+      table(["School","Requested plan","Status","Action"],rows,{key:"queue",message:"No registrations awaiting review."}));
+    const fixed=tenants.filter(t=>limit(t)!=null),a=fixed.reduce((n,t)=>n+used(t),0),b=fixed.reduce((n,t)=>n+limit(t),0);
+    const near=fixed.filter(t=>limit(t)>0&&used(t)>=.9*limit(t)).length;
+    const capacityCard=card(title("Student capacity",jump("Details "+icon("arrow"),"capacity"))+
+      (fixed.length?`<b class="pw-number">${num(a)}</b> of ${num(b)} places${meter(a,b)}${muted(near+(near===1?" school":" schools")+" at or above 90%")}`:muted("No fixed allowances"))+
+      (fixed.length<tenants.length?muted("Excludes schools without fixed limits."):""));
+    const gate=m.releaseGate, c=gate?.checks||{};
+    const checks=[["Unhealthy tenants",c.unhealthy_tenants],["Stale health checks",c.stale_tenant_health],["Failed provisioning",c.failed_provisioning_jobs]];
+    const passed=checks.filter(([,n])=>n===0).length, pct=Math.round(100*passed/checks.length);
+    const ok=gate?.ready===true;
+    const readiness=card(title("Release readiness",tag(ok?"Ready":gate?"Review":"Unchecked",ok?"green":"amber"))+
+      `<div class="px-gauge ${ok?"green":"amber"}"><div class="px-circle" style="--pct:${pct}%"><b>${pct}%</b></div><div><strong>${ok?"Release gate ready":gate?"Review required":"Awaiting checks"}</strong>${muted(passed+" of "+checks.length+" indicators clear")}</div></div>`+
+      checks.map(([name,n])=>`<div class="px-check">${name}<b class="${n===0?"green":"amber"}">${n===0?icon("check")+" Passed":n==null?"Unchecked":num(n)+" flagged"}</b></div>`).join("")+jump("View all checks "+icon("arrow"),"health"));
+    const ranking=tenants.slice().sort((a,b)=>used(b)-used(a)).slice(0,5),count=tenants.reduce((n,t)=>n+used(t),0);
+    const usagePanel=card(title("Platform usage",jump("View tenants "+icon("arrow"),"tenants"))+muted(num(count)+" active students across "+num(tenants.length)+" schools")+
+      ranking.map(t=>`<div class="pw-between pw-item">${cmd(e(t.school_name),"more",t.tenant_id)}<b>${num(used(t))}</b></div>${meter(used(t),count)}`).join(""));
+    return `<div class="pw-metrics four px-metrics">${stats}</div><div class="pw-split px-dashboard"><div class="pw-stack">${registrations}${usagePanel}</div><div class="pw-stack">${readiness}${capacityCard}</div></div>`;
+  }
+
   function tenants(m){
     return card(table(["Code","School","Status","Plan","Capacity","Actions"],(m.tenants||[]).map((t,i)=>({status:t.status,cells:[
       `<code>${e(schoolCode(t))}</code>`,school(t,i,t.admin_email),tag(t.status),plan(t),usage(t),
@@ -259,7 +312,7 @@ window.EdusentiaPlatformWorkspace = function({
     const queue=jobs.map((j,i)=>{
       const t=tenantById(j.tenant_id),done=t&&ready(t);
       const run=t&&!done&&["queued","failed","ready"].includes(j.status);
-      return `<article class="pw-job ${j===current?"selected":""}">
+      return `<article data-status="${e(j.status)}" class="pw-job ${j===current?"selected":""}">
         <button type="button" class="pw-pick" data-pw="job" data-value="${e(j.id)}" aria-pressed="${j===current}">${school(t||{},i)}
           ${row(tag(done&&j.status==="ready"?"provisioned":j.status),done&&t.last_health_status?tag(t.last_health_status):"",muted("Stage · "+(stages[j.stage]||label(j.stage))),muted(attempts(j.attempts)))}</button>
         ${run?action(j.status==="failed"?"Resume setup":"Run provisioning",j.status==="failed"?"provision-resume":"provision",j.tenant_id,"primary"):t?cmd("View school","more",t.tenant_id):""}</article>`;
@@ -271,7 +324,7 @@ window.EdusentiaPlatformWorkspace = function({
       ["Seed academic periods",confirmed(/academic_periods_seeded/)],["Send welcome email",confirmed(/welcome_email_(sent|accepted)/)]];
     const log=[[date(current.updated_at,true),e(stages[current.stage]||label(current.stage)),tag(current.status)],
       ...events.map(x=>[date(x.created_at,true),e(label(x.event_type)),tag(/failed/.test(x.event_type)?"failed":"Recorded")])];
-    return `<div class="pw-split">${card(title("Provisioning queue")+`<div class="pw-scroll">${queue}</div>`)}
+    return `<div class="pw-split">${card(title("Provisioning queue")+`<div class="pw-list" data-list="jobs"><div class="pw-tools"><label>${icon("search")}<input type="search" aria-label="Search setup jobs" placeholder="Search setup jobs" data-pw-search></label>${cmd("Reset filters","reset")}</div><div class="pw-scroll">${queue}</div><footer class="pw-pager"></footer></div>`)}
       ${card(title("Provisioning steps")+muted(tenant?.school_name)+steps.map(([name,done])=>`<div class="pw-item pw-line">${tile(done?"check":"clock",done?"green":"neutral")}<div><strong>${name}</strong>${muted(done?"Completed":"Awaiting confirmation")}</div></div>`).join(""))}</div>`+
       card(title("Provisioning log")+table(["Time","Step","Status"],log,{key:"events"}));
   }
@@ -285,13 +338,13 @@ window.EdusentiaPlatformWorkspace = function({
         return `<article class="pw-card pw-plan ${pro?"popular":""}">${pro?'<span class="pw-ribbon">★ Most popular</span>':""}
           ${row(tile(pro?"crown":p.code==="starter"?"leaf":"building",pro?"violet":p.code==="starter"?"blue":"amber"),`<h3>${e(p.name)}</h3>`,tag(p.active?"active":"inactive"))}
           ${muted(p.description)}<div class="pw-divider pw-between"><div>${muted("Code")}<strong>${e(p.code)}</strong></div><div>${muted("Billing")}<strong>${e(label(p.billing_cycle))}</strong></div></div>
-          ${price}${tag(max(p,"max_students")+" students","blue")}
-          ${prices?cmd("Edit","edit",p.code,pro?"primary":""):muted(prices===null?"Refresh to retry editing.":"")}</article>`;
+          ${price}${tag(max(p,"max_students")+" students","blue")}${muted(num((m.tenants||[]).filter(t=>t.plan_code===p.code).length)+" schools on this plan")}
+          ${prices?cmd("Manage plan","edit",p.code,"primary"):muted(prices===null?"Refresh to retry editing.":"")}</article>`;
       }).join("");
       const flags=[...new Set(items.flatMap(p=>Object.keys(p.feature_flags||{})))].filter(k=>items.some(p=>typeof p.feature_flags?.[k]==="boolean"));
       const rows=[["Students",...items.map(p=>max(p,"max_students"))],["Teacher accounts",...items.map(p=>max(p,"max_teachers"))],
         ...flags.map(k=>[e(label(k)),...items.map(p=>p.feature_flags?.[k]===true?'<span class="pw-yes" aria-label="Included">✓</span>':"—")])];
-      paint(cards?`<div class="pw-three pw-plans">${cards}</div>`+card(title("Plan comparison")+table(["Feature",...items.map(p=>p.name)],rows)):empty("No plans configured."));
+      paint(cards?`<div class="pw-three pw-plans">${cards}</div>`+card(title("Plan comparison")+table(["Feature",...items.map(p=>p.name)],rows,{key:"comparison"})):empty("No plans configured."));
     }
     view();
     try{
@@ -344,7 +397,7 @@ window.EdusentiaPlatformWorkspace = function({
     const g=m.releaseGate,c=g?.checks||{};
     const release=card(`<div class="pw-highlight">${tile(g?.ready?"check":"alert",g?.ready?"green":"amber")}<div class="pw-grow">
       ${muted("Release gate")}<h2>${g?g.ready?"Ready":"Attention required":"Awaiting evaluation"}</h2>${muted("Release "+(g?.release_version||"—")+" · "+(g?.tenant_release_code||""))}</div>
-      ${[["Unhealthy",c.unhealthy_tenants],["Stale",c.stale_tenant_health],["Failed",c.failed_provisioning_jobs]].map(([s,n])=>`<div><b class="pw-number">${n==null?"—":num(n)}</b>${muted(s)}</div>`).join("")}${action("Run release gate","release-gate","","primary")}</div>`);
+      ${[["Unhealthy",c.unhealthy_tenants],["Stale",c.stale_tenant_health],["Failed",c.failed_provisioning_jobs]].map(([s,n])=>`<div><b class="pw-number">${n==null?"—":num(n)}</b>${muted(s)}</div>`).join("")}</div>`);
     const latest=new Map(),history=m.tenantHealth||[],tenants=(m.tenants||[]).filter(ready);
     for(const h of history)if(!latest.has(h.tenant_id)||Date.parse(latest.get(h.tenant_id).checked_at)<Date.parse(h.checked_at))latest.set(h.tenant_id,h);
     const records=tenants.map(t=>{
@@ -390,6 +443,13 @@ window.EdusentiaPlatformWorkspace = function({
     if(!b)return;
     const {pw,value:v}=b.dataset,list=b.closest("[data-list]");
     switch(pw){
+      case "reset":filter(list,{query:"",status:"all",page:0});break;
+      case "pending":
+        filters.set("registrations",{status:pendingCount(state.model)?"pending":"all"});
+        setView("registrations");break;
+      case "failed":
+        selectedJob=state.model.jobs?.find(j=>j.status==="failed")?.id||"";
+        filters.set("jobs",{query:selectedJob?"failed":""});setView("provisioning");break;
       case "filter":filter(list,{status:v,page:0});break;
       case "page":filter(list,{page:Number(v)});list.scrollIntoView({block:"start"});break;
       case "tab":showTab(v);break;

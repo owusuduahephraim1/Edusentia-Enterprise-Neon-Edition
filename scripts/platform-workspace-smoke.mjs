@@ -59,7 +59,15 @@ for(const width of [1440,390,1024,320]){
     await click('#paPlatformNav [data-view="'+view+'"]');
     await $(target).first().waitFor();
     await check(view);
+    assert.equal(await $(".px-hero:visible").count(),1);
+    assert.equal(await $(".px-content").getAttribute("data-section"),view);
+    assert.ok(await $(".px-hero>svg").isVisible());
     if(view==="overview"){
+      assert.match(await $(".px-hero h1").innerText(),/1 school awaits review/);
+      assert.equal(await $(".px-gauge b").first().innerText(),"100%");
+      await click('[data-list="queue"] .review');
+      await $("#paModal [data-action=approve]").waitFor();
+      await click("#paModal [data-modal-close]");
       assert.equal(await $(".four .pw-stat").count(),4);
       assert.equal(await $(".four").evaluate(n=>getComputedStyle(n).gridTemplateColumns.split(" ").length),width>=1024?4:2);
       assert.equal(await $("#pwBell b").innerText(),"1");
