@@ -63,18 +63,20 @@ function form(s){
  ${r?.reason?'<p class="pill">'+esc(r.reason)+'</p>':''}
  <label>Setup method<select name="mode">${s.automatic?'<option value="create">Create a Paystack subaccount</option>':''}<option value="link">Link a verified subaccount</option></select></label>
  <label id="linked">Paystack subaccount code<input autocomplete="off" name="destination" pattern="ACCT_[A-Za-z0-9]{4,64}" placeholder="ACCT_…"></label>
- ${field('MTN MoMo number','name="wallet" type="tel" inputmode="numeric" pattern="0[0-9]{9}" maxlength="10" placeholder="0XX XXX XXXX"')}
+ ${field('MTN MoMo number','name="wallet" type="tel" inputmode="numeric" pattern="0[0-9]{9}" maxlength="10" placeholder="Enter all 10 digits"')}
  <small>Enter 10 digits without spaces. The number is masked after submission.</small>
  ${field('School authorisation letter','name="document" type="file" accept="application/pdf,.pdf"')}
  <small>Signed PDF up to 512 KB. Include the school name, authorised wallet and signatory.</small>
  ${agree('I confirm this wallet belongs to the school and I am authorised to submit it.')}
  <div class="bottom">${button('Refresh','status')}<button class="primary" value="submit">Send for review →</button></div>`;
  const summary=r?`<div class="item">Settlement wallet<b>MTN •••• ${esc(r.last4)}</b></div><div class="item">Setup method<b>${r.mode==='link'?'Link existing':'Automatic creation'}</b></div>
- <div class="item">Review file${button('Download PDF','proof')}</div>`:'';
+ ${admin&&!r.signer?'':'<div class="item">Review file'+button('Download PDF','proof')+'</div>'}
+ ${platform?'<div class="item">Request ID<b>'+esc(r.id)+'</b></div>':''}`:'';
  let action='',copy='';
  if((s.role==='accountant'&&phase==='review')||(platform&&phase==='platform')){
    copy='Compare the signed authorisation with your independent ownership and eligibility records.';
-   action=(platform?field('Merchant approval reference','name="reference" maxlength="128"'):'')+
+   action=(platform?field('Merchant approval reference','name="reference" maxlength="128"'):
+     field('Wallet number from the signed letter','type="tel" inputmode="numeric" name="confirmWallet" maxlength="10" pattern="0[0-9]{9}" placeholder="Enter all 10 digits"'))+
     agree(platform?'I verified the school, authority and provider eligibility. Approval may create a live subaccount.':'I independently verified the wallet, school authorisation and ownership.')+
     '<div class="bottom">'+button('Request changes','correction')+'<button class="primary" value="'+(platform?'approve':'review')+'">'+(platform?'Approve and provision':'Confirm review')+'</button></div>';
  }else if(platform&&phase==='processing'&&r.owner){
@@ -149,7 +151,7 @@ async function setup(host,tenant){
        await api({...data,...payload,confirm:data.confirm==='on'});
        f.reset();
        await load();
-     }catch{report('Could not confirm the change. Refresh status before retrying.');if(!f.querySelector('[data-op=status]'))error.after(Object.assign(document.createElement('button'),{type:'button',textContent:'Refresh status',onclick:()=>load().catch(()=>report('Status unavailable.'))}))}
+     }catch{report(op==='review'?'Review not confirmed. Check the wallet number against the signed letter and refresh status.':'Could not confirm the change. Refresh status before retrying.');if(!f.querySelector('[data-op=status]'))error.after(Object.assign(document.createElement('button'),{type:'button',textContent:'Refresh status',onclick:()=>load().catch(()=>report('Status unavailable.'))}))}
      finally{busy=false;f.querySelectorAll('button').forEach(b=>b.disabled=false)}
    }
    f.onsubmit=e=>{e.preventDefault();void send(e.submitter?.value||f.querySelector('button[value]').value)};

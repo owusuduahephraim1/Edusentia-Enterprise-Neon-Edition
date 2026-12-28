@@ -55,11 +55,15 @@ try{
  const detail={id:r.id,version:1,confirm:true};
  assert.equal((await call(accountant,{...detail,op:'proof'})).file,document);
  await call({...accountant,userId:admin.userId},{...detail,op:'review'},409);
- await call(accountant,{...detail,op:'review'});
+ await call(accountant,{...detail,op:'review',confirmWallet:'0200000000'},409);
+ await call(accountant,{...detail,op:'review',confirmWallet:wallet});
  await call(accountant,{...detail,op:'review'},409);
  const approval={...detail,version:2,op:'approve',reference:'fixture-only'};
  await call(platform,{...approval,tenant:uuid()},409);
  await call(platform,{...approval,reference:'wrong'},409);
+ await sql`update profiles set active=false where id=${accountant.userId}`;
+ await call(platform,approval,409);assert.equal(posts,0);
+ await sql`update profiles set active=true where id=${accountant.userId}`;
  await call(platform,approval,409);
  await call(platform,approval,409);
  assert.equal(posts,1);assert.equal((await status()).phase,'processing');
@@ -76,7 +80,7 @@ try{
  assert.equal((await sql`select enabled from school_momo.activation`)[0].enabled,false);
  await q('savepoint blocked');await assert.rejects(sql`select school_momo.opt_in(${tenant},${dest.subaccount_code},true)`);await q('rollback to blocked');
  assert.equal((await sql`select count(*)::int n from platform.fee_destination_log`)[0].n,6);
- assert.equal(await provision(env,{mode:'link',destination:dest.subaccount_code,approval_ref:'fixture-only'},wallet),dest.subaccount_code);
+ assert.equal(await provision({...env,FEE_PROVISION_KEY:undefined},{mode:'link',destination:dest.subaccount_code,approval_ref:'fixture-only'},wallet),dest.subaccount_code);
  assert.equal(await provision(env,{mode:'create',school:name,approval_ref:'fixture-only'},wallet,async()=>dest),dest.subaccount_code);
  console.log('PASS school identity, MFA, independent review, encrypted evidence, one create attempt, recovery, manual linking, suspension and audit');
 }finally{await q('rollback');await client.end()}

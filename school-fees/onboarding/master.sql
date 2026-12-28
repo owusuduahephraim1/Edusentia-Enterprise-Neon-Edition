@@ -10,13 +10,15 @@ create table platform.fee_destinations(
  version integer not null default 1,
  last4 text not null check(last4 ~ '^[0-9]{4}$'),wallet_token text not null,
  encrypted_wallet text not null,encrypted_document text not null,document_hash text not null,
- mode text not null check(mode in ('create','link')),destination text unique check(destination ~ '^ACCT_[A-Za-z0-9]+$'),
+ mode text not null check(mode in ('create','link')),destination text check(destination ~ '^ACCT_[A-Za-z0-9]+$'),
  approval_ref text,reason text,created timestamptz not null default now(),changed timestamptz not null default now(),
  check(signer<>reviewer and approver<>signer and approver<>reviewer),
  check(phase in ('review','declined') or reviewer is not null),
  check(phase not in ('processing','verify','ready','suspended') or approver is not null),
  check(phase not in ('ready','suspended') or destination is not null)
 );
+create unique index fee_verified_destination on platform.fee_destinations(destination)
+ where phase in ('processing','verify','ready','suspended');
 create unique index fee_pending on platform.fee_destinations(tenant)
  where phase in ('review','platform','processing','verify','ready');
 create unique index fee_wallet_once on platform.fee_destinations(wallet_token) where phase<>'declined';

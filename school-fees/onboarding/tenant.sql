@@ -10,6 +10,16 @@ create table school_momo.institution_links(
  platform_actor uuid not null, suspended boolean not null default false
 );
 revoke all on school_momo.institution_links from public,edusentia_worker_runtime;
+create function school_momo.institution_team(t uuid,s uuid,a uuid)
+ returns boolean language sql stable security definer set search_path=pg_catalog as $$
+ select s<>a and exists(select from app.tenants where id=t and status='active'
+    and 'edusentia_'||lower(replace(code,'-','_'))=current_database())
+ and not exists(select from (values (s,'system_admin'),(a,'accountant')) u(person,job)
+  where not exists(select from app.tenant_memberships m join public.profiles f on f.id=m.user_id
+   where m.tenant_id=t and m.user_id=u.person and m.status='active' and f.active and m.role::text=u.job and f.role::text=u.job))
+$$;
+revoke all on function school_momo.institution_team(uuid,uuid,uuid) from public;
+grant execute on function school_momo.institution_team(uuid,uuid,uuid) to edusentia_worker_runtime;
 create function school_momo.link_school(t uuid,r uuid,d text,h text,s uuid,a uuid,p uuid,stop boolean)
  returns void language plpgsql security definer set search_path=pg_catalog as $$
 declare v bigint;
@@ -33,9 +43,7 @@ begin
  or exists(select from school_momo.orders o where o.state in ('pending','review') or
     (o.state='posted' and not exists(select from school_momo.cases c where c.ref=o.ref and c.kind='settlement' and c.status='matched')))
  or exists(select from school_momo.cases where result='review')
- or exists(select from (values (s,'system_admin'),(a,'accountant')) u(person,job)
-  where not exists(select from app.tenant_memberships m join public.profiles f on f.id=m.user_id
-  where m.tenant_id=t and m.user_id=u.person and m.status='active' and f.active and m.role::text=u.job and f.role::text=u.job))
+ or school_momo.institution_team(t,s,a) is not true
  then raise insufficient_privilege;end if;
  insert into school_momo.approvals(tenant,destination,wallet_digest,school_signer,reviewer,school_evidence,provider_evidence)
  values(t,d,h,s,a,r,gen_random_uuid()) returning revision into v;

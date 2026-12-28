@@ -58,9 +58,10 @@ async function authority(env,ctx,platform,body){
 // A create POST is never repeated. A timeout moves the operator to manual lookup.
 export async function provision(env,r,wallet,api=provider){
  check(env.FEE_MERCHANT_AUTHORIZATION&&env.FEE_MERCHANT_AUTHORIZATION===r.approval_ref);
+ if(r.mode==='link'){check(acct.test(r.destination));return r.destination}
  const key=env.FEE_PROVISION_KEY;
  check(key&&key!==env.PAYSTACK_SECRET_KEY&&key!==env.SCHOOL_MOMO_SECRET);
- if(r.mode==='link'){check(acct.test(r.destination));return r.destination}
+
  check(env.FEE_CREATE==='yes'&&/^[A-Za-z0-9_-]{2,20}$/.test(env.FEE_MTN_CODE||''));
  const bank=encodeURIComponent(env.FEE_MTN_CODE);
  const result=await api(key,'bank/resolve?account_number='+encodeURIComponent(wallet)+'&bank_code='+bank);
@@ -102,7 +103,7 @@ export async function onboarding(request,env,ctx,platform=false){
    check(typeof b.wallet==='string'&&/^0\d{9}$/.test(b.wallet)&&b.confirm===true);
    check(typeof b.document==='string'&&b.document.length<=700000&&b.document.startsWith('JVBERi0'));
    const paper=bytes(b.document);
-   check(paper.length>=100&&dec.decode(paper.slice(-1024)).includes('%%EOF'));
+   check(paper.length>=100&&paper.length<=524288&&dec.decode(paper.slice(-1024)).includes('%%EOF'));
    check(b.mode==='link'?typeof b.destination==='string'&&acct.test(b.destination):b.mode==='create'&&env.FEE_CREATE==='yes'&&!b.destination);
    distinct(env,b.wallet,b.destination);
    const id=crypto.randomUUID(),digest=await token(env,b.wallet);
@@ -137,6 +138,7 @@ export async function onboarding(request,env,ctx,platform=false){
   check(b.confirm===true);
   if(b.op==='review'){
    check(role==='accountant'&&actor!==r.signer&&r.phase==='review');
+   check(typeof b.confirmWallet==='string'&&b.confirmWallet===await open(env,r,'wallet'));
    await advance('platform',{reviewer:actor});return json({ok:true});
   }
   check(platform&&actor!==r.signer&&actor!==r.reviewer);
@@ -152,7 +154,15 @@ export async function onboarding(request,env,ctx,platform=false){
   check(env.FEE_MERCHANT_AUTHORIZATION&&await readyToReplace(sql));
   if(b.op==='approve'){
    check(r.phase==='platform'&&b.reference===env.FEE_MERCHANT_AUTHORIZATION);
+   // Recheck active roles immediately before an externally visible provider call.
+   const [team]=await sql`select school_momo.institution_team(${tenant}::uuid,${r.signer}::uuid,${r.reviewer}::uuid) valid`;
+   check(team.valid===true);
    distinct(env,wallet,r.destination);
+   if(r.mode==='link'){
+     const existing=await provider(env.SCHOOL_MOMO_SECRET,'subaccount/'+r.destination);
+     check(sameName(existing.account_name,name));
+     requireWallet(existing,{name,wallet,subaccount:r.destination});
+   }
    await advance('processing',{approver:actor,approval:b.reference});
    const destination=await provision(env,r,wallet);
    await advance('verify',{destination});
