@@ -105,6 +105,30 @@ try{
    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
    if(!phase){await page.locator('select').selectOption('link');assert(await page.locator('[name=destination]').isVisible())}
   }
+  await page.clock.install();
+  await page.evaluate(async()=>{
+   window.checks={inactive:true,payments:true,settlements:false,exceptions:true};
+   window.fetch=async()=>Response.json({name:'Example Academy',code:'FQA-000001',role:'system_admin',request:null,
+      checks:window.checks,ready:Object.values(window.checks).every(Boolean),automatic:false});
+   await window.schoolSettlementSetup(document.querySelector('main'));
+  });
+  assert.equal(await page.locator('.complete').count(),3);
+  assert.equal(await page.locator('.blocked').count(),1);
+  assert(await page.getByText('Off. No action needed.').isVisible());
+  assert(await page.getByText('3 of 4 checks complete').isVisible());
+  assert.equal(await page.locator('[name=wallet]').count(),0);
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  await page.screenshot({path:'../../qa/school-fees/checkout-readiness-'+width+'.png',fullPage:true});
+  await page.evaluate(()=>{window.checks.inactive=false;window.checks.payments=false;window.checks.exceptions=false});
+  await page.getByRole('button',{name:'Refresh status'}).click();
+  await page.getByText('0 of 4 checks complete').waitFor({timeout:3000});
+  await page.evaluate(()=>{for(const k in window.checks)window.checks[k]=true});
+  await page.clock.fastForward(61000);
+  await page.locator('[name=wallet]').waitFor({timeout:3000});
+  await page.locator('[name=wallet]').fill('0241112233');
+  await page.clock.fastForward(120000);
+  assert.equal(await page.locator('[name=wallet]').inputValue(),'0241112233');
+  console.log('PASS readiness, manual refresh, auto-unlock and draft preservation',width);
   await page.close();
  }
  console.log('PASS six onboarding states on four device widths');
