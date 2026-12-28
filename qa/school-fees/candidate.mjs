@@ -179,6 +179,31 @@ try{
  assert.deepEqual(await holds(),{auto:false,manual:true});
  assert.equal((await call({op:'reconcile',ref,kind:'refund',id:'23'},{...admin,role:'accountant'})).status,409);
  assert.equal((await (await call({op:'list',before:ref})).json()).orders.length,0);
+ // Test the cron path against the same isolated ledger, without a real provider.
+ await db.query(file(path+'settlements/install.sql'));
+ const {sweep,discover}=await import('../../school-fees/settlements/automatic.mjs');
+ const [posted]=await sql`select * from school_momo.orders where ref=${ref}`;
+ const simulation=(status,change={},entry={})=>async(_,url)=>{
+  if(url.startsWith('settlement?'))return [{id:22,domain:'live',currency:'GHS',subaccount:44,status,...change}];
+  if(url==='settlement/22/transactions?perPage=100')return [{...tx,...entry}];
+  return fake(_,url);
+ };
+ assert.equal((await discover(simulation('pending'),route,posted)).status,'waiting');
+ assert.equal((await discover(simulation('failed'),route,posted)).status,'failed');
+ for(const [batch,entry] of [[{domain:'test'},{}],[{subaccount:99},{}],[{}, {amount:999999}],[{},{id:2}],[{},{reference:'different'}]]){
+  await assert.rejects(discover(simulation('success',batch,entry),route,posted));
+ }
+ await db.query('savepoint checks');
+ await sweep(env,sql,route,async()=>false,()=>{throw Error('No lookup allowed')});
+ assert.equal((await sql`select state from school_momo.settlement_checks`)[0].state,'review');
+ assert.equal((await sql`select * from school_momo.cases`).length,0);
+ await db.query('rollback to savepoint checks;release savepoint checks');
+ for(let n=0;n<2;n++)await sweep(env,sql,route,async()=>true,simulation('success'));
+ assert.equal((await sql`select * from school_momo.cases where kind='settlement' and status='matched'`).length,1);
+ const notices=await sql`select recipient_id from notifications where title='Settlement confirmed'`;
+ assert.deepEqual(notices.map(n=>n.recipient_id).sort(),[signer,reviewer].sort());
+ assert.equal((await statement()).outstanding,0);
+ console.log('PASS automated settlement evidence, cross-school denial, duplicate protection and both staff alerts');
  const inspect=async(kind,id)=>(await call({op:'reconcile',ref,kind,id},admin)).json();
  assert.equal((await inspect('settlement','22')).state,'matched');
  for(let i=0;i<2;i++)assert.equal((await inspect('refund','23')).state,'applied');
