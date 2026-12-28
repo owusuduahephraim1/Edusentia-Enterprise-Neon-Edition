@@ -31,6 +31,14 @@ jobs:
           ln -s "$tmp/worker/node_modules" "$candidate/worker/node_modules"
           cd "$candidate/worker"
           npm run check
+          cd "$GITHUB_WORKSPACE"
+          setup=$(node school-fees/onboarding/build.mjs)
+          node --check "$setup/frontend/settlement-setup.js"
+          node --check "$setup/frontend/platform-workspace.js"
+          node --check "$setup/frontend/app.js"
+          ln -s "$tmp/worker/node_modules" "$setup/worker/node_modules"
+          cd "$setup/worker"
+          npm run check
       - name: Test isolated allocations and simulated checkout
         working-directory: qa/school-fees
         run: |
@@ -44,6 +52,8 @@ jobs:
           npx playwright install chromium
           node integration.mjs
           node candidate.mjs
+          ln -s "$PWD/node_modules" ../../school-fees/onboarding/node_modules
+          node ../../school-fees/onboarding/test.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
