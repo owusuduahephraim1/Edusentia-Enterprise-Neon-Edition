@@ -126,7 +126,7 @@ window.EdusentiaPlatformWorkspace = function({
         ready(t)?action("Delete school","delete-tenant",t.tenant_id,"danger"):"")}
       <div id="schoolSettlementReview"></div></div>`);
     const slot=document.getElementById("schoolSettlementReview");
-    if(slot&&ready(t))void window.schoolSettlementSetup(slot,t.tenant_id);
+    if(slot&&ready(t))void window.schoolSettlementSetup?.(slot,t.tenant_id);
   }
   function registrations(m){
     const byReg=new Map((m.tenants||[]).map(t=>[t.registration_id,t]));

@@ -1213,7 +1213,7 @@
     try{
       const setup=document.createElement("div");
       slot.append(setup);
-      const available=await window.schoolSettlementSetup(setup);
+      const available=await window.schoolSettlementSetup?.(setup);
       if(!current())return;
       await window.mountSchoolFees(slot);
       if(current()&&available){host.replaceChildren(slot);return;}

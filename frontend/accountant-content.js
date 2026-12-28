@@ -470,8 +470,8 @@ function history(host,data,page,load){
  register(host,['Date','Parent / Guardian','Channel','Period','Children','Outstanding','Accountant'],rows.map(r=>[esc(new Date(r.created_at).toLocaleString('en-GH')),esc(r.guardian_name||r.guardian_phone),esc(statusLabel(r.channel)+' · '+statusLabel(r.action_state)),esc([r.academic_year_name,r.term_name,r.class_name].filter(Boolean).join(' · ')),String(Number(r.child_count||0)),money(r.total_outstanding),esc(r.actor_name||'—')]),{total:Number(data.total??rows.length),page,load,noun:'actions',title:'No contact history for this period',description:'Calls and reminder activity will appear here.',action:act('All parents',()=>document.querySelector('[data-guardian-followup-tab="all"]').click())});
 }
 function overview(root,data,caps){
-   const slot=document.createElement('div');queueMicrotask(()=>{if(root.isConnected){root.append(slot);const setup=document.createElement('div');slot.append(setup);
-     void window.schoolSettlementSetup?.(setup);void window.mountSchoolFees?.(slot)}});
+   const slot=document.createElement('div');queueMicrotask(()=>{if(root.isConnected){root.append(slot);void window.mountSchoolFees?.(slot)}});
+   queueMicrotask(()=>{if(slot.isConnected){const setup=document.createElement('div');slot.prepend(setup);void window.schoolSettlementSetup?.(setup)}});
  const host=document.createElement('div');host.className='finance-metrics';
  root.querySelector('.finance-filterbar').after(host);
  totals(host,data.metrics||{});

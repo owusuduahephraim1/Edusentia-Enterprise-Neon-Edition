@@ -33,14 +33,13 @@ for(const file of ['frontend/index.html','frontend/platform-saas-admin.html'])
 edit('frontend/service-worker.js','const SHELL = [','const SHELL = ["./settlement-setup.js?v=1",');
 edit('frontend/app.js','      await window.mountSchoolFees(slot);',`      const setup=document.createElement("div");
       slot.append(setup);
-      const available=await window.schoolSettlementSetup(setup);
+      const available=await window.schoolSettlementSetup?.(setup);
       if(!current())return;
       await window.mountSchoolFees(slot);
       if(current()&&available){host.replaceChildren(slot);return;}`);
-edit('frontend/accountant-content.js','void window.mountSchoolFees?.(slot)',`const setup=document.createElement('div');slot.append(setup);
-     void window.schoolSettlementSetup?.(setup);void window.mountSchoolFees?.(slot)`);
+edit('frontend/accountant-content.js',"   const slot=document.createElement('div');queueMicrotask(()=>{if(root.isConnected){root.append(slot);void window.mountSchoolFees?.(slot)}});","   const slot=document.createElement('div');queueMicrotask(()=>{if(root.isConnected){root.append(slot);void window.mountSchoolFees?.(slot)}});\n   queueMicrotask(()=>{if(slot.isConnected){const setup=document.createElement('div');slot.prepend(setup);void window.schoolSettlementSetup?.(setup)}});");
 edit('frontend/platform-workspace.js','ready(t)?action("Delete school","delete-tenant",t.tenant_id,"danger"):"")}</div>`);',`ready(t)?action("Delete school","delete-tenant",t.tenant_id,"danger"):"")}
       <div id="schoolSettlementReview"></div></div>\`);
     const slot=document.getElementById("schoolSettlementReview");
-    if(slot&&ready(t))void window.schoolSettlementSetup(slot,t.tenant_id);`);
+    if(slot&&ready(t))void window.schoolSettlementSetup?.(slot,t.tenant_id);`);
 console.log(out);
