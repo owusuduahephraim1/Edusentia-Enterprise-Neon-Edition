@@ -41,6 +41,15 @@ button{cursor:pointer;font-weight:650;font-size:13px;color:#1453b6}button:hover{
 .pill{font-size:12px;display:inline-block;color:#754200;background:#fff1c9;border-radius:20px;padding:6px 11px;font-weight:700}
 .ok{background:#d7f9ec;color:#006451}.item{display:flex;align-items:center;justify-content:space-between;gap:14px;border-bottom:1px solid #e4ecf6;padding:12px 0;font-size:13px}.item b{text-align:right}
 [role=alert]:not(:empty){padding:12px;background:#fff2ed;color:#98301f;border-radius:10px;margin-top:12px}
+.checks{list-style:none;padding:0;display:grid;gap:9px;margin:15px 0}
+.checks li{display:flex;align-items:flex-start;gap:12px;border:1px solid #cbece3;border-radius:13px;padding:14px;background:#effbf7;color:#075d4d}
+.checks .blocked{color:#894609;background:#fff8e8;border-color:#f4d796}
+.checks .unknown{color:#345174;background:#f1f6fc;border-color:#d4dfed}
+.checks .mark{display:grid;place-items:center;background:#08765f;color:white;border-radius:50%;width:23px;height:23px;flex:none;font-weight:800}
+.blocked .mark{background:#aa5305}.unknown .mark{background:#557399}
+.checks small{display:block;font-size:13px;line-height:1.5;color:inherit;margin-top:3px}
+.ready-note{padding:12px 15px;background:#e6f8f1;color:#066149;border-radius:12px;font-weight:650;margin-bottom:16px}
+.live-note{font-size:12px;color:#506582;flex:1 1 175px}
 section *{overflow-wrap:anywhere}[hidden]{display:none!important}
 @container(max-width:720px){.grid{grid-template-columns:1fr;gap:18px}nav{grid-template-columns:1fr 1fr}main,header,nav{padding:17px}h2{font-size:22px}.art{width:34%;right:0}.step{font-size:11px}.primary{flex-grow:1}}
 @container(max-width:420px){header>div{max-width:100%}.art{display:none}.step{gap:5px}.num{width:22px;height:22px}nav{gap:10px 4px}.bottom button{width:100%}.item{align-items:flex-start;flex-wrap:wrap}}
@@ -56,9 +65,27 @@ const call=async(tenant,body)=>{
 const field=(label,attrs)=>`<label>${label}<input required autocomplete="off" ${attrs}></label>`;
 const agree=label=>`<label class="confirm"><input required type="checkbox" name="confirm"><span>${label}</span></label>`;
 const card=(title,desc)=>`<article><strong>${title}</strong><p>${desc}</p></article>`;
+const replacement=s=>!s.request||['declined','suspended'].includes(s.request.phase);
+const rules=[
+ ['inactive','Previous activation','Off. No action needed.','Turn off the saved activation in School Payment Settings below.'],
+ ['payments','Payment records','No pending payments or payments under review.','Check pending payments and payments under review in Online payments.'],
+ ['settlements','Paystack settlements','All posted payments are reconciled.','Waiting for Paystack to confirm a payout. Check Online payments for details. Do not pay again.'],
+ ['exceptions','Refunds and disputes','No open reviews.','Ask the accounts office to resolve the records marked for review.']
+];
+function checklist(s){
+ const count=rules.filter(([key])=>s.checks?.[key]===true).length;
+ const items=rules.map(([key,title,ok,action])=>{
+  const v=s.checks?.[key],pass=v===true,known=typeof v==='boolean';
+  return '<li class="'+(pass?'complete':known?'blocked':'unknown')+'"><span class="mark" aria-hidden="true">'+(pass?'✓':known?'!':'?')+'</span><div><strong>'+title+'</strong><small>'+(!known?'Status unavailable. Refresh to try again.':pass?ok:action)+'</small></div></li>';
+ }).join('');
+ return '<h3>Setup readiness checklist</h3><p role="status">'+count+' of 4 checks complete</p><ul class="checks">'+items+'</ul>'+
+   '<div class="bottom"><span class="live-note" aria-live="polite">Checks refresh every minute while this page is visible. The wallet form opens automatically when all checks pass.</span>'+button('Refresh status','status')+'</div>';
+}
 function form(s){
  const r=s.request,phase=r?.phase,admin=s.role==='system_admin',platform=s.role==='platform_super_admin';
- if(admin&&(!r||['declined','suspended'].includes(phase))&&s.ready)return `
+ if(replacement(s)&&!s.ready)return checklist(s);
+ if(admin&&replacement(s)&&s.ready===true)return `
+ <div class="ready-note" role="status">✓ All 4 checks complete. You can submit a school wallet.</div>
  <h3>School settlement wallet</h3><p class="muted">Use the MTN wallet registered in the school’s legal name.</p>
  ${r?.reason?'<p class="pill">'+esc(r.reason)+'</p>':''}
  <label>Setup method<select name="mode">${s.automatic?'<option value="create">Create a Paystack subaccount</option>':''}<option value="link">Link a verified subaccount</option></select></label>
@@ -88,7 +115,7 @@ function form(s){
  }else if(phase==='ready'){
    copy=admin?'Use the payment controls below to check collection status. Only the submitting administrator can activate this destination.':'The school administrator controls activation. A linked wallet may still have collections turned off.';
    if(platform)action=agree('Stop new payments. Existing records will remain available.')+'<button class="warn" value="suspend">Suspend this wallet</button>';
- }else if(!s.ready)copy='Turn off the previous activation and reconcile outstanding payments and settlements before linking a replacement.';
+ }
  else copy=r?.reason||({review:'Waiting for an independent school accountant.',platform:'Waiting for platform approval.',verify:'Awaiting provider verification.',processing:'The platform administrator must check the original Paystack request.',suspended:'New collections are suspended.'}[phase]||'The school administrator must submit a wallet first.');
  return '<h3>Settlement status</h3><p>'+esc(copy)+'</p>'+summary+action+'<div class="bottom">'+button('Refresh status','status')+'</div>';
 }
@@ -114,11 +141,28 @@ async function setup(host,tenant){
  const session=window.EdusentiaShell?.state?.session;
  const current=()=>host.isConnected&&session===window.EdusentiaShell?.state?.session;
  const api=b=>call(tenant,b);
- async function load(){
+ let timer,version=0;
+ const schedule=()=>{clearTimeout(timer);timer=setTimeout(async()=>{
+   if(!current())return;
+   if(document.hidden){schedule();return}
+   try{await load(true)}catch{
+    if(!current())return;
+    const note=root.querySelector('.live-note');
+    if(note){note.textContent='Could not refresh. Showing the last known checks. Retrying automatically.';schedule()}
+   }
+ },60000)};
+ async function load(auto=false){
+   clearTimeout(timer);
+   const seq=++version;
    const s=await api({op:'status'});
-   if(!current())return false;
+   if(!current()||seq!==version)return false;
+   if(auto&&!root.querySelector('.checks'))return false;
+   if(s.ready!==true||s.checks&&rules.some(([key])=>s.checks[key]!==true))s.ready=false;
    if(!s.request&&s.role==='accountant')return false;
+   const wasRefresh=root.activeElement?.dataset?.op==='status';
    const r=s.request,f=display(root,s);
+   if(f.querySelector('.checks'))schedule();
+   if(wasRefresh)f.querySelector('[data-op=status],select')?.focus({preventScroll:true});
    const error=f.querySelector('[role=alert]');
    const report=msg=>{error.textContent=msg;error.focus()};
    let busy=false;
@@ -151,7 +195,7 @@ async function setup(host,tenant){
        await api({...data,...payload,confirm:data.confirm==='on'});
        f.reset();
        await load();
-     }catch{report(op==='review'?'Review not confirmed. Check the wallet number against the signed letter and refresh status.':'Could not confirm the change. Refresh status before retrying.');if(!f.querySelector('[data-op=status]'))error.after(Object.assign(document.createElement('button'),{type:'button',textContent:'Refresh status',onclick:()=>load().catch(()=>report('Status unavailable.'))}))}
+     }catch{if(op==='status'&&current()&&f.isConnected&&f.querySelector('.checks')){schedule();return report('Unable to refresh readiness. Showing the last known checks. Retrying automatically.')}report(op==='review'?'Review not confirmed. Check the wallet number against the signed letter and refresh status.':'Could not confirm the change. Refresh status before retrying.');if(!f.querySelector('[data-op=status]'))error.after(Object.assign(document.createElement('button'),{type:'button',textContent:'Refresh status',onclick:()=>load().catch(()=>report('Status unavailable.'))}))}
      finally{busy=false;f.querySelectorAll('button').forEach(b=>b.disabled=false)}
    }
    f.onsubmit=e=>{e.preventDefault();void send(e.submitter?.value||f.querySelector('button[value]').value)};
