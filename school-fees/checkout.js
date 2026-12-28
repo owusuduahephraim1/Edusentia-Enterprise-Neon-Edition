@@ -139,8 +139,13 @@
       }
       const proceed=make('button','Continue to Paystack'),back=make('button','Change amounts');
       confirm.append(make('h3','Total '+money(chosen.reduce((n,l)=>n+l.pesewas,0))),proceed,back);
-      form.hidden=true;form.after(confirm);proceed.focus();
-      back.onclick=()=>{confirm.remove();form.hidden=false;pay.focus()};
+      form.hidden=true;form.after(confirm);
+      if(checkout){
+       confirm.tabIndex=-1;
+       confirm.focus({preventScroll:true});
+       checkout.scrollTop=0;
+      }else proceed.focus();
+      back.onclick=()=>{confirm.remove();form.hidden=false;if(checkout){inputs[0].input.focus({preventScroll:true});checkout.scrollTop=0}else pay.focus()};
       proceed.onclick=async()=>{
       if(expired()){proceed.disabled=true;proceed.textContent='Pilot expired';return}
       proceed.disabled=true;back.disabled=true;
@@ -157,7 +162,11 @@
       }
     };
     if(inputs.length){
-     if(checkout)panel.append(make("h3","Choose amounts by term"),make("p","Leave amounts blank for any terms you don’t want to pay now."));
+     if(checkout){
+      const intro=make('div','');intro.className='amount-guide';
+      intro.append(make("h3","Choose amounts by term"),make("p","Leave amounts blank for any terms you don’t want to pay now."));
+      form.prepend(intro);
+     }
      if(!pilot)form.append(full);
      form.append(pay,status);panel.append(form);review()
     }else if(checkout)panel.append(make("p","No outstanding fees available for online payment."));

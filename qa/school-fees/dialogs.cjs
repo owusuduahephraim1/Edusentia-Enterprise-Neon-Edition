@@ -22,7 +22,9 @@ assert.equal(await p.locator('.school-momo').count(),0);
 await p.getByRole('button',{name:'Pay Now'}).click();
 await p.locator('.gw-checkout input').fill('15.25');await check();
 await p.locator('.gw-checkout button[type=submit]').click();
-await p.getByText('Continue to Paystack').waitFor();await check();
+await p.getByText('Continue to Paystack').waitFor();
+assert.equal(await p.getByText('Choose amounts by term').isVisible(),false);
+assert.equal(await p.getByText('Total GHS 15.25').isVisible(),true);await check();
 await p.screenshot({path:'../qa/school-fees/checkout-dialog-'+width+'.png'});
 await p.getByText('Change amounts').click();
 await p.getByText('Pay full balances').click();
@@ -37,6 +39,10 @@ assert.equal(await p.locator('td[data-tone]').count(),6);
 assert(await p.evaluate(()=>Math.abs(financeDialog.clientWidth-financeDialog.firstElementChild.clientWidth)<=2));
 console.log('PASS checkout and statement at',width);
 if([390,1440].includes(width))await p.screenshot({path:'../qa/school-fees/checkout-statement-'+width+'.png'});
+await p.getByRole("button",{name:"Close",exact:true}).click();
+await p.evaluate(()=>{const f=EdusentiaFinanceRuntime;const d=f.dialog('Fee receipt');document.getElementById('financeDialogBody').innerHTML=f.miniTable(['Fee','Paid','Balance'],[['GHS 220.00','GHS 40.00','GHS 180.00']]);d.showModal()});
+await check();
+assert.equal(await p.locator('td[data-tone]').count(),3);
 await p.close();
 }await browser.close()
 })().catch(e=>{console.error(e);process.exit(1)})

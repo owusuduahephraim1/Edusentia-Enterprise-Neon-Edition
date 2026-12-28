@@ -89,3 +89,7 @@
 .gw-checkout .school-momo [role=alert]{color:#952b1f}
 .gw[data-page=family_fees] .gw-amount{color:#007350}
 @media(max-width:420px){.gw .gw-checkout>.gw-between{padding:12px}.gw .gw-checkout>.gw-between h3{font-size:16px}}
+.gw-checkout .amount-guide{grid-column:1/-1}
+.gw-checkout .amount-guide h3,.gw-checkout .amount-guide p{margin:0 0 4px}
+.gw-checkout .school-momo .review{margin-top:16px}
+.gw-checkout .school-momo .review:focus-visible{outline:2px solid #3379cc}
