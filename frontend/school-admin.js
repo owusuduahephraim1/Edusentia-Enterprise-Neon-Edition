@@ -1165,6 +1165,7 @@
       const view=$(".eds-restricted-notice")&&$("#edusentiaBillingMount")?"plan_upgrade":$(".ss .sstabs")?"student_services":$("[data-accountant-directory-root],[data-accountant-directory-loading]")?"accounts":shell.state.view;
       root.dataset.saView=view;
       header(view);enhance(view);registers(view);readable();decorate();tables(view);cards();removeDuplicateTitles();
+      window.EdusentiaExecutive?.section(root,view);
     }finally{
       observer.observe(app,{attributes:true,attributeFilter:["class"]});
       observer.observe(nav,{childList:true});

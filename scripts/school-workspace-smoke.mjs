@@ -172,7 +172,7 @@ for(const width of [1440,390,320,1024]){
     }
     const u=new URL(route.request().url()),file=u.pathname.slice(1);
     if(u.hostname!=="school.invalid"||!/^[a-z0-9./_-]+$/i.test(file)||file.includes(".."))return route.abort();
-    if(file.endsWith(".js")&&!/^(assets\/vendor\/qrcode-1\.0\.0\.min|checkout|guardian-workspace|app|archive-records|edusentia-billing|ghana-standards|parity-[\w-]+|enterprise-sticky-headers-v[78]|tenant-attendance-register-pdf-v1|tenant-principal-attendance-navigator-v1|tenant-class-teacher-workspace-parity-v1|tenant-accountant-student-roles-v2|tenant-student-services-v1|tenant-hr-staff-v1|teacher-planning-library|sba-scores|school-admin)\.js$/.test(file))return route.fulfill({body:"",contentType:"text/javascript"});
+    if(file.endsWith(".js")&&!/^(assets\/vendor\/qrcode-1\.0\.0\.min|checkout|guardian-workspace|app|archive-records|edusentia-billing|ghana-standards|parity-[\w-]+|enterprise-sticky-headers-v[78]|tenant-attendance-register-pdf-v1|tenant-principal-attendance-navigator-v1|tenant-class-teacher-workspace-parity-v1|tenant-accountant-student-roles-v2|tenant-student-services-v1|tenant-hr-staff-v1|teacher-planning-library|sba-scores|school-admin(?:\.executive)?)\.js$/.test(file))return route.fulfill({body:"",contentType:"text/javascript"});
     try{
       let body=readFileSync("frontend/"+file);
       if(file==="app.js")body=body.toString().split('  if("serviceWorker" in navigator){')[0]+"  window.qaNav=renderNav;})();";
@@ -547,6 +547,13 @@ for(const width of [1440,390,320,1024]){
     }
     if(view==="dashboard"){
       assert.equal(await page.locator(".stat-card.sa-kpi").count(),4);
+      await page.locator("[data-executive] .campus").waitFor();
+      assert.equal(await page.locator("[data-executive] .num").first().innerText(),"24");
+      await page.locator("[data-executive] .pair").first().click();
+      assert.match(await page.locator("[data-executive] .tip").innerText(),/Basic 4/);
+      await page.locator('[data-executive] [data-a=quick]').click();
+      await page.locator('[data-executive] .quick').waitFor();
+      await page.locator('[data-executive] [data-a=quick]').click();
       assert.equal(await page.locator("#notificationButton svg").count(),1);
     }
     if(view==="users"){
@@ -634,7 +641,7 @@ for(const width of [1440,390]){
   await page.route("**/*",route=>{
     const u=new URL(route.request().url()),file=u.pathname.slice(1);
     if(u.hostname!=="school.invalid"||!/^[a-z0-9./_-]+$/i.test(file)||file.includes(".."))return route.abort();
-    if(file.endsWith(".js")&&!/^(assets\/vendor\/qrcode-1\.0\.0\.min|checkout|guardian-workspace|app|archive-records|edusentia-billing|ghana-standards|parity-[\w-]+|enterprise-sticky-headers-v[78]|tenant-class-teacher-workspace-parity-v1|tenant-accountant-student-roles-v2|tenant-student-services-v1|tenant-hr-staff-v1|teacher-planning-library|sba-scores|school-admin)\.js$/.test(file))return route.fulfill({body:"",contentType:"text/javascript"});
+    if(file.endsWith(".js")&&!/^(assets\/vendor\/qrcode-1\.0\.0\.min|checkout|guardian-workspace|app|archive-records|edusentia-billing|ghana-standards|parity-[\w-]+|enterprise-sticky-headers-v[78]|tenant-class-teacher-workspace-parity-v1|tenant-accountant-student-roles-v2|tenant-student-services-v1|tenant-hr-staff-v1|teacher-planning-library|sba-scores|school-admin(?:\.executive)?)\.js$/.test(file))return route.fulfill({body:"",contentType:"text/javascript"});
     try{
       let body=readFileSync("frontend/"+file);
       if(file==="app.js")body=body.toString().split('  if("serviceWorker" in navigator){')[0]+"  window.qaNav=renderNav;})();";
@@ -847,7 +854,7 @@ for(const width of [1440,390]){
   await page.route("**/*",route=>{
     const u=new URL(route.request().url()),file=u.pathname.slice(1);
     if(u.hostname!=="school.invalid"||!/^[a-z0-9./_-]+$/i.test(file)||file.includes(".."))return route.abort();
-    if(file.endsWith(".js")&&!/^(assets\/vendor\/qrcode-1\.0\.0\.min|checkout|guardian-workspace|app|finance-core|finance-accounts|accountant-content|tenant-accountant-parent-follow-up-v1|finance-payroll|finance-invoices-v1|tenant-accountant-dashboard-v1|archive-records|edusentia-billing|ghana-standards|parity-[\w-]+|enterprise-sticky-headers-v[78]|tenant-class-teacher-workspace-parity-v1|tenant-accountant-student-roles-v2|tenant-student-services-v1|tenant-hr-staff-v1|teacher-planning-library|sba-scores|school-admin)\.js$/.test(file))return route.fulfill({body:"",contentType:"text/javascript"});
+    if(file.endsWith(".js")&&!/^(assets\/vendor\/qrcode-1\.0\.0\.min|checkout|guardian-workspace|app|finance-core|finance-accounts|accountant-content|tenant-accountant-parent-follow-up-v1|finance-payroll|finance-invoices-v1|tenant-accountant-dashboard-v1|archive-records|edusentia-billing|ghana-standards|parity-[\w-]+|enterprise-sticky-headers-v[78]|tenant-class-teacher-workspace-parity-v1|tenant-accountant-student-roles-v2|tenant-student-services-v1|tenant-hr-staff-v1|teacher-planning-library|sba-scores|school-admin(?:\.executive)?)\.js$/.test(file))return route.fulfill({body:"",contentType:"text/javascript"});
     try{
       let body=readFileSync("frontend/"+file);
       if(file==="app.js")body=body.toString().split('  if("serviceWorker" in navigator){')[0]+"  window.qaNav=renderNav;})();";

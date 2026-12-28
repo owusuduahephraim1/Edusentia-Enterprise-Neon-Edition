@@ -1620,3 +1620,25 @@ body #appShell:is(.sa-admin,.sa-principal) .topbar{
   & .school-inbox .gw-tabs{border-radius:14px;background:#e9f0fd;padding:5px;gap:6px}
   & .school-inbox .gw-tabs button[aria-pressed=true]{border-radius:11px;background:#165edc!important;color:white!important}
 }
+
+/* Executive content only. Preserve native forms, menus, responsive tables and print layouts. */
+@media screen{
+ #appShell.sa-admin #content[data-sa-view]{background:#f2f6fc!important;--executive-line:#e0e8f3}
+ #appShell.sa-admin #content [data-executive]{min-width:0;width:100%;grid-column:1/-1}
+ #appShell.sa-admin #content:is([data-sa-view]) :is(.panel,.hr-panel,.ssp,.school-momo,.wallet-settings,.sa-kpi){
+  background-color:white!important;border:1px solid var(--executive-line)!important;border-radius:18px!important;
+  box-shadow:0 3px 12px #183c7108,0 1px 2px #183c7105!important}
+ #appShell.sa-admin #content[data-sa-view] .sa-kpi{background:linear-gradient(135deg,#fff 30%,#edf6ff)!important}
+ #appShell.sa-admin #content[data-sa-view] .sa-kpi:nth-child(4n+2){background:linear-gradient(135deg,#fff 30%,#effdf9)!important}
+ #appShell.sa-admin #content[data-sa-view] .sa-kpi:nth-child(4n+3){background:linear-gradient(135deg,#fff 30%,#f7f3ff)!important}
+ #appShell.sa-admin #content[data-sa-view] .sa-kpi:nth-child(4n){background:linear-gradient(135deg,#fff 30%,#fff8ea)!important}
+ #appShell.sa-admin #content[data-sa-view] :is(.panel-header,.sa-table thead th,.hr-table thead th){background:#f6f9ff!important;color:#405678!important;border-color:#e5ecf5!important}
+ #appShell.sa-admin #content[data-sa-view] :is(.panel-header h3,.hr-panel h3){font-size:17px!important;color:#12294d!important;letter-spacing:-.45px}
+ #appShell.sa-admin #content[data-sa-view] :is(.sa-table,.hr-table) tbody td{border-color:#e5ecf5!important;font-size:13px}
+ #appShell.sa-admin #content[data-sa-view] tbody tr:hover td{background-color:#f7faff}
+ #appShell.sa-admin #content[data-sa-view] :is(.button.primary,.wallet-actions button:last-child):not(:disabled){border-radius:10px!important;background:#125edb!important;color:white!important}
+ #appShell.sa-admin #content[data-sa-view] :is(select,input[type=search]){border-radius:10px!important;border-color:#d5e1f2}
+ #appShell.sa-admin #content .school-momo{padding:clamp(12px,2vw,24px);min-width:0;max-width:none}
+ #appShell.sa-admin #content .school-momo [data-payment-summary]{margin-bottom:20px}
+ #appShell.sa-admin #content .school-momo .payment{border-color:#e5ecf5;border-radius:14px}
+}
