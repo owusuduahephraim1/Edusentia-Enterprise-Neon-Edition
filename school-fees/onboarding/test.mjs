@@ -43,6 +43,9 @@ try{
   const res=await onboarding(new Request('https://fixture.invalid',{method:'POST',body:JSON.stringify({...control?{tenant}:{},...b})}),env,ctx,control);
   assert.equal(res.status,expected,b.op+' by '+ctx.role);return res.json();
  };
+ const clean=await call(admin,{op:'status'});
+ assert.equal(clean.ready,true);
+ assert.deepEqual(clean.checks,{inactive:true,payments:true,settlements:true,exceptions:true});
  const status=async()=> (await call(admin,{op:'status'})).request;
  const document=Buffer.from('%PDF-1.4\n'+'x'.repeat(120)+'\n%%EOF').toString('base64');
  const body={op:'submit',mode:'create',wallet,document,confirm:true};
@@ -75,6 +78,8 @@ try{
  assert.throws(()=>gateway.school(scoped,'FQA-000002'));
  await sql`select set_config('qa.uid',${admin.userId},true),set_config('qa.role','system_admin',true)`;
  await sql`select school_momo.opt_in(${tenant},${dest.subaccount_code},true)`;
+ const enabled=await call(admin,{op:'status'});
+ assert.equal(enabled.ready,false);assert.equal(enabled.checks.inactive,false);
  await call(platform,{...detail,op:'suspend',version:5});
  assert.equal((await routesFor(env,code)).SCHOOL_MOMO_ENABLED,'no');
  assert.equal((await sql`select enabled from school_momo.activation`)[0].enabled,false);

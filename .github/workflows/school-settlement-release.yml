@@ -1,4 +1,4 @@
-name: Automatic school settlement release
+name: School settlement and readiness release
 on:
   pull_request:
     paths: ['.github/workflows/school-settlement-release.yml','scripts/school-settlement-release.mjs','school-fees/settlements/**']
@@ -118,9 +118,13 @@ jobs:
           node --test ../release/qa/school-fees/beneficiary.test.mjs ../release/qa/school-fees/webhook-readiness.test.mjs
           cp -a worker/src "$RUNNER_TEMP/before-fees"
           cp worker/tsconfig.json "$RUNNER_TEMP/original-tsconfig.json"
-          prior=$(node school-fees/onboarding/build.mjs)
+          # Build the exact serving revision before applying the readiness change.
+          cp school-fees/onboarding/beneficiary.mjs "$RUNNER_TEMP/readiness.mjs"
+          git -C ../release show 81cff57aad672539ed1962ccf62284affcbdde9b:school-fees/onboarding/beneficiary.mjs > school-fees/onboarding/beneficiary.mjs
+          prior=$(node school-fees/settlements/build.mjs)
+          cp "$RUNNER_TEMP/readiness.mjs" school-fees/onboarding/beneficiary.mjs
           sed -i 's/const released=false;/const released=true;/' "$prior/worker/src/momo.mjs"
-          sed -i "s/__FEES_REVISION__/a4a9cbdd932efd80016a57e199a30ce51c1c6670/" "$prior/worker/src/school-fees.ts"
+          sed -i "s/__FEES_REVISION__/81cff57aad672539ed1962ccf62284affcbdde9b/" "$prior/worker/src/school-fees.ts"
           cp -R "$prior/worker/src/." worker/src/
           cp "$prior/worker/tsconfig.json" worker/
           (cd worker && npx --yes wrangler@4.151.3 deploy --dry-run --outdir "$RUNNER_TEMP/prior-fees")
@@ -263,9 +267,13 @@ jobs:
           node --test ../release/qa/school-fees/beneficiary.test.mjs ../release/qa/school-fees/webhook-readiness.test.mjs
           cp -a worker/src "$RUNNER_TEMP/before-fees"
           cp worker/tsconfig.json "$RUNNER_TEMP/original-tsconfig.json"
-          prior=$(node school-fees/onboarding/build.mjs)
+          # Build the exact serving revision before applying the readiness change.
+          cp school-fees/onboarding/beneficiary.mjs "$RUNNER_TEMP/readiness.mjs"
+          git -C ../release show 81cff57aad672539ed1962ccf62284affcbdde9b:school-fees/onboarding/beneficiary.mjs > school-fees/onboarding/beneficiary.mjs
+          prior=$(node school-fees/settlements/build.mjs)
+          cp "$RUNNER_TEMP/readiness.mjs" school-fees/onboarding/beneficiary.mjs
           sed -i 's/const released=false;/const released=true;/' "$prior/worker/src/momo.mjs"
-          sed -i "s/__FEES_REVISION__/a4a9cbdd932efd80016a57e199a30ce51c1c6670/" "$prior/worker/src/school-fees.ts"
+          sed -i "s/__FEES_REVISION__/81cff57aad672539ed1962ccf62284affcbdde9b/" "$prior/worker/src/school-fees.ts"
           cp -R "$prior/worker/src/." worker/src/
           cp "$prior/worker/tsconfig.json" worker/
           (cd worker && npx --yes wrangler@4.151.3 deploy --dry-run --outdir "$RUNNER_TEMP/prior-fees")

@@ -86,7 +86,7 @@ async function verify(){
  const latest=[...(results.deployments||results)].sort((a,b)=>Date.parse(b.created_on)-Date.parse(a.created_on))[0];
  CURRENT=latest.versions[0].version_id;
  versionMatchesDeployment(results,CURRENT);
- await probeHook(process.env.SCHOOL_MOMO_WEBHOOK_SECRET,'a4a9cbdd932efd80016a57e199a30ce51c1c6670');
+ await probeHook(process.env.SCHOOL_MOMO_WEBHOOK_SECRET,'81cff57aad672539ed1962ccf62284affcbdde9b');
  record('SCHOOL_BASE',CURRENT);
  const first=await serving();
  const descriptor=await get(ver(CURRENT));
@@ -132,7 +132,7 @@ async function upload(){
   fail('APPROVED_COMMERCE_OR_PILOT_CONFIGURATION_CHANGED');
  const file='candidate/worker/wrangler-nipe-fcm-private.jsonc';
 
- const tag='settle-'+e.GITHUB_RUN_ID+'-'+(e.GITHUB_RUN_ATTEMPT||'1');
+ const tag='ready-'+e.GITHUB_RUN_ID+'-'+(e.GITHUB_RUN_ATTEMPT||'1');
  try{
   fs.writeFileSync(file,JSON.stringify(cfg,null,2)+'\n',{mode:0o600});
   // Omitting existing secret names is intentional. Cloudflare preserves them.
@@ -141,12 +141,12 @@ async function upload(){
   cmd('versions','upload','--config','wrangler-nipe-fcm-private.jsonc','--env=',
    '--strict','--keep-vars',
    '--experimental-provision=false','--experimental-auto-create=false',
-   '--tag',tag,'--message','Automatic school fee settlement checks, ZERO TRAFFIC');
+   '--tag',tag,'--message','Wallet readiness checks, ZERO TRAFFIC');
   const id=findNewVersion(JSON.parse(cmd('versions','list','--json')),tag);
   if(!UUID.test(id)||id===CURRENT)fail('NEW_VERSION_UNKNOWN');
   if((await serving()).versionId!==CURRENT)fail('ZERO_TRAFFIC_UPLOAD_CHANGED_LIVE');
   record('FEES_NEW_VERSION',id);
-  console.log('PASS: Automatic school fee settlement checks version uploaded at 0%, previous Live Paystack version unaffected.');
+  console.log('PASS: Wallet readiness checks version uploaded at 0%, previous Live Paystack version unaffected.');
  }finally{try{fs.unlinkSync(file);}catch{}}
 }
 function identical(a,b){
@@ -202,13 +202,13 @@ async function promote(){
  let started=false,rolledBack=false;
  try{
   started=true;
-  deploy(id,'Automatic school fee settlement checks; Paystack and activation email preserved');
+  deploy(id,'Wallet readiness checks; Paystack and activation email preserved');
   versionMatchesDeployment(await get(DEP),id);
   await smoke();
   const probe=await fetch('https://api.edusentia.com/api/public/document-verification?transcript=00000000-0000-4000-8000-000000000000&school=QAZ-999999',{redirect:'error',signal:AbortSignal.timeout(12000)});
   if(probe.status!==200||(await probe.json()).verification?.found!==false)fail('FEES_PROBE_FAILED');
   versionMatchesDeployment(await get(DEP),id);
-  await probeHook(e.SCHOOL_MOMO_WEBHOOK_SECRET,e.GITHUB_SHA,'a4a9cbdd932efd80016a57e199a30ce51c1c6670');
+  await probeHook(e.SCHOOL_MOMO_WEBHOOK_SECRET,e.GITHUB_SHA,'81cff57aad672539ed1962ccf62284affcbdde9b');
   for(const path of ['fee-destinations','platform/fee-destinations']){
    const r=await fetch('https://api.edusentia.com/api/'+path,{method:'POST',headers:{'Content-Type':'application/json',Origin:'https://app.edusentia.com'},body:'{}',redirect:'error',signal:AbortSignal.timeout(9000)});
    if(![401,403].includes(r.status))fail('ONBOARDING_ACCESS_CONTROL');
