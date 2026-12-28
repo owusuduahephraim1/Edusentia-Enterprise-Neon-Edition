@@ -471,6 +471,7 @@ function history(host,data,page,load){
 }
 function overview(root,data,caps){
    const slot=document.createElement('div');queueMicrotask(()=>{if(root.isConnected){root.append(slot);void window.mountSchoolFees?.(slot)}});
+   queueMicrotask(()=>{if(slot.isConnected){const setup=document.createElement('div');slot.prepend(setup);void window.schoolSettlementSetup?.(setup)}});
  const host=document.createElement('div');host.className='finance-metrics';
  root.querySelector('.finance-filterbar').after(host);
  totals(host,data.metrics||{});
