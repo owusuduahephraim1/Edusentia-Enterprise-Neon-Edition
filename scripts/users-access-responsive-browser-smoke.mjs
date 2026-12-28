@@ -207,7 +207,7 @@ try{
     const {op,id,...rest}=JSON.parse(opts.body);
     if(op==="read")for(const u of updates)if(id==="all"||u.id===id)u.read_at="done";
     if(op==="settings")window.savedPrefs=rest;
-    return Response.json({eligible:true,contact:{email:"fees@school.invalid"},unread:updates.filter(u=>!u.read_at).length,updates,
+    return Response.json({eligible:true,mfa:!!window.qaEnabled,contact:{email:"fees@school.invalid"},unread:updates.filter(u=>!u.read_at).length,updates,
      children:["Alex","Jo"].map((full_name,i)=>({full_name,id:i?"b":"hidden-id",class_name:"Basic 5",teacher:"Test Teacher",school_year:"2026/2027",term:"Term one",reports_allowed:true,enrollment_id:"en"+i,term_id:"t",
       start_date:"2026-12-07",end_date:"2026-12-18",today:"2026-12-15",gender:"girls",
       calendar:[{date:"2026-12-14",day_status:"recorded"},{date:"2026-12-15",day_status:"recorded"}],timetable:[{day:"Monday",start:"08:00",end:"09:00",subject:"Arts",teacher:"Subject teacher"}],attendance:[{date:"2026-12-14",status:"present"},{date:"2026-12-15",status:null}]}))});
@@ -303,6 +303,46 @@ try{
     assert.match(visible,/100%/);assert.match(visible,/Unmarked/);assert.equal(await page.locator(".gw-month [data-mark=present]").count(),1);
     assert.equal(await page.locator(".gw-exceptions .gw-row").count(),0);await click("days");assert.equal(await page.locator(".gw-exceptions .gw-row").count(),2);
    }
+   if(name==="family_account"){
+    const account=page.locator(".ma-account");
+    assert.equal(await account.locator(".ma-card").count(),3);
+    assert.equal(await account.locator(".ma-eye").count(),4);
+    assert.equal(await page.locator("nav.bottom-nav,#bottomNav,.bottom-navigation,[data-bottom-nav],#content h1,#content h2").count(),0);
+    assert.equal(await page.locator("#pageTitle").innerText(),"My Account");
+    assert.equal(await account.locator(".ma-name").innerText(),"Test Parent With A Long Family Name");
+    assert.match(visible,/test@school.invalid/);
+    assert.match(visible,/Parent Guardian/);
+    assert.match(visible,/Not enabled/);
+    assert.equal(await account.locator("#gw-pass .ma-action").innerText(),"Change password and sign out");
+    assert.equal(await account.locator("#gw-security .ma-action").innerText(),"Enable and sign out");
+    const dims=await account.evaluate(el=>{
+     const [profile,pass,security]=[...el.querySelectorAll(".ma-card")].map(n=>n.getBoundingClientRect());
+     return {gap:security.left-pass.right,stacked:security.top>=pass.bottom,same:pass.height===security.height,
+      overflow:[...el.querySelectorAll(".ma-card,.ma-details,.ma-wrap")].some(x=>x.scrollWidth>x.clientWidth+1),
+      heights:[...el.querySelectorAll("input,.ma-action")].map(x=>x.offsetHeight)};
+    });
+    assert.equal(dims.stacked,width<768,JSON.stringify(dims));
+    if(width>=768){assert.equal(dims.gap,24);assert(dims.same);}
+    assert(!dims.overflow,JSON.stringify(dims));assert(dims.heights.every(h=>h===48),JSON.stringify(dims));
+    for(const b of await account.locator(".ma-eye").all()){
+     const input=page.locator("#"+await b.getAttribute("aria-controls"));
+     await b.click();assert.equal(await input.getAttribute("type"),"text");
+     await b.click();assert.equal(await input.getAttribute("type"),"password");
+    }
+    await page.locator("#ma-next").fill("short");
+    await page.locator("#ma-confirm").fill("different");
+    await page.locator("#gw-pass .ma-action").click();
+    assert.equal(await account.locator('#gw-pass [aria-invalid="true"]').count(),3);
+    await page.locator("#gw-security .ma-action").click();
+    assert.match(await page.locator("#ma-security-error").innerText(),/current password/);
+    await page.evaluate(()=>window.qaEnabled=true);
+    await navigate("family_account");
+    assert.equal(await account.locator(".ma-on").count(),2);
+    assert.equal(await account.locator("#gw-security .ma-action").innerText(),"Disable and sign out");
+    await page.evaluate(()=>window.qaEnabled=false);
+    console.log("PASS My Account",width,"profile, responsive grid, eyes, errors, enabled and disabled MFA");
+   }
+
    if(name==="family_fees"){
     assert.match(visible,/545\.00 due/);
     assert.match(visible,/705\.00 due/);
@@ -370,6 +410,36 @@ try{
   }
   await page.evaluate(()=>{EdusentiaShell.featureEnabled=()=>false});
   assert.equal(await page.evaluate(()=>EdusentiaFamily.menu().some(x=>x.id==="family_fees")),false);
+  // Route the existing sidebar profile entry to the same content for non-guardian sessions.
+  const identity=portalShell.slice(portalShell.indexOf('    const profileName=byId("userName")'),portalShell.indexOf('    byId("userRole").textContent=roleLabel;'));
+  assert.ok(identity.includes('profileName.onclick'));
+  for(const role of ["principal","class_teacher","subject_teacher","accountant","system_admin","student"]){
+   await page.evaluate(({role,identity})=>{
+    const H=EdusentiaShell;
+    H.role=()=>role;
+    H.state.session={membership:{role},user:{displayName:"School "+role,email:"long-address-"+("a".repeat(50))+"@school.invalid"}};
+    H.api=()=>({request:async(path,options)=>{
+     if(!options.method)return {enabled:false};
+     window.qaChange={path,fields:Object.keys(options.body).sort()};throw Error("Synthetic rejection");
+    }});
+    window.qaChange=null;
+    const mount=new Function("state","role","navigate","byId","userName",identity);
+    mount(H.state,H.role,H.navigate,id=>document.getElementById(id),H.state.session.user.displayName);
+    document.getElementById("userName").click();
+   },{role,identity});
+   await page.locator(".ma-name").filter({hasText:"School "+role}).waitFor();
+   assert.equal(await page.locator("#pageTitle").innerText(),"My Account");
+   assert.equal(await page.locator(".ma-eye").count(),["principal","class_teacher","subject_teacher"].includes(role)?4:3);
+   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+   await page.fill("#ma-current","old-synthetic");
+   await page.fill("#ma-next","new-synthetic");
+   await page.fill("#ma-confirm","new-synthetic");
+   await page.locator("#gw-pass .ma-action").click();
+   assert.deepEqual(await page.evaluate(()=>window.qaChange),{path:"/api/security/my-password",fields:["current","next"]});
+   assert.equal(await page.locator("#ma-current").inputValue(),"");
+  }
+  console.log("PASS My Account across school roles",width);
+
   assert.deepEqual(errors,[]);await page.close();console.log("PASS guardian workspace",width);
  }
  const app=source;

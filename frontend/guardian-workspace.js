@@ -113,10 +113,132 @@
   }
   return window.EdusentiaCanonicalA4.pdfFromCanvases(pages);
  }
+ // Shared school account view. Only the current session supplies identity and permissions.
+ async function myAccount(){
+  const H=shell(),{session,boot,view}=H.state,role=H.role(),main=document.getElementById("content");
+  if(!session||H.state.access?.mode==="restricted"||boot?.profile?.must_change_password)return;
+  const parent=role==="parent_guardian",staff=["principal","class_teacher","subject_teacher","teacher"].includes(role);
+  const optional=parent||staff,path="/api/security/personal-mfa";
+  const user=session.user||{},profile=boot.profile||{},school=boot.tenant?.name||session.membership?.tenantName||"";
+  const name=user.displayName||profile.full_name||user.email||"",email=user.email||profile.email||"";
+  const title=(session.membership?.roleLabel||role).replace(/_/g," ").replace(/\b[a-z]/g,c=>c.toUpperCase());
+  const active=profile.active!==false&&(!session.membership?.status||session.membership.status==="active");
+  const root=document.createElement("div");
+  root.className="ma-account"+(parent?" gw":"");
+  root.dataset.page=view;
+  main.replaceChildren(root);
+  const current=()=>root.isConnected&&H.state.session===session&&H.state.view===view;
+  const icons={
+   mail:"M3 5h18v14H3zM3 6l9 7 9-7",
+   school:"M2 9l10-5 10 5-10 5L2 9zm4 3v5q6 5 12 0v-5m4-3v8",
+   lock:"M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3m-4 4v3",
+   shield:"M12 2l9 4v6q0 6-9 10-9-4-9-10V6l9-4zM8 12l3 3 5-6",
+   eye:"M2 12Q12-3 22 12Q12 27 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
+   hide:"M3 3l18 18M9 5Q17 3 22 12l-3 4M6 6l-4 6q6 9 14 6M10 10q-2 4 4 4"
+  };
+  const svg=k=>`<svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="${icons[k]}"/></svg>`;
+  const disc=k=>`<span class="ma-icon">${svg(k)}</span>`;
+  const info=(k,label,value)=>`<div class="ma-info">${disc(k)}<div><span>${label}</span><strong>${esc(value)}</strong></div></div>`;
+  function field(key,label){
+   const id="ma-"+key,now=key==="current"||key==="security";
+   return `<div class="ma-field"><label for="${id}">${label}</label>
+    <div class="ma-wrap"><input required id="${id}" type="password" name="${now?"current":key}" autocomplete="${now?"current-password":"new-password"}" maxlength="128" ${now?"":'minlength="8"'} aria-describedby="${id}-error${key==="next"?" ma-hint":""}">
+    <button class="ma-eye" type="button" aria-controls="${id}" aria-label="Show ${label.toLowerCase()}" aria-pressed="false">${svg("eye")}</button></div>
+    <div id="${id}-error" class="ma-error" role="alert"></div>
+    ${key==="next"?'<p id="ma-hint">Use at least 8 characters with a mix of letters and numbers.</p>':""}</div>`;
+  }
+  const head=(k,t,sub,pill="")=>`<div class="ma-head">${disc(k)}<div><div class="ma-line"><h3>${t}</h3>${pill}</div><p>${sub}</p></div></div>`;
+  root.innerHTML=`<section class="ma-card ma-profile" aria-label="Profile">
+   <div class="ma-person"><span class="ma-avatar" aria-hidden="true">${esc(Array.from(name.trim())[0]?.toUpperCase()||"")}</span>
+   <div><strong class="ma-name">${esc(name)}</strong><div class="ma-badges"><span>${esc(title)}</span><span class="${active?"ma-on":"ma-off"}">${active?"Active":"Inactive"}</span></div></div></div>
+   <div class="ma-details">${info("mail","Sign-in address",email)}${info("school","School",school)}</div></section>
+   <div class="ma-grid"><form id="gw-pass" class="ma-card" novalidate>
+   ${head("lock","Change password","Update your password to keep your account secure.")}
+   ${field("current","Current password")}${field("next","New password")}${field("confirm","Confirm password")}
+   <button type="submit" class="ma-action">Change password and sign out</button></form>
+   <section class="ma-card ma-security" aria-live="polite">Checking two-step sign-in…</section></div>`;
+  const panel=root.querySelector(".ma-security");
+  let enabled,busy=false;
+  const showError=(input,message)=>{
+   input.setAttribute("aria-invalid",String(!!message));
+   root.querySelector("#"+input.id+"-error").textContent=message;
+  };
+  root.onclick=ev=>{
+   const button=ev.target.closest(".ma-eye");
+   if(!button)return;
+   const input=button.previousElementSibling,show=input.type==="password";
+   input.type=show?"text":"password";
+   button.innerHTML=svg(show?"hide":"eye");
+   button.setAttribute("aria-pressed",String(show));
+   button.setAttribute("aria-label",(show?"Hide ":"Show ")+input.labels[0].textContent.toLowerCase());
+  };
+  root.oninput=ev=>{
+   if(ev.target.matches("input")){
+    showError(ev.target,"");
+    if(ev.target.name==="next")showError(ev.target.form.elements.confirm,"");
+   }
+  };
+  root.onsubmit=async ev=>{
+   ev.preventDefault();
+   if(!current()||busy)return;
+   const form=ev.target,pass=form.id==="gw-pass",f=form.elements;
+   if(!pass&&(!optional||typeof enabled!=="boolean"||form.id!=="gw-security"))return;
+   const old=f.current.value,next=f.next?.value;
+   showError(f.current,old?"":"Enter your current password.");
+   if(pass){
+    showError(f.next,next.length<8?"Use at least 8 characters.":next===old?"Choose a different password.":"");
+    showError(f.confirm,!f.confirm.value?"Confirm your new password.":f.confirm.value!==next?"The passwords do not match.":"");
+   }
+   const invalid=form.querySelector('[aria-invalid="true"]');
+   if(invalid){invalid.focus();return;}
+   busy=true;
+   const lock=value=>root.querySelectorAll("button,input").forEach(el=>el.disabled=value);
+   lock(true);
+   try{
+    const payload=pass?{current:old,next}:{current:old,enabled:!enabled};
+    const result=parent?await call(pass?"password":"security",payload):
+     await H.api().request(pass?"/api/security/my-password":path,{method:"POST",body:payload});
+    if(result?.ok!==true||(pass&&result.password_reset!==true))throw Error();
+    if(H.state.session!==session)return;
+    root.querySelectorAll("form").forEach(el=>el.reset());
+    H.notifyAction(pass?"Password changed":enabled?"Two-step sign-in disabled":"Two-step sign-in enabled","Signing out…","success");
+    const target=new URL(location.pathname,location.origin),code=session.membership?.tenantCode||boot.tenant?.code;
+    if(code)target.searchParams.set("school",code);
+    setTimeout(()=>{if(H.state.session===session)location.replace(target.toString());},1400);
+   }catch{
+    busy=false;lock(false);
+    f.current.value="";
+    showError(f.current,"Unable to save. Check your current password and sign-in status.");
+    f.current.focus();
+   }
+  };
+  if(!optional){
+   const required=["system_admin","admin","accountant"].includes(role)||profile.mfa_required===true;
+   panel.innerHTML=head("shield","Two-step sign-in",required?"Your school requires two-step sign-in for this account.":"Your school manages two-step sign-in for this account.",required?'<span class="ma-on">Required</span>':'<span class="ma-managed">School managed</span>');
+   return;
+  }
+  try{
+   const settings=parent?await call("workspace"):await H.api().request(path,{cache:"no-store"});
+   if(!current())return;
+   enabled=parent?settings?.mfa:settings?.enabled;
+   if(typeof enabled!=="boolean")throw Error();
+   panel.innerHTML=head("shield","Optional two-step sign-in",enabled?
+    "Your authenticator is enabled. Disabling it removes your authenticator and recovery codes.":"Sign in with your password alone, or enable an authenticator and set it up at your next sign-in.",
+    enabled?'<span class="ma-on">Enabled</span>':'<span class="ma-off">Not enabled</span>')+
+    `<form id="gw-security" novalidate>${field("security","Current password")}<button type="submit" class="ma-action ${enabled?"ma-disable":"ma-enable"}">${enabled?"Disable":"Enable"} and sign out</button>
+    <p>${enabled?"You will be signed out and can use your password alone at your next sign-in.":"You will be signed out and asked to set up your authenticator at next sign-in."}</p></form>`;
+  }catch{
+   if(current())panel.innerHTML=head("shield","Optional two-step sign-in","Two-step status is unavailable. Refresh this page to try again.");
+  }
+ }
+ window.EdusentiaMyAccount=myAccount;
+
+
  async function render(id,label){
   const H=shell(),session=H.state.session,main=document.getElementById("content"),seq=++revision;
   const valid=()=>seq===revision&&H.state.session===session&&H.state.view===id&&H.role()==="parent_guardian";
   if(!valid())return;
+  if(id==="family_account")return myAccount();
   const allowed=key=>menu().some(m=>m.id===key);
   const school=H.state.boot?.tenant||{},schoolName=school.name||"";
   const subtitle=document.getElementById("pageSubtitle");
@@ -391,11 +513,7 @@
   if(id==="dashboard")body=dashboard();
   else if(id==="children")body=children();
   else if(id==="notifications")body=notifications();
-  else if(id==="family_account"){
-   const field=(name,title)=>'<label>'+title+'<input name="'+name+'" type="password" required minlength="8" maxlength="128" autocomplete="'+(name==="current"?"current-password":"new-password")+'"></label>';
-   body=card(session.user.displayName||"My Account",line("Sign-in address",session.user.email)+line("School",H.state.boot.tenant.name))+'<div class="gw-grid">'+card("Change password",'<form id="gw-pass">'+field("current","Current password")+field("next","New password")+field("confirm","Confirm password")+'<button class="button primary">Change password and sign out</button></form>')+
-    card("Optional two-step sign-in",note(data.mfa?"Your authenticator is enabled.":"Sign in with your password alone, or enable an authenticator and set it up at your next sign-in.")+'<form id="gw-security">'+field("current","Current password")+'<button class="button secondary">'+(data.mfa?"Disable":"Enable")+' and sign out</button></form>')+'</div>';
-  }else if(!k)body=noChild;
+  else if(!k)body=noChild;
   else if(id==="family_fees")body=feePage();
   else if(id==="family_attendance")body=attendance();
   else if(id==="family_schedule")body=childCard()+card("",schedule(),"gw-week");
@@ -582,13 +700,8 @@
       }catch{feedback("Your update choices were saved. Check phone permissions and try saving Phone Alerts again.");return;}
      }
      feedback("Preferences saved.");
-    }else{
-     const pass=form.id==="gw-pass";
-     if(pass&&fd.get("next")!==fd.get("confirm")){feedback("The new passwords do not match.");return;}
-     await call(pass?"password":"security",pass?{current:fd.get("current"),next:fd.get("next")}:{current:fd.get("current"),enabled:!data.mfa});
-     if(H.state.session===session)location.reload();
     }
-   }catch{feedback(form.id==="gw-prefs"?"Preferences were not saved. Please retry.":"Unable to save. Check your current password and sign-in status.");}
+   }catch{feedback("Preferences were not saved. Please retry.");}
    finally{btn.disabled=false;}
   };
   if(by("#gw-results"))await results();
