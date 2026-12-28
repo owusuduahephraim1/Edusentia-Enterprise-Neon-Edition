@@ -1,9 +1,9 @@
 import {execFileSync} from 'node:child_process';
-import {readFileSync,writeFileSync,copyFileSync} from 'node:fs';
+import {readFileSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 const out=execFileSync(process.execPath,['school-fees/onboarding/build.mjs'],{encoding:'utf8'}).trim();
 const file=n=>join(out,'worker/src',n);
-copyFileSync('school-fees/settlements/automatic.mjs',file('automatic.mjs'));
+writeFileSync(file('automatic.mjs'),readFileSync('school-fees/settlements/automatic.mjs','utf8').replace("'../momo.mjs'","'./momo.mjs'"));
 function insert(src,anchor,value){
  if(src.split(anchor).length!==2)throw Error('Check protected integration: '+anchor);
  return src.replace(anchor,()=>value+anchor);

@@ -1,5 +1,5 @@
 // Read-only provider calls. The existing ledger procedure alone records a match.
-import {check,school,requireWallet,verifyCharge,evidence} from './momo.mjs';
+import {check,school,requireWallet,verifyCharge,evidence} from '../momo.mjs';
 
 function scopedBatch(batch,account,s){
  return batch?.currency==='GHS'&&batch.domain==='live'&&
