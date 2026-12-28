@@ -27,7 +27,7 @@ async function inspectHeader(page){
 function fixtures(){
   window.EDS_MASTER_CONFIG={apiBaseUrl:"https://school.invalid"};
   const rows=Array.from({length:24},(_,i)=>({id:"test-"+i,first_name:"Example",last_name:"Student "+(i+1),full_name:"Example Student "+(i+1),student_name:"Example Student "+(i+1),admission_no:"QA-STU-000"+i,status:i%3?"published":"draft",average:78.2,class_name:"Basic 4",academic_year_name:"2026/2027",term_name:"Term 1",updated_at:"2026-11-01T12:00:00Z",roll_number:i+1}));
-  const metrics={active_students:24,active_teachers:4,active_users:12,reports:24,published:16,by_status:{draft:8},recent:rows.slice(0,6),class_performance:[{class_name:"Basic 4",average:78.2},{class_name:"Basic 5",average:70.5},{class_name:"Basic 6",average:80}]};
+  const metrics={active_students:24,active_teachers:4,active_users:12,reports:24,published:16,by_status:{draft:8},recent:rows.slice(0,7),class_performance:[{class_name:"Basic 4",average:78.2},{class_name:"Basic 5",average:70.5},{class_name:"Basic 6",average:80}]};
   const terms=[{id:"term",academic_year_id:"year",is_active:true,name:"Term 1",start_date:"2026-09-01",end_date:"2026-12-21"}];
   const config={terms,academic_years:[{id:"year",is_active:true,name:"2026/2027"}],classes:[{id:"class",name:"Basic 4"}],subjects:[],schemes:[],grading_scales:[]};
   const data={...config,capabilities:{role:"system_admin",assuranceLevel:2},tenant:{name:"Example International School",code:"QA001"},license:{plan:{name:"Professional",feature_flags:{}}},metrics};
@@ -550,6 +550,12 @@ for(const width of [1440,390,320,1024]){
       assert.equal(await page.locator(".stat-card.sa-kpi").count(),4);
       await page.locator("[data-executive] .campus").waitFor();
       assert.equal(await page.locator("[data-executive] .num").first().innerText(),"24");
+      const recent=page.locator("[data-executive] #recent");
+      await recent.getByText("Showing 1–6 of 7",{exact:true}).waitFor();
+      await recent.getByText("Next",{exact:true}).click();
+      assert.equal(await recent.locator("button.sheet:visible").count(),1);
+      await recent.getByText("Previous",{exact:true}).click();
+      assert.equal(await recent.locator("button.sheet:visible").count(),6);
       await page.locator("[data-executive] .pair").first().click();
       assert.match(await page.locator("[data-executive] .tip").innerText(),/Basic 4/);
       await page.locator('[data-executive] [data-a=quick]').click();

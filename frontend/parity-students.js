@@ -81,7 +81,7 @@
     byId("content").innerHTML=`<div class="page-head"><div><h3>Students</h3><p>Certified student directory, enrolment and bulk admission tools.</p></div></div>${loading("Loading certified student workspace")}`;
     let config;
     try{config=await academicConfig();}catch(error){byId("content").innerHTML=pageError(error);return;}
-    const teacherLimit=window.EdusentiaShell?.recordPageSize??6;
+    const teacherLimit=globalThis.EdusentiaShell?.recordPageSize??6;
     const teacherDirectory=["class_teacher","subject_teacher"].includes(currentRole());
     const classes=teacherDirectory?await window.EdusentiaTeacherClasses():Array.isArray(config?.classes)?config.classes:[],years=Array.isArray(config?.academic_years)?config.academic_years:[];
     const requestedClass=classes.some(c=>String(c.id)===String(shellState().studentClassFilter||""))?String(shellState().studentClassFilter):"";
@@ -112,12 +112,12 @@
   }
 
   async function loadCertifiedStudents(){
-    const teacherLimit=window.EdusentiaShell?.recordPageSize??6;
+    const teacherLimit=globalThis.EdusentiaShell?.recordPageSize??6;
     const teacherDirectory=["class_teacher","subject_teacher"].includes(currentRole());
     return renderStudentPage();
 
     async function renderStudentPage(requestedPage=1,lastPage=false){
-      const batchSize=isSystemAdmin()?(window.EdusentiaShell?.directoryBatchSize??96):100;
+      const batchSize=isSystemAdmin()?(globalThis.EdusentiaShell?.directoryBatchSize??96):100;
       const directoryPage=(teacherDirectory||isSystemAdmin())&&Number.isInteger(requestedPage)&&requestedPage>0?requestedPage:1;
       const box=byId("studentCertifiedResults");if(!box)return;
       const canManage=isSystemAdmin()||["principal","academic_admin","records_officer"].includes(currentRole());

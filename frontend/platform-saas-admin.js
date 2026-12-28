@@ -207,7 +207,7 @@ function filterPlatformTable(event,page=0){
     pager.className="pa-actions";
     for(const step of [-1,1]){
       const button=document.createElement("button");
-      button.type="button";button.className="button secondary small";
+      button.type="button";button.className="pa-btn secondary small";
       button.textContent=step<0?"Previous":"Next";
       button.onclick=()=>{
         filterPlatformTable({target:input},Number(pager.dataset.paPages)+step);
@@ -714,6 +714,7 @@ async function renderEmailNotifications(){
       (rows.length?table(["School and event","Recipient","State","Attempts","Created and error","Action"],rows)
         :empty("No platform transactional emails have been queued. New verified events will appear here."))+
       '</div></section>';
+    restorePlatformTableFilters();
   }catch(err){
     if(state.view!=="notifications"||!$("#paContent"))return;
     const disabled=err?.code==="notification_service_disabled";

@@ -871,6 +871,7 @@
   const recordPageSize=6;
   // A directory response must contain whole pages up to the 100-row API limit.
   const directoryBatchSize=Math.floor(100/recordPageSize)*recordPageSize;
+
   window.EdusentiaShell=Object.freeze({
     recordPageSize,directoryBatchSize,
     registerView,navigate,api,certified,role,state,escapeHtml,status,formatDate,formatDateTime,formatAmount,

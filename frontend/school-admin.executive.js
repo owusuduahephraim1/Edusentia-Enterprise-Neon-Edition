@@ -193,7 +193,7 @@ h1{font-size:14px}
 }
 
 
-main{overflow-wrap:anywhere}
+main{overflow-wrap:anywhere}.record-pages button:disabled{opacity:.5;cursor:default}
 :host{background:transparent}
 .metric:disabled{cursor:default}
 .hero .actions{flex-wrap:wrap}
@@ -317,6 +317,29 @@ function recent(m,status){
   return '<button data-a="reports" class="sheet"><span class="row"><span class="badge" style="'+tone(i)+'">'+esc(name.slice(0,1))+'</span>'+esc(name)+'</span><span>'+esc(r.class_name||'—')+'</span><span>'+esc(r.term_name||'—')+'</span><span>'+pill(esc(r.status||'—'),r.status==='published'?1:3)+'</span><b>'+(r.average==null?'—':Number(r.average).toFixed(1)+'%')+'</b></button>';
  }).join('')||'<small class="pad">No matching recent reports.</small>')+'</section>';
 }
+// These cards live in a shadow root outside the shared table observer.
+function pageCards(main){
+ const size=shell.recordPageSize??6;
+ for(const card of main.querySelectorAll('section.card')){
+   const rows=Array.from(card.querySelectorAll(':scope > button.line,:scope > button.sheet'));
+   if(rows.length<=size||card.querySelector('.record-pages'))continue;
+   const footer=document.createElement('div');
+   footer.className='bt wrap record-pages';
+   footer.style.padding='12px';
+   footer.innerHTML='<small role="status"></small><div class="row"><button class="btn">Previous</button><button class="btn">Next</button></div>';
+   const [prev,next]=footer.querySelectorAll('button');
+   let start=0;
+   function show(){
+     rows.forEach((row,i)=>row.hidden=i<start||i>=start+size);
+     footer.firstElementChild.textContent='Showing '+(start+1)+'–'+Math.min(start+size,rows.length)+' of '+rows.length;
+     prev.disabled=start===0;
+     next.disabled=start+size>=rows.length;
+   }
+   prev.onclick=()=>{start-=size;show()};
+   next.onclick=()=>{start+=size;show()};
+   card.append(footer);show();
+ }
+}
 function dashboard(root,academic,term,initial,view='dashboard',host){
  const {mount,main}=host||create(root,view,true),session=state.session,boot=state.boot;
  const live=()=>mount.isConnected&&state.session===session&&state.boot===boot&&state.view===view&&shell.role()==='system_admin';
@@ -344,6 +367,7 @@ function dashboard(root,academic,term,initial,view='dashboard',host){
    (pending?'<small role="status">Loading selected term…</small>':error?'<p role="alert">Overview unavailable. '+btn('Retry','retry')+'</p>':
    ((isHome||view==='insights'?metrics(m,prev):'')+(performance?'<div class="split">'+plot(list(m.class_performance).filter(r=>r.average!=null),list(prev?.class_performance),level)+ringCard(m)+'</div>':'')+
    (withWork?work(m,current,closures):'')+(isHome?recent(m,status):'')));
+   pageCards(main);
  }
  async function load(first=false){
    const n=++request,current=terms[index],previous=terms[index-1];
@@ -376,6 +400,7 @@ function dashboard(root,academic,term,initial,view='dashboard',host){
        const existing=main.querySelector('#recent');
        if(existing)existing.remove();
        main.insertAdjacentHTML('beforeend',recent(m,status));
+       pageCards(main);
      }else draw();
      main.querySelector('#recent').scrollIntoView({block:'nearest'});return;
    }
