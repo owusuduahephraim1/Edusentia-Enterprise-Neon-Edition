@@ -307,3 +307,72 @@
 @media(max-width:520px){
  #appShell #content .school-inbox .gw-update[data-notification-id]{gap:4px 8px}
 }
+
+/* My Account lives entirely below the existing workspace topbar. */
+#appShell #content:has(> .ma-account){padding:24px!important;min-width:0}
+#content .ma-account{
+ display:grid;grid-template-columns:minmax(0,1fr);gap:24px;max-width:none;
+ margin:0 auto 32px;overflow-wrap:anywhere;line-height:1.45;color:#102548;
+ font-size:14px;--ma-blue:#0b4f9c;--ma-muted:#526378
+}
+.ma-account *{box-sizing:border-box;min-width:0}
+.ma-account .ma-grid,.ma-account .ma-profile{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
+#content .ma-account .ma-card{padding:24px;background:#fff;border-radius:16px;border:1px solid #e5e7eb;box-shadow:0 4px 16px #0c357209;margin:0}
+.ma-account .ma-profile{align-items:center}
+.ma-account :is(.ma-person,.ma-info,.ma-head,.ma-badges,.ma-line){display:flex;align-items:center;gap:14px}
+.ma-account .ma-person{gap:20px}
+.ma-account .ma-avatar,.ma-account .ma-icon{display:grid;place-items:center;border-radius:50%;flex:none}
+.ma-account .ma-avatar{width:72px;height:72px;color:white;background:var(--ma-blue);font-size:32px;font-weight:700}
+.ma-account .ma-icon{width:42px;height:42px;background:#eaf3ff;color:var(--ma-blue)}
+#content .ma-account .ma-name{font-size:22px;letter-spacing:-.025em;font-weight:700;line-height:1.25;display:block}
+.ma-account .ma-badges,.ma-account .ma-line{flex-wrap:wrap;gap:8px}
+.ma-account .ma-badges{margin-top:10px}
+.ma-account :is(.ma-badges,.ma-line)>span{display:inline-flex;gap:6px;align-items:center;font-weight:700;font-size:12px;padding:5px 10px;line-height:1.35;border-radius:20px;background:#dbeafe;color:var(--ma-blue)}
+.ma-account :is(.ma-badges,.ma-line)>.ma-on{background:#dcfce7;color:#166534}
+.ma-account :is(.ma-badges,.ma-line)>.ma-off{background:#fef3c7;color:#92400e}
+.ma-account :is(.ma-on,.ma-off):before{content:"";width:7px;height:7px;background:currentColor;border-radius:50%;flex:none}
+.ma-account .ma-details{border-left:1px solid #e5e7eb;padding:2px 0 2px 28px;display:grid;gap:18px}
+.ma-account .ma-info strong{display:block;margin-top:2px;overflow-wrap:anywhere}
+.ma-account .ma-info div span{font-size:13px;color:var(--ma-muted)}
+.ma-account .ma-head{align-items:flex-start}
+.ma-account .ma-head>div{flex:1}
+.ma-account .ma-line{justify-content:space-between}
+#content .ma-account .ma-head h3{font-size:18px!important;font-weight:700;line-height:1.3;color:#102548;margin:0;letter-spacing:-.02em}
+#content .ma-account p{font-size:13px;color:var(--ma-muted);line-height:1.55;margin:6px 0 0}
+#content .ma-account form{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;align-content:start}
+#content .ma-account #gw-security{margin:22px 0 0}
+#content .ma-account #gw-security p{margin:0;text-align:center}
+#content .ma-account .ma-field label{display:block;font-weight:700;font-size:13px;margin:0 0 7px;color:#1b2e48}
+.ma-account .ma-wrap{position:relative}
+#content .ma-account .ma-wrap input{
+ display:block;width:100%!important;height:48px!important;min-height:48px!important;
+ padding:0 48px 0 14px!important;font-size:16px!important;color:#112749;background:white;
+ border:1px solid #d1d5db!important;border-radius:12px!important;margin:0;box-shadow:none
+}
+#content .ma-account .ma-wrap input[aria-invalid=true]{border-color:#b91c1c!important}
+#content .ma-account .ma-error{font-size:13px;color:#b91c1c;margin-top:5px}
+.ma-account .ma-error:empty{display:none}
+#content .ma-account button{cursor:pointer;font-family:inherit;height:48px!important;min-height:48px!important;display:grid;place-items:center;box-shadow:none;border:0;border-radius:12px!important}
+#content .ma-account button:disabled{opacity:.65;cursor:wait}
+#content .ma-account .ma-eye{position:absolute;inset:0 0 auto auto;width:48px!important;min-width:0;background:transparent;color:#526378;padding:0}
+#content .ma-account .ma-action{font-size:14px;font-weight:700;width:100%;padding:0 8px;line-height:1.25;background:var(--ma-blue);color:#fff}
+#content .ma-account .ma-enable{background:#dbeafe;color:var(--ma-blue)}
+#content .ma-account .ma-disable{background:white;border:1px solid #b91c1c;color:#b91c1c}
+#content .ma-account button:hover{filter:brightness(.95)}
+#content .ma-account :is(button,input):focus-visible{outline:3px solid #4f99eb;outline-offset:2px}
+@media(max-width:767.98px){
+ #appShell #content:has(> .ma-account){padding:16px!important}
+ #content .ma-account,.ma-account .ma-grid,.ma-account .ma-profile{grid-template-columns:minmax(0,1fr);gap:16px}
+ #content .ma-account .ma-card{padding:20px}
+ .ma-account .ma-details{padding:16px 0 0;border-left:0;border-top:1px solid #e5e7eb;gap:14px}
+ .ma-account .ma-person{gap:14px}
+ #content .ma-account .ma-name{font-size:20px}
+ .ma-account .ma-badges{gap:6px}
+ .ma-account .ma-badges>span{font-size:11px;padding:5px 8px}
+}
+@media(max-width:359px){
+ .ma-account .ma-avatar{width:56px;height:56px;font-size:26px}
+ .ma-account .ma-icon{width:36px;height:36px}
+ #content .ma-account .ma-action{font-size:13px}
+}
+

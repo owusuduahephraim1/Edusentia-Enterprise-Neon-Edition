@@ -663,6 +663,20 @@
     const roleLabel=session.membership?.roleLabel||session.membership?.role||"Member";
     const tenantName=state.boot.tenant?.name||"Edusentia Enterprise";
     byId("userName").textContent=userName;
+    // Keep the existing sidebar and role-specific menus. The profile name
+    // opens the shared account view, including for extension workspaces.
+    const profileName=byId("userName");
+    profileName.setAttribute("role","button");
+    profileName.setAttribute("aria-label",userName+" · My Account");
+    profileName.title="My Account";
+    profileName.tabIndex=0;
+    profileName.onclick=()=>{
+      if(state.session&&!state.boot?.profile?.must_change_password&&state.access?.mode!=="restricted")
+        void navigate(role()==="parent_guardian"?"family_account":"my_account");
+    };
+    profileName.onkeydown=event=>{
+      if(["Enter"," "].includes(event.key)){event.preventDefault();profileName.click();}
+    };
     byId("userRole").textContent=roleLabel;
     byId("userAvatar").textContent=String(userName).trim().charAt(0).toUpperCase()||"E";
     byId("brandName").textContent=tenantName;
@@ -817,7 +831,8 @@
       if(state.view===external.view){syncExternalNavState(external.view);byId("content")?.focus({preventScroll:true});}
       return;
     }
-    const item=orderedNavItems().find(entry=>entry.id===id)||orderedNavItems()[0]||NAV.find(entry=>entry.id==="dashboard");
+    const ownAccount=id==="my_account"&&state.session&&state.boot&&!state.boot.profile?.must_change_password&&window.EdusentiaMyAccount;
+    const item=ownAccount?{id,label:"My Account",subtitle:state.boot.tenant?.name||"",render:ownAccount}:orderedNavItems().find(entry=>entry.id===id)||orderedNavItems()[0]||NAV.find(entry=>entry.id==="dashboard");
     endExternalWorkspaceLoading();
     state.view=item.id;
     byId("pageTitle").textContent=item.label;
