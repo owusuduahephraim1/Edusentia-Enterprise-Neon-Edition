@@ -5,6 +5,7 @@ import {join} from 'node:path';
 const out=execFileSync(process.execPath,['school-fees/build.mjs'],{encoding:'utf8'}).trim();
 function edit(path,from,to){
  const file=join(out,path),source=readFileSync(file,'utf8');
+ if(path.startsWith('frontend/')&&source.includes(to))return;
  if(source.split(from).length!==2)throw Error('Check integration anchor in '+path);
  writeFileSync(file,source.replace(from,()=>to));
 }

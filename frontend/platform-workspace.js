@@ -123,7 +123,10 @@ window.EdusentiaPlatformWorkspace = function({
       ${row(...(ready(t)?[action("Admin setup","setup",t.tenant_id),action("Check health","health",t.tenant_id),
         action(request?"Recovery request":"Reset admin access","recovery",t.tenant_id,"",`data-request="${e(request?.id)}"`),action("Set allowance","capacity",t.tenant_id)]:[action("Run provisioning","provision",t.tenant_id)]),
         ["active","suspended"].includes(t.status)?action(next==="active"?"Activate":"Suspend","status",t.tenant_id,"",`data-next="${next}"`):"",
-        ready(t)?action("Delete school","delete-tenant",t.tenant_id,"danger"):"")}</div>`);
+        ready(t)?action("Delete school","delete-tenant",t.tenant_id,"danger"):"")}
+      <div id="schoolSettlementReview"></div></div>`);
+    const slot=document.getElementById("schoolSettlementReview");
+    if(slot&&ready(t))void window.schoolSettlementSetup(slot,t.tenant_id);
   }
   function registrations(m){
     const byReg=new Map((m.tenants||[]).map(t=>[t.registration_id,t]));

@@ -1211,7 +1211,12 @@
     const slot=document.createElement("div");
     host.append(slot);
     try{
+      const setup=document.createElement("div");
+      slot.append(setup);
+      const available=await window.schoolSettlementSetup(setup);
+      if(!current())return;
       await window.mountSchoolFees(slot);
+      if(current()&&available){host.replaceChildren(slot);return;}
       if(!current())return;
       if(!slot.querySelector(".wallet-settings")){
         host.innerHTML=empty("Payment settings are unavailable. Check that this school has a configured payment destination and that you signed in with MFA. Use Refresh to try again.");
