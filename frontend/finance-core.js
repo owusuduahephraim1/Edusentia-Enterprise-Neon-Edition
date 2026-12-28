@@ -19,7 +19,31 @@
   function options(rows,value,label,selected=""){return rows.map(r=>`<option value="${attr(r[value])}" ${String(r[value])===String(selected)?"selected":""}>${esc(typeof label==="function"?label(r):r[label])}</option>`).join("")}
   function termsForYear(id){return (S.boot?.terms||[]).filter(t=>!id||t.academic_year_id===id)}
   function miniTable(headers,rows){return `<div class="finance-table-scroll small"><table><thead><tr>${headers.map(h=>`<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>${rows.length?rows.map(r=>`<tr>${r.map(c=>`<td>${String(c).startsWith("<")?c:esc(c)}</td>`).join("")}</tr>`).join(""):`<tr><td colspan="${headers.length}"><div class="empty"><strong>No records</strong></div></td></tr>`}</tbody></table></div>`}
-  function dialog(title,subtitle=""){let d=byId("financeDialog");if(!d){d=document.createElement("dialog");d.id="financeDialog";d.className="modal finance-modal";d.innerHTML=`<div class="modal-frame"><header class="modal-header"><div><h3 id="financeDialogTitle"></h3><p id="financeDialogSubtitle"></p></div><button class="icon-button" id="financeDialogClose" type="button">×</button></header><section id="financeDialogBody" class="modal-body"></section></div>`;document.body.appendChild(d);byId("financeDialogClose").onclick=()=>d.close()}byId("financeDialogTitle").textContent=title;byId("financeDialogSubtitle").textContent=subtitle;return d}
+  // Dialog contents can change after opening (filters, paging and async lookups).
+  function labelFinanceTables(body){
+    for(const table of body.querySelectorAll("table")){
+      const headers=table.tHead?.rows[0]?.cells;
+      if(!headers?.length)continue;
+      const labels=Array.from(headers,h=>h.textContent.trim());
+      for(const section of table.tBodies)for(const row of section.rows){
+        for(const cell of row.cells){
+          const label=labels[cell.cellIndex]||"";
+          if(cell.colSpan!==1)continue;
+          cell.dataset.financeLabel=label;
+          const tone=/^(fee|fees|term fee|due|total fee)$/i.test(label)?"fee":
+            /^(paid|total paid)$/i.test(label)?"paid":
+            /^(balance|outstanding|balance due)$/i.test(label)?"balance":"";
+          if(tone)cell.dataset.tone=tone;else delete cell.dataset.tone;
+        }
+      }
+      table.classList.add("finance-labelled");
+    }
+  }
+  function dialog(title,subtitle=""){let d=byId("financeDialog");if(!d){d=document.createElement("dialog");d.id="financeDialog";d.className="modal finance-modal";d.innerHTML=`<div class="modal-frame"><header class="modal-header"><div><h3 id="financeDialogTitle"></h3><p id="financeDialogSubtitle"></p></div><button class="icon-button" id="financeDialogClose" type="button">×</button></header><section id="financeDialogBody" class="modal-body"></section></div>`;d.setAttribute("aria-labelledby","financeDialogTitle");
+    d.querySelector("#financeDialogClose").setAttribute("aria-label","Close dialog");
+    const body=d.querySelector("#financeDialogBody");
+    new MutationObserver(()=>labelFinanceTables(body)).observe(body,{childList:true,subtree:true});
+    document.body.appendChild(d);byId("financeDialogClose").onclick=()=>d.close()}byId("financeDialogTitle").textContent=title;byId("financeDialogSubtitle").textContent=subtitle;return d}
   function askReason(title,subtitle,button="Confirm"){return new Promise(resolve=>{const d=dialog(title,subtitle);byId("financeDialogBody").innerHTML=`<form id="financeReason" class="finance-form"><label class="full"><span>Reason</span><textarea name="reason" rows="4" required></textarea></label><div class="button-row full"><button class="button primary" type="submit">${esc(button)}</button><button class="button ghost" id="financeReasonCancel" type="button">Cancel</button></div></form>`;byId("financeReasonCancel").onclick=()=>{d.close();resolve("")};byId("financeReason").onsubmit=e=>{e.preventDefault();const v=String(new FormData(e.currentTarget).get("reason")||"").trim();d.close();resolve(v)};d.showModal()})}
   function printHtml(title,body){const w=window.open("","_blank","noopener,noreferrer,width=900,height=700");if(!w){notify("Print window blocked","Allow pop-ups to print.","warning");return}w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>body{font-family:Arial,sans-serif;padding:32px;color:#111}table{width:100%;border-collapse:collapse;margin:16px 0}th,td{padding:8px;border:1px solid #ccc;text-align:left}small{display:block;color:#555}@media print{button{display:none}}</style></head><body>${body}<script>window.onload=()=>window.print()</script></body></html>`);w.document.close()}
   function exportXls(rows,cols,name){const xe=v=>String(v??"").replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));const t=`<table><tr>${cols.map(c=>`<th>${xe(c[0])}</th>`).join("")}</tr>${rows.map(r=>`<tr>${cols.map(c=>`<td>${xe(r[c[1]])}</td>`).join("")}</tr>`).join("")}</table>`;const blob=new Blob([`<html xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="utf-8"></head><body>${t}</body></html>`],{type:"application/vnd.ms-excel"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)}

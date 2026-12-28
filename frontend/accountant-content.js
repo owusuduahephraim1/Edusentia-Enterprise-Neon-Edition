@@ -307,8 +307,8 @@ function quickStatement(r,caps,refresh){
  const scope=[r.class_name,r.academic_year_name,r.term_name].filter(Boolean).join(' · ');
  dialog.innerHTML=`<header><h3 id="acQuickTitle">Fee statement</h3><button type="button" aria-label="Close" autofocus>×</button></header>
  <section>${person(r)}<p>${esc(scope)}</p>
- <dl><div><dt>Term fee</dt><dd>${money(r.due)}</dd></div>
- <div><dt>Paid</dt><dd>${money(r.paid)}</dd></div>
+ <dl><div><dt>Term fee</dt><dd data-tone="fee">${money(r.due)}</dd></div>
+ <div><dt>Paid</dt><dd data-tone="paid">${money(r.paid)}</dd></div>
  <div><dt>Outstanding</dt><dd class="ac-due">${money(r.balance)}</dd></div>
  <div><dt>Account</dt><dd>${pill(r.status)}</dd></div></dl></section>
  <footer>${canPay?button('Record payment','acQuickPay','primary','plus'):''}
