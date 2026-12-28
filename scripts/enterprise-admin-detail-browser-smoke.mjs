@@ -111,6 +111,22 @@ try{
     assert.equal(await page.locator("[data-pa-table-no-matches]").isVisible(),true);
     await search.fill("");
     assert.equal(await page.locator(".pa-table tbody > tr:not([hidden])").count(),5,"Clearing query restores all records");
+    await page.evaluate(()=>{
+      const rows=window.__ADMIN_TABLE_ROWS;
+      document.querySelector("#records").innerHTML=window.__EDS_PLATFORM_TABLE_TEST__.table(
+        window.__ADMIN_TABLE_HEADERS,[...rows,...rows.slice(0,2)]);
+      window.__EDS_PLATFORM_TABLE_TEST__.restorePlatformTableFilters();
+    });
+    const pages=page.locator("[data-pa-pages]");
+    const visibleRows=page.locator(".pa-table tbody > tr:not([hidden])");
+    assert.equal(await visibleRows.count(),6);
+    await pages.getByText("Next").click();
+    assert.equal(await visibleRows.count(),1);
+    await search.fill("Cape Coast");
+    assert.equal(await visibleRows.count(),1);
+    assert.match(await visibleRows.innerText(),/Cape Coast Academy/);
+    await search.fill("");
+    assert.equal(await visibleRows.count(),6);
     await page.locator("#paModal").evaluate(el=>el.showModal());
     const modal=await page.locator("#paModal .pa-modal-body").evaluate(el=>{
       const rect=el.getBoundingClientRect(),inputs=[...el.querySelectorAll(".pa-form-grid .pa-field")];

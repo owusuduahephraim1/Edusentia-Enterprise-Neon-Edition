@@ -867,7 +867,13 @@
     return item;
   }
 
+  // Visible rows are independent of bulk export and full-register fetch sizes.
+  const recordPageSize=6;
+  // A directory response must contain whole pages up to the 100-row API limit.
+  const directoryBatchSize=Math.floor(100/recordPageSize)*recordPageSize;
+
   window.EdusentiaShell=Object.freeze({
+    recordPageSize,directoryBatchSize,
     registerView,navigate,api,certified,role,state,escapeHtml,status,formatDate,formatDateTime,formatAmount,
     loading,empty,pageError,fullName,friendly,byId,featureEnabled,permissionEnabled,orderedNavItems,
     confirmAction,promptAction,notifyAction,flashStatus,applyTenantBrandLogo,resolveTenantLogoSource,packageSchoolLogo

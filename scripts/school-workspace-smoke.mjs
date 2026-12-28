@@ -27,7 +27,7 @@ async function inspectHeader(page){
 function fixtures(){
   window.EDS_MASTER_CONFIG={apiBaseUrl:"https://school.invalid"};
   const rows=Array.from({length:24},(_,i)=>({id:"test-"+i,first_name:"Example",last_name:"Student "+(i+1),full_name:"Example Student "+(i+1),student_name:"Example Student "+(i+1),admission_no:"QA-STU-000"+i,status:i%3?"published":"draft",average:78.2,class_name:"Basic 4",academic_year_name:"2026/2027",term_name:"Term 1",updated_at:"2026-11-01T12:00:00Z",roll_number:i+1}));
-  const metrics={active_students:24,active_teachers:4,active_users:12,reports:24,published:16,by_status:{draft:8},recent:rows.slice(0,6),class_performance:[{class_name:"Basic 4",average:78.2},{class_name:"Basic 5",average:70.5},{class_name:"Basic 6",average:80}]};
+  const metrics={active_students:24,active_teachers:4,active_users:12,reports:24,published:16,by_status:{draft:8},recent:rows.slice(0,7),class_performance:[{class_name:"Basic 4",average:78.2},{class_name:"Basic 5",average:70.5},{class_name:"Basic 6",average:80}]};
   const terms=[{id:"term",academic_year_id:"year",is_active:true,name:"Term 1",start_date:"2026-09-01",end_date:"2026-12-21"}];
   const config={terms,academic_years:[{id:"year",is_active:true,name:"2026/2027"}],classes:[{id:"class",name:"Basic 4"}],subjects:[],schemes:[],grading_scales:[]};
   const data={...config,capabilities:{role:"system_admin",assuranceLevel:2},tenant:{name:"Example International School",code:"QA001"},license:{plan:{name:"Professional",feature_flags:{}}},metrics};
@@ -80,7 +80,7 @@ function fixtures(){
     }
     return ({
     get_my_headteacher_signature:{full_name:"Example School Principal",signature_path:window.qaSignature},
-    get_student_record_v5:{student:rows[10]},get_role_dashboard:metrics,get_academic_configuration:config,search_students_v5:{rows:directory.slice(((args.page_number||1)-1)*100,(args.page_number||1)*100),total:directory.length},
+    get_student_record_v5:{student:rows[10]},get_role_dashboard:metrics,get_academic_configuration:config,search_students_v5:{rows:directory.slice(((args.page_number||1)-1)*args.page_size,(args.page_number||1)*args.page_size),total:directory.length},
     backup_dashboard:{backups:[{id:"latest",created_at:"2026-12-20T00:00:00Z",status:"completed",verification_status:"verified"}]},
     academic_analytics:{summary:{students:24,average:78.2,reports:24,attendance_rate:92},subjects:[{subject_name:"Creative Arts",average:70}],classes:[{class_name:"Basic 4",students:24,average:78.2}]},
     get_certificate_console:{batches:["jhs_completion","student_promotion","teacher_recognition"].map((k,i)=>({id:"b"+i,certificate_type:k,title:k,status:"issued",issued_count:1,class_name:"Basic 4",created_at:"2026-12-10"})),templates:["jhs_completion","student_promotion","teacher_recognition"].map(k=>({certificate_type:k,active:true}))},
@@ -130,7 +130,7 @@ async function checkPageEnd(page,view,width,role){
     };
     const old=root.scrollTop;
     const pager=document.querySelector("#sbaGrid + .sa-pages");
-    if(view==="sba_scores"&&pager)for(let i=0;i<2;i++)pager.querySelector("button:last-child").click();
+    if(view==="sba_scores"&&pager)for(let i=0;i<3;i++)pager.querySelector("button:last-child").click();
     await scroll(root.scrollHeight);
     const gap=Math.round(innerHeight-shell.getBoundingClientRect().bottom);
     const grid=document.querySelector("#sbaGrid");
@@ -146,7 +146,7 @@ async function checkPageEnd(page,view,width,role){
         result.last=rect.top<innerHeight&&rect.bottom>document.querySelector(".topbar").getBoundingClientRect().bottom;
       }
     }
-    if(view==="sba_scores"&&pager)for(let i=0;i<2;i++)pager.querySelector("button:first-child").click();
+    if(view==="sba_scores"&&pager)for(let i=0;i<3;i++)pager.querySelector("button:first-child").click();
     await scroll(old);
     return result;
   },view);
@@ -258,9 +258,9 @@ for(const width of [1440,390,320,1024]){
         await page.locator("#piGraph svg").waitFor();
         assert.equal(await page.locator("#piPublication .pr-ring strong").textContent(),"67%");
         assert.equal(await page.locator("#piTiles .metric").count(),4);
-        await register.getByText("Showing 1–10 of 12").waitFor();
+        await register.getByText("Showing 1–6 of 12").waitFor();
         await register.getByText("Next",{exact:true}).click();
-        await register.getByText("Showing 11–12 of 12").waitFor();
+        await register.getByText("Showing 7–12 of 12").waitFor();
         await page.locator("#piSearch").fill("Group 12");
         await register.getByText("Showing 1–1 of 1").waitFor();
         await register.locator(".sa-trigger").click();
@@ -269,7 +269,7 @@ for(const width of [1440,390,320,1024]){
         await page.locator("#piReset").click();
         await register.getByText("School mathematics").waitFor();
         await tabs.getByText("Classes",{exact:true}).click();
-        assert.equal(await register.locator("tbody tr:visible").count(),10);
+        assert.equal(await register.locator("tbody tr:visible").count(),6);
         await tabs.getByText("Overview",{exact:true}).click();
         await page.locator("#piGraph svg").waitFor();
         assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
@@ -279,8 +279,8 @@ for(const width of [1440,390,320,1024]){
         await page.locator(".pr-directory summary").click();
         const list=page.locator(".pr-directory");
         await list.locator(".sa-pages").getByText("Next").click();
-        await list.getByText("Showing 11–20 of 105").waitFor();
-        assert.equal(await list.locator("tbody tr:visible").count(),10);
+        await list.getByText("Showing 7–12 of 105").waitFor();
+        assert.equal(await list.locator("tbody tr:visible").count(),6);
         await list.getByText("View history").nth(10).click();
         await page.waitForFunction(()=>document.getElementById("historyStudent")?.value==="pupil-10");
       }
@@ -303,21 +303,22 @@ for(const width of [1440,390,320,1024]){
         await page.locator("#reportResults [data-report-open]").first().waitFor();
         await page.keyboard.press("Escape");
         const results=page.locator("#reportResults"),next=results.locator("#reportNext"),prev=results.locator("#reportPrevious");
-        await results.getByText("Showing 1–10 of 24").waitFor();
-        assert.equal(await results.locator("tbody tr:visible").count(),10);
+        await results.getByText("Showing 1–6 of 24").waitFor();
+        assert.equal(await results.locator("tbody tr:visible").count(),6);
         assert(await prev.isDisabled());
-        await next.click();await results.getByText("Showing 11–20 of 24").waitFor();
-        await next.click();await results.getByText("Showing 21–24 of 24").waitFor();
-        assert.equal(await results.locator("tbody tr:visible").count(),4);
+        await next.click();await results.getByText("Showing 7–12 of 24").waitFor();
+        await next.click();await results.getByText("Showing 13–18 of 24").waitFor();
+        await next.click();await results.getByText("Showing 19–24 of 24").waitFor();
+        assert.equal(await results.locator("tbody tr:visible").count(),6);
         assert(await next.isDisabled());
-        await prev.click();await results.getByText("Showing 11–20 of 24").waitFor();
+        await prev.click();await results.getByText("Showing 13–18 of 24").waitFor();
         await page.fill("#reportSearch","no-match");
         await results.getByText("Showing 0 of 0").waitFor();
         assert(await prev.isDisabled()&&await next.isDisabled());
         await page.fill("#reportSearch","");
-        await results.getByText("Showing 1–10 of 24").waitFor();
+        await results.getByText("Showing 1–6 of 24").waitFor();
         assert.equal(await results.locator(".sa-pages").count(),0);
-        console.log("PASS Report Cards ten-row pagination",width);
+        console.log("PASS Report Cards six-row pagination",width);
       }
       assert.equal(await page.evaluate(()=>EdusentiaShell.state.view),["operations","compliance"].includes(id)?"dashboard":id);
     }
@@ -328,14 +329,14 @@ for(const width of [1440,390,320,1024]){
         '<div class="attendance-body"><div class="attendance-mobile-list">'+nodes(22,i=>'<article data-attendance-card>'+i+'</article>')+
         '</div><div class="table-wrap attendance-desktop-table"><table><thead><tr><th>Student</th></tr></thead><tbody>'+
         nodes(22,i=>'<tr><td><input value="'+i+'"></td></tr>')+'</tbody></table></div></div>'+
-        '<div id="gw-inbox"><h3>Today</h3>'+nodes(10,i=>'<button class="gw-update">'+i+'</button>')+
+        '<div id="gw-inbox"><h3>Today</h3>'+nodes(6,i=>'<button class="gw-update">'+i+'</button>')+
         '<h3>Yesterday</h3><button class="gw-update">Older alert</button></div>';
     });
     const register=page.locator(".attendance-body"),inbox=page.locator("#gw-inbox");
     assert.equal(await register.locator(".sa-pages").count(),1);
     await register.getByText("Next").click();
     for(const selector of ["tr:not(.sa-away) input","[data-attendance-card]:not(.sa-away)"])
-      assert.equal(await register.locator(selector).count(),10);
+      assert.equal(await register.locator(selector).count(),6);
     await register.locator("[data-attendance-card]").evaluateAll(nodes=>nodes.forEach((n,i)=>n.hidden=i!==21));
     await register.getByText("Showing 1–1 of 1").waitFor();
     assert.equal(await register.locator("tr:not(.sa-away) input").inputValue(),"21");
@@ -344,7 +345,7 @@ for(const width of [1440,390,320,1024]){
     assert.equal(await inbox.locator("h3:visible").innerText(),"Yesterday");
     assert.equal(await inbox.locator(".gw-update:visible").count(),1);
     await inbox.getByText("Previous").click();
-    assert.equal(await inbox.locator(".gw-update:visible").count(),10);
+    assert.equal(await inbox.locator(".gw-update:visible").count(),6);
     console.log("PASS mirrored register and grouped notifications",width);
     await page.evaluate(()=>{qaStart();EdusentiaShell.state.boot.capabilities.role="system_admin";});
     await page.waitForSelector("#appShell.sa-admin");
@@ -549,6 +550,12 @@ for(const width of [1440,390,320,1024]){
       assert.equal(await page.locator(".stat-card.sa-kpi").count(),4);
       await page.locator("[data-executive] .campus").waitFor();
       assert.equal(await page.locator("[data-executive] .num").first().innerText(),"24");
+      const recent=page.locator("[data-executive] #recent");
+      await recent.getByText("Showing 1–6 of 7",{exact:true}).waitFor();
+      await recent.getByText("Next",{exact:true}).click();
+      assert.equal(await recent.locator("button.sheet:visible").count(),1);
+      await recent.getByText("Previous",{exact:true}).click();
+      assert.equal(await recent.locator("button.sheet:visible").count(),6);
       await page.locator("[data-executive] .pair").first().click();
       assert.match(await page.locator("[data-executive] .tip").innerText(),/Basic 4/);
       await page.locator('[data-executive] [data-a=quick]').click();
@@ -585,10 +592,14 @@ for(const width of [1440,390,320,1024]){
       await page.waitForSelector("#modal[open]");
       await page.keyboard.press("Escape");
       if(width===390){
-        for(let i=0;i<9;i++)await student.locator(".sa-pages button").last().click();
-        await student.locator(".sa-pages").getByText("101–105 of 105").waitFor();
+        for(let i=0;i<15;i++)await student.locator(".sa-pages button").last().click();
+        await student.locator(".sa-pages").getByText("97–102 of 105").waitFor();
+        await student.locator(".sa-pages button").last().click();
+        await student.locator(".sa-pages").getByText("103–105 of 105").waitFor();
         await student.locator(".sa-pages button").first().click();
-        await student.locator(".sa-pages").getByText("91–100 of 105").waitFor();
+        await student.locator(".sa-pages").getByText("97–102 of 105").waitFor();
+        await student.locator(".sa-pages button").first().click();
+        await student.locator(".sa-pages").getByText("91–96 of 105").waitFor();
       }
     }
   }
@@ -761,7 +772,7 @@ for(const width of [1440,390]){
       assert.equal(result.overflow,0);
       if(view==="history"){
         assert.equal(await page.locator(".academic-period-card").count(),1);
-        assert.equal(await page.locator(".ta-records tbody tr:visible").count(),10);
+        assert.equal(await page.locator(".ta-records tbody tr:visible").count(),6);
       }
       if(view==="teacher_profile")assert.equal(await page.locator(".ta-links .ta-row").count(),3);
       if(view==="reports")await page.locator(".ta-publication").waitFor();
@@ -770,10 +781,10 @@ for(const width of [1440,390]){
       if(view==="students"){
         const footer=page.locator("#studentCertifiedResults footer");
         await footer.getByText("Next").click();
-        await page.getByText("Showing 11–20 of 24").waitFor();
+        await page.getByText("Showing 7–12 of 24").waitFor();
       }
       if(view==="my_subjects"){
-        assert.equal(await page.locator("#content .ta-tile").count(),7);
+        assert.equal(await page.locator("#content .ta-tile").count(),6);
         const cards=page.locator(".ta-tile");
         await cards.first().getByText("71.0%").waitFor();
         assert.equal(await cards.nth(1).locator(".ta-meter b").innerText(),"No scores yet");
@@ -793,9 +804,12 @@ for(const width of [1440,390]){
         const pager=page.locator(".tw-pager");
         assert(await pager.evaluate(p=>Math.abs(p.lastChild.getBoundingClientRect().left-p.firstChild.getBoundingClientRect().right)<=10));
         await pager.getByText("Next").click();
-        assert.equal(await page.locator("#content .ta-tile:visible").count(),4);
+        assert.equal(await page.locator("#content .ta-tile:visible").count(),6);
+        await pager.getByText("Next").click();
+        assert.equal(await page.locator("#content .ta-tile:visible").count(),2);
         await pager.getByText("Previous").click();
-        assert.equal(await page.locator("#content .ta-tile:visible").count(),10);
+        await pager.getByText("Previous").click();
+        assert.equal(await page.locator("#content .ta-tile:visible").count(),6);
         await cards.nth(1).getByText("Lessons").click();
         await page.waitForSelector('[data-library-tab="weekly"][aria-selected=true]');
         assert.equal(await page.locator("#teacherLibrarySubject").inputValue(),"s1");
@@ -833,7 +847,7 @@ for(const width of [1440,390]){
         assert.equal(await page.locator(".school-inbox .gw-new").count(),0);
       }
       if(view==="insights")assert(await page.locator(".tw-ring").isVisible());
-      if(view==="students")assert.equal(await page.locator("#studentCertifiedResults details").count(),10);
+      if(view==="students")assert.equal(await page.locator("#studentCertifiedResults details").count(),6);
       if(view==="timetable"){
         await page.locator(".teacher-week [aria-label=Tuesday]").click();
         assert((await page.locator(".tw-day").innerText()).includes("No lessons"));
@@ -950,11 +964,11 @@ for(const width of [1440,390]){
   await page.keyboard.press("Escape");
   await page.evaluate(()=>{window.qaMulti=true;document.getElementById("accountNav-payments").click()});
   const pager=page.locator("#financeTabBody .ac-pages");
-  await pager.getByText("Showing 1–10 of 11 payments").waitFor();
+  await pager.getByText("Showing 1–6 of 11 payments").waitFor();
   await pager.getByText("Next").click();
-  await pager.getByText("Showing 11–11 of 11 payments").waitFor();
+  await pager.getByText("Showing 7–11 of 11 payments").waitFor();
   await pager.getByText("Previous").click();
-  await pager.getByText("Showing 1–10 of 11 payments").waitFor();
+  await pager.getByText("Showing 1–6 of 11 payments").waitFor();
   await page.evaluate(()=>{window.qaMulti=false;document.getElementById("accountNav-payments").click()});
   await pager.getByText("Showing 1–1 of 1 payments").waitFor();
   if(width===1440){

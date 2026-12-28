@@ -97,7 +97,7 @@ function empty(title,description,action,glyph='file'){
  return `<div class="ac-empty"><div class="ac-art">${icon(glyph)}${icon('search')}</div><strong>${esc(title)}</strong><span>${esc(description)}</span>${action?button(action.label,'','secondary'):''}</div>`;
 }
 // One representation at a time. Reuse bound controls when a viewport changes.
-function register(host,columns,rows,{noun='records',title='No records',description='Try another period or class.',action,glyph,source,size=10,total=rows.length,page=0,load}={}){
+function register(host,columns,rows,{noun='records',title='No records',description='Try another period or class.',action,glyph,source,size=window.EdusentiaShell?.recordPageSize??6,total=rows.length,page=0,load}={}){
  host.classList.add('ac-register');host.dataset.tenantScrollIgnore='1';
  if(source?.length){
    const all=rows;

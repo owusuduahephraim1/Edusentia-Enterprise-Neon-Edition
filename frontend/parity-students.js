@@ -81,6 +81,7 @@
     byId("content").innerHTML=`<div class="page-head"><div><h3>Students</h3><p>Certified student directory, enrolment and bulk admission tools.</p></div></div>${loading("Loading certified student workspace")}`;
     let config;
     try{config=await academicConfig();}catch(error){byId("content").innerHTML=pageError(error);return;}
+    const teacherLimit=globalThis.EdusentiaShell?.recordPageSize??6;
     const teacherDirectory=["class_teacher","subject_teacher"].includes(currentRole());
     const classes=teacherDirectory?await window.EdusentiaTeacherClasses():Array.isArray(config?.classes)?config.classes:[],years=Array.isArray(config?.academic_years)?config.academic_years:[];
     const requestedClass=classes.some(c=>String(c.id)===String(shellState().studentClassFilter||""))?String(shellState().studentClassFilter):"";
@@ -111,10 +112,12 @@
   }
 
   async function loadCertifiedStudents(){
+    const teacherLimit=globalThis.EdusentiaShell?.recordPageSize??6;
     const teacherDirectory=["class_teacher","subject_teacher"].includes(currentRole());
     return renderStudentPage();
 
     async function renderStudentPage(requestedPage=1,lastPage=false){
+      const batchSize=isSystemAdmin()?(globalThis.EdusentiaShell?.directoryBatchSize??96):100;
       const directoryPage=(teacherDirectory||isSystemAdmin())&&Number.isInteger(requestedPage)&&requestedPage>0?requestedPage:1;
       const box=byId("studentCertifiedResults");if(!box)return;
       const canManage=isSystemAdmin()||["principal","academic_admin","records_officer"].includes(currentRole());
@@ -125,11 +128,11 @@
           target_class_id:byId("studentClassFilter")?.value||null,
           target_status:byId("studentStatusFilter")?.value||null,
           archive_filter:byId("studentArchiveFilter")?.value||"active",
-          page_number:directoryPage,page_size:teacherDirectory?10:100
+          page_number:directoryPage,page_size:teacherDirectory?teacherLimit:batchSize
         });
         const rows=Array.isArray(data?.rows)?data.rows:[];
         if(isSystemAdmin()){
-          box.directoryPages={last:lastPage===true,index:directoryPage,size:100,total:Number(data?.total)||rows.length,load:renderStudentPage};
+          box.directoryPages={last:lastPage===true,index:directoryPage,size:batchSize,total:Number(data?.total)||rows.length,load:renderStudentPage};
         }
         if(!rows.length){box.innerHTML=empty("No student records match the selected filters.");return;}
         box.innerHTML=`<div class="table-wrap eds-student-directory-scroll" aria-label="Student directory, scroll to view additional students"><table><thead><tr><th>Student</th><th>Admission no.</th><th>Class</th><th>Academic year</th><th>Roll no.</th><th>Status</th><th>Actions</th></tr></thead><tbody>
@@ -146,7 +149,7 @@
         void hydrateStudentPhotos(box);
         if(currentRole()==="class_teacher")void hydrateStudentEditPermissions(box);
         if(teacherDirectory&&box.querySelector){
-          const total=Number(data.total??rows.length),start=(directoryPage-1)*10;
+          const total=Number(data.total??rows.length),start=(directoryPage-1)*teacherLimit;
           box.querySelector("th:nth-child(2)").textContent="Student ID";
           box.querySelectorAll(".table-actions").forEach((group,i)=>{
             group.replaceWith(window.EdusentiaTeacherActions(rows[i]));

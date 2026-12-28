@@ -75,7 +75,7 @@ window.EdusentiaPlatformWorkspace = function({
     const input=list.querySelector("input");
     if(input&&input.value!==f.query)input.value=f.query;
     list.querySelectorAll('[data-pw="filter"]').forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.value===f.status)));
-    const rows=[...list.querySelectorAll("tbody tr")],size=10;
+    const rows=[...list.querySelectorAll("tbody tr")],size=6;
     const matches=rows.filter(r=>(f.status==="all"||r.dataset.status===f.status)&&r.textContent.toLowerCase().includes(f.query.trim().toLowerCase()));
     f.page=Math.max(0,Math.min(f.page,Math.ceil(matches.length/size)-1));
     filters.set(key,f);

@@ -221,6 +221,7 @@
   }
   // Keep server pagination and the original table intact, including editable
   // inputs, export data, and bindings on individual rows.
+  const recordLimit=shell.recordPageSize??6;
   function paginate(table,view,shared=false){
     const body=table.tBodies[0];
     if(!body||table.closest("dialog,.ac,#reportResults")||
@@ -234,7 +235,7 @@
     old?.footer.dispose?.();old?.footer.remove();old?.filter?.bar?.remove();pagers.delete(table);
     const footer=el("div","sa-pages");
     const rows=Array.from(body.rows).filter(r=>!(r.cells.length===1&&r.cells[0].colSpan>1));
-    if(shared&&rows.length<=10&&!host.parentElement?.directoryPages){
+    if(shared&&rows.length<=recordLimit&&!host.parentElement?.directoryPages){
       rows.forEach(r=>r.classList.remove("sa-away"));return;
     }
     if(!rows.length)return;
@@ -261,7 +262,7 @@
       const rows=all(items,list),old=pagers.get(list);
       if(old?.rows.length===rows.length&&old.rows.every((r,i)=>r===rows[i])&&old.footer.isConnected)continue;
       old?.footer.dispose?.();old?.footer.remove();pagers.delete(list);
-      if(rows.length<=10){
+      if(rows.length<=recordLimit){
         if(old){
           rows.forEach(r=>r.classList.remove("sa-away"));
           if(list.id==="gw-inbox")all("h3,.notice-group",list).forEach(n=>n.classList.remove("sa-away"));
@@ -276,7 +277,7 @@
   function pages(rows,host,footer,filter,view){
     const info=el("span",""),group=el("div","");
     info.setAttribute("aria-live","polite");
-    const limit=10;
+    const limit=recordLimit;
     // The attendance editor mounts both layouts. Drive both from one page
     // and keep every select mounted for the full-register save.
     const mirrors=host.matches(".attendance-desktop-table")?
@@ -713,7 +714,7 @@
           list.append(d);
         }
         box.append(list);host.append(box);
-        if(r.issues.length>10)pages(Array.from(list.children),list,row("sa-pages"),null,"cards");
+        if(r.issues.length>recordLimit)pages(Array.from(list.children),list,row("sa-pages"),null,"cards");
       }
     }
     const table=$("#reportResults table");

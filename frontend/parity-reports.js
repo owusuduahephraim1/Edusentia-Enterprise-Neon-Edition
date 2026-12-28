@@ -169,7 +169,7 @@
   }
 
   // ---------- Reports ----------
-  const reportLimit=10;
+  const reportLimit=window.EdusentiaShell?.recordPageSize??6;
   let reportConfig=null,reportPage=1,reportRequest=0;
   let releaseRequest=0;
   async function schoolReadiness(note=""){
