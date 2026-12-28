@@ -21,7 +21,7 @@ async function provider(key,path,body){
  assert.equal(path,'subaccount/'+dest.subaccount_code);return dest;
 }
 globalThis.fixture={...gateway,provider,db:()=>sql,tenantDb:()=>sql,tenantDatabaseName:()=>databaseName,
- tenantTx:(_,ctx,fn)=>Promise.all(fn(sql)),json:Response.json.bind(Response),readJson:r=>r.json(),
+ tenantTx:(_,ctx,fn)=>Promise.all(fn(sql)),json:(data,status=200)=>Response.json(data,{status}),readJson:r=>r.json(),
  sha256Hex:v=>createHash('sha256').update(v).digest('hex')};
 const source='const {check,school,provider,requireWallet,db,tenantDb,tenantTx,tenantDatabaseName,json,readJson,sha256Hex}=globalThis.fixture;\n'+file('beneficiary.mjs').replace(/^import .*$/gm,'');
 const {onboarding,routesFor,provision}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));

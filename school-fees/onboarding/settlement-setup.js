@@ -148,8 +148,7 @@ async function setup(host,tenant){
        if(!current())return;
        await api({...data,...payload,confirm:data.confirm==='on'});
        f.reset();
-       if(['verify','recover','approve','suspend'].includes(op))await load();
-       else await load();
+       await load();
      }catch{report('Could not confirm the change. Refresh status before retrying.');if(!f.querySelector('[data-op=status]'))error.after(Object.assign(document.createElement('button'),{type:'button',textContent:'Refresh status',onclick:()=>load().catch(()=>report('Status unavailable.'))}))}
      finally{busy=false;f.querySelectorAll('button').forEach(b=>b.disabled=false)}
    }
