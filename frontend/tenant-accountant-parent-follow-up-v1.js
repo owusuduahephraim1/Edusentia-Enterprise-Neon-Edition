@@ -373,7 +373,7 @@
         target_term_id: state.termId || null,
         search_text: state.search || null,
         page_number: page+1,
-        page_size: 10,
+        page_size: window.EdusentiaShell?.recordPageSize ?? 6,
       });
       if (!state.active || token !== state.requestToken || !holder?.isConnected || activeSession!==window.EdusentiaShell.state.session) return;
       state.history = data;

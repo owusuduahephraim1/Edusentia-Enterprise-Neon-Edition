@@ -126,18 +126,19 @@
       paginate(host,rows.length);
     }catch(error){host.innerHTML=pageError(error);}
   }
+  const recordLimit=window.EdusentiaShell?.recordPageSize??6;
   function paginate(host,count,index=0){
-    if(count<=10)return;
+    if(count<=recordLimit)return;
     const footer=document.createElement("footer"),rows=host.querySelectorAll("tbody tr");
     footer.className="panel-footer";host.append(footer);
     function draw(start){
-      rows.forEach((row,i)=>row.hidden=i<start||i>=start+10);
-      footer.innerHTML='<span>Showing '+(start+1)+'–'+Math.min(start+10,count)+' of '+count+'</span><div class="tw-pager"><button class="button secondary small">Previous</button><button class="button primary small">Next</button></div>';
+      rows.forEach((row,i)=>row.hidden=i<start||i>=start+recordLimit);
+      footer.innerHTML='<span>Showing '+(start+1)+'–'+Math.min(start+recordLimit,count)+' of '+count+'</span><div class="tw-pager"><button class="button secondary small">Previous</button><button class="button primary small">Next</button></div>';
       const [prev,next]=footer.querySelectorAll("button");
-      prev.disabled=!start;next.disabled=start+10>=count;
-      prev.onclick=()=>draw(start-10);next.onclick=()=>draw(start+10);
+      prev.disabled=!start;next.disabled=start+recordLimit>=count;
+      prev.onclick=()=>draw(start-recordLimit);next.onclick=()=>draw(start+recordLimit);
     }
-    draw(Math.floor(index/10)*10);
+    draw(Math.floor(index/recordLimit)*recordLimit);
   }
   async function renderMyClass(){
     byId("content").innerHTML=sectionHead("My Class","Assigned learners, subjects, and report completion")+loading("Loading class workspace");
@@ -173,7 +174,7 @@
       function draw(start){
         host.innerHTML='<div class="ta-tiles"></div>';
         const grid=host.firstChild;
-        rows.slice(start,start+10).forEach((r,i)=>{
+        rows.slice(start,start+recordLimit).forEach((r,i)=>{
           const group=arr(data.classes).find(c=>c.class_id===r.class_id),name=r.class_name||group?.class_name||"Assigned class";
           const card=document.createElement("article");
           card.className="ta-tile";card.style.setProperty("--tone",colors[(i+start)%6]);
@@ -217,13 +218,13 @@
             value.textContent=score.toFixed(1)+"%";card.querySelector("i").style.width=score+"%";
           });
         });
-        if(rows.length<=10)return;
+        if(rows.length<=recordLimit)return;
         const footer=document.createElement("footer");
         footer.className="panel-footer";
-        footer.innerHTML='<span>Showing '+(start+1)+'–'+Math.min(start+10,rows.length)+' of '+rows.length+'</span><div class="tw-pager"><button class="button secondary small">Previous</button><button class="button primary small">Next</button></div>';
+        footer.innerHTML='<span>Showing '+(start+1)+'–'+Math.min(start+recordLimit,rows.length)+' of '+rows.length+'</span><div class="tw-pager"><button class="button secondary small">Previous</button><button class="button primary small">Next</button></div>';
         host.append(footer);
         footer.querySelectorAll("button").forEach((b,i)=>{
-          const next=start+(i?10:-10);
+          const next=start+(i?recordLimit:-recordLimit);
           b.disabled=next<0||next>=rows.length;
           b.onclick=()=>{draw(next);host.scrollIntoView({block:"start"});};
         });
@@ -612,7 +613,7 @@
       box.innerHTML='<div class="table-wrap" data-tenant-scroll-ignore="1"><table><thead><tr>'+columns.map(t=>'<th>'+t+'</th>').join("")+'</tr></thead><tbody>'+
         list.map(r=>'<tr><td><strong>'+esc(name(r))+'</strong>'+(isSubject?'':'<small class="pi-sub">'+esc(r.published??"—")+' published</small>')+'</td><td>'+esc((isSubject?r.scored:r.students)??"—")+'</td><td>'+pct(r.average)+'</td>'+
           (isSubject?'<td>'+esc(r.lowest??"—")+'</td><td>'+esc(r.highest??"—")+'</td>':'<td><span class="pi-rate">'+pct(r.attendance_rate)+'</span></td><td><button type="button" class="button secondary small" data-pi-class="'+classes.indexOf(r)+'">View class</button>'+(ids[classes.indexOf(r)]?'<button type="button" class="button secondary small" data-pi-subject="'+classes.indexOf(r)+'">View subjects</button>':'')+'</td>')+'</tr>').join("")+'</tbody></table></div>';
-      if(list.length<=10)box.insertAdjacentHTML("beforeend",'<div class="sa-pages"><span>Showing 1–'+list.length+' of '+list.length+'</span><div><button type="button" disabled class="button small">Previous</button><button type="button" aria-current="page" class="button small">1</button><button type="button" disabled class="button small">Next</button></div></div>');
+      if(list.length<=recordLimit)box.insertAdjacentHTML("beforeend",'<div class="sa-pages"><span>Showing 1–'+list.length+' of '+list.length+'</span><div><button type="button" disabled class="button small">Previous</button><button type="button" aria-current="page" class="button small">1</button><button type="button" disabled class="button small">Next</button></div></div>');
       for(const b of box.querySelectorAll("[data-pi-class],[data-pi-subject]"))b.onclick=()=>{
         const subject=b.hasAttribute("data-pi-subject");
         select.value=b.dataset.piClass??b.dataset.piSubject;
@@ -899,11 +900,11 @@
       const today=rows.filter(e=>String(e.day_of_week).trim().toLowerCase()===weekday.toLowerCase()||Number(e.day_of_week)===(now.getUTCDay()||7))
         .sort((a,b)=>String(a.period_start).localeCompare(String(b.period_start)));
       intro.textContent=chosen.name+" · "+(today.length?today.length+" scheduled lesson"+(today.length===1?"":"s")+" today.":"No lessons scheduled today.");
-      schedule.innerHTML=today.slice(0,10).map(e=>{
+      schedule.innerHTML=today.slice(0,recordLimit).map(e=>{
         const past=minute>=mins(e.period_end),active=!past&&minute>=mins(e.period_start);
         return '<button type="button" data-td="timetable" class="td-lesson '+(active?"now":past?"past":"")+'"><span>'+esc(String(e.period_start).slice(0,5))+'<small>'+esc(String(e.period_end).slice(0,5))+'</small></span><span>'+esc(e.subject_name||"Lesson")+'<small>'+esc(chosen.name)+'</small></span><b>'+(active?"Now":past?"Ended":"Upcoming")+'</b></button>';
       }).join("")||'<p>No lessons for '+esc(weekday)+'. Open the timetable to see the week.</p>';
-      if(today.length>10)schedule.insertAdjacentHTML("beforeend","<small>Showing 10 of "+today.length+" periods. Open Timetable for the full day.</small>");
+      if(today.length>recordLimit)schedule.insertAdjacentHTML("beforeend","<small>Showing "+recordLimit+" of "+today.length+" periods. Open Timetable for the full day.</small>");
     }
     function showResults(data){
       const a=data.summary,subjects=data.subjects.filter(s=>Number.isFinite(s.average)&&s.average>=0&&s.average<=100);

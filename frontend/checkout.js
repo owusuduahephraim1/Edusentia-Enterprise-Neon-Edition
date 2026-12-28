@@ -125,6 +125,7 @@
    const filter=make('select','');filter.setAttribute('aria-label','Payment status');
    for(const state of ['All payments','Posted','Pending','Failed','Expired','Review','Refund','Dispute','Settlement'])filter.add(new Option(state,state.toLowerCase()));
    if(data.staff)panel.insertBefore(filter,list);
+   const pageSize=window.EdusentiaShell?.recordPageSize??6;
    let page=0;
    function render(){
    list.replaceChildren();
@@ -132,7 +133,7 @@
    const selected=filter.value;
    const items=data.orders.filter(o=>selected==='all payments'||o.state===selected||o.cases?.some(c=>c.kind===selected));
    if(!items.length&&data.orders.length)list.append(make('p','No matching payments.'));
-   for(const order of items.slice(page*8,page*8+8)){
+   for(const order of items.slice(page*pageSize,page*pageSize+pageSize)){
      const row=make('div','');
      row.className='payment';
      const adjusted=order.state==='posted'&&order.refunded>0;
@@ -183,9 +184,9 @@
    }
    if(items.length){
     const pager=make('div',''),prev=make('button','Previous'),next=make('button','Next');
-    pager.className='wallet-actions';prev.disabled=!page;next.disabled=(page+1)*8>=items.length;
+    pager.className='wallet-actions';prev.disabled=!page;next.disabled=(page+1)*pageSize>=items.length;
     prev.onclick=()=>{page--;render()};next.onclick=()=>{page++;render()};
-    pager.append(prev,make('small','Showing '+(page*8+1)+'–'+Math.min(items.length,(page+1)*8)+' of '+items.length),next);list.append(pager);
+    pager.append(prev,make('small','Showing '+(page*pageSize+1)+'–'+Math.min(items.length,(page+1)*pageSize)+' of '+items.length),next);list.append(pager);
    }
    }
    if(data.more){

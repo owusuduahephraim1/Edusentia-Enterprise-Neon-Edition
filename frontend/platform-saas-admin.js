@@ -185,7 +185,7 @@ function table(headers,rows){
   const controls=searchable?`<div class="pa-table-tools"><label class="pa-table-search-label" for="${id}"><span>Find a record</span><input id="${id}" type="search" data-pa-table-query maxlength="120" value="${esc(remembered)}" placeholder="Search visible records" autocomplete="off" aria-label="Search current table records"></label><span class="pa-table-count" data-pa-table-count role="status" aria-live="polite">Showing ${total} of ${total} records</span></div>`:"";
   return `<section class="pa-table-shell" data-pa-table-shell data-pa-table-key="${esc(key)}">${controls}<div class="pa-table-wrap" role="region" tabindex="0" aria-label="Scroll to inspect records"><table class="pa-table"><thead><tr>${headers.map(h=>`<th scope="col">${esc(h)}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table></div><p class="pa-table-scroll-hint">Swipe or scroll horizontally to view additional columns and actions.</p>${searchable?'<p class="pa-table-no-matches" data-pa-table-no-matches hidden>No matching records. Clear the search to view all records.</p>':""}</section>`;
 }
-function filterPlatformTable(event){
+function filterPlatformTable(event,page=0){
   const input=event.target?.closest?.("input[data-pa-table-query]");
   if(!input)return;
   const shell=input.closest("[data-pa-table-shell]");
@@ -194,14 +194,37 @@ function filterPlatformTable(event){
   const key=shell.dataset.paTableKey;
   if(key)state.tableFilters[key]=input.value.slice(0,120);
   const query=input.value.trim().toLocaleLowerCase();
-  let count=0;
-  for(const row of all){
-    const show=!query||String(row.textContent||"").toLocaleLowerCase().includes(query);
-    row.hidden=!show;
-    if(show)count++;
+  const size=6;
+  const matches=all.filter(row=>!query||String(row.textContent||"").toLocaleLowerCase().includes(query));
+  const count=matches.length;
+  page=Math.max(0,Math.min(page,Math.ceil(count/size)-1));
+  const start=page*size,shown=new Set(matches.slice(start,start+size));
+  for(const row of all)row.hidden=!shown.has(row);
+  let pager=shell.querySelector("[data-pa-pages]");
+  if(!pager&&count>size){
+    pager=document.createElement("div");
+    pager.dataset.paPages="";
+    pager.className="pa-actions";
+    for(const step of [-1,1]){
+      const button=document.createElement("button");
+      button.type="button";button.className="button secondary small";
+      button.textContent=step<0?"Previous":"Next";
+      button.onclick=()=>{
+        filterPlatformTable({target:input},Number(pager.dataset.paPages)+step);
+        shell.scrollIntoView({block:"nearest"});
+      };
+      pager.append(button);
+    }
+    shell.append(pager);
+  }
+  if(pager){
+    pager.dataset.paPages=String(page);
+    pager.hidden=count<=size;
+    pager.firstElementChild.disabled=page===0;
+    pager.lastElementChild.disabled=start+size>=count;
   }
   const label=shell.querySelector("[data-pa-table-count]");
-  if(label)label.textContent=`Showing ${count} of ${all.length} records`;
+  if(label)label.textContent=count>size?`Showing ${start+1}–${start+shown.size} of ${count} records`:`Showing ${count} of ${all.length} records`;
   const empty=shell.querySelector("[data-pa-table-no-matches]");
   if(empty)empty.hidden=count!==0;
 }
@@ -211,8 +234,7 @@ function restorePlatformTableFilters(){
   $("#paContent")?.querySelectorAll("input[data-pa-table-query]").forEach(input=>{
     const key=input.closest("[data-pa-table-shell]")?.dataset.paTableKey;
     const remembered=key?state.tableFilters[key]:"";
-    if(!remembered)return;
-    input.value=remembered;
+    input.value=remembered||"";
     filterPlatformTable({target:input});
   });
 }
