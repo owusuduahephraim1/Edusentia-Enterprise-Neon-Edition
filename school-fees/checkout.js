@@ -43,40 +43,68 @@
     info.className='notice';info.setAttribute('role','status');panel.append(info);
    }
    const expired=()=>pilot&&!(Date.parse(pilot.expires)>Date.now());
-   if(pilot)panel.append(make('p',pilot.available&&!expired()
+   // The saved activation survives a consumed pilot. Only the server can
+   // authorise a checkout. Never infer eligibility from the switch or history.
+   const available=()=>data.enabled===true&&(!pilot||pilot.available&&!expired());
+   if(pilot&&!data.approval)panel.append(make('p',pilot.available&&!expired()
     ?'One pilot checkout · GHS 1.00 to GHS 5.00 · Expires '+new Date(pilot.expires).toLocaleString('en-GB',{timeZone:'Africa/Accra'})+' Ghana time'
-    :'Pilot closed or awaiting approval.'));
+    :'Pilot unavailable. You can still check previous payments.'));
    if(data.approval){
     const switchedOn=data.approval.switchedOn??data.enabled;
-    const {merchant,school,expected}=data.approval;
+    const {merchant,school,expected,eligible,awaitingReview}=data.approval;
     const settings=make('section','');settings.className='wallet-settings';
     const heading=make('h3','School Payment Settings');
-    const badge=make('span',data.enabled?'Collections enabled':'Collections off');
-    if(data.enabled)badge.className='on';
+    const badge=make('span','');
     heading.append(badge);
     const facts=make('dl','');
     for(const [title,value] of [
      ['Collection method','Mobile Money only'],
+     ['Saved activation',switchedOn?'On':'Off'],
+     ['Access',pilot?'One designated tester':'Eligible guardians'],
      [pilot?.personal?'Pilot wallet':'Merchant wallet',merchant?merchant.network+' · '+merchant.masked:'Unavailable'],
      ['Paystack verification',!merchant?'Check required':merchant.verified?'Verified':'Unverified'],
      [pilot?.personal?'Pilot wallet share':'School share','100% before processing fees']
     ]){const group=make('div','');group.append(make('dt',title),make('dd',value));facts.append(group)}
-    const note=make('p',merchant?'Confirm the approved wallet before enabling collections.':'The approved wallet could not be confirmed. Check the destination before collecting fees.');
+    const note=make('p','');
     note.setAttribute('role','status');
     const refresh=make('button','Refresh wallet status');refresh.onclick=()=>location.reload();
     const actions=make('div','');actions.className='wallet-actions';
     settings.append(heading,facts,note,actions);panel.append(settings);
-    const activate=make('button',switchedOn?'Disable MoMo payments':'Enable MoMo payments');
-    activate.disabled=!switchedOn&&(!merchant||!data.approval.eligible||pilot&&(!pilot.available||expired()));
+    const activate=make('button','');
+    function describe(){
+     const open=available()&&switchedOn&&eligible;
+     const blocked=pilot&&(!pilot.available||expired());
+     badge.textContent=open?(pilot?'Pilot active':'Collections enabled'):
+       expired()?'Pilot expired':awaitingReview?'Awaiting review':
+       blocked?'Pilot unavailable':switchedOn?'Collections paused':'Collections off';
+     badge.className=open?'on':'';
+     note.textContent=expired()?'The pilot window has ended. No new checkouts are allowed.':
+       awaitingReview?'Independent accountant review is required before activation.':
+       blocked?'New checkouts are closed. A single-use pilot cannot be reused. Payment history remains available.':
+       switchedOn&&!open?'New checkouts are blocked. Check the destination and approval before resuming.':
+       !merchant?.verified?'Wallet verification unavailable. Refresh the wallet status before accepting payments.':
+       open?(pilot?'Only the designated tester can start one checkout between GHS 1.00 and GHS 5.00.':'Eligible guardians can pay school fees by Mobile Money.'):
+       !eligible?'Approval or service availability must be confirmed before activation.':
+       'Confirm the approved wallet before enabling collections.';
+     activate.textContent=switchedOn?(open?'Disable MoMo payments':'Turn off saved activation'):'Enable MoMo payments';
+     activate.disabled=!switchedOn&&(!merchant?.verified||!eligible||blocked);
+     activate.hidden=!switchedOn&&!!blocked;
+    }
+    describe();
+    if(pilot&&!expired()){
+     const timer=setTimeout(()=>{if(settings.isConnected)describe()},Math.min(2147483647,Date.parse(pilot.expires)-Date.now()+25));
+     timer.unref?.();
+    }
     activate.onclick=async()=>{
+     if(activate.disabled||(!switchedOn&&expired()))return;
      activate.disabled=true;
      try{await api({op:'activate',school,expected,enabled:!switchedOn});location.reload()}
-     catch{note.textContent='Could not update collections. Refresh the wallet status and try again.';activate.disabled=false}
+     catch{describe();note.textContent='Could not confirm the change. Refresh wallet status before trying again.';activate.disabled=true}
     };
     actions.append(refresh,activate);
    }
-   if(!data.enabled)panel.append(make('p','Online fee payments are disabled for this school.'));
-   if(!data.staff&&data.enabled){
+   if(!available()&&!data.approval&&!pilot)panel.append(make('p','Online fee payments are currently unavailable.'));
+   if(!data.staff&&available()){
     const form=make('form',''),inputs=[];
     for(const child of children)for(const account of child.statement?.accounts||[]){
       const max=Math.round(Number(account.balance)*100);
@@ -125,13 +153,15 @@
    const filter=make('select','');filter.setAttribute('aria-label','Payment status');
    for(const state of ['All payments','Posted','Pending','Failed','Expired','Review','Refund','Dispute','Settlement'])filter.add(new Option(state,state.toLowerCase()));
    if(data.staff)panel.insertBefore(filter,list);
+   const pageSize=window.EdusentiaShell?.recordPageSize??6;
    let page=0;
    function render(){
    list.replaceChildren();
+   if(data.staff && data.approval)window.EdusentiaExecutive?.payments(panel,data.orders);
    const selected=filter.value;
    const items=data.orders.filter(o=>selected==='all payments'||o.state===selected||o.cases?.some(c=>c.kind===selected));
    if(!items.length&&data.orders.length)list.append(make('p','No matching payments.'));
-   for(const order of items.slice(page*8,page*8+8)){
+   for(const order of items.slice(page*pageSize,page*pageSize+pageSize)){
      const row=make('div','');
      row.className='payment';
      const adjusted=order.state==='posted'&&order.refunded>0;
@@ -182,9 +212,9 @@
    }
    if(items.length){
     const pager=make('div',''),prev=make('button','Previous'),next=make('button','Next');
-    pager.className='wallet-actions';prev.disabled=!page;next.disabled=(page+1)*8>=items.length;
+    pager.className='wallet-actions';prev.disabled=!page;next.disabled=(page+1)*pageSize>=items.length;
     prev.onclick=()=>{page--;render()};next.onclick=()=>{page++;render()};
-    pager.append(prev,make('small','Showing '+(page*8+1)+'–'+Math.min(items.length,(page+1)*8)+' of '+items.length),next);list.append(pager);
+    pager.append(prev,make('small','Showing '+(page*pageSize+1)+'–'+Math.min(items.length,(page+1)*pageSize)+' of '+items.length),next);list.append(pager);
    }
    }
    if(data.more){

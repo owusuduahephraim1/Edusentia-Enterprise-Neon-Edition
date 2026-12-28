@@ -375,6 +375,26 @@ try{
      assert.deepEqual(await page.evaluate(()=>window.reviewRequest),confirmPilot);
      await page.getByText('Review could not be confirmed.',{exact:false}).waitFor();
      assert(await page.getByRole('button',{name:'Confirm independent review'}).isDisabled());
+     // The saved switch and effective eligibility are separate server facts.
+     for(const [enabled,switchedOn,pilot,expected,action] of [
+      [false,true,{available:false,expires:new Date(Date.now()+60000)},'Pilot unavailable','Turn off saved activation'],
+      [false,true,{available:false,expires:new Date(0)},'Pilot expired','Turn off saved activation'],
+      [true,true,{available:true,expires:new Date(Date.now()+60000)},'Pilot active','Disable MoMo payments'],
+      [false,false,null,'Collections off','Enable MoMo payments'],
+      [false,true,null,'Collections paused','Turn off saved activation'],
+      [true,true,null,'Collections enabled','Disable MoMo payments']
+     ]){
+      await page.evaluate(async data=>{
+       const host=document.querySelector('main');host.replaceChildren();
+       window.fetch=async()=>Response.json(data);
+       await mountSchoolFees(host);
+      },{staff:true,orders:[],enabled,pilot,school:'Fixture',code:'FQA-000001',
+        approval:{eligible:enabled||!switchedOn,switchedOn,merchant:{network:'MTN',masked:'•••• 0001',verified:true}}});
+      assert.equal(await page.locator('.wallet-settings h3 span').textContent(),expected);
+      assert(await page.getByRole('button',{name:action,exact:true}).isEnabled());
+      assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+     }
+     console.log('PASS effective collection status across pilot and institutional routes at '+width);
      console.log('PASS masked accountant review, revision binding and rejected confirmation at '+width);
      await page.evaluate(()=>document.querySelector('main').replaceChildren());
      await page.evaluate(async({pilotData,a,c})=>{
