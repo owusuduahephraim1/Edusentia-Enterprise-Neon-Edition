@@ -22,7 +22,7 @@ for(const width of [1440,390,1024,320]){
   await page.addInitScript(()=>{
     const tenant_id="32100000-1111-4321-8111-666666666666",now=new Date().toISOString();
     const plans=["starter","professional","enterprise"].map((code,i)=>({code,name:code[0].toUpperCase()+code.slice(1),billing_cycle:"annual",limits:i===2?{}:{max_students:i?900:200},sort_order:i,feature_flags:{attendance:true,analytics:i>0},active:true,description:"Academic records, family communication and progress reports."}));
-    const tenants=["Hillside Test Academy","Lakeview Demonstration Basic School","Newtown Sample School"].map((school_name,i)=>({school_name,tenant_id:i?"school"+i:tenant_id,registration_id:"reg"+i,tenant_code:"TEST-"+i,public_school_code:"QA0000"+i,admin_email:"administrator"+i+"@example.invalid",plan_code:i===2?"starter":"professional",database_state:"isolated_ready",status:i===2?"suspended":"active",student_capacity_limit:i===2?200:900,student_active_count:i?0:125,license_status:"active",license_expires_at:new Date(Date.now()+86400000).toISOString(),license_period_label:"Term 2",last_health_status:"healthy"}));
+    const tenants=["Hillside Test Academy","Lakeview Demonstration Basic School","Newtown Sample School"].map((school_name,i)=>({school_name,tenant_id:i?"school"+i:tenant_id,registration_id:"reg"+i,tenant_code:"TEST-"+i,public_school_code:"QA0000"+i,admin_email:"administrator"+i+"@example.invalid",plan_code:i===2?"starter":"professional",database_state:"isolated_ready",status:i===2?"suspended":"active",student_capacity_limit:i===2?200:900,student_admissions_blocked:i===2,student_active_count:i?0:125,license_status:"active",license_expires_at:new Date(Date.now()+86400000).toISOString(),license_period_label:"Term 2",last_health_status:"healthy"}));
     const registrations=tenants.map((t,i)=>({...t,id:t.registration_id,contact_name:"Test Contact "+i,contact_email:t.admin_email,status:"approved",created_at:now,institution_type:"basic_school"}));
     registrations.push({id:"pending",school_name:"New Example School",contact_name:"Example contact",contact_email:"new@example.invalid",status:"pending",created_at:now});
     const model={tenants,plans,registrations,summary:{activeTenants:2,pendingRegistrations:1},jobs:[{id:"qa-job",tenant_id,status:"ready",stage:"ready",attempts:1,updated_at:now}],events:[{tenant_id,event_type:"tenant_created",created_at:now}],
@@ -59,7 +59,15 @@ for(const width of [1440,390,1024,320]){
     await click('#paPlatformNav [data-view="'+view+'"]');
     await $(target).first().waitFor();
     await check(view);
+    assert.equal(await $(".px-hero:visible").count(),1);
+    assert.equal(await $(".px-content").getAttribute("data-section"),view);
+    assert.ok(await $(".px-hero>svg").isVisible());
     if(view==="overview"){
+      assert.match(await $(".px-hero h1").innerText(),/1 school awaits review/);
+      assert.equal(await $(".px-gauge b").first().innerText(),"100%");
+      await click('[data-list="queue"] .review');
+      await $("#paModal [data-action=approve]").waitFor();
+      await click("#paModal [data-modal-close]");
       assert.equal(await $(".four .pw-stat").count(),4);
       assert.equal(await $(".four").evaluate(n=>getComputedStyle(n).gridTemplateColumns.split(" ").length),width>=1024?4:2);
       assert.equal(await $("#pwBell b").innerText(),"1");
@@ -77,7 +85,12 @@ for(const width of [1440,390,1024,320]){
       await click('[data-value="pending"]');assert.equal(await $(".review:visible").count(),1);await click(".review:visible");
       await $("#paModal [data-action=approve]").waitFor();await click("#paModal [data-modal-close]");
     }
-    if(view==="capacity")assert.match(await text(),/6.3%/);
+    if(view==="capacity"){
+      assert.match(await text(),/6.3%/);
+      await $('[data-list="capacity"] select').selectOption("Paused");
+      assert.equal(await $('[data-list="capacity"] tbody tr:visible').count(),1);
+      await click('[data-pw="reset"]');
+    }
     if(view==="licensing"){
       await click('[data-renewal-action="draft"]');
       await $("#paRenewalDialog[open]").waitFor();

@@ -214,3 +214,99 @@
   #paContent .pw-root .pa-table td[data-label^="Action"]:before{display:none}
   #paContent .pw-root .pa-table td button{white-space:normal}
 }
+
+/* Platform executive content only. Keep authenticated chrome and controls intact. */
+.px-content .px-hero{
+  position:relative;isolation:isolate;overflow:hidden;border-radius:19px;
+  background:radial-gradient(ellipse at 92% 92%,#12afc0,transparent 49%),linear-gradient(113deg,#102460,#144fc3 60%,#237dee);
+  padding:26px 32px;color:white;box-shadow:0 6px 15px #132f6412
+}
+.px-hero>svg{position:absolute;right:0;bottom:0;height:100%;width:50%;z-index:-1;pointer-events:none}
+#paContent .px-hero h1{color:white;font-size:clamp(24px,2.4vw,38px);letter-spacing:-.04em;line-height:1.18;margin:11px 0 7px;max-width:56%}
+#paContent .px-hero p{font-size:13px;color:#e2edff;max-width:55%;margin:0}
+.px-date,.px-label,.px-value,.px-gauge,.px-check,.px-check b{display:flex;align-items:center;gap:10px}
+.px-date{font-size:11px;font-weight:700;letter-spacing:.11em;text-transform:uppercase;color:#cbebff}
+.px-content .px-hero .pw-btn{background:white;color:#0d429b;margin-top:19px;min-height:40px;border:0}
+.px-content .pw-card,.px-content .pa-panel{border-radius:16px;border:1px solid #dce5f1;box-shadow:0 4px 12px #29497806}
+.px-content .pw-btn{font-size:12px;border-radius:9px;color:#1155bd;font-weight:700}
+.px-content .pw-btn.primary,.px-content .pw-btn[aria-pressed=true]{background:#1157ce;color:white}
+.px-content .pw-btn.danger{color:#ae1d33}
+.px-content .pw-heading h3{font-size:17px;letter-spacing:-.035em}
+.px-content .pw-heading .pw-btn{padding:0 3px;border:0}
+.px-content .pw-school .pw-icon{width:38px;height:38px;border-radius:11px;color:var(--accent);background:var(--light);font-size:12px;font-weight:700}
+.px-content .pw-table{font-size:13px}
+.px-content .pw-table :is(th,td){padding:13px 10px;overflow-wrap:anywhere}
+.px-content .pw-table th{color:#637693;background:#f7f9fd;font-size:10.5px;letter-spacing:.075em;padding-block:10px}
+.px-content .pw-tag{display:inline-flex;align-items:center;gap:6px;font-size:11px;border-radius:20px;padding:5px 10px}
+.px-content .pw-tag:before{content:"";display:block;width:6px;height:6px;border-radius:50%;background:currentColor;flex:none}
+.px-content .px-metrics .pw-stat{padding:18px;display:flex;flex-direction:column;align-items:stretch;gap:12px;background:white;color:#12284b;transition:background .2s,border-color .2s}
+.px-content .px-metrics .pw-stat:hover{background:#f8fbff;border-color:var(--accent)}
+.px-content .px-label{font-size:13px;font-weight:600;color:#425573}
+.px-content .px-label .pw-icon{width:38px;height:38px;background:var(--light);color:var(--accent)}
+.px-content .px-value,.px-check{justify-content:space-between}
+.px-content .px-value b{font-size:30px;line-height:1.1;color:#12284b;margin:0;overflow-wrap:anywhere}
+.px-spark{width:45%;height:37px}
+.px-content .px-dashboard{grid-template-columns:minmax(0,1.85fr) minmax(295px,1fr)}
+.px-gauge{background:var(--light);border-radius:13px;margin-bottom:9px;padding:16px;gap:16px}
+.px-circle,.px-circle b{border-radius:50%;display:grid;place-items:center;flex:none}
+.px-circle{width:74px;height:74px;background:conic-gradient(var(--accent) var(--pct),#fff 0)}
+.px-circle b{background:var(--light);width:61px;height:61px;font-size:17px}
+.px-check{border-bottom:1px solid var(--edge);padding:12px 0;font-size:13px;flex-wrap:wrap}
+.px-check b{color:var(--accent);gap:4px}
+.px-check+.pw-btn{width:100%;margin-top:15px}
+.px-content .pw-plan{border-top:4px solid #185bd0;background:white}
+.px-content .pw-plan:nth-child(3n+2){border-top-color:#007b60}
+.px-content .pw-plan:nth-child(3n+3){border-top-color:#7040cf}
+.px-content .pw-tools .pw-btn[data-pw=reset]{border:0}
+.px-content .pw-job{border-radius:13px}
+.px-content .pw-job.selected{background:#f2f6ff;border-left:4px solid #145ac8}
+.px-content .pw-tabs .pw-btn{border-radius:10px}
+.px-content [data-list=queue] .review{padding:0 10px;min-height:36px}
+@container(max-width:1050px){
+  .px-content .px-metrics .pw-stat{padding:13px}
+  .px-content .px-metrics{gap:10px}
+  .px-content .px-label{font-size:12px;gap:6px}
+  .px-content .px-label .pw-icon{width:31px;height:31px}
+  .px-content .px-dashboard{grid-template-columns:minmax(0,1.7fr) minmax(276px,1fr)}
+  .px-content .pw-table :is(th,td){padding:12px 6px}
+}
+@container(max-width:890px){
+  .px-content .px-dashboard{grid-template-columns:1fr}
+  .px-content .px-hero{padding:23px}
+  .px-content .px-hero>svg{width:46%}
+}
+@container(max-width:770px){
+  .px-content .pw-table td{padding:8px 0}
+  .px-content .pw-table td[data-label="Action"] .review{width:auto}
+  .px-content .pw-table td[data-label="Action"]{justify-content:flex-end}
+  .px-content .pw-table td:first-child{padding-top:0}
+  .px-content .px-metrics .pw-stat{padding:12px 10px;gap:9px}
+  .px-content .px-label{font-size:11px}
+  .px-content .px-label .pw-icon{width:26px;height:28px;border-radius:8px}
+  .px-content .px-value b{font-size:25px}
+  .px-content .px-value{gap:2px}
+  .px-spark{height:30px}
+}
+@container(max-width:605px){
+  .px-content .px-hero{padding:20px 18px 114px}
+  #paContent .px-hero :is(h1,p){max-width:100%}
+  .px-content .px-hero>svg{width:72%;height:112px}
+  .px-content .px-hero .pw-btn{margin-top:12px}
+  .px-content .px-date{font-size:10px}
+  .px-content .pw-split,.px-content .pw-stack{gap:12px}
+  .px-content .pw-heading h3{font-size:16px}
+  .px-content .pw-pager .pw-btn{padding:6px 9px}
+}
+@container(max-width:355px){
+  .px-content .px-label{font-size:10px}
+  .px-content .px-metrics .pw-stat{padding:10px 7px}
+  .px-content .px-gauge{padding:12px}
+  .px-circle{width:60px;height:60px}
+  .px-circle b{width:50px;height:50px;font-size:14px}
+}
+
+.px-content .px-share{width:44%;height:8px;border-radius:9px;overflow:hidden;background:var(--light)}
+.px-content .px-share i{display:block;height:100%;border-radius:inherit;background:var(--accent)}
+.px-content .pw-tools select{max-width:100%;min-height:42px;padding:8px 13px;font:inherit;font-size:13px;background:white;color:#243d61;border:1px solid #cfdbed;border-radius:9px}
+.px-content .pw-table th{overflow-wrap:normal;word-break:normal}
+.px-content .pw-table td[data-label="Action"] .pw-btn{white-space:normal}

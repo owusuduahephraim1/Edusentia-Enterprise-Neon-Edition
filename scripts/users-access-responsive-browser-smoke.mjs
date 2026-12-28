@@ -293,7 +293,7 @@ try{
     const lines=await page.evaluate(()=>window.reportLines);
     for(const value of ["Explore","Test Road","000000","school.invalid"])assert(lines.includes(value),value);
     assert(!lines.join(" ").match(/Outdated|private@/));
-    await click("share");await page.locator("dialog").waitFor();await click("close");
+    await click("share");await page.getByRole("dialog",{name:"Share report card"}).waitFor({timeout:20000});await click("close");
    }
    if(name==="family_attendance"){
     await click("attendance");await page.waitForFunction(()=>window.pdfText?.includes("/MediaBox [0 0 595 842]"));
@@ -309,7 +309,26 @@ try{
     assert.doesNotMatch(visible,/₵\u200b?1\.00 due/);
     assert(await page.locator(".gw-balance h2").evaluate(el=>el.clientHeight<parseFloat(getComputedStyle(el).lineHeight)*1.5),"Balance should fit one line at "+width);
     await click("receipt");assert.match(await page.locator("dialog").innerText(),/G-01/);await click("close");
-    await click("momo");assert.match(await page.locator("dialog a").getAttribute("href"),/^mailto:fees@school.invalid/);await click("close");
+    // The family portal opens secure checkout. Never send a request or payment in this test.
+    const checkout=page.locator('dialog.gw-checkout[open]');
+    assert.match(await page.locator('[data-gw="momo"]').innerText(),/Pay Now/i);
+    await click("momo");
+    assert.match(await checkout.innerText(),/Online payments are unavailable/);
+    await checkout.locator('[data-gw="close"]').click();
+    await page.locator("dialog.gw-checkout").waitFor({state:"detached"});
+    await page.evaluate(()=>{
+      window.mountSchoolFees=(host,children)=>{
+        window.selectedFeeChild=children[0]?.id;
+        host.innerHTML='<div class="school-momo">Synthetic checkout</div>';
+      };
+    });
+    await click("momo");
+    await checkout.locator(".school-momo").waitFor();
+    assert.equal(await page.evaluate(()=>window.selectedFeeChild),"hidden-id");
+    assert.equal(await checkout.locator('a[href^="mailto:"]').count(),0);
+    await checkout.locator('[data-gw="close"]').click();
+    await page.evaluate(()=>{delete window.mountSchoolFees;});
+
    }
    if(name==="family_schedule"){await page.click('[data-gw="weekday"][data-arg="0"]');assert.match(await page.locator(".gw-period").innerText(),/Subject teacher/);}
    if(name==="notifications"){
