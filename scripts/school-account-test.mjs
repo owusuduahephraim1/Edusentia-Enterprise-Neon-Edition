@@ -1,12 +1,11 @@
 import fs from "node:fs";
 import assert from "node:assert/strict";
-import {createRequire} from "node:module";
-const ts=createRequire(process.cwd()+"/worker/package.json")("typescript");
+import {stripTypeScriptTypes} from "node:module";
 const src=fs.readFileSync("worker/src/routes.ts","utf8");
 const part=src.slice(src.indexOf('  if(p==="/api/security/my-password"'),src.indexOf('  if(p==="/api/security/personal-mfa"'));
 assert.ok(part.includes('neon_identity_reset_password'));
 assert.ok(part.includes('s.revoked_at is null')&&part.includes('u.password_hash='));
-const js=ts.transpile(part.replace('await import("./crypto")','cryptoMock'),{target:ts.ScriptTarget.ES2022});
+const js=stripTypeScriptTypes(part.replace('await import("./crypto")','cryptoMock'),{mode:"transform"});
 let calls=0;
 const invoke=new Function("ctx","request","sql","tenantTx",`return (async()=>{
  const p="/api/security/my-password",method="POST",requestId="test",env={};
