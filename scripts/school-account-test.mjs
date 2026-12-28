@@ -5,14 +5,14 @@ const src=fs.readFileSync("worker/src/routes.ts","utf8");
 const part=src.slice(src.indexOf('  if(p==="/api/security/my-password"'),src.indexOf('  if(p==="/api/security/personal-mfa"'));
 assert.ok(part.includes('neon_identity_reset_password'));
 assert.ok(part.includes('s.revoked_at is null')&&part.includes('u.password_hash='));
-const js=stripTypeScriptTypes(part.replace('await import("./crypto")','cryptoMock'),{mode:"transform"});
+const js=stripTypeScriptTypes("async function run(){"+part.replace('await import("./crypto")','cryptoMock')+"}",{mode:"transform"});
 let calls=0;
 const invoke=new Function("ctx","request","sql","tenantTx",`return (async()=>{
  const p="/api/security/my-password",method="POST",requestId="test",env={};
  const verifyPassword=async v=>v==="old-value",readJson=async r=>r,canonicalAppRole=v=>v;
  const error=(code,msg,status)=>status,json=()=>new Response(),clearCookie=()=>"expired";
  const cryptoMock={passwordHash:async()=>({hash:"hash",salt:"salt",algorithm:"test"})};
- ${js}
+ ${js} return run();
 })()`);
 const ctx={role:"principal",userId:"a",tenantId:"t",assuranceLevel:1};
 const account={role:"principal",user_id:"a",tenant_id:"t",status:"active"};
