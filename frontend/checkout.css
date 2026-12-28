@@ -93,3 +93,17 @@
 .gw-checkout .amount-guide h3,.gw-checkout .amount-guide p{margin:0 0 4px}
 .gw-checkout .school-momo .review{margin-top:16px}
 .gw-checkout .school-momo .review:focus-visible{outline:2px solid #3379cc}
+
+.school-momo .payment .settlement-status{display:grid;gap:5px;padding:14px 16px;border-radius:13px;margin:14px 0;border-left:4px solid currentColor;font-size:14px}
+.school-momo .settlement-status strong{font-size:15px}
+.school-momo .settlement-status.waiting{background:#fff6dc;color:#854700}
+.school-momo .settlement-status.confirmed{background:#e2f9ef;color:#066345}
+.school-momo .settlement-status.review{background:#edf5ff;color:#164b9f}
+.school-momo .settlement-status.failed{background:#fff0ef;color:#a3222c}
+.school-momo .payment .settlement-status small{margin:2px 0 0;color:inherit}
+.school-momo .advanced-reconciliation{border:1px solid #d7e4f4;border-radius:12px;background:white;padding:0 14px}
+.school-momo .advanced-reconciliation summary{cursor:pointer;color:#204675;font-weight:650;line-height:1.5;padding:13px 0}
+.school-momo .advanced-reconciliation form{grid-template-columns:repeat(auto-fit,minmax(min(185px,100%),1fr));align-items:center}
+.school-momo .advanced-reconciliation form button:first-of-type{grid-column:auto}
+.school-momo .advanced-reconciliation [role=status]{grid-column:1/-1}
+.school-momo .advanced-reconciliation [role=status]:empty{display:none}
