@@ -293,7 +293,7 @@ try{
     const lines=await page.evaluate(()=>window.reportLines);
     for(const value of ["Explore","Test Road","000000","school.invalid"])assert(lines.includes(value),value);
     assert(!lines.join(" ").match(/Outdated|private@/));
-    await click("share");await page.locator("dialog").waitFor();await click("close");
+    await click("share");await page.getByRole("dialog",{name:"Share report card"}).waitFor({timeout:20000});await click("close");
    }
    if(name==="family_attendance"){
     await click("attendance");await page.waitForFunction(()=>window.pdfText?.includes("/MediaBox [0 0 595 842]"));

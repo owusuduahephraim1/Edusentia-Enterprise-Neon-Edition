@@ -305,3 +305,8 @@
   .px-circle b{width:50px;height:50px;font-size:14px}
 }
 
+.px-content .px-share{width:44%;height:8px;border-radius:9px;overflow:hidden;background:var(--light)}
+.px-content .px-share i{display:block;height:100%;border-radius:inherit;background:var(--accent)}
+.px-content .pw-tools select{max-width:100%;min-height:42px;padding:8px 13px;font:inherit;font-size:13px;background:white;color:#243d61;border:1px solid #cfdbed;border-radius:9px}
+.px-content .pw-table th{overflow-wrap:normal;word-break:normal}
+.px-content .pw-table td[data-label="Action"] .pw-btn{white-space:normal}

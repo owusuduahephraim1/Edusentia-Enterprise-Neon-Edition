@@ -72,9 +72,38 @@ window.EdusentiaPlatformWorkspace = function({
     const tabs=pills.length?`<div class="pw-pills">${pills.map(p=>cmd(label(p)+` <span>${rows.filter(r=>p==="all"||r.status===p).length}</span>`,"filter",p)).join("")}</div>`:"";
     return `<div class="pw-list" data-list="${e(key)}">${controls}${tabs}${rows.length?`<table class="pw-table"><thead><tr>${headers.map(h=>`<th scope="col">${e(h)}</th>`).join("")}</tr></thead><tbody>${rows.map(r=>`<tr data-status="${e(r.status)}">${(r.cells||r).map((v,i)=>`<td data-label="${e(headers[i])}">${v}</td>`).join("")}</tr>`).join("")}</tbody></table>`:empty(message)}${key&&rows.length?'<footer class="pw-pager"></footer>':""}</div>`;
   }
+  // Use the visible status badges for tables without pre-existing filter tabs.
+  function prepareList(list){
+    const key=list.dataset.list,tools=list.querySelector(".pw-tools");
+    const column={codes:"Status",upgrades:"Licence",health:"Services",email:"Status",versions:"Status",generate:"Status",generated:"Status"};
+    if(tools&&(column[key]||key==="jobs"||key==="capacity")){
+      const statuses=new Set();
+      list.querySelectorAll("tbody tr,.pw-job").forEach((r,i)=>{
+        if(key==="capacity"){
+          const t=state.model.tenants[i],max=limit(t);
+          r.dataset.status=t.student_admissions_blocked?"Paused":max==null?"Unlimited":used(t)>=max?"Full":percent(used(t),max)>=90?"Near limit":"Available";
+        }else if(column[key]){
+          r.dataset.status=r.querySelector(`td[data-label="${column[key]}"] .pw-tag`)?.textContent||"Unknown";
+        }
+        if(r.dataset.status)statuses.add(r.dataset.status);
+      });
+      const select=document.createElement("select");
+      select.setAttribute("aria-label","Filter by status");
+      select.add(new Option("All statuses","all"));
+      for(const status of statuses)select.add(new Option(label(status),status));
+      select.onchange=()=>filter(list,{status:select.value,page:0});
+      tools.querySelector("label").after(select);
+    }
+    filter(list);
+  }
   function filter(list,change={}){
     const key=list.dataset.list;
     const f={query:"",status:"all",page:0,...filters.get(key),...change};
+    const select=list.querySelector(".pw-tools select");
+    if(select){
+      select.value=f.status;
+      if(!select.value)select.value=f.status="all";
+    }
     const input=list.querySelector("input");
     if(input&&input.value!==f.query)input.value=f.query;
     list.querySelectorAll('[data-pw="filter"]').forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.value===f.status)));
@@ -89,7 +118,7 @@ window.EdusentiaPlatformWorkspace = function({
   }
   function paint(html){
     root.innerHTML=`<div class="pw-root px-content" data-section="${e(state.view)}">${banner(state.model)}${html}</div>`;
-    root.querySelectorAll('[data-list]:not([data-list=""])').forEach(l=>filter(l));
+    root.querySelectorAll('[data-list]:not([data-list=""])').forEach(prepareList);
   }
   const more=t=>button("•••",`aria-label="More actions for ${e(t.school_name)}" data-pw="more" data-value="${e(t.tenant_id)}"`);
   const campus = `<svg viewBox="0 0 520 228" preserveAspectRatio="xMaxYMax meet" aria-hidden="true"><defs>
@@ -123,11 +152,13 @@ window.EdusentiaPlatformWorkspace = function({
     return `<section class="px-hero">${campus}<div class="px-date">${icon("calendar")}${e(today)}</div><h1>${e(heading)}</h1><p>${e(subtitle)}</p>${cta}</section>`;
   }
   // Build cumulative mini charts only from dated records in the current snapshot.
-  function spark(rows,i){
+  function spark(rows,i,total){
+    const share=Math.min(100,percent(rows.length,total));
+    const fallback=`<span class="px-share" role="img" aria-label="${num(rows.length)} of ${num(total)} records"><i style="width:${share}%"></i></span>`;
     const times=rows.map(r=>Date.parse(r.created_at||r.updated_at)).filter(Number.isFinite);
-    if(times.length<2)return "";
+    if(times.length<2)return fallback;
     const first=Math.min(...times),span=Math.max(...times)-first;
-    if(!span)return "";
+    if(!span)return fallback;
     const line=Array.from({length:9},(_,j)=>j*12.5+" "+(36-32*times.filter(t=>t<=first+span*j/8).length/times.length)).join(" L");
     const id="px-trend-"+i;
     return `<svg class="px-spark" viewBox="0 0 100 40" role="img" aria-label="Cumulative count of dated records in this group"><defs><linearGradient id="${id}" x2="0" y2="1"><stop stop-color="var(--accent)" stop-opacity=".24"/><stop offset="1" stop-color="var(--accent)" stop-opacity="0"/></linearGradient></defs><path d="M${line}V40H0Z" fill="url(#${id})"/><path d="M${line}" fill="none" stroke="var(--accent)" stroke-width="2.6" stroke-linejoin="round"/></svg>`;
@@ -140,8 +171,8 @@ window.EdusentiaPlatformWorkspace = function({
       ["Pending reviews",pendingCount(m),"file","amber","registrations",queue],
       ["Provisioning",s.provisioningTenants??setting.length,"sync","violet","provisioning",setting],
       ["Failed jobs",s.failedJobs??failed.length,"alert","red","provisioning",failed]
-    ].map(([name,value,k,t,link,group],i)=>`<button type="button" class="pw-card pw-stat ${t}" ${i===1?'data-pw="pending"':i===3?'data-pw="failed"':'data-view-jump="'+link+'"'}><span class="px-label">${tile(k,t)}${name}</span><span class="px-value"><b>${num(value)}</b>${spark(group,i)}</span></button>`).join("");
-    const rows=queue.map((r,i)=>[school(r,i,r.city||r.town||label(r.institution_type)),e(r.requested_plan_code?label(r.requested_plan_code):"—"),tag(r.status),cmd("Review","review",r.id,"review")]);
+    ].map(([name,value,k,t,link,group],i)=>`<button type="button" class="pw-card pw-stat ${t}" ${i===1?'data-pw="pending"':i===3?'data-pw="failed"':'data-view-jump="'+link+'"'}><span class="px-label">${tile(k,t)}${name}</span><span class="px-value"><b>${num(value)}</b>${spark(group,i,[tenants,m.registrations||[],tenants,jobs][i].length)}</span></button>`).join("");
+    const rows=queue.map((r,i)=>[school(r,i,r.city||r.town||r.country||(r.institution_type?label(r.institution_type):date(r.created_at))),e(r.requested_plan_code?label(r.requested_plan_code):"—"),tag(r.status),cmd("Review","review",r.id,"review")]);
     const registrations=card(title("Registration queue",jump("View all "+icon("arrow"),"registrations"))+
       table(["School","Requested plan","Status","Action"],rows,{key:"queue",message:"No registrations awaiting review."}));
     const fixed=tenants.filter(t=>limit(t)!=null),a=fixed.reduce((n,t)=>n+used(t),0),b=fixed.reduce((n,t)=>n+limit(t),0);
@@ -375,7 +406,7 @@ window.EdusentiaPlatformWorkspace = function({
     return active+controls+card(title("Package history")+history)+
       card(title("Generate school package")+table(["School","Plan","Status","Action"],(m.tenants||[]).map((t,i)=>[school(t,i),plan(t),tag(t.status),action("Generate package","package-generate",t.tenant_id)]),{key:"generate",search:"Search schools"}))+
       card(title("Generated packages")+table(["School","Version","Status","SHA-256","Signing key","Generated","Downloads","Actions"],generated,{key:"generated",search:"Search generated packages"}))+
-      card(title("Signing identity")+table(["Key","Fingerprint","Status"],(p.signing_keys||[]).map(k=>[short(k.key_id),short(k.public_fingerprint),tag(k.active?"active":"inactive")])));
+      card(title("Signing identity")+table(["Key","Fingerprint","Status"],(p.signing_keys||[]).map(k=>[short(k.key_id),short(k.public_fingerprint),tag(k.active?"active":"inactive")]),{key:"signing"}));
   }
   function serviceChecks(h){
     let s=h.services;
@@ -449,7 +480,7 @@ window.EdusentiaPlatformWorkspace = function({
         setView("registrations");break;
       case "failed":
         selectedJob=state.model.jobs?.find(j=>j.status==="failed")?.id||"";
-        filters.set("jobs",{query:selectedJob?"failed":""});setView("provisioning");break;
+        filters.set("jobs",{status:selectedJob?"failed":"all"});setView("provisioning");break;
       case "filter":filter(list,{status:v,page:0});break;
       case "page":filter(list,{page:Number(v)});list.scrollIntoView({block:"start"});break;
       case "tab":showTab(v);break;
