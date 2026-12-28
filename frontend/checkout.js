@@ -128,6 +128,7 @@
    let page=0;
    function render(){
    list.replaceChildren();
+   if(data.staff && data.approval)window.EdusentiaExecutive?.payments(panel,data.orders);
    const selected=filter.value;
    const items=data.orders.filter(o=>selected==='all payments'||o.state===selected||o.cases?.some(c=>c.kind===selected));
    if(!items.length&&data.orders.length)list.append(make('p','No matching payments.'));

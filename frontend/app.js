@@ -1000,6 +1000,11 @@
     }
     const academic=await certified("get_academic_configuration").catch(()=>({})),terms=Array.isArray(academic?.terms)?academic.terms:[],term=terms.find(item=>item.is_active)||terms[0]||null;
     const metrics=await certified("get_role_dashboard",{target_term_id:term?.id||null}).catch(()=>data.metrics||{}),statuses=metrics?.by_status||{},reports=Number(metrics?.reports||0),published=Number(metrics?.published||0),completion=reports?Math.round(published/reports*100):0;
+    if(role()==="system_admin" && window.EdusentiaExecutive){
+      if(state.view==="dashboard" && state.boot===data)
+        window.EdusentiaExecutive.dashboard(byId("content"),academic,term,metrics);
+      return;
+    }
     const cards=[["Active Students",metrics?.active_students??0,"◉","blue"],["Active Teachers",metrics?.active_teachers??0,"♜","green"],["Active Users",metrics?.active_users??0,"♟","purple"],["Report Cards",reports,"▤","gold"]];
     byId("content").innerHTML=`
       <div class="page-head"><div><h3>System Administration Dashboard</h3><p>Users, records, security, and report operations</p></div><div class="page-actions"><button class="button secondary small" data-dashboard-view="students">Students</button><button class="button secondary small" data-dashboard-view="teachers">Teachers</button><button class="button secondary small" data-dashboard-view="headteachers">Principals</button><button class="button secondary small" data-dashboard-view="delegations">Emergency Delegation</button></div></div>
