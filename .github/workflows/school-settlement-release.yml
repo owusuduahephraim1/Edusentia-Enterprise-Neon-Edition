@@ -1,7 +1,7 @@
-name: School settlement and readiness release
+name: School account protected release
 on:
   pull_request:
-    paths: ['.github/workflows/school-settlement-release.yml','scripts/school-settlement-release.mjs','school-fees/settlements/**']
+    paths: ['.github/workflows/school-settlement-release.yml','scripts/school-settlement-release.mjs','school-fees/settlements/**','scripts/school-account-*.mjs']
   push:
     branches: [main]
     paths: ['.github/workflows/school-settlement-release.yml']
@@ -118,13 +118,13 @@ jobs:
           node --test ../release/qa/school-fees/beneficiary.test.mjs ../release/qa/school-fees/webhook-readiness.test.mjs
           cp -a worker/src "$RUNNER_TEMP/before-fees"
           cp worker/tsconfig.json "$RUNNER_TEMP/original-tsconfig.json"
-          # Build the exact serving revision before applying the readiness change.
+          # Build the exact serving revision before applying the school account endpoint.
           cp school-fees/onboarding/beneficiary.mjs "$RUNNER_TEMP/readiness.mjs"
-          git -C ../release show 81cff57aad672539ed1962ccf62284affcbdde9b:school-fees/onboarding/beneficiary.mjs > school-fees/onboarding/beneficiary.mjs
+          git -C ../release show 811efcf6fec45e7c0713d8ce901f96fa983db52a:school-fees/onboarding/beneficiary.mjs > school-fees/onboarding/beneficiary.mjs
           prior=$(node school-fees/settlements/build.mjs)
           cp "$RUNNER_TEMP/readiness.mjs" school-fees/onboarding/beneficiary.mjs
           sed -i 's/const released=false;/const released=true;/' "$prior/worker/src/momo.mjs"
-          sed -i "s/__FEES_REVISION__/81cff57aad672539ed1962ccf62284affcbdde9b/" "$prior/worker/src/school-fees.ts"
+          sed -i "s/__FEES_REVISION__/811efcf6fec45e7c0713d8ce901f96fa983db52a/" "$prior/worker/src/school-fees.ts"
           cp -R "$prior/worker/src/." worker/src/
           cp "$prior/worker/tsconfig.json" worker/
           (cd worker && npx --yes wrangler@4.151.3 deploy --dry-run --outdir "$RUNNER_TEMP/prior-fees")
@@ -143,6 +143,8 @@ jobs:
           sed -i "s/__FEES_REVISION__/$GITHUB_SHA/" "$out/worker/src/school-fees.ts"
           cp -R "$out/worker/src/." worker/src/
           cp "$out/worker/tsconfig.json" worker/
+          node ../release/scripts/school-account-overlay.mjs
+          node ../release/scripts/school-account-test.mjs
           npm run check:worker
           (cd worker && npx --yes wrangler@4.151.3 deploy --dry-run --outdir "$RUNNER_TEMP/school-fees")
           grep -qF '/api/school-fees/webhook' "$RUNNER_TEMP/school-fees/"*.js
@@ -267,13 +269,13 @@ jobs:
           node --test ../release/qa/school-fees/beneficiary.test.mjs ../release/qa/school-fees/webhook-readiness.test.mjs
           cp -a worker/src "$RUNNER_TEMP/before-fees"
           cp worker/tsconfig.json "$RUNNER_TEMP/original-tsconfig.json"
-          # Build the exact serving revision before applying the readiness change.
+          # Build the exact serving revision before applying the school account endpoint.
           cp school-fees/onboarding/beneficiary.mjs "$RUNNER_TEMP/readiness.mjs"
-          git -C ../release show 81cff57aad672539ed1962ccf62284affcbdde9b:school-fees/onboarding/beneficiary.mjs > school-fees/onboarding/beneficiary.mjs
+          git -C ../release show 811efcf6fec45e7c0713d8ce901f96fa983db52a:school-fees/onboarding/beneficiary.mjs > school-fees/onboarding/beneficiary.mjs
           prior=$(node school-fees/settlements/build.mjs)
           cp "$RUNNER_TEMP/readiness.mjs" school-fees/onboarding/beneficiary.mjs
           sed -i 's/const released=false;/const released=true;/' "$prior/worker/src/momo.mjs"
-          sed -i "s/__FEES_REVISION__/81cff57aad672539ed1962ccf62284affcbdde9b/" "$prior/worker/src/school-fees.ts"
+          sed -i "s/__FEES_REVISION__/811efcf6fec45e7c0713d8ce901f96fa983db52a/" "$prior/worker/src/school-fees.ts"
           cp -R "$prior/worker/src/." worker/src/
           cp "$prior/worker/tsconfig.json" worker/
           (cd worker && npx --yes wrangler@4.151.3 deploy --dry-run --outdir "$RUNNER_TEMP/prior-fees")
@@ -292,6 +294,8 @@ jobs:
           sed -i "s/__FEES_REVISION__/$GITHUB_SHA/" "$out/worker/src/school-fees.ts"
           cp -R "$out/worker/src/." worker/src/
           cp "$out/worker/tsconfig.json" worker/
+          node ../release/scripts/school-account-overlay.mjs
+          node ../release/scripts/school-account-test.mjs
           npm run check:worker
           (cd worker && npx --yes wrangler@4.151.3 deploy --dry-run --outdir "$RUNNER_TEMP/school-fees")
           grep -qF '/api/school-fees/webhook' "$RUNNER_TEMP/school-fees/"*.js
