@@ -20,7 +20,7 @@ patch('worker/src/routes.ts','export async function route(', 'import {schoolFees
 patch('worker/src/routes.ts','  // Public card verification', '  if(method==="POST"&&p==="/api/school-fees/webhook")return feeHook(request,env);\n  // Public card verification');
 patch('worker/src/routes.ts','  const billingResponse=', '  if(method==="POST"&&p==="/api/school-fees")return schoolFees(request,env,ctx);\n  const billingResponse=');
 patch('frontend/index.html','<link rel="stylesheet" href="enterprise-workspace-sky-theme.css','<link rel="stylesheet" href="checkout.css"><script src="checkout.js"></script>\n<link rel="stylesheet" href="enterprise-workspace-sky-theme.css');
-patch('frontend/guardian-workspace.js','  const root=by(".gw");','  const root=by(".gw");\n  if(id==="family_fees"&&root)void window.mountSchoolFees?.(root,fees.value?.children);');
+if(!readFileSync(join(out,'frontend/guardian-workspace.js'),'utf8').includes('window.mountSchoolFees?.(host,ordered)'))throw Error('Missing parent checkout dialog');
 patch('frontend/accountant-content.js',"function overview(root,data,caps){","function overview(root,data,caps){\n   const slot=document.createElement('div');queueMicrotask(()=>{if(root.isConnected){root.append(slot);void window.mountSchoolFees?.(slot)}});");
 patch('frontend/finance-accounts.js','    await renderTab()}','    await renderTab();if(S.role==="system_admin"){const body=byId("financeTabBody");if(body)void window.mountSchoolFees?.(body)}}');
 // Re-authorize the payment at download time in case the dialog has gone stale.

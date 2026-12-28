@@ -381,3 +381,64 @@ body:has(#appShell.accounts-portal) #financeDialog:has(#financePaymentForm){
  width:min(760px,96vw)!important;padding:0!important;
  & .modal-frame{width:100%!important}
 }
+
+/* One frame and one vertical scrolling surface for all finance dialogs. */
+#financeDialog.finance-modal{
+ width:min(760px,calc(100vw - 24px));max-width:calc(100vw - 24px);max-height:94dvh;
+ padding:0!important;margin:auto;border:0;border-radius:20px;box-sizing:border-box;
+}
+#financeDialog:has(.finance-print-block){width:min(1080px,calc(100vw - 24px))!important}
+#financeDialog.finance-modal>.modal-frame{
+ width:100%!important;max-width:none!important;min-width:0;box-sizing:border-box;
+ margin:0;display:flex;flex-direction:column;max-height:94dvh;
+}
+#financeDialog .modal-header{flex:none;gap:12px}
+#financeDialog .modal-header>div,#financeDialogBody *{min-width:0;overflow-wrap:anywhere}
+#financeDialogClose{flex:none}
+#financeDialogBody.modal-body{
+ min-height:0;max-height:none;overflow:auto;overscroll-behavior:contain;
+ container:finance-body / inline-size;box-sizing:border-box;width:100%;
+}
+#financeDialogBody :is(.button-row,.panel-header){display:flex;flex-wrap:wrap;gap:10px}
+#financeDialogBody :is(button,input,select,textarea,.button){max-width:100%;box-sizing:border-box}
+#financeDialogBody :is(button,.button){white-space:normal;height:auto;min-height:40px}
+#financeDialogBody .finance-statement-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}
+#financeDialogBody .finance-statement-head h3{margin:0}
+#financeDialogBody .statement-due{color:#a13e08;background:#fff2df;border-radius:10px;padding:10px 14px;margin-left:auto}
+#financeDialogBody .finance-table-scroll{max-height:none!important;overflow:visible;border-radius:12px}
+#financeDialogBody .finance-print-block{margin-bottom:20px}
+#financeDialogBody table.finance-labelled{width:100%!important;min-width:0!important;table-layout:fixed}
+#financeDialogBody table.finance-labelled :is(td,th){
+ white-space:normal!important;overflow-wrap:anywhere!important;position:static!important;
+ padding:12px 9px;text-align:left;line-height:1.45;
+}
+#financeDialogBody [data-tone],#acQuick dd[data-tone]{font-weight:750;font-variant-numeric:tabular-nums}
+#financeDialogBody td[data-tone=fee],#acQuick dd[data-tone=fee]{color:#164fb5!important;background:#eef5ff}
+#financeDialogBody td[data-tone=paid],#acQuick dd[data-tone=paid]{color:#00684b!important;background:#e7fbf2}
+#financeDialogBody td[data-tone=balance]{color:#9c3c07!important;background:#fff3e4}
+#financeDialogBody td[colspan]{text-align:center!important;color:#526681}
+#financeDialogBody .finance-print-block table+*{margin-top:16px}
+@container finance-body (max-width:850px){
+ #financeDialogBody table.finance-labelled,#financeDialogBody table.finance-labelled tbody{display:block}
+ #financeDialogBody table.finance-labelled thead{position:absolute;clip-path:inset(100%);height:1px;width:1px;overflow:hidden}
+ #financeDialogBody table.finance-labelled tbody tr{
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(min(155px,100%),1fr));
+  border:1px solid #dce6f0;border-radius:12px;margin:8px 0;background:#fff;
+ }
+ #financeDialogBody table.finance-labelled tbody td{
+  display:block;width:auto!important;border:none!important;padding:10px 12px!important;
+ }
+ #financeDialogBody td[data-finance-label]::before{
+  content:attr(data-finance-label);display:block;font-size:11px;font-weight:650;margin-bottom:3px;
+ }
+ #financeDialogBody td[colspan]{grid-column:1/-1}
+}
+@container finance-body (max-width:540px){
+ #financeDialogBody :is(.finance-form,.finance-readonly-grid,.ac-details){grid-template-columns:minmax(0,1fr)!important}
+ #financeDialogBody .statement-due{margin:0;width:100%}
+ #financeDialogBody .button-row>*{flex:1 1 140px}
+ #financeDialogBody .ac-details dd{margin:0}
+}
+@media(max-width:420px){
+ #appShell.accounts-portal #content .ac #acQuick footer{grid-template-columns:1fr}
+}

@@ -319,7 +319,7 @@
    const paid=payments.filter(p=>!p.reversed).reduce((total,p)=>total+Number(p.amount),0);
    return `<section class="gw-hero gw-balance"><div><span>Balance due</span><h2>${cash(due)}</h2><p>${due===null?"No balance posted":due>0?"Outstanding school fees":"You’re all paid up"}</p></div>${icon("shield")}</section>`+
     childCard()+`<div class="gw-grid">${card("Total paid",`<b class="gw-amount">${cash(paid)}</b><small>All recorded payments</small>`+accounts.map(a=>line(period(a),termBalance(a))).join("")+
-      (due>0?action("Request MoMo instructions","momo","","momo","wallet"):""))}
+      action(due>0?"Pay Now":"Online payment history","momo","","momo","wallet"))}
      ${card("Payment history",payments.map((p,i)=>`<div class="gw-payment">${tile(p.reversed?"cross":"check",p.reversed?"pink":"green")}<div><strong>${esc(p.receipt_no||"School fees")}</strong><small>${esc([date(p.transaction_date),p.method].filter(Boolean).join(" · "))}</small></div><div><b>${cash(p.amount)}</b>${p.refunded?"<small>Refunded "+cash(p.refunded)+"</small>":""}${p.reversed?"<small>Reversed</small>":p.receipt_no?action("Receipt","receipt",i,"link"):"<small>Paid</small>"}</div></div>`).join("")||note("No payments yet. Your payment history will appear here."))}</div>`;
   }
   let expanded=false,month=today.slice(0,7);
@@ -402,7 +402,7 @@
   else body=reports();
   show(body);
   const root=by(".gw");
-  if(id==="family_fees"&&root)void window.mountSchoolFees?.(root,fees.value?.children);
+
   const go=key=>{if(valid()&&allowed(key))return H.navigate(key);};
   function photos(root){
   for(const span of root.querySelectorAll("[data-pic]")){
@@ -429,15 +429,33 @@
    };
    return d;
   }
-  function requestInstructions(momo){
+  async function openCheckout(){
+   if(id!=="family_fees"||!valid()||!allowed(id)||root.querySelector(".gw-checkout"))return;
+   const d=popup("School fee payment",'<div class="gw-checkout-body"></div>');
+   d.classList.add("gw-checkout");
+   const host=d.querySelector(".gw-checkout-body"),status=d.querySelector('[role="status"]');
+   status.textContent="Checking available payment options…";
+   const children=fees.value?.children||[];
+   const ordered=[...children.filter(c=>c.id===k.id),...children.filter(c=>c.id!==k.id)];
+   try{
+    await window.mountSchoolFees?.(host,ordered);
+    if(!valid()||!d.open)return;
+    if(!host.querySelector(".school-momo"))throw Error();
+    status.remove();
+   }catch{
+    host.replaceChildren();
+    status.textContent="Online payments are unavailable. Please check with the school accounts office.";
+   }
+  }
+  function requestInstructions(){
    const email=plain(data.contact?.email||st?.school?.email||school.email).trim();
    const tel=plain(data.contact?.phone||st?.school?.phone||school.phone).replace(/[\s()-]/g,"");
-   const title=momo?"Request MoMo instructions":"Link another child";
-   const message=momo?"Please send me the school’s verified MoMo instructions for paying school fees.":"Please help me verify and link another child to my parent account.";
+   const title="Link another child";
+   const message="Please help me verify and link another child to my parent account.";
    const contact=(/^[a-z0-9._+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(email)?
     `<a class="gw-btn primary" href="mailto:${esc(email)}?subject=${encodeURIComponent(title)}&amp;body=${encodeURIComponent(message)}">Email the school</a>`:"")+
     (/^\+?\d{7,15}$/.test(tel)?`<a class="gw-btn outline" href="tel:${tel}">Call ${tel}</a>`:"");
-   popup(title,note(message)+note(momo?"Confirm the details with the school before paying. No payment is taken here.":"The school will verify your relationship before adding a child.")+
+   popup(title,note(message)+note("The school will verify your relationship before adding a child.")+
     (contact||note("Please take this request to your school office.")));
   }
   async function download(filename,blob,prepared){
@@ -524,7 +542,8 @@
     if(gw==="switch")popup("Switch child",kids.map((child,i)=>action([child.full_name,child.class_name,child.admission_no].filter(Boolean).join(" · "),"choose",i+"|"+id,child===k?"primary":"outline")).join(""),(_,val,d)=>{d.close();return selectChild(val);});
     if(gw==="retry")await results();
     if(gw==="pdf"||gw==="share")await reportFile(gw==="share");
-    if(gw==="link"||gw==="momo")requestInstructions(gw==="momo");
+    if(gw==="link")requestInstructions();
+    if(gw==="momo")void openCheckout();
     if(gw==="receipt")receipt(arg);
     if(gw==="attendance")await attendanceFile();
     if(gw==="day"){

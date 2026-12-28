@@ -11,8 +11,9 @@
    const data=await api({op:'list'}).catch(()=>null);
    if(!host.isConnected||!Array.isArray(data?.orders))return;
    if(host.querySelector('.school-momo'))return;
+   const checkout=host.closest('.gw-checkout');
    const panel=make('section','');panel.className='school-momo';
-   panel.append(make('strong','Pay school fees · '+data.school+' · '+data.code),make('p','Mobile Money only · GHS · Confirm the school before paying.'));
+   panel.append(make('strong',(checkout?'':'Pay school fees · ')+data.school+' · '+data.code),make('p','Mobile Money only · GHS · Confirm the school before paying.'));
    // The family workspace routes unknown bubbling forms to account security.
    panel.addEventListener('submit',event=>event.stopPropagation());
    host.append(panel);
@@ -112,14 +113,19 @@
       const label=make('label',child.full_name+' · '+account.academic_year_name+' · '+account.term_name+' · '+money(max)+' due');
       const input=make('input','');input.type='number';input.min='0';input.max=((pilot?Math.min(500,max):max)/100).toFixed(2);input.step='0.01';input.placeholder='0.00';input.inputMode='decimal';
       const remaining=make('small','');
-      const title=label.textContent;label.append(input,remaining);form.append(label);inputs.push({account:account.id,student:child.id,input,max,remaining,title});
+      const title=label.textContent;
+      if(checkout){
+       const name=make('strong',child.full_name),period=make('span',account.academic_year_name+' · '+account.term_name);
+       label.replaceChildren(name,period,make('b',money(max)+' due'),make('span','Amount to pay (GHS)'));
+      }
+      label.append(input,remaining);form.append(label);inputs.push({account:account.id,student:child.id,input,max,remaining,title});
     }
     const full=make('button','Pay full balances'),pay=make('button','Review payment'),status=make('p','');
     full.type='button';pay.type='submit';status.setAttribute('role','status');
     const lines=()=>inputs.map(({account,student,input})=>({account,student,pesewas:Math.round(Number(input.value)*100)})).filter(l=>l.pesewas>0);
     const review=()=>{
      for(const item of inputs)item.remaining.textContent=item.input.validity.valid?'Remaining '+money(item.max-Math.round(Number(item.input.value)*100)):'Check amount';
-     const total=lines().reduce((a,l)=>a+l.pesewas,0);pay.disabled=!total||!!pilot&&(expired()||total<100||total>500);pay.textContent='Pay '+money(total)+' · MTN MoMo'};
+     const total=lines().reduce((a,l)=>a+l.pesewas,0);pay.disabled=!total||inputs.some(i=>!i.input.validity.valid)||!!pilot&&(expired()||total<100||total>500);pay.textContent=checkout?'Review payment · '+money(total):'Pay '+money(total)+' · MTN MoMo'};
     form.oninput=review;full.onclick=()=>{inputs.forEach(i=>i.input.value=(i.max/100).toFixed(2));review()};
     form.onsubmit=async e=>{
       e.preventDefault();if(pay.disabled)return;
@@ -133,19 +139,37 @@
       }
       const proceed=make('button','Continue to Paystack'),back=make('button','Change amounts');
       confirm.append(make('h3','Total '+money(chosen.reduce((n,l)=>n+l.pesewas,0))),proceed,back);
-      form.hidden=true;form.after(confirm);proceed.focus();
-      back.onclick=()=>{confirm.remove();form.hidden=false;pay.focus()};
+      form.hidden=true;form.after(confirm);
+      if(checkout){
+       confirm.tabIndex=-1;
+       confirm.focus({preventScroll:true});
+       checkout.scrollTop=0;
+      }else proceed.focus();
+      back.onclick=()=>{confirm.remove();form.hidden=false;if(checkout){inputs[0].input.focus({preventScroll:true});checkout.scrollTop=0}else pay.focus()};
       proceed.onclick=async()=>{
       if(expired()){proceed.disabled=true;proceed.textContent='Pilot expired';return}
       proceed.disabled=true;back.disabled=true;
+      if(checkout)proceed.textContent='Opening Paystack…';
       try{
        const {url}=await api({op:'start',lines:chosen});
-       if(host.isConnected&&new URL(url).origin==='https://checkout.paystack.com')location.assign(url);
+       if(host.isConnected&&(!checkout||checkout.open)&&new URL(url).origin==='https://checkout.paystack.com')location.assign(url);
        else throw Error('Checkout unavailable.');
-      }catch(err){confirm.append(make("p",err.message))}
+       }catch(err){
+        proceed.textContent="Checkout not confirmed";
+        const warning=make("p","Check your payment history before trying again. If your wallet was debited, contact the accounts office.");
+        warning.setAttribute("role","alert");confirm.append(warning);
+      }
       }
     };
-    if(inputs.length){if(!pilot)form.append(full);form.append(pay,status);panel.append(form);review()}
+    if(inputs.length){
+     if(checkout){
+      const intro=make('div','');intro.className='amount-guide';
+      intro.append(make("h3","Choose amounts by term"),make("p","Leave amounts blank for any terms you don’t want to pay now."));
+      form.prepend(intro);
+     }
+     if(!pilot)form.append(full);
+     form.append(pay,status);panel.append(form);review()
+    }else if(checkout)panel.append(make("p","No outstanding fees available for online payment."));
    }
    panel.append(make('h3',data.staff?'Online payments · Reconciliation':'Online payment history'));
    if(!data.orders.length)panel.append(make('p','No online payments yet.'));

@@ -495,9 +495,15 @@ async function verifyReceipt(page,width,id,paid,reversed,netStatement,cumulative
  await page.evaluate(async()=>{
   await window.renderFees();
  });
- await page.getByText('Pay full balances').click({timeout:3000});
+ assert.equal(await page.locator('.school-momo').count(),0);
+ await page.getByRole('button',{name:'Pay Now',exact:true}).click({timeout:3000});
+ const popup=page.getByRole('dialog',{name:'School fee payment'});
+ await popup.getByText('Pay full balances').click({timeout:3000});
  await page.locator('.school-momo button[type=submit]').click();
  await page.getByText('Total GHS 10.00').waitFor({timeout:3000});
+ await popup.getByText('Continue to Paystack').waitFor({timeout:3000});
+ await page.keyboard.press('Escape');
+ await popup.waitFor({state:'detached'});
  assert.deepEqual(await page.evaluate(()=>window.unexpected),[]);
  assert.equal(await page.locator('[data-gw="receipt"]').count(),0);
  assert(await page.getByText('Reversed',{exact:true}).isVisible());

@@ -53,3 +53,43 @@
 .school-momo select{width:100%;padding:12px;border:1px solid #b1c7dd;border-radius:10px;background:white;color:#123}
 .school-momo .wallet-actions{display:flex;justify-content:space-between;gap:10px;align-items:center}
 @media(max-width:767px){.school-momo{padding:14px;width:100%}.school-momo .wallet-actions{display:grid;grid-template-columns:1fr}}
+
+/* Family checkout lives in the native dialog, separate from staff controls. */
+.gw dialog.gw-checkout{
+ width:min(700px,calc(100vw - 24px));max-width:none;max-height:92dvh;
+ margin:auto;padding:0;border:0;border-radius:20px;box-sizing:border-box;
+ background:#f2f6fc;overscroll-behavior:contain;overflow:auto;box-shadow:0 22px 72px #061b4559;
+}
+.gw .gw-checkout>.gw-between{
+ position:sticky;top:0;z-index:2;color:white;background:linear-gradient(115deg,#102f74,#006c91);
+ padding:16px 20px;gap:12px;display:flex;align-items:center;justify-content:space-between;
+}
+.gw .gw-checkout>.gw-between h3{color:white;font-size:19px;margin:0}
+.gw .gw-checkout>.gw-between button{background:white;color:#123565;flex:none}
+.gw .gw-checkout>.gw-checkout-body{margin:0;min-width:0}
+.gw .gw-checkout>[role=status]{padding:0 20px 20px}
+.gw-checkout .school-momo{
+ margin:0;max-width:none;border:0;border-radius:0;box-shadow:none;
+ padding:clamp(14px,3vw,24px);font-size:14px;line-height:1.5;
+}
+.gw-checkout .school-momo>strong{color:#124baa;background:#ebf3ff}
+.gw-checkout .school-momo h3{font-size:17px;color:#102e54;margin:20px 0 6px}
+.gw-checkout .school-momo p{margin:6px 0 12px;color:#435b78}
+.gw-checkout .school-momo form{grid-template-columns:repeat(auto-fit,minmax(min(255px,100%),1fr));gap:12px}
+.gw-checkout .school-momo label{gap:5px;padding:14px;scroll-margin-top:100px}
+.gw-checkout .school-momo label strong{font-size:16px}
+.gw-checkout .school-momo label b{color:#9c3c07;margin-bottom:6px}
+.gw-checkout .school-momo label span{font-size:13px;color:#415774}
+.gw-checkout .school-momo form button,.gw-checkout .school-momo form [role=status]{grid-column:1/-1}
+.gw-checkout .school-momo form button[type=submit]{background:#007353;color:white}
+.gw-checkout .school-momo .review button:first-of-type{background:#0754bc;color:white}
+.gw-checkout .school-momo .review b{color:#006849}
+.gw-checkout .school-momo button{white-space:normal;height:auto;scroll-margin-block:95px}
+.gw-checkout .school-momo [role=status]:empty{display:none}
+.gw-checkout .school-momo [role=alert]{color:#952b1f}
+.gw[data-page=family_fees] .gw-amount{color:#007350}
+@media(max-width:420px){.gw .gw-checkout>.gw-between{padding:12px}.gw .gw-checkout>.gw-between h3{font-size:16px}}
+.gw-checkout .amount-guide{grid-column:1/-1}
+.gw-checkout .amount-guide h3,.gw-checkout .amount-guide p{margin:0 0 4px}
+.gw-checkout .school-momo .review{margin-top:16px}
+.gw-checkout .school-momo .review:focus-visible{outline:2px solid #3379cc}
