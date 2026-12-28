@@ -185,8 +185,11 @@ function table(headers,rows){
   const controls=searchable?`<div class="pa-table-tools"><label class="pa-table-search-label" for="${id}"><span>Find a record</span><input id="${id}" type="search" data-pa-table-query maxlength="120" value="${esc(remembered)}" placeholder="Search visible records" autocomplete="off" aria-label="Search current table records"></label><span class="pa-table-count" data-pa-table-count role="status" aria-live="polite">Showing ${total} of ${total} records</span></div>`:"";
   return `<section class="pa-table-shell" data-pa-table-shell data-pa-table-key="${esc(key)}">${controls}<div class="pa-table-wrap" role="region" tabindex="0" aria-label="Scroll to inspect records"><table class="pa-table"><thead><tr>${headers.map(h=>`<th scope="col">${esc(h)}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table></div><p class="pa-table-scroll-hint">Swipe or scroll horizontally to view additional columns and actions.</p>${searchable?'<p class="pa-table-no-matches" data-pa-table-no-matches hidden>No matching records. Clear the search to view all records.</p>':""}</section>`;
 }
-function filterPlatformTable(event,page=0){
-  const input=event.target?.closest?.("input[data-pa-table-query]");
+function filterPlatformTable(event){
+  renderPlatformPage(event.target,0);
+}
+function renderPlatformPage(target,page){
+  const input=target?.closest?.("input[data-pa-table-query]");
   if(!input)return;
   const shell=input.closest("[data-pa-table-shell]");
   if(!shell)return;
@@ -210,7 +213,7 @@ function filterPlatformTable(event,page=0){
       button.type="button";button.className="pa-btn secondary small";
       button.textContent=step<0?"Previous":"Next";
       button.onclick=()=>{
-        filterPlatformTable({target:input},Number(pager.dataset.paPages)+step);
+        renderPlatformPage(input,Number(pager.dataset.paPages)+step);
         shell.scrollIntoView({block:"nearest"});
       };
       pager.append(button);
