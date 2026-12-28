@@ -666,8 +666,8 @@
     // Keep the existing sidebar and role-specific menus. The profile name
     // opens the shared account view, including for extension workspaces.
     const profileName=byId("userName");
-    profileName.setAttribute("role","button");
-    profileName.setAttribute("aria-label",userName+" · My Account");
+    profileName.setAttribute?.("role","button");
+    profileName.setAttribute?.("aria-label",userName+" · My Account");
     profileName.title="My Account";
     profileName.tabIndex=0;
     profileName.onclick=()=>{
