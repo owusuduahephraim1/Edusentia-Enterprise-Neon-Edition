@@ -217,7 +217,7 @@ async function promote(){
   const probe=await fetch('https://api.edusentia.com/api/public/document-verification?transcript=00000000-0000-4000-8000-000000000000&school=QAZ-999999',{redirect:'error',signal:AbortSignal.timeout(12000)});
   if(probe.status!==200||(await probe.json()).verification?.found!==false)fail('FEES_PROBE_FAILED');
   versionMatchesDeployment(await get(DEP),id);
-  await probeHook(e.SCHOOL_MOMO_WEBHOOK_SECRET,e.GITHUB_SHA);
+  await probeHook(e.SCHOOL_MOMO_WEBHOOK_SECRET,e.GITHUB_SHA,'524ec73dd24484bc0fc133c6448def9a28417e55');
   for(const path of ['fee-destinations','platform/fee-destinations']){
    const r=await fetch('https://api.edusentia.com/api/'+path,{method:'POST',headers:{'Content-Type':'application/json',Origin:'https://app.edusentia.com'},body:'{}',redirect:'error',signal:AbortSignal.timeout(9000)});
    if(![401,403].includes(r.status))fail('ONBOARDING_ACCESS_CONTROL');

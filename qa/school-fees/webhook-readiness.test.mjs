@@ -45,3 +45,25 @@ test('a correct status from an unrecognized deployment is insufficient',async t=
  t.mock.method(globalThis,'fetch',async()=>new Response(null,{status:401}));
  await assert.rejects(probe(key,revision),/unexpected revision/);
 });
+
+const previous='b'.repeat(40);
+function edge(source,status){
+ return Response.json({received:status===200},{status,headers:{'X-Edusentia-Fees-Revision':source}});
+}
+test('a previous signed or invalid edge resets the two-pair window',async t=>{
+ t.mock.method(globalThis,'setTimeout',resolve=>resolve());
+ const replies=[[previous,401],[revision,401],[revision,200],[revision,401],[previous,200],
+   [revision,401],[revision,200],[revision,401],[revision,200]];
+ t.mock.method(globalThis,'fetch',async()=>edge(...replies.shift()));
+ await probe(key,revision,previous);
+ assert.equal(replies.length,0);
+});
+test('a bad prior response, unknown revision or persistent old edge must fail',async t=>{
+ t.mock.method(globalThis,'setTimeout',resolve=>resolve());
+ for(const [source,status,pattern,n] of [[previous,200,/invalid prior response/,1],['c'.repeat(40),401,/unexpected revision/,1],[previous,401,/previous revision persisted/,19]]){
+  const f=t.mock.method(globalThis,'fetch',async()=>edge(source,status));
+  await assert.rejects(probe(key,revision,previous),pattern);
+  assert.equal(f.mock.callCount(),n);
+  f.mock.restore();
+ }
+});

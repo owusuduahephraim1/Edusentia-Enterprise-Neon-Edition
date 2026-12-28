@@ -62,7 +62,8 @@ export async function prepare(e,tenant){
  apply(false);
  return {secrets:{SCHOOL_MOMO_ROUTES,SCHOOL_MOMO_SECRET:e.SCHOOL_MOMO_SECRET,SCHOOL_MOMO_WEBHOOK_SECRET:e.SCHOOL_MOMO_WEBHOOK_SECRET},approve:()=>apply(true)};
 }
-export async function probe(key,revision){
+export async function probe(key,revision,previous){
+ if(previous!==undefined)ensure(/^[a-f0-9]{40}$/.test(previous)&&previous!==revision,'Invalid previous revision');
  ensure(/^[a-f0-9]{40}$/.test(revision),'Invalid webhook revision');
  const body=JSON.stringify({event:'charge.success',data:{reference:'nonpayment-probe'}});
  // Each POST may hit a different edge. An outdated response invalidates
@@ -80,6 +81,12 @@ export async function probe(key,revision){
    const label='School webhook probe failed '+(status===401?'invalid':'signed')+' HTTP '+r.status;
    if(!source&&r.status===403&&(data?.error?.code==='origin_denied'||data?.code==='origin_denied')){
     ensure(attempt<18,label+' prior Worker origin denied');
+    stale=true;
+    break;
+   }
+   if(previous&&source===previous){
+    ensure(r.status===status&&(status===401||data?.received===true),label+' invalid prior response');
+    ensure(attempt<18,label+' previous revision persisted');
     stale=true;
     break;
    }
