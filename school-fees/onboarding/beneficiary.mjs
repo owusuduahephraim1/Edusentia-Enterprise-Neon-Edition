@@ -74,13 +74,19 @@ export async function provision(env,r,wallet,api=provider){
 function distinct(env,wallet,destination){
  check(!legacy(env).some(r=>r.wallet===wallet||(destination&&r.subaccount===destination)));
 }
-async function readyToReplace(sql){
- const [r]=await sql`select not exists(select from school_momo.activation where enabled)
- and not exists(select from school_momo.orders o where state in ('pending','review') or
-   (state='posted' and not exists(select from school_momo.cases c where c.ref=o.ref and c.kind='settlement' and c.status='matched')))
- and not exists(select from school_momo.cases where result='review') ok`;
- return r?.ok===true;
+async function readiness(sql){
+ // One snapshot of the isolated ledger. Never infer clearance from a page of orders.
+ const [r]=await sql`select
+   not exists(select from school_momo.activation where enabled) as inactive,
+   not exists(select from school_momo.orders where state in ('pending','review')) as payments,
+   not exists(select from school_momo.orders o where state='posted'
+     and not exists(select from school_momo.cases c where c.ref=o.ref and c.kind='settlement' and c.status='matched')) as settlements,
+   not exists(select from school_momo.cases where result='review') as exceptions`;
+ const checks={inactive:r?.inactive===true,payments:r?.payments===true,
+   settlements:r?.settlements===true,exceptions:r?.exceptions===true};
+ return {checks,ready:Object.values(checks).every(Boolean)};
 }
+async function readyToReplace(sql){return (await readiness(sql)).ready}
 export async function onboarding(request,env,ctx,platform=false){
  try{
   check(request.method==='POST'&&Number(request.headers.get('content-length')||0)<760000);
@@ -93,8 +99,8 @@ export async function onboarding(request,env,ctx,platform=false){
   if(r)check(r.school===name&&r.code===code);
   if(b.op==='status'){
    const history=r?await master`select phase,changed from platform.fee_destination_log where tenant=${tenant}::uuid and request_id=${r.id} order by version desc limit 6`:[];
-   const ready=await readyToReplace(sql);
-   return json({role,name,code,ready,automatic:env.FEE_CREATE==='yes'&&!!env.FEE_MTN_CODE&&!!env.FEE_MERCHANT_AUTHORIZATION,
+   const {ready,checks}=await readiness(sql);
+   return json({role,name,code,ready,checks,automatic:env.FEE_CREATE==='yes'&&!!env.FEE_MTN_CODE&&!!env.FEE_MERCHANT_AUTHORIZATION,
     request:r?{id:r.id,version:r.version,phase:r.phase,mode:r.mode,last4:r.last4,reason:r.reason,
      signer:r.signer===actor,owner:r.approver===actor,history}:null});
   }
