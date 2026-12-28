@@ -179,11 +179,16 @@
    if(data.staff)panel.insertBefore(filter,list);
    const pageSize=window.EdusentiaShell?.recordPageSize??6;
    let page=0;
+   function settlement(order){
+    if(order.cases?.some(c=>c.kind==='settlement'&&c.status==='matched'&&c.outcome==='matched'))return 'confirmed';
+    if(['review','failed'].includes(order.settlement?.state))return order.settlement.state;
+    return 'waiting';
+   }
    function render(){
    list.replaceChildren();
    if(data.staff && data.approval)window.EdusentiaExecutive?.payments(panel,data.orders);
    const selected=filter.value;
-   const items=data.orders.filter(o=>selected==='all payments'||o.state===selected||o.cases?.some(c=>c.kind===selected));
+   const items=data.orders.filter(o=>selected==='all payments'||o.state===selected||(selected==='settlement'&&o.state==='posted')||o.cases?.some(c=>c.kind===selected));
    if(!items.length&&data.orders.length)list.append(make('p','No matching payments.'));
    for(const order of items.slice(page*pageSize,page*pageSize+pageSize)){
      const row=make('div','');
@@ -198,27 +203,52 @@
      if(order.state==='expired')row.append(make('p','If your wallet was debited, check this payment and contact the accounts office before retrying.'));
      if(order.state==='pending')row.append(make('p','Check your payment before retrying. A MoMo prompt alone does not confirm payment.'));
      for(const receipt of order.receipts)row.append(make('p',(adjusted?'Original receipt · ':'')+receipt.receipt+' · '+money(receipt.pesewas)));
+     if(data.staff&&order.state==='posted'){
+      const phase=settlement(order);
+      const box=make('div','');box.className='settlement-status '+phase;
+      const labels={waiting:'Awaiting settlement',confirmed:'Settlement confirmed',review:'Under review',failed:'Settlement failed'};
+      const notes={waiting:'Edusentia checks Paystack automatically. No record ID is needed.',
+       confirmed:'Paystack matched this payment to a successful payout for the verified school fee wallet.',
+       review:'Automatic verification was inconclusive. The school payment remains posted. We’ll check again.',
+       failed:'Paystack reported a failed payout. Check with the accounts office. The payer should not pay again.'};
+      box.append(make('strong',labels[phase]),make('span',notes[phase]));
+      const checked=order.settlement?.checked_at;
+      if(checked&&phase!=='confirmed')box.append(make('small','Last checked · '+new Date(checked).toLocaleString('en-GB',{timeZone:'Africa/Accra'})+' Ghana time'));
+      row.append(box);
+     }
      for(const item of order.cases||[]){
+       if(item.kind==='settlement')continue;
        const label=make('p',item.kind.toUpperCase()+' · '+item.status+' · '+money(item.amount)+(item.outcome===item.status?'':' · '+item.outcome));
        if(item.outcome==='review')label.append(make('small','Check the provider case before adjusting any balance.'));
        label.className='case '+item.outcome;row.append(label);
      }
      if(data.staff&&data.canAdjust&&order.state==='posted'){
-       row.append(make('small','Look up an existing provider record. A confirmed refund can reopen unpaid balances. This does not send money.'));
+       const details=make('details','');details.className='advanced-reconciliation';
+       details.append(make('summary','Advanced reconciliation'),make('small','Use only for an existing Paystack record. A confirmed refund can reopen unpaid balances. No money is sent.'));
        const form=make('form',''),kind=make('select',''),code=make('input',''),submit=make('button','Verify record'),message=make('p','');
        kind.setAttribute('aria-label','Provider record type');
        for(const k of ['settlement','refund','dispute'])kind.add(new Option(k[0].toUpperCase()+k.slice(1),k));
-       code.required=true;code.inputMode='numeric';code.pattern='[1-9][0-9]{0,15}';code.placeholder='Paystack record ID';code.setAttribute('aria-label',code.placeholder);
+       code.required=true;code.inputMode='numeric';code.pattern='[1-9][0-9]{0,15}';const syncKind=()=>{
+        code.value='';
+        const label={settlement:'Settlement batch ID',refund:'Refund ID',dispute:'Dispute ID'}[kind.value];
+        code.placeholder=label+' (digits only)';code.setAttribute('aria-label','Paystack '+label);
+       };
+       kind.onchange=syncKind;syncKind();
        message.setAttribute('role','status');
        form.onsubmit=async event=>{
-        event.preventDefault();submit.disabled=true;
+        event.preventDefault();if(submit.disabled)return;
+        submit.disabled=kind.disabled=code.disabled=true;
         try{
          const result=await api({op:'reconcile',ref:order.ref,kind:kind.value,id:code.value});
+         if(result.state==='matched'&&kind.value==='settlement'){
+          order.cases=[...(order.cases||[]).filter(c=>c.kind!=='settlement'),{kind:'settlement',status:'matched',outcome:'matched'}];
+          render();return;
+         }
          message.textContent='Result: '+result.state+'. Refresh to see the updated record.';
         }catch{message.textContent='Could not verify this record against the school payment.'}
-        finally{submit.disabled=false}
+        finally{submit.disabled=kind.disabled=code.disabled=false}
        };
-       form.append(kind,code,submit,message);row.append(form);
+       form.append(kind,code,submit,message);details.append(form);row.append(details);
      }
      if(order.state==='pending'||order.state==='expired'){
        const button=make('button','Check payment');button.type='button';

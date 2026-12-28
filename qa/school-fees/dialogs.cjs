@@ -43,6 +43,26 @@ await p.getByRole("button",{name:"Close",exact:true}).click();
 await p.evaluate(()=>{const f=EdusentiaFinanceRuntime;const d=f.dialog('Fee receipt');document.getElementById('financeDialogBody').innerHTML=f.miniTable(['Fee','Paid','Balance'],[['GHS 220.00','GHS 40.00','GHS 180.00']]);d.showModal()});
 await check();
 assert.equal(await p.locator('td[data-tone]').count(),3);
+await p.keyboard.press('Escape');
+await p.evaluate(async()=>{
+ const host=document.getElementById('content');
+ host.replaceChildren();
+ window.fetch=async(_,o)=>{
+  const body=JSON.parse(o.body);
+  if(body.op!=='list')throw Error('Unexpected action');
+  return Response.json({school:'Example School',code:'FQA-000001',staff:true,canAdjust:true,orders:
+    ['waiting','review','failed','confirmed'].map((state,i)=>({
+      state:'posted',ref:'SFEE-FQA-000001-'+String(i).repeat(32),amount:100,created:new Date(),receipts:[],
+      settlement:{state},cases:state==='confirmed'?[{kind:'settlement',status:'matched',outcome:'matched'}]:[]
+    }))});
+ };
+ await mountSchoolFees(host);
+});
+assert.deepEqual(await p.locator('.settlement-status strong').allTextContents(),['Awaiting settlement','Under review','Settlement failed','Settlement confirmed']);
+assert.equal(await p.locator('.advanced-reconciliation input:visible').count(),0);
+await p.locator('.advanced-reconciliation summary').first().click();
+assert.equal(await p.locator('.advanced-reconciliation input:visible').count(),1);
+assert(await p.locator('.school-momo').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
 await p.close();
 }await browser.close()
 })().catch(e=>{console.error(e);process.exit(1)})
