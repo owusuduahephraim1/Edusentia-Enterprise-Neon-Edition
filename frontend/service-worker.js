@@ -1,3 +1,4 @@
+// Refresh school wallet status guidance and approval steps.
 // Refresh school administrator payment workspace and wallet setup.
 // Refresh the accountant overview without duplicate payment reconciliation.
 // Refresh accountant reconciliation cards and expandable payment register.
