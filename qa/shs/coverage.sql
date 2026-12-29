@@ -28,8 +28,8 @@ reset role;
 select 'AUTO '|| (select count(*) from enrollments)||' class enrollments, '||(select count(*) from class_subjects)||' assignments, '||(select count(*) from class_timetable_entries)||' timetable entries, '||(select count(*) from sba_entry_scopes)||' SBA scopes';
 select id as e from public.enrollments where student_id=:'s' \gset
 set local role edusentia_worker_runtime;
-select save_class_subject_assignments_batch(jsonb_build_object('teacher_id',:'prof','active',true,'selections',jsonb_build_array(jsonb_build_object('class_id',:'c','subject_id',:'m'),jsonb_build_object('class_id',:'c','subject_id',:'physics')))) is not null;
-select save_class_timetable_entry(jsonb_build_object('academic_year_id',:'y','class_id',:'c','teacher_id',:'teacher','subject_id',:'physics','day_of_week','Monday','period_start','08:00','period_end','09:00','active',true)) is not null;
+select shs_schedule(jsonb_build_object('programme_id',:'p','academic_year_id',:'y','class_id',:'c','teacher_id',:'teacher','subject_id',:'physics','day_of_week','Monday','period_start','08:00','period_end','09:00'));
+select shs_schedule(jsonb_build_object('programme_id',:'p','academic_year_id',:'y','class_id',:'c','teacher_id',:'teacher','subject_id',:'m','day_of_week','Tuesday','period_start','09:00','period_end','10:00'));
 select 'CHECK timetable entries '||jsonb_array_length(get_class_timetable_console(:'y',:'c')->'entries');
 select sba_standardize_school_scopes(jsonb_build_object('term_id',:'t','action','preview')) as preview \gset
 select sba_standardize_school_scopes(jsonb_build_object('action','apply','term_id',:'t','expected_fingerprint',:'preview'::jsonb->>'fingerprint','selected_scopes',:'preview'::jsonb->'scopes','policy_note','Isolated synthetic school assessment workflow only','confirm','APPROVE FIVE-COMPONENT SBA'));
@@ -78,7 +78,7 @@ reset role;
 do $$begin
  if (select count(*) from subject_results)<>2 or (select count(*) from assessment_score_entries)<>10
    or (select count(*) from sba_score_submissions where status='approved')<>2
-   or (select count(*) from class_timetable_entries)<>1 then
+   or (select count(*) from class_timetable_entries)<>2 then
    raise exception 'Incomplete SHS assessment or timetable';
  end if;
 end $$;
@@ -87,6 +87,8 @@ insert into public.students(admission_no,first_name,last_name,gender) values ('Q
 insert into public.enrollments(student_id,academic_year_id,class_id) values(:'other',:'y',:'c');
 set local role edusentia_worker_runtime;
 select 'CHECK Physics roster with second learner lacking programme '||jsonb_array_length(sba_workspace('roster',:'scope'::jsonb||jsonb_build_object('subject_id',:'physics'))->'rows');
+select sba_workspace('roster',:'scope'::jsonb||jsonb_build_object('subject_id',:'physics')) as filtered \gset
+select 1/(jsonb_array_length(:'filtered'::jsonb->'rows')=1)::integer;
 select set_config('qa.student',:'s',true);
 do $$begin
  perform issue_student_transcript(current_setting('qa.student')::uuid);
@@ -98,6 +100,9 @@ set local role edusentia_worker_runtime;
 select save_student(jsonb_build_object('student',jsonb_build_object('id',:'s','updated_at',:'revision','admission_no','QA-03','first_name','Synthetic','last_name','Learner','gender','Male','status','graduated'),'guardian','{}'::jsonb,'enrollment','{}'::jsonb,'reason','Isolated QA graduation test')) is not null;
 reset role;
 select 'CHECK student status '||s.status::text||' and programme status '||p.status from students s join student_programme_enrollments p on p.student_id=s.id where s.id=:'s';
+do $$begin
+ if not exists(select 1 from student_programme_enrollments where status='completed') then raise exception 'Graduation not synchronized';end if;
+end$$;
 rollback to before_checks;
 reset role;
 insert into authn.users(email,display_name) values('class@shs.synthetic.invalid','Synthetic Class Teacher') returning id as ct \gset
@@ -121,6 +126,8 @@ select issue_student_transcript(:'s','Synthetic QA') is not null as issued \gset
 reset role;
 select 'CHECK next class '||(select count(*) from enrollments where academic_year_id=:'y2')||' next programme '||(select count(*) from student_programme_enrollments where academic_year_id=:'y2');
 do $$begin
+ if not exists(select 1 from shs_study_plans where level_name='Form 2' and source='promotion') then raise exception 'SHS progression missing';end if;
+ if not exists(select 1 from report_revisions where snapshot#>>'{student,shs_plan,programme}'='Science' and snapshot#>>'{results,0,subject_category}' is not null) then raise exception 'Missing SHS report labels';end if;
  if (select count(*) from enrollments where active and deleted_at is null and class_id in (select id from classes where name='SHS 2 Science'))<>1 or (select count(*) from student_reports where status='published')<>1 then raise exception 'Publication or promotion failed';end if;
 end $$;
 rollback;

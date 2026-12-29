@@ -222,6 +222,22 @@ export async function route(request:Request,env:Env,requestId:string):Promise<Re
     return json(result);
   }
 
+  if(p==="/api/academics/shs/paths"&&(method==="GET"||method==="POST")){
+    requireRole(ctx,["system_admin","principal"]);
+    if(method==="GET"){
+      const [rows]=await tenantTx<any[]>(sql,ctx,txn=>[txn`select public.shs_plan_console() result`]);
+      return json({ok:true,result:(rows[0] as any).result});
+    }
+    if(ctx.assuranceLevel<2)return error("mfa_required","Verify MFA to update SHS placements and schedules",403,requestId);
+    const body=await readJson<any>(request);
+    if(!["place","schedule"].includes(body?.action)||!body.payload||typeof body.payload!=="object"||Array.isArray(body.payload))
+      return error("validation_error","Choose a valid SHS action",422,requestId);
+    const input=JSON.stringify(body.payload);
+    if(input.length>12000)return error("validation_error","Check the submitted selections",422,requestId);
+    const [rows]=await tenantTx<any[]>(sql,ctx,txn=>[body.action==="place"?
+      txn`select public.shs_place(${input}::jsonb) result`:txn`select public.shs_schedule(${input}::jsonb) result`]);
+    return json({ok:true,result:(rows[0] as any).result});
+  }
   if(method==="GET"&&p==="/api/academics/shs"){
     requireRole(ctx,["system_admin","principal"]);
     const [rows]=await tenantTx<any[]>(sql,ctx,txn=>[txn`select public.neon_shs_academic_console() result`]);

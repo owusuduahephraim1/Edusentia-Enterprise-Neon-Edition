@@ -191,4 +191,35 @@ begin
  end loop;
 end $patch$;
 insert into app.schema_migrations(version) values('0129_shs_learning_paths') on conflict do nothing;
+
+-- Assignment and lesson share a transaction. A clash must leave no partial assignment.
+create or replace function public.shs_schedule(payload jsonb)
+returns jsonb language plpgsql security definer set search_path=pg_catalog,public as $$
+declare
+ cl uuid:=(payload->>'class_id')::uuid; yr uuid:=(payload->>'academic_year_id')::uuid;
+ sid uuid:=(payload->>'subject_id')::uuid; tid uuid:=(payload->>'teacher_id')::uuid;
+ prof uuid; assigned uuid; selected uuid:=(payload->>'programme_id')::uuid;
+begin
+ perform public.neon_shs_academic_console();
+ perform public.require_sensitive_access();
+ if not coalesce(public.license_write_allowed(),false) then raise exception 'Read only' using errcode='42501';end if;
+ if not exists(select 1 from public.shs_study_plans p join public.student_programme_enrollments e on e.id=p.programme_enrollment_id
+ where p.class_id=cl and p.year_id=yr and e.programme_id=selected and p.subjects ? sid::text and not p.needs_review and e.status='active')
+ then raise exception 'Choose a placed programme subject' using errcode='22023';end if;
+ select t.profile_id into prof from public.teachers t join public.profiles p on p.id=t.profile_id where t.id=tid
+ and t.active and t.deleted_at is null and p.active and p.role::text in ('class_teacher','subject_teacher');
+ if prof is null then raise exception 'Choose an active teacher account' using errcode='22023';end if;
+ perform 1 from public.classes where id=cl for update;
+ select teacher_id into assigned from public.class_subjects where class_id=cl and subject_id=sid and active;
+ if assigned is not null and assigned<>prof then raise exception 'This class subject already has a teacher. Review Classes and Subjects first.' using errcode='22023';end if;
+ if assigned is null then
+  perform public.save_class_subject_assignments_batch(jsonb_build_object('teacher_id',prof,'active',true,'selections',
+   jsonb_build_array(jsonb_build_object('class_id',cl,'subject_id',sid))));
+ end if;
+ perform public.save_class_timetable_entry(jsonb_build_object('academic_year_id',yr,'class_id',cl,'teacher_id',tid,'subject_id',sid,
+ 'day_of_week',payload->>'day_of_week','period_start',payload->>'period_start','period_end',payload->>'period_end','active',true));
+ return jsonb_build_object('saved',true);
+end $$;
+revoke all on function public.shs_schedule(jsonb) from public;
+grant execute on function public.shs_schedule(jsonb) to edusentia_worker_runtime;
 commit;
