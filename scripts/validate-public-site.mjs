@@ -147,3 +147,10 @@ assert.match(demo, /connect-src 'none'/);
 assert.match(demo, /script-src 'sha256-/);
 assert.doesNotMatch(demo, /script-src[^;]*'unsafe-inline'/);
 assert.match(demo, /Sunridge Academy/);
+// Demo Play shares one document across the lobby and all six role routes.
+// Its offline policy only allows embedded images and blob URLs.
+const demoHead=demo.split("</head>",1)[0];
+const demoMark=fs.readFileSync(path.join(root,"assets/edusentia-mark.svg")).toString("base64");
+assert.ok(demoHead.includes(`<link rel="icon" type="image/svg+xml" sizes="any" href="data:image/svg+xml;base64,${demoMark}">`),
+  "Demo Play must embed the current Edusentia favicon");
+assert.match(demoHead,/img-src [^;]*data:/,"Demo Play must allow its embedded favicon");
