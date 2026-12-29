@@ -105,8 +105,8 @@ try{
    return {reference:tx.reference,authorization_url:'https://checkout.paystack.com/fixture'};
   }
   if(url==='transaction/verify/'+tx.reference)return tx;
-  if(url==='settlement?subaccount='+route.subaccount+'&perPage=100')return Array.from({length:100},()=>({id:9}));
-  if(url==='settlement?subaccount='+route.subaccount+'&perPage=100&page=2')return [{id:route.pilotHolder?33:22,status:'success',domain:'live',currency:'GHS',subaccount:44}];
+  if(url==='settlement?subaccount='+dest.id+'&perPage=100')return Array.from({length:100},()=>({id:9}));
+  if(url==='settlement?subaccount='+dest.id+'&perPage=100&page=2')return [{id:route.pilotHolder?33:22,status:'success',domain:'live',currency:'GHS',subaccount:44}];
   if(url==='settlement/'+(route.pilotHolder?33:22)+'/transactions?perPage=100')return [tx];
   if(url==='refund/24'||url==='refund/25')return {transaction:tx.id,id:Number(url.slice(7)),domain:'live',currency:'GHS',amount:url==='refund/24'?325:675,status:'processed'};
   if(url==='refund/23')return {transaction:tx.id,id:23,domain:'live',currency:'GHS',amount:tx.amount,status:'processed'};

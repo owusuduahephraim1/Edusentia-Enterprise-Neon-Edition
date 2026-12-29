@@ -16,7 +16,7 @@ with sync_playwright() as p:
     const op=JSON.parse(opts.body);
     window.last=op;
     return {ok:true,json:async()=>op.op==='list'?{staff:role!=='parent',canAdjust:true,school:'Mock School',code:'MCK-000001',
-    orders:[{state:'posted',amount:100,created:'2026-12-20',ref:'SFEE-MCK-000001-'+'a'.repeat(32),receipts:[],settlement:{state:'review'},reviewRole:role,payoutReview:role==='accountant'?{submitted:new Date().toISOString(),id:'mock'}:null}]}:{state:role==='admin'?'pending':'matched'}};
+    orders:[{state:'posted',amount:100,created:'2026-12-20',ref:'SFEE-MCK-000001-'+'a'.repeat(32),receipts:[],settlement:{state:role==='admin'?'waiting':'review'},reviewRole:role,payoutReview:role==='accountant'?{submitted:new Date().toISOString(),id:'mock'}:null}]}:{state:role==='admin'?'pending':'matched'}};
    };
    await window.mountSchoolFees(document.querySelector('main'))
    }""",role)

@@ -107,3 +107,14 @@
 .school-momo .advanced-reconciliation form button:first-of-type{grid-column:auto}
 .school-momo .advanced-reconciliation [role=status]{grid-column:1/-1}
 .school-momo .advanced-reconciliation [role=status]:empty{display:none}
+
+.school-momo .payment .payout-evidence{margin:12px 0;border-color:#bfd5ef;background:#f7fbff}
+.school-momo .payout-evidence summary{color:#0b4f9c;font-weight:750}
+.school-momo .payout-evidence p{font-size:14px;line-height:1.55;color:#354e70;margin:0 0 12px}
+.school-momo .payout-evidence form{gap:12px;align-items:stretch}
+.school-momo .payout-evidence label{background:white;font-size:13px;gap:8px;padding:12px}
+.school-momo .payout-evidence .payout-attest{display:flex;grid-column:1/-1;align-items:flex-start;line-height:1.55;font-weight:550}
+.school-momo .payout-evidence input[type=checkbox]{flex:0 0 20px;width:20px;height:20px;min-height:20px;padding:0;margin:0;accent-color:#0b4f9c}
+.school-momo .payout-evidence form button[type=submit]{background:#075aaa;color:#fff;grid-column:1/-1}
+.school-momo .payout-evidence form button.payout-close{grid-column:1/-1;color:#9c2936;border-color:#ebc4c9;background:#fff}
+.school-momo .payout-evidence [role=status]:not(:empty){padding:12px;border-radius:10px;background:#e5efff;color:#153c77}

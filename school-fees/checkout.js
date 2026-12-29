@@ -186,7 +186,7 @@
      return;
     }
     if(!order.reviewRole||settlement(order)==='confirmed'||order.cases?.length)return;
-    if(!pending&&(!admin||settlement(order)!=='review'))return;
+    if(!pending&&(!admin||!['waiting','review'].includes(settlement(order))))return;
     const details=make('details',''),form=make('form',''),message=make('p','');
     details.className='advanced-reconciliation payout-evidence';
     details.open=!!pending;
