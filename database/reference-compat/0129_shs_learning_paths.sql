@@ -172,10 +172,17 @@ create trigger shs_publish_scope before update of status on public.student_repor
 -- Extend certified RPCs in place, retaining their existing ACLs, role checks and history.
 -- Refuse to install on unknown definitions instead of silently skipping a filter.
 do $patch$
-declare rec record; src text; fn regprocedure;
+declare rec record; src text; fn regprocedure; workspace_name text:='sba_workspace';
 begin
+ -- Existing releases route SBA intervention requests through a wrapper.
+ -- Modify the implementation it actually calls, preserving the intervention checks.
+ if exists(select 1 from pg_proc where oid=to_regprocedure('public.sba_workspace(text,jsonb)')
+           and strpos(prosrc,'public.sba_workspace_core_0117(')>0) then
+   workspace_name:='sba_workspace_core_0117';
+ end if;
  for rec in select * from (values
- ('sba_workspace','e.class_id=v_class','public.shs_subject_allowed(e.id,v_subject) AND e.class_id=v_class'),
+ (workspace_name,'e.class_id=v_scope_class','public.shs_subject_allowed(e.id,v_scope_subject) AND e.class_id=v_scope_class'),
+ (workspace_name,'e.class_id=v_class','public.shs_subject_allowed(e.id,v_subject) AND e.class_id=v_class'),
  ('sba_import','e.class_id=v_class','public.shs_subject_allowed(e.id,v_subject) AND e.class_id=v_class'),
  ('transition_report_status','cs.active and sr.id is null','cs.active and public.shs_subject_allowed(r.enrollment_id,cs.subject_id) and sr.id is null'),
  ('report_promotion_evaluation','cs.class_id=source_class_id and cs.active','cs.class_id=source_class_id and cs.active and public.shs_subject_allowed((select enrollment_id from public.student_reports where id=target_report_id),cs.subject_id)'),
@@ -186,6 +193,7 @@ begin
  ) x(n,needle,replacement) loop
   select oid::regprocedure,pg_get_functiondef(oid) into strict fn,src from pg_proc where pronamespace='public'::regnamespace and proname=rec.n;
   if strpos(src,rec.replacement)>0 then continue;end if;
+  if rec.needle='e.class_id=v_scope_class' and strpos(src,rec.needle)=0 then continue;end if;
   if strpos(src,rec.needle)=0 then raise exception 'Unexpected academic function %',fn;end if;
   execute replace(src,rec.needle,rec.replacement);
  end loop;

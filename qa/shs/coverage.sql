@@ -161,7 +161,25 @@ end $$;
 create temporary table saved_academic_state as
  select (select jsonb_agg(to_jsonb(p) order by enrollment_id) from shs_study_plans p) as plans,
         (select jsonb_agg(to_jsonb(r) order by id) from report_revisions r) as revisions;
-\i :reinstall
+-- Reproduce the existing intervention wrapper on a populated scratch school.
+-- Remove only the synthetic implementation's filters to simulate its first update.
+alter function public.sba_workspace(text,jsonb) rename to sba_workspace_core_0117;
+do $$declare src text;
+begin
+ src:=pg_get_functiondef('public.sba_workspace_core_0117(text,jsonb)'::regprocedure);
+ execute replace(replace(src,'public.shs_subject_allowed(e.id,v_subject) AND ',''),'public.shs_subject_allowed(e.id,v_scope_subject) AND ','');
+end $$;
+create function public.sba_workspace(p_action text,p_payload jsonb default '{}'::jsonb)
+returns jsonb language plpgsql as $$
+begin
+ return public.sba_workspace_core_0117(p_action,p_payload);
+end $$;
+\\i :reinstall
+do $$begin
+ if strpos(pg_get_functiondef('public.sba_workspace_core_0117(text,jsonb)'::regprocedure),'shs_subject_allowed(e.id,v_subject)')=0
+ or strpos(pg_get_functiondef('public.sba_workspace(text,jsonb)'::regprocedure),'public.sba_workspace_core_0117(')=0
+ then raise exception 'Missing SBA core filtering or intervention wrapper';end if;
+end $$;
 do $$begin
  if exists(select 1 from saved_academic_state where
   plans is distinct from (select jsonb_agg(to_jsonb(p) order by enrollment_id) from shs_study_plans p)
