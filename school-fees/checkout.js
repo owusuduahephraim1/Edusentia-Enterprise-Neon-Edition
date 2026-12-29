@@ -446,7 +446,7 @@
    const ref=String(order.ref);
    reference.append(make('b',receipt||'No receipt yet'),make('small',ref.length>32?ref.slice(0,16)+'…'+ref.slice(-10):ref));
    reference.title=ref;
-   const status=make('b',payment),payout=make('b',review?'Review needed':posted?phaseLabel[phase]:'Not posted');
+   const status=make('b',payment),payout=make('b',review?(order.reviewRole==='admin'?'Awaiting review':'Review needed'):posted?phaseLabel[phase]:'Not posted');
    status.className='op-pill '+(posted?'ok':order.state==='pending'?'hold':'issue');
    payout.className='op-pill '+(review?'hold':!posted?'muted':phase==='confirmed'?'ok':phase==='waiting'?'wait':'issue');
    const action=make('span',review&&order.reviewRole==='accountant'?'Review':'Details');action.append(symbol('expand'));
@@ -580,7 +580,7 @@
    split.append(recent,wallet);overview.append(cards,scope,split);
    const settings=panel?.querySelector('.wallet-settings');
    const unavailable=()=>block('sp-card','p','Payment information is unavailable. Check your MFA session and refresh the page.');
-   if(!info)views[1].append(unavailable());
+   if(!info)views[1].replaceChildren(unavailable());
    if(settings){
      panel.className='school-momo sp-settings';
      const expired=data.pilot&&Date.parse(data.pilot.expires)<=Date.now();
@@ -600,6 +600,9 @@
      }
      configuration.append(panel);
      const activation=settings.querySelector('.wallet-actions button:last-child');
+     activation.setAttribute('role','switch');
+     activation.setAttribute('aria-label','Saved Mobile Money activation');
+     activation.setAttribute('aria-checked',String(data.approval.switchedOn??data.enabled));
      const original=activation.onclick;
      activation.onclick=async()=>{
        if(!current()||activation.disabled)return;

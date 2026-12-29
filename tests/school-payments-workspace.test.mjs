@@ -51,7 +51,9 @@ async function scenario(){
   visit(2);check(!find('.sp-pilot').open&&find('.wallet-settings button:last-child').hidden,'expired pilot');
   visit(3);check(work.querySelectorAll('.payment').length===6,'page length');
   find('.op-action').click();
-  check(find('.payout-close').textContent==='Withdraw request'&&!find('.payout-evidence button[type=submit]'),'independent decision only');
+  const pendingForm=find('.payment .payout-evidence');
+  check(pendingForm.querySelector('.payout-close').textContent==='Withdraw request'&&!pendingForm.querySelector('button[type=submit]'),'pending request is withdraw only');
+  check([...work.querySelectorAll('.payout-evidence button[type=submit]')].every(b=>b.textContent==='Submit for independent review'),'admin cannot confirm any payout');
   check(work.scrollWidth<=work.clientWidth+1,'expanded width');
   const input=find('input[type=search]');input.value='REC-3';input.oninput();
   check(work.querySelectorAll('.payment').length===1,'receipt search');
