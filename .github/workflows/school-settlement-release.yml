@@ -8,7 +8,27 @@ on:
 permissions:
   contents: read
 jobs:
+  review-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Verify payout evidence and two-person decisions in scratch PostgreSQL
+        run: |
+          set -euo pipefail
+          node --test qa/school-fees/beneficiary.test.mjs qa/school-fees/webhook-readiness.test.mjs school-fees/settlements/reconciliation.test.mjs
+          sudo systemctl start postgresql
+          sudo -u postgres createdb edusentia_qa_000001
+          qa_dir=$(mktemp -d)
+          cp school-fees/settlements/review{,.test}.sql "$qa_dir/"
+          chmod 755 "$qa_dir"
+          sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d edusentia_qa_000001 -f "$qa_dir/review.test.sql"
   publish:
+    needs: review-tests
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'owusuduahephraim1/Edusentia-Enterprise-Neon-Edition' && github.actor == 'owusuduahephraim1' && github.triggering_actor == github.actor
     concurrency: cloudflare-worker-production
     environment: edusentia-worker-production
@@ -121,12 +141,12 @@ jobs:
           # Rebuild the protected account release before changing settlement lookup.
           node --test school-fees/settlements/reconciliation.test.mjs
           mv school-fees "$RUNNER_TEMP/next-fees"
-          git -C ../release archive c983ca8ac78e33ee087f387b34c6a1b4c0903223 school-fees | tar -x
+          git -C ../release archive dbc67a5053ae023d41de22a01e02cb13b2b58843 school-fees | tar -x
           prior=$(node school-fees/settlements/build.mjs)
           mv school-fees "$RUNNER_TEMP/baseline-fees"
           mv "$RUNNER_TEMP/next-fees" school-fees
           sed -i 's/const released=false;/const released=true;/' "$prior/worker/src/momo.mjs"
-          sed -i "s/__FEES_REVISION__/c983ca8ac78e33ee087f387b34c6a1b4c0903223/" "$prior/worker/src/school-fees.ts"
+          sed -i "s/__FEES_REVISION__/dbc67a5053ae023d41de22a01e02cb13b2b58843/" "$prior/worker/src/school-fees.ts"
           cp -R "$prior/worker/src/." worker/src/
           cp "$prior/worker/tsconfig.json" worker/
           node ../release/scripts/school-account-overlay.mjs
@@ -154,6 +174,15 @@ jobs:
           grep -qF '/api/billing/paystack/webhook' "$RUNNER_TEMP/school-fees/"*.js
           echo 'PASS combined portal and Worker build with isolated fee and subscription endpoints'
 
+      - name: Verify actual pilot payout totals without changing records
+        env:
+          SCHOOL_MOMO_SECRET: ${{ secrets.SCHOOL_MOMO_SECRET }}
+          SCHOOL_MOMO_BENEFICIARY: ${{ secrets.SCHOOL_MOMO_NIPE_BENEFICIARY }}
+        run: node release/school-fees/settlements/preflight.mjs
+      - name: Rehearse and install additive school review schema without reconciling any payment
+        env:
+          BOOTSTRAP_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL || secrets.DATABASE_URL }}
+        run: node release/scripts/install-payout-review.mjs
       - name: Verify serving version and require two webhook pairs after propagation
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -275,12 +304,12 @@ jobs:
           # Rebuild the protected account release before changing settlement lookup.
           node --test school-fees/settlements/reconciliation.test.mjs
           mv school-fees "$RUNNER_TEMP/next-fees"
-          git -C ../release archive c983ca8ac78e33ee087f387b34c6a1b4c0903223 school-fees | tar -x
+          git -C ../release archive dbc67a5053ae023d41de22a01e02cb13b2b58843 school-fees | tar -x
           prior=$(node school-fees/settlements/build.mjs)
           mv school-fees "$RUNNER_TEMP/baseline-fees"
           mv "$RUNNER_TEMP/next-fees" school-fees
           sed -i 's/const released=false;/const released=true;/' "$prior/worker/src/momo.mjs"
-          sed -i "s/__FEES_REVISION__/c983ca8ac78e33ee087f387b34c6a1b4c0903223/" "$prior/worker/src/school-fees.ts"
+          sed -i "s/__FEES_REVISION__/dbc67a5053ae023d41de22a01e02cb13b2b58843/" "$prior/worker/src/school-fees.ts"
           cp -R "$prior/worker/src/." worker/src/
           cp "$prior/worker/tsconfig.json" worker/
           node ../release/scripts/school-account-overlay.mjs

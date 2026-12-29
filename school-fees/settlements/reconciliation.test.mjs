@@ -51,7 +51,7 @@ for(const [name,lookup] of [['manual',api=>evidence(null,s,order,'settlement','9
 }
 test('empty successful payout requires review even when the net amount matches',async()=>{
  const f=fixture();
- const api=(key,path)=>path.includes('/transactions?')?[]:f.api(key,path);
+ const api=(key,path)=>(path.includes('/transactions?')||path.startsWith('transaction?'))?[]:f.api(key,path);
  assert.deepEqual(await discover(api,s,order),{status:'review'});
  await assert.rejects(evidence(null,s,order,'settlement','91',api));
 });
@@ -66,3 +66,48 @@ test('multi-payment payout can include the requested payment on page two',async(
  const api=(key,path)=>path.endsWith('/transactions?perPage=100')?Array(100).fill({reference:'other',id:70}):f.api(key,path);
  assert.equal((await discover(api,s,order)).status,'matched');
 });
+
+import {reviewProof} from '../momo.mjs';
+function review(){
+ const f=fixture();
+ const env={FEE_INDEX_KEY:btoa('x'.repeat(32))};
+ const input={ref:order.ref,net:98,confirmed:true,receipt:'MTN123456',batch:'91'};
+ const o={...order,created:'2025-01-01T12:00:00Z'};
+ f.tx.paid_at='2025-01-01T12:05:00Z';
+ Object.assign(f.batch,{settlement_date:'2025-01-02',total_fees:2,total_processed:100});
+ const api=(k,path)=>path.includes('/transactions?')||path.startsWith('transaction?')?[]:f.api(k,path);
+ return {...f,input,o,env,proof:()=>reviewProof(env,s,o,input,api)};
+}
+test('receipt comparison is deterministic, tenant scoped and does not store the receipt',async()=>{
+ const f=review(),digest=await f.proof();
+ assert.match(digest,/^[0-9a-f]{64}$/);
+ assert.equal(digest,await f.proof());
+ f.input.receipt='MTN123457';
+ assert.notEqual(digest,await f.proof());
+});
+for(const [label,change] of Object.entries({
+ confirmation:f=>f.input.confirmed=false,receipt:f=>f.input.receipt='',tenant:f=>f.o.tenant='other',
+ amount:f=>f.input.net=100,fee:f=>f.batch.total_fees=3,gross:f=>f.batch.total_processed=200,
+ wallet:f=>f.batch.subaccount.id=123,status:f=>f.batch.status='failed',reference:f=>f.input.ref='other',
+ batch:f=>f.input.batch='90',conflict:f=>f.tx.settlement_id=99,group:f=>f.batch.transaction_count=2,
+ date:f=>f.batch.settlement_date='2024-12-31',charge:f=>f.tx.id=555
+}))test('review blocks invalid '+label,async()=>{
+ const f=review();change(f);await assert.rejects(f.proof());
+});
+for(const manual of [true,false]){
+ const run=api=>manual?evidence(null,s,order,'settlement','91',api):discover(api,s,order);
+ for(const scenario of ['valid','ignored filter','conflict','other school','wrong ID','wrong fee']){
+  test((manual?'manual':'scheduled')+' alternate list '+scenario,async()=>{
+   const f=fixture();
+   if(scenario==='conflict')f.member.settlement_id=222;
+   if(scenario==='other school')f.member.subaccount={...f.account,id:222};
+   if(scenario==='wrong ID')f.member.id=333;
+   if(scenario==='wrong fee')f.member.fees=55;
+   const api=(k,path)=>path.includes('/transactions?')?[]:
+    path==='transaction?settlement=91&perPage=100&page=1'?[f.member]:
+    path==='transaction?settlement=2147483647&perPage=100&page=1'?(scenario==='ignored filter'?[f.member]:[]):f.api(k,path);
+   const result=await run(api).catch(()=>null);
+   assert.equal(result?.status==='matched',scenario==='valid');
+  });
+ }
+}

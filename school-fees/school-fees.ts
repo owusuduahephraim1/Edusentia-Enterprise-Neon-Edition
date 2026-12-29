@@ -2,7 +2,7 @@ import type { Env, SessionContext } from './types';
 import { tenantTx } from './db';
 import { tenantDb } from './tenant-db';
 import { json, readJson } from './http';
-import { check, school, selection, provider, wallet, start, verifyCharge, signedV2, evidence } from './momo.mjs';
+import { check, school, selection, provider, wallet, start, verifyCharge, signedV2, evidence, reviewProof } from './momo.mjs';
 
 type FeeEnv=Env&{SCHOOL_MOMO_ROUTES?:string;SCHOOL_MOMO_ENABLED?:string;SCHOOL_MOMO_SECRET?:string;SCHOOL_MOMO_WEBHOOK_SECRET?:string};
 const codeOf=(ref:string)=>{
@@ -100,6 +100,27 @@ export async function schoolFees(request:Request,env:FeeEnv,ctx:SessionContext){
   const bound=await matchesApproval(s,route)&&route.destination===s.subaccount&&
     (!route.personal_pilot||!!route.tester&&!!route.expires_at);
   const reviewer=staff&&ctx.role==='accountant'&&bound&&route.personal_pilot&&route.available&&route.reviewer===ctx.userId;
+  if(body.op==='payoutReview'){
+   check(staff&&codeOf(body.ref)===s.code);
+   const action=body.action;
+   check(admin?(canAdjust&&['submit','withdraw'].includes(action)):(ctx.role==='accountant'&&['approve','decline'].includes(action)));
+   check(action==='submit'?body.ticket==null:/^[a-f0-9-]{36}$/.test(body.ticket));
+   const [o]=await sql`select o.ref,o.tenant,o.created,o.state,o.amount,o.provider_id,o.destination,b.wallet_digest,b.personal_pilot
+    from school_momo.orders o join school_momo.order_binding b using(ref,tenant)
+    where o.tenant=${s.id}::uuid and o.ref=${body.ref}`;
+   check(o);
+   const verify=action==='submit'||action==='approve';
+   let proof:string|null=null;
+   if(verify){
+    const target=school(env,s.code,o.destination);
+    check(await matchesApproval(target,o));
+    proof=await reviewProof(env,target,o,body);
+   }
+   const [[result]]=await tenantTx<any[]>(sql,ctx,tx=>[tx`select school_momo.review_payout(
+    ${s.id}::uuid,${body.ref},${action},${body.ticket??null}::uuid,${verify?body.batch:null},
+    ${o.provider_id},${o.destination},${verify?body.net:null}::bigint,${proof}) state`]);
+   return json({state:result.state});
+  }
   if(body.op==='reviewPilot'){
    check(reviewer&&body.revision===String(route.revision));
    await wallet(env.SCHOOL_MOMO_SECRET,s);
@@ -135,6 +156,17 @@ export async function schoolFees(request:Request,env:FeeEnv,ctx:SessionContext){
        (${cursor}::text is null or (o.created,o.ref)<(select x.created,x.ref from school_momo.orders x
          where x.ref=${cursor} and x.tenant=${s.id}::uuid and (${staff}::boolean or x.payer=${ctx.userId}::uuid)))
       order by created desc,ref desc limit 101`;
+   if(staff&&rows.length){
+    const [installed]=await sql`select to_regclass('school_momo.payout_review_status') is not null ok`;
+    if(installed?.ok){
+     const reviews=await sql`select ref,id,submitted,decision,decided from school_momo.payout_review_status
+      where tenant=${s.id}::uuid and ref in (select jsonb_array_elements_text(${JSON.stringify(rows.map((r:any)=>r.ref))}::jsonb))`;
+     for(const row of rows){
+      row.reviewRole=admin?(canAdjust?'admin':null):'accountant';
+      row.payoutReview=reviews.find((x:any)=>x.ref===row.ref);
+     }
+    }
+   }
    const merchant=admin?await wallet(env.SCHOOL_MOMO_SECRET,s).catch(()=>null):null;
    return json({school:s.name,code:s.code,orders:rows.slice(0,100),more:rows.length>100,canAdjust,staff,enabled:active?.enabled===true&&eligible,
     pilot:route?.tester&&(admin||eligible)?{expires:route.expires_at,available:eligible,

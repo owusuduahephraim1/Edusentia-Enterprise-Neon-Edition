@@ -152,6 +152,44 @@ export function validateAmount(entry,tx,batch){
   if(Number(batch.transaction_count)===1&&batch.total_amount!=null)check(batch.total_amount===net);
  }
 }
+// Paystack documents both views at /docs/payments/settlement-transactions.
+// Only use the alternative when the payout has no rows. Never override conflicting evidence.
+export async function membership(api,key,batch,tx,account){
+ const id=batch.id;
+ check(Number.isSafeInteger(id)&&id>0);
+ const primary='settlement/'+id+'/transactions?perPage=100';
+ const filtered='transaction?settlement='+id+'&perPage=100';
+ for(const path of [primary,filtered]){
+  const alternate=path===filtered;
+  if(alternate&&batch.status!=='success')return 'empty';
+  for(let page=1;page<=5;page++){
+   const rows=await api(key,path+((alternate||page>1)?'&page='+page:''));
+   check(Array.isArray(rows)&&rows.length<=100);
+   if(page===1&&!rows.length)break;
+   for(const row of rows){
+    if(row.reference!==tx.reference&&String(row.id)!==String(tx.id))continue;
+    check(row.reference===tx.reference&&String(row.id)===String(tx.id));
+    validateAmount(row,tx,batch);
+    if(alternate){
+     check(row.domain==='live'&&row.subaccount?.id===account.id&&
+      row.subaccount.subaccount_code===account.subaccount_code&&tx.subaccount.id===account.id);
+     check(row.fees===tx.fees&&Number.isSafeInteger(tx.fees));
+     for(const link of [row.settlement_id,row.settlement?.id??row.settlement,tx.settlement_id,tx.settlement?.id??tx.settlement]){
+      if(link!=null)check(String(link)===String(id));
+     }
+     // Refuse an unfiltered account-wide list if the provider ignores settlement.
+     check(id!==2147483647);
+     const control=await api(key,'transaction?settlement=2147483647&perPage=100&page=1');
+     check(Array.isArray(control)&&control.length===0);
+    }
+    return 'matched';
+   }
+   if(rows.length<100)return 'other';
+   check(page<5);
+  }
+ }
+ return 'empty';
+}
 export async function evidence(key,s,order,kind,id,api=provider){
  check(['settlement','refund','dispute'].includes(kind)&&/^[1-9]\d{0,15}$/.test(String(id))&&Number.isSafeInteger(Number(id)));
  check(order.destination===s.subaccount&&order.state==='posted'&&order.provider_id);
@@ -164,8 +202,7 @@ export async function evidence(key,s,order,kind,id,api=provider){
    requireWallet(account,s);
    const batch=await findRecord(api,key,settlementList(account),x=>String(x.id)===String(id));
    check(batch?.status==='success'&&scopedBatch(batch,account,s));
-   const entry=await findRecord(api,key,'settlement/'+id+'/transactions?perPage=100',x=>x.reference===order.ref&&String(x.id)===verified.id);
-   validateAmount(entry,tx,batch);
+   check(await membership(api,key,batch,tx,account)==='matched');
    return {kind,id:String(id),status:'matched',amount:verified.amount};
  }
  const record=await api(key,kind+'/'+id);
@@ -202,4 +239,36 @@ export async function signedV2(bytes,header,secret,now=Math.floor(Date.now()/100
   if(await crypto.subtle.verify('HMAC',k,sig,msg))return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
  }
  throw Error('Invalid signature');
+}
+
+// Exceptional path for a single net payout when both Paystack membership views are empty.
+// Each signer checks the same payout independently. No wallet receipt is saved in plaintext.
+export async function reviewProof(env,s,o,input,api=provider){
+ const {batch,receipt,net,confirmed}=input;
+ check(confirmed===true&&typeof batch==='string'&&/^[1-9][0-9]{0,15}$/.test(batch)&&Number.isSafeInteger(Number(batch)));
+ check(typeof receipt==='string'&&/^[A-Z0-9-]{6,64}$/.test(receipt)&&/[0-9]/.test(receipt));
+ check(o.tenant===s.id&&o.destination===s.subaccount&&o.state==='posted'&&o.ref===input.ref);
+ const key=env.SCHOOL_MOMO_SECRET;
+ const tx=await api(key,'transaction/verify/'+encodeURIComponent(o.ref));
+ const charge=verifyCharge(s,o.ref,tx);
+ check(charge.id===o.provider_id&&charge.amount===Number(o.amount));
+ const a=await api(key,'subaccount/'+s.subaccount);
+ requireWallet(a,s);
+ check(tx.subaccount.id===a.id);
+ const b=await findRecord(api,key,settlementList(a),x=>String(x.id)===batch);
+ check(scopedBatch(b,a,s)&&b.status==='success'&&Number.isSafeInteger(net)&&net>0);
+ check(Number.isSafeInteger(tx.fees)&&tx.fees>=0&&net===tx.amount-tx.fees&&b.total_amount===net);
+ check(b.transaction_count==null||Number(b.transaction_count)===1);
+ check(b.total_processed===tx.amount&&b.total_fees===tx.fees);
+ const paid=Date.parse(tx.paid_at||tx.paidAt),settled=Date.parse(b.settlement_date);
+ check(paid>=Date.parse(o.created)&&settled>=paid&&settled<=Date.now()+86400000);
+ for(const link of [tx.settlement_id,tx.settlement?.id??tx.settlement]){
+  if(link!=null)check(String(link)===batch);
+ }
+ check(await membership(api,key,b,tx,a)==='empty');
+ const raw=Uint8Array.from(atob(env.FEE_INDEX_KEY),c=>c.charCodeAt(0));
+ check(raw.length===32&&env.FEE_INDEX_KEY!==env.FEE_VAULT_KEY);
+ const hmac=await crypto.subtle.importKey('raw',raw,{name:'HMAC',hash:'SHA-256'},false,['sign']);
+ const digest=await crypto.subtle.sign('HMAC',hmac,new TextEncoder().encode('payout-receipt-v1:'+s.id+':'+receipt));
+ return Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('');
 }

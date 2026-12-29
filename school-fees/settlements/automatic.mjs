@@ -1,5 +1,5 @@
 // Read-only provider calls. The existing ledger procedure alone records a match.
-import {check,school,requireWallet,verifyCharge,evidence,scopedBatch,validateAmount,settlementList} from '../momo.mjs';
+import {check,school,requireWallet,verifyCharge,evidence,scopedBatch,membership,settlementList} from '../momo.mjs';
 
 export async function discover(api,s,o){
  check(o.state==='posted'&&o.destination===s.subaccount&&o.tenant===s.id);
@@ -24,16 +24,11 @@ export async function discover(api,s,o){
   if(b.status==='pending'||b.status==='processing')continue;
   check(b.status==='success'||b.status==='failed');
   if(b.createdAt&&Date.parse(b.createdAt)<Date.parse(o.created))continue;
-  let hasMembers=false;
-  for await(const item of pages('settlement/'+b.id+'/transactions?perPage=100')){
-   hasMembers=true;
-   if(item.reference!==o.ref&&String(item.id)!==charge.id)continue;
-   check(item.reference===o.ref&&String(item.id)===charge.id);
-   validateAmount(item,tx,b);
-   if(b.status==='failed'){failed=true;break}
-   return evidence(null,s,o,'settlement',String(b.id),api);
-  }
-  if(!hasMembers&&b.status==='success')missingMembers=true;
+  const result=await membership(api,null,b,tx,account);
+  if(result==='empty'&&b.status==='success')missingMembers=true;
+  if(result!=='matched')continue;
+  if(b.status==='failed'){failed=true;continue}
+  return evidence(null,s,o,'settlement',String(b.id),api);
  }
  if(missingMembers&&!failed)return {status:'review'};
  return {status:failed?'failed':'waiting'};
