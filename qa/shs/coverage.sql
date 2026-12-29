@@ -1,9 +1,11 @@
 -- Run only on the freshly initialized synthetic SHS database.
 do $$begin if current_database() not like 'edusentia_lifecycle_shs_%' then raise exception 'Synthetic SHS only';end if;end$$;
+select 1;
 begin;
 select id as tenant_id from app.tenants \gset
 select id as admin_id from authn.users where email like 'admin@%.synthetic.invalid' \gset
 insert into authn.users(email,display_name) values('teacher@shs.synthetic.invalid','Synthetic Teacher') returning id as prof \gset
+insert into app.tenant_memberships(tenant_id,user_id,role,status,mfa_required) values(:'tenant_id',:'prof','subject_teacher','active',false);
 insert into public.profiles(id,full_name,role) values(:'prof','Synthetic Teacher','subject_teacher') on conflict(id) do update set role='subject_teacher';
 insert into public.teachers(profile_id,staff_no,first_name,last_name,gender) values(:'prof','QAT1','QA','Teacher','Male') returning id as teacher \gset
 insert into public.classes(name,level_order) values ('SHS 1 Science',101) returning id as c \gset
@@ -26,7 +28,21 @@ select 'AUTO '|| (select count(*) from enrollments)||' class enrollments, '||(se
 insert into public.enrollments(student_id,academic_year_id,class_id) values(:'s',:'y',:'c') returning id as e \gset
 set local role edusentia_worker_runtime;
 select save_class_subject_assignments_batch(jsonb_build_object('teacher_id',:'prof','active',true,'selections',jsonb_build_array(jsonb_build_object('class_id',:'c','subject_id',:'m'),jsonb_build_object('class_id',:'c','subject_id',:'physics')))) is not null;
-select 'SBA '||sba_standardize_school_scopes(jsonb_build_object('term_id',:'t','action','preview'))::text;
-select save_class_timetable_entry(jsonb_build_object('academic_year_id',:'y','class_id',:'c','teacher_id',:'teacher','subject_id',:'physics','day_of_week',1,'period_start','08:00','period_end','09:00','active',true)) is not null;
-select 'TIMETABLE '||get_class_timetable_console(:'y',:'c')::text;
+select save_class_timetable_entry(jsonb_build_object('academic_year_id',:'y','class_id',:'c','teacher_id',:'teacher','subject_id',:'physics','day_of_week','Monday','period_start','08:00','period_end','09:00','active',true)) is not null;
+select 'CHECK timetable entries '||jsonb_array_length(get_class_timetable_console(:'y',:'c')->'entries');
+select sba_standardize_school_scopes(jsonb_build_object('term_id',:'t','action','preview')) as preview \gset
+select sba_standardize_school_scopes(jsonb_build_object('action','apply','term_id',:'t','expected_fingerprint',:'preview'::jsonb->>'fingerprint','selected_scopes',:'preview'::jsonb->'scopes','policy_note','Isolated synthetic school assessment workflow only','confirm','APPROVE FIVE-COMPONENT SBA'));
+select jsonb_build_object('term_id',:'t','class_id',:'c','subject_id',:'physics') as scope \gset
+select sba_workspace('preview_scope',:'scope') as review \gset
+select sba_workspace('configure',:'scope'::jsonb||jsonb_build_object('enabled',true,'expected_scheme_id',:'review'::jsonb->>'scheme_id','policy_note','Synthetic school assessment workflow only'));
+reset role;
+set local role edusentia_worker_runtime;
+select app.set_request_context(:'tenant_id',:'prof','subject_teacher',2::smallint);
+select sba_workspace('roster',:'scope') as roster \gset
+select 'CHECK roster '||jsonb_array_length(:'roster'::jsonb->'rows')||' learners';
+select sba_workspace('save',:'scope'::jsonb||jsonb_build_object('enrollment_id',:'e','expected_version',0,'request_id',gen_random_uuid(),'components',(select jsonb_agg(jsonb_build_object('component_id',r->>'id','raw_score',(r->>'maximum_score')::numeric*0.8)) from jsonb_array_elements(:'roster'::jsonb->'components') r))) as saved \gset
+select 'CHECK weighted score '||(:'saved'::jsonb->>'total_score');
+reset role;
+select 'CHECK reports '||count(*) from student_reports;
 rollback;
+
