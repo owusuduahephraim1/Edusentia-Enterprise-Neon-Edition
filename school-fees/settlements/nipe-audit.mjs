@@ -18,40 +18,42 @@ async function main(){
  const a=await read('wallet','subaccount/'+code);
  if(!a||a.subaccount_code!==code||!Number.isSafeInteger(a.id))throw Error();
  console.log('wallet checks',walletIssues(a,s));
+ const fields=['settlement','settlement_id','settlements','settlementId','settlement_date','transaction_count','transactions','transaction_ids','total_amount','total_processed','total_fees','fees','fees_split','split','subaccount','subaccount_id','batch','batch_id','payout','payout_id','transaction','transaction_id','count','reference','id','subaccount_code','amount','shares','settled','status','type'];
+ function shape(x,prefix='',depth=0){
+  if(!x||typeof x!=='object'||depth>4)return;
+  for(const k of fields){
+   const v=x[k];if(v==null)continue;
+   console.log(prefix+k,Array.isArray(v)?'array '+v.length:typeof v,String(v)===batch?'matches payout':'');
+   shape(Array.isArray(v)?v[0]:v,prefix+k+'.',depth+1);
+  }
+ }
  const scoped=b=>({numeric:b?.subaccount===a.id,stringId:b?.subaccount===String(a.id),code:b?.subaccount===code,nestedCode:b?.subaccount?.subaccount_code===code,nestedId:b?.subaccount?.id===a.id,type:typeof b?.subaccount});
- for(const [label,value] of [['code',code],['numeric',a.id]]){
-   const list=await read(label,'settlement?subaccount='+value+'&perPage=100');
-   if(!Array.isArray(list))continue;
-   const b=list.find(x=>String(x.id)===batch);
-   console.log(label,'empty',!list.length,'found',!!b);
-   if(b)console.log('batch',state(b.status),scoped(b),{live:b.domain==='live',ghs:b.currency==='GHS',gross:b.total_amount===100,net:b.total_amount===98,single:Number(b.transaction_count)===1,idType:typeof b.id,early:Date.parse(b.createdAt)<Date.parse('2026-12-27T21:39:11Z')});
+ const list=await read('numeric','settlement?subaccount='+a.id+'&perPage=100');
+ const b=list?.find(x=>String(x.id)===batch);
+ if(!b||b.subaccount?.id!==a.id||b.subaccount.subaccount_code!==code)throw Error();
+ shape(b,'batch.');
+ const dates='from=2026-12-26T00:00:00.000Z&to=2026-12-30T00:00:00.000Z';
+ const match=x=>typeof x?.reference==='string'&&createHash('sha256').update(x.reference).digest('hex')===hash;
+ let e;
+ for(const [label,path] of [
+  ['bare','settlement/'+batch+'/transactions'],
+  ['dated','settlement/'+batch+'/transactions?page=1&perPage=100&'+dates],
+  ['datedNumeric','settlement/'+batch+'/transactions?page=1&perPage=100&subaccount='+a.id+'&'+dates],
+  ['payments','transaction?perPage=100&from=2026-12-27T21:35:00.000Z&to=2026-12-27T21:45:00.000Z&status=success']
+ ]){
+  const data=await read(label,path);
+  if(!Array.isArray(data))continue;
+  const row=data.find(x=>match(x)||match(x.transaction));
+  console.log(label,'found',!!row);
+  if(row){shape(row,label+'.');e=match(row)?row:row.transaction}
  }
- const entries=[];
- for(const [label,suffix] of [['standard',''],['scoped','&subaccount='+a.id],['byCode','&subaccount='+code]]){
-   const data=await read(label,'settlement/'+batch+'/transactions?perPage=100'+suffix);
-   const rows=Array.isArray(data)?data:data?.transactions;
-   if(!Array.isArray(rows)){console.log(label,'no array');continue}
-   const r=rows[0];
-   const fields=['reference','transaction_reference','transaction','id','transaction_id','amount','currency','fees','status','domain','subaccount','settlement','settlement_id','split'];
-   console.log(label,'rows',rows.length,'fields',fields.filter(k=>r?.[k]!=null),'nested',fields.filter(k=>r?.transaction?.[k]!=null));
-   for(const item of rows){
-     const x=item.transaction?.reference?item.transaction:item;
-     const reference=x.reference??x.transaction_reference;
-     if(typeof reference!=='string')continue;
-     const exact=createHash('sha256').update(reference).digest('hex')===hash;
-     const pilot=/^SFEE-NIS-000001-53b51a[a-f0-9]{21}4dfe4$/.test(reference);
-     console.log(label,'matches',exact,pilot);
-     if(exact||pilot)entries.push({...x,reference});
-   }
- }
- 
- const e=entries[0];
- console.log('reference present',!!e);
- if(!e)return;
+ if(!e)throw Error();
  const t=await read('charge','transaction/verify/'+encodeURIComponent(e.reference));
- if(!t)throw Error();
- console.log('charge settlement',String(t.settlement?.id??t.settlement??t.settlement_id)===batch,typeof t.settlement,typeof t.settlement_id,'member amount',e.amount===98,'id',String(e.transaction_id??e.transaction)===String(t.id));
- console.log('member',state(e.status),scoped(e),{idMatch:String(t.id)===String(e.id),ghs:e.currency==='GHS',amount:e.amount===100,liveOrAbsent:e.domain==null||e.domain==='live',feeMatch:e.fees==null||e.fees===t.fees});
+ if(!match(t)||!Number.isSafeInteger(t.id))throw Error();
+ shape(t,'verified.');
+ const detail=await read('detail','transaction/'+t.id);
+ if(match(detail))shape(detail,'detail.');
+ console.log('batch contains charge',[b.transactions,b.transaction_ids].some(rows=>Array.isArray(rows)&&rows.some(x=>match(x)||x===t.id||x?.id===t.id)));
  console.log('verified charge',state(t.status),scoped(t),{live:t.domain==='live',ghs:t.currency==='GHS',amount:t.amount===100,fee:t.fees===2,splitNet:t.split?.shares?.subaccount===98,shareType:typeof t.split?.shares?.subaccount,purpose:t.metadata?.purpose==='school-fee',mobile:t.channel==='mobile_money'});
 }
 main().catch(()=>{console.error('Read-only provider inspection incomplete');process.exitCode=1});

@@ -14,7 +14,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - name: Compare scoped and standard payout membership for the single pilot
+      - name: Check direct transaction linkage and dated payout membership for the pilot
         env:
           SCHOOL_MOMO_SECRET: ${{ secrets.SCHOOL_MOMO_SECRET }}
           SCHOOL_MOMO_BENEFICIARY: ${{ secrets.SCHOOL_MOMO_NIPE_BENEFICIARY }}
