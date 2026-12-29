@@ -20,7 +20,7 @@ const scoped=before(paths,'    if(method==="GET"){',[
   '    if(access?.[0]?.institution_type!=="senior_high")return error("forbidden","Senior High workspace unavailable",403,requestId);',
   ''
 ].join('\n'));
-write('worker/src/routes.ts',before(load('routes'),old,scoped));
+write('worker/src/routes.ts',before(before(load('routes'),'t.institution_type,coalesce(t.settings,',"to_regprocedure('public.shs_plan_console()') is not null as academic_paths_enabled,"),old,scoped));
 const qa=load('ghana-standards','../qa-source');
 let gh=load('ghana-standards');
 const helper=extract(qa,'async function registeredType','async function read(')
