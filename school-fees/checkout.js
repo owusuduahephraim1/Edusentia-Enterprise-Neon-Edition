@@ -7,20 +7,7 @@
    if(!res.ok)throw Error('Check your payment history before trying again.');
    return res.json();
  }
- window.mountSchoolFees=async(host,children=[])=>{
-   const data=await api({op:'list'}).catch(()=>null);
-   if(!host.isConnected||!Array.isArray(data?.orders))return;
-   if(host.querySelector('.school-momo'))return;
-   const checkout=host.closest('.gw-checkout');
-   const panel=make('section','');panel.className='school-momo';
-   panel.append(make('strong',(checkout?'':'Pay school fees · ')+data.school+' · '+data.code),make('p','Mobile Money only · GHS · Confirm the school before paying.'));
-   // The family workspace routes unknown bubbling forms to account security.
-   panel.addEventListener('submit',event=>event.stopPropagation());
-   host.append(panel);
-   const pilot=data.pilot;
-   const beneficiary=pilot?.personal&&pilot.holder?'Temporary MTN wallet holder · '+pilot.holder:'';
-   if(beneficiary)panel.append(make('p',beneficiary));
-   if(data.approval?.awaitingReview)panel.append(make('p','Waiting for independent accountant review.'));
+ function pilotReview(panel,data){
    if(data.review){
     const r=data.review;
     panel.append(make('h3','Independent pilot review'),
@@ -38,6 +25,33 @@
      panel.append(note,button);
     }
    }
+ }
+ window.mountSchoolFees=async(host,children=[])=>{
+   const data=await api({op:'list'}).catch(()=>null);
+   if(!host.isConnected||!Array.isArray(data?.orders))return;
+   if(host.querySelector('.school-momo'))return;
+   // Accountants reconcile receipts exclusively in Online Payments. The
+   // separately assigned pilot wallet approval still comes from the list API.
+   if(host.closest('.ac #financeTabBody[data-section="overview"]')){
+     if(data.review){
+       const approval=make('section','');
+       approval.className='school-momo';
+       pilotReview(approval,data);
+       host.append(approval);
+     }
+     return;
+   }
+   const checkout=host.closest('.gw-checkout');
+   const panel=make('section','');panel.className='school-momo';
+   panel.append(make('strong',(checkout?'':'Pay school fees · ')+data.school+' · '+data.code),make('p','Mobile Money only · GHS · Confirm the school before paying.'));
+   // The family workspace routes unknown bubbling forms to account security.
+   panel.addEventListener('submit',event=>event.stopPropagation());
+   host.append(panel);
+   const pilot=data.pilot;
+   const beneficiary=pilot?.personal&&pilot.holder?'Temporary MTN wallet holder · '+pilot.holder:'';
+   if(beneficiary)panel.append(make('p',beneficiary));
+   if(data.approval?.awaitingReview)panel.append(make('p','Waiting for independent accountant review.'));
+   pilotReview(panel,data);
    const updates=data.orders.filter(o=>o.updated).sort((a,b)=>Date.parse(b.updated)-Date.parse(a.updated));
    if(updates.length){
     const last=updates[0],info=make('p','Latest update · '+(last.refunded>0?'Net paid '+money(last.net_pesewas):money(last.amount))+' · '+(last.cases?.[0]?.kind||last.state)+' · '+new Date(last.updated).toLocaleString('en-GB',{timeZone:'Africa/Accra'}));

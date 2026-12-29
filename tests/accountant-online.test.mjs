@@ -85,6 +85,27 @@ async function scenario(){
   fail=false;click('Refresh');await tick();check(get('.payment')&&calls.at(-1).filter==='all','retry');
   get('.op-settled').click();await tick();
   check(calls.at(-1).filter==='settled'&&get('.op-settled').getAttribute('aria-pressed')==='true','metric filter');
+  // Render the real overview with an order that would otherwise expose
+  // reconciliation, then check the separate pilot wallet approval.
+  const content=document.createElement('script');
+  content.src='accountant-content.js';
+  await new Promise((resolve,reject)=>{content.onload=resolve;content.onerror=reject;document.head.append(content)});
+  let setup=0;
+  window.schoolSettlementSetup=()=>{setup++};
+  for(const pilot of [false,true]){
+    window.fetch=async()=>({ok:true,json:()=>({staff:true,canAdjust:true,
+      review:pilot?{holder:'Synthetic',last4:'1234',expires:'2027-01-01'}:undefined,
+      orders:[{state:'posted',ref:'test',amount:150,receipts:[],reviewRole:'accountant',payoutReview:{id:'mock',submitted:'2026-12-21'}}]})});
+    host.dataset.section='overview';
+    host.innerHTML='<div class="finance-filterbar"></div>';
+    window.EdusentiaAccountContent.overview(host,{metrics:{}},{});
+    await tick();
+    check(host.querySelector('.ac-accounts')&&host.querySelector('.finance-metrics'),'overview retained');
+    check(!host.querySelector('.payment,.payout-evidence,.advanced-reconciliation')&&!/Reconciliation|Pay school fees|Independent receipt review/i.test(host.innerText),'duplicate ledger on overview');
+    check(host.innerText.includes('Independent pilot review')===pilot,'wallet approval preserved');
+    check(!!host.querySelector('.school-momo')===pilot,'no empty checkout panel');
+  }
+  check(setup===2,'wallet setup retained');
   role='accounts_office';byId('mainNav').append(document.createElement('span'));await tick();
   check(!byId('accountNav-online'),'role change');
 }

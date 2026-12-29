@@ -1,3 +1,4 @@
+// Refresh the accountant overview without duplicate payment reconciliation.
 // Refresh accountant reconciliation cards and expandable payment register.
 // Refresh the accountant Online Payments ledger and sidebar review count.
 // Refresh shared accountant registers and term account actions.
