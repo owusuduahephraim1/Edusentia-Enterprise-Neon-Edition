@@ -140,3 +140,10 @@ assert.doesNotMatch(read("chat-assistant.js"),/\bfetch\(|localStorage|sessionSto
 assert.doesNotMatch(home,/edura\.io|14.day trial|\bschools in \d+ countries\b|live chat with an agent/i,
   "do not copy competitors or invent marketing claims");
 console.log("Edusentia public-site validation passed: 4 pages, 5 high-resolution slideshow images, 30-second transitions, automated chat, accessibility and security checks.");
+
+const demo=read("demo/index.html");
+assert.match(home, /<nav[^>]+id="main-menu"[^>]*>[\s\S]*?href="\/demo\/"[^>]*>[^\n]*Demo Play/);
+assert.match(demo, /connect-src 'none'/);
+assert.match(demo, /script-src 'sha256-/);
+assert.doesNotMatch(demo, /script-src[^;]*'unsafe-inline'/);
+assert.match(demo, /Sunridge Academy/);
