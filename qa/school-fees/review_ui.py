@@ -27,6 +27,10 @@ with sync_playwright() as p:
     for field,val in zip(d.locator('input').all(),['91','0.98','MTN123456']):field.fill(val)
     d.get_by_role('checkbox').check()
     assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+    if role=='accountant':
+     page.evaluate('window.EdusentiaConfirm=async()=>false')
+     d.get_by_text('Decline request').click()
+     assert page.evaluate('last.op')=='list'
     send=d.locator('button[type=submit]')
     send.click()
     assert page.evaluate('last.action')==('submit' if role=='admin' else 'approve')

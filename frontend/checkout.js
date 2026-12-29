@@ -245,7 +245,11 @@
     if(pending){
      const close=make('button',admin?'Withdraw request':'Decline request');
      close.type='button';close.className='payout-close';
-     close.onclick=()=>{if(window.confirm('Close this request without confirming settlement?'))void act(admin?'withdraw':'decline')};
+     close.onclick=async()=>{
+      if(!window.EdusentiaConfirm){message.textContent='Refresh this workspace before closing the review.';return}
+      if(await window.EdusentiaConfirm('Close this request without confirming settlement?',{title:close.textContent,confirmLabel:close.textContent}))
+       await act(admin?'withdraw':'decline');
+     };
      form.append(close);
     }
     details.append(form,message);
