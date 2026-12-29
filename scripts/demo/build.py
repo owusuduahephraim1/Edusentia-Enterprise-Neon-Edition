@@ -21,6 +21,14 @@ def digest(script):
     return "'sha256-" + base64.b64encode(hashlib.sha256(script.encode()).digest()).decode() + "'"
 
 
+def operations(scripts):
+    # A newly introduced backend operation needs a reviewed mock even if
+    # the corresponding route is not one of the browser smoke journeys.
+    names = re.findall(r"""\b(?:certified(?:Rpc)?|rpc|featureEnabled)\s*\(\s*['"`]([a-zA-Z0-9_.:-]+)['"`]""",scripts)
+    endpoints = re.findall(r"""['"`](/api/[a-zA-Z0-9_./-]+)""",scripts)
+    return set(names + endpoints)
+
+
 def build(frontend):
     def read(name):
         path = frontend / name
@@ -58,6 +66,8 @@ def build(frontend):
             raise
         scripts = ''.join('<script>' + f.read_text().removesuffix('\n') + '</script>\n' for f in files)
     require(not re.search(r'</script(?!>\n)',scripts,re.I), 'Unexpected script terminator')
+    added = operations(scripts) - set((HERE / 'services.txt').read_text().splitlines())
+    require(not added, 'Review new demo service dependencies: ' + ', '.join(sorted(added)))
     for marker in ['window.previewEnter=enter','await window.previewCheckout(chosen)','Continue to Paystack (simulation)',
                    'DEMO ONLY   •   NOT A VALID CREDENTIAL','DEMO - NOT VALID']:
         require(marker in scripts, 'Missing offline adapter: ' + marker)

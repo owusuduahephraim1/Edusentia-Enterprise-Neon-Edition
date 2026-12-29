@@ -17,6 +17,16 @@ with tempfile.TemporaryDirectory() as tmp:
             f.write('\n/* sync-test-'+name+' */\n')
     result=build(root)
     assert all('sync-test-'+n in result for n in ['school-admin.js','school-admin.css'])
+    module=root/'school-admin.js'
+    saved=module.read_text()
+    module.write_text(saved+'\ncertified("unreviewed_operation");')
+    try:
+        build(root)
+    except ValueError as error:
+        assert 'unreviewed_operation' in str(error)
+    else:
+        raise AssertionError('Unreviewed RPC accepted')
+    module.write_text(saved)
     index=root/'index.html'
     original=index.read_text()
     index.write_text(original+'<script src="new-service.js"></script>')
