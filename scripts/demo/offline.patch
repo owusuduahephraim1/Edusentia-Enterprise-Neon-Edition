@@ -1,0 +1,543 @@
+--- a/checkout.js
++++ b/checkout.js
+@@ -138,5 +138,5 @@
+        confirm.append(make('p',item.title),make('b','Pay '+money(Math.round(Number(item.input.value)*100))+' · '+item.remaining.textContent));
+       }
+-      const proceed=make('button','Continue to Paystack'),back=make('button','Change amounts');
++      const proceed=make('button','Continue to Paystack (simulation)'),back=make('button','Change amounts');
+       confirm.append(make('h3','Total '+money(chosen.reduce((n,l)=>n+l.pesewas,0))),proceed,back);
+       form.hidden=true;form.after(confirm);
+@@ -152,8 +152,6 @@
+       if(checkout)proceed.textContent='Opening Paystack…';
+       try{
+-       const {url}=await api({op:'start',lines:chosen});
+-       if(host.isConnected&&(!checkout||checkout.open)&&new URL(url).origin==='https://checkout.paystack.com')location.assign(url);
+-       else throw Error('Checkout unavailable.');
+-       }catch(err){
++       if(await window.previewCheckout(chosen)){checkout?.close();await EdusentiaShell.navigate("family_fees");alert("Demo payment recorded locally. No money moved.");}else back.click();
++  }catch(err){
+         proceed.textContent="Checkout not confirmed";
+         const warning=make("p","Check your payment history before trying again. If your wallet was debited, contact the accounts office.");
+--- a/app.js
++++ b/app.js
+@@ -50,8 +50,8 @@
+   const LEGACY_LICENSE_FEATURE_FALLBACKS=Object.freeze({id_cards:"core_records",timetable:"core_records",school_prospectus:"core_records"});
+   function role(){return String(state.session?.membership?.role || state.boot?.capabilities?.role || "").toLowerCase();}
+-  function packageSchoolLogo(){return String(window.EDS_MASTER_CONFIG?.logoPath||"assets/school-logo.png");}
++  function packageSchoolLogo(){return String(window.EDS_MASTER_CONFIG?.logoPath||"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIiByb2xlPSJpbWciIGFyaWEtbGFiZWxsZWRieT0idGl0bGUgZGVzYyI+PHRpdGxlIGlkPSJ0aXRsZSI+RWR1c2VudGlhPC90aXRsZT48ZGVzYyBpZD0iZGVzYyI+RWR1c2VudGlhIHN0eWxpemVkIEUgdGVjaG5vbG9neSBtYXJrPC9kZXNjPjxwYXRoIGZpbGw9IiMxMDVFRDIiIGQ9Ik02NyAxMzIgMTIzIDY3aDgwbC0zMyA0OS0zMyAzMzAtNzIgNTh6Ii8+PHBhdGggZmlsbD0iIzA3Mjg2MyIgZD0iTTE0NCA4NmgyOTlsLTQwIDc1SDEzNHptLTE1IDE1OWgyNTBsLTMxIDc2SDEyMXptLTE0IDE1N2gyNjdsLTQ1IDc3SDEwOHoiLz48cGF0aCBmaWxsPSIjMDBCNTUyIiBkPSJNMTUxIDU0aDI4N2wtMzEgNTFIMTI2eiIvPjwvc3ZnPg==");}
+   async function resolveTenantLogoSource(tenant=state.boot?.tenant||{}){
+     const stored=String(tenant?.settings?.logo_url||tenant?.logo_url||"").trim();
+-    if(!stored||stored==="assets/school-logo.png")return packageSchoolLogo();
++    if(!stored||stored==="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIiByb2xlPSJpbWciIGFyaWEtbGFiZWxsZWRieT0idGl0bGUgZGVzYyI+PHRpdGxlIGlkPSJ0aXRsZSI+RWR1c2VudGlhPC90aXRsZT48ZGVzYyBpZD0iZGVzYyI+RWR1c2VudGlhIHN0eWxpemVkIEUgdGVjaG5vbG9neSBtYXJrPC9kZXNjPjxwYXRoIGZpbGw9IiMxMDVFRDIiIGQ9Ik02NyAxMzIgMTIzIDY3aDgwbC0zMyA0OS0zMyAzMzAtNzIgNTh6Ii8+PHBhdGggZmlsbD0iIzA3Mjg2MyIgZD0iTTE0NCA4NmgyOTlsLTQwIDc1SDEzNHptLTE1IDE1OWgyNTBsLTMxIDc2SDEyMXptLTE0IDE1N2gyNjdsLTQ1IDc3SDEwOHoiLz48cGF0aCBmaWxsPSIjMDBCNTUyIiBkPSJNMTUxIDU0aDI4N2wtMzEgNTFIMTI2eiIvPjwvc3ZnPg==")return packageSchoolLogo();
+     if(!stored.startsWith("tenants/"))return stored;
+     try{
+@@ -1526,24 +1526,3 @@
+   window.addEventListener("offline",()=>setSync("offline","Offline"));
+ 
+-  if("serviceWorker" in navigator){
+-    let swReloading=false;
+-    const refreshServiceWorker=async()=>{
+-      try{
+-        const registration=await navigator.serviceWorker.register("./service-worker.js",{updateViaCache:"none"});
+-        await registration.update();
+-        return registration;
+-      }catch{return null;}
+-    };
+-    navigator.serviceWorker.addEventListener("controllerchange",()=>{
+-      if(swReloading)return;
+-      swReloading=true;
+-      window.location.reload();
+-    });
+-    window.addEventListener("load",()=>{refreshServiceWorker();},{once:true});
+-    window.addEventListener("online",()=>{refreshServiceWorker();});
+-    document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")refreshServiceWorker();});
+-    window.setInterval(()=>{if(!document.hidden&&navigator.onLine)refreshServiceWorker();},60000);
+-  }
+-  if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",boot,{once:true});else boot();
+-})();
+-
++  window.previewEnter=enter;})();
+--- a/report-card-workspace-menu-v9.js
++++ b/report-card-workspace-menu-v9.js
+@@ -30,5 +30,5 @@
+       '<header class="eds-report-shell-head">',
+       '<div class="eds-report-brand">',
+-      '<img src="assets/edusentia-mark.svg" alt="" aria-hidden="true">',
++      '<img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIiByb2xlPSJpbWciIGFyaWEtbGFiZWxsZWRieT0idGl0bGUgZGVzYyI+PHRpdGxlIGlkPSJ0aXRsZSI+RWR1c2VudGlhPC90aXRsZT48ZGVzYyBpZD0iZGVzYyI+RWR1c2VudGlhIHN0eWxpemVkIEUgdGVjaG5vbG9neSBtYXJrPC9kZXNjPjxwYXRoIGZpbGw9IiMxMDVFRDIiIGQ9Ik02NyAxMzIgMTIzIDY3aDgwbC0zMyA0OS0zMyAzMzAtNzIgNTh6Ii8+PHBhdGggZmlsbD0iIzA3Mjg2MyIgZD0iTTE0NCA4NmgyOTlsLTQwIDc1SDEzNHptLTE1IDE1OWgyNTBsLTMxIDc2SDEyMXptLTE0IDE1N2gyNjdsLTQ1IDc3SDEwOHoiLz48cGF0aCBmaWxsPSIjMDBCNTUyIiBkPSJNMTUxIDU0aDI4N2wtMzEgNTFIMTI2eiIvPjwvc3ZnPg==" alt="" aria-hidden="true">',
+       '<div><h2 id="edsReportDialogTitle">Report Card Workspace</h2>',
+       '<p id="edsReportDialogSubtitle">Secure assessment and report workflow</p></div>',
+--- a/official-report-card-template.js
++++ b/official-report-card-template.js
+@@ -246,5 +246,5 @@
+     }finally{host.remove();}
+   }
+-  function publicVerificationUrl(token,school){
++  function publicVerificationUrl(token,school){return "DEMO ONLY - SUNRIDGE ACADEMY - NOT VALID";
+     if(!UUID.test(clean(token)))throw new Error("A published report must have a valid verification token.");
+     const url=new URL("https://verify.edusentia.com/");
+--- a/canonical-report-card-v1.js
++++ b/canonical-report-card-v1.js
+@@ -416,5 +416,5 @@
+       footer(ctx);
+     }
+-    if(index>0)put(ctx,"Page "+(index+1)+" of "+extra.pageCount,556,155,80,7.8,{align:"right",color:"#536884"});
++    ctx.save();ctx.translate(W/2,H/2);ctx.rotate(-.55);ctx.textAlign="center";ctx.font="bold 56px Arial";ctx.fillStyle="rgba(25,70,140,.09)";ctx.fillText("DEMO ONLY",0,0);ctx.restore();if(index>0)put(ctx,"Page "+(index+1)+" of "+extra.pageCount,556,155,80,7.8,{align:"right",color:"#536884"});
+   }
+   async function pdfFromCanvases(canvases){
+--- a/official-transcript-pdf.js
++++ b/official-transcript-pdf.js
+@@ -63,5 +63,5 @@
+  let fontTask;
+  function fonts(){
+-   return fontTask??=fetch("./assets/transcript/fonts-v1.json").then(r=>{
++   return fontTask=fontTask||fetch("./assets/transcript/fonts-v1.json").then(r=>{
+      if(!r.ok)throw Error("Transcript fonts unavailable. Refresh before printing.");
+      return r.json();
+@@ -403,5 +403,5 @@
+  async function loadSchoolLogo(school){
+    const path=clean(school.logo_url||school.logo_path);
+-   if(!path||path==="assets/school-logo.png")return null;
++   if(!path||path==="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIiByb2xlPSJpbWciIGFyaWEtbGFiZWxsZWRieT0idGl0bGUgZGVzYyI+PHRpdGxlIGlkPSJ0aXRsZSI+RWR1c2VudGlhPC90aXRsZT48ZGVzYyBpZD0iZGVzYyI+RWR1c2VudGlhIHN0eWxpemVkIEUgdGVjaG5vbG9neSBtYXJrPC9kZXNjPjxwYXRoIGZpbGw9IiMxMDVFRDIiIGQ9Ik02NyAxMzIgMTIzIDY3aDgwbC0zMyA0OS0zMyAzMzAtNzIgNTh6Ii8+PHBhdGggZmlsbD0iIzA3Mjg2MyIgZD0iTTE0NCA4NmgyOTlsLTQwIDc1SDEzNHptLTE1IDE1OWgyNTBsLTMxIDc2SDEyMXptLTE0IDE1N2gyNjdsLTQ1IDc3SDEwOHoiLz48cGF0aCBmaWxsPSIjMDBCNTUyIiBkPSJNMTUxIDU0aDI4N2wtMzEgNTFIMTI2eiIvPjwvc3ZnPg==")return null;
+    let url,owned=false;
+    if(path.startsWith("tenants/")){
+--- a/edusentia-billing.js
++++ b/edusentia-billing.js
+@@ -163,5 +163,5 @@
+     target.querySelector("#edsBillingCheckout")?.addEventListener("click",async ()=>{
+       if(state.busy||!available||!purchase||!target.isConnected)return;
+-      state.busy=true;state.requestKey ||= crypto.randomUUID();render(target,data);
++      state.busy=true;state.requestKey = state.requestKey || crypto.randomUUID();render(target,data);
+       try{
+         const r=await window.EdusentiaApi.createBillingCheckout({planCode:state.plan,periodType:state.period,requestKey:state.requestKey});
+--- a/parity-enterprise-workspaces.js
++++ b/parity-enterprise-workspaces.js
+@@ -205,8 +205,8 @@
+   async function logoPreviewSource(reference){
+     const raw=String(reference||"").trim();
+-    if(!raw||raw==="assets/school-logo.png")return window.EdusentiaShell?.packageSchoolLogo?.()||"assets/school-logo.png";
++    if(!raw||raw==="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIiByb2xlPSJpbWciIGFyaWEtbGFiZWxsZWRieT0idGl0bGUgZGVzYyI+PHRpdGxlIGlkPSJ0aXRsZSI+RWR1c2VudGlhPC90aXRsZT48ZGVzYyBpZD0iZGVzYyI+RWR1c2VudGlhIHN0eWxpemVkIEUgdGVjaG5vbG9neSBtYXJrPC9kZXNjPjxwYXRoIGZpbGw9IiMxMDVFRDIiIGQ9Ik02NyAxMzIgMTIzIDY3aDgwbC0zMyA0OS0zMyAzMzAtNzIgNTh6Ii8+PHBhdGggZmlsbD0iIzA3Mjg2MyIgZD0iTTE0NCA4NmgyOTlsLTQwIDc1SDEzNHptLTE1IDE1OWgyNTBsLTMxIDc2SDEyMXptLTE0IDE1N2gyNjdsLTQ1IDc3SDEwOHoiLz48cGF0aCBmaWxsPSIjMDBCNTUyIiBkPSJNMTUxIDU0aDI4N2wtMzEgNTFIMTI2eiIvPjwvc3ZnPg==")return window.EdusentiaShell?.packageSchoolLogo?.()||"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIiByb2xlPSJpbWciIGFyaWEtbGFiZWxsZWRieT0idGl0bGUgZGVzYyI+PHRpdGxlIGlkPSJ0aXRsZSI+RWR1c2VudGlhPC90aXRsZT48ZGVzYyBpZD0iZGVzYyI+RWR1c2VudGlhIHN0eWxpemVkIEUgdGVjaG5vbG9neSBtYXJrPC9kZXNjPjxwYXRoIGZpbGw9IiMxMDVFRDIiIGQ9Ik02NyAxMzIgMTIzIDY3aDgwbC0zMyA0OS0zMyAzMzAtNzIgNTh6Ii8+PHBhdGggZmlsbD0iIzA3Mjg2MyIgZD0iTTE0NCA4NmgyOTlsLTQwIDc1SDEzNHptLTE1IDE1OWgyNTBsLTMxIDc2SDEyMXptLTE0IDE1N2gyNjdsLTQ1IDc3SDEwOHoiLz48cGF0aCBmaWxsPSIjMDBCNTUyIiBkPSJNMTUxIDU0aDI4N2wtMzEgNTFIMTI2eiIvPjwvc3ZnPg==";
+     if(!raw.startsWith("tenants/"))return raw;
+     try{const blob=await api().downloadFile(raw);clearLogoPreviewUrl();local.schoolLogoPreviewUrl=URL.createObjectURL(blob);return local.schoolLogoPreviewUrl;}
+-    catch{return window.EdusentiaShell?.packageSchoolLogo?.()||"assets/school-logo.png";}
++    catch{return window.EdusentiaShell?.packageSchoolLogo?.()||"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIiByb2xlPSJpbWciIGFyaWEtbGFiZWxsZWRieT0idGl0bGUgZGVzYyI+PHRpdGxlIGlkPSJ0aXRsZSI+RWR1c2VudGlhPC90aXRsZT48ZGVzYyBpZD0iZGVzYyI+RWR1c2VudGlhIHN0eWxpemVkIEUgdGVjaG5vbG9neSBtYXJrPC9kZXNjPjxwYXRoIGZpbGw9IiMxMDVFRDIiIGQ9Ik02NyAxMzIgMTIzIDY3aDgwbC0zMyA0OS0zMyAzMzAtNzIgNTh6Ii8+PHBhdGggZmlsbD0iIzA3Mjg2MyIgZD0iTTE0NCA4NmgyOTlsLTQwIDc1SDEzNHptLTE1IDE1OWgyNTBsLTMxIDc2SDEyMXptLTE0IDE1N2gyNjdsLTQ1IDc3SDEwOHoiLz48cGF0aCBmaWxsPSIjMDBCNTUyIiBkPSJNMTUxIDU0aDI4N2wtMzEgNTFIMTI2eiIvPjwvc3ZnPg==";}
+   }
+   async function setSchoolLogoPreview(reference){
+@@ -626,5 +626,73 @@
+       const data=await certified("get_school_prospectus_console",{target_academic_year_id:yearId}),snapshots=arr(data?.prospectuses),ranges=[["early_years","Creche to Kindergarten"],["basic_1_6","Basic 1 to Basic 6"],["basic_7_9","Basic 7 to Basic 9"]],sectionTypes=[["main_fees","Main Fees"],["other_items","Other Items (One-off / Per Term)"],["parent_provided","To Be Provided by Parent"],["transportation","Transportation"],["policies","Important Policy Notes"],["custom","Custom Section"]],chargeBases=[["free","Free"],["one_off","One-off"],["per_day","Per Day"],["per_week","Per Week"],["per_month","Per Month"],["per_term","Per Term"],["per_academic_year","Per Academic Year"],["per_occurrence","Per Occurrence"],["optional","Optional"],["parent_provides","Parent Provides"],["informational","Information Only"]];
+       const record=s=>obj(s?.prospectus),findRange=code=>snapshots.find(s=>record(s).class_range===code),findId=id=>snapshots.find(s=>String(record(s).id)===String(id)),countItems=s=>arr(s?.sections).reduce((n,section)=>n+arr(section?.items).length,0),rangeLabel=code=>ranges.find(x=>x[0]===code)?.[1]||title(code),basisLabel=code=>chargeBases.find(x=>x[0]===code)?.[1]||title(code);
+-      const printDocument=selected=>{const list=arr(selected),tenant=window.EdusentiaShell?.state?.boot?.tenant||{},w=window.open("","_blank","noopener,noreferrer");if(!w){notify("Prospectus preview blocked","Allow pop-ups for this school workspace and try again.","error");return;}const body=list.map(s=>{const p=record(s),school=obj(s.school),sections=arr(s.sections),currency=p.currency_code||"GHS";return '<article class="page"><header><h1>'+esc(school.school_name||tenant.name||"School")+'</h1><p>'+esc(school.motto||tenant.settings?.motto||"")+'</p><h2>School Prospectus</h2></header><div class="meta"><b>Academic Year:</b> '+esc(s.academic_year?.name||"")+' <b>Class Range:</b> '+esc(rangeLabel(p.class_range))+' <b>Status:</b> '+esc(title(p.status||"draft"))+(p.revision_no?' R'+Number(p.revision_no):"")+'</div>'+(p.general_notes?'<div class="note"><b>General Note</b><br>'+esc(p.general_notes)+'</div>':"")+sections.map(section=>'<section><h3>'+esc(section.title||title(section.section_type))+'</h3>'+(section.instructions?'<p>'+esc(section.instructions)+'</p>':"")+'<table><thead><tr><th>Description</th><th>Amount / Quantity</th><th>Basis</th></tr></thead><tbody>'+arr(section.items).map(item=>'<tr><td><b>'+esc(item.item_name||"")+'</b>'+(item.description?'<br><small>'+esc(item.description)+'</small>':"")+'</td><td>'+esc(item.amount!=null&&item.amount!==""?currency+" "+Number(item.amount).toFixed(2):(item.quantity?item.quantity+" "+(item.unit||""):"—"))+'</td><td>'+esc(basisLabel(item.charge_basis))+'</td></tr>').join("")+'</tbody></table></section>').join("")+'</article>';}).join("");w.document.write('<!doctype html><html><head><title>School Prospectus</title><style>@page{size:A4;margin:12mm}body{font:11pt Arial,sans-serif;color:#17233b;margin:0}.page{page-break-after:always}.page:last-child{page-break-after:auto}header{text-align:center;border-bottom:3px solid #123a79;margin-bottom:8mm}h1{font-size:18pt;margin:0}h2{color:#123a79;margin:3mm 0}.meta,.note{padding:3mm;background:#f4f7fb;border:1px solid #d8e0ec;margin-bottom:5mm}.note{background:#fff8df}h3{background:#123a79;color:#fff;padding:2.5mm;font-size:11pt;margin:4mm 0 0}table{border-collapse:collapse;width:100%}th,td{border:1px solid #d8e0ec;padding:2mm;text-align:left;font-size:9pt}th{background:#eef3fa}small{color:#5e6d82}</style></head><body>'+body+'<script>window.onload=()=>setTimeout(()=>window.print(),250)<\/script></body></html>');w.document.close();};
++      const printDocument=async(selected,preview=false)=>{
++        try{
++          const logo=await loadImage(window.EDS_MASTER_CONFIG.logoPath),pages=[];
++          const navy='#0b2857',blue='#1158a6',teal='#006e65',gray='#405570',gold='#ffc553';
++          for(const snap of selected){
++            const p=record(snap),money=v=>(p.currency_code||'GHS')+' '+Number(v).toFixed(2);
++            let c,g,y;
++            const box=(x,y,w,h,color)=>{g.fillStyle=color;g.fillRect(x,y,w,h)};
++            const label=(s,x,y,size,color,bold=true,width=1096,right=false)=>{
++              g.font=(bold?'bold ':'')+size+'px Arial,sans-serif';g.fillStyle=color;g.textAlign=right?'right':'left';g.fillText(String(s),x,y,width)
++            };
++            function wrap(s,width,size){
++              g.font=size+'px Arial,sans-serif';const lines=[];let line='';
++              for(const word of String(s||'').split(/\s+/)){
++                if(g.measureText(line+' '+word).width>width&&line){lines.push(line);line=''}
++                line+=(line?' ':'')+word;
++              }
++              if(line)lines.push(line);return lines;
++            }
++            function start(){
++              c=document.createElement('canvas');c.width=1240;c.height=1754;g=c.getContext('2d');pages.push(c);
++              box(0,0,1240,1754,'white');box(0,0,1240,250,navy);
++              for(let i=0;i<5;i++){g.beginPath();g.arc(1200,-80,200+i*53,0,Math.PI*2);g.strokeStyle='#16396b';g.lineWidth=3;g.stroke()}
++              g.drawImage(logo,68,42,98,98);
++              label('SUNRIDGE ACADEMY',188,83,35,'white');label('ACCRA, GHANA    /    SCHOOL PROSPECTUS',189,121,19,gold);
++              label(snap.academic_year.name,1168,89,34,'white',true,290,true);
++              label(p.title,72,210,54,'white',true,700);
++              label(rangeLabel(p.class_range),1168,205,26,'#d6ecff',true,380,true);
++              box(0,250,1240,110,'white');box(0,250,1240,8,gold);box(72,1634,1096,2,'#ccd9e8');
++              label('Sunridge Academy    /    office@sunridge.invalid',72,1685,21,navy);
++              label('DEMO ONLY    •    '+title(p.status).toUpperCase()+'    /    '+String(pages.length).padStart(2,'0'),1168,1685,20,teal,true,500,true);
++              y=295;
++            }
++            start();
++            for(const line of wrap(p.general_notes,1096,26)){if(y>1575)start();label(line,72,y+22,26,gray,false);y+=35}
++            y+=16;
++            for(const [index,s] of snap.sections.entries()){
++              const heading=()=>{box(72,y,1096,57,'#eaf2fc');box(72,y,6,57,blue);
++                label(String(index+1).padStart(2,'0'),96,y+38,23,blue);label(s.title,155,y+39,28,navy,true,950);y+=55};
++              if(y>1430)start();heading();
++              for(const line of wrap(s.instructions,1080,22)){if(y>1570)start();label(line,86,y+26,22,gray,false);y+=32}
++              for(const item of s.items){
++                const lines=wrap([item.description,item.notes].filter(Boolean).join(' '),755,22);
++                if(y+Math.min(900,63+lines.length*28)>1610){start();heading()}
++                label(item.item_name,88,y+35,25,navy,true,730);
++                const amt=item.amount!=null&&item.amount!==''?money(item.amount):item.quantity?[item.quantity,item.unit].filter(Boolean).join(' '):'';
++                if(amt){label(amt,1152,y+35,25,teal,true,280,true);label(basisLabel(item.charge_basis),1152,y+63,20,gray,false,280,true)}
++                y+=38;for(const line of lines){if(y>1575){start();heading()}label(line,88,y+23,22,gray,false,760);y+=27}
++                if(!lines.length&&amt)y+=28;y+=9;box(88,y,1064,1,'#dbe4ef')
++              }
++              y+=14;
++            }
++            if(y>1500)start();
++            box(72,y,1096,108,'#e4f6f1');
++            label('Sample fees for planning only',96,y+43,25,teal);
++            label('No payment is due. Optional transport is priced separately.',96,y+77,22,gray,false);
++          }
++          const download=async()=>{
++            try{const blobs=[];for(const page of pages)blobs.push(await idCardCanvasBlob(page,.96));
++            await downloadBlob('Sunridge-Prospectus-'+(selected.length===1?record(selected[0]).class_range:'Complete')+'.pdf',await idCardImagesPdf(blobs,595.28,841.89))}
++            catch(e){notify('PDF unavailable',friendly(e),'error')}
++          };
++          if(!preview)return await download();
++          const editor=byId("prospectusEditForm");if(editor){const view=document.createElement("dialog");view.style.cssText="padding:12px;border:0;border-radius:14px;width:min(800px,94vw);max-height:90vh;overflow:auto";view.innerHTML='<div style="position:sticky;top:0;background:white;padding:8px"><button class="button ghost">Back to editor</button> <button class="button primary">Download PDF</button></div>'+pages.map(page=>'<img alt="Prospectus page" style="width:100%" src="'+page.toDataURL("image/jpeg",.95)+'">').join("");document.body.append(view);view.querySelector("button").onclick=()=>view.close();view.querySelector(".primary").onclick=download;view.onclose=()=>view.remove();view.showModal();return}
++          openModal("School Prospectus",record(selected[0]).title+" • Sunridge Academy",pages.map(page=>'<img alt="Prospectus page" style="display:block;width:100%;height:auto" src="'+page.toDataURL('image/jpeg',.95)+'">').join(''),'<button class="button ghost" id="guideClose">Close</button><button class="button primary" id="guideSave">Download PDF</button>');
++          byId('guideClose').onclick=closeModal;byId('guideSave').onclick=download;
++        }catch(e){notify('Prospectus unavailable',friendly(e),'error')}
++      };
++
+       const cards=ranges.map(([code,label])=>{const snap=findRange(code),p=record(snap);return '<article class="panel prospectus-range-card"><div class="panel-header"><div><span class="eyebrow">'+esc(label)+'</span><h3>'+esc(p.title||"School Prospectus")+'</h3></div>'+(snap?status(p.status||"draft"):'<span class="status draft">Not created</span>')+'</div><div class="panel-body">'+(snap?'<div class="metric-row wrap"><div class="metric"><span>Items</span><strong>'+countItems(snap)+'</strong></div><div class="metric"><span>Revision</span><strong>'+(p.revision_no?"R"+esc(p.revision_no):"Draft")+'</strong></div><div class="metric"><span>Effective</span><strong>'+formatDate(p.effective_date)+'</strong></div></div><p class="muted">'+esc(p.general_notes||"Manage fees, requirements, transportation and policy notes for this class range.")+'</p><div class="button-row wrap"><button class="button primary" data-prospectus-manage="'+esc(p.id)+'">Manage</button><button class="button ghost" data-prospectus-preview="'+esc(p.id)+'">Preview</button><button class="button outline" data-prospectus-pdf="'+esc(p.id)+'">PDF</button><button class="button secondary" data-prospectus-copy="'+esc(p.id)+'">Copy year</button>'+(p.status==="draft"?'<button class="button primary" data-prospectus-publish="'+esc(p.id)+'">Publish</button>':"")+(p.status!=="archived"?'<button class="button warning" data-prospectus-archive="'+esc(p.id)+'">Archive</button>':"")+'</div>':'<div class="empty"><strong>Not configured</strong><span>Create the '+esc(label)+' prospectus for this academic year.</span><button class="button primary" data-prospectus-create="'+esc(code)+'">Create prospectus</button></div>')+'</div></article>'}).join("");
+       byId("content").innerHTML=sectionHead("School Prospectus","Academic-year fees, requirements, transportation, policies, publication revisions, and professional PDF output",'<button class="button secondary" id="prospectusCompletePdf" '+(snapshots.length?"":"disabled")+'>Download complete prospectus</button><button class="button primary" id="prospectusCreate">Create prospectus</button>')+
+@@ -634,8 +702,8 @@
+       const editSection=(prospectusId,section=null)=>{openModal(section?"Edit Prospectus Section":"Add Prospectus Section","Organize prospectus information into clear printable sections.",'<form id="prospectusSectionForm" class="form-grid"><input type="hidden" name="id" value="'+esc(section?.id||"")+'"><input type="hidden" name="prospectus_id" value="'+esc(prospectusId)+'"><label class="field"><span>Section type</span><select name="section_type">'+sectionTypes.map(([v,l])=>'<option value="'+v+'" '+(v===(section?.section_type||"custom")?"selected":"")+'>'+esc(l)+'</option>').join("")+'</select></label><label class="field"><span>Display order</span><input type="number" name="display_order" min="0" max="10000" value="'+esc(section?.display_order??100)+'"></label><label class="field full"><span>Section title</span><input name="title" maxlength="180" value="'+esc(section?.title||"")+'" required></label><label class="field full"><span>Instructions / introductory note</span><textarea name="instructions" rows="3">'+esc(section?.instructions||"")+'</textarea></label><p id="prospectusSectionMessage" class="form-message hidden full"></p></form>','<button class="button ghost" id="prospectusSectionCancel">Cancel</button><button class="button primary" id="prospectusSectionSave">Save section</button>');byId("prospectusSectionCancel").onclick=closeModal;byId("prospectusSectionSave").onclick=async()=>{const b=byId("prospectusSectionSave");b.disabled=true;try{await certified("save_school_prospectus_section",{payload:formValues(byId("prospectusSectionForm"))});closeModal();notify("Prospectus section saved");await renderProspectus();}catch(e){showMessage("prospectusSectionMessage",friendly(e));}finally{b.disabled=false;}};};
+       const editItem=(prospectusId,section,item=null)=>{const basis=item?.charge_basis||(section.section_type==="parent_provided"?"parent_provides":section.section_type==="transportation"?"per_day":section.section_type==="policies"?"informational":"per_term");openModal(item?"Edit Prospectus Item":"Add Prospectus Item","Configure amount, quantity, charging basis, and calculation behavior.",'<form id="prospectusItemForm" class="form-grid"><input type="hidden" name="id" value="'+esc(item?.id||"")+'"><input type="hidden" name="section_id" value="'+esc(section.id)+'"><label class="field full"><span>Item / description</span><input name="item_name" value="'+esc(item?.item_name||"")+'" required></label><label class="field full"><span>Additional description</span><textarea name="description" rows="2">'+esc(item?.description||"")+'</textarea></label><label class="field"><span>Amount</span><input type="number" step="0.01" min="0" name="amount" value="'+esc(item?.amount??"")+'"></label><label class="field"><span>Charging basis</span><select name="charge_basis">'+chargeBases.map(([v,l])=>'<option value="'+v+'" '+(v===basis?"selected":"")+'>'+esc(l)+'</option>').join("")+'</select></label><label class="field"><span>Quantity</span><input type="number" step="0.01" min="0.01" name="quantity" value="'+esc(item?.quantity??"")+'"></label><label class="field"><span>Unit</span><input name="unit" value="'+esc(item?.unit||"")+'"></label><label class="field"><span>Calculation units</span><input type="number" step="0.01" min="0.01" name="calculation_units" value="'+esc(item?.calculation_units??"")+'"></label><label class="field"><span>Display order</span><input type="number" min="0" name="display_order" value="'+esc(item?.display_order??100)+'"></label><label class="check-field"><input type="checkbox" name="include_in_total" '+(item?item.include_in_total!==false:!["per_day","per_week","per_month","per_occurrence","parent_provides","free","informational","optional"].includes(basis)?"checked":"")+'><span>Include in calculated subtotal</span></label><label class="check-field"><input type="checkbox" name="required" '+(item?.required===false?"":"checked")+'><span>Required item / charge</span></label><label class="field full"><span>Notes</span><textarea name="notes" rows="2">'+esc(item?.notes||"")+'</textarea></label><p id="prospectusItemMessage" class="form-message hidden full"></p></form>','<button class="button ghost" id="prospectusItemCancel">Cancel</button><button class="button primary" id="prospectusItemSave">Save item</button>');byId("prospectusItemCancel").onclick=closeModal;byId("prospectusItemSave").onclick=async()=>{const form=byId("prospectusItemForm"),values=formValues(form),b=byId("prospectusItemSave");values.include_in_total=form.elements.include_in_total.checked;values.required=form.elements.required.checked;b.disabled=true;try{await certified("save_school_prospectus_item",{payload:values});closeModal();notify("Prospectus item saved");await renderProspectus();}catch(e){showMessage("prospectusItemMessage",friendly(e));}finally{b.disabled=false;}};};
+-      const openManage=id=>{const snap=findId(id),p=record(snap);if(!snap)return;const sectionHtml=arr(snap.sections).map(section=>'<section class="panel pad"><div class="section-title"><div><strong>'+esc(section.title||title(section.section_type))+'</strong><p>'+esc(section.instructions||"")+'</p></div><div class="button-row compact"><button class="button ghost small" data-prospectus-section-edit="'+esc(section.id)+'">Edit section</button><button class="button primary small" data-prospectus-item-add="'+esc(section.id)+'">Add item</button><button class="button danger small" data-prospectus-section-delete="'+esc(section.id)+'">Remove</button></div></div>'+(arr(section.items).length?'<div class="table-wrap"><table><thead><tr><th>Item</th><th>Amount / Quantity</th><th>Basis</th><th>Required</th><th></th></tr></thead><tbody>'+arr(section.items).map(item=>'<tr><td><strong>'+esc(item.item_name||"")+'</strong><small class="table-subtext">'+esc(item.description||"")+'</small></td><td>'+esc(item.amount!=null&&item.amount!==""?(p.currency_code||"GHS")+" "+Number(item.amount).toFixed(2):(item.quantity?item.quantity+" "+(item.unit||""):"—"))+'</td><td>'+esc(basisLabel(item.charge_basis))+'</td><td>'+(item.required===false?"Optional":"Required")+'</td><td><div class="table-actions"><button class="button ghost small" data-prospectus-item-edit="'+esc(item.id)+'" data-section-id="'+esc(section.id)+'">Edit</button><button class="button danger small" data-prospectus-item-delete="'+esc(item.id)+'">Remove</button></div></td></tr>').join("")+'</tbody></table></div>':empty("No items. Add the requirements for this section."))+'</section>').join("");openModal("Manage "+rangeLabel(p.class_range)+" Prospectus","Manage fees, requirements, transportation, policies and publication revisions.",'<div class="prospectus-editor"><section class="panel pad"><div class="section-title"><div><h4>Document details</h4><p>'+esc(title(p.status||"draft"))+(p.revision_no?" • Published revision R"+Number(p.revision_no):" • Never published")+'</p></div><div class="button-row"><button class="button secondary" id="prospectusEditorPreview">Preview</button><button class="button outline" id="prospectusEditorPdf">PDF</button></div></div><form id="prospectusEditForm" class="form-grid"><input type="hidden" name="id" value="'+esc(p.id)+'"><input type="hidden" name="academic_year_id" value="'+esc(p.academic_year_id||yearId)+'"><input type="hidden" name="class_range" value="'+esc(p.class_range||"")+'"><label class="field full"><span>Title</span><input name="title" value="'+esc(p.title||"School Prospectus")+'" required></label><label class="field"><span>Currency</span><input name="currency_code" value="'+esc(p.currency_code||"GHS")+'" required></label><label class="field"><span>Effective date</span><input type="date" name="effective_date" value="'+esc(String(p.effective_date||"").slice(0,10))+'"></label><label class="field full"><span>General note</span><textarea name="general_notes" rows="3">'+esc(p.general_notes||"")+'</textarea></label><div class="full button-row"><button class="button primary" id="prospectusEditSave" type="button">Save prospectus</button><button class="button secondary" id="prospectusAddSection" type="button">Add section</button></div><p id="prospectusEditMessage" class="form-message hidden full"></p></form></section>'+sectionHtml+'</div>','<button class="button ghost" id="prospectusEditCancel">Close</button>');byId("prospectusEditCancel").onclick=closeModal;byId("prospectusEditorPreview").onclick=()=>printDocument([snap]);byId("prospectusEditorPdf").onclick=()=>printDocument([snap]);byId("prospectusAddSection").onclick=()=>editSection(p.id);byId("prospectusEditSave").onclick=async()=>{const form=byId("prospectusEditForm"),b=byId("prospectusEditSave");if(!form.reportValidity())return;b.disabled=true;try{await certified("save_school_prospectus",{payload:formValues(form)});closeModal();notify("Prospectus saved");await renderProspectus();}catch(e){showMessage("prospectusEditMessage",friendly(e));}finally{b.disabled=false;}};const sectionById=sid=>arr(snap.sections).find(s=>String(s.id)===String(sid));document.querySelectorAll("[data-prospectus-section-edit]").forEach(b=>b.onclick=()=>editSection(p.id,sectionById(b.dataset.prospectusSectionEdit)));document.querySelectorAll("[data-prospectus-item-add]").forEach(b=>b.onclick=()=>editItem(p.id,sectionById(b.dataset.prospectusItemAdd)));document.querySelectorAll("[data-prospectus-item-edit]").forEach(b=>b.onclick=()=>{const section=sectionById(b.dataset.sectionId),item=arr(section?.items).find(i=>String(i.id)===String(b.dataset.prospectusItemEdit));editItem(p.id,section,item);});document.querySelectorAll("[data-prospectus-item-delete]").forEach(b=>b.onclick=async()=>{if(!await window.EdusentiaConfirm("Remove this item from the working prospectus?"))return;try{await certified("delete_school_prospectus_item",{target_item_id:b.dataset.prospectusItemDelete});closeModal();notify("Prospectus item removed");await renderProspectus();}catch(e){notify("Item not removed",friendly(e),"error");}});document.querySelectorAll("[data-prospectus-section-delete]").forEach(b=>b.onclick=async()=>{if(!await window.EdusentiaConfirm("Remove this section and its current items from the working prospectus?"))return;try{await certified("delete_school_prospectus_section",{target_section_id:b.dataset.prospectusSectionDelete});closeModal();notify("Prospectus section removed");await renderProspectus();}catch(e){notify("Section not removed",friendly(e),"error");}});};
++      const openManage=id=>{const snap=findId(id),p=record(snap);if(!snap)return;const sectionHtml=arr(snap.sections).map(section=>'<section class="panel pad"><div class="section-title"><div><strong>'+esc(section.title||title(section.section_type))+'</strong><p>'+esc(section.instructions||"")+'</p></div><div class="button-row compact"><button class="button ghost small" data-prospectus-section-edit="'+esc(section.id)+'">Edit section</button><button class="button primary small" data-prospectus-item-add="'+esc(section.id)+'">Add item</button><button class="button danger small" data-prospectus-section-delete="'+esc(section.id)+'">Remove</button></div></div>'+(arr(section.items).length?'<div class="table-wrap"><table><thead><tr><th>Item</th><th>Amount / Quantity</th><th>Basis</th><th>Required</th><th></th></tr></thead><tbody>'+arr(section.items).map(item=>'<tr><td><strong>'+esc(item.item_name||"")+'</strong><small class="table-subtext">'+esc(item.description||"")+'</small></td><td>'+esc(item.amount!=null&&item.amount!==""?(p.currency_code||"GHS")+" "+Number(item.amount).toFixed(2):(item.quantity?item.quantity+" "+(item.unit||""):"—"))+'</td><td>'+esc(basisLabel(item.charge_basis))+'</td><td>'+(item.required===false?"Optional":"Required")+'</td><td><div class="table-actions"><button class="button ghost small" data-prospectus-item-edit="'+esc(item.id)+'" data-section-id="'+esc(section.id)+'">Edit</button><button class="button danger small" data-prospectus-item-delete="'+esc(item.id)+'">Remove</button></div></td></tr>').join("")+'</tbody></table></div>':empty("No items. Add the requirements for this section."))+'</section>').join("");openModal("Manage "+rangeLabel(p.class_range)+" Prospectus","Manage fees, requirements, transportation, policies and publication revisions.",'<div class="prospectus-editor"><section class="panel pad"><div class="section-title"><div><h4>Document details</h4><p>'+esc(title(p.status||"draft"))+(p.revision_no?" • Published revision R"+Number(p.revision_no):" • Never published")+'</p></div><div class="button-row"><button class="button secondary" id="prospectusEditorPreview">Preview</button><button class="button outline" id="prospectusEditorPdf">PDF</button></div></div><form id="prospectusEditForm" class="form-grid"><input type="hidden" name="id" value="'+esc(p.id)+'"><input type="hidden" name="academic_year_id" value="'+esc(p.academic_year_id||yearId)+'"><input type="hidden" name="class_range" value="'+esc(p.class_range||"")+'"><label class="field full"><span>Title</span><input name="title" value="'+esc(p.title||"School Prospectus")+'" required></label><label class="field"><span>Currency</span><input name="currency_code" value="'+esc(p.currency_code||"GHS")+'" required></label><label class="field"><span>Effective date</span><input type="date" name="effective_date" value="'+esc(String(p.effective_date||"").slice(0,10))+'"></label><label class="field full"><span>General note</span><textarea name="general_notes" rows="3">'+esc(p.general_notes||"")+'</textarea></label><div class="full button-row"><button class="button primary" id="prospectusEditSave" type="button">Save prospectus</button><button class="button secondary" id="prospectusAddSection" type="button">Add section</button></div><p id="prospectusEditMessage" class="form-message hidden full"></p></form></section>'+sectionHtml+'</div>','<button class="button ghost" id="prospectusEditCancel">Close</button>');byId("prospectusEditCancel").onclick=closeModal;byId("prospectusEditorPreview").onclick=()=>printDocument([snap],true);byId("prospectusEditorPdf").onclick=()=>printDocument([snap]);byId("prospectusAddSection").onclick=()=>editSection(p.id);byId("prospectusEditSave").onclick=async()=>{const form=byId("prospectusEditForm"),b=byId("prospectusEditSave");if(!form.reportValidity())return;b.disabled=true;try{await certified("save_school_prospectus",{payload:formValues(form)});closeModal();notify("Prospectus saved");await renderProspectus();}catch(e){showMessage("prospectusEditMessage",friendly(e));}finally{b.disabled=false;}};const sectionById=sid=>arr(snap.sections).find(s=>String(s.id)===String(sid));document.querySelectorAll("[data-prospectus-section-edit]").forEach(b=>b.onclick=()=>editSection(p.id,sectionById(b.dataset.prospectusSectionEdit)));document.querySelectorAll("[data-prospectus-item-add]").forEach(b=>b.onclick=()=>editItem(p.id,sectionById(b.dataset.prospectusItemAdd)));document.querySelectorAll("[data-prospectus-item-edit]").forEach(b=>b.onclick=()=>{const section=sectionById(b.dataset.sectionId),item=arr(section?.items).find(i=>String(i.id)===String(b.dataset.prospectusItemEdit));editItem(p.id,section,item);});document.querySelectorAll("[data-prospectus-item-delete]").forEach(b=>b.onclick=async()=>{if(!await window.EdusentiaConfirm("Remove this item from the working prospectus?"))return;try{await certified("delete_school_prospectus_item",{target_item_id:b.dataset.prospectusItemDelete});closeModal();notify("Prospectus item removed");await renderProspectus();}catch(e){notify("Item not removed",friendly(e),"error");}});document.querySelectorAll("[data-prospectus-section-delete]").forEach(b=>b.onclick=async()=>{if(!await window.EdusentiaConfirm("Remove this section and its current items from the working prospectus?"))return;try{await certified("delete_school_prospectus_section",{target_section_id:b.dataset.prospectusSectionDelete});closeModal();notify("Prospectus section removed");await renderProspectus();}catch(e){notify("Section not removed",friendly(e),"error");}});};
+       const copyProspectus=id=>{const snap=findId(id),p=record(snap),years=cfg.years.filter(y=>String(y.id)!==String(yearId));if(!years.length){notify("No target academic year","Create the next academic year before copying this prospectus.","warning");return;}openModal("Copy Prospectus to Academic Year","Create a new editable draft. Publication history is not copied.",'<form id="prospectusCopyForm" class="form-grid"><div class="template-information full"><strong>'+esc(rangeLabel(p.class_range))+'</strong><span>Sections and items are copied into a new Draft.</span></div><label class="field full"><span>Target academic year</span><select name="academic_year_id">'+years.map(y=>'<option value="'+esc(y.id)+'">'+esc(y.name)+'</option>').join("")+'</select></label><p id="prospectusCopyMessage" class="form-message hidden full"></p></form>','<button class="button ghost" id="prospectusCopyCancel">Cancel</button><button class="button primary" id="prospectusCopySave">Copy prospectus</button>');byId("prospectusCopyCancel").onclick=closeModal;byId("prospectusCopySave").onclick=async()=>{const b=byId("prospectusCopySave"),target=formValues(byId("prospectusCopyForm")).academic_year_id;b.disabled=true;try{await certified("copy_school_prospectus",{target_source_id:p.id,target_academic_year_id:target});closeModal();local.prospectus.yearId=target;notify("Prospectus copied","A new draft is ready for the target academic year.");await renderProspectus();}catch(e){showMessage("prospectusCopyMessage",friendly(e));}finally{b.disabled=false;}};};
+       byId("prospectusYear").onchange=()=>{local.prospectus.yearId=byId("prospectusYear").value;renderProspectus();};byId("prospectusCreate").onclick=()=>openCreate();byId("prospectusCompletePdf").onclick=()=>printDocument(snapshots);
+-      byId("content").querySelectorAll("[data-prospectus-create]").forEach(b=>b.onclick=()=>openCreate(b.dataset.prospectusCreate));byId("content").querySelectorAll("[data-prospectus-manage]").forEach(b=>b.onclick=()=>openManage(b.dataset.prospectusManage));byId("content").querySelectorAll("[data-prospectus-preview]").forEach(b=>b.onclick=()=>printDocument([findId(b.dataset.prospectusPreview)]));byId("content").querySelectorAll("[data-prospectus-pdf]").forEach(b=>b.onclick=()=>printDocument([findId(b.dataset.prospectusPdf)]));byId("content").querySelectorAll("[data-prospectus-copy]").forEach(b=>b.onclick=()=>copyProspectus(b.dataset.prospectusCopy));
++      byId("content").querySelectorAll("[data-prospectus-create]").forEach(b=>b.onclick=()=>openCreate(b.dataset.prospectusCreate));byId("content").querySelectorAll("[data-prospectus-manage]").forEach(b=>b.onclick=()=>openManage(b.dataset.prospectusManage));byId("content").querySelectorAll("[data-prospectus-preview]").forEach(b=>b.onclick=()=>printDocument([findId(b.dataset.prospectusPreview)],true));byId("content").querySelectorAll("[data-prospectus-pdf]").forEach(b=>b.onclick=()=>printDocument([findId(b.dataset.prospectusPdf)]));byId("content").querySelectorAll("[data-prospectus-copy]").forEach(b=>b.onclick=()=>copyProspectus(b.dataset.prospectusCopy));
+       byId("content").querySelectorAll("[data-prospectus-publish]").forEach(b=>b.onclick=async()=>{const snap=findId(b.dataset.prospectusPublish),p=record(snap),reason=await window.EdusentiaPrompt(p.revision_no?"Revision reason:":"Publication note:","")??null;if(reason===null)return;if(p.revision_no&&reason.trim().length<3){notify("Publication reason required","Enter a short reason for this revision.","error");return;}if(!await window.EdusentiaConfirm("Publish this prospectus as the next immutable revision?"))return;try{await certified("publish_school_prospectus",{target_prospectus_id:p.id,reason_text:reason.trim()});notify("Prospectus published");await renderProspectus();}catch(e){notify("Prospectus not published",friendly(e),"error");}});
+       byId("content").querySelectorAll("[data-prospectus-archive]").forEach(b=>b.onclick=async()=>{const reason=await window.EdusentiaPrompt("Archive reason")||"";if(!reason.trim())return;try{await certified("archive_school_prospectus",{target_prospectus_id:b.dataset.prospectusArchive,reason_text:reason.trim()});notify("Prospectus archived");await renderProspectus();}catch(e){notify("Prospectus not archived",friendly(e),"error");}});
+@@ -674,5 +742,5 @@
+       const cfg=await config(),yearId=local.certificates.yearId||cfg.years.find(y=>y.is_active)?.id||cfg.years[0]?.id||"",typeFilter=local.certificates.type||"";
+       const data=await certified("get_certificate_console",{target_academic_year_id:yearId||null,target_certificate_type:typeFilter||null}),batches=arr(data?.batches),templates=arr(data?.templates),categories=arr(data?.award_categories),issued=batches.reduce((sum,item)=>sum+Number(item.issued_count||0),0),pending=batches.filter(item=>["submitted","approved"].includes(String(item.status))).length;
+-      byId("content").innerHTML=sectionHead("Certificates and Awards","Promotion, completion, and teacher-recognition certificates with Principal approval and public verification",role()==="system_admin"?'<button class="button secondary" id="certificateSettings">Templates and settings</button><button class="button primary" id="newCertificateBatch">Prepare certificate batch</button>':"")+
++      byId("content").innerHTML=sectionHead("Certificates and Awards","Preview or download sample certificates and awards. Demo records have no public verification.",role()==="system_admin"?'<button class="button secondary" id="certificateSettings">Templates and settings</button><button class="button primary" id="newCertificateBatch">Prepare certificate batch</button>':"")+
+         '<section class="stat-grid"><article class="stat-card"><span class="stat-icon blue">▧</span><div><span>Certificate batches</span><strong>'+batches.length+'</strong></div></article><article class="stat-card"><span class="stat-icon gold">⌛</span><div><span>Awaiting action</span><strong>'+pending+'</strong></div></article><article class="stat-card"><span class="stat-icon green">✓</span><div><span>Issued certificates</span><strong>'+issued+'</strong></div></article><article class="stat-card"><span class="stat-icon purple">◇</span><div><span>Active templates</span><strong>'+templates.filter(t=>t.active!==false).length+'</strong></div></article></section>'+
+         '<section class="panel"><div class="panel-header"><div><h3>Certificate register</h3><p>Every issued certificate keeps a frozen statement, unique number, verification token, revision, and audit history.</p></div><div class="filter-row"><select id="certificateYear">'+options(cfg.years,yearId)+'</select><select id="certificateTypeFilter"><option value="">All certificate types</option><option value="student_promotion" '+(typeFilter==="student_promotion"?"selected":"")+'>Student promotion</option><option value="jhs_completion" '+(typeFilter==="jhs_completion"?"selected":"")+'>JHS 3 Completion</option><option value="teacher_recognition" '+(typeFilter==="teacher_recognition"?"selected":"")+'>Teacher recognition</option></select></div></div><div class="table-wrap"><table><thead><tr><th>Batch</th><th>Academic scope</th><th>Recipients</th><th>Status</th><th>Prepared / approved</th><th>Action</th></tr></thead><tbody>'+(batches.length?batches.map(item=>'<tr><td><strong>'+esc(item.title||item.batch_no||"Certificate batch")+'</strong><small class="table-subtext">'+esc(item.type_label||title(item.certificate_type))+' • '+formatDateTime(item.created_at)+'</small></td><td>'+esc(item.academic_year_name||"")+(item.term_name?'<small class="table-subtext">'+esc(item.term_name)+'</small>':"")+(item.class_name?'<small class="table-subtext">'+esc(item.class_name)+'</small>':"")+'</td><td>'+Number(item.recipient_count||0)+' total<small class="table-subtext">'+Number(item.issued_count||0)+' issued</small></td><td>'+status(item.status||"draft")+'</td><td>'+esc(item.prepared_by_name||"—")+(item.approved_by_name?'<small class="table-subtext">Approved by '+esc(item.approved_by_name)+'</small>':"")+'</td><td><button class="button secondary small" data-certificate-batch="'+esc(item.id)+'">Open</button></td></tr>').join(""):'<tr><td colspan="6">No certificate batches.</td></tr>')+'</tbody></table></div></section>';
+@@ -691,5 +759,5 @@
+       };
+       byId("certificateSettings")?.addEventListener("click",openCertificateSettings);
+-      byId("content").querySelectorAll("[data-certificate-batch]").forEach(b=>b.onclick=async()=>{try{const detail=await certified("get_certificate_batch",{target_batch_id:b.dataset.certificateBatch}),batch=detail?.batch||{},certs=arr(detail?.certificates),events=arr(detail?.events),issuedTokens=certs.filter(c=>c.status==="issued"&&c.verification_token&&/^[0-9a-f-]{36}$/i.test(String(c.verification_token))),certificateLinkSection=issuedTokens.length?'<section class="panel pad"><div class="section-title"><h4>Official certificate verification and downloads</h4></div><div class="button-row"><select id="certificateVerifyRecipient" aria-label="Issued certificate">'+issuedTokens.map(c=>'<option value="'+esc(c.verification_token)+'">'+esc(c.recipient_name||c.certificate_number||"Issued certificate")+'</option>').join("")+'</select><button class="button secondary" id="certificateVerifyCopy" type="button">Copy verification link</button><button class="button primary" id="certificateDownloadSingle" type="button">Download certificate PDF</button><button class="button secondary" id="certificateDownloadAll" type="button">Download issued certificates (ZIP)</button></div></section>':"",actions=role()==="system_admin"&&["draft","rejected"].includes(batch.status)?'<button class="button primary" id="certificateSubmitBatch">Submit for Principal approval</button>':role()==="principal"&&batch.status==="submitted"?'<button class="button warning" id="certificateRejectBatch">Reject</button><button class="button primary" id="certificateApproveBatch">Approve all</button>':role()==="system_admin"&&batch.status==="approved"?'<button class="button primary" id="certificateIssueBatch">Issue all</button>':"";openModal(batch.title||"Certificate batch",(batch.type_label||title(batch.certificate_type))+" • "+(batch.academic_year_name||""),'<div class="grid two"><section class="panel pad"><h4>Workflow</h4><div class="detail-grid"><div><span>Status</span><strong>'+esc(title(batch.status))+'</strong></div><div><span>Prepared by</span><strong>'+esc(batch.prepared_by_name||"—")+'</strong></div><div><span>Approved by</span><strong>'+esc(batch.approved_by_name||"—")+'</strong></div><div><span>Issued</span><strong>'+formatDateTime(batch.issued_at)+'</strong></div></div></section><section class="panel pad"><h4>Recipients</h4>'+recordTable(certs,["recipient_name","certificate_number","status","revision_no"])+'</section></div><section class="panel pad"><h4>Immutable certificate history</h4>'+recordTable(events,["created_at","event_type","actor_name","reason"])+'</section>'+certificateLinkSection,'<button class="button ghost" id="certificateBatchClose">Close</button>'+(issuedTokens.length?'<button class="button primary" id="certificateDownloadPrimary" type="button">Download certificate PDF</button>':'')+actions);byId("certificateBatchClose").onclick=closeModal;
++      byId("content").querySelectorAll("[data-certificate-batch]").forEach(b=>b.onclick=async()=>{try{const detail=await certified("get_certificate_batch",{target_batch_id:b.dataset.certificateBatch}),batch=detail?.batch||{},certs=arr(detail?.certificates),events=arr(detail?.events),issuedTokens=certs.filter(c=>c.status==="issued"&&c.verification_token&&/^[0-9a-f-]{36}$/i.test(String(c.verification_token))),certificateLinkSection=issuedTokens.length?'<section class="panel pad"><div class="section-title"><h4>Demo certificate downloads</h4></div><div class="button-row"><select id="certificateVerifyRecipient" aria-label="Issued certificate">'+issuedTokens.map(c=>'<option value="'+esc(c.verification_token)+'">'+esc(c.recipient_name||c.certificate_number||"Issued certificate")+'</option>').join("")+'</select><button class="button primary" id="certificateDownloadSingle" type="button">Download certificate PDF</button><button class="button secondary" id="certificateDownloadAll" type="button">Download issued certificates (ZIP)</button></div></section>':"",actions=role()==="system_admin"&&["draft","rejected"].includes(batch.status)?'<button class="button primary" id="certificateSubmitBatch">Submit for Principal approval</button>':role()==="principal"&&batch.status==="submitted"?'<button class="button warning" id="certificateRejectBatch">Reject</button><button class="button primary" id="certificateApproveBatch">Approve all</button>':role()==="system_admin"&&batch.status==="approved"?'<button class="button primary" id="certificateIssueBatch">Issue all</button>':"";openModal(batch.title||"Certificate batch",(batch.type_label||title(batch.certificate_type))+" • "+(batch.academic_year_name||""),'<div class="grid two"><section class="panel pad"><h4>Workflow</h4><div class="detail-grid"><div><span>Status</span><strong>'+esc(title(batch.status))+'</strong></div><div><span>Prepared by</span><strong>'+esc(batch.prepared_by_name||"—")+'</strong></div><div><span>Approved by</span><strong>'+esc(batch.approved_by_name||"—")+'</strong></div><div><span>Issued</span><strong>'+formatDateTime(batch.issued_at)+'</strong></div></div></section><section class="panel pad"><h4>Recipients</h4>'+recordTable(certs,["recipient_name","certificate_number","status","revision_no"])+'</section></div><section class="panel pad"><h4>Immutable certificate history</h4>'+recordTable(events,["created_at","event_type","actor_name","reason"])+'</section>'+certificateLinkSection,'<button class="button ghost" id="certificateBatchClose">Close</button>'+(issuedTokens.length?'<button class="button primary" id="certificateDownloadPrimary" type="button">Download certificate PDF</button>':'')+actions);byId("certificateBatchClose").onclick=closeModal;
+       byId("certificateDownloadPrimary")?.addEventListener("click",e=>{const certificate=certs.find(c=>c.status==="issued"&&c.verification_token===byId("certificateVerifyRecipient")?.value);if(certificate)downloadIssuedCertificate(detail,certificate,e.currentTarget);});byId("certificateDownloadSingle")?.addEventListener("click",e=>{const token=byId("certificateVerifyRecipient")?.value;const certificate=certs.find(c=>c.verification_token===token&&c.status==="issued");if(!certificate){notify("Certificate unavailable","Select a valid issued certificate.","warning");return;}downloadIssuedCertificate(detail,certificate,e.currentTarget);});byId("certificateDownloadAll")?.addEventListener("click",e=>downloadIssuedCertificateBatch(detail,e.currentTarget));
+       byId("certificateVerifyCopy")?.addEventListener("click",async()=>{
+@@ -777,5 +845,5 @@
+       const logoRef=school.logo_url||school.logo_path||window.EdusentiaShell?.state?.boot?.tenant?.logo_url||"";
+       logo=await loadImage(await logoPreviewSource(logoRef));
+-    }catch(_){try{logo=await loadImage(window.EdusentiaShell?.packageSchoolLogo?.()||"assets/school-logo.png");}catch(__){}}
++    }catch(_){try{logo=await loadImage(window.EdusentiaShell?.packageSchoolLogo?.()||"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIiByb2xlPSJpbWciIGFyaWEtbGFiZWxsZWRieT0idGl0bGUgZGVzYyI+PHRpdGxlIGlkPSJ0aXRsZSI+RWR1c2VudGlhPC90aXRsZT48ZGVzYyBpZD0iZGVzYyI+RWR1c2VudGlhIHN0eWxpemVkIEUgdGVjaG5vbG9neSBtYXJrPC9kZXNjPjxwYXRoIGZpbGw9IiMxMDVFRDIiIGQ9Ik02NyAxMzIgMTIzIDY3aDgwbC0zMyA0OS0zMyAzMzAtNzIgNTh6Ii8+PHBhdGggZmlsbD0iIzA3Mjg2MyIgZD0iTTE0NCA4NmgyOTlsLTQwIDc1SDEzNHptLTE1IDE1OWgyNTBsLTMxIDc2SDEyMXptLTE0IDE1N2gyNjdsLTQ1IDc3SDEwOHoiLz48cGF0aCBmaWxsPSIjMDBCNTUyIiBkPSJNMTUxIDU0aDI4N2wtMzEgNTFIMTI2eiIvPjwvc3ZnPg==");}catch(__){}}
+     if(logo)drawImageContain(ctx,logo,782,91,190,170);
+     const draw=(value,y,font,color=primary)=>{
+@@ -816,5 +884,5 @@
+     const lineHeight=fontSize+15,top=752;
+     lines.slice(0,6).forEach((line,i)=>ctx.fillText(line,877,top+i*lineHeight));
+-    const verification=officialDocumentVerificationUrl(certificate.verification_token,"certificate",school);
++    const verification="DEMO ONLY - NOT VALID / "+certificate.certificate_number;
+     const qr=await idCardQrCanvas(verification,170);
+     ctx.fillStyle="#fff";ctx.fillRect(1430,900,204,204);
+@@ -831,9 +899,9 @@
+     draw(approver||"Principal",1063,"bold 23px Arial, sans-serif");
+     draw("PRINCIPAL / HEAD",1090,"18px Arial, sans-serif","#475569");
+-    ctx.textAlign="center";draw("Scan to verify current status",1132,"17px Arial, sans-serif","#475569");
++    ctx.textAlign="center";draw("DEMO ONLY   •   NOT A VALID CREDENTIAL",1132,"bold 20px Arial, sans-serif",primary);
+     const image=await idCardCanvasBlob(canvas,.96);
+     const pdf=await idCardImagesPdf([image],842,595,width,height);
+     idCardReleaseCanvas(canvas);
+-    return {blob:pdf,source:"generated"};
++    return {blob:pdf,source:"generated",preview:image};
+   }
+   async function downloadIssuedCertificate(data,certificate,button){
+@@ -843,5 +911,18 @@
+       const result=await certificateDownloadPdf(data,certificate);
+       await downloadBlob(certificateDownloadName(certificate),result.blob);
+-      notify("Certificate PDF downloaded",result.source==="stored"?"The stored issued certificate was downloaded.":"A verified PDF was generated from the issued record with its QR verification link.","success");
++      if(result.preview){
++        const dialog=document.createElement("dialog"),img=document.createElement("img"),bar=document.createElement("div");
++        const url=URL.createObjectURL(result.preview);
++        dialog.setAttribute("aria-label","Demo certificate for "+certificate.recipient_name);
++        dialog.style.cssText="width:min(1080px,94vw);max-width:94vw;max-height:94vh;overflow:auto;padding:12px;border:0;border-radius:16px;background:white;margin:auto";
++        img.src=url;img.alt=certificate.certificate_title+" for "+certificate.recipient_name;
++        img.style.cssText="display:block;width:100%;height:auto;max-height:73vh;object-fit:contain";
++        bar.className="button-row";bar.style.cssText="display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;padding-top:10px";
++        bar.innerHTML='<button type="button" class="button ghost">Close</button><button type="button" class="button primary">Download PDF again</button>';
++        bar.firstElementChild.onclick=()=>dialog.close();
++        bar.lastElementChild.onclick=()=>downloadBlob(certificateDownloadName(certificate),result.blob);
++        dialog.onclose=()=>{URL.revokeObjectURL(url);dialog.remove();button?.focus()};
++        dialog.append(img,bar);document.body.append(dialog);dialog.showModal();
++      }
+     }catch(error){notify("Certificate PDF unavailable",friendly(error),"error");}
+     finally{if(button)button.disabled=false;}
+@@ -901,5 +982,5 @@
+     return OFFICIAL_VERIFICATION_BASE_URL;
+   }
+-  function officialDocumentVerificationUrl(token,kind,school={}){
++  function officialDocumentVerificationUrl(token,kind,school={}){return "DEMO - NOT VALID";
+     const keys={staff:"staffcard",student:"idcard",report:"verify",certificate:"certificate",transcript:"transcript"};
+     const queryKey=keys[kind],value=String(token||"").trim();
+@@ -932,8 +1013,8 @@
+   }
+   async function idCardBlobImage(blob){const url=URL.createObjectURL(blob);try{return await loadImage(url)}finally{URL.revokeObjectURL(url)}}
+-  async function idCardAssets(card,mode){const snap=obj(card?.snapshot),person=obj(mode==="staff"?snap.staff:snap.student),school=obj(snap.school),principal=obj(snap.principal);let logo=null,photo=null,signature=null;try{const logoRef=school.logo_url||school.logo_path||window.EdusentiaShell?.state?.boot?.tenant?.logo_url||"";logo=await loadImage(await logoPreviewSource(logoRef))}catch(_){try{logo=await loadImage(window.EdusentiaShell?.packageSchoolLogo?.()||"assets/school-logo.png")}catch(__){}}if(person.photo_url){try{const blob=mode==="staff"?await api().downloadStaffPhoto(person.photo_url):await api().downloadStudentPhoto(person.id||card.student_id,person.photo_url);photo=await idCardBlobImage(blob)}catch(_){}}if(principal.signature_path){try{signature=await idCardBlobImage(await api().downloadFile(principal.signature_path))}catch(_){}}return{logo,photo,signature}}
++  async function idCardAssets(card,mode){const snap=obj(card?.snapshot),person=obj(mode==="staff"?snap.staff:snap.student),school=obj(snap.school),principal=obj(snap.principal);let logo=null,photo=null,signature=null;try{const logoRef=school.logo_url||school.logo_path||window.EdusentiaShell?.state?.boot?.tenant?.logo_url||"";logo=await loadImage(await logoPreviewSource(logoRef))}catch(_){try{logo=await loadImage(window.EdusentiaShell?.packageSchoolLogo?.()||"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIiByb2xlPSJpbWciIGFyaWEtbGFiZWxsZWRieT0idGl0bGUgZGVzYyI+PHRpdGxlIGlkPSJ0aXRsZSI+RWR1c2VudGlhPC90aXRsZT48ZGVzYyBpZD0iZGVzYyI+RWR1c2VudGlhIHN0eWxpemVkIEUgdGVjaG5vbG9neSBtYXJrPC9kZXNjPjxwYXRoIGZpbGw9IiMxMDVFRDIiIGQ9Ik02NyAxMzIgMTIzIDY3aDgwbC0zMyA0OS0zMyAzMzAtNzIgNTh6Ii8+PHBhdGggZmlsbD0iIzA3Mjg2MyIgZD0iTTE0NCA4NmgyOTlsLTQwIDc1SDEzNHptLTE1IDE1OWgyNTBsLTMxIDc2SDEyMXptLTE0IDE1N2gyNjdsLTQ1IDc3SDEwOHoiLz48cGF0aCBmaWxsPSIjMDBCNTUyIiBkPSJNMTUxIDU0aDI4N2wtMzEgNTFIMTI2eiIvPjwvc3ZnPg==")}catch(__){}}if(person.photo_url){try{const blob=mode==="staff"?await api().downloadStaffPhoto(person.photo_url):await api().downloadStudentPhoto(person.id||card.student_id,person.photo_url);photo=await idCardBlobImage(blob)}catch(_){}}if(principal.signature_path){try{signature=await idCardBlobImage(await api().downloadFile(principal.signature_path))}catch(_){}}return{logo,photo,signature}}
+   async function idCardQrCanvas(value,size=250){if(!window.QRCode)throw new Error("QR rendering library is unavailable. Reload this page and try again.");const host=document.createElement("div");host.className="qr-scratch";document.body.appendChild(host);try{new window.QRCode(host,{text:String(value||""),width:size,height:size,correctLevel:window.QRCode.CorrectLevel.M});await new Promise(resolve=>setTimeout(resolve,90));const rendered=host.querySelector("canvas")||host.querySelector("img");if(!rendered)throw new Error("QR verification code could not be rendered");if(rendered.tagName==="IMG"&&!rendered.complete)await new Promise(resolve=>{rendered.onload=rendered.onerror=resolve;setTimeout(resolve,1000)});const out=document.createElement("canvas");out.width=size;out.height=size;out.getContext("2d").drawImage(rendered,0,0,size,size);return out}finally{host.remove()}}
+   async function idCardImagesPdf(jpegBlobs,pageWidth,pageHeight,imageWidth=1240,imageHeight=1754){if(!jpegBlobs?.length)throw new Error("At least one rendered PDF page is required");const images=[];for(const blob of jpegBlobs)images.push(new Uint8Array(await blob.arrayBuffer()));const parts=[],offsets=[0];let length=0;const add=value=>{const bytes=typeof value==="string"?new TextEncoder().encode(value):value;parts.push(bytes);length+=bytes.length};add("%PDF-1.4\n%\xFF\xFF\xFF\xFF\n");const object=(id,body)=>{offsets[id]=length;add(id+" 0 obj\n"+body+"\nendobj\n")};object(1,"<< /Type /Catalog /Pages 2 0 R >>");const pageIds=images.map((_,index)=>3+index*3);object(2,"<< /Type /Pages /Kids ["+pageIds.map(id=>id+" 0 R").join(" ")+"] /Count "+pageIds.length+" >>");images.forEach((jpeg,index)=>{const pageId=3+index*3,imageId=pageId+1,contentId=pageId+2,name="Im"+index;object(pageId,"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 "+pageWidth+" "+pageHeight+"] /Resources << /XObject << /"+name+" "+imageId+" 0 R >> >> /Contents "+contentId+" 0 R >>");offsets[imageId]=length;add(imageId+" 0 obj\n<< /Type /XObject /Subtype /Image /Width "+imageWidth+" /Height "+imageHeight+" /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length "+jpeg.length+" >>\nstream\n");add(jpeg);add("\nendstream\nendobj\n");const content="q\n"+pageWidth+" 0 0 "+pageHeight+" 0 0 cm\n/"+name+" Do\nQ";object(contentId,"<< /Length "+content.length+" >>\nstream\n"+content+"\nendstream")});const totalObjects=2+images.length*3,xref=length;add("xref\n0 "+(totalObjects+1)+"\n0000000000 65535 f \n");for(let i=1;i<=totalObjects;i++)add(String(offsets[i]).padStart(10,"0")+" 00000 n \n");add("trailer\n<< /Size "+(totalObjects+1)+" /Root 1 0 R >>\nstartxref\n"+xref+"\n%%EOF");return new Blob(parts,{type:"application/pdf"})}
+-  async function drawParityIdCard(card,mode="student",side="front"){const snap=obj(card?.snapshot),person=obj(mode==="staff"?snap.staff:snap.student),academic=obj(snap.academic),school=obj(snap.school),principal=obj(snap.principal),settings=idCardSettingsDefaults(snap.template||{}),canvas=document.createElement("canvas");canvas.width=ID_CARD_WIDTH;canvas.height=ID_CARD_HEIGHT;const ctx=canvas.getContext("2d"),primary=idCardSafeColour(school.primary_colour,"#0a2f73"),accent=idCardSafeColour(school.accent_colour,"#f1b51c"),verification=idCardVerificationUrl(card.verification_token||snap.card?.verification_token||"",mode,school),assets=await idCardAssets(card,mode),isStaff=mode==="staff",name=person.full_name||card.staff_name||card.student_name||(isStaff?"Staff":"Student"),numberValue=isStaff?(person.staff_no||card.staff_no):(person.admission_no||card.admission_no),schoolName=idCardSchoolName(school);ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.textBaseline="alphabetic";if(settings.template_code==="minimal"){ctx.fillStyle=primary;ctx.fillRect(0,0,22,canvas.height);ctx.fillStyle=accent;ctx.fillRect(22,0,8,canvas.height)}else if(settings.template_code==="classic"){ctx.strokeStyle=primary;ctx.lineWidth=16;ctx.strokeRect(8,8,canvas.width-16,canvas.height-16);ctx.fillStyle=accent;ctx.fillRect(16,104,canvas.width-32,8)}else{ctx.fillStyle=primary;ctx.fillRect(0,0,canvas.width,122);ctx.fillStyle=accent;ctx.fillRect(0,122,canvas.width,13);ctx.fillRect(0,canvas.height-18,canvas.width,18)}if(side==="front"){if(assets.logo)drawImageContain(ctx,assets.logo,46,26,74,74);ctx.fillStyle=settings.template_code==="modern"?"#fff":primary;idCardFitText(ctx,schoolName,650,34,22,800);ctx.fillText(schoolName.toUpperCase(),145,62,650);ctx.font="700 22px Arial";ctx.fillStyle=settings.template_code==="modern"?accent:primary;ctx.fillText((isStaff?settings.staff_card_title:settings.card_title).toUpperCase(),145,96);if(!isStaff&&school.motto){ctx.font="italic 16px Arial";ctx.fillStyle=settings.template_code==="modern"?"#eaf2ff":"#56647a";ctx.fillText(String(school.motto).slice(0,90),145,119,650)}const px=54,py=176,pw=242,ph=316;ctx.fillStyle="#eef3fa";ctx.fillRect(px,py,pw,ph);ctx.strokeStyle="#b9c6d8";ctx.lineWidth=3;ctx.strokeRect(px,py,pw,ph);if(assets.photo)idCardDrawImageCover(ctx,assets.photo,px+(isStaff?0:5),py+(isStaff?0:5),pw-(isStaff?0:10),ph-(isStaff?0:10),isStaff);else{ctx.fillStyle=primary;ctx.font="800 74px Arial";ctx.textAlign="center";ctx.fillText(idCardInitials(name),px+pw/2,py+ph/2+26);ctx.textAlign="left"}let y=196;ctx.fillStyle="#64748b";ctx.font="700 15px Arial";ctx.fillText(isStaff?"STAFF NAME":"STUDENT NAME",330,y);y+=38;ctx.fillStyle="#10213c";idCardFitText(ctx,name,445,34,21,850);ctx.fillText(name,330,y,445);y+=42;const field=(label,value)=>{ctx.fillStyle="#718096";ctx.font="700 14px Arial";ctx.fillText(label,330,y);y+=25;ctx.fillStyle="#132443";idCardFitText(ctx,value||"—",420,23,16,750);ctx.fillText(String(value||"—"),330,y,420);y+=37};if(isStaff){field("STAFF NUMBER",numberValue);field("ROLE",person.role||card.staff_role||card.role_label||title(card.staff_type));if(person.emis_code)field("EMIS CODE",person.emis_code);else if(person.qualification)field("QUALIFICATION",person.qualification);field("ACADEMIC YEAR",academic.academic_year_name||card.academic_year_name)}else{field("ADMISSION NUMBER",numberValue);field("CLASS",academic.class_name||card.class_name);field("ACADEMIC YEAR",academic.academic_year_name||card.academic_year_name);if(settings.show_gender&&person.gender)field("GENDER",person.gender);if(settings.show_date_of_birth&&person.date_of_birth)field("DATE OF BIRTH",formatDate(person.date_of_birth))}const qr=await idCardQrCanvas(verification,230);ctx.fillStyle="#fff";ctx.fillRect(802,350,174,174);ctx.drawImage(qr,811,359,156,156);ctx.fillStyle="#64748b";ctx.font="700 13px Arial";ctx.textAlign="center";ctx.fillText("SCAN TO VERIFY",889,536);ctx.textAlign="left";ctx.fillStyle="#10213c";ctx.font="800 18px monospace";ctx.fillText(card.card_number||snap.card?.card_number||"",54,542,720);ctx.font="600 15px Arial";ctx.fillStyle="#56647a";ctx.fillText("Issued "+formatDate(card.issue_date||snap.card?.issue_date)+"  •  Expires "+formatDate(card.expires_on||snap.card?.expires_on),54,579,720)}else{ctx.fillStyle=primary;ctx.fillRect(0,0,canvas.width,98);ctx.fillStyle="#fff";ctx.font="850 28px Arial";ctx.textAlign="center";ctx.fillText(schoolName.toUpperCase(),canvas.width/2,59,850);ctx.textAlign="left";const qr=await idCardQrCanvas(verification,300),qy=isStaff?150:156;ctx.fillStyle="#fff";ctx.fillRect(62,qy,260,260);ctx.strokeStyle="#d9e0ea";ctx.lineWidth=2;ctx.strokeRect(62,qy,260,260);ctx.drawImage(qr,76,qy+14,232,232);ctx.fillStyle="#132443";ctx.font="850 22px Arial";ctx.fillText(isStaff?"VERIFY THIS STAFF CARD":"VERIFY THIS CARD",364,170);ctx.fillStyle="#56647a";ctx.font="500 17px Arial";idCardDrawWrapped(ctx,isStaff?"Scan the QR code to verify whether this issued staff ID card is valid, expired, revoked, replaced, or permanently removed.":"Scan the QR code to confirm whether this issued student ID card is valid, expired, revoked, or replaced.",364,205,570,25,4);let cy=300;const contact=[];if(settings.show_school_address&&school.address)contact.push(["Address",school.address]);if(settings.show_school_phone&&school.phone)contact.push(["Phone",school.phone]);if(settings.show_school_email&&school.email)contact.push(["Email",school.email]);if(school.website)contact.push(["Website",school.website]);if(!isStaff&&settings.show_guardian_phone&&person.guardian_phone)contact.push(["Guardian contact",person.guardian_phone]);for(const [label,value] of contact.slice(0,4)){ctx.fillStyle="#718096";ctx.font="700 14px Arial";ctx.fillText(label.toUpperCase()+":",364,cy);ctx.fillStyle="#132443";ctx.font="600 16px Arial";ctx.fillText(String(value),485,cy,470);cy+=27}if(settings.show_principal_signature&&(assets.signature||principal.full_name)){idCardDrawSignatureOnLine(ctx,assets.signature,640,936,465,72);ctx.textAlign="center";ctx.fillStyle="#10213c";ctx.font="700 15px Arial";if(settings.show_principal_name&&principal.full_name)ctx.fillText(String(principal.full_name),788,489,300);if(settings.show_principal_title){ctx.fillStyle="#64748b";ctx.font="600 13px Arial";ctx.fillText("Principal's Signature",788,510)}ctx.textAlign="left"}ctx.fillStyle="#334155";ctx.font="500 15px Arial";idCardDrawWrapped(ctx,settings.back_message,62,492,540,22,3);ctx.fillStyle="#64748b";ctx.font="700 13px Arial";ctx.fillText("CARD NUMBER",62,570);ctx.fillStyle="#10213c";ctx.font="800 18px monospace";ctx.fillText(card.card_number||snap.card?.card_number||"",180,570,600);ctx.fillStyle=accent;ctx.fillRect(0,canvas.height-18,canvas.width,18)}return canvas}
++  async function drawParityIdCard(card,mode="student",side="front"){const snap=obj(card?.snapshot),person=obj(mode==="staff"?snap.staff:snap.student),academic=obj(snap.academic),school=obj(snap.school),principal=obj(snap.principal),settings=idCardSettingsDefaults(snap.template||{}),canvas=document.createElement("canvas");canvas.width=ID_CARD_WIDTH;canvas.height=ID_CARD_HEIGHT;const ctx=canvas.getContext("2d"),primary=idCardSafeColour(school.primary_colour,"#0a2f73"),accent=idCardSafeColour(school.accent_colour,"#f1b51c"),verification=idCardVerificationUrl(card.verification_token||snap.card?.verification_token||"",mode,school),assets=await idCardAssets(card,mode),isStaff=mode==="staff",name=person.full_name||card.staff_name||card.student_name||(isStaff?"Staff":"Student"),numberValue=isStaff?(person.staff_no||card.staff_no):(person.admission_no||card.admission_no),schoolName=idCardSchoolName(school);ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.textBaseline="alphabetic";if(settings.template_code==="minimal"){ctx.fillStyle=primary;ctx.fillRect(0,0,22,canvas.height);ctx.fillStyle=accent;ctx.fillRect(22,0,8,canvas.height)}else if(settings.template_code==="classic"){ctx.strokeStyle=primary;ctx.lineWidth=16;ctx.strokeRect(8,8,canvas.width-16,canvas.height-16);ctx.fillStyle=accent;ctx.fillRect(16,104,canvas.width-32,8)}else{ctx.fillStyle=primary;ctx.fillRect(0,0,canvas.width,122);ctx.fillStyle=accent;ctx.fillRect(0,122,canvas.width,13);ctx.fillRect(0,canvas.height-18,canvas.width,18)}if(side==="front"){if(assets.logo)drawImageContain(ctx,assets.logo,46,26,74,74);ctx.fillStyle=settings.template_code==="modern"?"#fff":primary;idCardFitText(ctx,schoolName,650,34,22,800);ctx.fillText(schoolName.toUpperCase(),145,62,650);ctx.font="700 22px Arial";ctx.fillStyle=settings.template_code==="modern"?accent:primary;ctx.fillText((isStaff?settings.staff_card_title:settings.card_title).toUpperCase(),145,96);if(!isStaff&&school.motto){ctx.font="italic 16px Arial";ctx.fillStyle=settings.template_code==="modern"?"#eaf2ff":"#56647a";ctx.fillText(String(school.motto).slice(0,90),145,119,650)}const px=54,py=176,pw=242,ph=316;ctx.fillStyle="#eef3fa";ctx.fillRect(px,py,pw,ph);ctx.strokeStyle="#b9c6d8";ctx.lineWidth=3;ctx.strokeRect(px,py,pw,ph);if(assets.photo)idCardDrawImageCover(ctx,assets.photo,px+(isStaff?0:5),py+(isStaff?0:5),pw-(isStaff?0:10),ph-(isStaff?0:10),isStaff);else{ctx.fillStyle=primary;ctx.font="800 74px Arial";ctx.textAlign="center";ctx.fillText(idCardInitials(name),px+pw/2,py+ph/2+26);ctx.textAlign="left"}let y=196;ctx.fillStyle="#64748b";ctx.font="700 15px Arial";ctx.fillText(isStaff?"STAFF NAME":"STUDENT NAME",330,y);y+=38;ctx.fillStyle="#10213c";idCardFitText(ctx,name,445,34,21,850);ctx.fillText(name,330,y,445);y+=42;const field=(label,value)=>{ctx.fillStyle="#718096";ctx.font="700 14px Arial";ctx.fillText(label,330,y);y+=25;ctx.fillStyle="#132443";idCardFitText(ctx,value||"—",420,23,16,750);ctx.fillText(String(value||"—"),330,y,420);y+=37};if(isStaff){field("STAFF NUMBER",numberValue);field("ROLE",person.role||card.staff_role||card.role_label||title(card.staff_type));if(person.emis_code)field("EMIS CODE",person.emis_code);else if(person.qualification)field("QUALIFICATION",person.qualification);field("ACADEMIC YEAR",academic.academic_year_name||card.academic_year_name)}else{field("ADMISSION NUMBER",numberValue);field("CLASS",academic.class_name||card.class_name);field("ACADEMIC YEAR",academic.academic_year_name||card.academic_year_name);if(settings.show_gender&&person.gender)field("GENDER",person.gender);if(settings.show_date_of_birth&&person.date_of_birth)field("DATE OF BIRTH",formatDate(person.date_of_birth))}const qr=await idCardQrCanvas(verification,230);ctx.fillStyle="#fff";ctx.fillRect(802,350,174,174);ctx.drawImage(qr,811,359,156,156);ctx.fillStyle="#64748b";ctx.font="700 13px Arial";ctx.textAlign="center";ctx.fillText("SCAN TO VERIFY",889,536);ctx.textAlign="left";ctx.fillStyle="#10213c";ctx.font="800 18px monospace";ctx.fillText(card.card_number||snap.card?.card_number||"",54,542,720);ctx.font="600 15px Arial";ctx.fillStyle="#56647a";ctx.fillText("Issued "+formatDate(card.issue_date||snap.card?.issue_date)+"  •  Expires "+formatDate(card.expires_on||snap.card?.expires_on),54,579,720)}else{ctx.fillStyle=primary;ctx.fillRect(0,0,canvas.width,98);ctx.fillStyle="#fff";ctx.font="850 28px Arial";ctx.textAlign="center";ctx.fillText(schoolName.toUpperCase(),canvas.width/2,59,850);ctx.textAlign="left";const qr=await idCardQrCanvas(verification,300),qy=isStaff?150:156;ctx.fillStyle="#fff";ctx.fillRect(62,qy,260,260);ctx.strokeStyle="#d9e0ea";ctx.lineWidth=2;ctx.strokeRect(62,qy,260,260);ctx.drawImage(qr,76,qy+14,232,232);ctx.fillStyle="#132443";ctx.font="850 22px Arial";ctx.fillText(isStaff?"VERIFY THIS STAFF CARD":"VERIFY THIS CARD",364,170);ctx.fillStyle="#56647a";ctx.font="500 17px Arial";idCardDrawWrapped(ctx,isStaff?"Scan the QR code to verify whether this issued staff ID card is valid, expired, revoked, replaced, or permanently removed.":"Scan the QR code to confirm whether this issued student ID card is valid, expired, revoked, or replaced.",364,205,570,25,4);let cy=300;const contact=[];if(settings.show_school_address&&school.address)contact.push(["Address",school.address]);if(settings.show_school_phone&&school.phone)contact.push(["Phone",school.phone]);if(settings.show_school_email&&school.email)contact.push(["Email",school.email]);if(school.website)contact.push(["Website",school.website]);if(!isStaff&&settings.show_guardian_phone&&person.guardian_phone)contact.push(["Guardian contact",person.guardian_phone]);for(const [label,value] of contact.slice(0,4)){ctx.fillStyle="#718096";ctx.font="700 14px Arial";ctx.fillText(label.toUpperCase()+":",364,cy);ctx.fillStyle="#132443";ctx.font="600 16px Arial";ctx.fillText(String(value),485,cy,470);cy+=27}if(settings.show_principal_signature&&(assets.signature||principal.full_name)){idCardDrawSignatureOnLine(ctx,assets.signature,640,936,465,72);ctx.textAlign="center";ctx.fillStyle="#10213c";ctx.font="700 15px Arial";if(settings.show_principal_name&&principal.full_name)ctx.fillText(String(principal.full_name),788,489,300);if(settings.show_principal_title){ctx.fillStyle="#64748b";ctx.font="600 13px Arial";ctx.fillText("Principal's Signature",788,510)}ctx.textAlign="left"}ctx.fillStyle="#334155";ctx.font="500 15px Arial";idCardDrawWrapped(ctx,settings.back_message,62,492,540,22,3);ctx.fillStyle="#64748b";ctx.font="700 13px Arial";ctx.fillText("CARD NUMBER",62,570);ctx.fillStyle="#10213c";ctx.font="800 18px monospace";ctx.fillText(card.card_number||snap.card?.card_number||"",180,570,600);ctx.fillStyle=accent;ctx.fillRect(0,canvas.height-18,canvas.width,18)}ctx.save();ctx.fillStyle="#ffffff";ctx.textAlign="center";ctx.font="bold 13px Arial";ctx.fillText("DEMO ONLY",canvas.width/2,canvas.height-4);ctx.restore();return canvas}
+   async function createParityIdCardPdf(card,mode){const blobs=[];for(const side of ["front","back"]){const canvas=await drawParityIdCard(card,mode,side);try{blobs.push(await idCardCanvasBlob(canvas,.985))}finally{idCardReleaseCanvas(canvas)}}return idCardImagesPdf(blobs,85.60/25.4*72,53.98/25.4*72,ID_CARD_WIDTH,ID_CARD_HEIGHT)}
+   async function createParityIdCardBatchA4Pdf(cards,mode){if(!cards.length)throw new Error("No ID cards are available for batch printing");if(cards.length>ID_CARD_BATCH_MAX)throw new Error("Batch printing is limited to "+ID_CARD_BATCH_MAX+" cards per PDF. Narrow the current filters and try again.");const pages=[];for(let offset=0;offset<cards.length;offset+=10){const group=cards.slice(offset,offset+10);for(const side of ["front","back"]){const sheet=document.createElement("canvas");sheet.width=ID_CARD_A4_WIDTH;sheet.height=ID_CARD_A4_HEIGHT;const ctx=sheet.getContext("2d");ctx.fillStyle="#fff";ctx.fillRect(0,0,sheet.width,sheet.height);const gapX=80,gapY=35,totalW=ID_CARD_WIDTH*2+gapX,totalH=ID_CARD_HEIGHT*5+gapY*4,startX=Math.round((sheet.width-totalW)/2),startY=Math.round((sheet.height-totalH)/2);for(let i=0;i<group.length;i++){const row=Math.floor(i/2),col=i%2,printCol=side==="back"?1-col:col,x=startX+printCol*(ID_CARD_WIDTH+gapX),y=startY+row*(ID_CARD_HEIGHT+gapY),cardCanvas=await drawParityIdCard(group[i],mode,side);ctx.drawImage(cardCanvas,x,y,ID_CARD_WIDTH,ID_CARD_HEIGHT);ctx.strokeStyle="#d8dee8";ctx.lineWidth=2;ctx.strokeRect(x,y,ID_CARD_WIDTH,ID_CARD_HEIGHT);idCardReleaseCanvas(cardCanvas)}try{pages.push(await idCardCanvasBlob(sheet,.97))}finally{idCardReleaseCanvas(sheet)}}await new Promise(resolve=>setTimeout(resolve,15))}return idCardImagesPdf(pages,595.28,841.89,ID_CARD_A4_WIDTH,ID_CARD_A4_HEIGHT)}
+@@ -1481,5 +1562,5 @@
+         field("timezone","Time zone",settings.timezone||"Africa/Accra")+field("verification_base_url","Verification base URL",settings.verification_base_url||edusentiaVerificationBaseUrl(),"text",'inputmode="url" autocomplete="url" placeholder="https://your-verification-site.example"')+
+         '<p class="help-text full">New ID-card QR codes and official document verification links use the secure public portal at https://verify.edusentia.com/. The original printed QR codes remain valid at their legacy destinations. A saved school-specific verification URL is retained for historical compatibility; do not change existing issued tokens.</p>'+
+-        '<div class="field full school-logo-settings"><span>Official school logo</span><div class="school-logo-settings-grid"><div class="school-logo-settings-preview"><img id="schoolLogoSettingsPreview" src="assets/school-logo.png" alt="'+esc(school.name||"School")+' official logo"></div><div class="school-logo-settings-actions"><strong>Used automatically on official school documents</strong><small>Report Cards, manual report-card templates, School Prospectuses, Certificates, Student ID Cards and Staff ID Cards use this logo. Report-card template artwork cannot override the canonical school header. Uploads are normalized to a print-clear 1024 × 1024 PNG.</small><input id="schoolLogoFile" type="file" accept="image/png,image/jpeg,image/webp" '+(logoManageDisabled?"disabled":"")+'><div class="button-row"><button class="button secondary small" id="schoolLogoSave" type="button" '+(logoManageDisabled?"disabled":"")+'>Upload / Change logo</button><button class="button ghost small" id="schoolLogoReset" type="button" '+(logoManageDisabled?"disabled":"")+'>Restore package logo</button><button class="button outline small" id="schoolLogoRefreshReports" type="button" '+(logoManageDisabled?"disabled":"")+'>Refresh published report PDFs</button></div><small>All licensed Starter, Professional and Enterprise school systems can manage the official logo. Recommended source: square image, at least 512 × 512 pixels, maximum 5 MB. Refreshing published PDFs replaces only the stored PDF file after successful regeneration; scores, comments, report numbers, publication status and verification tokens remain unchanged.</small><p id="schoolLogoMessage" class="form-message hidden"></p></div></div></div>'+
++        '<div class="field full school-logo-settings"><span>Official school logo</span><div class="school-logo-settings-grid"><div class="school-logo-settings-preview"><img id="schoolLogoSettingsPreview" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIiByb2xlPSJpbWciIGFyaWEtbGFiZWxsZWRieT0idGl0bGUgZGVzYyI+PHRpdGxlIGlkPSJ0aXRsZSI+RWR1c2VudGlhPC90aXRsZT48ZGVzYyBpZD0iZGVzYyI+RWR1c2VudGlhIHN0eWxpemVkIEUgdGVjaG5vbG9neSBtYXJrPC9kZXNjPjxwYXRoIGZpbGw9IiMxMDVFRDIiIGQ9Ik02NyAxMzIgMTIzIDY3aDgwbC0zMyA0OS0zMyAzMzAtNzIgNTh6Ii8+PHBhdGggZmlsbD0iIzA3Mjg2MyIgZD0iTTE0NCA4NmgyOTlsLTQwIDc1SDEzNHptLTE1IDE1OWgyNTBsLTMxIDc2SDEyMXptLTE0IDE1N2gyNjdsLTQ1IDc3SDEwOHoiLz48cGF0aCBmaWxsPSIjMDBCNTUyIiBkPSJNMTUxIDU0aDI4N2wtMzEgNTFIMTI2eiIvPjwvc3ZnPg==" alt="'+esc(school.name||"School")+' official logo"></div><div class="school-logo-settings-actions"><strong>Used automatically on official school documents</strong><small>Report Cards, manual report-card templates, School Prospectuses, Certificates, Student ID Cards and Staff ID Cards use this logo. Report-card template artwork cannot override the canonical school header. Uploads are normalized to a print-clear 1024 × 1024 PNG.</small><input id="schoolLogoFile" type="file" accept="image/png,image/jpeg,image/webp" '+(logoManageDisabled?"disabled":"")+'><div class="button-row"><button class="button secondary small" id="schoolLogoSave" type="button" '+(logoManageDisabled?"disabled":"")+'>Upload / Change logo</button><button class="button ghost small" id="schoolLogoReset" type="button" '+(logoManageDisabled?"disabled":"")+'>Restore package logo</button><button class="button outline small" id="schoolLogoRefreshReports" type="button" '+(logoManageDisabled?"disabled":"")+'>Refresh published report PDFs</button></div><small>All licensed Starter, Professional and Enterprise school systems can manage the official logo. Recommended source: square image, at least 512 × 512 pixels, maximum 5 MB. Refreshing published PDFs replaces only the stored PDF file after successful regeneration; scores, comments, report numbers, publication status and verification tokens remain unchanged.</small><p id="schoolLogoMessage" class="form-message hidden"></p></div></div></div>'+
+         '<div class="field full"><div class="section-title"><h5>Custom branding</h5><span class="status '+(brandingEnabled?"published":"draft")+'">'+(brandingEnabled?"Enabled by plan":"Plan upgrade required")+'</span></div></div>'+
+         '<label class="field"><span>Primary colour</span><input name="primary_colour" type="color" value="'+esc(settings.primary_colour||"#17365d")+'" '+(brandingEnabled?"":"disabled")+'></label><label class="field"><span>Accent colour</span><input name="accent_colour" type="color" value="'+esc(settings.accent_colour||"#d4a72c")+'" '+(brandingEnabled?"":"disabled")+'></label>'+
+@@ -1512,5 +1593,5 @@
+       });
+       byId("schoolLogoSave").onclick=async()=>{const input=byId("schoolLogoFile"),file=input?.files?.[0],button=byId("schoolLogoSave"),msg=byId("schoolLogoMessage");if(!file){notify("Select a logo","Choose a PNG, JPEG, or WebP school logo first.","warning");return;}button.disabled=true;try{const blob=await normaliseOfficialSchoolLogo(file),normalised=new File([blob],"school-logo.png",{type:"image/png",lastModified:Date.now()}),uploaded=await api().uploadFile(normalised,"school-branding"),result=await certified("set_school_logo_reference",{target_logo_url:uploaded.objectKey});if(input)input.value="";clearLogoPreviewUrl();const refreshed=await api().bootstrap();window.EdusentiaShell.state.boot=refreshed;await window.EdusentiaShell?.applyTenantBrandLogo?.(refreshed.tenant||{});msg.textContent=result?.message||"Official school logo updated successfully.";msg.dataset.kind="success";msg.classList.remove("hidden");notify("Official school logo saved","The new print-clear logo is active for future official school documents.","success");await renderSettings();}catch(e){msg.textContent=friendly(e);msg.dataset.kind="error";msg.classList.remove("hidden");notify("Logo not saved",friendly(e),"error");}finally{button.disabled=false;}};
+-      byId("schoolLogoReset").onclick=async()=>{if(!await window.EdusentiaConfirm("Use the original school logo embedded in this licensed package for future official documents? Previous uploaded logo files remain retained for historical reproducibility.",{title:"Restore package logo",confirmLabel:"Restore logo",kind:"primary"}))return;const button=byId("schoolLogoReset");button.disabled=true;try{await certified("set_school_logo_reference",{target_logo_url:"assets/school-logo.png"});clearLogoPreviewUrl();const refreshed=await api().bootstrap();window.EdusentiaShell.state.boot=refreshed;await window.EdusentiaShell?.applyTenantBrandLogo?.(refreshed.tenant||{});notify("Package logo restored","Future official documents use the original package logo.");await renderSettings();}catch(e){notify("Logo not restored",friendly(e),"error");}finally{button.disabled=false;}};
++      byId("schoolLogoReset").onclick=async()=>{if(!await window.EdusentiaConfirm("Use the original school logo embedded in this licensed package for future official documents? Previous uploaded logo files remain retained for historical reproducibility.",{title:"Restore package logo",confirmLabel:"Restore logo",kind:"primary"}))return;const button=byId("schoolLogoReset");button.disabled=true;try{await certified("set_school_logo_reference",{target_logo_url:"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIiByb2xlPSJpbWciIGFyaWEtbGFiZWxsZWRieT0idGl0bGUgZGVzYyI+PHRpdGxlIGlkPSJ0aXRsZSI+RWR1c2VudGlhPC90aXRsZT48ZGVzYyBpZD0iZGVzYyI+RWR1c2VudGlhIHN0eWxpemVkIEUgdGVjaG5vbG9neSBtYXJrPC9kZXNjPjxwYXRoIGZpbGw9IiMxMDVFRDIiIGQ9Ik02NyAxMzIgMTIzIDY3aDgwbC0zMyA0OS0zMyAzMzAtNzIgNTh6Ii8+PHBhdGggZmlsbD0iIzA3Mjg2MyIgZD0iTTE0NCA4NmgyOTlsLTQwIDc1SDEzNHptLTE1IDE1OWgyNTBsLTMxIDc2SDEyMXptLTE0IDE1N2gyNjdsLTQ1IDc3SDEwOHoiLz48cGF0aCBmaWxsPSIjMDBCNTUyIiBkPSJNMTUxIDU0aDI4N2wtMzEgNTFIMTI2eiIvPjwvc3ZnPg=="});clearLogoPreviewUrl();const refreshed=await api().bootstrap();window.EdusentiaShell.state.boot=refreshed;await window.EdusentiaShell?.applyTenantBrandLogo?.(refreshed.tenant||{});notify("Package logo restored","Future official documents use the original package logo.");await renderSettings();}catch(e){notify("Logo not restored",friendly(e),"error");}finally{button.disabled=false;}};
+       byId("schoolLogoRefreshReports").onclick=refreshPublishedReportPdfsForOfficialLogo;
+       byId("backupPolicySave").onclick=async()=>{const form=byId("backupPolicyForm"),v=formValues(form),button=byId("backupPolicySave");button.disabled=true;try{await certified("save_backup_policy",{target_retention_days:Number(v.retention_days),target_minimum_copies:Number(v.minimum_copies)});notify("Backup retention policy saved");await renderSettings();}catch(e){showMessage("backupPolicyMessage",friendly(e));}finally{button.disabled=false;}};
+--- a/tenant-class-teacher-workspace-parity-v1.js
++++ b/tenant-class-teacher-workspace-parity-v1.js
+@@ -87,5 +87,5 @@
+   window.EdusentiaTeacherClasses=async profile=>{
+     if(!isTeacher())return [];
+-    profile??=await certified("get_my_teacher_profile",{});
++    if(profile==null)profile=await certified("get_my_teacher_profile",{});
+     const classes=new Map();
+     for(const item of [...arr(profile.classes),...arr(profile.subjects)]){
+@@ -655,5 +655,5 @@
+       void certified("list_attendance_export_classes",{target_term_id:termId}).then(rows=>{
+         if(!valid())return;
+-        classes.forEach((r,i)=>{ids[i] ||= resolveId(r,arr(rows));});
++        classes.forEach((r,i)=>{ids[i] = ids[i] || resolveId(r,arr(rows));});
+         if(failed&&ids[scope])void changeScope();
+         else if(tab!=="Subjects")records();
+--- a/finance-core.js
++++ b/finance-core.js
+@@ -95,5 +95,5 @@
+   }
+   window.EdusentiaFinanceRuntime={S,byId,$$,esc,attr,money,date,monthName,statusLabel,statusClass,cfg,flags,hasFeature,can,schoolName,friendly,rpc,invokeUser,notify,metric,options,termsForYear,miniTable,dialog,askReason,printHtml,exportXls,register,heading,open,refresh};
+-  if(!document.querySelector('script[data-finance-invoices-v1]')){const s=document.createElement('script');s.src='finance-invoices-v1.js?v=20260826';s.defer=true;s.dataset.financeInvoicesV1='1';document.head.appendChild(s)}
++  if(false){const s=document.createElement('script');s.src='finance-invoices-v1.js?v=20260826';s.defer=true;s.dataset.financeInvoicesV1='1';document.head.appendChild(s)}
+   boot().catch(console.error);
+ })();
+--- a/accountant-content.js
++++ b/accountant-content.js
+@@ -62,5 +62,5 @@
+ let activeTab;
+ function revealTab(){
+- const tab=document.querySelector('#content .ac :is(.finance-tab,.guardian-followup-tab).active');
++ const tab=document.querySelector('#content .ac .finance-tab.active,#content .ac .guardian-followup-tab.active');
+  if(tab===activeTab)return;
+  activeTab=tab;
+--- a/tenant-accountant-student-submit-v3.js
++++ b/tenant-accountant-student-submit-v3.js
+@@ -68,5 +68,5 @@
+   }
+ 
+-  function loadUserAccessLinkageV4() {
++  function loadUserAccessLinkageV4() {return;
+     if (window.EDS_USER_ACCESS_LINKAGE_V4 || document.querySelector('script[data-edusentia-user-access-linkage-v4]')) return;
+     const script = document.createElement("script");
+@@ -78,5 +78,5 @@
+   }
+ 
+-  function loadConsolidatedFinancePaymentsV1() {
++  function loadConsolidatedFinancePaymentsV1() {return;
+     if (window.EDS_FINANCE_CONSOLIDATED_PAYMENTS_V1 || document.querySelector('script[data-edusentia-consolidated-finance-payments-v1]')) return;
+     const script = document.createElement("script");
+@@ -88,5 +88,5 @@
+   }
+ 
+-  function loadSystemAdminFinanceTestCleanupV1() {
++  function loadSystemAdminFinanceTestCleanupV1() {return;
+     if (window.EDS_SYSTEM_ADMIN_FINANCE_TEST_CLEANUP_V1 || document.querySelector('script[data-edusentia-system-admin-finance-test-cleanup-v1]')) return;
+     const script = document.createElement("script");
+--- a/tenant-accountant-dashboard-v1.js
++++ b/tenant-accountant-dashboard-v1.js
+@@ -165,5 +165,5 @@
+       byId("accountantDashAllPayments")?.addEventListener("click", () => openFinance("payments"));
+       window.EdusentiaAccountContent?.dashboard(content.firstElementChild,payments,statements,metrics,{caps,year:yearId?year:null,term:termId?term:null,accountName,planName});
+-    } catch (error) {
++    } catch (error) {console.error(error.stack);
+       if (request !== revision || !dashboardIsActive() || !isAccountant()) return;
+       content.innerHTML = `<section class="panel pad"><strong>Accountant Dashboard could not be loaded</strong><p>${esc(error.message?.startsWith("Ask your") ? error.message : "Check your connection and school finance access, then retry.")}</p><button class="button secondary" id="accountantDashboardRetry" type="button">Retry</button></section>`;
+--- a/tenant-r40-product-fixes.js
++++ b/tenant-r40-product-fixes.js
+@@ -31,5 +31,5 @@
+ (() => {
+   "use strict";
+-  function loadTenantListResilience(){
++  function loadTenantListResilience(){return;
+     if(document.querySelector('script[data-edusentia-tenant-list-resilience]'))return;
+     const script=document.createElement("script");
+@@ -87,5 +87,5 @@
+     wrapRole("accounts_office");
+   }
+-  async function loadFinance(){if(document.documentElement.dataset.edusentiaFinanceLoaded==="1")return;if(!tenantReady()){setTimeout(()=>void loadFinance(),1000);return;}document.documentElement.dataset.edusentiaFinanceLoaded="1";loadCss();try{if(window.EdusentiaFinanceRuntime&&window.EdusentiaFinanceAccounts){installFinancePrintFrame();installFinanceEntitlementUi();return;}await loadScript("finance-core.js","core");installFinancePrintFrame();await loadScript("finance-payroll.js","payroll");await loadScript("finance-accounts.js","accounts");await loadScript("finance-professional-receipts.js","receipts");await loadScript("finance-portals.js","portals");installFinanceEntitlementUi();}catch(error){console.error("edusentia_finance_modules_load_failed",error);document.documentElement.dataset.edusentiaFinanceLoaded="0"}}
++  async function loadFinance(){return;if(document.documentElement.dataset.edusentiaFinanceLoaded==="1")return;if(!tenantReady()){setTimeout(()=>void loadFinance(),1000);return;}document.documentElement.dataset.edusentiaFinanceLoaded="1";loadCss();try{if(window.EdusentiaFinanceRuntime&&window.EdusentiaFinanceAccounts){installFinancePrintFrame();installFinanceEntitlementUi();return;}await loadScript("finance-core.js","core");installFinancePrintFrame();await loadScript("finance-payroll.js","payroll");await loadScript("finance-accounts.js","accounts");await loadScript("finance-professional-receipts.js","receipts");await loadScript("finance-portals.js","portals");installFinanceEntitlementUi();}catch(error){console.error("edusentia_finance_modules_load_failed",error);document.documentElement.dataset.edusentiaFinanceLoaded="0"}}
+   if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",()=>void loadFinance(),{once:true});else void loadFinance();
+ })();
+--- a/sba-scores.js
++++ b/sba-scores.js
+@@ -249,5 +249,5 @@
+   }
+   function header(subtitle){
+-    return '<section class="sba-banner"><div class="sba-mark"><img src="assets/edusentia-mark.svg" alt="Edusentia E logo"></div>'+
++    return '<section class="sba-banner"><div class="sba-mark"><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIiByb2xlPSJpbWciIGFyaWEtbGFiZWxsZWRieT0idGl0bGUgZGVzYyI+PHRpdGxlIGlkPSJ0aXRsZSI+RWR1c2VudGlhPC90aXRsZT48ZGVzYyBpZD0iZGVzYyI+RWR1c2VudGlhIHN0eWxpemVkIEUgdGVjaG5vbG9neSBtYXJrPC9kZXNjPjxwYXRoIGZpbGw9IiMxMDVFRDIiIGQ9Ik02NyAxMzIgMTIzIDY3aDgwbC0zMyA0OS0zMyAzMzAtNzIgNTh6Ii8+PHBhdGggZmlsbD0iIzA3Mjg2MyIgZD0iTTE0NCA4NmgyOTlsLTQwIDc1SDEzNHptLTE1IDE1OWgyNTBsLTMxIDc2SDEyMXptLTE0IDE1N2gyNjdsLTQ1IDc3SDEwOHoiLz48cGF0aCBmaWxsPSIjMDBCNTUyIiBkPSJNMTUxIDU0aDI4N2wtMzEgNTFIMTI2eiIvPjwvc3ZnPg==" alt="Edusentia E logo"></div>'+
+       '<div><span class="sba-eyebrow">EDUSENTIA • ACADEMIC ASSESSMENT</span><h3>SBA Scores Entry</h3><p>'+esc(subtitle)+'</p></div>'+
+       '<span class="sba-banner-tag">Secure school workspace</span></section>';
+--- a/enterprise-sticky-headers-v8.js
++++ b/enterprise-sticky-headers-v8.js
+@@ -8,5 +8,5 @@
+     css.rel="stylesheet";css.href="school-admin.css?v=1";
+     js.src="school-admin.js?v=1";
+-    document.head.append(css,js);
++    
+   }
+   function attach(content,bar){
+--- a/tenant-r40-v9-list-resilience.js
++++ b/tenant-r40-v9-list-resilience.js
+@@ -272,138 +272,3 @@
+   schedule();
+ 
+-  function loadFinanceReceiptV2(){
+-    if(window.EdusentiaProfessionalFinanceReceipts?.version==="v2"||document.querySelector('script[data-edusentia-finance-receipt-v2]'))return;
+-    let attempts=0;
+-    const timer=setInterval(()=>{
+-      attempts++;
+-      if(window.EdusentiaProfessionalFinanceReceipts?.version==="v2"){clearInterval(timer);return}
+-      if(!window.EdusentiaFinanceRuntime){if(attempts>=240)clearInterval(timer);return}
+-      clearInterval(timer);
+-      const script=document.createElement("script");
+-      script.src="finance-professional-receipts.js?edusentia=r40-finance-receipt-v2";
+-      script.defer=true;
+-      script.dataset.edusentiaFinanceReceiptV2="1";
+-      script.addEventListener("error",()=>console.error("finance_receipt_v2_load_failed"),{once:true});
+-      document.body.appendChild(script);
+-    },100);
+-  }
+-  loadFinanceReceiptV2();
+-  window.addEventListener("pageshow",loadFinanceReceiptV2,{passive:true});
+-
+-  function loadAccountantStudentRolesV2(){
+-    if(window.EDS_ACCOUNTANT_STUDENT_ROLES_V2||document.querySelector('script[data-edusentia-accountant-student-roles-v2]'))return;
+-    const script=document.createElement("script");
+-    script.src="tenant-accountant-student-roles-v2.js?edusentia=r40-accountant-student-roles-v2";
+-    script.defer=true;
+-    script.dataset.edusentiaAccountantStudentRolesV2="1";
+-    script.addEventListener("error",()=>console.error("accountant_student_roles_v2_load_failed"),{once:true});
+-    document.body.appendChild(script);
+-  }
+-  loadAccountantStudentRolesV2();
+-  window.addEventListener("pageshow",loadAccountantStudentRolesV2,{passive:true});
+-
+-  function loadAccountantStudentSubmitV3(){
+-    if(window.EDS_ACCOUNTANT_STUDENT_SUBMIT_V3||document.querySelector('script[data-edusentia-accountant-student-submit-v3]'))return;
+-    const script=document.createElement("script");
+-    script.src="tenant-accountant-student-submit-v3.js?edusentia=r40-accountant-student-submit-v3";
+-    script.defer=true;
+-    script.dataset.edusentiaAccountantStudentSubmitV3="1";
+-    script.addEventListener("error",()=>console.error("accountant_student_submit_v3_load_failed"),{once:true});
+-    document.body.appendChild(script);
+-  }
+-  loadAccountantStudentSubmitV3();
+-  window.addEventListener("pageshow",loadAccountantStudentSubmitV3,{passive:true});
+-
+-  function loadAccountantDashboardV1(){
+-    if(window.EDS_ACCOUNTANT_DASHBOARD_V1||document.querySelector('script[data-edusentia-accountant-dashboard-v1]'))return;
+-    const script=document.createElement("script");
+-    script.src="tenant-accountant-dashboard-v1.js?edusentia=r40-accountant-dashboard-v1";
+-    script.defer=true;
+-    script.dataset.edusentiaAccountantDashboardV1="1";
+-    script.addEventListener("error",()=>console.error("accountant_dashboard_v1_load_failed"),{once:true});
+-    document.body.appendChild(script);
+-  }
+-  loadAccountantDashboardV1();
+-  window.addEventListener("pageshow",loadAccountantDashboardV1,{passive:true});
+-
+-  function loadAccountantParentFollowUpV1(){
+-    if(window.EDS_ACCOUNTANT_PARENT_FOLLOW_UP_V1||document.querySelector('script[data-edusentia-accountant-parent-follow-up-v1]'))return;
+-    const script=document.createElement("script");
+-    script.src="tenant-accountant-parent-follow-up-v1.js?edusentia=r40-accountant-parent-follow-up-v1";
+-    script.defer=true;
+-    script.dataset.edusentiaAccountantParentFollowUpV1="1";
+-    script.addEventListener("error",()=>console.error("accountant_parent_follow_up_v1_load_failed"),{once:true});
+-    document.body.appendChild(script);
+-  }
+-  loadAccountantParentFollowUpV1();
+-  window.addEventListener("pageshow",loadAccountantParentFollowUpV1,{passive:true});
+-
+-  function loadAccountantParentFollowUpV2(){
+-    if(window.EDS_ACCOUNTANT_PARENT_FOLLOW_UP_V2||document.querySelector('script[data-edusentia-accountant-parent-follow-up-v2]'))return;
+-    const script=document.createElement("script");
+-    script.src="tenant-accountant-parent-follow-up-v2.js?edusentia=r40-accountant-parent-follow-up-v2";
+-    script.defer=true;
+-    script.dataset.edusentiaAccountantParentFollowUpV2="1";
+-    script.addEventListener("error",()=>console.error("accountant_parent_follow_up_v2_load_failed"),{once:true});
+-    document.body.appendChild(script);
+-  }
+-  loadAccountantParentFollowUpV2();
+-  window.addEventListener("pageshow",loadAccountantParentFollowUpV2,{passive:true});
+-
+-  function loadUserCredentialActionsV2(){
+-    if(window.EDS_USER_CREDENTIAL_ACTIONS_V2||document.querySelector('script[data-edusentia-user-credential-actions-v2]'))return;
+-    const script=document.createElement("script");
+-    script.src="tenant-user-credential-actions-v2.js?edusentia=r40-user-credential-actions-v2";
+-    script.defer=true;
+-    script.dataset.edusentiaUserCredentialActionsV2="1";
+-    script.addEventListener("error",()=>console.error("user_credential_actions_v2_load_failed"),{once:true});
+-    document.body.appendChild(script);
+-  }
+-  loadUserCredentialActionsV2();
+-  window.addEventListener("pageshow",loadUserCredentialActionsV2,{passive:true});
+-
+-  const DIRECT_TENANT_MODULES=[
+-    ["tenant-backup-r2-download-v1.js?edusentia=r40-backup-r2-download-v1","data-edusentia-backup-r2-download","backup_r2_download_v1_load_failed"],
+-    ["tenant-hr-staff-v1.js?edusentia=r40-hr-staff-v1","data-edusentia-hr-staff","hr_staff_v1_load_failed"],
+-    ["tenant-student-services-v1.js?edusentia=r40-student-services-v1","data-edusentia-student-services","student_services_v1_load_failed"]
+-  ];
+-  function loadDirectTenantModules(){
+-    for(const [src,marker,errorName] of DIRECT_TENANT_MODULES){
+-      if(document.querySelector(`script[${marker}]`))continue;
+-      const script=document.createElement("script");
+-      script.src=src;
+-      script.defer=true;
+-      script.setAttribute(marker,"1");
+-      script.addEventListener("error",()=>console.error(errorName),{once:true});
+-      document.body.appendChild(script);
+-    }
+-  }
+-  loadDirectTenantModules();
+-  window.addEventListener("pageshow",loadDirectTenantModules,{passive:true});
+-
+-  let studentPortalLoadTimer=0;
+-  function loadStudentPortalV1(){
+-    if(window.EDS_STUDENT_PORTAL_V1||document.querySelector('script[data-edusentia-student-portal-v1]'))return;
+-    if(studentPortalLoadTimer)return;
+-    let attempts=0;
+-    studentPortalLoadTimer=setInterval(()=>{
+-      attempts++;
+-      if(window.EDS_STUDENT_PORTAL_V1){clearInterval(studentPortalLoadTimer);studentPortalLoadTimer=0;return}
+-      if(!window.EdusentiaFinancePortals){
+-        if(attempts>=240){clearInterval(studentPortalLoadTimer);studentPortalLoadTimer=0;console.error("student_portal_owner_wait_timeout")}
+-        return;
+-      }
+-      clearInterval(studentPortalLoadTimer);studentPortalLoadTimer=0;
+-      const script=document.createElement("script");
+-      script.src="tenant-student-portal-v1.js?edusentia=r40-student-portal-owner-v2";
+-      script.defer=true;
+-      script.dataset.edusentiaStudentPortalV1="1";
+-      script.addEventListener("error",()=>console.error("student_portal_v1_load_failed"),{once:true});
+-      document.body.appendChild(script);
+-    },100);
+-  }
+-  loadStudentPortalV1();
+-  window.addEventListener("pageshow",loadStudentPortalV1,{passive:true});
+-
+-  window.EDS_TENANT_LIST_RESILIENCE = Object.freeze({ refresh: schedule });
+ })();

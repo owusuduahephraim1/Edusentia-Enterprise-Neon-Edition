@@ -1,13 +1,13 @@
 name: Edusentia Public Website
 on:
   pull_request:
-    paths: ["public-site/**","scripts/validate-public-site.mjs","scripts/check-public-visual.mjs","scripts/build-public-slideshow.sh","scripts/stage-native-downloads.sh","tests/public-site-install-options.test.mjs","tests/android-update-delivery.test.mjs",".github/workflows/deploy-public-site.yml"]
+    paths: ["public-site/**","scripts/demo/**","scripts/validate-public-site.mjs","scripts/check-public-visual.mjs","scripts/build-public-slideshow.sh","scripts/stage-native-downloads.sh","tests/public-site-install-options.test.mjs","tests/android-update-delivery.test.mjs",".github/workflows/deploy-public-site.yml"]
   push:
     branches: [main]
-    paths: ["public-site/**","scripts/validate-public-site.mjs","scripts/check-public-visual.mjs","scripts/build-public-slideshow.sh","scripts/stage-native-downloads.sh","tests/public-site-install-options.test.mjs","tests/android-update-delivery.test.mjs",".github/workflows/deploy-public-site.yml"]
+    paths: ["public-site/**","scripts/demo/**","scripts/validate-public-site.mjs","scripts/check-public-visual.mjs","scripts/build-public-slideshow.sh","scripts/stage-native-downloads.sh","tests/public-site-install-options.test.mjs","tests/android-update-delivery.test.mjs",".github/workflows/deploy-public-site.yml"]
   workflow_dispatch:
   workflow_run:
-    workflows: ["Publish Android APK and Windows EXE Downloads", "Publish Native Windows EXE and MSI v7.6.0 (OWNER-PROTECTED)", "Publish Edusentia Android v7.6.2 after physical acceptance (OWNER-PROTECTED)"]
+    workflows: ["Deploy GitHub Pages", "Publish Android APK and Windows EXE Downloads", "Publish Native Windows EXE and MSI v7.6.0 (OWNER-PROTECTED)", "Publish Edusentia Android v7.6.2 after physical acceptance (OWNER-PROTECTED)"]
     types: [completed]
 permissions: {contents: read}
 concurrency:
@@ -15,9 +15,12 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   check:
-    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main')
+    permissions: {contents: read, actions: read}
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
     outputs:
+      demo_hash: ${{ steps.demo.outputs.hash }}
+      release: ${{ steps.release.outputs.sha }}
       native_release_ready: ${{ steps.native_release_gate.outputs.ready }}
     steps:
       - uses: actions/checkout@v4
@@ -36,6 +39,34 @@ jobs:
             echo 'ready=false' >> "$GITHUB_OUTPUT"
             echo '::notice::Native Windows MSI not published yet. Preserve current public downloads; skip Pages cutover.'
           fi
+      - name: Find last verified school application deployment
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/demo/release.sh
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.release.outputs.sha }}
+          path: released
+          persist-credentials: false
+          sparse-checkout: frontend
+      - name: Build and test Demo Play without deployment credentials
+        id: demo
+        timeout-minutes: 9
+        run: |
+          set -euo pipefail
+          python3 scripts/demo/test_build.py released/frontend
+          python3 scripts/demo/build.py released/frontend public-site/demo/index.html
+          npm install --prefix "$RUNNER_TEMP/demo-runner" --ignore-scripts --no-audit --no-fund playwright-core@1.56.1
+          NODE_PATH="$RUNNER_TEMP/demo-runner/node_modules" node scripts/demo/smoke.cjs
+          echo "hash=$(sha256sum public-site/demo/index.html | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: demo-play-${{ github.run_id }}
+          path: public-site/demo/index.html
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
       - name: Stage public assets and validate
         run: |
           mkdir -p public-site/assets
@@ -59,6 +90,18 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: {node-version: "22"}
+      - uses: actions/download-artifact@v4
+        with:
+          name: demo-play-${{ github.run_id }}
+          path: public-site/demo
+      - name: Verify tested demo and reject stale releases
+        env:
+          DEMO_HASH: ${{ needs.check.outputs.demo_hash }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          echo "$DEMO_HASH  public-site/demo/index.html" | sha256sum -c -
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
       - name: Stage deploy assets and verified native releases
         env:
           GH_TOKEN: ${{ github.token }}
@@ -140,6 +183,21 @@ jobs:
           echo "- Target domains: edusentia.com and www.edusentia.com" >> "$GITHUB_STEP_SUMMARY"
           echo "- Existing app and verification projects are untouched." >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Verify exact Demo Play release on the public domain
+        env:
+          DEMO_HASH: ${{ needs.check.outputs.demo_hash }}
+          SOURCE: ${{ needs.check.outputs.release }}
+        run: |
+          set -euo pipefail
+          for i in {1..18}; do
+            if curl -fsS --max-time 15 "https://edusentia.com/demo/?release=$GITHUB_SHA-$i" -o "$RUNNER_TEMP/live-demo" &&
+               echo "$DEMO_HASH  $RUNNER_TEMP/live-demo" | sha256sum -c -; then
+              echo "Demo Play verified for frontend $SOURCE ($DEMO_HASH)" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 5
+          done
+          exit 1
       - name: Verify first-party installer files and download response headers
         run: |
           set -euo pipefail
@@ -214,3 +272,4 @@ jobs:
             '.schemaVersion == 1 and .packageName == "app.edusentia.enterprise.neon" and .apkUrl == "https://edusentia.com/downloads/Edusentia-Enterprise-Neon-Android.apk" and .sha256 == $sha and .versionCode > 0' \
             "$tmp/android-update.json" >/dev/null
           echo "Production Android update metadata and signed APK match the verified release."
+

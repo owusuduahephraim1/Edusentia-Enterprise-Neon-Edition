@@ -1,0 +1,74 @@
+"""Build the offline public demo from a verified frontend checkout, never its API client."""
+import base64
+import hashlib
+import json
+import re
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ASSETS = json.loads((HERE / 'assets.json').read_text())
+
+
+def require(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def digest(script):
+    return "'sha256-" + base64.b64encode(hashlib.sha256(script.encode()).digest()).decode() + "'"
+
+
+def build(frontend):
+    def read(name):
+        path = frontend / name
+        require(path.resolve().is_relative_to(frontend.resolve()), 'Unexpected source path')
+        return path.read_text(encoding='utf-8')
+
+    source = read('index.html')
+    # Changes to dependencies need review so an API, SDK or push client cannot silently enter.
+    for tag, attr, key in [('script', 'src', 'scripts'), ('link', 'href', 'styles')]:
+        refs = re.findall(fr'<{tag}\b[^>]*?\b{attr}=["\x27]([^"?\x27]+)', source, re.I)
+        if key == 'styles':
+            refs = [ref for ref in refs if ref.endswith('.css')]
+        require(refs == ASSETS[key], 'Review changed demo dependencies: ' + key + ' ' + str(set(refs)^set(ASSETS[key])))
+    css = ''.join(read(n) for n in ASSETS['styles'] if n != 'native-smart-push-optin.css') + read('school-admin.css')
+    css = re.sub(r'url\([^)]*\)', 'none', css)
+    css = re.sub(r'@import[^;]+;', '', css)
+    require('</style' not in css.lower(), 'Unexpected stylesheet terminator')
+    body = source[source.index('<body'):source.index('</body>')]
+    body = re.sub(r'<script.*?</script>', '', body, flags=re.S)
+    body = re.sub(' src="assets/[^"]+"', '', body)
+    require('<script' not in body.lower(), 'Unexpected body script')
+    # Apply reviewed simulator substitutions with exact context, never fuzzy matches.
+    with tempfile.TemporaryDirectory() as temp:
+        files = []
+        for name in ASSETS['include']:
+            require(re.fullmatch(r'(assets/vendor/)?[\w.-]+\.js', name), name)
+            dest = Path(temp) / Path(name).name
+            require(not dest.exists(), name)
+            dest.write_text(read(name).replace('</script', r'<\/script') + '\n')
+            files.append(dest)
+        subprocess.run(['git', 'apply', '--whitespace=nowarn', str(HERE / 'offline.patch')], cwd=temp, check=True)
+        scripts = ''.join('<script>' + f.read_text().removesuffix('\n') + '</script>\n' for f in files)
+    require(not re.search(r'</script(?!>\n)',scripts,re.I), 'Unexpected script terminator')
+    for marker in ['window.previewEnter=enter','await window.previewCheckout(chosen)','Continue to Paystack (simulation)',
+                   'DEMO ONLY   •   NOT A VALID CREDENTIAL','DEMO - NOT VALID']:
+        require(marker in scripts, 'Missing offline adapter: ' + marker)
+    mark = base64.b64encode(read('assets/edusentia-mark.svg').encode()).decode()
+    page = (HERE / 'shell.html').read_text().replace('@@MARK@@',mark).replace('@@CSS@@',css).replace('@@BODY@@',body).replace('@@SCRIPTS@@',scripts)
+    inline = re.findall('<script>(.*?)</script>',page,re.S)
+    require(len(inline)==len(files)+4,'Unexpected script count')
+    hashes = ' '.join(dict.fromkeys(map(digest,inline)))+" 'unsafe-hashes' "+digest('window.print()')
+    page = page.replace('@@HASHES@@',hashes,1)
+    require("connect-src 'none'" in page and "form-action 'none'" in page and "default-src 'none'" in page,'Demo must remain offline')
+    return page
+
+
+if __name__ == '__main__':
+    src, out = map(Path,sys.argv[1:])
+    page = build(src)
+    out.write_text(page,encoding='utf-8')
+    print('Demo built from',len(ASSETS['include']),'scripts, SHA-256',hashlib.sha256(page.encode()).hexdigest())
