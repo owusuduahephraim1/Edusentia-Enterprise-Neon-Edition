@@ -1,6 +1,7 @@
 <!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline'; connect-src 'none'; img-src data:; font-src 'none'">
 <!-- styles -->
-<div id="appShell" class="app-shell"><aside id="sidebar" class="sidebar"></aside><section class="workspace"><main id="content" class="content"></main></section></div><div id="toastStack"></div>
+<link rel="stylesheet" href="frontend/school-admin.css">
+<div id="appShell" class="app-shell sa-admin"><aside id="sidebar" class="sidebar"></aside><section class="workspace"><main id="content" class="content" data-sa-view="academics"></main></section></div><div id="toastStack"></div>
 <script>
 const log=(...args)=>console.log('RESULT',innerWidth,...args);
 function expect(condition,reason){if(!condition)throw new Error(reason)}
@@ -79,6 +80,7 @@ async function test(model){
  }
  const change=i=>{q('[data-step="'+i+'"]').click();expect(document.documentElement.scrollWidth<=innerWidth+1,'overflow '+i)};
  change(1);
+ expect(getComputedStyle(q('.sp-heading h3')).color==='rgb(255, 255, 255)','programme banner contrast');
  const place=q('[data-screen="place"] form');
  fill(place,{student_id:'s1',academic_year_id:'y1',programme_id:'programme',level_id:'level',class_id:'c'});
  place.querySelector('[name=choices]').click();place.requestSubmit();await wait(180);

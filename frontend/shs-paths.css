@@ -41,3 +41,7 @@
 .sp .institution-academic-panel td{padding:6px;border:none}
 .sp .institution-academic-panel tr{border-bottom:1px solid var(--line);padding:10px 0}
 }
+/* The school shell colours ordinary headings navy. Keep the programme banner legible. */
+#appShell #content #academicPanel .sp .sp-heading h3{color:#fff!important}
+/* The executive period links point to detached cards while Programmes is open. */
+#appShell #content:has(.tabs [data-institution-academic-tab].active)>[data-executive="academics"]{display:none!important}
