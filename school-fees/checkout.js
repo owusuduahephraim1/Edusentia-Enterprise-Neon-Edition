@@ -179,6 +179,77 @@
    if(data.staff)panel.insertBefore(filter,list);
    const pageSize=window.EdusentiaShell?.recordPageSize??6;
    let page=0;
+   function payoutPanel(row,order){
+    const pending=order.payoutReview,admin=order.reviewRole==='admin';
+    if(pending?.decision==='approved'){
+     row.append(make('p','Confirmed by independent receipt review · '+new Date(pending.decided).toLocaleDateString('en-GB')));
+     return;
+    }
+    if(!order.reviewRole||settlement(order)==='confirmed'||order.cases?.length)return;
+    if(!pending&&(!admin||settlement(order)!=='review'))return;
+    const details=make('details',''),form=make('form',''),message=make('p','');
+    details.className='advanced-reconciliation payout-evidence';
+    details.open=!!pending;
+    const label=pending?(admin?'Awaiting accountant review':'Independent receipt review'):'Review a missing payout record';
+    details.append(make('summary',label));
+    row.append(details);
+    message.setAttribute('role','status');
+    const act=async(action,payload={})=>{
+     if(form.getAttribute('aria-busy')==='true')return;
+     form.setAttribute('aria-busy','true');
+     const buttons=[...form.querySelectorAll('button')];
+     buttons.forEach(b=>b.disabled=true);
+     message.textContent='Checking this payment…';
+     try{
+      const result=await api({op:'payoutReview',ref:order.ref,ticket:pending?.id,action,...payload});
+      const status={matched:'Settlement confirmed by independent review. Refresh school payment settings to see wallet readiness.',
+       closed:'Request closed. The payment stays posted.',pending:'Submitted. A different accountant must verify the original records within 48 hours.'}[result.state];
+      if(!status)throw Error();
+      form.reset();details.replaceChildren(make('summary',label),message);
+      message.textContent=status;
+      if(result.state==='matched'){
+       order.cases=[{kind:'settlement',status:'matched',outcome:'matched'}];
+       order.payoutReview={decision:'approved',decided:new Date().toISOString()};
+       render();
+      }
+     }catch{
+      message.textContent='No confirmation received. Refresh and check the original payout, net amount, receipt reference and review deadline. Do not pay again.';
+     }finally{buttons.forEach(b=>b.disabled=false);form.removeAttribute('aria-busy')}
+    };
+    if(pending)details.append(make('p','Review deadline · '+new Date(Date.parse(pending.submitted)+48*3600000).toLocaleString('en-GB',{timeZone:'Africa/Accra'})+' Ghana time'));
+    if(!pending||!admin){
+     details.append(make('p','Use only when Paystack shows one payment in the payout. Match the full school payment reference in Paystack → Payouts, then check the credited amount and transaction ID on the receiving MoMo statement.'));
+     const field=(title,pattern,mode,max)=>{
+      const wrap=make('label',title),input=make('input','');
+      input.required=true;input.inputMode=mode;input.pattern=pattern;input.maxLength=max;input.autocomplete='off';
+      input.setAttribute('aria-label',title);wrap.append(input);form.append(wrap);return input;
+     };
+     const batch=field('Paystack payout ID','[1-9][0-9]{0,15}','numeric',16);
+     const amount=field('Net received (GHS)','[0-9]+([.][0-9]{1,2})?','decimal',14);
+     const receipt=field('MoMo credit transaction ID','[A-Za-z0-9\\-]{6,64}','text',64);
+     const consent=make('label',''),tick=make('input','');
+     tick.type='checkbox';tick.required=true;
+     consent.append(tick,document.createTextNode('I independently verified the exact payment reference in this payout and the credit on the wallet statement.'));
+     consent.className='payout-attest';
+     const send=make('button',admin?'Submit for independent review':'Confirm settlement');
+     send.type='submit';
+     form.append(consent,send);
+     form.onsubmit=e=>{
+      e.preventDefault();
+      const [whole,fraction='']=amount.value.split('.');
+      const net=Number(whole)*100+Number(fraction.padEnd(2,'0'));
+      if(!Number.isSafeInteger(net)||net<=0||net>Number(order.amount)){message.textContent='Enter the exact amount credited after fees.';return}
+      void act(admin?'submit':'approve',{batch:batch.value,net,receipt:receipt.value.toUpperCase(),confirmed:tick.checked});
+     };
+    }
+    if(pending){
+     const close=make('button',admin?'Withdraw request':'Decline request');
+     close.type='button';close.className='payout-close';
+     close.onclick=()=>{if(window.confirm('Close this request without confirming settlement?'))void act(admin?'withdraw':'decline')};
+     form.append(close);
+    }
+    details.append(form,message);
+   }
    function settlement(order){
     if(order.cases?.some(c=>c.kind==='settlement'&&c.status==='matched'&&c.outcome==='matched'))return 'confirmed';
     if(['review','failed'].includes(order.settlement?.state))return order.settlement.state;
@@ -215,6 +286,7 @@
       const checked=order.settlement?.checked_at;
       if(checked&&phase!=='confirmed')box.append(make('small','Last checked · '+new Date(checked).toLocaleString('en-GB',{timeZone:'Africa/Accra'})+' Ghana time'));
       row.append(box);
+      payoutPanel(row,order);
      }
      for(const item of order.cases||[]){
        if(item.kind==='settlement')continue;
