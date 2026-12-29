@@ -80,6 +80,7 @@ run_once "0049z_operational_runtime_grants" "$DIR/0049z_operational_runtime_gran
 run_once "0051_r2_upload_metadata_api" "$DIR/0051_r2_upload_metadata_api.sql"
 run_once "0052_school_logo_tenant_context_fix" "$DIR/0052_school_logo_tenant_context_fix.sql"
 run_once "0053_blueprint_template_path_parity" "$DIR/0053_blueprint_template_path_parity.sql"
+run_once "0053a_shs_foundation" "$DIR/0053a_shs_foundation.sql"
 run_once "0054_shs_operational_parity" "$DIR/0054_shs_operational_parity.sql"
 run_once "0055_teacher_photo_r2_authorization" "$DIR/0055_teacher_photo_r2_authorization.sql"
 run_once "0056_teacher_photo_neon_context_fix" "$DIR/0056_teacher_photo_neon_context_fix.sql"
