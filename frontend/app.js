@@ -566,6 +566,18 @@
 
   async function boot(){
     if(platformMode){location.replace("./platform-saas-admin.html");return;}
+    // Public onboarding links reuse the normal form without replacing a signed-in session.
+    if(location.search==="?register=school"){
+      applyLoginBrand(null);
+      show("authView");
+      showAuthStep("loginForm");
+      byId("registrationDialog").addEventListener("close",()=>{
+        history.replaceState(history.state,"",location.pathname);
+        void boot();
+      },{once:true});
+      byId("registerSchoolButton").click();
+      return;
+    }
     show("loader");
     try{
       // Authenticated users do not need the public school-lookup request
