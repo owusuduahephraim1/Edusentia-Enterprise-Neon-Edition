@@ -111,3 +111,10 @@ for(const manual of [true,false]){
   });
  }
 }
+for(const reported of [0,null,undefined])test('reconcile subaccount fee '+reported+' only with verified gross and net',async()=>{
+ const f=review();
+ f.batch.total_fees=reported;
+ assert.match(await f.proof(),/^[a-f0-9]{64}$/);
+ f.tx.fees=1;
+ await assert.rejects(f.proof());
+});

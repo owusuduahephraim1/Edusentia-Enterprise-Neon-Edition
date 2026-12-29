@@ -259,7 +259,10 @@ export async function reviewProof(env,s,o,input,api=provider){
  check(scopedBatch(b,a,s)&&b.status==='success'&&Number.isSafeInteger(net)&&net>0);
  check(Number.isSafeInteger(tx.fees)&&tx.fees>=0&&net===tx.amount-tx.fees&&b.total_amount===net);
  check(b.transaction_count==null||Number(b.transaction_count)===1);
- check(b.total_processed===tx.amount&&b.total_fees===tx.fees);
+ // Subaccount payouts may omit the merchant fee or report zero. Always verify
+ // the gross-to-net difference against the independently fetched charge fee.
+ check(b.total_processed===tx.amount&&b.total_processed-b.total_amount===tx.fees);
+ check(b.total_fees==null||b.total_fees===0||b.total_fees===tx.fees);
  const paid=Date.parse(tx.paid_at||tx.paidAt),settled=Date.parse(b.settlement_date);
  check(paid>=Date.parse(o.created)&&settled>=paid&&settled<=Date.now()+86400000);
  for(const link of [tx.settlement_id,tx.settlement?.id??tx.settlement]){

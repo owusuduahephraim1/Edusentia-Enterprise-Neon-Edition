@@ -174,7 +174,7 @@ jobs:
           grep -qF '/api/billing/paystack/webhook' "$RUNNER_TEMP/school-fees/"*.js
           echo 'PASS combined portal and Worker build with isolated fee and subscription endpoints'
 
-      - name: Verify actual pilot payout totals without changing records
+      - name: Compare payout totals to the verified charge fee without changing records
         env:
           SCHOOL_MOMO_SECRET: ${{ secrets.SCHOOL_MOMO_SECRET }}
           SCHOOL_MOMO_BENEFICIARY: ${{ secrets.SCHOOL_MOMO_NIPE_BENEFICIARY }}
