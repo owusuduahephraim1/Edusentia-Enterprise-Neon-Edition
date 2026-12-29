@@ -9,7 +9,7 @@ const eligible=()=>{
 const name=s=>[s.admission_no,s.first_name,s.last_name].filter(Boolean).join(" ");
 const options=(list,key=x=>x.name)=>'<option value="">Select…</option>'+list.map(x=>'<option value="'+esc(x.id)+'">'+esc(key(x))+'</option>').join("");
 const select=(label,id,rows,key)=>`<label class="field"><span>${esc(label)}</span><select required name="${id}">${options(rows,key)}</select></label>`;
-const choices=xs=>xs.map(x=>({id:x,name:x.replaceAll("_"," ")}));
+const choices=xs=>xs.map(x=>({id:x,name:x.replace(/_/g," ")}));
 const text=(label,id,attrs="")=>`<label class="field"><span>${label}</span><input name="${id}" ${attrs}></label>`;
 const stats=items=>'<div class="sp-stats">'+items.map(([title,n])=>`<div><b>${esc(n)}</b><span>${esc(title)}</span></div>`).join("")+'</div>';
 const action=(title)=>`<button type="submit" class="button primary">${title}</button>`;
@@ -39,7 +39,7 @@ function mount(root,d,run){
  panels[3].remove();
  const head=document.createElement("div");
  head.innerHTML=`<div class="sp-heading"><div><small>SENIOR HIGH SCHOOL</small><h3>Programmes &amp; learning</h3><p>Place learners, plan lessons and review academic progress.</p></div><span>SHS</span></div>
- ${stats([["Programmes",programmes.length],["Active plans",active.length],["Review placement or staffing",missing.length]])}
+ ${stats([["Programmes",programmes.length],["Active plans",active.length],["Needs review",missing.length]])}
  <div class="sp-tabs">${["Structure","Placement","Teaching","Exam records"].map((t,i)=>`<button type="button" data-step="${i}">${t}</button>`).join("")}</div>`;
  stack.prepend(head);
  const screens=[null,...["place","schedule","exam"].map(k=>{const el=document.createElement("section");el.className="panel pad sp-screen";el.dataset.screen=k;stack.append(el);return el})];
@@ -178,7 +178,7 @@ function dashboard(host,d){
    reset();
    paged(list,rows,r=>{
     const ops=admin?(["draft","returned"].includes(r.review_state)?["revise","submit"]:[]):r.review_state==="submitted"?["review","return"]:r.review_state==="school_reviewed"?["return"]:[];
-    return `<div class="sp-row"><div><strong>Form ${esc(r.form_level)} · ${esc(r.period_code)} · ${esc(r.subject_code)}</strong><p>${esc([r.evidence_kind,r.reference_label,r.source_school_code,r.notes].filter(Boolean).join(" · "))}</p><small>${esc(r.evidence_status)} · ${esc(r.review_state.replaceAll("_"," "))}</small></div>${ops.map(op=>`<button type="button" class="button ghost" data-evidence="${esc(r.id)}" data-op="${op}">${op==="review"?"Review":op[0].toUpperCase()+op.slice(1)}</button>`).join("")}</div>`;
+    return `<div class="sp-row"><div><strong>Form ${esc(r.form_level)} · ${esc(r.period_code)} · ${esc(r.subject_code)}</strong><p>${esc([r.evidence_kind,r.reference_label,r.source_school_code,r.notes].filter(Boolean).join(" · "))}</p><small>${esc(r.evidence_status)} · ${esc(r.review_state.replace(/_/g," "))}</small></div>${ops.map(op=>`<button type="button" class="button ghost" data-evidence="${esc(r.id)}" data-op="${op}">${op==="review"?"Review":op[0].toUpperCase()+op.slice(1)}</button>`).join("")}</div>`;
    });
    list.addEventListener("click",ev=>{const {op,evidence}=ev.target.dataset;if(op)edit(rows.find(r=>r.id===evidence),op)});
   }catch(err){if(seq===id)target.textContent=err.message+" Check your MFA session and the school’s CASS activation in Ghana School Standards."}

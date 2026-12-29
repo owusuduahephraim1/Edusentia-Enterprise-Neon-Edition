@@ -1,4 +1,4 @@
 select 'D '||proname||' '||i||' '||trim(line) from pg_proc cross join lateral regexp_split_to_table(prosrc,chr(10)) with ordinality f(line,i)
 where pronamespace='public'::regnamespace and proname in ('transition_report_status','report_promotion_evaluation','get_report_editor','build_report_snapshot','refresh_report_promotion','can_score_subject','get_class_timetable_console','sba_workspace','get_academic_configuration','ghana_cass_evidence_list')
-and (line ~* '(class_subjects|cs\.|enrollment|assigned|teacher_id|snapshot|student_reports|jsonb_build_object)' or proname='build_report_snapshot') order by proname,i;
+and proname='get_report_editor' and (i between 41 and 46 or i between 66 and 69 or i between 81 and 90) order by proname,i;
 select 'SIG '||proname||' '||pg_get_function_arguments(oid) from pg_proc where pronamespace='public'::regnamespace and proname in ('get_report_editor','build_report_snapshot','can_score_subject','report_promotion_evaluation');

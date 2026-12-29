@@ -13,7 +13,7 @@ window.EdusentiaConfirm=async()=>true;
 window.fetch=async (url,o)=>{
  const body=JSON.parse(o.body||'{}'),path=url.split('invalid')[1],k=({programme:'programmes',level:'levels',mapping:'mappings',enrollment:'enrollments'})[body.entity];let result;
  if(path==='/api/academics/shs/paths'&&body.action){
-   result={id:'enrollment',...body.payload};
+   result={status:"active",id:'enrollment',...body.payload};
    if(body.action==='place'){
     db.enrollments.push(result);
     db.plans.push({programme_enrollment_id:result.id,class_id:'c',year_id:'y1',subjects:{math:'elective'},programme_name:'General Science'});
@@ -54,7 +54,7 @@ async function test(model){
 
  function fill(form,data){
    for(const [k,x] of Object.entries(data)){form.elements[k].value=x;form.elements[k].dispatchEvent(new Event('change'))}
-   expect(form.checkValidity(),'invalid '+form.outerHTML.slice(0,120));
+   expect(form.checkValidity(),'invalid '+form.querySelector(":invalid")?.name);
  }
  const change=i=>{q('[data-step="'+i+'"]').click();expect(document.documentElement.scrollWidth<=innerWidth+1,'overflow '+i)};
  change(1);
