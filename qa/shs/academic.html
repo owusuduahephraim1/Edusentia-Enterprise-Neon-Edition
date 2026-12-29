@@ -50,13 +50,13 @@ function structuredCopy(o){return JSON.parse(JSON.stringify(o))}
 <script>
 const sh=()=>q('[data-institution-academic-tab]'),forms=()=>document.querySelectorAll('.institution-inline-form');
 async function test(model){
- boot.tenant={institution_type:model==='senior_high'?model:'basic_jhs',settings:model==='mixed'?{ghana_standards:{schemaVersion:1,ownership:'private',levels:['JHS','SHS']}}:{}};
+ boot.tenant={institution_type:model==='senior_high'?model:'basic_jhs',settings:model==='legacy_basic'?{ghana_standards:{schemaVersion:1,ownership:'private',levels:['JHS','SHS']}}:{}};
  db={plans:[],placements:[],links:[],classes:[{id:'c',name:'Science 1'}],teachers:[{id:'t',name:'Tutor',profile_id:'pr'}],programmes:[],levels:[],mappings:[],enrollments:[],subjects:[{id:'math',name:'Mathematics'}],years:[{id:'y1',name:'2026/27'}],students:[{id:'s1',admission_no:'QA-01',first_name:'Test',last_name:'Learner'}]};
  records=[];role='system_admin';
  await view.render();q('#content .page-head h3')?.remove();log(model,'initial',!!sh(),byId('content').innerText.slice(0,80).replace(/\n/g,' '));await wait(300);
  log(model,'settled',!!sh(),'tabs',document.querySelectorAll('[data-academic-tab]').length,sh()?.getBoundingClientRect().width,sh()?.getBoundingClientRect().x,document.documentElement.scrollWidth);
  expect(document.querySelectorAll('[data-academic-tab]').length===5,'missing standard tabs');
- expect(!!sh()===(model!=='basic_jhs'),'school eligibility');
+ expect(!!sh()===(model==='senior_high'),'school eligibility');
  if(!sh()){
   await EdusentiaSHS.examPanel(byId('content'));expect(!q('.sp-screen'),'unexpected Basic exam UI');return;
  }
@@ -134,5 +134,5 @@ async function test(model){
  change(0);
  lag=180;sh().click();await wait(20);q('[data-academic-tab="periods"]').click();await wait(250);log('after late response',!!q('#addYear'),forms().length);lag=0;expect(!!q('#addYear')&&forms().length===0,'stale response');
 }
-window.onload=async()=>{for(let t of ['basic_jhs','senior_high','mixed'])await test(t);document.body.dataset.result='passed'}
+window.onload=async()=>{for(let t of ['basic_jhs','senior_high','legacy_basic'])await test(t);document.body.dataset.result='passed'}
 </script>

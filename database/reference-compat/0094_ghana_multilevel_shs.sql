@@ -1,35 +1,14 @@
 begin;
 
 
--- Ghana multi-level SHS enablement, applied AFTER the original SHS compatibility.
--- Retains strict existing licence and leadership authorization in all three RPCs.
--- Never changes the source school_settings.institution_type or academic data.
+-- Retain the compatibility function used by earlier CASS migrations.
+-- Only the registered school type can authorize SHS. Standards cannot grant access.
 create or replace function public.ghana_shs_profile_enabled()
-returns boolean
-language sql
-stable
-security definer
-set search_path = pg_catalog, app
-as $ghana_shs_profile_enabled$
-  select exists(
-    select 1 from app.tenants t
-    where t.id=app.current_tenant_id()
-      and t.settings->'ghana_standards'->>'schemaVersion'='1'
-      and t.settings->'ghana_standards'->>'ownership' in ('government','private')
-      and jsonb_typeof(t.settings->'ghana_standards'->'levels')='array'
-      and (t.settings->'ghana_standards'->'levels') ? 'SHS'
-  );
-$ghana_shs_profile_enabled$;
-
+returns boolean language sql stable security definer set search_path=pg_catalog,app as $$
+ select exists(select 1 from app.tenants t where t.id=app.current_tenant_id() and t.institution_type='senior_high')
+$$;
 revoke all on function public.ghana_shs_profile_enabled() from public;
 grant execute on function public.ghana_shs_profile_enabled() to edusentia_worker_runtime;
-
-
--- Ghana mixed-school SHS enablement, based on certified Neon SHS parity 0054.
--- Existing authorization, entitlements, SQL signatures and school data are preserved.
--- Existing secured delete-by-ID management RPCs are intentionally retained, not run by this migration.
--- Preserves the live blueprint SHS Programme workflow without exposing direct
--- browser access to the compatibility tables.
 
 create or replace function public.neon_shs_academic_console()
 returns jsonb
@@ -58,7 +37,7 @@ begin
   order by s.created_at,s.id
   limit 1;
 
-  if coalesce(institution,'basic_jhs') <> 'senior_high' and not public.ghana_shs_profile_enabled() then
+  if coalesce(institution,'basic_jhs') <> 'senior_high' or not public.ghana_shs_profile_enabled() then
     raise exception 'Senior High programme management is available only to Senior High schools'
       using errcode='42501';
   end if;
@@ -147,7 +126,7 @@ begin
   from public.school_settings s
   order by s.created_at,s.id
   limit 1;
-  if coalesce(institution,'basic_jhs') <> 'senior_high' and not public.ghana_shs_profile_enabled() then
+  if coalesce(institution,'basic_jhs') <> 'senior_high' or not public.ghana_shs_profile_enabled() then
     raise exception 'Senior High programme management is available only to Senior High schools'
       using errcode='42501';
   end if;
@@ -280,7 +259,7 @@ begin
   from public.school_settings s
   order by s.created_at,s.id
   limit 1;
-  if coalesce(institution,'basic_jhs') <> 'senior_high' and not public.ghana_shs_profile_enabled() then
+  if coalesce(institution,'basic_jhs') <> 'senior_high' or not public.ghana_shs_profile_enabled() then
     raise exception 'Senior High programme management is available only to Senior High schools'
       using errcode='42501';
   end if;

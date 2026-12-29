@@ -2,10 +2,7 @@
 "use strict";
 const api=()=>window.EdusentiaApi;
 const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const eligible=()=>{
- const t=window.EdusentiaShell?.state?.boot?.tenant,g=t?.settings?.ghana_standards;
- return t?.institution_type==="senior_high"||g?.schemaVersion===1&&["private","government"].includes(g.ownership)&&Array.isArray(g.levels)&&g.levels.includes("SHS");
-};
+const eligible=()=>window.EdusentiaShell?.state?.boot?.tenant?.institution_type==="senior_high";
 const name=s=>[s.admission_no,s.first_name,s.last_name].filter(Boolean).join(" ");
 const options=(list,key=x=>x.name)=>'<option value="">Select…</option>'+list.map(x=>'<option value="'+esc(x.id)+'">'+esc(key(x))+'</option>').join("");
 const select=(label,id,rows,key)=>`<label class="field"><span>${esc(label)}</span><select required name="${id}">${options(rows,key)}</select></label>`;

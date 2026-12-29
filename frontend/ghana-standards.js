@@ -6,6 +6,8 @@ const api=()=>P.api();
 const el=id=>document.getElementById(id);
 const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const choices=(items,value)=>items.map(([k,label])=>'<option value="'+esc(k)+'"'+(value===k?' selected':'')+'>'+esc(label)+'</option>').join("");
+const seniorSchool=()=>P.state.boot?.tenant?.institution_type==="senior_high";
+const levelsForSchool=()=>LEVELS.filter(([value])=>(value==="SHS")===seniorSchool());
 const LEVELS=[["NURSERY","Nursery (1–2)"],["KG","Kindergarten (KG 1–2)"],["PRIMARY","Primary (Basic 1–6)"],["JHS","Junior High (Basic 7–9)"],["SHS","Senior High (SHS 1–3)"]];
 const STATUS=[["not_started","Not started"],["in_progress","In progress"],["review_needed","Needs review"],["documented","Evidence recorded"]];
 const TASKS={
@@ -33,7 +35,7 @@ function notice(){return '<div class="gh-caution" role="note"><strong>Official s
 function profileTab(){
   const s=profile.school||{};
   return '<section class="panel pad gh-panel"><h4>School identity and operating model</h4>'+
-    detail("Select your school ownership and all levels offered. No public-school status is assumed until the administrator confirms it.")+
+    detail("Select ownership and levels for your registered school type. No public-school status is assumed until the administrator confirms it.")+
     '<div class="form-grid"><label class="field"><span>School ownership</span><select name="ownership">'+choices([
       ["unconfigured","Select school type"],["government","Government / public school"],["private","Private school"]],profile.ownership)+'</select></label>'+
     formInput("region","GES region",s.region)+formInput("district","District / municipality",s.district)+
@@ -43,9 +45,9 @@ function profileTab(){
     formInput("nasiaReference","NaSIA registration / licence reference",s.nasiaReference)+
     formInput("waecCentreCode","WAEC centre code (if assigned)",s.waecCentreCode)+
     '</div><fieldset class="gh-levels"><legend>Which school levels do you operate?</legend>'+
-    LEVELS.map(x=>'<label class="gh-check"><input type="checkbox" name="levels" value="'+x[0]+'"'+((profile.levels||[]).includes(x[0])?' checked':'')+'> '+esc(x[1])+'</label>').join("")+
+    levelsForSchool().map(x=>'<label class="gh-check"><input type="checkbox" name="levels" value="'+x[0]+'"'+((profile.levels||[]).includes(x[0])?' checked':'')+'> '+esc(x[1])+'</label>').join("")+
     '</fieldset>'+
-    '<section class="panel pad" aria-label="WASSCE 2027 evidence activation">'+
+    (seniorSchool()?'<section class="panel pad" aria-label="WASSCE 2027 evidence activation">'+
     '<h5>WASSCE 2027 local evidence pilot</h5>'+
     detail('Off by default. Before activation, the school must document a lawful processing and retention policy and its internal approval. This is not approval from WAEC or the Data Protection Commission.')+
     '<label class="gh-check"><input type="checkbox" name="cassPilotEnabled"'+
@@ -55,7 +57,7 @@ function profileTab(){
       "At least 12 characters. Keep the approved policy in the school’s records.")+
     formInput("cassApprovalReference","School management approval reference",profile.cassPilot?.approvalReference||"",
       "At least 12 characters. Enter the decision or minute reference; this is self-attested.")+
-    '</div></section>'+
+    '</div></section>':'')+
     detail('The Ghana profile does not overwrite existing class lists, grading schemes, fee records or school permissions. Public-sector billing restrictions require a separately approved policy rollout.')+
     '</section>';
 }
@@ -79,7 +81,7 @@ function curriculumTab(){
     list.map((x,i)=>'<tr><td>'+esc(x.level)+'</td><td>'+esc(x.subjectCode)+'</td><td><a href="'+esc(x.sourceUrl)+'" target="_blank" rel="noopener noreferrer">Open reference</a></td><td>'+esc(x.edition||"Unspecified")+'</td><td>'+badge(x.reviewed,x.reviewed?"Reviewed internally":"Review needed")+'</td><td><button class="button ghost small" data-remove-curr="'+i+'">Remove</button></td></tr>').join("")+
     '</tbody></table></div>'+
     '<h5>Add a curriculum reference</h5><div class="form-grid three">'+
-    '<label class="field"><span>Education level</span><select id="ghCurrLevel">'+choices(LEVELS,profile.levels?.[0]||"PRIMARY")+'</select></label>'+
+    '<label class="field"><span>Education level</span><select id="ghCurrLevel">'+choices(levelsForSchool(),profile.levels?.[0]||"PRIMARY")+'</select></label>'+
     '<label class="field"><span>Existing school subject</span>'+
     (subjects.length?'<select id="ghCurrSubject"><option value="">Choose active subject</option>'+
       subjects.map(x=>'<option value="'+esc(x.code)+'">'+esc(x.name+' ('+x.code+')')+'</option>').join('')+'</select>':
@@ -128,7 +130,7 @@ function assessmentsTab(){
     detail('Assessment weights vary by applicable level, curriculum, cohort and school policy. Never assume one percentage formula is mandatory across all schools.')+
     '<div class="gh-records">'+(profile.assessmentPolicies||[]).map((x,i)=>'<article class="gh-record"><div><strong>'+esc(x.label)+'</strong> '+badge(x.state==="internally_reviewed",x.state==="internally_reviewed"?"Internally reviewed":"Draft")+'<p>'+esc(x.level)+' · '+esc(x.academicYear)+' · '+x.components.map(c=>esc(c.name)+' '+esc(c.weight)+'%').join(' + ')+'</p><small><a href="'+esc(x.sourceUrl)+'" target="_blank" rel="noopener noreferrer">Reference</a></small></div><button class="button ghost small" data-remove-policy="'+i+'">Remove</button></article>').join("")+'</div>'+
     '<h5>Record a reviewed school assessment policy</h5><div class="form-grid">'+
-    '<label class="field"><span>Education level</span><select id="ghPolLevel">'+choices(LEVELS,profile.levels?.[0]||"PRIMARY")+'</select></label>'+
+    '<label class="field"><span>Education level</span><select id="ghPolLevel">'+choices(levelsForSchool(),profile.levels?.[0]||"PRIMARY")+'</select></label>'+
     '<label class="field"><span>Academic year / cohort</span><input id="ghPolYear" placeholder="e.g., 2026/2027" maxlength="40"></label>'+
     '<label class="field"><span>Policy name</span><input id="ghPolName" placeholder="School approved scheme" maxlength="100"></label>'+
     '<label class="field"><span>Component weights</span><input id="ghPolWeights" placeholder="Classwork:40, Examination:60" maxlength="300"><small>Example format only. Enter the actual approved weights, totalling 100%.</small></label>'+
@@ -164,7 +166,7 @@ function examsTab(){
       '</tbody></table></div>')+
     (examReadiness?.truncated?'<p class="help-text">Only the first 200 class-term rows are included. Request a scoped export for larger school populations.</p>':'')+
     '<div class="button-row"><button type="button" id="ghExamExport" class="button secondary"'+(examReadiness?.unavailable?' disabled':'')+'>Export aggregate CSV</button></div>'+
-    (profile.levels?.includes("SHS")?
+    (seniorSchool()&&profile.levels?.includes("SHS")?
       '<h5>WASSCE-SC 2027: three-year CASS evidence review</h5>'+
       detail('For the 2027 school-candidate cohort only. School staff must independently verify WAEC portal records; Edusentia does not determine exam eligibility.')+
       '<ul><li>Full Form 1–3 programme in a recognised public or private SHS</li>'+
@@ -173,7 +175,7 @@ function examsTab(){
       '<li>Verified transfer authorisation and previous-school CASS where applicable</li>'+
       '<li>Review candidate biodata and previous WASSCE-SC attempts under the official notice</li></ul>'+
       '<p><a href="https://stpshs.waecgh.org/index.html" target="_blank" rel="noopener noreferrer">Official WAEC Student Transcript Portal guidance</a></p>':'')+
-    (profile.levels?.includes("JHS")?
+    (!seniorSchool()&&profile.levels?.includes("JHS")?
       '<h5>BECE: Junior High assessment preparation</h5>'+
       detail('Verify JHS 3 candidate registration and school continuous-assessment records. WAEC describes a 30% internal and 70% external examination contribution. The report-count table above is not a BECE eligibility check.')+
       '<p><a href="https://waecgh.org/home/bece-school/" target="_blank" rel="noopener noreferrer">Official WAEC BECE school information</a></p>':'')+
@@ -223,7 +225,7 @@ function draw(){
   const content=el("content");if(!content||!profile)return;
   const nav=[["school","School setup"],["curriculum","Curriculum"],["assessment","Assessments"],["evidence","Inspection evidence"],["exams","Exam records"],["sources","Official sources"]];
   const stage=(profile.ownership!=="unconfigured"&&profile.levels?.length)?'School profile saved':'School profile incomplete';
-  content.innerHTML='<div class="page-head"><div><h3>Ghana School Standards</h3><p>One workspace for government and private schools, Nursery through SHS.</p></div></div>'+
+  content.innerHTML='<div class="page-head"><div><h3>Ghana School Standards</h3><p>School profile, curriculum and assessment standards.</p></div></div>'+
     '<div class="gh-intro"><div><strong>'+esc(stage)+'</strong><p>School records are private to your institution. Leadership can review standards without accessing learner medical or personal records.</p></div>'+
     '<span class="gh-chip">'+esc(canWrite()?"System administrator":"Read-only school leadership")+'</span></div>'+
     stats()+notice()+

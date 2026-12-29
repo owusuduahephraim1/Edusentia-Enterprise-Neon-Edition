@@ -102,18 +102,16 @@ insert into public.enrollments(student_id,academic_year_id,class_id) values(:'ot
 set local role edusentia_worker_runtime;
 -- The same subject remains available outside the exact class and year.
 reset role;
-savepoint mixed_scope;
-update public.school_settings set institution_type='basic_jhs';
-update app.tenants set institution_type='basic_jhs',settings=jsonb_set(coalesce(settings,'{}'),'{ghana_standards}','{"schemaVersion":1,"ownership":"private","levels":["JHS","SHS"]}');
-insert into public.classes(name,level_order) values('JHS 2',92) returning id as jhs \gset
-insert into public.students(admission_no,first_name,last_name,gender) values ('QA-05','Mixed','Learner','Female') returning id as junior \gset
+savepoint class_scope;
+insert into public.classes(name,level_order) values('Separate class',92) returning id as jhs \gset
+insert into public.students(admission_no,first_name,last_name,gender) values ('QA-05','Separate','Learner','Female') returning id as junior \gset
 insert into public.enrollments(student_id,academic_year_id,class_id) values(:'junior',:'y',:'jhs') returning id as je \gset
 insert into public.enrollments(student_id,academic_year_id,class_id) values(:'junior',:'y2',:'c') returning id as later \gset
 select 1/(shs_subject_allowed(:'je',:'physics') is true and shs_subject_allowed(:'later',:'physics') is true)::int;
 set local role edusentia_worker_runtime;
 select 1/(jsonb_array_length(shs_plan_console()->'plans')=1)::int;
-select 'PASS mixed school class and year isolation';
-rollback to mixed_scope;
+select 'PASS SHS class and year isolation';
+rollback to class_scope;
 set local role edusentia_worker_runtime;
 select 'CHECK Physics roster with second learner lacking programme '||jsonb_array_length(sba_workspace('roster',:'scope'::jsonb||jsonb_build_object('subject_id',:'physics'))->'rows');
 select sba_workspace('roster',:'scope'::jsonb||jsonb_build_object('subject_id',:'physics')) as filtered \gset

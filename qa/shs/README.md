@@ -6,9 +6,9 @@ The SQL scenario assigns Core Mathematics and Physics, saves a Monday timetable 
 
 ## Regression scope
 
-- Basic/JHS keeps five academic tabs. SHS and combined schools add SHS Programmes even if the sticky header removes the page title.
+- Basic/JHS keeps five academic tabs. Only registered SHS schools add SHS Programmes even if the sticky header removes the page title.
 - Programme placement creates or reuses a class enrolment. Core and required subjects are included. Programme subject filtering is scoped to the class and year. Lessons and teacher assignments save together.
-- The Physics roster must exclude the learner without a matching placement. A separate class and year in a mixed school must retain normal subject access.
+- The Physics roster must exclude the learner without a matching placement. A separate class and year in the same school must retain normal subject access.
 - Promotion must create the next programme placement. Graduation completes the active programme. Report snapshots retain programme details.
 - Mobile and desktop simulations cover draft, submission, independent review, return and revision with synthetic API responses. The separate database job checks CASS role, history and revision controls. The review screen lists assigned SHS learners only. These records cannot determine WAEC eligibility or submit records to WAEC.
 

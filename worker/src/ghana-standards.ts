@@ -117,6 +117,12 @@ function normalize(input:unknown,revision:number,userId:string){
 const original=(p:unknown)=>{
   const value=obj(p);return value.schemaVersion===1?value:DEFAULT_PROFILE;
 };
+async function registeredType(sql:Sql,ctx:SessionContext){
+  const [rows]=await tenantTx<any[]>(sql,ctx,txn=>[
+    txn`select institution_type from app.tenants where id=${ctx.tenantId}::uuid`
+  ]);
+  return rows?.[0]?.institution_type;
+}
 async function read(sql:Sql,ctx:SessionContext){
   const [rows]=await tenantTx<any[]>(sql,ctx,txn=>[
     (txn as any).query("select coalesce(settings->'ghana_standards','{}'::jsonb) as profile from app.tenants where id=$1::uuid",[ctx.tenantId])
@@ -191,6 +197,8 @@ export async function handleGhanaStandards(
     // Strictly school-local, MFA-protected internal records. Never a WAEC interface.
     if(ctx.assuranceLevel<2)
       return error("mfa_required","Verified MFA is required for examination evidence",403,requestId);
+    if(await registeredType(sql,ctx)!=="senior_high")
+      return error("forbidden","The CASS register requires a Senior High school",403,requestId);
     const currentSchool:any=await read(sql,ctx);
     if(currentSchool.cassPilot?.enabled!==true||
        String(currentSchool.cassPilot.policyReference||"").trim().length<12||
@@ -256,6 +264,9 @@ export async function handleGhanaStandards(
     if(!Number.isInteger(revision)||revision<0||revision>100000)
       return error("validation_error","A valid configuration revision is required",422,requestId);
     const profile=normalize(data?.profile,revision,ctx.userId);
+    const type=await registeredType(sql,ctx);
+    if(!["basic_jhs","senior_high"].includes(type)||profile.levels.some(level=>(level==="SHS")!==(type==="senior_high")))
+      return error("validation_error","Choose levels matching the registered school type",422,requestId);
     const [updated]=await tenantTx<any[]>(sql,ctx,txn=>[
       (txn as any).query("update app.tenants set settings=jsonb_set(coalesce(settings,'{}'::jsonb),"+
         "'{ghana_standards}',$1::jsonb,true),updated_at=now() where id=$2::uuid "+

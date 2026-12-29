@@ -26,4 +26,4 @@ with TemporaryDirectory(dir='.') as tmp:
         if 'data-result="passed"' not in result.stdout:
             print(result.stdout[:800])
             raise RuntimeError(f'Academic simulation failed for {width}px')
-        print(f'PASS Basic, SHS and mixed academic placement, elective, schedule, CASS submission, principal review, correction, MFA denial and stale response at {width}px')
+        print(f'PASS Basic, stale profile denial and SHS academic placement, elective, schedule, CASS submission, principal review, correction, MFA denial and stale response at {width}px')

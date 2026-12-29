@@ -39,7 +39,7 @@ This module introduces a **Ghana school standards readiness workspace**, not a g
 - Repository `npm run check` / `npm test` passes, including Ghana API, navigation, school profile and teacher/exam readiness tests.
 - GitHub Pages deploy succeeds and the new `ghana-standards.js` / CSS assets load from the production shell.
 - Cloudflare Worker build, tenant-schema verification and deploy all complete successfully.
-- From a real school system-admin session with MFA: save a school profile with KG/Primary/JHS/SHS levels, refresh, then verify revision and persistence. From a principal account: confirm read-only viewing and aggregate CSV export.
+- From a real school system-admin session with MFA: save a school profile with levels matching its registration, refresh, then verify revision and persistence. From a principal account: confirm read-only viewing and aggregate CSV export.
 - From a teacher account: verify curriculum sources are read-only and Teacher Library's normal scheme upload and PDF generation are unaffected.
 - Verify a deliberate concurrent update returns HTTP 409 and cannot overwrite another admin's saved state.
 - Compare a real school report class with the aggregate counts. A *potential gap* is only a screening indicator, not an examination registration rejection.
@@ -51,13 +51,11 @@ The current production Neon project is hosted in AWS US East (Ohio). Before onbo
 ## Deployment verification procedure
 GitHub Pages deployment runs must start with one unambiguous `github-pages` artifact. Rerunning an entire failed job can create multiple artifacts with the same name in one workflow run; in that case create a fresh frontend-only deployment workflow run rather than reusing an ambiguous artifact. A successful worker release is independently verified by the Cloudflare Worker workflow. Always check the final production Pages status before telling schools the newest UI is live.
 
-## Stage 2, Ghana mixed-level SHS and live academic alignment (2026-12-01)
-Implemented by `0094_ghana_multilevel_shs.sql`, the Ghana Worker endpoint and academic school interface:
-- A school originally created as a Basic/JHS institution may manage **SHS programmes** if its authenticated System Administrator has explicitly saved the Ghana Standards profile with a valid Government/Private ownership designation and `SHS` among enabled school levels. Existing SHS-only schools continue to work unchanged. SQL safeguards still require authenticated school leadership and valid licence entitlements; no original `school_settings` or learner records are modified.
-- The *Academics → SHS Programmes* navigation now reflects the effective school offering, not merely the legacy institution type. The existing programme, level, subject mapping and learner assignment functions are retained.
+## School types and academic alignment
+- Registration fixes the school type. Basic/JHS supports Nursery, KG, Primary and JHS. Senior High supports SHS only. A standards profile cannot grant access to another school type.
+- Existing incompatible profiles are archived outside the active settings. Pupil records, marks and published history are retained.
 - *Ghana School Standards → Curriculum* lists live school subject codes and shows those with no internally reviewed source link. The status is advisory and depends on source and level; it is not NaCCA approval.
 - *Ghana School Standards → Assessments* compares the **real active Edusentia assessment schemes and weights** to the documentary policy register. A zero or non-100% actual scheme is highlighted; no grades, components, or existing scheme calculations are changed.
-- A public or private combined JHS/SHS school must still complete real local admission, school year, curriculum, reporting and candidate-record validation; enabling an SHS module is not official accreditation.
 - Official NaCCA key-phase reference: https://nacca.gov.gh/curriculum/ (KG phases 1, Primary phases 2–3, JHS phase 4, SHS phase 5).
 - 2026 NaCCA regulatory information: https://nacca.gov.gh/ghanas-education-regulatory-bodies-national-council-for-curriculum-and-assessment-regulations-2026-l-i-2524/
 

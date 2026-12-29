@@ -8,8 +8,10 @@ begin
   perform neon_shs_academic_console();raise exception 'Basic school unexpectedly admitted';
  exception when insufficient_privilege then raise notice 'PASS Basic school excluded';end;
  update app.tenants set settings='{"ghana_standards":{"schemaVersion":1,"ownership":"private","levels":["JHS","SHS"]}}';
- perform neon_shs_academic_console();raise notice 'PASS mixed profile';
- update app.tenants set settings='{}';
+ begin
+  perform neon_shs_academic_console();raise exception 'Legacy profile elevated Basic school';
+ exception when insufficient_privilege then raise notice 'PASS stale SHS selection ignored';end;
+ update app.tenants set settings='{}',institution_type='senior_high';
  update school_settings set institution_type='senior_high';
  perform set_config('qa.role','class_teacher',true);
  begin

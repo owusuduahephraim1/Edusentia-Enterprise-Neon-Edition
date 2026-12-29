@@ -10,8 +10,8 @@ const client=readFileSync("frontend/api-client.js","utf8");
 const ui=readFileSync("frontend/ghana-standards.js","utf8");
 test("legacy SHS workflows remain unchanged for existing senior-high schools",()=>{
   assert.match(original,/coalesce\(institution,'basic_jhs'\) <> 'senior_high' then/);
-  assert.match(sql,/coalesce\(institution,'basic_jhs'\) <> 'senior_high' and not public\.ghana_shs_profile_enabled\(\) then/);
-  assert.equal(sql.split("and not public.ghana_shs_profile_enabled() then").length-1,3);
+  assert.match(sql,/coalesce\(institution,'basic_jhs'\) <> 'senior_high' or not public\.ghana_shs_profile_enabled\(\) then/);
+  assert.equal(sql.split("or not public.ghana_shs_profile_enabled() then").length-1,3);
   for(const entity of ["neon_shs_academic_console","neon_shs_academic_insert","neon_shs_academic_remove"]){
     assert.match(sql,new RegExp("create or replace function public\\."+entity+"\\("));
   }
@@ -19,23 +19,13 @@ test("legacy SHS workflows remain unchanged for existing senior-high schools",()
   assert.match(sql,/public\.license_write_allowed\(\)/);
   assert.match(sql,/public\.current_app_role\(\)::text not in \('system_admin','principal'\)/);
 });
-test("only an explicitly claimed SHS level in the same tenant enables mixed-school SHS",()=>{
-  assert.match(sql,/t\.id=app\.current_tenant_id\(\)/);
-  assert.match(sql,/schemaVersion'='1'/);
-  assert.match(sql,/ownership' in \('government','private'\)/);
-  assert.match(sql,/jsonb_typeof\(t\.settings->'ghana_standards'->'levels'\)='array'/);
-  assert.match(sql,/levels'\) \? 'SHS'/);
-  assert.match(sql,/revoke all on function public\.ghana_shs_profile_enabled\(\) from public/);
-  assert.match(sql,/grant execute on function public\.ghana_shs_profile_enabled\(\) to edusentia_worker_runtime/);
-  assert.match(sql,/0094_ghana_multilevel_shs/);
-});
-test("new mixed-school schema overlay is applied to future and existing isolated tenants",()=>{
-  assert.match(installer,/reconcile_once_recorded "0094_ghana_multilevel_shs"/);
-  assert.ok(installer.indexOf('"0094_ghana_multilevel_shs"')>installer.indexOf('"0054_shs_operational_parity"'));
-  assert.match(front,/const offersSeniorHigh=\(\)=>/);
-  assert.match(front,/ghana\?\.schemaVersion===1/);
-  assert.match(front,/ghana\.levels\.includes\("SHS"\)/);
-  assert.equal(front.split('!offersSeniorHigh()').length-1,3);
+test("only the registered institution type enables SHS",()=>{
+  assert.ok(sql.includes("t.institution_type='senior_high'"));
+  assert.ok(!sql.includes("t.settings->'ghana_standards'"));
+  assert.ok(installer.includes('0130_school_type_boundary'));
+  assert.doesNotMatch(front,/ghana_standards|EDS_MASTER_CONFIG/);
+  assert.ok(gh.includes('registeredType(sql,ctx)'));
+  assert.ok(ui.includes('levelsForSchool()'));
 });
 test("school leadership can compare live subjects and scoring schemes before policy alignment",()=>{
   assert.match(gh,/path==="\/api\/ghana\/academic-alignment"/);
@@ -53,7 +43,7 @@ test("school leadership can compare live subjects and scoring schemes before pol
   assert.match(ui,/const subjects=academicAlignment\.subjects\|\|\[\]/);
   assert.match(ui,/liveAssessmentSchemes\(\)\+'<\/section>'/);
 });
-test("Ghana profile save immediately refreshes the same-session SHS eligibility",()=>{
+test("Ghana profile updates do not change registered SHS eligibility",()=>{
   assert.match(ui,/P\.state\.boot\.tenant\.settings\.ghana_standards=profile/);
   assert.match(front,/institutionType\(\)==="senior_high"/);
   assert.doesNotMatch(sql,/drop table|truncate table/i);

@@ -9,14 +9,8 @@
   const byId=id=>document.getElementById(id);
   const esc=value=>String(value??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"}[ch]));
   const api=()=>window.EdusentiaApi;
-  const institutionType=()=>String(window.EdusentiaShell?.state?.boot?.tenant?.institution_type||window.EDS_MASTER_CONFIG?.institutionType||"basic_jhs");
-  const offersSeniorHigh=()=>{
-    if(institutionType()==="senior_high")return true;
-    const ghana=window.EdusentiaShell?.state?.boot?.tenant?.settings?.ghana_standards;
-    return ghana?.schemaVersion===1 &&
-      ["government","private"].includes(ghana.ownership) &&
-      Array.isArray(ghana.levels)&&ghana.levels.includes("SHS");
-  };
+  const institutionType=()=>window.EdusentiaShell?.state?.boot?.tenant?.institution_type;
+  const offersSeniorHigh=()=>institutionType()==="senior_high";
   // The sticky header removes duplicate page headings after navigation.
   function academicPage(){
     return !!document.querySelector("#content #academicPanel") &&

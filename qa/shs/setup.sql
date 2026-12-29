@@ -5,7 +5,7 @@ create schema auth;
 create table app.schema_migrations(version text primary key);
 create function auth.uid() returns uuid language sql as $$select '00000000-0000-4000-8000-000000000001'::uuid$$;
 create function app.current_tenant_id() returns uuid language sql as $$select '00000000-0000-4000-8000-000000000002'::uuid$$;
-create table app.tenants(id uuid,settings jsonb);
+create table app.tenants(id uuid,settings jsonb,institution_type text default 'basic_jhs');
 insert into app.tenants values(app.current_tenant_id(),'{}');
 create function public.current_app_role() returns text language sql as $$select current_setting('qa.role')$$;
 create function public.license_read_allowed() returns boolean language sql as $$select true$$;
