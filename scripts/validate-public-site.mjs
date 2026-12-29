@@ -96,7 +96,7 @@ assert.match(home,/Teacher Planning Library/);
 assert.doesNotMatch(home,/<video\b|data-hero-video|Edusentia in motion|8-second visual story/i,
   "video hero and caption must be removed");
 assert.doesNotMatch(home,/class="floating-contact"/,"chat assistant replaces old floating shortcut");
-assert.match(home,/href="https:\/\/wa\.me\/233240240898/,"demonstration handoff must stay functional");
+assert.match(home,/href="https:\/\/wa\.me\/233240240898/,"WhatsApp contact must stay functional");
 assert.match(home,/role="img" aria-label="Illustrative role-based school management interface/);
 assert.match(read("site.js"),/ArrowRight/);
 assert.match(read("site.js"),/ArrowLeft/);
@@ -154,3 +154,9 @@ const demoMark=fs.readFileSync(path.join(root,"assets/edusentia-mark.svg")).toSt
 assert.ok(demoHead.includes(`<link rel="icon" type="image/svg+xml" sizes="any" href="data:image/svg+xml;base64,${demoMark}">`),
   "Demo Play must embed the current Edusentia favicon");
 assert.match(demoHead,/img-src [^;]*data:/,"Demo Play must allow its embedded favicon");
+
+const requests=[...home.matchAll(/<a [^>]*href="([^"]+)"[^>]*>Request a (demonstration|Teacher Library demo)/g)];
+assert.equal(requests.length,3);
+for(const [,url,label] of requests)assert.equal(url,label==="demonstration"?"/demo/":"/demo/?view=teacher-library");
+assert.ok(demo.includes('href="https://app.edusentia.com/?register=school" target="_blank" rel="noopener noreferrer">Go onboard live</a>'));
+assert.ok(read("chat-assistant.js").includes('url:"/demo/",link:"Request a demonstration"'));

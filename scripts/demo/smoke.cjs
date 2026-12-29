@@ -22,7 +22,7 @@ async function smoke(browser,role,width) {
   // No preview traffic reaches any real website, even when a regression occurs.
   await page.context().route('**/*',route=>{
     const req=route.request();
-    if(req.url().split('#')[0]===origin && req.resourceType()==='document')
+    if([origin,origin+'?view=teacher-library'].includes(req.url().split('#')[0]) && req.resourceType()==='document')
       return route.fulfill({contentType:'text/html; charset=utf-8',body:html});
     errors.push('Unexpected request: '+req.resourceType());
     return route.abort();
@@ -32,6 +32,16 @@ async function smoke(browser,role,width) {
   await page.goto(origin+'#'+role);
   await page.waitForFunction(r=>window.EdusentiaShell?.role()===r && document.querySelector('#syncLabel')?.textContent==='Demo',role);
   assert.equal(await page.locator('#lobby section button').count(),6);
+  if(width===390&&role==='system_admin'){
+    await page.locator('#menuButton').click();
+    await page.locator('#sidebar.open').waitFor();
+    const buttons=page.locator('#sandbox button');
+    assert.equal(await buttons.count(),2);
+    assert.ok(await buttons.evaluateAll(items=>items.every(b=>
+      b.clientHeight>=44 && b.scrollWidth<=b.clientWidth+1 && b.offsetTop===items[0].offsetTop
+    )));
+    await page.keyboard.press('Escape');
+  }
   await page.evaluate(v=>EdusentiaShell.navigate(v),view);
   await page.waitForFunction(pattern=>new RegExp(pattern,'i').test(document.querySelector('#content').innerText),expected);
   if(role==='subject_teacher')await page.locator('#content [data-enrollment] input').first().waitFor({state:'attached'});
@@ -64,6 +74,19 @@ async function smoke(browser,role,width) {
     await confirm.click();
     await page.waitForFunction(()=>demoSchool.db.transactions.length>0);
     assert.ok(await page.evaluate(()=>JSON.parse(localStorage.getItem(demoSchool.key)).transactions.length>0));
+  }
+  if(['class_teacher','subject_teacher'].includes(role)){
+    await page.goto(origin+'?view=teacher-library');
+    assert.equal(await page.locator('#lobby section button').count(),2);
+    const link=page.locator('#lobby header a');
+    assert.equal(await link.getAttribute('href'),'https://app.edusentia.com/?register=school');
+    const identity=role==='class_teacher'?'Class Teacher':'Subject Teacher';
+    await page.locator('#lobby section button').filter({hasText:identity}).click();
+    await page.locator('#teacherLibraryYear').waitFor({state:'attached'});
+    assert.equal(await page.evaluate(()=>EdusentiaShell.role()),role);
+    if(width===390)await page.locator('#menuButton').click();
+    await page.locator('#sandbox button').first().click();
+    await page.locator('#lobby section button').nth(5).waitFor();
   }
   assert.deepEqual(errors,[]);
   await page.close();

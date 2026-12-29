@@ -311,13 +311,23 @@ window.previewCheckout=async lines=>{
 #lobby section button:hover{box-shadow:0 6px 18px #173c7620;border-color:#74acec}#lobby section b{font-size:19px}#lobby section span{color:#47607c}#lobby section i{display:grid;place-items:center;width:44px;height:44px;border-radius:15px;font-weight:bold;font-style:normal}#lobby section strong{color:#095bc6;font-size:14px}
 #lobby footer{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:24px 0;color:#48617d;font-size:13px}
 #lobby header a{background:#105bd2;color:white;text-decoration:none;border-radius:10px;padding:11px 16px;font-size:14px}
-#sandbox{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px;color:white;padding:6px;font:bold 11px Arial;background:#153869;border-radius:9px;margin:4px;flex:none}
-#sandbox button{background:white;color:#164f9e;padding:7px;border-radius:6px}#sandbox span{color:#ffdc81}
+#sandbox{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;flex:none;align-self:stretch;color:white;margin:6px 4px 8px;padding:8px;background:#ffffff0e;border:1px solid #ffffff24;border-radius:12px;font:600 12px/1.2 Arial,sans-serif}
+#sandbox span{display:flex;align-items:center;gap:8px;grid-column:1/-1;color:#ffdc81;letter-spacing:1.6px;font-size:10px}
+#sandbox span:before,#sandbox span:after{content:"";height:1px;flex:1;background:#ffffff38}
+#sandbox button{display:flex;align-items:center;justify-content:center;gap:5px;min-width:0;min-height:44px;border-radius:8px;background:#fff;color:#113f7b;padding:6px 2px}
+#sandbox button+button{background:#124884;color:#fff;border:1px solid #77b5f7}
+#sandbox button:hover{background:#dcedff;color:#092e60}
+#sandbox button:focus-visible,#lobby button:focus-visible{outline:3px solid #fbbf24;outline-offset:2px}
+#sandbox svg{width:18px;height:18px;flex:none}
+#lobby.teacher-entry section{grid-template-columns:repeat(2,minmax(0,1fr))}
+#lobby .more-roles{display:inline-block;color:#1053a7;font-weight:bold;margin-top:18px}
+@media(max-width:820px){#sandbox button{flex-direction:column;font-size:12px;line-height:1.2;min-height:56px;gap:5px}#sandbox{margin:5px 2px;padding:7px}}
+@media(max-width:520px){#lobby.teacher-entry section{grid-template-columns:1fr}#lobby header a{padding:12px;font-size:13px;white-space:nowrap}#lobby header b{line-height:1.12}}
 @media(max-width:800px){#lobby section{grid-template-columns:1fr 1fr}#lobby article{padding-bottom:126px}#lobby article svg{width:310px}#lobby article p{max-width:none}}
 @media(max-width:520px){#lobby section{grid-template-columns:1fr}#lobby header small{display:block}}
 @media print{body:after{position:fixed;top:45%;left:15%;transform:rotate(-30deg);font-size:44px;color:#af23434a;content:'DEMONSTRATION ONLY'}#sandbox{display:none}}
 </style>
-<div id="lobby"><div><header><b>Edusentia <small>Enterprise</small></b><a href="https://wa.me/233240240898?text=Hello%2C%20I%20would%20like%20a%20demonstration%20of%20Edusentia%20Enterprise." target="_blank" rel="noopener noreferrer">Book a live demo</a></header><article><svg viewBox="0 0 520 228" preserveAspectRatio="xMaxYMax meet" aria-hidden="true"><defs>
+<div id="lobby"><div><header><b>Edusentia <small>Enterprise</small></b><a href="https://app.edusentia.com/?register=school" target="_blank" rel="noopener noreferrer">Go onboard live</a></header><article><svg viewBox="0 0 520 228" preserveAspectRatio="xMaxYMax meet" aria-hidden="true"><defs>
 <linearGradient id="wall" x2="0" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#97d0fc"/></linearGradient><linearGradient id="roof" x2="0" y2="1"><stop stop-color="#75ddff"/><stop offset="1" stop-color="#2e7bf1"/></linearGradient>
 <g id="win"><rect width="16" height="28" rx="1" fill="#2061bd"/><path d="M2 24V2H14" fill="#123d94"/><path d="M8 0V28M0 9H16M-2 28H18" stroke="#a9dbff" stroke-width="2"/></g>
 <g id="wing"><rect width="132" height="84" fill="url(#wall)"/><path d="M-8 0L8 -27H126L141 0" fill="url(#roof)"/><path d="M0 0H132V6H0M0 42H132V46H0" fill="#5c9edb"/><path d="M-7 0H139M0 42H132" stroke="#e1ffff" stroke-width="3"/>
@@ -341,17 +351,38 @@ SUNRIDGE ACADEMY · DEMO SCHOOL<h1>One school.<br>Six perspectives.</h1><p>Explo
 <script>
 (()=>{const {$unused,roles,titles,people,session,idx,commit,key}=demoSchool;
 const lobby=document.querySelector('#lobby'),choose=r=>{if(location.hash.slice(1)===r)location.reload();else location.hash=r};
+const teacherEntry=new URLSearchParams(location.search).get('view')==='teacher-library';
+const teacherRoles=['class_teacher','subject_teacher'];
+const allRoles=()=>location.assign(location.pathname);
+if(teacherEntry){
+  lobby.classList.add('teacher-entry');
+  lobby.querySelector('h1').textContent='Teacher Library';
+  lobby.querySelector('article p').textContent='Explore schemes of learning, lesson plans and teaching resources with a sample class. Choose a teaching role to open the library.';
+  lobby.querySelector('h2').textContent='Choose your teaching role';
+  const more=document.createElement('a');more.className='more-roles';more.href=location.pathname;more.textContent='View all six workspaces →';
+  lobby.querySelector('section').after(more);
+}
 const colors=['#115ed7','#703ac5','#057952','#bc620c','#006f95','#b82865'];
 lobby.querySelector('section').innerHTML=titles.map((t,i)=>'<button><i style="color:'+colors[i]+';background:'+colors[i]+'15">'+people[i].split(' ').map(k=>k[0]).join('')+'</i><b>'+t+'</b><span>'+['Manage students, staff and school settings.','Review school performance and reports.','Take attendance and manage your class.','Enter assessment scores and plan lessons.','Review fees and record payments.','View children, reports and balances.'][i]+'</span><strong>Open workspace →</strong></button>').join('');
-lobby.querySelectorAll('section button').forEach((b,i)=>b.onclick=()=>choose(roles[i]));
+lobby.querySelectorAll('section button').forEach((b,i)=>{
+  if(teacherEntry&&!teacherRoles.includes(roles[i])){b.remove();return}
+  if(teacherEntry){
+    b.querySelector('span').textContent=roles[i]==='class_teacher'?'Plan the week for your assigned class.':'Explore schemes and lesson plans by subject.';
+    b.querySelector('strong').textContent='Open Teacher Library →';
+  }
+  b.onclick=()=>choose(roles[i]);
+});
 document.getElementById('wipe').onclick=()=>{if(confirm('Clear this demo school’s local changes?')){try{localStorage.removeItem(key)}catch{}choose('')}};
 const sidebar=document.querySelector('#sidebar'),tools=document.createElement('div');tools.id='sandbox';tools.innerHTML='<span>DEMO</span><button>Switch role</button><button>Sample report</button>';sidebar.insertBefore(tools,sidebar.children[1]);
-tools.children[1].onclick=()=>choose('');document.addEventListener('click',e=>{if(e.target.closest('#logoutButton')){e.stopImmediatePropagation();choose('')}},true);
+for(const [i,path] of ['M3 7h17l-4-4M21 17H4l4 4','M5 3h10l4 4v14H5z M14 3v6h5 M9 13h6 M9 17h4'].entries()){
+ tools.children[i+1].insertAdjacentHTML('afterbegin','<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="'+path+'"/></svg>');
+}
+tools.children[1].onclick=teacherEntry?allRoles:()=>choose('');document.addEventListener('click',e=>{if(e.target.closest('#logoutButton')){e.stopImmediatePropagation();choose('')}},true);
 window.sampleReport=async()=>{const {data,rows,editor,rpc}=demoSchool;return EdusentiaCanonicalA4.generate(editor(rows.find(x=>x.id==="test-0")),{api:EdusentiaApi,school:data.tenant,certified:rpc})};
 tools.children[2].onclick=async()=>{try{const pdf=await sampleReport(),link=document.createElement('a');link.download='Sunridge-Akosua-Ofori-DEMO.pdf';link.href=URL.createObjectURL(pdf);link.click();setTimeout(()=>URL.revokeObjectURL(link.href),60000)}catch(e){console.error(e.message);alert('Could not generate this sample report.')}};
 document.addEventListener('submit',e=>{if(e.target.querySelector('input[type=password]')){e.preventDefault();e.stopImmediatePropagation();alert('Account security is read-only in the demo.')}},true);
 new MutationObserver(()=>{for(const x of document.querySelectorAll('input[type=password]:not([readonly])')){x.readOnly=true;x.placeholder='Demo only'}}).observe(document.body,{subtree:true,childList:true});
-window.launch=async()=>{lobby.hidden=true;let f=window.EdusentiaFinanceRuntime;if(f)Object.assign(f.S,{client:demoSchool.client,boot:demoSchool.data,role:session.membership.role,yearId:'year',termId:'term'});await previewEnter(session);document.querySelector("#syncLabel").textContent="Demo"};
+window.launch=async()=>{lobby.hidden=true;let f=window.EdusentiaFinanceRuntime;if(f)Object.assign(f.S,{client:demoSchool.client,boot:demoSchool.data,role:session.membership.role,yearId:'year',termId:'term'});await previewEnter(session);if(teacherEntry&&teacherRoles.includes(roles[idx]))await EdusentiaShell.navigate("teacher_library");document.querySelector("#syncLabel").textContent="Demo"};
 window.addEventListener('hashchange',()=>location.reload());if(roles.includes(location.hash.slice(1)))window.addEventListener('load',()=>launch().catch(e=>console.error(e.stack)));
 })();
 </script>
