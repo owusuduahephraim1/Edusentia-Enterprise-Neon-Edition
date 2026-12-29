@@ -18,42 +18,37 @@ async function main(){
  const a=await read('wallet','subaccount/'+code);
  if(!a||a.subaccount_code!==code||!Number.isSafeInteger(a.id))throw Error();
  console.log('wallet checks',walletIssues(a,s));
- const fields=['settlement','settlement_id','settlements','settlementId','settlement_date','transaction_count','transactions','transaction_ids','total_amount','total_processed','total_fees','fees','fees_split','split','subaccount','subaccount_id','batch','batch_id','payout','payout_id','transaction','transaction_id','count','reference','id','subaccount_code','amount','shares','settled','status','type'];
- function shape(x,prefix='',depth=0){
-  if(!x||typeof x!=='object'||depth>4)return;
-  for(const k of fields){
-   const v=x[k];if(v==null)continue;
-   console.log(prefix+k,Array.isArray(v)?'array '+v.length:typeof v,String(v)===batch?'matches payout':'');
-   shape(Array.isArray(v)?v[0]:v,prefix+k+'.',depth+1);
-  }
- }
- const scoped=b=>({numeric:b?.subaccount===a.id,stringId:b?.subaccount===String(a.id),code:b?.subaccount===code,nestedCode:b?.subaccount?.subaccount_code===code,nestedId:b?.subaccount?.id===a.id,type:typeof b?.subaccount});
  const list=await read('numeric','settlement?subaccount='+a.id+'&perPage=100');
  const b=list?.find(x=>String(x.id)===batch);
  if(!b||b.subaccount?.id!==a.id||b.subaccount.subaccount_code!==code)throw Error();
- shape(b,'batch.');
- const dates='from=2026-12-26T00:00:00.000Z&to=2026-12-30T00:00:00.000Z';
- const match=x=>typeof x?.reference==='string'&&createHash('sha256').update(x.reference).digest('hex')===hash;
- let e;
- for(const [label,path] of [
-  ['bare','settlement/'+batch+'/transactions'],
-  ['dated','settlement/'+batch+'/transactions?page=1&perPage=100&'+dates],
-  ['datedNumeric','settlement/'+batch+'/transactions?page=1&perPage=100&subaccount='+a.id+'&'+dates],
-  ['payments','transaction?perPage=100&from=2026-12-27T21:35:00.000Z&to=2026-12-27T21:45:00.000Z&status=success']
- ]){
-  const data=await read(label,path);
-  if(!Array.isArray(data))continue;
-  const row=data.find(x=>match(x)||match(x.transaction));
-  console.log(label,'found',!!row);
-  if(row){shape(row,label+'.');e=match(row)?row:row.transaction}
+ if(walletIssues(a,s).length||b.status!=='success'||b.domain!=='live'||b.currency!=='GHS'||b.total_amount!==98)throw Error();
+ const match=x=>typeof x==='string'&&createHash('sha256').update(x).digest('hex')===hash;
+ for(const id of [batch,'2147483647']){
+  const rows=await read(id===batch?'filtered':'control','transaction?settlement='+id+'&perPage=100&page=1');
+  const r=Array.isArray(rows)&&rows.find(x=>match(x.reference));
+  console.log('list', {empty:Array.isArray(rows)&&!rows.length,exact:!!r});
+  if(r&&id===batch){
+   const tx=await read('verify','transaction/verify/'+encodeURIComponent(r.reference));
+   console.log('verified',{identity:match(tx?.reference)&&r.id===tx.id,amount:r.amount===100,fee:r.fees===2,live:r.domain==='live',currency:r.currency==='GHS',success:r.status==='success',wallet:r.subaccount?.id===a.id&&r.subaccount?.subaccount_code===code});
+  }
  }
- if(!e)throw Error();
- const t=await read('charge','transaction/verify/'+encodeURIComponent(e.reference));
- if(!match(t)||!Number.isSafeInteger(t.id))throw Error();
- shape(t,'verified.');
- const detail=await read('detail','transaction/'+t.id);
- if(match(detail))shape(detail,'detail.');
- console.log('batch contains charge',[b.transactions,b.transaction_ids].some(rows=>Array.isArray(rows)&&rows.some(x=>match(x)||x===t.id||x?.id===t.id)));
- console.log('verified charge',state(t.status),scoped(t),{live:t.domain==='live',ghs:t.currency==='GHS',amount:t.amount===100,fee:t.fees===2,splitNet:t.split?.shares?.subaccount===98,shareType:typeof t.split?.shares?.subaccount,purpose:t.metadata?.purpose==='school-fee',mobile:t.channel==='mobile_money'});
+ const file=await read('export','transaction/export?settlement='+batch);
+ if(!file?.path)return;
+ const url=new URL(file.path);
+ if(url.protocol!=='https:'||url.port||url.username||url.password||
+  !(/^s3[.-][a-z0-9-]+[.]amazonaws[.]com$/.test(url.hostname)&&url.pathname.startsWith('/files.paystack.co/exports/')||
+  /^files[.]paystack[.]co[.]s3[.-][a-z0-9-]+[.]amazonaws[.]com$/.test(url.hostname)&&url.pathname.startsWith('/exports/')||
+  url.hostname==='files.paystack.co'&&url.pathname.startsWith('/exports/'))){console.log('Unsupported export host');return}
+ const res=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(12000)});
+ console.log('CSV',res.status);
+ if(!res.ok)return;
+ let body='';
+ for await(const chunk of res.body){
+   body+=Buffer.from(chunk).toString('latin1');
+   if(body.length>2000000)throw Error();
+ }
+ const rows=body.split(/\r?\n/).filter(Boolean);
+ const header=rows[0]?.toLowerCase()||'';
+ console.log('export',{empty:rows.length<=1,exact:rows.slice(1).some(x=>x.split(',').some(v=>match(v.trim().replace(/^"|"$/g,'')))),columns:['reference','id','settlement','transaction','amount','subaccount','currency','status'].filter(k=>header.includes(k))});
 }
 main().catch(()=>{console.error('Read-only provider inspection incomplete');process.exitCode=1});
