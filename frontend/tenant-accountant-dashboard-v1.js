@@ -22,6 +22,7 @@
   const links = [
     ["overview","Accounts Overview","▥","finance_read"],
     ["payments","Fee Payments","₵","finance_read"],
+    ["online","Online Payments","↗","finance_read"],
     ["statements","Fee Statements","▤","finance_read"],
     ["settings","Term Fee Settings","⚙","fee_config"],
     ["holds","Financial Holds","◷","financial_hold"],
@@ -31,7 +32,7 @@
     permissions = caps;
     for (const [tab,label,icon,key] of links) {
       const id = "accountNav-"+tab;
-      if (!caps?.[key] || (tab==="payroll" && !window.EdusentiaPayrollModule)) {
+      if (!caps?.[key] || (tab==="online" && shell.role()!=="accountant") || (tab==="payroll" && !window.EdusentiaPayrollModule)) {
         byId(id)?.remove();
         continue;
       }
@@ -57,6 +58,7 @@
             byId("content").innerHTML = '<section class="panel pad">Finance unavailable. Refresh or ask your administrator to check access.</section>';
         }
       };
+      if(tab==="online") window.SchoolOnlinePayments?.badge(button);
       nav.insertBefore(button,nav.querySelector('[data-view="notifications"]'));
     }
   }

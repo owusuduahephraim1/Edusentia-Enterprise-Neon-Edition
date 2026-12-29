@@ -22,7 +22,7 @@
 // Backup manual execution now uses resilient batched Neon reads, stable Worker encryption secrets, stale-job recovery, and the shared centered dashboard icon treatment.
 // System-wide statistic icons now preserve the certified Supabase centered geometry without label styles overriding icon layout.
 // Registration-success WhatsApp/SMS action release: refresh the live onboarding shell.
-const CACHE = "edusentia-neon-v58-short-student-aliases-v1";
+const CACHE = "edusentia-neon-v59-online-payments-v1";
 // Keep the certified v58 cache name. A changed service-worker file and the
 // versioned theme assets in SHELL still trigger an installation/cache refresh.
 // Refresh the shared six-row workspace pagers on existing installations.

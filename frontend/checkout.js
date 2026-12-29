@@ -171,12 +171,15 @@
      form.append(pay,status);panel.append(form);review()
     }else if(checkout)panel.append(make("p","No outstanding fees available for online payment."));
    }
-   panel.append(make('h3',data.staff?'Online payments · Reconciliation':'Online payment history'));
-   if(!data.orders.length)panel.append(make('p','No online payments yet.'));
+   historyPanel(panel,data);
+ };
+ function historyPanel(panel,data,remote){
+   if(!remote)panel.append(make('h3',data.staff?'Online payments · Reconciliation':'Online payment history'));
+   if(!data.orders.length)panel.append(make('p',remote?'No matching payments.':'No online payments yet.'));
    const list=make('section','');panel.append(list);
    const filter=make('select','');filter.setAttribute('aria-label','Payment status');
    for(const state of ['All payments','Posted','Pending','Failed','Expired','Review','Refund','Dispute','Settlement'])filter.add(new Option(state,state.toLowerCase()));
-   if(data.staff)panel.insertBefore(filter,list);
+   if(data.staff&&!remote)panel.insertBefore(filter,list);
    const pageSize=window.EdusentiaShell?.recordPageSize??6;
    let page=0;
    function payoutPanel(row,order){
@@ -207,6 +210,7 @@
       if(!status)throw Error();
       form.reset();details.replaceChildren(make('summary',label),message);
       message.textContent=status;
+      if(remote)return remote(status);
       if(result.state==='matched'){
        order.cases=[{kind:'settlement',status:'matched',outcome:'matched'}];
        order.payoutReview={decision:'approved',decided:new Date().toISOString()};
@@ -263,7 +267,7 @@
    list.replaceChildren();
    if(data.staff && data.approval)window.EdusentiaExecutive?.payments(panel,data.orders);
    const selected=filter.value;
-   const items=data.orders.filter(o=>selected==='all payments'||o.state===selected||(selected==='settlement'&&o.state==='posted')||o.cases?.some(c=>c.kind===selected));
+   const items=remote?data.orders:data.orders.filter(o=>selected==='all payments'||o.state===selected||(selected==='settlement'&&o.state==='posted')||o.cases?.some(c=>c.kind===selected));
    if(!items.length&&data.orders.length)list.append(make('p','No matching payments.'));
    for(const order of items.slice(page*pageSize,page*pageSize+pageSize)){
      const row=make('div','');
@@ -316,6 +320,7 @@
         submit.disabled=kind.disabled=code.disabled=true;
         try{
          const result=await api({op:'reconcile',ref:order.ref,kind:kind.value,id:code.value});
+         if(remote)return remote('Verification result: '+result.state);
          if(result.state==='matched'&&kind.value==='settlement'){
           order.cases=[...(order.cases||[]).filter(c=>c.kind!=='settlement'),{kind:'settlement',status:'matched',outcome:'matched'}];
           render();return;
@@ -330,6 +335,7 @@
        const button=make('button','Check payment');button.type='button';
        button.onclick=async()=>{button.disabled=true;try{
          const result=await api({op:'check',ref:order.ref});
+         if(remote)return remote('Payment status: '+result.state);
          if(result.state==='posted')location.reload();
          else if(['failed','review','expired'].includes(result.state)){
            order.state=result.state;
@@ -340,6 +346,7 @@
      }
      list.append(row);
    }
+   if(remote)return;
    if(items.length){
     const pager=make('div',''),prev=make('button','Previous'),next=make('button','Next');
     pager.className='wallet-actions';prev.disabled=!page;next.disabled=(page+1)*pageSize>=items.length;
@@ -363,5 +370,80 @@
    }
    filter.onchange=()=>{page=0;render()};render();
  };
+ function paint(button,n){
+   if(!button?.isConnected)return;
+   button.querySelector('.review-count')?.remove();
+   if(Number.isSafeInteger(n)&&n>0){
+     const count=make('span',String(n));
+     count.className='review-count';
+     count.setAttribute('aria-label',n+' pending payout reviews');
+     button.append(count);
+   }
+ }
+ async function badge(button){
+   const token=button.countRequest={};
+   try{
+     const {pending}=await api({op:'onlineCount'});
+     if(button.countRequest===token)paint(button,pending);
+   }catch{ /* An unavailable count is never presented as zero. */ }
+ }
+ async function mount(host){
+   const shell=window.EdusentiaShell,session=shell.state.session;
+   const button=document.getElementById('accountNav-online');
+   const panel=make('section',''),heading=make('h2','Online Payments');
+   panel.className='school-momo online-ledger';
+   const current=()=>panel.isConnected&&shell.state.session===session&&shell.role()==='accountant'&&shell.state.access?.mode!=='restricted';
+   const summary=make('section',''),controls=make('form',''),filter=make('select',''),query=make('input','');
+   summary.className='ledger-summary';
+   const filters={reviews:'Pending reviews',all:'All payments',posted:'Posted',settled:'Settled',waiting:'Awaiting settlement',issues:'Issues'};
+   for(const [value,label] of Object.entries(filters))filter.add(new Option(label,value));
+   filter.setAttribute('aria-label','Payment category');
+   query.type='search';query.maxLength=100;query.placeholder='Payment or receipt reference';
+   query.setAttribute('aria-label',query.placeholder);
+   const search=make('button','Search'),reset=make('button','Clear'),refresh=make('button','Refresh');
+   reset.type=refresh.type='button';search.type='submit';
+   controls.append(filter,query,search,reset,refresh);
+   const notice=make('p',''),rows=make('section',''),pager=make('div','');
+   notice.setAttribute('role','status');pager.className='wallet-actions';
+   const prev=make('button','Previous'),range=make('small',''),next=make('button','Next');
+   prev.type=next.type='button';pager.append(prev,range,next);
+   panel.append(heading,summary,controls,notice,rows,pager);host.replaceChildren(panel);
+   let selected='start',page=0,term='',sequence=0,school;
+   async function load(target=0,message=''){
+     if(!current())return;
+     const seq=++sequence;
+     pager.hidden=true;rows.replaceChildren();summary.replaceChildren();
+     notice.textContent=message+' Loading payments…';
+     panel.setAttribute('aria-busy','true');
+     try{
+       const data=await api({op:'onlinePage',filter:selected,page:target,query:term});
+       if(!current()||seq!==sequence)return;
+       if(!data.staff||!data.code||(school&&school!==data.code)||!Object.hasOwn(filters,data.selected)||
+          !Array.isArray(data.orders)||data.orders.length>6||!Number.isSafeInteger(data.total)||data.total<0||data.page!==target)throw Error();
+       school=data.code;
+       if(target&&target*6>=data.total)return load(Math.max(0,Math.ceil(data.total/6)-1),message);
+       page=target;selected=filter.value=data.selected;
+       if(button){button.countRequest=null;paint(button,data.pending)}
+       for(const [label,value] of [['Pending reviews',data.pending],['Awaiting settlement',data.waiting],['Settled',data.settled],['Posted',data.posted],['Gross posted',money(data.gross)]]){
+         const item=make('div','');item.append(make('small',label),make('strong',value));summary.append(item);
+       }
+       notice.textContent=[message,data.school+' · '+school,'Totals cover all school payments.'].filter(Boolean).join(' ');
+       historyPanel(rows,data,status=>{if(seq===sequence)return load(page,status)});
+       pager.hidden=!data.total;
+       prev.disabled=!page;next.disabled=(page+1)*6>=data.total;
+       range.textContent='Showing '+(page*6+1)+'–'+(page*6+data.orders.length)+' of '+data.total;
+     }catch{
+       if(current()&&seq===sequence){
+         rows.replaceChildren();notice.textContent=message+' Could not load payments. Check your sign-in and select Refresh.';
+       }
+     }finally{if(seq===sequence)panel.removeAttribute('aria-busy')}
+   }
+   controls.onsubmit=e=>{e.preventDefault();e.stopPropagation();term=query.value.trim();load()};
+   filter.onchange=()=>{selected=filter.value;term=query.value.trim();load()};
+   reset.onclick=()=>{term=query.value='';selected='all';load()};
+   refresh.onclick=()=>load(page);
+   prev.onclick=()=>load(page-1);next.onclick=()=>load(page+1);
+   return load();
+ }
+ window.SchoolOnlinePayments={badge,mount};
 })();
-
