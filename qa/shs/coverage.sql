@@ -1,6 +1,5 @@
 -- Run only on the freshly initialized synthetic SHS database.
 do $$begin if current_database() not like 'edusentia_lifecycle_shs_%' then raise exception 'Synthetic SHS only';end if;end$$;
-select 'RULE '||proname||' '||btrim(line) from pg_proc cross join lateral regexp_split_to_table(prosrc,chr(10)) line where pronamespace='public'::regnamespace and proname in ('transition_report_status','alumni_create_from_student') and line ~* '(raise exception|graduat)';
 begin;
 select id as tenant_id from app.tenants \gset
 select id as admin_id from authn.users where email like 'admin@%.synthetic.invalid' \gset
@@ -12,7 +11,7 @@ insert into public.classes(name,level_order) values ('SHS 1 Science',101) return
 insert into public.classes(name,level_order) values ('SHS 2 Science',102) returning id as c2 \gset
 insert into public.academic_years(name,start_date,end_date,is_active) values ('QA 26','2026-09-01','2027-08-01',true) returning id as y \gset
 insert into public.academic_years(name,start_date,end_date) values ('QA 27','2027-09-01','2028-08-01') returning id as y2 \gset
-insert into public.terms(name,sequence,academic_year_id,start_date,end_date,is_active) values('Term 1',1,:'y','2026-09-01','2027-01-01',true) returning id as t \gset
+insert into public.terms(name,sequence,academic_year_id,start_date,end_date,is_active) values('Term 3',3,:'y','2026-09-01','2027-01-01',true) returning id as t \gset
 insert into public.students(admission_no,first_name,last_name,gender) values ('QA-03','Synthetic','Learner','Male') returning id as s \gset
 insert into public.subjects(code,name) values('QAM','Core Mathematics') returning id as m \gset
 insert into public.subjects(code,name) values('QAP','Physics') returning id as physics \gset
@@ -48,6 +47,22 @@ select 'CHECK reports '||count(*) from student_reports;
 set local role edusentia_worker_runtime;
 select app.set_request_context(:'tenant_id',:'admin_id','system_admin',2::smallint);
 select 'CHECK review '||sba_workspace('review',:'scope'::jsonb||jsonb_build_object('decision','approved','expected_version',1))::text;
+select jsonb_build_object('term_id',:'t','class_id',:'c','subject_id',:'m') as scope \gset
+reset role;
+set local role edusentia_worker_runtime;
+select app.set_request_context(:'tenant_id',:'prof','subject_teacher',2::smallint);
+select sba_workspace('roster',:'scope') as roster \gset
+select 'CHECK roster '||jsonb_array_length(:'roster'::jsonb->'rows')||' learners';
+select sba_workspace('save',:'scope'::jsonb||jsonb_build_object('enrollment_id',:'e','expected_version',:'saved'::jsonb->>'report_version','request_id',gen_random_uuid(),'components',(select jsonb_agg(jsonb_build_object('component_id',r->>'id','raw_score',round((r->>'maximum_score')::numeric*0.8,2))) from jsonb_array_elements(:'roster'::jsonb->'components') r))) as saved \gset
+select 'CHECK weighted score '||(:'saved'::jsonb->>'total_score');
+select 'CHECK submitted '||sba_workspace('submit',:'scope')::text;
+reset role;
+select 'CHECK reports '||count(*) from student_reports;
+set local role edusentia_worker_runtime;
+select app.set_request_context(:'tenant_id',:'admin_id','system_admin',2::smallint);
+select 'CHECK review '||sba_workspace('review',:'scope'::jsonb||jsonb_build_object('decision','approved','expected_version',1))::text;
+select :'saved'::jsonb->>'report_id' as rid \gset
+savepoint before_checks;
 select 'CHECK promotion '||bulk_promote_class(:'y',:'c',:'y2',:'c2')::text;
 reset role;
 select 'CHECK target programme '||count(*) from student_programme_enrollments where academic_year_id=:'y2';
@@ -66,4 +81,21 @@ set local role edusentia_worker_runtime;
 select save_student(jsonb_build_object('student',jsonb_build_object('id',:'s','updated_at',:'revision','admission_no','QA-03','first_name','Synthetic','last_name','Learner','gender','Male','status','graduated'),'guardian','{}'::jsonb,'enrollment','{}'::jsonb,'reason','Isolated QA graduation test')) is not null;
 reset role;
 select 'CHECK student status '||s.status::text||' and programme status '||p.status from students s join student_programme_enrollments p on p.student_id=s.id where s.id=:'s';
+rollback to before_checks;
+reset role;
+insert into authn.users(email,display_name) values('class@shs.synthetic.invalid','Synthetic Class Teacher') returning id as ct \gset
+insert into app.tenant_memberships(tenant_id,user_id,role,status,mfa_required) values(:'tenant_id',:'ct','class_teacher','active',false);
+insert into public.profiles(id,full_name,role) values(:'ct','Synthetic Class Teacher','class_teacher') on conflict(id) do update set role='class_teacher';
+insert into public.teachers(profile_id,staff_no,first_name,last_name,gender) values(:'ct','QAT2','QA','Tutor','Female') returning id as tutor \gset
+update classes set class_teacher_id=:'ct',class_teacher_record_id=:'tutor' where id=:'c';
+insert into public.headteachers(staff_no,first_name,last_name,signature_path) values ('QAHT','QA','Head','qa/fictional.png');
+set local role edusentia_worker_runtime;
+select app.set_request_context(:'tenant_id',:'ct','class_teacher',2::smallint);
+select save_report_comments(:'rid','Solid progress throughout the term.',null,null) is not null;
+select transition_report_status(:'rid','published','Isolated synthetic report',null) is not null;
+select app.set_request_context(:'tenant_id',:'admin_id','system_admin',2::smallint);
+select 'CHECK Term 3 processing '||bulk_promote_class(:'y',:'c',:'y2',:'c2')::text;
+select 'CHECK transcript issued '||(issue_student_transcript(:'s','Synthetic QA') is not null)::text;
+reset role;
+select 'CHECK next class '||(select count(*) from enrollments where academic_year_id=:'y2')||' next programme '||(select count(*) from student_programme_enrollments where academic_year_id=:'y2');
 rollback;
