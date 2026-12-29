@@ -12,7 +12,7 @@ create role edusentia_worker_runtime;
 create role edusentia_runtime login;
 grant edusentia_provisioner, edusentia_worker_runtime to edusentia_runtime;
 SQL
-export PGUSER=edusentia_runtime PGOPTIONS='-c client_min_messages=warning'
+export PGOPTIONS='-c client_min_messages=warning'
 export BOOTSTRAP_DATABASE_URL='postgresql:///postgres' CI_TEMPLATE_DATABASE=''
 trap 'echo "Synthetic lifecycle failed at ${BASH_SOURCE[0]}:$LINENO"' ERR
 set -E
