@@ -1,4 +1,4 @@
-name: School account protected release
+name: School settlement reconciliation protected release
 on:
   pull_request:
     paths: ['.github/workflows/school-settlement-release.yml','scripts/school-settlement-release.mjs','school-fees/settlements/**','scripts/school-account-*.mjs']
@@ -111,22 +111,25 @@ jobs:
           cd ..
           # Apply only the fee changes on top of the complete protected Worker.
           cp -R release/school-fees candidate/
-          cp -R release/frontend/. candidate/frontend/
+          git -C release archive c983ca8ac78e33ee087f387b34c6a1b4c0903223 frontend | tar -x -C candidate
           cd candidate
           node --check school-fees/nipe-pilot.mjs
           node --check ../release/scripts/school-settlement-release.mjs
           node --test ../release/qa/school-fees/beneficiary.test.mjs ../release/qa/school-fees/webhook-readiness.test.mjs
           cp -a worker/src "$RUNNER_TEMP/before-fees"
           cp worker/tsconfig.json "$RUNNER_TEMP/original-tsconfig.json"
-          # Build the exact serving revision before applying the school account endpoint.
-          cp school-fees/onboarding/beneficiary.mjs "$RUNNER_TEMP/readiness.mjs"
-          git -C ../release show 811efcf6fec45e7c0713d8ce901f96fa983db52a:school-fees/onboarding/beneficiary.mjs > school-fees/onboarding/beneficiary.mjs
+          # Rebuild the protected account release before changing settlement lookup.
+          node --test school-fees/settlements/reconciliation.test.mjs
+          mv school-fees "$RUNNER_TEMP/next-fees"
+          git -C ../release archive c983ca8ac78e33ee087f387b34c6a1b4c0903223 school-fees | tar -x
           prior=$(node school-fees/settlements/build.mjs)
-          cp "$RUNNER_TEMP/readiness.mjs" school-fees/onboarding/beneficiary.mjs
+          mv school-fees "$RUNNER_TEMP/baseline-fees"
+          mv "$RUNNER_TEMP/next-fees" school-fees
           sed -i 's/const released=false;/const released=true;/' "$prior/worker/src/momo.mjs"
-          sed -i "s/__FEES_REVISION__/811efcf6fec45e7c0713d8ce901f96fa983db52a/" "$prior/worker/src/school-fees.ts"
+          sed -i "s/__FEES_REVISION__/c983ca8ac78e33ee087f387b34c6a1b4c0903223/" "$prior/worker/src/school-fees.ts"
           cp -R "$prior/worker/src/." worker/src/
           cp "$prior/worker/tsconfig.json" worker/
+          node ../release/scripts/school-account-overlay.mjs
           (cd worker && npx --yes wrangler@4.151.3 deploy --dry-run --outdir "$RUNNER_TEMP/prior-fees")
           mv worker/src "$RUNNER_TEMP/prior-source"
           mv "$RUNNER_TEMP/before-fees" worker/src
@@ -262,22 +265,25 @@ jobs:
           cd ..
           # Apply only the fee changes on top of the complete protected Worker.
           cp -R release/school-fees candidate/
-          cp -R release/frontend/. candidate/frontend/
+          git -C release archive c983ca8ac78e33ee087f387b34c6a1b4c0903223 frontend | tar -x -C candidate
           cd candidate
           node --check school-fees/nipe-pilot.mjs
           node --check ../release/scripts/school-settlement-release.mjs
           node --test ../release/qa/school-fees/beneficiary.test.mjs ../release/qa/school-fees/webhook-readiness.test.mjs
           cp -a worker/src "$RUNNER_TEMP/before-fees"
           cp worker/tsconfig.json "$RUNNER_TEMP/original-tsconfig.json"
-          # Build the exact serving revision before applying the school account endpoint.
-          cp school-fees/onboarding/beneficiary.mjs "$RUNNER_TEMP/readiness.mjs"
-          git -C ../release show 811efcf6fec45e7c0713d8ce901f96fa983db52a:school-fees/onboarding/beneficiary.mjs > school-fees/onboarding/beneficiary.mjs
+          # Rebuild the protected account release before changing settlement lookup.
+          node --test school-fees/settlements/reconciliation.test.mjs
+          mv school-fees "$RUNNER_TEMP/next-fees"
+          git -C ../release archive c983ca8ac78e33ee087f387b34c6a1b4c0903223 school-fees | tar -x
           prior=$(node school-fees/settlements/build.mjs)
-          cp "$RUNNER_TEMP/readiness.mjs" school-fees/onboarding/beneficiary.mjs
+          mv school-fees "$RUNNER_TEMP/baseline-fees"
+          mv "$RUNNER_TEMP/next-fees" school-fees
           sed -i 's/const released=false;/const released=true;/' "$prior/worker/src/momo.mjs"
-          sed -i "s/__FEES_REVISION__/811efcf6fec45e7c0713d8ce901f96fa983db52a/" "$prior/worker/src/school-fees.ts"
+          sed -i "s/__FEES_REVISION__/c983ca8ac78e33ee087f387b34c6a1b4c0903223/" "$prior/worker/src/school-fees.ts"
           cp -R "$prior/worker/src/." worker/src/
           cp "$prior/worker/tsconfig.json" worker/
+          node ../release/scripts/school-account-overlay.mjs
           (cd worker && npx --yes wrangler@4.151.3 deploy --dry-run --outdir "$RUNNER_TEMP/prior-fees")
           mv worker/src "$RUNNER_TEMP/prior-source"
           mv "$RUNNER_TEMP/before-fees" worker/src

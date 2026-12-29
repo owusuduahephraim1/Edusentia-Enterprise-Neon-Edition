@@ -1,23 +1,6 @@
 // Read-only provider calls. The existing ledger procedure alone records a match.
-import {check,school,requireWallet,verifyCharge,evidence} from '../momo.mjs';
+import {check,school,requireWallet,verifyCharge,evidence,scopedBatch,validateAmount,settlementList} from '../momo.mjs';
 
-function scopedBatch(batch,account,s){
- return batch?.currency==='GHS'&&batch.domain==='live'&&
-  (batch.subaccount===account.id||batch.subaccount?.subaccount_code===s.subaccount);
-}
-function validateAmount(entry,tx,batch){
- check(entry.currency==='GHS'&&entry.status==='success'&&entry.amount===tx.amount);
- check(entry.domain==null||entry.domain==='live');
- if(entry.subaccount?.subaccount_code)check(entry.subaccount.subaccount_code===tx.subaccount.subaccount_code);
- // Amounts are integer pesewas. Never compare a whole multi-order payout with one fee.
- if(tx.fees!=null){
-  check(Number.isSafeInteger(tx.fees)&&tx.fees>=0&&tx.fees<=tx.amount);
-  if(entry.fees!=null)check(entry.fees===tx.fees);
-  const net=tx.amount-tx.fees;
-  if(tx.split?.shares?.subaccount!=null)check(tx.split.shares.subaccount===net);
-  if(Number(batch.transaction_count)===1&&batch.total_amount!=null)check(batch.total_amount===net);
- }
-}
 export async function discover(api,s,o){
  check(o.state==='posted'&&o.destination===s.subaccount&&o.tenant===s.id);
  const tx=await api(null,'transaction/verify/'+encodeURIComponent(o.ref));
@@ -26,7 +9,7 @@ export async function discover(api,s,o){
  const account=await api(null,'subaccount/'+s.subaccount);
  requireWallet(account,s);
  check(Number.isSafeInteger(account.id)&&account.id>0);
- let failed=false;
+ let failed=false,missingMembers=false;
  const pages=async function*(path){
   for(let n=1;n<=5;n++){
    const rows=await api(null,path+(n>1?'&page='+n:''));
@@ -36,19 +19,23 @@ export async function discover(api,s,o){
   }
   throw Error('Settlement search requires review');
  };
- for await(const b of pages('settlement?subaccount='+s.subaccount+'&perPage=100')){
+ for await(const b of pages(settlementList(account))){
   check(scopedBatch(b,account,s)&&Number.isSafeInteger(b.id)&&b.id>0);
   if(b.status==='pending'||b.status==='processing')continue;
   check(b.status==='success'||b.status==='failed');
   if(b.createdAt&&Date.parse(b.createdAt)<Date.parse(o.created))continue;
+  let hasMembers=false;
   for await(const item of pages('settlement/'+b.id+'/transactions?perPage=100')){
+   hasMembers=true;
    if(item.reference!==o.ref&&String(item.id)!==charge.id)continue;
    check(item.reference===o.ref&&String(item.id)===charge.id);
    validateAmount(item,tx,b);
    if(b.status==='failed'){failed=true;break}
    return evidence(null,s,o,'settlement',String(b.id),api);
   }
+  if(!hasMembers&&b.status==='success')missingMembers=true;
  }
+ if(missingMembers&&!failed)return {status:'review'};
  return {status:failed?'failed':'waiting'};
 }
 

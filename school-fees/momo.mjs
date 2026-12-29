@@ -130,6 +130,28 @@ async function findRecord(api,key,path,predicate){
  }
  throw Error('Provider record requires review');
 }
+// Paystack accepts the code for /subaccount/{code}, but filters payouts by the numeric account ID.
+export function settlementList(account){
+ check(Number.isSafeInteger(account.id)&&account.id>0);
+ return 'settlement?subaccount='+account.id+'&perPage=100';
+}
+export function scopedBatch(batch,account,s){
+ return batch?.currency==='GHS'&&batch.domain==='live'&&
+  (batch.subaccount===account.id||(batch.subaccount?.subaccount_code===s.subaccount&&(batch.subaccount.id==null||batch.subaccount.id===account.id)));
+}
+export function validateAmount(entry,tx,batch){
+ check(entry.currency==='GHS'&&entry.status==='success'&&entry.amount===tx.amount);
+ check(entry.domain==null||entry.domain==='live');
+ if(entry.subaccount?.subaccount_code)check(entry.subaccount.subaccount_code===tx.subaccount.subaccount_code);
+ // Amounts are integer pesewas. Never compare a whole multi-order payout with one fee.
+ if(tx.fees!=null){
+  check(Number.isSafeInteger(tx.fees)&&tx.fees>=0&&tx.fees<=tx.amount);
+  if(entry.fees!=null)check(entry.fees===tx.fees);
+  const net=tx.amount-tx.fees;
+  if(tx.split?.shares?.subaccount!=null)check(tx.split.shares.subaccount===net);
+  if(Number(batch.transaction_count)===1&&batch.total_amount!=null)check(batch.total_amount===net);
+ }
+}
 export async function evidence(key,s,order,kind,id,api=provider){
  check(['settlement','refund','dispute'].includes(kind)&&/^[1-9]\d{0,15}$/.test(String(id))&&Number.isSafeInteger(Number(id)));
  check(order.destination===s.subaccount&&order.state==='posted'&&order.provider_id);
@@ -140,12 +162,10 @@ export async function evidence(key,s,order,kind,id,api=provider){
  if(kind==='settlement'){
    const account=await api(key,'subaccount/'+s.subaccount);
    requireWallet(account,s);
-   check(Number.isSafeInteger(account.id)); // requireWallet has already checked the bound beneficiary.
-   const batch=await findRecord(api,key,'settlement?subaccount='+s.subaccount+'&perPage=100',x=>String(x.id)===String(id));
-   check(batch?.status==='success'&&batch.domain==='live'&&batch.currency==='GHS'&&
-     (batch.subaccount?.subaccount_code===s.subaccount||batch.subaccount===account.id));
+   const batch=await findRecord(api,key,settlementList(account),x=>String(x.id)===String(id));
+   check(batch?.status==='success'&&scopedBatch(batch,account,s));
    const entry=await findRecord(api,key,'settlement/'+id+'/transactions?perPage=100',x=>x.reference===order.ref&&String(x.id)===verified.id);
-   check(entry?.currency==='GHS'&&entry.amount===verified.amount&&entry.status==='success');
+   validateAmount(entry,tx,batch);
    return {kind,id:String(id),status:'matched',amount:verified.amount};
  }
  const record=await api(key,kind+'/'+id);
