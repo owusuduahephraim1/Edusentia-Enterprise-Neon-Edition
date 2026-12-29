@@ -242,6 +242,7 @@ function draw(){
   if(el("ghAddCurr"))el("ghAddCurr").onclick=addCurriculum;
   if(el("ghAddPolicy"))el("ghAddPolicy").onclick=addPolicy;
   if(el("ghExport"))el("ghExport").onclick=exportJson;
+  if(tab==="exams" && window.EdusentiaSHS?.eligible())window.EdusentiaSHS.examPanel(content);
   if(el("ghExamExport"))el("ghExamExport").onclick=exportExams;
   if(el("ghForm"))el("ghForm").onsubmit=async e=>{e.preventDefault();await save()};
   if(!canWrite())content.querySelectorAll('#ghForm input,#ghForm select,#ghForm button:not(#ghExport):not(#ghExamExport)').forEach(x=>x.disabled=true);

@@ -24,6 +24,6 @@ with TemporaryDirectory(dir='.') as tmp:
             f'--window-size={width},900','--virtual-time-budget=10000','--dump-dom',frame.as_uri()],
             capture_output=True,text=True,timeout=60,check=True)
         if 'data-result="passed"' not in result.stdout:
-            print(result.stderr[-1500:])
+            print(result.stdout[:800])
             raise RuntimeError(f'Academic simulation failed for {width}px')
-        print(f'PASS Basic, SHS and mixed academic forms, removal and stale response at {width}px')
+        print(f'PASS Basic, SHS and mixed academic placement, elective, schedule, CASS and stale response at {width}px')

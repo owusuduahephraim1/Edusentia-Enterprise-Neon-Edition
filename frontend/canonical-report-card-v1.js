@@ -193,7 +193,7 @@
     put(ctx,"Admission No.:",374,123,100,11.5,{bold:true});
     put(ctx,student.admission_no,474,123,103,9.0,{min:6.3});
     put(ctx,"Class:",21.1,150,35,11.4,{bold:true});
-    put(ctx,student.class_name,57,150,124,10.4);
+    put(ctx,[student.class_name,student.shs_plan?.programme,student.shs_plan?.level].filter(Boolean).join(" · "),57,150,199,10.4,{min:6.5});
     put(ctx,"Academic Year:",264.5,150,95,10.8,{bold:true});
     put(ctx,student.academic_year_name,360,150,85,10);
     put(ctx,"Term:",466.5,150,35,10.8,{bold:true});
@@ -220,7 +220,7 @@
     for(let i=0;i<count;i++){
       const sub=records[i];if(!sub)continue;
       const mid=(edges[i]+edges[i+1])/2;
-      const cells=[[COLS[0]+2,COLS[1]-COLS[0]-5,sub.subject_name||sub.name||"Subject"],
+      const cells=[[COLS[0]+2,COLS[1]-COLS[0]-5,[sub.subject_name||sub.name||"Subject",sub.subject_category].filter(Boolean).join(" · ")],
         [196.5,77,""],[283,77,""],[350.3,43,score(sub.total_score)],
         [396.6,42,safe(sub.grade)],[450.7,57,""],[529.4,90,safe(sub.remark)]];
       const parts=reportTools?.classExam?.(sub)||{classScore:"",examScore:""};

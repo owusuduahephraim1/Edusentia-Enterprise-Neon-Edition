@@ -55,7 +55,7 @@
   `;document.head.append(style)}
 
   async function renderSHS(root,token){
-    const data=await api().shsAcademicConsole();
+    const data=await (api().shsPaths?.()||api().shsAcademicConsole());
     const programmes=Array.isArray(data?.programmes)?data.programmes:[];
     const levels=Array.isArray(data?.levels)?data.levels:[];
     const subjects=Array.isArray(data?.subjects)?data.subjects:[];
@@ -88,11 +88,12 @@
     forms[1]?.addEventListener("submit",ev=>{ev.preventDefault();const form=ev.currentTarget;run(()=>api().shsAcademicInsert("level",{programme_id:val(form,"programme_id"),code:val(form,"code"),name:val(form,"name"),level_order:num(form,"level_order")}),"Level added")});
     forms[2]?.addEventListener("submit",ev=>{ev.preventDefault();const form=ev.currentTarget;run(()=>api().shsAcademicInsert("mapping",{programme_id:val(form,"programme_id"),level_id:val(form,"level_id")||null,subject_id:val(form,"subject_id"),subject_category:val(form,"subject_category"),required:checked(form,"required")}),"Subject assigned")});
     forms[3]?.addEventListener("submit",ev=>{ev.preventDefault();const form=ev.currentTarget;run(()=>api().shsAcademicInsert("enrollment",{student_id:val(form,"student_id"),programme_id:val(form,"programme_id"),academic_year_id:val(form,"academic_year_id"),level_id:val(form,"level_id")||null,status:val(form,"status")}),"Student programme assigned")});
+    if(data.plans)window.EdusentiaSHS.mount(root,data,run);
     const bindDelete=(selector,entity,label)=>root.querySelectorAll(selector).forEach(button=>button.onclick=async()=>{const id=button.dataset[Object.keys(button.dataset)[0]];const confirmAction=window.EdusentiaConfirm||window.EdusentiaShell?.confirmAction;if(typeof confirmAction!=="function")return;if(!await confirmAction(`Remove this ${label} from the Senior High academic structure?`,{title:`Remove ${label}`,confirmLabel:"Remove",kind:"danger"}))return;run(()=>api().shsAcademicRemove(entity,id),`${label.charAt(0).toUpperCase()+label.slice(1)} removed`)});
     bindDelete("[data-delete-programme]","programme","programme");
     bindDelete("[data-delete-level]","level","level");
     bindDelete("[data-delete-mapping]","mapping","subject mapping");
-    bindDelete("[data-delete-enrollment]","enrollment","student programme assignment");
+    if(!data.plans)bindDelete("[data-delete-enrollment]","enrollment","student programme assignment");
   }
 
   function current(root,token){
