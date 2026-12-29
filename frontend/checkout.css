@@ -118,3 +118,12 @@
 .school-momo .payout-evidence form button[type=submit]{background:#075aaa;color:#fff;grid-column:1/-1}
 .school-momo .payout-evidence form button.payout-close{grid-column:1/-1;color:#9c2936;border-color:#ebc4c9;background:#fff}
 .school-momo .payout-evidence [role=status]:not(:empty){padding:12px;border-radius:10px;background:#e5efff;color:#153c77}
+
+#accountNav-online .review-count{margin-inline-start:auto;background:#ffe1ab;color:#683400;border-radius:1em;padding:2px 8px;font-weight:700}
+.online-ledger .ledger-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(140px,100%),1fr));gap:8px}
+.online-ledger .ledger-summary div{border-radius:10px;padding:12px;background:#edf5ff}
+.online-ledger .ledger-summary strong{display:block;font-size:1.15em}
+.school-momo.online-ledger>form{display:flex;flex-wrap:wrap;gap:8px}
+.school-momo.online-ledger>form>*{width:auto;flex:1 1 88px;min-width:0;max-width:100%}
+.school-momo.online-ledger>form input{flex-basis:235px}
+.school-momo.online-ledger>form select{flex-basis:180px}
