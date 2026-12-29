@@ -1,0 +1,21 @@
+name: Nipe settlement evidence (GET only)
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/nipe-payout-audit.yml']
+permissions: {contents: read}
+jobs:
+  audit:
+    if: github.repository == 'owusuduahephraim1/Edusentia-Enterprise-Neon-Edition' && github.actor == 'owusuduahephraim1' && github.triggering_actor == github.actor
+    environment: edusentia-worker-production
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Compare redacted settlement fields for the single pilot
+        env:
+          SCHOOL_MOMO_SECRET: ${{ secrets.SCHOOL_MOMO_SECRET }}
+          SCHOOL_MOMO_BENEFICIARY: ${{ secrets.SCHOOL_MOMO_NIPE_BENEFICIARY }}
+        run: node school-fees/settlements/nipe-audit.mjs
