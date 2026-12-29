@@ -48,6 +48,13 @@ def build(frontend):
     require('</style' not in css.lower(), 'Unexpected stylesheet terminator')
     body = source[source.index('<body'):source.index('</body>')]
     body = re.sub(r'<script.*?</script>', '', body, flags=re.S)
+    # The splash is visible before the offline simulator finishes parsing.
+    # Embed the verified mark before removing network-dependent asset URLs.
+    mark = base64.b64encode(read('assets/edusentia-mark.svg').encode()).decode()
+    mark_url = 'data:image/svg+xml;base64,' + mark
+    body = body.replace(' src="assets/edusentia-mark.svg"', f' src="{mark_url}"')
+    require(any(f'src="{mark_url}"' in tag for tag in re.findall(r'<img\b[^>]*class="loader-mark"[^>]*>', body)),
+            'Missing embedded demo loading logo')
     body = re.sub(' src="assets/[^"]+"', '', body)
     require('<script' not in body.lower(), 'Unexpected body script')
     # Apply reviewed simulator substitutions with exact context, never fuzzy matches.
@@ -71,7 +78,6 @@ def build(frontend):
     for marker in ['window.previewEnter=enter','await window.previewCheckout(chosen)','Continue to Paystack (simulation)',
                    'DEMO ONLY   •   NOT A VALID CREDENTIAL','DEMO - NOT VALID']:
         require(marker in scripts, 'Missing offline adapter: ' + marker)
-    mark = base64.b64encode(read('assets/edusentia-mark.svg').encode()).decode()
     page = (HERE / 'shell.html').read_text().replace('@@MARK@@',mark).replace('@@CSS@@',css).replace('@@BODY@@',body).replace('@@SCRIPTS@@',scripts)
     inline = re.findall('<script>(.*?)</script>',page,re.S)
     require(len(inline)==len(files)+4,'Unexpected script count')
