@@ -97,7 +97,7 @@ declare
   kind text:=lower(btrim(coalesce(entity_type,'')));
   institution text;
   result jsonb;
-  programme_id uuid;
+  v_programme_id uuid;
   level_id uuid;
   subject_id uuid;
   student_id uuid;
@@ -143,13 +143,13 @@ begin
     returning to_jsonb(academic_programmes) into result;
 
   elsif kind='level' then
-    programme_id:=(payload->>'programme_id')::uuid;
-    if not exists(select 1 from public.academic_programmes p where p.id=programme_id and p.institution_scope='senior_high') then
+    v_programme_id:=(payload->>'programme_id')::uuid;
+    if not exists(select 1 from public.academic_programmes p where p.id=v_programme_id and p.institution_scope='senior_high') then
       raise exception 'Select a valid Senior High programme' using errcode='22023';
     end if;
     insert into public.academic_levels(programme_id,code,name,institution_scope,level_order,active)
     values(
-      programme_id,
+      v_programme_id,
       upper(btrim(coalesce(payload->>'code',''))),
       btrim(coalesce(payload->>'name','')),
       'senior_high',
@@ -159,15 +159,15 @@ begin
     returning to_jsonb(academic_levels) into result;
 
   elsif kind='mapping' then
-    programme_id:=(payload->>'programme_id')::uuid;
+    v_programme_id:=(payload->>'programme_id')::uuid;
     level_id:=nullif(payload->>'level_id','')::uuid;
     subject_id:=(payload->>'subject_id')::uuid;
-    if not exists(select 1 from public.academic_programmes p where p.id=programme_id and p.institution_scope='senior_high') then
+    if not exists(select 1 from public.academic_programmes p where p.id=v_programme_id and p.institution_scope='senior_high') then
       raise exception 'Select a valid Senior High programme' using errcode='22023';
     end if;
     if level_id is not null and not exists(
       select 1 from public.academic_levels l
-      where l.id=level_id and l.programme_id=programme_id and l.institution_scope='senior_high'
+      where l.id=level_id and l.programme_id=v_programme_id and l.institution_scope='senior_high'
     ) then
       raise exception 'The selected level does not belong to this programme' using errcode='22023';
     end if;
@@ -180,7 +180,7 @@ begin
     insert into public.shs_programme_subjects(
       programme_id,level_id,subject_id,subject_category,required,display_order
     ) values(
-      programme_id,level_id,subject_id,payload->>'subject_category',
+      v_programme_id,level_id,subject_id,payload->>'subject_category',
       coalesce((payload->>'required')::boolean,true),
       coalesce(nullif(payload->>'display_order','')::integer,0)
     )
@@ -188,7 +188,7 @@ begin
 
   elsif kind='enrollment' then
     student_id:=(payload->>'student_id')::uuid;
-    programme_id:=(payload->>'programme_id')::uuid;
+    v_programme_id:=(payload->>'programme_id')::uuid;
     academic_year_id:=(payload->>'academic_year_id')::uuid;
     level_id:=nullif(payload->>'level_id','')::uuid;
     status_text:=coalesce(nullif(payload->>'status',''),'active');
@@ -198,7 +198,7 @@ begin
     if not exists(select 1 from public.students s where s.id=student_id and s.deleted_at is null) then
       raise exception 'Select a valid student' using errcode='22023';
     end if;
-    if not exists(select 1 from public.academic_programmes p where p.id=programme_id and p.institution_scope='senior_high') then
+    if not exists(select 1 from public.academic_programmes p where p.id=v_programme_id and p.institution_scope='senior_high') then
       raise exception 'Select a valid Senior High programme' using errcode='22023';
     end if;
     if not exists(select 1 from public.academic_years y where y.id=academic_year_id and y.deleted_at is null) then
@@ -206,14 +206,14 @@ begin
     end if;
     if level_id is not null and not exists(
       select 1 from public.academic_levels l
-      where l.id=level_id and l.programme_id=programme_id and l.institution_scope='senior_high'
+      where l.id=level_id and l.programme_id=v_programme_id and l.institution_scope='senior_high'
     ) then
       raise exception 'The selected level does not belong to this programme' using errcode='22023';
     end if;
     insert into public.student_programme_enrollments(
       student_id,programme_id,academic_year_id,level_id,status,started_on
     ) values(
-      student_id,programme_id,academic_year_id,level_id,status_text,
+      student_id,v_programme_id,academic_year_id,level_id,status_text,
       nullif(payload->>'started_on','')::date
     )
     returning to_jsonb(student_programme_enrollments) into result;
