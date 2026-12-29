@@ -26,6 +26,9 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+      - uses: actions/setup-node@v4
+        with: {node-version: "22"}
+      - run: npm install --prefix qa/shs --no-save --ignore-scripts esbuild@0.25.12 pg@8.16.3 otpauth@9.4.1 playwright-core@1.56.1 jszip@3.10.1 @noble/hashes@2.0.1
       - name: Initialize new synthetic schools on a private local Unix socket
         run: bash qa/shs/lifecycle.sh
   academic-ui:

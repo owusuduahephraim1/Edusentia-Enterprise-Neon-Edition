@@ -27,4 +27,5 @@ set -E
       psql "$url" -XAt -v ON_ERROR_STOP=1 -v reinstall="$scratch/reinstall.sql" -f qa/shs/inspect.sql -f qa/shs/coverage.sql
     fi
   done
+  node qa/shs/accept.mjs "$BASIC_DB" "$SHS_DB"
 )
