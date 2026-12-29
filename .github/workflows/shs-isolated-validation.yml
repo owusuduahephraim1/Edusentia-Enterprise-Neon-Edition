@@ -45,3 +45,16 @@ jobs:
           persist-credentials: false
       - run: |
           node --test tests/{ghana-cass-readiness,ghana-cass-evidence-register,ghana-exam-readiness,sba-scores-entry,sba-existing-report-guard,official-report-card-template,official-transcript-pdf,optional-principal-report-approval}.test.mjs
+  cass:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: |
+          sudo systemctl start postgresql
+          sudo -u postgres createdb qa_cass
+          for src in tests/fixtures/ghana-cass-postgres-base.sql database/reference-compat/009{5,6}_*.sql tests/fixtures/ghana-operational-readiness-schema.sql database/reference-compat/0097_ghana_readiness_operational_metrics.sql tests/fixtures/ghana-{operational-readiness-test,stage3-tenant-boundary-test,candidate-index-postgres-test,cass-postgres-rpc-test}.sql; do
+            echo "$src"
+            sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d qa_cass < "$src"
+          done
