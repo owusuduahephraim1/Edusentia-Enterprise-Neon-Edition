@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+set -euo pipefail
+export PATH="$(pg_config --bindir):$PATH"
+scratch=$(mktemp -d)
+export PGHOST="$scratch" PGDATA="$scratch/data" PGUSER=postgres
+initdb --auth-local=trust --auth-host=reject --username=postgres --encoding=UTF8 --locale=C.UTF-8 >/dev/null
+pg_ctl -o "-k $scratch -c listen_addresses=''" -l "$scratch/pg.log" start
+trap 'pg_ctl stop -m fast' EXIT
+psql -X -d postgres -v ON_ERROR_STOP=1 <<'SQL'
+create role edusentia_provisioner createdb;
+create role edusentia_worker_runtime;
+create role edusentia_runtime login;
+grant edusentia_provisioner, edusentia_worker_runtime to edusentia_runtime;
+SQL
+export PGUSER=edusentia_runtime PGOPTIONS='-c client_min_messages=warning'
+export BOOTSTRAP_DATABASE_URL='postgresql:///postgres' CI_TEMPLATE_DATABASE=''
+bash database/synthetic-school-lifecycle-smoke.sh

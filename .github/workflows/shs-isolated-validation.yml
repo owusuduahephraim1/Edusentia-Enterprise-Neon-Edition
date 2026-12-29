@@ -19,3 +19,12 @@ jobs:
           sudo systemctl start postgresql
           sudo -u postgres createdb edusentia_shs_fixture
           cat qa/shs/setup.sql database/reference-compat/0094_ghana_multilevel_shs.sql qa/shs/check.sql | sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d edusentia_shs_fixture
+  lifecycle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Initialize new synthetic schools on a private local Unix socket
+        run: bash qa/shs/lifecycle.sh
