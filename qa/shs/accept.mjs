@@ -30,12 +30,26 @@ await owner(master,async m=>{
   await c.query('select authn.platform_set_initial_password_by_email($1,$2,$3,$4)',[s.id,s.email,hash,salt]);
   await m.query('insert into platform.tenant_control(tenant_id,tenant_code,school_name,database_name,email) values($1,$2,$3,$4,$5)',[s.id,s.code,s.name,db,s.email]);
   schools.push(s);
+  if(db===shs){
+   const email='principal@shs.synthetic.invalid';
+   const {rows:[u]}=await c.query("insert into authn.users(email,display_name) values($1,'Synthetic Principal') returning id",[email]);
+   await c.query("insert into app.tenant_memberships(tenant_id,user_id,role,status,mfa_required) values($1,$2,'principal','active',true)",[s.id,u.id]);
+   await c.query("insert into public.profiles(id,full_name,role) values($1,'Synthetic Principal','principal') on conflict(id) do update set role='principal'",[u.id]);
+   await c.query("insert into authn.password_credentials(user_id,password_hash,password_salt,algorithm,password_changed_at) values($1,$2,$3,'scrypt-n32768-r8-p1',now())",[u.id,hash,salt]);
+   await m.query('insert into platform.tenant_control(tenant_id,tenant_code,school_name,database_name,email) values($1,$2,$3,$4,$5)',[s.id,s.code,s.name,db,email]);
+   await c.query("insert into public.students(admission_no,first_name,last_name,gender) values('QA-06','Test','Learner','Female')");
+   await c.query("insert into public.classes(name,level_order) values('QA Science',101)");
+   await c.query("insert into public.subjects(code,name) values ('QA-M','Mathematics')");
+   await c.query("insert into public.academic_years(name,start_date,end_date) values ('QA Year','2026-09-01','2027-08-01')");
+   schools.push({...s,email,principal:true});
+  }
  });
 });
 // The runner never calls a public verification service.
 globalThis.fetch=async url=>{assert.equal(String(url),'https://challenges.cloudflare.com/turnstile/v0/siteverify');return Response.json({success:true})};
 const browser=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--no-sandbox']});
 try{
+ let pending;
  for(const s of schools){
   const page=await browser.newPage({serviceWorkers:'block'});
   await page.route('**/*',async r=>{
@@ -60,6 +74,25 @@ try{
   assert((await page.context().cookies()).some(x=>x.secure&&x.httpOnly));
   const info=await call('ghanaProfile');
   assert(info.profile,info.why);
+  const boot=await call('bootstrap');
+  assert(boot.tenant,boot.why);
+  assert.equal(boot.tenant.institution_type,s===schools[0]?'basic_jhs':'senior_high');
+  if(s.principal){
+   const approved=await call('ghanaCassEvidenceAction','review',{id:pending.id,expected_revision:pending.revision});
+   assert.equal(approved.result?.review_state,'school_reviewed',approved.why);
+   console.log('PASS independent principal review after MFA');
+  }else{
+  await page.evaluate(boot=>{
+    document.body.innerHTML='<main id="content"></main><div id="toastStack"></div>';
+    window.EdusentiaShell={state:{boot},role:()=>boot.profile.role,api:()=>EdusentiaApi,byId:id=>document.getElementById(id),registerView:v=>window.academics=v,
+     certified:async(op,args)=>(await EdusentiaApi.certifiedRpc(op,args)).result,
+     escapeHtml:String,status:String,formatDate:String,loading:()=>'',pageError:String};
+  },boot);
+  for(const script of ['parity-common','parity-academics','shs-paths','tenant-institution-academics-v1'])await page.addScriptTag({path:'frontend/'+script+'.js'});
+  await page.evaluate(()=>academics.render());
+  assert.equal(await page.locator('[data-academic-tab]').count(),5,await page.locator('#content').innerText().then(t=>t.slice(0,100)));
+  const tab=page.locator('[data-institution-academic-tab]');
+  assert.equal(await tab.count(),s===schools[0]?0:1);
   const save=levels=>call('saveGhanaProfile',info.profile.revision,{ownership:'private',levels});
   for(const levels of [['JHS','SHS'],s===schools[0]?['SHS']:['JHS']])assert.equal((await save(levels)).denied,422);
   const valid=s===schools[0]?['PRIMARY','JHS']:['SHS'];
@@ -70,9 +103,31 @@ try{
    assert.equal((await call('shsAcademicInsert','programme',{code:'QA',name:'Denied'})).denied,403);
    assert.equal((await call('ghanaCassEvidence',crypto.randomUUID())).denied,403);
   }else{
-   const added=await call('shsAcademicInsert','programme',{code:'QA',name:'QA Science'});
-   assert(added.id,added.why);
-   assert((await call('shsPaths')).programmes.some(p=>p.id===added.id));
+   page.setDefaultTimeout(6000);
+   await tab.click();
+   const form=page.locator('.institution-inline-form').first();
+   await form.locator('[name=code]').fill('QA');
+   await form.locator('[name=name]').fill('QA Science');
+   await form.locator('button[type=submit]').click();
+   await page.locator('[data-delete-programme]').first().waitFor({state:'attached'});
+   const d=await call('shsPaths'),programme_id=d.programmes.find(p=>p.code==='QA').id;
+   const student_id=d.students.find(x=>x.admission_no==='QA-06').id,subject_id=d.subjects.find(x=>x.code==='QA-M').id;
+   const level=await call('shsAcademicInsert','level',{programme_id,code:'F1',name:'Form 1',level_order:1});
+   assert(level.id,level.why);
+   const mapping=await call('shsAcademicInsert','mapping',{programme_id,level_id:level.id,subject_id,subject_category:'core',required:true});
+   assert(mapping.id,mapping.why);
+   const placement=await call('shsAction','place',{student_id,programme_id,level_id:level.id,class_id:d.classes.find(x=>x.name==='QA Science').id,academic_year_id:d.years.find(x=>x.name==='QA Year').id,choices:[]});
+   assert(placement.id,placement.why);
+   assert.equal((await call('shsPaths')).plans[0].subjects[subject_id],'core');
+   assert.equal((await call('ghanaCassEvidence',student_id)).denied,403);
+   const activation=await call('saveGhanaProfile',saved.profile.revision,{...saved.profile,cassPilot:{enabled:true,policyReference:'QA policy reference',approvalReference:'QA approval reference'}});
+   assert(activation.profile,activation.why);
+   const draft=await call('ghanaCassEvidenceAction','create',{student_id,exam_year:2027,data:{form_level:1,period_code:'T1',subject_code:'MATH',evidence_kind:'local_assessment',evidence_status:'present',reference_label:'Synthetic markbook'}});
+   assert(draft.result?.id,draft.why);
+   const sent=await call('ghanaCassEvidenceAction','submit',{id:draft.result.id,expected_revision:draft.result.revision});
+   assert.equal(sent.result?.review_state,'submitted',sent.why);pending=sent.result;
+   assert.equal((await call('ghanaCassEvidenceAction','review',{id:pending.id,expected_revision:pending.revision})).denied,403);
+  }
   }
   const prior=(await page.context().cookies())[0];
   await call('logout');

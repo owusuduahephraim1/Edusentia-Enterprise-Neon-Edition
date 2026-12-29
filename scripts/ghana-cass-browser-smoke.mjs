@@ -31,7 +31,7 @@ async function openHistory(role,levels=["SHS"],record=baseRecord,activated=true)
     window.TEST_VIEWS={};
     window.TEST_ROLE=role;
     window.EdusentiaPrompt=async()=>"School document reference corrected by principal.";
-    window.EdusentiaShell={state:{boot:{tenant:{settings:{
+    window.EdusentiaShell={state:{boot:{tenant:{institution_type:levels[0]==="SHS"?"senior_high":"basic_jhs",settings:{
       ghana_standards:{schemaVersion:1,ownership:"private",levels,
         cassPilot:{enabled:activated,policyReference:"QA-PRIVACY-RETENTION-POLICY-2027",
           approvalReference:"QA-SCHOOL-MANAGEMENT-APPROVAL-2027"}}
@@ -229,7 +229,7 @@ try{
     window.PILOT_TEST={role:"system_admin",profile,saves:[],view:null};
     window.EdusentiaShell={
       role:()=>window.PILOT_TEST.role,
-      state:{boot:{tenant:{settings:{ghana_standards:profile}}}},
+      state:{boot:{tenant:{institution_type:"senior_high",settings:{ghana_standards:profile}}}},
       registerView:view=>{window.PILOT_TEST.view=view;},
       loading:label=>'<section role="status">'+label+'</section>',
       flashStatus:(node,message,kind)=>{node.textContent=message;node.dataset.kind=kind;},
