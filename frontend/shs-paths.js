@@ -4,7 +4,7 @@ const api=()=>window.EdusentiaApi;
 const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const eligible=()=>{
  const t=window.EdusentiaShell?.state?.boot?.tenant,g=t?.settings?.ghana_standards;
- return t?.institution_type==="senior_high"||g?.schemaVersion===1&&["private","government"].includes(g.ownership)&&g.levels?.includes("SHS");
+ return t?.institution_type==="senior_high"||g?.schemaVersion===1&&["private","government"].includes(g.ownership)&&Array.isArray(g.levels)&&g.levels.includes("SHS");
 };
 const name=s=>[s.admission_no,s.first_name,s.last_name].filter(Boolean).join(" ");
 const options=(list,key=x=>x.name)=>'<option value="">Select…</option>'+list.map(x=>'<option value="'+esc(x.id)+'">'+esc(key(x))+'</option>').join("");
@@ -123,12 +123,17 @@ function mount(root,d,run){
 }
 
 function dashboard(host,d){
- const admin=window.EdusentiaShell.role()==="system_admin";
+ const role=window.EdusentiaShell.role(),admin=role==="system_admin";
+ if(!eligible()||(!admin&&role!=="principal")){host.replaceChildren();return}
+ const assigned=new Set(d.enrollments.map(e=>e.student_id));
+ const candidates=d.students.filter(s=>assigned.has(s.id));
  host.innerHTML=`<h4>WASSCE-SC 2027 · CASS review</h4>
  <p>School records only. WAEC determines eligibility and receives official submissions separately.</p>
- ${select("Candidate","candidate",d.students,name)}
+ <p class="help-text">Only students with an SHS programme assignment appear here. ${admin?"Record evidence and send it to the principal for review.":"Review evidence independently or return it for correction."}</p>
+ ${candidates.length?select("Candidate","candidate",candidates,name):"<p>Assign a learner under Academics → SHS Programmes to begin.</p>"}
  <div class="sp-evidence"></div>`;
  const pick=host.querySelector("select"),target=host.querySelector(".sp-evidence");
+ if(!pick)return;
  let seq=0;
  async function load(){
   const student_id=pick.value,id=++seq;
@@ -162,6 +167,17 @@ function dashboard(host,d){
     ${revise||kind==="return"?text("Reason","reason",'required minlength="10" maxlength="300"'):""}</div>
     <div class="button-row">${action(create?"Save draft":kind==="review"?"Confirm independent review":kind==="submit"?"Submit for school review":revise?"Save revision":"Return for correction")}<button type="button" class="button ghost">Cancel</button></div></form>`;
     const form=area.querySelector("form");
+    if(create){
+     const fields=form.elements;
+     fields.evidence_kind.onchange=()=>{
+      fields.source_school_code.required=fields.evidence_kind.value==="previous_school_cass";
+      const transfer=fields.evidence_kind.value==="transfer_authorisation";
+      if(transfer){fields.subject_code.dataset.previous=fields.subject_code.value;fields.subject_code.value="ALL"}
+      else if(fields.subject_code.readOnly)fields.subject_code.value=fields.subject_code.dataset.previous||"";
+      fields.subject_code.readOnly=transfer;
+     };
+    }
+    if(revise&&r.evidence_kind==="previous_school_cass")form.elements.source_school_code.required=true;
     if(revise)for(const field of form.querySelectorAll("input,select"))field.value=r[field.name]||"";
     form.querySelector('[type="button"]').onclick=reset;
     form.onsubmit=ev=>{
@@ -177,7 +193,7 @@ function dashboard(host,d){
    }
    reset();
    paged(list,rows,r=>{
-    const ops=admin?(["draft","returned"].includes(r.review_state)?["revise","submit"]:[]):r.review_state==="submitted"?["review","return"]:r.review_state==="school_reviewed"?["return"]:[];
+    const ops=admin?(["draft","returned"].includes(r.review_state)?["revise","submit"]:[]):r.review_state==="submitted"?(r.evidence_status==="present"&&r.reference_label?.trim()?["review","return"]:["return"]):r.review_state==="school_reviewed"?["return"]:[];
     return `<div class="sp-row"><div><strong>Form ${esc(r.form_level)} · ${esc(r.period_code)} · ${esc(r.subject_code)}</strong><p>${esc([r.evidence_kind,r.reference_label,r.source_school_code,r.notes].filter(Boolean).join(" · "))}</p><small>${esc(r.evidence_status)} · ${esc(r.review_state.replace(/_/g," "))}</small></div>${ops.map(op=>`<button type="button" class="button ghost" data-evidence="${esc(r.id)}" data-op="${op}">${op==="review"?"Review":op[0].toUpperCase()+op.slice(1)}</button>`).join("")}</div>`;
    });
    list.addEventListener("click",ev=>{const {op,evidence}=ev.target.dataset;if(op)edit(rows.find(r=>r.id===evidence),op)});
@@ -186,6 +202,7 @@ function dashboard(host,d){
  pick.onchange=load;
 }
 async function examPanel(content){
+ if(!eligible()||!["system_admin","principal"].includes(window.EdusentiaShell.role()))return;
  const host=document.createElement("section");host.className="panel pad sp sp-screen";content.append(host);
  host.innerHTML='<button type="button" class="button primary">Open WASSCE and CASS review</button>';
  host.firstChild.onclick=async()=>{try{dashboard(host,await api().shsPaths())}catch(e){host.textContent=e.message}};

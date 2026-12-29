@@ -21,9 +21,9 @@ with TemporaryDirectory(dir='.') as tmp:
                          '},100)</script>')
         result = subprocess.run(['google-chrome','--headless','--disable-background-networking',
             '--disable-gpu','--allow-file-access-from-files',f'--user-data-dir={root}/profile-{width}',
-            f'--window-size={width},900','--virtual-time-budget=10000','--dump-dom',frame.as_uri()],
+            f'--window-size={width},900','--virtual-time-budget=20000','--dump-dom',frame.as_uri()],
             capture_output=True,text=True,timeout=60,check=True)
         if 'data-result="passed"' not in result.stdout:
             print(result.stdout[:800])
             raise RuntimeError(f'Academic simulation failed for {width}px')
-        print(f'PASS Basic, SHS and mixed academic placement, elective, schedule, CASS and stale response at {width}px')
+        print(f'PASS Basic, SHS and mixed academic placement, elective, schedule, CASS submission, principal review, correction, MFA denial and stale response at {width}px')

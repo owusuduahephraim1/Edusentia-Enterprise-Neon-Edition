@@ -17,7 +17,11 @@
       ["government","private"].includes(ghana.ownership) &&
       Array.isArray(ghana.levels)&&ghana.levels.includes("SHS");
   };
-  function academicPage(){return String(document.querySelector("#content .page-head h3")?.textContent||"").trim()==="Academic Configuration"}
+  // The sticky header removes duplicate page headings after navigation.
+  function academicPage(){
+    return !!document.querySelector("#content #academicPanel") &&
+      !!document.querySelector("#content .tabs [data-academic-tab]");
+  }
   function notify(text,kind="info"){if(typeof window.EdusentiaNotify==="function"){window.EdusentiaNotify(kind==="error"?"Senior High workspace":"Senior High academic workspace",text,kind);return}let root=byId("institutionAcademicsToast");if(!root){root=document.createElement("div");root.id="institutionAcademicsToast";root.className="toast-stack";document.body.append(root)}const el=document.createElement("div");el.className=`toast ${kind}`;el.textContent=text;root.append(el);setTimeout(()=>el.remove(),4500)}
   function fail(error){console.error("institution_academics",error);notify(String(error?.message||error).replace(/_/g," "),"error")}
   async function run(task,success){try{await task();if(success)notify(success,"success");await renderActive()}catch(error){fail(error)}}
