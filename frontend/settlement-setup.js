@@ -17,6 +17,11 @@ const art=`<svg class="art" viewBox="0 0 270 160" aria-hidden="true">
 const css=`
 :host{display:block;min-width:0;color:#142c50;font:14px/1.5 Inter,system-ui,sans-serif;container-type:inline-size}
 *{box-sizing:border-box}section{margin:0 0 19px;border:1px solid #dce6f2;background:white;border-radius:21px;overflow:hidden;box-shadow:0 5px 18px #17315709}
+input[type=file].drag{outline:3px solid #1565ce;background:#e3efff}
+input[type=file]::file-selector-button{border:0;border-radius:7px;background:#deebff;color:#104797;padding:9px 13px;font-weight:700;margin-right:10px}
+label small[role=status]{display:block;color:#144b93;margin-top:4px}
+label:has(:invalid) small[role=status]:not(:empty){color:#a13d15}
+#linked[hidden]{display:none}
 header{position:relative;padding:26px 30px;color:white;background:linear-gradient(112deg,#092154,#184bb0 65%,#087dac);isolation:isolate}
 .art{position:absolute;height:100%;width:32%;right:1%;top:0;z-index:-1}
 header>div{max-width:67%}h2,h3,p{margin:0}h2{font-size:26px;line-height:1.2;letter-spacing:-.75px;margin:7px 0}
@@ -67,7 +72,7 @@ const agree=label=>`<label class="confirm"><input required type="checkbox" name=
 const card=(title,desc)=>`<article><strong>${title}</strong><p>${desc}</p></article>`;
 const replacement=s=>!s.request||['declined','suspended'].includes(s.request.phase);
 const rules=[
- ['inactive','Previous activation','Off. No action needed.','Turn off the saved activation in School Payment Settings below.'],
+ ['inactive','Previous activation','Off. No action needed.','Turn off the saved activation in Payment Configuration.'],
  ['payments','Payment records','No pending payments or payments under review.','Check pending payments and payments under review in Online payments.'],
  ['settlements','Paystack settlements','All posted payments are reconciled.','Waiting for Paystack to confirm a payout. Check Online payments for details. Do not pay again.'],
  ['exceptions','Refunds and disputes','No open reviews.','Ask the accounts office to resolve the records marked for review.']
@@ -113,7 +118,7 @@ function form(s){
    copy='Complete provider verification, then recheck the saved subaccount.';
    action=agree('I verified that this is the approved account.')+'<button class="primary" value="verify">Recheck Paystack</button>';
  }else if(phase==='ready'){
-   copy=admin?'Use the payment controls below to check collection status. Only the submitting administrator can activate this destination.':'The school administrator controls activation. A linked wallet may still have collections turned off.';
+   copy=admin?'Open Payment Configuration to check collection status. Only the submitting administrator can activate this destination.':'The school administrator controls activation. A linked wallet may still have collections turned off.';
    if(platform)action=agree('Stop new payments. Existing records will remain available.')+'<button class="warn" value="suspend">Suspend this wallet</button>';
  }
  else copy=r?.reason||({review:'Waiting for an independent school accountant.',platform:'Waiting for platform approval.',verify:'Awaiting provider verification.',processing:'The platform administrator must check the original Paystack request.',suspended:'New collections are suspended.'}[phase]||'The school administrator must submit a wallet first.');
@@ -161,6 +166,41 @@ async function setup(host,tenant){
    if(!s.request&&s.role==='accountant')return false;
    const wasRefresh=root.activeElement?.dataset?.op==='status';
    const r=s.request,f=display(root,s);
+   if(s.role==='system_admin'){
+     host.walletInfo={name:s.name,code:s.code,ready:s.ready,phase:r?.phase,label:names[r?.phase]||'Setup required',
+       last4:r?.last4,history:(r?.history||[]).map(h=>({label:names[h.phase]||'Status updated',changed:h.changed}))};
+     host.dispatchEvent(new Event('walletstatus'));
+     const file=f.elements.namedItem('document');
+     if(file){
+       const download=document.createElement('button');
+       download.type='button';download.textContent='Download authorisation template (PDF)';
+       download.onclick=async()=>{try{await window.schoolWalletTemplate(s.name+' · '+s.code)}catch{report('Could not download the template. Refresh and try again.')}};
+       root.querySelector('aside').append(download);
+       const help=document.createElement('small');help.setAttribute('role','status');
+       file.parentElement.append(help);
+       const validate=()=>{
+         const pdf=file.files[0];
+         const reason=!pdf?'':pdf.type!=='application/pdf'||pdf.size>524288?'Select a PDF no larger than 512 KB.':'';
+         file.setCustomValidity(reason);help.textContent=reason||(pdf?'Ready · '+Math.ceil(pdf.size/1024)+' KB':'Drop a signed PDF here or choose a file.');
+       };
+       file.onchange=validate;validate();
+       file.ondragover=e=>{e.preventDefault();file.classList.add('drag')};
+       file.ondragleave=()=>file.classList.remove('drag');
+       file.ondrop=e=>{
+         e.preventDefault();file.classList.remove('drag');file.value='';
+         if(e.dataTransfer.files.length!==1){help.textContent='Choose one PDF.';return}
+         file.files=e.dataTransfer.files;validate();
+       };
+       const preview=document.createElement('small');preview.setAttribute('role','status');
+       f.elements.wallet.parentElement.append(preview);
+       f.elements.wallet.oninput=e=>{
+         const v=e.target.value;
+         preview.textContent=!v?'':/^0[0-9]{9}$/.test(v)?'MTN •••• '+v.slice(-4):'Use 10 digits beginning with 0.';
+       };
+       const tip=document.createElement('small');root.querySelector('#linked').append(tip);
+       f.elements.destination.oninput=e=>{tip.textContent=e.target.validity.patternMismatch?'Use the ACCT_ code issued by Paystack.':''};
+     }
+   }
    if(f.querySelector('.checks'))schedule();
    if(wasRefresh)f.querySelector('[data-op=status],select')?.focus({preventScroll:true});
    const error=f.querySelector('[role=alert]');
