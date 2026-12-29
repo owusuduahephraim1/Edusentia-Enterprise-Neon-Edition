@@ -29,6 +29,20 @@ select 'AUTO '|| (select count(*) from enrollments)||' class enrollments, '||(se
 select id as e from public.enrollments where student_id=:'s' \gset
 set local role edusentia_worker_runtime;
 select shs_schedule(jsonb_build_object('programme_id',:'p','academic_year_id',:'y','class_id',:'c','teacher_id',:'teacher','subject_id',:'physics','day_of_week','Monday','period_start','08:00','period_end','09:00'));
+select set_config('qa.clash',jsonb_build_object('programme_id',:'p','academic_year_id',:'y','class_id',:'c','teacher_id',:'teacher','subject_id',:'m','day_of_week','Monday','period_start','08:15','period_end','08:45')::text,true);
+do $$begin
+ begin
+  perform shs_schedule(current_setting('qa.clash')::jsonb);
+ exception when others then
+  if sqlerrm !~* '(overlap|clash|conflict|already|booked|occupied)' then raise;end if;
+  raise info 'PASS conflicting lesson rejected: %',sqlerrm;
+  return;
+ end;
+ raise exception 'Conflicting lesson accepted';
+end $$;
+reset role;
+select 1/(not exists(select 1 from class_subjects where class_id=:'c' and subject_id=:'m' and active) and (select count(*) from class_timetable_entries)=1)::int;
+set local role edusentia_worker_runtime;
 select shs_schedule(jsonb_build_object('programme_id',:'p','academic_year_id',:'y','class_id',:'c','teacher_id',:'teacher','subject_id',:'m','day_of_week','Tuesday','period_start','09:00','period_end','10:00'));
 select 'CHECK timetable entries '||jsonb_array_length(get_class_timetable_console(:'y',:'c')->'entries');
 select sba_standardize_school_scopes(jsonb_build_object('term_id',:'t','action','preview')) as preview \gset
@@ -144,5 +158,17 @@ do $$begin
  if not exists(select 1 from shs_study_plans where level_name='Form 2' and source='promotion') then raise exception 'SHS progression missing';end if;
  if not exists(select 1 from report_revisions where snapshot#>>'{student,shs_plan,programme}'='Science' and snapshot#>>'{results,0,subject_category}' is not null) then raise exception 'Missing SHS report labels';end if;
  if (select count(*) from enrollments where active and deleted_at is null and class_id in (select id from classes where name='SHS 2 Science'))<>1 or (select count(*) from student_reports where status='published')<>1 then raise exception 'Publication or promotion failed';end if;
+end $$;
+-- Reapply the migration body with published data inside this disposable transaction.
+create temporary table saved_academic_state as
+ select (select jsonb_agg(to_jsonb(p) order by enrollment_id) from shs_study_plans p) as plans,
+        (select jsonb_agg(to_jsonb(r) order by id) from report_revisions r) as revisions;
+\i :reinstall
+do $$begin
+ if exists(select 1 from saved_academic_state where
+  plans is distinct from (select jsonb_agg(to_jsonb(p) order by enrollment_id) from shs_study_plans p)
+  or revisions is distinct from (select jsonb_agg(to_jsonb(r) order by id) from report_revisions r))
+ then raise exception 'Reinstallation modified plans or published history';end if;
+ raise info 'PASS populated reinstallation preserves study plans and published report history';
 end $$;
 rollback;

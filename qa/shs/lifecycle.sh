@@ -22,6 +22,9 @@ set -E
     TARGET_DATABASE_URL="$url" bash database/reference-compat/install-operational-parity.sh >"$scratch/install.log"
     psql "$url" -X -v ON_ERROR_STOP=1 -f database/reference-compat/0129_shs_learning_paths.sql > /dev/null
     psql "$url" -X -v ON_ERROR_STOP=1 -f qa/shs/tenant.sql
-    if [[ "$url" == "$SHS_URL" ]]; then psql "$url" -XAt -v ON_ERROR_STOP=1 -f qa/shs/inspect.sql -f qa/shs/coverage.sql; fi
+    if [[ "$url" == "$SHS_URL" ]]; then
+      sed '/^begin;$/d; /^commit;$/d' database/reference-compat/0129_shs_learning_paths.sql > "$scratch/reinstall.sql"
+      psql "$url" -XAt -v ON_ERROR_STOP=1 -v reinstall="$scratch/reinstall.sql" -f qa/shs/inspect.sql -f qa/shs/coverage.sql
+    fi
   done
 )
