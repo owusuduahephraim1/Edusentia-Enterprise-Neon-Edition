@@ -43,7 +43,11 @@ select sba_workspace('save',:'scope'::jsonb||jsonb_build_object('enrollment_id',
 select 'CHECK weighted score '||(:'saved'::jsonb->>'total_score');
 select 'CHECK submitted '||sba_workspace('submit',:'scope')::text;
 reset role;
-select 'CHECK reports '||count(*) from student_reports;
+do $$begin
+ if (select count(*) from student_reports)<>1 or exists(select 1 from subject_results where total_score is distinct from 80) then
+   raise exception 'Expected one report with 80 per scored subject';
+ end if;
+end $$;
 set local role edusentia_worker_runtime;
 select app.set_request_context(:'tenant_id',:'admin_id','system_admin',2::smallint);
 select 'CHECK review '||sba_workspace('review',:'scope'::jsonb||jsonb_build_object('decision','approved','expected_version',1))::text;
@@ -57,7 +61,11 @@ select sba_workspace('save',:'scope'::jsonb||jsonb_build_object('enrollment_id',
 select 'CHECK weighted score '||(:'saved'::jsonb->>'total_score');
 select 'CHECK submitted '||sba_workspace('submit',:'scope')::text;
 reset role;
-select 'CHECK reports '||count(*) from student_reports;
+do $$begin
+ if (select count(*) from student_reports)<>1 or exists(select 1 from subject_results where total_score is distinct from 80) then
+   raise exception 'Expected one report with 80 per scored subject';
+ end if;
+end $$;
 set local role edusentia_worker_runtime;
 select app.set_request_context(:'tenant_id',:'admin_id','system_admin',2::smallint);
 select 'CHECK review '||sba_workspace('review',:'scope'::jsonb||jsonb_build_object('decision','approved','expected_version',1))::text;
@@ -65,11 +73,18 @@ select :'saved'::jsonb->>'report_id' as rid \gset
 savepoint before_checks;
 select 'CHECK promotion '||bulk_promote_class(:'y',:'c',:'y2',:'c2')::text;
 reset role;
+do $$begin
+ if (select count(*) from subject_results)<>2 or (select count(*) from assessment_score_entries)<>10
+   or (select count(*) from sba_score_submissions where status='approved')<>2
+   or (select count(*) from class_timetable_entries)<>1 then
+   raise exception 'Incomplete SHS assessment or timetable';
+ end if;
+end $$;
 select 'CHECK target programme '||count(*) from student_programme_enrollments where academic_year_id=:'y2';
 insert into public.students(admission_no,first_name,last_name,gender) values ('QA-04','Second','Learner','Female') returning id as other \gset
 insert into public.enrollments(student_id,academic_year_id,class_id) values(:'other',:'y',:'c');
 set local role edusentia_worker_runtime;
-select 'CHECK Physics roster with second learner lacking programme '||jsonb_array_length(sba_workspace('roster',:'scope')->'rows');
+select 'CHECK Physics roster with second learner lacking programme '||jsonb_array_length(sba_workspace('roster',:'scope'::jsonb||jsonb_build_object('subject_id',:'physics'))->'rows');
 select set_config('qa.student',:'s',true);
 do $$begin
  perform issue_student_transcript(current_setting('qa.student')::uuid);
@@ -95,7 +110,15 @@ select save_report_comments(:'rid','Solid progress throughout the term.',null,nu
 select transition_report_status(:'rid','published','Isolated synthetic report',null) is not null;
 select app.set_request_context(:'tenant_id',:'admin_id','system_admin',2::smallint);
 select 'CHECK Term 3 processing '||bulk_promote_class(:'y',:'c',:'y2',:'c2')::text;
-select 'CHECK transcript issued '||(issue_student_transcript(:'s','Synthetic QA') is not null)::text;
+select issue_student_transcript(:'s','Synthetic QA') is not null as issued \gset
+\if :issued
+  \echo CHECK transcript issued
+\else
+  do $$begin raise exception 'Transcript missing';end $$;
+\endif
 reset role;
 select 'CHECK next class '||(select count(*) from enrollments where academic_year_id=:'y2')||' next programme '||(select count(*) from student_programme_enrollments where academic_year_id=:'y2');
+do $$begin
+ if (select count(*) from enrollments where active and deleted_at is null and class_id in (select id from classes where name='SHS 2 Science'))<>1 or (select count(*) from student_reports where status='published')<>1 then raise exception 'Publication or promotion failed';end if;
+end $$;
 rollback;
