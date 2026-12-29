@@ -463,7 +463,7 @@
  }
  async function paymentFile(format,school,records,partial){
    const headings=['Date (Ghana)','Payment reference','Receipt','Payment','Gross (GHS)','Refund (GHS)','Settlement'];
-   const scope=records.length+' matching records'+(partial?' · Older payments not loaded':'');
+   const scope=records.length+(records.length===1?' matching record':' matching records')+(partial?' · Older payments not loaded':'');
    if(format==='xlsx'){
      const zip=new window.JSZip();
      const ns='http://schemas.openxmlformats.org/',sheet=ns+'spreadsheetml/2006/main',rel=ns+'officeDocument/2006/relationships';
@@ -618,6 +618,8 @@
      configuration.append(unavailable());state.append(make('strong','Collection status unavailable'),button('Wallet setup',()=>jump(1)));
    }
    function dateText(v){return new Date(v).toLocaleString('en-GB',{timeZone:'Africa/Accra',day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})}
+   const guide=block('sp-guide');
+   if(settings)configuration.prepend(guide);
    function walletSummary(){
      const w=setup?.walletInfo;
      wallet.replaceChildren(make('h3','Settlement wallet'));
@@ -625,12 +627,34 @@
      if(w?.phase==='ready')pill.classList.add('sp-ready');
      wallet.append(pill,make('p',w?.last4?'MTN · •••• '+w.last4:w?.ready?'The school can submit a wallet for review.':'Check the setup requirements before submitting a wallet.'),
        button(w?.phase?'View wallet setup':'Set up wallet',()=>jump(1),'gross'),button('Approval history',()=>jump(4),'waiting'));
-     history.replaceChildren(make('h3','Wallet approval history'),make('p','Latest updates for the current wallet request · Ghana time'));
-     if(!w?.history.length)history.append(make('p',w?'No approval events recorded for this request.':'Approval history unavailable.'));
+     const phase=w?.phase;
+     const nextStep=!w?'Refresh the page to check the wallet status.':
+       phase==='ready'?'Check the linked wallet and collection status before accepting school fees.':
+       phase==='review'?'An independent school accountant must check the wallet and signed letter.':
+       ['platform','processing','verify'].includes(phase)?'The wallet is awaiting platform or payment provider checks.':
+       phase==='declined'||phase==='suspended'?'Check the reason in Wallet Setup before submitting a replacement.':
+       w.ready?'Submit the school-owned MTN wallet and a signed authorisation letter for review.':'Complete the readiness checks in Wallet Setup.';
+     const body=make('section','');
+     body.append(make('small','SCHOOL SETTLEMENT WALLET'),make('h3',w?.label||'Wallet status unavailable'),make('p',nextStep));
+     guide.replaceChildren(symbol('gross'),body,button('Wallet setup',()=>jump(1)));
+     history.replaceChildren(make('h3','Wallet approval history'));
+     const path=block('sp-path','ol');
+     for(const [icon,label,copy] of [
+       ['gross','Wallet submission','School administrator'],
+       ['reviews','Ownership review','Independent accountant'],
+       ['settled','Destination approval','Platform administrator'],
+       ['posted','Activation','Submitting administrator']
+     ]){
+       const step=make('li','');
+       step.append(symbol(icon),make('strong',label),make('small',copy));path.append(step);
+     }
+     history.append(path,make('h3',w?.label||'Wallet status unavailable'),make('p',nextStep));
+     if(w?.history.length)history.append(make('p','Up to six recent updates for this wallet request · Ghana time'));
+     if(!w?.history.length)history.append(make('p',w?'No approval events recorded yet.':'Approval history unavailable.'));
      for(const event of w?.history||[]){
        const row=block('sp-event');row.append(symbol('waiting'),make('strong',event.label),make('time',dateText(event.changed)));history.append(row);
      }
-     history.append(button('View wallet setup',()=>jump(1)));
+     history.append(button(phase==='ready'?'Payment configuration':'View wallet setup',()=>jump(phase==='ready'?2:1)));
    }
    walletSummary();setup?.addEventListener('walletstatus',walletSummary);
    if(!data){online.append(unavailable());recent.append(unavailable());return}
@@ -663,7 +687,7 @@
    function summary(){
      const posted=orders.filter(o=>o.state==='posted');
      const total=posted.reduce((n,o)=>n+Number(o.amount),0);
-     const note=more?'Showing the latest '+orders.length+' payments. Load older payments in Online Payments to extend totals, search and exports.':'All '+orders.length+' school payments included.';
+     const note=more?'Showing the latest '+orders.length+' payments. Load older payments in Online Payments to extend totals, search and exports.':orders.length===0?'No school payments recorded.':orders.length===1?'1 school payment recorded.':'All '+orders.length+' school payments included.';
      scope.textContent=note;coverage.textContent=note;
      cards.replaceChildren();
      for(const [key,name,value,target] of [['gross','Gross collections',money(total),'posted'],['posted','Successful payments',posted.length,'posted'],['waiting','Awaiting settlement',orders.filter(waiting).length,'waiting'],['reviews','Pending reviews',orders.filter(pending).length,'reviews'],['failed','Failed payments',orders.filter(o=>o.state==='failed').length,'failed']]){
@@ -684,7 +708,7 @@
    function draw(n){
      page=Math.max(0,Math.min(n,Math.ceil(filtered.length/6)-1));
      const start=page*6;
-     count.textContent=filtered.length+' matching';
+     count.textContent=filtered.length+(filtered.length===1?' payment':' payments');
      rows.replaceChildren();
      historyPanel(rows,{...data,approval:null,more:false,orders:filtered.slice(start,start+6)},message=>load(false,message));
      columns.hidden=pager.hidden=!filtered.length;
