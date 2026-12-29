@@ -1,6 +1,6 @@
 -- Run only on the freshly initialized synthetic SHS database.
 do $$begin if current_database() not like 'edusentia_lifecycle_shs_%' then raise exception 'Synthetic SHS only';end if;end$$;
-select 'RULE '||proname||' '||btrim(line) from pg_proc cross join lateral regexp_split_to_table(prosrc,chr(10)) line where pronamespace='public'::regnamespace and proname in ('bulk_promote_class','issue_student_transcript') and line ~* '(raise exception|graduat|promoted_to_class_id|status.*published|eligible)';
+select 'RULE '||proname||' '||btrim(line) from pg_proc cross join lateral regexp_split_to_table(prosrc,chr(10)) line where pronamespace='public'::regnamespace and proname in ('transition_report_status','alumni_create_from_student') and line ~* '(raise exception|graduat)';
 begin;
 select id as tenant_id from app.tenants \gset
 select id as admin_id from authn.users where email like 'admin@%.synthetic.invalid' \gset
@@ -40,7 +40,7 @@ set local role edusentia_worker_runtime;
 select app.set_request_context(:'tenant_id',:'prof','subject_teacher',2::smallint);
 select sba_workspace('roster',:'scope') as roster \gset
 select 'CHECK roster '||jsonb_array_length(:'roster'::jsonb->'rows')||' learners';
-select sba_workspace('save',:'scope'::jsonb||jsonb_build_object('enrollment_id',:'e','expected_version',0,'request_id',gen_random_uuid(),'components',(select jsonb_agg(jsonb_build_object('component_id',r->>'id','raw_score',(r->>'maximum_score')::numeric*0.8)) from jsonb_array_elements(:'roster'::jsonb->'components') r))) as saved \gset
+select sba_workspace('save',:'scope'::jsonb||jsonb_build_object('enrollment_id',:'e','expected_version',0,'request_id',gen_random_uuid(),'components',(select jsonb_agg(jsonb_build_object('component_id',r->>'id','raw_score',round((r->>'maximum_score')::numeric*0.8,2))) from jsonb_array_elements(:'roster'::jsonb->'components') r))) as saved \gset
 select 'CHECK weighted score '||(:'saved'::jsonb->>'total_score');
 select 'CHECK submitted '||sba_workspace('submit',:'scope')::text;
 reset role;
@@ -59,5 +59,11 @@ select set_config('qa.student',:'s',true);
 do $$begin
  perform issue_student_transcript(current_setting('qa.student')::uuid);
  raise exception 'Issued without signature';
-exception when invalid_parameter_value then raise info 'CHECK transcript %',sqlerrm;end$$;
+exception when invalid_parameter_value then if sqlerrm not like '%authorized signature%' then raise;end if;raise info 'CHECK transcript %',sqlerrm;end$$;
+reset role;
+select updated_at as revision from students where id=:'s' \gset
+set local role edusentia_worker_runtime;
+select save_student(jsonb_build_object('student',jsonb_build_object('id',:'s','updated_at',:'revision','admission_no','QA-03','first_name','Synthetic','last_name','Learner','gender','Male','status','graduated'),'guardian','{}'::jsonb,'enrollment','{}'::jsonb,'reason','Isolated QA graduation test')) is not null;
+reset role;
+select 'CHECK student status '||s.status::text||' and programme status '||p.status from students s join student_programme_enrollments p on p.student_id=s.id where s.id=:'s';
 rollback;
