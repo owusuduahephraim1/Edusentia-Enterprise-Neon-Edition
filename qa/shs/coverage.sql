@@ -1,6 +1,6 @@
 -- Run only on the freshly initialized synthetic SHS database.
 do $$begin if current_database() not like 'edusentia_lifecycle_shs_%' then raise exception 'Synthetic SHS only';end if;end$$;
-select 1;
+select 'RULE '||proname||' '||btrim(line) from pg_proc cross join lateral regexp_split_to_table(prosrc,chr(10)) line where pronamespace='public'::regnamespace and proname in ('bulk_promote_class','issue_student_transcript') and line ~* '(raise exception|graduat|promoted_to_class_id|status.*published|eligible)';
 begin;
 select id as tenant_id from app.tenants \gset
 select id as admin_id from authn.users where email like 'admin@%.synthetic.invalid' \gset
@@ -34,7 +34,7 @@ select sba_standardize_school_scopes(jsonb_build_object('term_id',:'t','action',
 select sba_standardize_school_scopes(jsonb_build_object('action','apply','term_id',:'t','expected_fingerprint',:'preview'::jsonb->>'fingerprint','selected_scopes',:'preview'::jsonb->'scopes','policy_note','Isolated synthetic school assessment workflow only','confirm','APPROVE FIVE-COMPONENT SBA'));
 select jsonb_build_object('term_id',:'t','class_id',:'c','subject_id',:'physics') as scope \gset
 select sba_workspace('preview_scope',:'scope') as review \gset
-select sba_workspace('configure',:'scope'::jsonb||jsonb_build_object('enabled',true,'expected_scheme_id',:'review'::jsonb->>'scheme_id','policy_note','Synthetic school assessment workflow only'));
+select sba_workspace('configure',:'scope'::jsonb||jsonb_build_object('enabled',true,'expected_signature',:'review'::jsonb->>'component_signature','expected_scheme_id',:'review'::jsonb->>'scheme_id','policy_note','Synthetic school assessment workflow only'));
 reset role;
 set local role edusentia_worker_runtime;
 select app.set_request_context(:'tenant_id',:'prof','subject_teacher',2::smallint);
@@ -42,7 +42,22 @@ select sba_workspace('roster',:'scope') as roster \gset
 select 'CHECK roster '||jsonb_array_length(:'roster'::jsonb->'rows')||' learners';
 select sba_workspace('save',:'scope'::jsonb||jsonb_build_object('enrollment_id',:'e','expected_version',0,'request_id',gen_random_uuid(),'components',(select jsonb_agg(jsonb_build_object('component_id',r->>'id','raw_score',(r->>'maximum_score')::numeric*0.8)) from jsonb_array_elements(:'roster'::jsonb->'components') r))) as saved \gset
 select 'CHECK weighted score '||(:'saved'::jsonb->>'total_score');
+select 'CHECK submitted '||sba_workspace('submit',:'scope')::text;
 reset role;
 select 'CHECK reports '||count(*) from student_reports;
+set local role edusentia_worker_runtime;
+select app.set_request_context(:'tenant_id',:'admin_id','system_admin',2::smallint);
+select 'CHECK review '||sba_workspace('review',:'scope'::jsonb||jsonb_build_object('decision','approved','expected_version',1))::text;
+select 'CHECK promotion '||bulk_promote_class(:'y',:'c',:'y2',:'c2')::text;
+reset role;
+select 'CHECK target programme '||count(*) from student_programme_enrollments where academic_year_id=:'y2';
+insert into public.students(admission_no,first_name,last_name,gender) values ('QA-04','Second','Learner','Female') returning id as other \gset
+insert into public.enrollments(student_id,academic_year_id,class_id) values(:'other',:'y',:'c');
+set local role edusentia_worker_runtime;
+select 'CHECK Physics roster with second learner lacking programme '||jsonb_array_length(sba_workspace('roster',:'scope')->'rows');
+select set_config('qa.student',:'s',true);
+do $$begin
+ perform issue_student_transcript(current_setting('qa.student')::uuid);
+ raise exception 'Issued without signature';
+exception when invalid_parameter_value then raise info 'CHECK transcript %',sqlerrm;end$$;
 rollback;
-
