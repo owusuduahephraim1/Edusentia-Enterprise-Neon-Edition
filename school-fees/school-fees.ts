@@ -94,6 +94,68 @@ export async function schoolFees(request:Request,env:FeeEnv,ctx:SessionContext){
    if(body.op==='reconcile')check(canAdjust);
    if(body.op==='activate')check(caps.fee_config===true);
   }
+  // The sidebar receives a count only. Both operations use the authenticated
+  // school's ledger, never a school identifier supplied by the client.
+  if(body.op==='onlineCount'||body.op==='onlinePage'){
+   check(staff&&ctx.role==='accountant');
+   const [schema]=await sql`select to_regclass('school_momo.payout_review_status') is not null and
+     to_regclass('school_momo.settlement_checks') is not null as ready`;
+   check(schema?.ready);
+   if(body.op==='onlineCount'){
+    const [badge]=await sql`select count(*)::int as pending from school_momo.payout_review_status r
+      join school_momo.orders o using(tenant,ref)
+      where r.tenant=${s.id}::uuid and r.decision is null and o.state='posted'
+       and not exists(select from school_momo.cases c where c.ref=r.ref)`;
+    return json({pending:badge.pending});
+   }
+   const filter=body.filter??'start',page=body.page??0,query=body.query??'';
+   check(['start','all','reviews','settled','waiting','issues','posted'].includes(filter));
+   check(Number.isSafeInteger(page)&&page>=0&&page<=1000000&&typeof query==='string'&&query.length<=100);
+   const [ledger]=await sql`with base as (
+     select o.ref,o.created,o.state,o.amount,r.submitted,
+      (o.state='posted' and r.id is not null and r.decision is null and
+       not exists(select from school_momo.cases c where c.ref=o.ref)) as needs_review,
+      (o.state='posted' and exists(select from school_momo.cases c where c.ref=o.ref
+       and c.kind='settlement' and c.status='matched' and c.result='matched')) as settled,
+      (o.state in ('failed','review','expired') or (sc.state in ('review','failed') and not exists(select from school_momo.cases m where m.ref=o.ref and m.kind='settlement' and m.result='matched'))
+       or exists(select from school_momo.cases c where c.ref=o.ref and c.result='review')) is true as issue,
+      (${query}::text='' or strpos(lower(o.ref),lower(${query}::text))>0 or exists(
+       select from jsonb_array_elements(o.receipts) a where strpos(lower(a->>'receipt'),lower(${query}::text))>0)) as searched
+     from school_momo.orders o left join school_momo.payout_review_status r using(tenant,ref)
+     left join school_momo.settlement_checks sc on sc.ref=o.ref where o.tenant=${s.id}::uuid
+    ), summary as (
+     select count(*) filter(where needs_review)::int pending,
+       count(*) filter(where settled)::int settled,
+       count(*) filter(where state='posted' and not settled and not needs_review)::int waiting,
+       coalesce(sum(amount) filter(where state='posted'),0)::bigint gross,
+       count(*) filter(where state='posted')::int posted from base
+    ), choice as (
+     select *,case when ${filter}::text='start' then case when pending>0 then 'reviews' else 'all' end
+       else ${filter}::text end as selected from summary
+    ), filtered as (
+     select b.* from base b cross join choice z where b.searched and case z.selected
+       when 'reviews' then b.needs_review when 'settled' then b.settled when 'posted' then b.state='posted'
+       when 'waiting' then b.state='posted' and not b.settled and not b.needs_review
+       when 'issues' then b.issue else true end
+    ), portion as (
+     select * from filtered order by needs_review desc,submitted asc nulls last,created desc,ref desc limit 6 offset ${page*6}
+    )
+    select z.*,(select count(*)::int from filtered) as total,
+      coalesce((select jsonb_agg(jsonb_build_object('ref',o.ref,'amount',o.amount,'state',o.state,'created',o.created,
+       'receipts',o.receipts,'settlement',jsonb_build_object('state',sc.state,'checked_at',sc.checked_at),
+       'reviewRole','accountant','payoutReview',case when p.needs_review or r.decision='approved' then
+         jsonb_build_object('id',r.id,'decision',r.decision,'submitted',r.submitted,'decided',r.decided) end,
+       'refunded',v.refunded,'net_pesewas',o.amount-v.refunded,'cases',v.items)
+       order by p.needs_review desc,p.submitted asc nulls last,o.created desc,o.ref desc)
+       from portion p join school_momo.orders o on o.ref=p.ref and o.tenant=${s.id}::uuid
+       left join school_momo.payout_review_status r on r.ref=o.ref and r.tenant=o.tenant
+       left join school_momo.settlement_checks sc on sc.ref=o.ref
+       cross join lateral (select coalesce(sum(c.amount) filter(where c.kind='refund' and c.status='processed' and c.result='applied'),0) refunded,
+        coalesce(jsonb_agg(jsonb_build_object('kind',c.kind,'status',c.status,'amount',c.amount,'outcome',c.result)
+          order by c.updated_at desc),'[]'::jsonb) items from school_momo.cases c where c.ref=o.ref) v),'[]'::jsonb) orders
+    from choice z`;
+   return json({...ledger,staff:true,canAdjust,code:s.code,school:s.name,page});
+  }
   const admin=staff&&ctx.role==='system_admin';
   const [route]=await sql`select destination,wallet_digest,personal_pilot,tester,expires_at,available,revision,reviewer,reviewed from school_momo.destination_status where tenant=${s.id}::uuid`;
   // Independent approval must match even if a provider subaccount is edited in place.

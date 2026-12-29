@@ -86,7 +86,7 @@ async function verify(){
  const latest=[...(results.deployments||results)].sort((a,b)=>Date.parse(b.created_on)-Date.parse(a.created_on))[0];
  CURRENT=latest.versions[0].version_id;
  versionMatchesDeployment(results,CURRENT);
- await probeHook(process.env.SCHOOL_MOMO_WEBHOOK_SECRET,'dbc67a5053ae023d41de22a01e02cb13b2b58843');
+ await probeHook(process.env.SCHOOL_MOMO_WEBHOOK_SECRET,'6b36ab323d7626ae6c26f5f94d041acd7b4d24c0');
  record('SCHOOL_BASE',CURRENT);
  const first=await serving();
  const descriptor=await get(ver(CURRENT));
@@ -208,7 +208,7 @@ async function promote(){
   const probe=await fetch('https://api.edusentia.com/api/public/document-verification?transcript=00000000-0000-4000-8000-000000000000&school=QAZ-999999',{redirect:'error',signal:AbortSignal.timeout(12000)});
   if(probe.status!==200||(await probe.json()).verification?.found!==false)fail('FEES_PROBE_FAILED');
   versionMatchesDeployment(await get(DEP),id);
-  await probeHook(e.SCHOOL_MOMO_WEBHOOK_SECRET,e.GITHUB_SHA,'dbc67a5053ae023d41de22a01e02cb13b2b58843');
+  await probeHook(e.SCHOOL_MOMO_WEBHOOK_SECRET,e.GITHUB_SHA,'6b36ab323d7626ae6c26f5f94d041acd7b4d24c0');
   for(const path of ['fee-destinations','platform/fee-destinations','security/my-password']){
    const r=await fetch('https://api.edusentia.com/api/'+path,{method:'POST',headers:{'Content-Type':'application/json',Origin:'https://app.edusentia.com'},body:'{}',redirect:'error',signal:AbortSignal.timeout(9000)});
    if(![401,403].includes(r.status))fail('ONBOARDING_ACCESS_CONTROL');
