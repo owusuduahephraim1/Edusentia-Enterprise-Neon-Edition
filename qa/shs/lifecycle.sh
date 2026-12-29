@@ -16,4 +16,9 @@ export PGOPTIONS='-c client_min_messages=warning'
 export BOOTSTRAP_DATABASE_URL='postgresql:///postgres' CI_TEMPLATE_DATABASE=''
 trap 'echo "Synthetic lifecycle failed at ${BASH_SOURCE[0]}:$LINENO"' ERR
 set -E
-(source database/synthetic-school-lifecycle-smoke.sh)
+(
+  source database/synthetic-school-lifecycle-smoke.sh
+  for url in "$BASIC_URL" "$SHS_URL"; do
+    psql "$url" -X -v ON_ERROR_STOP=1 -f database/reference-compat/0054_shs_operational_parity.sql -f database/reference-compat/0094_ghana_multilevel_shs.sql -f qa/shs/tenant.sql
+  done
+)

@@ -13,9 +13,15 @@ with TemporaryDirectory(dir='.') as tmp:
     page = root/'academic.html'
     page.write_text(source.replace('<!-- styles -->', links))
     for width in (390, 1440):
+        frame = root/'viewport.html'
+        frame.write_text(f'<body><iframe width="{width}" height="900" src="academic.html"></iframe>'
+                         '<script>const child=document.querySelector("iframe").contentWindow;'
+                         'setInterval(()=>{if(child.document.body?.dataset.result==="passed"'
+                         f'&&child.innerWidth==={width})document.body.dataset.result="passed"'
+                         '},100)</script>')
         result = subprocess.run(['google-chrome','--headless','--disable-background-networking',
             '--disable-gpu','--allow-file-access-from-files',f'--user-data-dir={root}/profile-{width}',
-            f'--window-size={width},900','--virtual-time-budget=10000','--dump-dom',page.as_uri()],
+            f'--window-size={width},900','--virtual-time-budget=10000','--dump-dom',frame.as_uri()],
             capture_output=True,text=True,timeout=60,check=True)
         if 'data-result="passed"' not in result.stdout:
             print(result.stderr[-1500:])
