@@ -27,7 +27,17 @@
    }
  }
  window.mountSchoolFees=async(host,children=[])=>{
+   const shell=window.EdusentiaShell,session=shell?.state?.session;
+   const admin=shell?.state?.view==='school_payments'&&shell.role?.()==='system_admin';
+   const setup=admin?host.firstElementChild:null;
    const data=await api({op:'list'}).catch(()=>null);
+   if(admin){
+     if(!host.isConnected||session!==shell.state.session||shell.state.view!=='school_payments'||shell.role()!=='system_admin')return;
+     if(!data?.staff||!data.approval||!Array.isArray(data.orders)){
+       if(setup?.walletInfo)adminWorkspace(host,setup,null,null);
+       return;
+     }
+   }
    if(!host.isConnected||!Array.isArray(data?.orders))return;
    if(host.querySelector('.school-momo'))return;
    // Accountants reconcile receipts exclusively in Online Payments. The
@@ -185,6 +195,7 @@
      form.append(pay,status);panel.append(form);review()
     }else if(checkout)panel.append(make("p","No outstanding fees available for online payment."));
    }
+   if(admin)return adminWorkspace(host,setup,data,panel);
    historyPanel(panel,data);
  };
  function historyPanel(panel,data,remote){
@@ -283,7 +294,7 @@
    }
    function render(){
    list.replaceChildren();
-   if(data.staff && data.approval)window.EdusentiaExecutive?.payments(panel,data.orders);
+   if(!remote && data.staff && data.approval)window.EdusentiaExecutive?.payments(panel,data.orders);
    const selected=filter.value;
    const items=remote?data.orders:data.orders.filter(o=>selected==='all payments'||o.state===selected||(selected==='settlement'&&o.state==='posted')||o.cases?.some(c=>c.kind===selected));
    if(!items.length&&data.orders.length)list.append(make('p','No matching payments.'));
@@ -425,7 +436,7 @@
  }
  function ledgerRow(row,order,payment,phase){
    const disclosure=make('details',''),line=make('summary',''),body=make('section','');
-   const review=!!row.querySelector('.payout-evidence'),posted=order.state==='posted';
+   const review=!!row.querySelector('.payout-evidence')&&!!order.payoutReview,posted=order.state==='posted';
    const phaseLabel={waiting:'Awaiting payout',confirmed:'Settled',failed:'Failed',review:'Under review'};
    const receipt=order.receipts[0]?.receipt;
    const reference=make('span',''),when=make('span',''),amount=make('strong',money(order.amount));
@@ -438,13 +449,283 @@
    const status=make('b',payment),payout=make('b',review?'Review needed':posted?phaseLabel[phase]:'Not posted');
    status.className='op-pill '+(posted?'ok':order.state==='pending'?'hold':'issue');
    payout.className='op-pill '+(review?'hold':!posted?'muted':phase==='confirmed'?'ok':phase==='waiting'?'wait':'issue');
-   const action=make('span',review?'Review':'Details');action.append(symbol('expand'));
+   const action=make('span',review&&order.reviewRole==='accountant'?'Review':'Details');action.append(symbol('expand'));
    action.className='op-action';
    line.className='op-grid';
    line.append(reference,when,amount,status,payout,action);
    body.className='op-body';
    body.append(...row.childNodes);
    disclosure.append(line,body);row.append(disclosure);
+ }
+ function saveFile(blob,name){
+   const a=make('a','');a.href=URL.createObjectURL(blob);a.download=name;a.click();
+   setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+ }
+ async function paymentFile(format,school,records,partial){
+   const headings=['Date (Ghana)','Payment reference','Receipt','Payment','Gross (GHS)','Refund (GHS)','Settlement'];
+   const scope=records.length+' matching records'+(partial?' · Older payments not loaded':'');
+   if(format==='xlsx'){
+     const zip=new window.JSZip();
+     const ns='http://schemas.openxmlformats.org/',sheet=ns+'spreadsheetml/2006/main',rel=ns+'officeDocument/2006/relationships';
+     const types='application/vnd.openxmlformats-officedocument.spreadsheetml.';
+     zip.file('[Content_Types].xml','<Types xmlns="'+ns+'package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="'+types+'sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="'+types+'worksheet+xml"/></Types>');
+     function link(path,type,target){
+       zip.file(path,'<Relationships xmlns="'+ns+'package/2006/relationships"><Relationship Id="rId1" Type="'+rel+'/'+type+'" Target="'+target+'"/></Relationships>');
+     }
+     link('_rels/.rels','officeDocument','xl/workbook.xml');link('xl/_rels/workbook.xml.rels','worksheet','worksheets/sheet1.xml');
+     zip.file('xl/workbook.xml','<workbook xmlns="'+sheet+'" xmlns:r="'+rel+'"><sheets><sheet name="Payments" sheetId="1" r:id="rId1"/></sheets></workbook>');
+     const xml=v=>String(v).replace(/[\x00-\x1f]/g,' ').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+     const rows=[[school],[scope],headings,...records].map((row,i)=>'<row r="'+(i+1)+'">'+row.map(v=>typeof v==='number'?'<c><v>'+v+'</v></c>':'<c t="inlineStr"><is><t>'+xml(v)+'</t></is></c>').join('')+'</row>').join('');
+     const cols=[19,62,38,19,17,17,26].map((w,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+w+'" customWidth="1"/>').join('');
+     zip.file('xl/worksheets/sheet1.xml','<worksheet xmlns="'+sheet+'"><sheetViews><sheetView workbookViewId="0"><pane ySplit="3" topLeftCell="A4" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>'+cols+'</cols><sheetData>'+rows+'</sheetData><autoFilter ref="A3:G'+(records.length+3)+'"/></worksheet>');
+     return zip.generateAsync({type:'blob',compression:'DEFLATE',mimeType:types+'sheet'});
+   }
+   // Render A4 pages locally so school names and currency characters use browser fonts.
+   const template=!records.length,canvas=make('canvas','');canvas.width=1240;canvas.height=1754;
+   const ctx=canvas.getContext('2d');
+   const draw=(value,x,y,size=23,bold=false,color='#102c52',width=1110)=>{
+     ctx.fillStyle=color;ctx.font=(bold?'bold ':'')+size+'px Arial, sans-serif';ctx.fillText(String(value),x,y,width);
+   };
+   const parts=[],offsets=[0],enc=new TextEncoder();let bytes=0;
+   const write=value=>{const entry=typeof value==='string'?enc.encode(value):value;parts.push(entry);bytes+=entry.size??entry.length};
+   const object=(n,content)=>{offsets[n]=bytes;write(n+' 0 obj\n'+content+'\nendobj\n')};
+   const pages=Math.max(1,Math.ceil(records.length/12));
+   write('%PDF-1.4\n');object(1,'<< /Type /Catalog /Pages 2 0 R >>');
+   object(2,'<< /Type /Pages /Count '+pages+' /Kids ['+Array.from({length:pages},(_,i)=>(3+3*i)+' 0 R').join(' ')+'] >>');
+   for(let p=0;p<pages;p++){
+     ctx.fillStyle='#fff';ctx.fillRect(0,0,1240,1754);ctx.fillStyle='#102e67';ctx.fillRect(0,0,1240,182);
+     draw(template?'School wallet authorisation':'Online payment register',60,82,42,true,'white');
+     draw(school,60,138,26,false,'#d9eeff');
+     if(template){
+       ['Date  _______________________','To the Edusentia Platform Administrator,',
+        'We authorise the school-owned MTN Mobile Money wallet below to receive',
+        'school fee settlements through Edusentia. We confirm the account belongs',
+        'to the school and authorise verification of the information supplied.',
+        'Registered school name  __________________________________________',
+        'Registered wallet holder  _________________________________________',
+        'MTN MoMo number  ______________________________________________',
+        'Paystack subaccount code (if linking)  _______________________________',
+        'Authorised signatory  _____________________________________________',
+        'Position  _______________________________________________________',
+        'Signature  ___________________________    School stamp  ______________'
+       ].forEach((line,i)=>draw(line,66,286+i*99,28));
+     }else{
+       draw(scope,60,240,24,true);
+       const cols=[60,275,660,820,974];
+       ['Date / Payment','Receipt','Gross GHS','Refund GHS','Settlement'].forEach((v,i)=>draw(v,cols[i],308,21,true,'#1453a5'));
+       records.slice(p*12,p*12+12).forEach(([date,ref,receipt,status,gross,refund,settled],i)=>{
+         const y=365+107*i;
+         ctx.fillStyle=i%2?'#ffffff':'#f0f5fc';ctx.fillRect(45,y-38,1150,107);
+         [date,receipt||'–',gross.toFixed(2),refund.toFixed(2),settled].forEach((v,j)=>draw(v,cols[j],y,21,true,'#12345e',[200,370,145,145,210][j]));
+         draw(status,60,y+39,20);draw(ref,275,y+39,20,false,'#405879',895);
+       });
+     }
+     draw('Edusentia   /   '+(p+1)+' of '+pages,60,1700,19,false,'#536985');
+     const jpg=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.86));
+     const id=3+3*p,cmd='q 595 0 0 842 0 0 cm /PageImage Do Q';
+     object(id,'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /XObject << /PageImage '+(id+2)+' 0 R >> >> /Contents '+(id+1)+' 0 R >>');
+     object(id+1,'<< /Length '+cmd.length+' >>\nstream\n'+cmd+'\nendstream');
+     offsets[id+2]=bytes;write((id+2)+' 0 obj\n<< /Type /XObject /Subtype /Image /Width 1240 /Height 1754 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+jpg.size+' >>\nstream\n');
+     write(jpg);write('\nendstream\nendobj\n');
+   }
+   const start=bytes;
+   write('xref\n0 '+offsets.length+'\n0000000000 65535 f \n'+offsets.slice(1).map(v=>String(v).padStart(10,'0')+' 00000 n \n').join(''));
+   write('trailer\n<< /Root 1 0 R /Size '+offsets.length+' >>\nstartxref\n'+start+'\n%%EOF');
+   return new Blob(parts,{type:'application/pdf'});
+ }
+ window.schoolWalletTemplate=async school=>saveFile(await paymentFile('pdf',school,[],false),'School-wallet-authorisation.pdf');
+ function adminWorkspace(host,setup,data,panel){
+   const shell=window.EdusentiaShell,session=shell.state.session;
+   const current=()=>host.isConnected&&session===shell.state.session&&shell.role()==='system_admin'&&
+     shell.state.view==='school_payments'&&shell.state.access?.mode!=='restricted';
+   const block=(cls,tag='section',text='')=>{const n=make(tag,text);n.className=cls;return n};
+   function button(text,run,icon){
+     const b=block('sp-btn','button',text);b.type='button';b.onclick=run;
+     if(icon)b.prepend(symbol(icon));return b;
+   }
+   const info=setup?.walletInfo;
+   if(info&&data&&info.code!==data.code)throw Error('Wallet and payment school differ');
+   const identity=data||info;
+   if(!identity)return;
+   const tabs=block('sp-tabs','div'),views=[],buttons=[];
+   tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label','School payments');
+   const workspace=block('sp-work online-ledger');
+   function open(index){
+     views.forEach((view,i)=>{
+       const chosen=i===index;
+       view.hidden=!chosen;buttons[i].setAttribute('aria-selected',String(chosen));buttons[i].tabIndex=chosen?0:-1;
+     });
+   }
+   const titles=['Payment Overview','Wallet Setup','Payment Configuration','Online Payments','Approval History'];
+   const overview=block('sp-overview'),configuration=block('sp-config'),online=block('sp-online'),history=block('sp-history');
+   views.push(overview,setup||block('sp-missing'),configuration,online,history);
+   views.forEach((view,i)=>{
+     const tab=button(titles[i],()=>open(i),['gross','settled','posted','reviews','waiting'][i]);
+     tab.id='sp-tab-'+i;view.id='sp-view-'+i;
+     tab.setAttribute('role','tab');tab.setAttribute('aria-controls',view.id);
+     view.setAttribute('role','tabpanel');view.setAttribute('aria-labelledby',tab.id);
+     tab.onkeydown=e=>{
+       const n={Home:0,End:4,ArrowLeft:(i+4)%5,ArrowRight:(i+1)%5}[e.key];
+       if(n!==undefined){e.preventDefault();open(n);buttons[n].focus()}
+     };
+     tabs.append(tab);buttons.push(tab);
+   });
+   const jump=i=>{open(i);buttons[i].focus()};
+   workspace.append(tabs,...views);host.replaceChildren(workspace);
+   open(0);
+   const hero=block('sp-hero'),school=block('sp-name'),state=block('sp-state');
+   school.append(make('small','SCHOOL COLLECTIONS   /   '+identity.code),make('h2',identity.school||identity.name),make('p','MTN Mobile Money  ·  Ghana cedi (GHS)'));
+   hero.append(school,state);overview.append(hero);
+   const cards=block('ledger-summary'),scope=block('sp-scope','p'),split=block('sp-split'),recent=block('sp-card'),wallet=block('sp-card');
+   split.append(recent,wallet);overview.append(cards,scope,split);
+   const settings=panel?.querySelector('.wallet-settings');
+   const unavailable=()=>block('sp-card','p','Payment information is unavailable. Check your MFA session and refresh the page.');
+   if(!info)views[1].append(unavailable());
+   if(settings){
+     panel.className='school-momo sp-settings';
+     const expired=data.pilot&&Date.parse(data.pilot.expires)<=Date.now();
+     panel.replaceChildren(settings);
+     const heading=settings.querySelector('h3');
+     heading.firstChild.textContent='Collection controls';
+     const facts=settings.querySelector('dl');
+     for(const [i,fact] of Array.from(facts.children).entries())fact.prepend(symbol(['gross','settled','reviews','gross','settled','posted'][i]));
+     if(data.pilot){
+       const past=make(expired?'details':'section','');
+       past.className='sp-pilot';
+       past.append(make(expired?'summary':'h4',expired?'Previous Pilot Details':'Current pilot'));
+       if(data.pilot.holder)past.append(make('p','Temporary wallet holder · '+data.pilot.holder));
+       past.append(make('p','Pilot end · '+dateText(data.pilot.expires)+' Ghana time'));
+       if(expired)past.append(facts);
+       settings.append(past);
+     }
+     configuration.append(panel);
+     const activation=settings.querySelector('.wallet-actions button:last-child');
+     const original=activation.onclick;
+     activation.onclick=async()=>{
+       if(!current()||activation.disabled)return;
+       const ask=window.EdusentiaConfirm||window.confirm.bind(window);
+       if(await ask(activation.textContent+' for '+data.school+' ('+data.code+')?',{title:'Confirm collection change',confirmLabel:activation.textContent})&&current())await original();
+     };
+     const badge=heading.querySelector('span');
+     const show=()=>{
+       state.replaceChildren(make('small','COLLECTION STATUS'),make('strong',badge.textContent),button('Payment configuration',()=>jump(2),'gross'));
+     };
+     show();new MutationObserver(show).observe(badge,{childList:true});
+   }else{
+     configuration.append(unavailable());state.append(make('strong','Collection status unavailable'),button('Wallet setup',()=>jump(1)));
+   }
+   function dateText(v){return new Date(v).toLocaleString('en-GB',{timeZone:'Africa/Accra',day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})}
+   function walletSummary(){
+     const w=setup?.walletInfo;
+     wallet.replaceChildren(make('h3','Settlement wallet'));
+     const pill=block('sp-status','strong',w?.label||'Status unavailable');
+     if(w?.phase==='ready')pill.classList.add('sp-ready');
+     wallet.append(pill,make('p',w?.last4?'MTN · •••• '+w.last4:w?.ready?'The school can submit a wallet for review.':'Check the setup requirements before submitting a wallet.'),
+       button(w?.phase?'View wallet setup':'Set up wallet',()=>jump(1),'gross'),button('Approval history',()=>jump(4),'waiting'));
+     history.replaceChildren(make('h3','Wallet approval history'),make('p','Latest updates for the current wallet request · Ghana time'));
+     if(!w?.history.length)history.append(make('p',w?'No approval events recorded for this request.':'Approval history unavailable.'));
+     for(const event of w?.history||[]){
+       const row=block('sp-event');row.append(symbol('waiting'),make('strong',event.label),make('time',dateText(event.changed)));history.append(row);
+     }
+     history.append(button('View wallet setup',()=>jump(1)));
+   }
+   walletSummary();setup?.addEventListener('walletstatus',walletSummary);
+   if(!data){online.append(unavailable());recent.append(unavailable());return}
+   const register=block('op-register'),title=block('op-header'),count=make('span','');
+   title.append(make('h3','Payment register'),count);
+   const tools=block('sp-filters','form'),query=make('input',''),filter=make('select','');
+   query.type='search';query.placeholder='Payment or receipt reference';query.maxLength=100;
+   query.setAttribute('aria-label',query.placeholder);filter.setAttribute('aria-label','Payment status');
+   for(const [value,label] of Object.entries({all:'All payments',posted:'Posted',waiting:'Awaiting settlement',reviews:'Pending reviews',settled:'Settled',pending:'Pending',failed:'Failed',expired:'Expired',review:'Under review',refund:'Refunds',dispute:'Disputes',settlement:'Settlement records'}))filter.add(new Option(label,value));
+   const dates=['From','To'].map(text=>{const label=make('label',text),input=make('input','');input.type='date';label.append(input);return label});
+   const [from,to]=dates.map(l=>l.lastChild);
+   const search=button('Search',null,'search');search.type='submit';
+   tools.append(filter,query,...dates,search,button('Clear',()=>{tools.reset();apply()}));
+   const exports=block('sp-actions'),status=block('sp-message','p'),rows=block('op-rows school-momo'),columns=block('op-grid op-columns');
+   status.setAttribute('role','status');
+   for(const label of ['Receipt / Reference','Date (Ghana)','Amount','Payment','Settlement','Action'])columns.append(make('span',label));
+   const pager=block('wallet-actions'),range=make('small',''),prev=button('Previous',()=>draw(page-1)),next=button('Next',()=>draw(page+1));
+   pager.append(prev,range,next);
+   const older=button('Load older payments',()=>load(true)),refresh=button('Refresh',()=>load(false),'refresh');
+   const excel=button('Excel',()=>download('xlsx')),pdf=button('PDF',()=>download('pdf'));
+   exports.append(older,refresh,excel,pdf);title.append(exports);
+   const coverage=block('sp-scope','p');
+   register.append(title,tools,coverage,status,columns,rows,pager);online.append(register);
+   let orders=data.orders,more=data.more,filtered=[],page=0,busy=false;
+   const settled=o=>o.cases?.some(c=>c.kind==='settlement'&&c.status==='matched'&&c.outcome==='matched');
+   const pending=o=>o.state==='posted'&&o.payoutReview&&!o.payoutReview.decision&&!o.cases?.length;
+   const waiting=o=>o.state==='posted'&&!settled(o)&&!pending(o);
+   const checks={all:()=>true,reviews:pending,waiting,settled,settlement:o=>o.state==='posted'};
+   const day=o=>new Date(o.created).toISOString().slice(0,10);
+   function summary(){
+     const posted=orders.filter(o=>o.state==='posted');
+     const total=posted.reduce((n,o)=>n+Number(o.amount),0);
+     const note=more?'Showing the latest '+orders.length+' payments. Load older payments in Online Payments to extend totals, search and exports.':'All '+orders.length+' school payments included.';
+     scope.textContent=note;coverage.textContent=note;
+     cards.replaceChildren();
+     for(const [key,name,value,target] of [['gross','Gross collections',money(total),'posted'],['posted','Successful payments',posted.length,'posted'],['waiting','Awaiting settlement',orders.filter(waiting).length,'waiting'],['reviews','Pending reviews',orders.filter(pending).length,'reviews'],['failed','Failed payments',orders.filter(o=>o.state==='failed').length,'failed']]){
+       const item=button('',()=>{tools.reset();filter.value=target;apply();jump(3)});
+       item.className='op-metric op-'+key;item.append(symbol(key==='failed'?'reviews':key),make('span',name),make('strong',value));cards.append(item);
+     }
+     recent.replaceChildren(make('h3','Recent payments'));
+     if(!orders.length)recent.append(make('p','No online payments yet.'));
+     for(const o of orders.slice(0,4)){
+       const line=button('',()=>{tools.reset();query.value=o.ref;apply();jump(3)});
+       line.className='sp-recent';const desc=make('span','');
+       desc.append(make('strong',o.receipts?.[0]?.receipt||o.ref),make('small',dateText(o.created)));
+       line.append(symbol('posted'),desc,make('strong',money(o.amount)),block('op-pill '+(settled(o)?'ok':o.state==='failed'?'issue':'hold'),'span',settled(o)?'Settled':pending(o)?'Awaiting review':o.state));
+       recent.append(line);
+     }
+     recent.append(button('View all payments',()=>{tools.reset();apply();jump(3)}));
+   }
+   function draw(n){
+     page=Math.max(0,Math.min(n,Math.ceil(filtered.length/6)-1));
+     const start=page*6;
+     count.textContent=filtered.length+' matching';
+     rows.replaceChildren();
+     historyPanel(rows,{...data,approval:null,more:false,orders:filtered.slice(start,start+6)},message=>load(false,message));
+     columns.hidden=pager.hidden=!filtered.length;
+     range.textContent='Showing '+(start+1)+'–'+Math.min(start+6,filtered.length)+' of '+filtered.length;
+     prev.disabled=!page;next.disabled=start+6>=filtered.length;older.hidden=!more;
+     excel.disabled=pdf.disabled=!filtered.length||busy;
+   }
+   function apply(n=0){
+     const q=query.value.trim().toLowerCase(),k=filter.value;
+     if(from.value&&to.value&&from.value>to.value){status.textContent='Choose a start date on or before the end date.';filtered=[];draw(0);return}
+     status.textContent='';
+     filtered=orders.filter(o=>(checks[k]?.(o)||o.state===k||o.cases?.some(c=>c.kind===k))&&
+       (!from.value||day(o)>=from.value)&&(!to.value||day(o)<=to.value)&&
+       (!q||[o.ref,...o.receipts.map(r=>r.receipt)].some(v=>String(v).toLowerCase().includes(q))));
+     draw(n);
+   }
+   async function load(append,message=''){
+     if(!current()||busy)return;
+     busy=older.disabled=refresh.disabled=true;rows.inert=true;status.textContent=message+' Loading payments…';
+     try{
+       const result=await api(append?{op:'list',before:orders.at(-1).ref}:{op:'list'});
+       if(!current())return;
+       if(!result.staff||!result.approval||result.code!==data.code||!Array.isArray(result.orders))throw Error();
+       orders=append?orders.concat(result.orders):result.orders;data.canAdjust=result.canAdjust;more=result.more;
+       summary();apply(append?page:0);status.textContent=message;
+     }catch{
+       status.textContent=message+' Could not refresh payments. Retry before taking further action.';
+       if(message)rows.replaceChildren();
+     }finally{
+       busy=older.disabled=refresh.disabled=rows.inert=false;excel.disabled=pdf.disabled=!filtered.length;
+     }
+   }
+   async function download(kind){
+     if(!current()||busy||!filtered.length)return;
+     const report=filtered.map(o=>[day(o),o.ref,o.receipts.map(r=>r.receipt).join(', '),o.state,Number(o.amount)/100,Number(o.refunded||0)/100,settled(o)?'Settled':pending(o)?'Pending review':waiting(o)?'Awaiting settlement':'Not posted']);
+     try{
+       const blob=await paymentFile(kind,data.school+' · '+data.code,report,more);
+       if(current())saveFile(blob,data.code+'-payments.'+kind);
+     }catch{status.textContent='Could not prepare the export. Refresh and try again.'}
+   }
+   tools.onsubmit=e=>{e.preventDefault();e.stopPropagation();apply()};
+   for(const field of [filter,from,to])field.onchange=()=>apply();
+   query.oninput=()=>apply();
+   summary();apply();
  }
  async function mount(host){
    const shell=window.EdusentiaShell,session=shell.state.session;

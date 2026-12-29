@@ -232,3 +232,105 @@
  .online-ledger .wallet-actions small{order:-1;width:100%}
  .online-ledger .wallet-actions button{flex:1}
 }
+
+/* School administrator payment workspace. The setup form remains in its own shadow root. */
+.sp-work.online-ledger{
+ container:payments / inline-size;width:100%;min-width:0;max-width:none;color:#102c52;
+ display:grid;grid-template-columns:minmax(0,1fr);gap:20px;font:14px/1.45 Inter,system-ui,sans-serif;
+ font-variant-numeric:tabular-nums;overflow-wrap:anywhere;
+ & *{min-width:0;box-sizing:border-box}
+ & [hidden]{display:none!important}
+ & :is(h2,h3,p){margin:0}
+ & h3{font-size:18px;font-weight:800;letter-spacing:-.03em;color:#102c52}
+ & button{cursor:pointer;font-family:inherit}
+ & button:disabled{opacity:.48;cursor:default}
+ & :is(button,input,select):focus-visible{outline:3px solid #388afa;outline-offset:2px}
+ & .sp-btn{display:inline-flex;justify-content:center;align-items:center;gap:8px;padding:10px 16px;border-radius:10px;border:1px solid #cedcf0;background:white;color:#154884;min-height:44px;font-size:13px;font-weight:700}
+ & .sp-tabs{display:flex;flex-wrap:wrap;gap:6px 14px;border-bottom:1px solid #d6e2f0}
+ & .sp-tabs button{padding:10px 10px 14px;border:none;border-radius:0;border-bottom:3px solid transparent;background:transparent;color:#435873;font-size:14px;font-weight:600}
+ & .sp-tabs button[aria-selected=true]{border-color:#1265d9;color:#0952ad;font-weight:800}
+ & .sp-overview{display:grid;gap:18px;grid-template-columns:minmax(0,1fr)}
+ & .sp-hero{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:24px 30px;border-radius:19px;position:relative;isolation:isolate;overflow:hidden;
+   background:radial-gradient(circle at 72% 147%,transparent 22%,#ffffff0d 22.2% 26%,transparent 26.2% 30%,#ffffff0a 30.2% 33%,transparent 33.2%),linear-gradient(112deg,#0b255a,#0a54b6 68%,#067a98);color:white}
+ & .sp-hero h2{font-size:clamp(22px,2.2cqw,32px);color:white;line-height:1.2;margin:6px 0 10px;font-weight:800;letter-spacing:-.04em}
+ & .sp-hero p{color:#dfedff;font-size:14px}
+ & .sp-hero small{color:#a3f7e2;letter-spacing:1.4px;font-size:11px;font-weight:750}
+ & .sp-state{border-left:1px solid #ffffff45;padding-left:26px;display:grid;gap:5px;justify-items:start}
+ & .sp-state strong{font-size:19px;color:white}
+ & .sp-state button{font-size:12px;padding:8px 12px;min-height:38px;margin-top:3px;color:white;background:#ffffff18;border-color:#ffffff55}
+ & .op-failed{--tone:#be3349;--soft:#ffeaed}
+ & .op-posted{--tone:#00785b;--soft:#d7f8eb}
+ & .sp-scope{color:#506987;font-size:13px}
+ & .sp-overview>.sp-scope{margin-top:-8px}
+ & .sp-split{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(270px,1fr);gap:18px;align-items:start}
+ & :is(.sp-card,.sp-history){background:white;border:1px solid #dce5f2;border-radius:17px;padding:22px;box-shadow:0 4px 13px #132f6206}
+ & :is(.sp-card,.sp-history)>p{font-size:14px;color:#4b6481;margin:12px 0}
+ & .sp-card>.sp-btn{margin:12px 7px 0 0}
+ & .sp-card>.sp-btn:first-of-type,.sp-filters button[type=submit]{background:#095cc8;color:white;border-color:#095cc8}
+ & .sp-status{display:inline-block;border-radius:20px;font-size:13px;color:#8b4900;background:#fff0cf;padding:6px 12px;margin-top:16px}
+ & .sp-status.sp-ready{background:#dcf9ec;color:#006950}
+ & .sp-recent{display:grid;grid-template-columns:38px 1fr auto 126px;align-items:center;gap:12px;border:0;border-bottom:1px solid #e4ecf6;text-align:left;width:100%;background:white;font-size:14px;padding:15px 0;color:#14315b}
+ & .sp-recent i,& .sp-event i,& .wallet-settings dl i{background:#e7f1ff;color:#0b5ec7;width:36px;height:36px;border-radius:11px}
+ & .sp-recent small{display:block;color:#506986;margin-top:4px}
+ & .sp-recent .op-pill{justify-self:end;font-weight:700}
+ & .sp-history .sp-event{display:flex;gap:12px;align-items:center;padding:16px 0;border-top:1px solid #e4ecf6;flex-wrap:wrap}
+ & .sp-event time{margin-left:auto;color:#435f82}
+ & .sp-actions{display:flex;flex-wrap:wrap;gap:8px;margin-left:auto}
+ & .sp-actions button:nth-last-child(2){background:#e1f8ee;color:#006347;border-color:#c3eadd}
+ & .sp-actions button:last-child{background:#fff0ef;color:#a52e40;border-color:#f4d8d5}
+ & .op-header{flex-wrap:wrap}
+ & .sp-filters{display:grid;grid-template-columns:1.1fr 1.7fr 1fr 1fr auto auto;gap:10px;align-items:end;padding:0 22px;margin:14px 0}
+ & .sp-filters label{display:grid;gap:5px;font-weight:650;font-size:12px;color:#486382}
+ & .sp-filters :is(select,input){width:100%;min-height:44px;border:1px solid #cbd9ed;border-radius:9px;background:white;color:#142f52;padding:0 10px;font:inherit;font-size:14px}
+ & .op-register .sp-scope,& .sp-message:not(:empty){margin:10px 22px 16px}
+ & .sp-message:not(:empty){background:#eaf3ff;color:#0f447f;padding:12px;border-radius:10px}
+ & .wallet-actions{display:flex;align-items:center;justify-content:space-between;gap:10px}
+ & .wallet-settings dl{grid-template-columns:repeat(3,minmax(0,1fr))}
+ & .wallet-settings dl div{display:grid;grid-template-columns:40px 1fr;gap:3px 10px;align-items:center}
+ & .wallet-settings dl i{grid-row:span 2}
+ & .wallet-settings dl div:nth-child(2n) i{background:#f1ebff;color:#6540c7}
+ & .wallet-settings dl div:nth-child(3n) i{background:#dcf9ec;color:#007454}
+ & .wallet-settings dl dd{margin:0}
+ & .wallet-settings .wallet-actions{justify-content:start;flex-wrap:wrap}
+ & .sp-pilot{margin-top:18px;padding:16px;background:#f3f7fd;border-radius:12px}
+ & .sp-pilot summary{cursor:pointer;color:#184b91;font-weight:750}
+ & .sp-pilot p{background:none;color:#48627d;padding:0;margin-top:10px}
+}
+#appShell.sa-admin #content[data-sa-view] .sp-work .school-momo:is(.op-rows,.sp-settings){
+ width:100%;max-width:none;padding:0!important;background:transparent!important;border:0!important;border-radius:0!important;margin:0;box-shadow:none!important;font:inherit
+}
+#appShell.sa-admin #content .sp-work .op-rows .payment{border-radius:0}
+.sp-work .op-rows.school-momo,.sp-work .sp-settings.school-momo{padding:0;margin:0;max-width:none;border:none;box-shadow:none;font:inherit}
+.sp-work .op-rows.school-momo .op-grid small{margin:4px 0 0}
+.sp-work .op-rows .op-body p{margin:8px 0}
+.sp-work .wallet-settings>p{margin:14px 0}
+@container payments (max-width:1100px){
+ .sp-work.online-ledger .sp-filters{grid-template-columns:repeat(4,minmax(0,1fr))}
+ .sp-work .sp-filters>select,.sp-work .sp-filters>input{grid-column:span 2}
+ .sp-work.online-ledger .wallet-settings dl{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .sp-work.online-ledger .sp-recent{grid-template-columns:1fr auto auto}
+ .sp-work.online-ledger .sp-recent i{display:none}
+}
+@container payments (max-width:880px){
+ .sp-work.online-ledger .sp-split{grid-template-columns:minmax(0,1fr)}
+ .sp-work.online-ledger .sp-tabs{display:grid;grid-template-columns:1fr 1fr;gap:5px;border:0}
+ .sp-work.online-ledger .sp-tabs button{border-radius:9px;padding:10px 6px;background:#e5edfa;border:0;color:#173c70;font-size:12px}
+ .sp-work.online-ledger .sp-tabs button[aria-selected=true]{background:#0e57bd;color:white}
+ .sp-work .sp-tabs button:first-child{grid-column:1/-1}
+}
+@container payments (max-width:720px){
+ .sp-work.online-ledger .sp-hero{display:grid;padding:18px}
+ .sp-work.online-ledger .sp-state{border:none;border-top:1px solid #ffffff47;padding:12px 0 0}
+ .sp-work.online-ledger .sp-filters,.sp-work.online-ledger .sp-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;padding:0 12px}
+ .sp-work.online-ledger .sp-actions{padding:0}
+ .sp-work.online-ledger .sp-actions button:nth-child(2),.sp-work.online-ledger .sp-actions button:first-child{grid-column:1/-1}
+ .sp-work.online-ledger .sp-btn{padding-inline:8px;font-size:12px;white-space:normal}
+ .sp-work.online-ledger .wallet-settings dl{grid-template-columns:minmax(0,1fr)}
+ .sp-work.online-ledger .sp-card{padding:14px}
+ .sp-work.online-ledger .sp-recent{grid-template-columns:1fr auto;font-size:13px;gap:6px}
+ .sp-work.online-ledger .sp-recent .op-pill{grid-column:1/-1;justify-self:start}
+ .sp-work.online-ledger .sp-scope{font-size:12px}
+ .sp-work.online-ledger .op-register .sp-scope{margin-inline:12px}
+ .sp-work.online-ledger .sp-tabs button i{display:none}
+ .sp-work.online-ledger .wallet-settings .wallet-actions{display:grid;grid-template-columns:1fr}
+}
