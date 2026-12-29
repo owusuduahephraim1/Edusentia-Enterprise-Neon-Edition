@@ -7,7 +7,7 @@ const cases = {
   system_admin: ['certificates', 'Nana Yeboah'],
   principal: ['attendance_navigator', 'attendance'],
   class_teacher: ['attendance', 'attendance'],
-  subject_teacher: ['sba_scores', 'SBA'],
+  subject_teacher: ['sba_scores', 'Score entry register'],
   accountant: ['dashboard', 'GHS|GH₵|collected|Accountant'],
   parent_guardian: ['family_fees', 'Akosua Ofori']
 };
@@ -34,6 +34,7 @@ async function smoke(browser,role,width) {
   assert.equal(await page.locator('#lobby section button').count(),6);
   await page.evaluate(v=>EdusentiaShell.navigate(v),view);
   await page.waitForFunction(pattern=>new RegExp(pattern,'i').test(document.querySelector('#content').innerText),expected);
+  if(role==='subject_teacher')await page.locator('#content [data-enrollment] input').first().waitFor({state:'attached'});
   if(role==='system_admin'){
     for(const name of ['Nana Yeboah','Akosua Ofori','Ama Boateng']){
       if(name==='Ama Boateng')await page.locator('.reg-segment button').last().click();
@@ -71,6 +72,10 @@ async function smoke(browser,role,width) {
 (async()=>{
   const browser=await chromium.launch({channel:'chrome',headless:true});
   try{
-    for(const width of [1440,390]) for(const role of Object.keys(cases))await smoke(browser,role,width);
+    const failures=[];
+    for(const width of [1440,390]) for(const role of Object.keys(cases)){
+      try{await smoke(browser,role,width)}catch(error){console.error(role,width,error);failures.push(role+' '+width)}
+    }
+    assert.deepEqual(failures,[]);
   }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

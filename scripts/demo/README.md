@@ -4,7 +4,7 @@ The public website workflow rebuilds public-site/demo/index.html in CI after a v
 
 release.sh walks successful main app deployments and requires the completed live consistency step. A successful run with skipped deployment cannot promote held frontend code. The check job reads the selected revision separately, applies offline.patch with exact context, refreshes the CSP script hashes and exercises six roles in Chrome. Only that tested artifact is deployed. A failed build blocks publication, leaving the current site in place. Use the public workflow summary to identify the frontend revision and deployed file hash.
 
-For local checks from the repository root use Python 3.10+, Git, Node 22, Chrome and playwright-core installed on NODE_PATH.
+For local checks from the repository root use Python 3.11+, Git, Node 22, Chrome and playwright-core installed on NODE_PATH.
 
     python3 scripts/demo/test_build.py frontend
     python3 scripts/demo/build.py frontend public-site/demo/index.html

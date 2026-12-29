@@ -51,7 +51,11 @@ def build(frontend):
             require(not dest.exists(), name)
             dest.write_text(read(name).replace('</script', r'<\/script') + '\n')
             files.append(dest)
-        subprocess.run(['git', 'apply', '--whitespace=nowarn', str(HERE / 'offline.patch')], cwd=temp, check=True)
+        try:
+            subprocess.run(['git', 'apply', '--whitespace=nowarn', str(HERE / 'offline.patch')], cwd=temp, check=True, stderr=subprocess.PIPE, text=True)
+        except subprocess.CalledProcessError as error:
+            error.add_note(error.stderr)
+            raise
         scripts = ''.join('<script>' + f.read_text().removesuffix('\n') + '</script>\n' for f in files)
     require(not re.search(r'</script(?!>\n)',scripts,re.I), 'Unexpected script terminator')
     for marker in ['window.previewEnter=enter','await window.previewCheckout(chosen)','Continue to Paystack (simulation)',
