@@ -26,12 +26,31 @@ async function main(){
    console.log(label,'empty',!list.length,'found',!!b);
    if(b)console.log('batch',state(b.status),scoped(b),{live:b.domain==='live',ghs:b.currency==='GHS',gross:b.total_amount===100,net:b.total_amount===98,single:Number(b.transaction_count)===1,idType:typeof b.id,early:Date.parse(b.createdAt)<Date.parse('2026-12-27T21:39:11Z')});
  }
- const entries=await read('members','settlement/'+batch+'/transactions?perPage=100');
- const e=Array.isArray(entries)&&entries.find(x=>typeof x.reference==='string'&&createHash('sha256').update(x.reference).digest('hex')===hash);
+ const entries=[];
+ for(const [label,suffix] of [['standard',''],['scoped','&subaccount='+a.id],['byCode','&subaccount='+code]]){
+   const data=await read(label,'settlement/'+batch+'/transactions?perPage=100'+suffix);
+   const rows=Array.isArray(data)?data:data?.transactions;
+   if(!Array.isArray(rows)){console.log(label,'no array');continue}
+   const r=rows[0];
+   const fields=['reference','transaction_reference','transaction','id','transaction_id','amount','currency','fees','status','domain','subaccount','settlement','settlement_id','split'];
+   console.log(label,'rows',rows.length,'fields',fields.filter(k=>r?.[k]!=null),'nested',fields.filter(k=>r?.transaction?.[k]!=null));
+   for(const item of rows){
+     const x=item.transaction?.reference?item.transaction:item;
+     const reference=x.reference??x.transaction_reference;
+     if(typeof reference!=='string')continue;
+     const exact=createHash('sha256').update(reference).digest('hex')===hash;
+     const pilot=/^SFEE-NIS-000001-53b51a[a-f0-9]{21}4dfe4$/.test(reference);
+     console.log(label,'matches',exact,pilot);
+     if(exact||pilot)entries.push({...x,reference});
+   }
+ }
+ 
+ const e=entries[0];
  console.log('reference present',!!e);
  if(!e)return;
  const t=await read('charge','transaction/verify/'+encodeURIComponent(e.reference));
  if(!t)throw Error();
+ console.log('charge settlement',String(t.settlement?.id??t.settlement??t.settlement_id)===batch,typeof t.settlement,typeof t.settlement_id,'member amount',e.amount===98,'id',String(e.transaction_id??e.transaction)===String(t.id));
  console.log('member',state(e.status),scoped(e),{idMatch:String(t.id)===String(e.id),ghs:e.currency==='GHS',amount:e.amount===100,liveOrAbsent:e.domain==null||e.domain==='live',feeMatch:e.fees==null||e.fees===t.fees});
  console.log('verified charge',state(t.status),scoped(t),{live:t.domain==='live',ghs:t.currency==='GHS',amount:t.amount===100,fee:t.fees===2,splitNet:t.split?.shares?.subaccount===98,shareType:typeof t.split?.shares?.subaccount,purpose:t.metadata?.purpose==='school-fee',mobile:t.channel==='mobile_money'});
 }
