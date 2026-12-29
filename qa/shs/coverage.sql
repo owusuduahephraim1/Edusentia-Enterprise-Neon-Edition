@@ -174,7 +174,7 @@ returns jsonb language plpgsql as $$
 begin
  return public.sba_workspace_core_0117(p_action,p_payload);
 end $$;
-\\i :reinstall
+\i :reinstall
 do $$begin
  if strpos(pg_get_functiondef('public.sba_workspace_core_0117(text,jsonb)'::regprocedure),'shs_subject_allowed(e.id,v_subject)')=0
  or strpos(pg_get_functiondef('public.sba_workspace(text,jsonb)'::regprocedure),'public.sba_workspace_core_0117(')=0
