@@ -175,7 +175,11 @@
  };
  function historyPanel(panel,data,remote){
    if(!remote)panel.append(make('h3',data.staff?'Online payments · Reconciliation':'Online payment history'));
-   if(!data.orders.length)panel.append(make('p',remote?'No matching payments.':'No online payments yet.'));
+   if(!data.orders.length){
+     const empty=make('p',remote?'No matching payments.':'No online payments yet.');
+     if(remote){empty.className='op-empty';empty.prepend(symbol('search'));empty.append(make('small','Try another reference or select All payments.'))}
+     panel.append(empty);
+   }
    const list=make('section','');panel.append(list);
    const filter=make('select','');filter.setAttribute('aria-label','Payment status');
    for(const state of ['All payments','Posted','Pending','Failed','Expired','Review','Refund','Dispute','Settlement'])filter.add(new Option(state,state.toLowerCase()));
@@ -344,6 +348,7 @@
        }catch{button.textContent='Not confirmed · Check again'}finally{button.disabled=false}};
        row.append(button);
      }
+     if(remote)ledgerRow(row,order,state.textContent,settlement(order));
      list.append(row);
    }
    if(remote)return;
@@ -387,10 +392,50 @@
      if(button.countRequest===token)paint(button,pending);
    }catch{ /* An unavailable count is never presented as zero. */ }
  }
+ // Only the accountant ledger groups the existing payment controls into disclosures.
+ function symbol(name){
+   const paths={
+     gross:'M3 7h18v13H3zM3 7V5l14-3v5M21 11h-6v5h6M17 13.5h.5',
+     reviews:'M9 5H5v16h14V5h-4M9 3h6v4H9zM12 10v4m0 3h.01',
+     waiting:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M12 6v6l4 2',
+     settled:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M7.5 12l3 3 6-6',
+     posted:'M5 3h14v18l-3-2-4 2-4-2-3 2zM9 8h6M9 12h4',
+     refresh:'M20 4v6h-6M4 20v-6h6M20 10a8.2 8.2 0 0 0-15-3M4 14a8.2 8.2 0 0 0 15 3',
+     search:'M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0M15 15l6 6',
+     expand:'M6 9l6 6 6-6'
+   };
+   const icon=make('i','');
+   icon.setAttribute('aria-hidden','true');
+   icon.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[name]+'"/></svg>';
+   return icon;
+ }
+ function ledgerRow(row,order,payment,phase){
+   const disclosure=make('details',''),line=make('summary',''),body=make('section','');
+   const review=!!row.querySelector('.payout-evidence'),posted=order.state==='posted';
+   const phaseLabel={waiting:'Awaiting payout',confirmed:'Settled',failed:'Failed',review:'Under review'};
+   const receipt=order.receipts[0]?.receipt;
+   const reference=make('span',''),when=make('span',''),amount=make('strong',money(order.amount));
+   const date=new Date(order.created),zone={timeZone:'Africa/Accra'};
+   when.append(make('b',date.toLocaleDateString('en-GB',{...zone,day:'2-digit',month:'short',year:'numeric'})),
+     make('small',date.toLocaleTimeString('en-GB',{...zone,hour:'2-digit',minute:'2-digit'})));
+   const ref=String(order.ref);
+   reference.append(make('b',receipt||'No receipt yet'),make('small',ref.length>32?ref.slice(0,16)+'…'+ref.slice(-10):ref));
+   reference.title=ref;
+   const status=make('b',payment),payout=make('b',review?'Review needed':posted?phaseLabel[phase]:'Not posted');
+   status.className='op-pill '+(posted?'ok':order.state==='pending'?'hold':'issue');
+   payout.className='op-pill '+(review?'hold':!posted?'muted':phase==='confirmed'?'ok':phase==='waiting'?'wait':'issue');
+   const action=make('span',review?'Review':'Details');action.append(symbol('expand'));
+   action.className='op-action';
+   line.className='op-grid';
+   line.append(reference,when,amount,status,payout,action);
+   body.className='op-body';
+   body.append(...row.childNodes);
+   disclosure.append(line,body);row.append(disclosure);
+ }
  async function mount(host){
    const shell=window.EdusentiaShell,session=shell.state.session;
    const button=document.getElementById('accountNav-online');
-   const panel=make('section',''),heading=make('h2','Online Payments');
+   const panel=make('section',''),heading=make('h2','Payment reconciliation');
    panel.className='school-momo online-ledger';
    const current=()=>panel.isConnected&&shell.state.session===session&&shell.role()==='accountant'&&shell.state.access?.mode!=='restricted';
    const summary=make('section',''),controls=make('form',''),filter=make('select',''),query=make('input','');
@@ -402,17 +447,28 @@
    query.setAttribute('aria-label',query.placeholder);
    const search=make('button','Search'),reset=make('button','Clear'),refresh=make('button','Refresh');
    reset.type=refresh.type='button';search.type='submit';
-   controls.append(filter,query,search,reset,refresh);
+   const top=make('section',''),title=make('section',''),context=make('p','');
+   top.className='op-top';title.append(heading,context);refresh.prepend(symbol('refresh'));
+   top.append(title,refresh);
+   const register=make('section',''),header=make('section',''),count=make('span','');
+   register.className='op-register';header.className='op-header';
+   header.append(make('h3','Payment register'),count);
+   controls.className='op-tools';search.prepend(symbol('search'));
+   controls.append(filter,query,search,reset);
+   const columns=make('section','');columns.className='op-grid op-columns';
+   for(const label of ['Receipt / Reference','Date (Ghana)','Amount','Payment','Settlement','Action'])columns.append(make('span',label));
    const notice=make('p',''),rows=make('section',''),pager=make('div','');
    notice.setAttribute('role','status');pager.className='wallet-actions';
    const prev=make('button','Previous'),range=make('small',''),next=make('button','Next');
    prev.type=next.type='button';pager.append(prev,range,next);
-   panel.append(heading,summary,controls,notice,rows,pager);host.replaceChildren(panel);
+   notice.className='op-notice';rows.className='op-rows';
+   register.append(header,controls,notice,columns,rows,pager);
+   panel.append(top,summary,register);host.replaceChildren(panel);
    let selected='start',page=0,term='',sequence=0,school;
    async function load(target=0,message=''){
      if(!current())return;
      const seq=++sequence;
-     pager.hidden=true;rows.replaceChildren();summary.replaceChildren();
+     pager.hidden=columns.hidden=true;rows.replaceChildren();count.textContent='';
      notice.textContent=message+' Loading payments…';
      panel.setAttribute('aria-busy','true');
      try{
@@ -424,17 +480,29 @@
        if(target&&target*6>=data.total)return load(Math.max(0,Math.ceil(data.total/6)-1),message);
        page=target;selected=filter.value=data.selected;
        if(button){button.countRequest=null;paint(button,data.pending)}
-       for(const [label,value] of [['Pending reviews',data.pending],['Awaiting settlement',data.waiting],['Settled',data.settled],['Posted',data.posted],['Gross posted',money(data.gross)]]){
-         const item=make('div','');item.append(make('small',label),make('strong',value));summary.append(item);
+       context.textContent=data.school+' · '+school+' · All school payments';
+       summary.replaceChildren();
+       const gross='GHS '+(Number(data.gross)/100).toLocaleString('en-GB',{minimumFractionDigits:2,maximumFractionDigits:2});
+       for(const [key,label,value] of [['gross','Gross posted',gross],['reviews','Pending reviews',data.pending],
+         ['waiting','Awaiting settlement',data.waiting],['settled','Settled',data.settled],['posted','Posted payments',data.posted]]){
+         const item=make('button','');
+         item.type='button';item.className='op-metric op-'+key;
+         const targetFilter=key==='gross'?'posted':key;
+         item.setAttribute('aria-pressed',String(selected===targetFilter&&key!=='gross'&&!term));
+         item.title='Show '+filters[targetFilter].toLowerCase()+' payments';
+         item.onclick=()=>{selected=targetFilter;term=query.value='';load()};
+         item.append(symbol(key),make('span',label),make('strong',value));summary.append(item);
        }
-       notice.textContent=[message,data.school+' · '+school,'Totals cover all school payments.'].filter(Boolean).join(' ');
+       count.textContent=data.total+(data.total===1?' payment':' payments');
+       columns.hidden=!data.total;
+       notice.textContent=message;
        historyPanel(rows,data,status=>{if(seq===sequence)return load(page,status)});
        pager.hidden=!data.total;
        prev.disabled=!page;next.disabled=(page+1)*6>=data.total;
        range.textContent='Showing '+(page*6+1)+'–'+(page*6+data.orders.length)+' of '+data.total;
      }catch{
        if(current()&&seq===sequence){
-         rows.replaceChildren();notice.textContent=message+' Could not load payments. Check your sign-in and select Refresh.';
+         summary.replaceChildren();columns.hidden=true;rows.replaceChildren();notice.textContent=message+' Could not load payments. Check your sign-in and select Refresh.';
        }
      }finally{if(seq===sequence)panel.removeAttribute('aria-busy')}
    }

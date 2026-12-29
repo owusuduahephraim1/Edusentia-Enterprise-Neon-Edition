@@ -35,7 +35,7 @@ async function scenario(){
     const total=req.query==='none'?0:selected==='reviews'?pending:10;
     const orders=Array.from({length:Math.min(6,Math.max(0,total-6*req.page))},(_,i)=>({
       state:'posted',amount:150,created:'2026-12-20',ref:'SFEE-MCK-000001-'+'a'.repeat(32)+(i+6*req.page),
-      receipts:[],reviewRole:'accountant',payoutReview:{submitted:new Date().toISOString(),id:'mock'}
+      receipts:[{receipt:'MCK-RCP-2026-000001',pesewas:150}],reviewRole:'accountant',payoutReview:{submitted:new Date().toISOString(),id:'mock'}
     }));
     return {ok:true,json:()=>({staff:true,school:'Mock',code:'MCK-000001',pending,selected,total,orders,
       page:req.page,settled:2,waiting:1,posted:10,gross:1500})};
@@ -54,8 +54,24 @@ async function scenario(){
   byId('accountNav-online').click();await tick();
   check(document.querySelectorAll('.payment').length===6&&get('.online-ledger select').value==='reviews','six reviews');
   check(get('.online-ledger').scrollWidth<=get('.online-ledger').clientWidth,'overflow');
+  const panel=get('.online-ledger'),host=byId('financeTabBody');
+  const width=host.clientWidth;
+  check(panel.clientWidth>=width-2,'ledger must fill the available finance workspace');
+  check(get('.op-register').scrollWidth<=width,'register width');
+  const metrics=[...document.querySelectorAll('.op-metric')];
+  check(metrics.length===5,'all five totals');
+  if(width>900){
+    check(new Set(metrics.map(el=>el.offsetTop)).size===1,'desktop card alignment');
+    check(get('.op-tools input').offsetTop===get('.op-tools select').offsetTop,'toolbar alignment');
+  }
+  check(!get('.payment details').open,'compact register');
+  get('.op-action').click();
+  check(get('.payment details').open&&get('.payout-evidence').open,'review form visible');
+  check(get('.op-body').innerText.includes('SFEE-MCK-000001-'),'complete reference');
+  check(panel.scrollWidth<=width,'expanded review width');
   click('Next');await tick();
   check(document.querySelectorAll('.payment').length===1&&calls.at(-1).page===1,'last page');
+  get('.op-action').click();
   window.EdusentiaConfirm=async()=>false;
   click('Decline request');await tick();check(pending===7,'cancel');
   window.EdusentiaConfirm=async()=>true;
@@ -67,20 +83,23 @@ async function scenario(){
   check(!get('.payment')&&document.body.innerText.includes('No matching payments'),'stale search');
   fail=true;click('Clear');await tick();check(document.body.innerText.includes('Could not load'),'error');
   fail=false;click('Refresh');await tick();check(get('.payment')&&calls.at(-1).filter==='all','retry');
+  get('.op-settled').click();await tick();
+  check(calls.at(-1).filter==='settled'&&get('.op-settled').getAttribute('aria-pressed')==='true','metric filter');
   role='accounts_office';byId('mainNav').append(document.createElement('span'));await tick();
   check(!byId('accountNav-online'),'role change');
 }
 const chrome=['/usr/bin/google-chrome','/usr/lib/chromium/chromium'].find(existsSync);
-for(const width of [320,390,1440])test('accountant online ledger at '+width,{skip:!chrome&&!process.env.GITHUB_ACTIONS},()=>{
+for(const width of [320,390,768,1024,1440,1920])test('accountant online ledger at '+width,{skip:!chrome&&!process.env.GITHUB_ACTIONS},()=>{
   const dir=mkdtempSync(join(tmpdir(),'ledger-'));
   try{
     const file=join(dir,'test.html');
     writeFileSync(file,`<!doctype html><base href="${pathToFileURL(process.cwd()+'/frontend/')}">
-      <link rel="stylesheet" href="checkout.css"><style>body{margin:0;width:${width}px}</style><div id="appShell"><nav id="mainNav"><button data-view="dashboard" class="nav-item active"></button></nav>
+      <link rel="stylesheet" href="finance-enterprise.css"><link rel="stylesheet" href="enterprise-finance-family-student-v4.css">
+      <link rel="stylesheet" href="accountant-content.css"><link rel="stylesheet" href="checkout.css"><style>body{margin:0;width:${width}px;font-family:Arial,sans-serif}</style><body class="eds-enterprise-ui"><div id="appShell"><nav id="mainNav"><button data-view="dashboard" class="nav-item active"></button></nav>
       <div id="pageTitle"></div><div id="pageSubtitle"></div><main id="content"></main></div>
       <script>(${scenario})().then(()=>document.body.textContent='PASS',err=>document.body.textContent=err.stack||String(err))</script>`);
     const html=execFileSync(chrome,['--headless','--no-sandbox','--disable-gpu','--disable-background-networking','--user-data-dir='+dir,
       '--window-size='+width+',900','--virtual-time-budget=4000','--dump-dom',pathToFileURL(file).href],{encoding:'utf8',timeout:25000,stdio:['ignore','pipe','pipe']});
-    assert.match(html,/<body>PASS<\/body>/);
+    assert.match(html,/<body[^>]*>PASS<\/body>/);
   }finally{rmSync(dir,{force:true,recursive:true})}
 });
