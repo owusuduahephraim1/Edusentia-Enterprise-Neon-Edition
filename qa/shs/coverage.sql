@@ -21,10 +21,12 @@ select neon_shs_academic_insert('programme','{"code":"SCI","name":"Science"}')->
 select neon_shs_academic_insert('level',jsonb_build_object('programme_id',:'p','name','Form 1','code','F1','level_order',1))->>'id' as l \gset
 select neon_shs_academic_insert('mapping',jsonb_build_object('programme_id',:'p','subject_id',:'m','subject_category','core','required',true)) is not null;
 select neon_shs_academic_insert('mapping',jsonb_build_object('programme_id',:'p','level_id',:'l','subject_id',:'physics','subject_category','elective','required',false)) is not null;
-select neon_shs_academic_insert('enrollment',jsonb_build_object('programme_id',:'p','level_id',:'l','student_id',:'s','academic_year_id',:'y')) is not null;
+select neon_shs_academic_insert('level',jsonb_build_object('programme_id',:'p','name','Form 2','code','F2','level_order',2)) is not null;
+select shs_place(jsonb_build_object('student_id',:'s','academic_year_id',:'y','programme_id',:'p','level_id',:'l','class_id',:'c','choices',jsonb_build_array(:'physics'))) is not null;
+select jsonb_array_length(shs_plan_console()->'plans');
 reset role;
 select 'AUTO '|| (select count(*) from enrollments)||' class enrollments, '||(select count(*) from class_subjects)||' assignments, '||(select count(*) from class_timetable_entries)||' timetable entries, '||(select count(*) from sba_entry_scopes)||' SBA scopes';
-insert into public.enrollments(student_id,academic_year_id,class_id) values(:'s',:'y',:'c') returning id as e \gset
+select id as e from public.enrollments where student_id=:'s' \gset
 set local role edusentia_worker_runtime;
 select save_class_subject_assignments_batch(jsonb_build_object('teacher_id',:'prof','active',true,'selections',jsonb_build_array(jsonb_build_object('class_id',:'c','subject_id',:'m'),jsonb_build_object('class_id',:'c','subject_id',:'physics')))) is not null;
 select save_class_timetable_entry(jsonb_build_object('academic_year_id',:'y','class_id',:'c','teacher_id',:'teacher','subject_id',:'physics','day_of_week','Monday','period_start','08:00','period_end','09:00','active',true)) is not null;
