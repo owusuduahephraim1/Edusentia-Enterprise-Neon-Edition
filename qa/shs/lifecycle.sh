@@ -19,6 +19,7 @@ set -E
 (
   source database/synthetic-school-lifecycle-smoke.sh
   for url in "$BASIC_URL" "$SHS_URL"; do
-    psql "$url" -X -v ON_ERROR_STOP=1 -f database/reference-compat/0054_shs_operational_parity.sql -f database/reference-compat/0094_ghana_multilevel_shs.sql -f qa/shs/tenant.sql
+    TARGET_DATABASE_URL="$url" bash database/reference-compat/install-operational-parity.sh >"$scratch/install.log"
+    psql "$url" -X -v ON_ERROR_STOP=1 -f qa/shs/tenant.sql
   done
 )
