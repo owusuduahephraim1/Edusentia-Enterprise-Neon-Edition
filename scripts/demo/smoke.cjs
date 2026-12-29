@@ -12,6 +12,32 @@ const cases = {
   parent_guardian: ['family_fees', 'Akosua Ofori']
 };
 
+// Simulate a slow connection that has delivered the splash but no scripts.
+async function checkSplash(browser,width) {
+  const page=await browser.newPage({viewport:{width,height:850},serviceWorkers:'block'});
+  try {
+    const prefix=html.slice(0,html.indexOf('<script>'));
+    const requests=[];
+    await page.route('**/*',route=>{
+      if(route.request().url()===origin && route.request().resourceType()==='document')
+        return route.fulfill({contentType:'text/html; charset=utf-8',body:prefix+'</body></html>'});
+      requests.push(route.request().resourceType());
+      return route.abort();
+    });
+    await page.goto(origin);
+    const logo=page.locator('#loader .loader-mark');
+    await logo.waitFor({state:'visible',timeout:5000});
+    assert.ok(await logo.evaluate(async img=>{
+      await img.decode();
+      const box=img.getBoundingClientRect();
+      return img.src.startsWith('data:image/svg+xml;base64,') && img.naturalWidth>0 &&
+        img.naturalHeight>0 && box.left>=0 && box.right<=innerWidth && box.top>=0 && box.bottom<=innerHeight;
+    }));
+    assert.deepEqual(requests,[]);
+    console.log('PASS embedded startup logo before scripts at',width);
+  } finally { await page.close(); }
+}
+
 async function smoke(browser,role,width) {
   const page = await browser.newPage({viewport:{width,height:900},serviceWorkers:'block'});
   page.setDefaultTimeout(12000);
@@ -95,6 +121,7 @@ async function smoke(browser,role,width) {
 (async()=>{
   const browser=await chromium.launch({channel:'chrome',headless:true});
   try{
+    for(const width of [360,390,1440])await checkSplash(browser,width);
     const failures=[];
     for(const width of [1440,390]) for(const role of Object.keys(cases)){
       try{await smoke(browser,role,width)}catch(error){console.error(role,width,error);failures.push(role+' '+width)}
