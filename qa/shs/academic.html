@@ -1,0 +1,55 @@
+<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline'; connect-src 'none'; img-src data:; font-src 'none'">
+<!-- styles -->
+<div id="appShell" class="app-shell"><aside id="sidebar" class="sidebar"></aside><section class="workspace"><main id="content" class="content"></main></section></div><div id="toastStack"></div>
+<script>
+const log=(...args)=>console.log('RESULT',innerWidth,...args);
+function expect(condition,reason){if(!condition)throw new Error(reason)}
+onerror=(m,u,l)=>log('ERROR',m,u,l);onunhandledrejection=e=>log('REJECT',String(e.reason));
+const wait=t=>new Promise(r=>setTimeout(r,t)),byId=id=>document.getElementById(id),q=s=>document.querySelector(s);
+let view,db,lag=0,boot={tenant:{}};
+window.EDS_MASTER_CONFIG={apiBaseUrl:'https://synthetic.invalid'};
+window.EdusentiaShell={state:{boot},byId,role:()=>'system_admin',registerView:x=>view=x,certified:async()=>({}),escapeHtml:String,status:String,formatDate:String,loading:()=>'',pageError:e=>String(e)};
+window.EdusentiaConfirm=async()=>true;
+window.fetch=async (url,o)=>{
+ const body=JSON.parse(o.body||'{}'),path=url.split('invalid')[1],k=({programme:'programmes',level:'levels',mapping:'mappings',enrollment:'enrollments'})[body.entity];let result;
+ if(path==='/api/academics/shs'){result=structuredCopy(db);await wait(lag)}
+ else if(path==='/api/academics/shs/insert'){result={id:body.entity,...body.payload};db[k].push(result)}
+ else if(path==='/api/academics/shs/remove'){db[k]=db[k].filter(x=>x.id!==body.id);result=true}
+ else throw Error('Unexpected path');
+ return new Response(JSON.stringify({result}),{headers:{'Content-Type':'application/json'}});
+};
+function structuredCopy(o){return JSON.parse(JSON.stringify(o))}
+</script>
+<script src="frontend/api-client.js"></script><script src="frontend/parity-common.js"></script><script src="frontend/parity-academics.js"></script><script src="frontend/tenant-institution-academics-loader-v1.js"></script><script src="frontend/tenant-institution-academics-v1.js"></script>
+<script>
+const sh=()=>q('[data-institution-academic-tab]'),forms=()=>document.querySelectorAll('.institution-inline-form');
+async function test(model){
+ boot.tenant={institution_type:model==='senior_high'?model:'basic_jhs',settings:model==='mixed'?{ghana_standards:{schemaVersion:1,ownership:'private',levels:['JHS','SHS']}}:{}};
+ db={programmes:[],levels:[],mappings:[],enrollments:[],subjects:[{id:'math',name:'Mathematics'}],years:[{id:'y1',name:'2026/27'}],students:[{id:'s1',admission_no:'QA-01',first_name:'Test',last_name:'Learner'}]};
+ await view.render();log(model,'initial',!!sh(),byId('content').innerText.slice(0,80).replace(/\n/g,' '));await wait(300);
+ log(model,'settled',!!sh(),'tabs',document.querySelectorAll('[data-academic-tab]').length,sh()?.getBoundingClientRect().width,sh()?.getBoundingClientRect().x,document.documentElement.scrollWidth);
+ expect(document.querySelectorAll('[data-academic-tab]').length===5,'missing standard tabs');
+ expect(!!sh()===(model!=='basic_jhs'),'school eligibility');
+ if(!sh())return;
+ expect(sh().getBoundingClientRect().right<=innerWidth&&sh().getBoundingClientRect().width>0,'tab off screen');
+ const tabs=sh().parentElement;
+ log('tab strip',tabs.clientWidth,tabs.scrollWidth,getComputedStyle(tabs).overflowX,'right',sh().getBoundingClientRect().right);
+ sh().scrollIntoView({block:'nearest',inline:'nearest'});await wait(180);
+ log('after scroll',sh().getBoundingClientRect().right);
+ 
+ sh().click();await wait(100);for(let t=0;t<40&&!forms().length;t++)await wait(25);
+ log('forms',forms().length,'width',document.documentElement.scrollWidth);
+ for(let [i,input] of [{name:'General Science',code:'SCI',duration_years:'3'},{programme_id:'programme',name:'Form One',code:'F1',level_order:1},{programme_id:'programme',level_id:'level',subject_id:'math',subject_category:'elective'},{programme_id:'programme',level_id:'level',student_id:'s1',academic_year_id:'y1'}].entries()){
+  const f=forms()[i];for(const [key,value] of Object.entries(input)){f.elements[key].value=value;f.elements[key].dispatchEvent(new Event('change'))}
+  expect(f.checkValidity(),'form '+i);
+  f.querySelector('button').click();await wait(55);for(let t=0;t<40&&!forms().length;t++)await wait(25);log('saved',i,forms().length);
+ }
+ expect(db.mappings[0]?.level_id==='level'&&db.enrollments[0]?.level_id==='level'&&q('#academicPanel').innerText.includes('QA-01'),'linked records');
+ log('added',db.programmes.length,db.levels.length,db.mappings.length,db.enrollments.length,'visible',q('#academicPanel').innerText.includes('QA-01'),'width',document.documentElement.scrollWidth);
+ for(let key of ['enrollment','mapping','level','programme']){q('[data-delete-'+key+']').click();await wait(55);for(let t=0;t<40&&!forms().length;t++)await wait(25)}
+ expect(['programmes','levels','mappings','enrollments'].every(k=>!db[k].length),'remove');
+ log('removed',db.programmes.length,db.levels.length,db.mappings.length,db.enrollments.length);
+ lag=180;sh().click();await wait(20);q('[data-academic-tab="periods"]').click();await wait(250);log('after late response',!!q('#addYear'),forms().length);lag=0;expect(!!q('#addYear')&&forms().length===0,'stale response');
+}
+window.onload=async()=>{for(let t of ['basic_jhs','senior_high','mixed'])await test(t);document.body.dataset.result='passed'}
+</script>

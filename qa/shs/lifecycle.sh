@@ -14,4 +14,6 @@ grant edusentia_provisioner, edusentia_worker_runtime to edusentia_runtime;
 SQL
 export PGUSER=edusentia_runtime PGOPTIONS='-c client_min_messages=warning'
 export BOOTSTRAP_DATABASE_URL='postgresql:///postgres' CI_TEMPLATE_DATABASE=''
-bash database/synthetic-school-lifecycle-smoke.sh
+trap 'echo "Synthetic lifecycle failed at ${BASH_SOURCE[0]}:$LINENO"' ERR
+set -E
+(source database/synthetic-school-lifecycle-smoke.sh)

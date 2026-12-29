@@ -28,3 +28,11 @@ jobs:
           persist-credentials: false
       - name: Initialize new synthetic schools on a private local Unix socket
         run: bash qa/shs/lifecycle.sh
+  academic-ui:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: python3 qa/shs/browser.py
