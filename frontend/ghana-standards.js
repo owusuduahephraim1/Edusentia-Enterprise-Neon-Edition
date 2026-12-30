@@ -226,7 +226,7 @@ function draw(){
   const content=el("content");if(!content||!profile)return;
   const nav=[["school","School setup"],["curriculum","Curriculum"],["assessment","Assessments"],["evidence","Inspection evidence"],["exams","Exam records"],["sources","Official sources"]];
   const stage=(profile.ownership!=="unconfigured"&&profile.levels?.length)?'School profile saved':'School profile incomplete';
-  content.innerHTML='<div class="page-head"><div><h3>Ghana School Standards</h3><p>School profile, curriculum and assessment standards.</p></div></div>'+
+  content.innerHTML='<div class="page-head"><div><h3>Ghana School Standards</h3><p>'+(legacySchool()?'One workspace for government and private schools, Nursery through SHS.':'School profile, curriculum and assessment standards.')+'</p></div></div>'+
     '<div class="gh-intro"><div><strong>'+esc(stage)+'</strong><p>School records are private to your institution. Leadership can review standards without accessing learner medical or personal records.</p></div>'+
     '<span class="gh-chip">'+esc(canWrite()?"System administrator":"Read-only school leadership")+'</span></div>'+
     stats()+notice()+

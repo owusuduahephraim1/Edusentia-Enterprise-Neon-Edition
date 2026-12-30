@@ -12,10 +12,10 @@
   const institutionType=()=>window.EdusentiaShell?.state?.boot?.tenant?.institution_type;
   const offersSeniorHigh=()=>{
     const tenant=window.EdusentiaShell?.state?.boot?.tenant;
-    const profile=tenant?.settings?.ghana_standards;
+    const ghana=tenant?.settings?.ghana_standards;
     return institutionType()==="senior_high"||(tenant?.academic_paths_enabled===false&&
-      profile?.schemaVersion===1&&["government","private"].includes(profile.ownership)&&
-      Array.isArray(profile.levels)&&profile.levels.includes("SHS"));
+      ghana?.schemaVersion===1&&["government","private"].includes(ghana.ownership)&&
+      Array.isArray(ghana.levels)&&ghana.levels.includes("SHS"));
   };
   // The sticky header removes duplicate page headings after navigation.
   function academicPage(){
