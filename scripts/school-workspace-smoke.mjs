@@ -362,7 +362,10 @@ for(const width of [1440,390,320,1024]){
     await page.waitForTimeout(45);
     await checkPageEnd(page,view,width,"system_admin");
     if(view==="school_payments"){
-      const enable=page.getByRole("button",{name:"Enable MoMo payments",exact:true});
+      await page.getByRole("tab",{name:"Payment Configuration",exact:true}).click();
+      const enable=page.getByRole("switch",{name:"Saved Mobile Money activation",exact:true});
+      assert.equal(await enable.getAttribute("aria-checked"),"false");
+      assert.equal((await enable.innerText()).trim(),"Enable MoMo payments");
       await enable.waitFor({state:"visible"});
       assert(await enable.isEnabled());
       assert.deepEqual(feeRequests,[{op:"list"}]);
