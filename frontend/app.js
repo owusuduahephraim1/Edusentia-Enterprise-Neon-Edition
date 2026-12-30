@@ -885,7 +885,15 @@
       await navigationPaint();
       if(revision!==navigationRevision)return;
       if(planUpgradeRequired(item))renderPlanUpgradeRequired(item);
-      else await item.render();
+      else {
+        await item.render();
+        if(revision===navigationRevision&&role()==="system_admin"&&["students","users"].includes(item.id)&&orderedNavItems().some(x=>x.id==="shs_board")){
+          const action=document.createElement("button");
+          action.className="btn secondary";action.textContent="Manage SHS student accounts";
+          action.onclick=()=>navigate("shs_board");
+          byId("content").prepend(action);
+        }
+      }
     }catch(error){
       if(revision!==navigationRevision)return;
       failed=true;byId("content").innerHTML=pageError(error);setSync("error","Service issue");

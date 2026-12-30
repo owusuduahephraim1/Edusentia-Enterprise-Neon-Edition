@@ -853,7 +853,7 @@
  const sections=[
   ["dashboard","Dashboard","▦"],["learner_profile","My Academic Profile","◎"],
   ["learner_results","My Results","▥"],["learner_reports","Report Cards","▤"],
-  ["learner_progress","Academic Progress","↗"],["learner_attendance","Attendance","✓"],
+  ["learner_progress","Academic Progress","↗"],["learner_attendance","My Attendance","✓"],
   ["learner_schedule","My Timetable","◷"],["learner_calendar","School Calendar","▣"],
   ["learner_resource","Learning Resources","▧"],["learner_assignment","Assignments","✎"],
   ["learner_readiness","WASSCE Readiness","◇"],["learner_statement","Financial Statements","₵"],
@@ -879,6 +879,27 @@
  const go=(id,text)=>`<button type="button" class="gw-btn primary" data-learn="${id}">${esc(text)}</button>`;
  const post=p=>`<article class="lr-post"><small>${esc([p.subject,p.kind,p.due?date(p.due):date(p.created)].filter(Boolean).join(" · "))}</small><h4>${esc(p.title)}</h4><p>${esc(p.body)}</p></article>`;
  const bar=(name,n,grade="")=>`<div class="lr-mark">${line(name,[pct(n),grade].filter(Boolean).join(" · "))}<progress max="100" value="${Math.max(0,Math.min(100,Number(n)||0))}" aria-label="${esc(name)}"></progress></div>`;
+ function learnerScores(detail,student,row){
+  if(detail.locked||detail.report?.status!=="published"||detail.report.student_id!==student.id||detail.report.id!==row.id)throw Error();
+  return (detail.subjects||[]).filter(x=>x.total_score!=null&&x.has_score_entry!==false);
+ }
+ function breakdown(x,detail){
+  const parts=x.components||detail.print?.subjects?.find(y=>y.subject_id===x.subject_id)?.components||[];
+  return bar(x.subject,x.total_score,x.grade)+showList(parts.filter(p=>p.entered!==false&&p.weighted_score!=null),
+   p=>line(p.name||p.code,p.weight==null?String(p.weighted_score):p.weighted_score+" / "+p.weight),
+   "Component scores unavailable for this publication.");
+ }
+ function guidance(scores,subjects){
+  const credit=x=>/^(A1|B2|B3|C[456])$/.test(x.grade);
+  const credited=scores.filter(credit);
+  const eligible=pattern=>credited.some(x=>pattern.test(x.subject.trim()));
+  const core=eligible(/^English( Language)?$/i)&&eligible(/^(Core Mathematics|Mathematics( [(]?Core[)]?)?)$/i)&&eligible(/^(Integrated Science|Social Studies)$/i);
+  const electives=new Set(credited.filter(x=>String(x.subject_category||subjects.find(y=>y.name===x.subject)?.kind).toLowerCase()==="elective").map(x=>x.subject));
+  return line("Subjects at credit level",credited.length+" of "+scores.length)+
+   line("University admission guidance · Ghana",core&&electives.size>=3?"Common credit pattern met in this report":"Check core and elective credits")+
+   note("Look for A1–C6 in English, Core Mathematics, Integrated Science or Social Studies and three relevant electives. Check the university’s programme requirements and aggregate cutoffs. School grades are guidance only, not an admission decision or official WASSCE results.")+
+   scores.map(x=>line(x.subject,(x.grade||"—")+" · "+(credit(x)?"Credit level":"Review with your teacher"))).join("");
+ }
  async function learnerPage(id){
   const H=shell(),session=H.state.session,school=H.state.boot.tenant;
   if(H.role()!=="student"||!isSHS())return;
@@ -903,6 +924,15 @@
    const title=sections.find(x=>x[0]===id)?.[1];
    let body="";
    if(id==="dashboard"){
+    const events=posts.filter(x=>x.kind==="event"&&x.due>=today).sort((a,b)=>a.due.localeCompare(b.due));
+    let recent=note("No published results available.");
+    if(latest)try{
+     const detail=await portal("report",{report:latest.id});
+     if(!valid())return;
+     const scores=learnerScores(detail,s,latest).sort((a,b)=>a.total_score-b.total_score);
+     recent=note(period(latest))+showList(scores.slice(0,4),x=>bar(x.subject,x.total_score,x.grade),"No recorded marks.")+
+      (scores.length?note("Study focus · Practise "+scores[0].subject+" and review your latest feedback."):"")+go("learner_results","All results");
+    }catch{if(!valid())return;recent=note("Refresh to check the latest results.")}
     body=`<section class="gw-hero"><div>${schoolArt}<span>${date(today)} · Student Portal</span><h2>Welcome, ${esc(s.first_name||s.full_name)}</h2>
       <p>${esc([s.class_name,d.programme].filter(Boolean).join(" · "))}</p><div class="gw-hero-tools"><button data-learn="learner_reports" class="gw-btn white">${icon("report")}Report cards</button><button data-learn="learner_schedule" class="gw-btn glass">My timetable</button></div></div>
       <div class="gw-profile"><span class="gw-photo">${esc(s.full_name.slice(0,1))}</span><div><strong>${esc(s.full_name)}</strong><small>${esc(s.admission_no)}</small><small>${esc(period(s))}</small></div></div></section>
@@ -912,12 +942,20 @@
      ${stat("assignment","Assignments",upcoming.length,"calendar","orange","Upcoming deadlines")}</div>
      <div class="gw-home">${card("Today’s lessons",daily(days[new Date().getUTCDay()])+go("learner_schedule","Full timetable"))}
      ${card("Due next",showList(upcoming.slice(0,2),post,"No upcoming assignment deadlines.")+go("learner_assignment","All assignments"))}</div>
+     <div class="gw-home">${card("Recent results",recent)}${card("Exams and events",showList(events.slice(0,3),post,"No upcoming events.")+go("learner_calendar","School calendar"))}</div>
      ${card("School updates",showList([...posts.filter(p=>p.kind==="notice"),...messages].slice(0,3),post,"No updates yet.")+go("notifications","Open inbox"))}`;
    }else if(id==="learner_profile"){
     body=card(title,line("Name",s.full_name)+line("Admission number",s.admission_no)+line("Class",s.class_name)+line("Programme",d.programme||"Awaiting placement")+line("Academic period",period(s))+line("Class teacher",s.class_teacher||"—"))+
      card("Subjects",showList(subjects,x=>line(x.name,x.kind||"Class subject"),"Your school has not published a study plan."));
    }else if(id==="learner_progress"){
-    body=card("Published term averages",showList(rows.slice().reverse(),x=>bar(period(x),x.average),"Your first published report will appear here."));
+    const comparisons=await Promise.all(rows.slice(0,2).map(async row=>learnerScores(await portal("report",{report:row.id}),s,row)));
+    if(!valid())return;
+    const [current=[],previous=[]]=comparisons;
+    body=card("Subject performance",showList(current,x=>{
+     const last=previous.find(y=>y.subject_id===x.subject_id);
+     const delta=last?Number(x.total_score)-Number(last.total_score):null;
+     return bar(x.subject,x.total_score,x.grade)+(last?line(period(rows[1]),pct(last.total_score)+" · "+(delta>0?"+":"")+delta.toFixed(1)+" points"):"");
+    },"No marks available."))+card("Published term averages",showList(rows.slice().reverse(),x=>bar(period(x),x.average),"Your first published report will appear here."));
    }else if(id==="learner_attendance"){
     body=card(s.term_name||"Attendance",line("Attendance rate",a.rate)+line("Present",a.present)+line("Late",a.late)+line("Absent",a.absent)+line("Excused",a.excused))+
      card("Register",showList(attendance,x=>line(date(x.date),x.status),"No marked days available."));
@@ -945,14 +983,19 @@
     try{
      const detail=await portal("report",{report:r.id});
      if(!valid()||revision!==current)return;
-     if(detail.locked||detail.report?.status!=="published"||detail.report.student_id!==s.id||detail.report.id!==r.id)throw Error();
-     const scores=(detail.subjects||[]).filter(x=>x.total_score!=null&&x.has_score_entry!==false);
+     const scores=learnerScores(detail,s,r);
      if(id==="learner_reports"){
       box.innerHTML=line("Report",r.report_number||period(r))+line("Published",date(r.published_at))+line("Average",avg(r))+
-       (r.printable&&detail.print?'<button class="gw-btn primary" id="lr-pdf">Download PDF</button>':note("PDF unavailable. Contact your school."));
+       (r.printable&&detail.print?'<button class="gw-btn primary" id="lr-pdf">Download PDF</button> <button class="gw-btn" id="lr-print">Open PDF to print</button>':note("PDF unavailable. Contact your school."));
       const btn=box.querySelector("#lr-pdf");
-      if(btn)btn.onclick=async()=>{
-       btn.disabled=true;
+      const print=box.querySelector("#lr-print");
+      if(btn)btn.onclick=print.onclick=async event=>{
+       const preview=event.currentTarget===print;
+       const tab=preview?window.open("about:blank","_blank"):null;
+       if(preview&&!tab){await H.notifyAction("Print report","Allow pop-ups or download the PDF and print it from your viewer.");return}
+       if(tab)tab.opener=null;
+       btn.disabled=print.disabled=true;
+       let opened=false;
        try{
         const fresh=await portal("report",{report:r.id}),x=fresh.report,f=fresh.print;
         if(!valid()||current!==revision)return;
@@ -964,15 +1007,15 @@
          subjects:f.subjects,publications:[f.publication]
         },{school:{...f.school,...school},api:H.api(),certified:async(name,args)=>{if(args.target_report_id!==r.id||!Object.hasOwn(fields,name))throw Error();return fields[name]}});
         if(!valid()||revision!==current||!pdf.size)return;
-        const link=document.createElement("a");link.href=URL.createObjectURL(pdf);link.download=String(r.report_number||"Student-report").replace(/[^a-z0-9_-]/gi,"-")+".pdf";link.click();setTimeout(()=>URL.revokeObjectURL(link.href),60000);
-       }catch{if(valid()&&current===revision)box.innerHTML=note("Unable to download this report. Refresh and check access.")}finally{btn.disabled=false}
+        const link=document.createElement("a");link.href=URL.createObjectURL(pdf);if(tab){tab.location.replace(link.href);opened=true;setTimeout(()=>URL.revokeObjectURL(link.href),120000);return}
+        link.download=String(r.report_number||"Student-report").replace(/[^a-z0-9_-]/gi,"-")+".pdf";link.click();setTimeout(()=>URL.revokeObjectURL(link.href),60000);
+       }catch{if(valid()&&current===revision)box.innerHTML=note("Unable to download this report. Refresh and check access.")}finally{if(tab&&!opened)tab.close();btn.disabled=print.disabled=false}
       };
      }else if(id==="learner_readiness"){
-      const credit=x=>/^(A1|B2|B3|C[456])$/.test(x.grade);
-      box.innerHTML=note("School results only. WAEC certification and university admission depend on official results, required subjects and programme cutoffs.")+line("Subjects at credit level",scores.filter(credit).length+" of "+scores.length)+scores.map(x=>line(x.subject,(x.grade||"—")+" · "+(credit(x)?"Credit level":"Review with your teacher"))).join("");
+      box.innerHTML=guidance(scores,subjects);
      }else{
       const low=scores.slice().sort((a,b)=>a.total_score-b.total_score)[0];
-      box.innerHTML=line("Average",avg(r))+showList(scores,x=>bar(x.subject,x.total_score,x.grade),"No recorded marks.")+(low?note("Study focus · Review "+low.subject+" with your teacher and practise the topics you found difficult."):"");
+      box.innerHTML=line("Average",avg(r))+showList(scores,x=>breakdown(x,detail),"No recorded marks.")+(low?note("Study focus · Review "+low.subject+" with your teacher and practise the topics you found difficult."):"");
      }
     }catch{if(valid()&&current===revision)box.innerHTML=note("This report is unavailable. Refresh to check publication status.")}
    };

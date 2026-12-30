@@ -201,9 +201,13 @@ async function profiles(browser,width){
       await page.locator('.lr .gw-hero').waitFor();
       assert.equal(await page.locator('[data-view="learner_statement"]').count(),gov?0:1);
       assert.equal(await page.locator('[data-view="family_fees"],[data-view="children"],[data-view="finance"]').count(),0);
+      assert.match(await page.locator('.lr').innerText(),/Recent results/);
+      assert.match(await page.locator('.lr').innerText(),/Exams and events/);
       for(const section of ['profile','results','progress','assignment','resource','attendance','schedule','calendar','readiness']){
         await page.evaluate(s=>EdusentiaShell.navigate("learner_"+s),section);
         await page.locator('.lr .gw-card').first().waitFor();
+        if(section==='results')await page.getByText('Examination',{exact:true}).first().waitFor();
+        if(section==='readiness')await page.getByText('University admission guidance · Ghana',{exact:true}).waitFor();
         if(section==='resource')assert.match(await page.locator('.lr').innerText(),/Study outline/);
         assert.doesNotMatch(await page.locator('.lr').innerText(),/Yaw Ofori|Unable to display/);
         assert.ok(await page.evaluate(()=>document.querySelector('.lr').scrollWidth<=document.querySelector('.lr').clientWidth+3),section);
