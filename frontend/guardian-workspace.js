@@ -877,17 +877,27 @@
  }
  const showList=(a,fn,msg)=>a?.length?a.map(fn).join(""):note(msg);
  const go=(id,text)=>`<button type="button" class="gw-btn primary" data-learn="${id}">${esc(text)}</button>`;
- const post=p=>`<article class="lr-post"><small>${esc([p.subject,p.kind,p.due?date(p.due):date(p.created)].filter(Boolean).join(" · "))}</small><h4>${esc(p.title)}</h4><p>${esc(p.body)}</p></article>`;
- const bar=(name,n,grade="")=>`<div class="lr-mark">${line(name,[pct(n),grade].filter(Boolean).join(" · "))}<progress max="100" value="${Math.max(0,Math.min(100,Number(n)||0))}" aria-label="${esc(name)}"></progress></div>`;
+ const grid=(content,cls="")=>`<div class="lr-grid ${cls}">${content}</div>`;
+ const item=(label,value,glyph,tone)=>`<div class="lr-item ${tone}">${tile(glyph,tone)}<div><small>${esc(label)}</small><strong>${esc(value)}</strong></div></div>`;
+ const palette={assignment:["report","orange"],resource:["book","purple"],event:["calendar","blue"],feedback:["mail","green"],notice:["bell","cyan"]};
+ const post=p=>{
+  const [glyph,tone]=Object.hasOwn(palette,p.kind)?palette[p.kind]:palette.notice;
+  const when=p.due||p.created||p.created_at;
+  return `<article class="lr-post ${tone}">${tile(glyph,tone)}<div><small>${esc([p.subject,p.kind||"Notice",when?(p.kind==="assignment"?"Due ":"")+date(when):""].filter(Boolean).join(" · "))}</small><h4>${esc(p.title)}</h4><p>${esc(p.body)}</p></div></article>`;
+ };
+ const bar=(name,n,grade="",i=0)=>{
+  const [glyph,tone]=subject(name,i);
+  return `<div class="lr-mark ${tone}">${tile(glyph,tone)}<div><strong>${esc(name)}</strong><progress max="100" value="${Math.max(0,Math.min(100,Number(n)||0))}" aria-label="${esc(name)}"></progress></div><b>${esc(pct(n))}${grade?`<em>${esc(grade)}</em>`:""}</b></div>`;
+ };
  function learnerScores(detail,student,row){
   if(detail.locked||detail.report?.status!=="published"||detail.report.student_id!==student.id||detail.report.id!==row.id)throw Error();
   return (detail.subjects||[]).filter(x=>x.total_score!=null&&x.has_score_entry!==false);
  }
- function breakdown(x,detail){
+ function breakdown(x,detail,i){
   const parts=x.components||detail.print?.subjects?.find(y=>y.subject_id===x.subject_id)?.components||[];
-  return bar(x.subject,x.total_score,x.grade)+showList(parts.filter(p=>p.entered!==false&&p.weighted_score!=null),
+  return `<article class="lr-score">${bar(x.subject,x.total_score,x.grade,i)}${showList(parts.filter(p=>p.entered!==false&&p.weighted_score!=null),
    p=>line(p.name||p.code,p.weight==null?String(p.weighted_score):p.weighted_score+" / "+p.weight),
-   "Component scores unavailable for this publication.");
+   "Component scores unavailable for this publication.")}</article>`;
  }
  function guidance(scores,subjects){
   const credit=x=>/^(A1|B2|B3|C[456])$/.test(x.grade);
@@ -895,10 +905,10 @@
   const eligible=pattern=>credited.some(x=>pattern.test(x.subject.trim()));
   const core=eligible(/^English( Language)?$/i)&&eligible(/^(Core Mathematics|Mathematics( [(]?Core[)]?)?)$/i)&&eligible(/^(Integrated Science|Social Studies)$/i);
   const electives=new Set(credited.filter(x=>String(x.subject_category||subjects.find(y=>y.name===x.subject)?.kind).toLowerCase()==="elective").map(x=>x.subject));
-  return line("Subjects at credit level",credited.length+" of "+scores.length)+
-   line("University admission guidance · Ghana",core&&electives.size>=3?"Common credit pattern met in this report":"Check core and elective credits")+
+  return grid(item("Subjects at credit level",credited.length+" of "+scores.length,"trophy","green")+
+   item("University admission guidance · Ghana",core&&electives.size>=3?"Common credit pattern met in this report":"Check core and elective credits","cap","purple"))+
    note("Look for A1–C6 in English, Core Mathematics, Integrated Science or Social Studies and three relevant electives. Check the university’s programme requirements and aggregate cutoffs. School grades are guidance only, not an admission decision or official WASSCE results.")+
-   scores.map(x=>line(x.subject,(x.grade||"—")+" · "+(credit(x)?"Credit level":"Review with your teacher"))).join("");
+   grid(scores.map(x=>item(x.subject,(x.grade||"—")+" · "+(credit(x)?"Credit level":"Review with your teacher"),credit(x)?"check":"book",credit(x)?"green":"orange")).join(""));
  }
  async function learnerPage(id){
   const H=shell(),session=H.state.session,school=H.state.boot.tenant;
@@ -915,7 +925,8 @@
    const s=d.student,rows=d.reports||[],subjects=d.subjects||[],posts=d.posts||[],fees=d.fees;
    const attendance=d.attendance||[],a=summary(attendance.filter(x=>x.term===s.term_name)),today=stamp(Date.now());
    const days=["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
-   const lessons=d.timetable||[],daily=day=>showList(lessons.filter(x=>x.day_of_week===day),x=>line(String(x.period_start).slice(0,5)+" – "+String(x.period_end).slice(0,5),[x.subject_name,x.teacher_name].filter(Boolean).join(" · ")),"No lessons scheduled.");
+   const lessons=d.timetable||[],daily=day=>showList(lessons.filter(x=>x.day_of_week===day).sort((x,y)=>String(x.period_start).localeCompare(String(y.period_start))),
+    (x,i)=>`<div class="lr-lesson ${subject(x.subject_name,i)[1]}"><time>${esc(String(x.period_start).slice(0,5)+" – "+String(x.period_end).slice(0,5))}</time><strong>${esc(x.subject_name)}</strong><small>${esc(x.teacher_name||"")}</small></div>`,"No lessons scheduled.");
    const assignments=posts.filter(x=>x.kind==="assignment"),upcoming=assignments.filter(x=>x.due>=today).sort((x,y)=>x.due.localeCompare(y.due));
    const stat=(page,title,value,glyph,tone,caption)=>`<button class="gw-stat ${tone}" data-learn="learner_${page}">${tile(glyph,tone)}<span>${title}</span><b>${esc(value)}</b><small>${esc(caption)}</small></button>`;
    const latest=rows[0],avg=x=>x?.average==null?"—":pct(x.average);
@@ -945,33 +956,53 @@
      <div class="gw-home">${card("Recent results",recent)}${card("Exams and events",showList(events.slice(0,3),post,"No upcoming events.")+go("learner_calendar","School calendar"))}</div>
      ${card("School updates",showList([...posts.filter(p=>p.kind==="notice"),...messages].slice(0,3),post,"No updates yet.")+go("notifications","Open inbox"))}`;
    }else if(id==="learner_profile"){
-    body=card(title,line("Name",s.full_name)+line("Admission number",s.admission_no)+line("Class",s.class_name)+line("Programme",d.programme||"Awaiting placement")+line("Academic period",period(s))+line("Class teacher",s.class_teacher||"—"))+
-     card("Subjects",showList(subjects,x=>line(x.name,x.kind||"Class subject"),"Your school has not published a study plan."));
+    body=grid(item("Admission number",s.admission_no,"report","blue")+item("Class",s.class_name,"book","purple")+item("Programme",d.programme||"Awaiting placement","cap","green")+item("Class teacher",s.class_teacher||"—","cap","orange"),"lr-four")+
+     card("Subjects",grid(showList(subjects,(x,i)=>item(x.kind||"Class subject",x.name,...subject(x.name,i)),"Your school has not published a study plan.")));
    }else if(id==="learner_progress"){
     const comparisons=await Promise.all(rows.slice(0,2).map(async row=>learnerScores(await portal("report",{report:row.id}),s,row)));
     if(!valid())return;
     const [current=[],previous=[]]=comparisons;
-    body=card("Subject performance",showList(current,x=>{
+    body=card("Subject performance",grid(showList(current,(x,i)=>{
      const last=previous.find(y=>y.subject_id===x.subject_id);
      const delta=last?Number(x.total_score)-Number(last.total_score):null;
-     return bar(x.subject,x.total_score,x.grade)+(last?line(period(rows[1]),pct(last.total_score)+" · "+(delta>0?"+":"")+delta.toFixed(1)+" points"):"");
-    },"No marks available."))+card("Published term averages",showList(rows.slice().reverse(),x=>bar(period(x),x.average),"Your first published report will appear here."));
+     return '<article class="lr-score">'+bar(x.subject,x.total_score,x.grade,i)+(last?line(period(rows[1]),pct(last.total_score)+" · "+(delta>0?"+":"")+delta.toFixed(1)+" points"):"")+'</article>';
+    },"No marks available.")))+card("Published term averages",showList(rows.slice().reverse(),(x,i)=>bar(period(x),x.average,"",i),"Your first published report will appear here."));
    }else if(id==="learner_attendance"){
-    body=card(s.term_name||"Attendance",line("Attendance rate",a.rate)+line("Present",a.present)+line("Late",a.late)+line("Absent",a.absent)+line("Excused",a.excused))+
-     card("Register",showList(attendance,x=>line(date(x.date),x.status),"No marked days available."));
+    const tonesByStatus={present:"green",absent:"pink",late:"orange",excused:"purple"};
+    body=grid(item("Present",a.present,"check","green")+item("Late",a.late,"clock","orange")+item("Absent",a.absent,"cross","pink")+item("Excused",a.excused,"mail","purple"),"lr-four")+
+     card("Attendance register",grid(showList(attendance,x=>item(date(x.date),x.status,"calendar",Object.hasOwn(tonesByStatus,x.status)?tonesByStatus[x.status]:"blue"),"No marked days available."),"lr-register"));
    }else if(id==="learner_schedule"){
-    body=lessons.length?days.slice(1).filter(day=>lessons.some(x=>x.day_of_week===day)).map(day=>card(day,daily(day))).join(""):card(title,note("Your timetable is not yet available."));
+    body=lessons.length?grid([...days.slice(1),days[0]].filter(day=>lessons.some(x=>x.day_of_week===day)).map(day=>card(day,daily(day),day===days[new Date().getUTCDay()]?"lr-today":"")).join(""),"lr-week"):card(title,note("Your timetable is not yet available."));
    }else if(id==="learner_calendar"){
-    body=card("Academic year",showList(d.terms,x=>line(x.name,[date(x.start),date(x.end)].filter(Boolean).join(" – ")||"Dates pending"),"No term dates available."))+card("Examinations and events",showList(posts.filter(p=>p.kind==="event").sort((x,y)=>x.due.localeCompare(y.due)),post,"No events posted."));
+    body=card("Academic year",grid(showList(d.terms,(x,i)=>item(x.name,[date(x.start),date(x.end)].filter(Boolean).join(" – ")||"Dates pending","calendar",tones[i%tones.length]),"No term dates available.")))+card("Examinations and events",showList(posts.filter(p=>p.kind==="event").sort((x,y)=>x.due.localeCompare(y.due)),post,"No events posted."));
    }else if(id==="learner_resource"||id==="learner_assignment"){
     body=card(title,showList(posts.filter(x=>x.kind===id.slice(8)),post,"No items have been shared with your class yet."));
     if(id==="learner_assignment")body+=card("Private feedback",showList(posts.filter(x=>x.kind==="feedback"),post,"No feedback yet."));
    }else if(id==="notifications"){
     body=card("School notices",showList(posts.filter(x=>x.kind==="notice"),post,"No class notices."))+card("Recent notifications",showList(messages,(x,i)=>post({...x,created:x.created_at})+(x.read_at?"":`<button class="gw-btn soft" data-read="${i}">Mark as read</button>`),"No recent notifications."));
    }else if(id==="learner_statement"&&school.verified_ownership==="private"){
-    body=card(title,fees?line("Outstanding balance",cash(fees.balance))+showList(fees.payments,x=>line([date(x.date),x.receipt].join(" · "),cash(x.amount)),"No payments recorded."):note("Your statement is unavailable."));
+    body=card("Payment history",fees?item("Outstanding balance",cash(fees.balance),"wallet","blue")+grid(showList(fees.payments,x=>item([date(x.date),x.receipt].join(" · "),cash(x.amount),"report","green"),"No payments recorded.")):note("Your statement is unavailable."));
    }else{
-    body=card(title,rows.length?choose(rows.map(period),"term")+'<div id="lr-detail" aria-live="polite"></div>':note("No published results are available. Ask your school about publication or access restrictions."));
+    body=card("Published reports",rows.length?'<label class="lr-term">Academic period'+choose(rows.map(period),"term")+'</label><div id="lr-detail" aria-live="polite"></div>':note("No published results are available. Ask your school about publication or access restrictions."));
+   }
+   const banners={
+    learner_profile:["cap",s.full_name,subjects.length,"Subjects"],
+    learner_results:["chart",title,rows.length,"Published reports"],
+    learner_reports:["report",title,rows.length,"Published reports"],
+    learner_progress:["chart",title,avg(latest),"Latest average"],
+    learner_attendance:["check",title,a.rate,"Term attendance"],
+    learner_schedule:["clock",title,lessons.length,"Weekly lessons"],
+    learner_calendar:["calendar",title,posts.filter(x=>x.kind==="event").length,"Events"],
+    learner_assignment:["report",title,upcoming.length,"Upcoming deadlines"],
+    learner_resource:["book",title,posts.filter(x=>x.kind==="resource").length,"Resources"],
+    learner_statement:["wallet",title,null],learner_readiness:["trophy",title,avg(latest),"Latest average"],
+    notifications:["bell",title,alerts,"Unread messages"]
+   };
+   if(banners[id]){
+    const [glyph,heading,value,label]=banners[id];
+    const history=["learner_progress","learner_reports","learner_results","learner_readiness"].includes(id);
+    const caption=history?s.full_name:period(s);
+    body=`<header class="lr-banner">${schoolArt}${icon(glyph)}<div><small>${esc(id==="learner_profile"?title:s.class_name)}</small><h2>${esc(heading)}</h2><span>${esc(caption)}</span></div>${value==null?"":`<div class="lr-counter"><strong>${esc(value)}</strong><span>${esc(value===1?label.replace(/s$/,""):label)}</span></div>`}</header>`+body;
    }
    root.innerHTML=body;
    root.querySelectorAll("[data-read]").forEach(b=>b.onclick=async()=>{try{await portal("read",{id:messages[b.dataset.read].id});if(valid())await H.navigate(id)}catch{fail()}});
@@ -985,7 +1016,7 @@
      if(!valid()||revision!==current)return;
      const scores=learnerScores(detail,s,r);
      if(id==="learner_reports"){
-      box.innerHTML=line("Report",r.report_number||period(r))+line("Published",date(r.published_at))+line("Average",avg(r))+
+      box.innerHTML=grid(item("Report",r.report_number||period(r),"report","blue")+item("Published",date(r.published_at),"calendar","green")+item("Average",avg(r),"chart","purple"))+
        (r.printable&&detail.print?'<button class="gw-btn primary" id="lr-pdf">Download PDF</button> <button class="gw-btn" id="lr-print">Open PDF to print</button>':note("PDF unavailable. Contact your school."));
       const btn=box.querySelector("#lr-pdf");
       const print=box.querySelector("#lr-print");
@@ -1015,7 +1046,7 @@
       box.innerHTML=guidance(scores,subjects);
      }else{
       const low=scores.slice().sort((a,b)=>a.total_score-b.total_score)[0];
-      box.innerHTML=line("Average",avg(r))+showList(scores,x=>breakdown(x,detail),"No recorded marks.")+(low?note("Study focus · Review "+low.subject+" with your teacher and practise the topics you found difficult."):"");
+      box.innerHTML=grid(item("Term average",avg(r),"chart","blue")+item("Subjects assessed",scores.length,"book","purple"))+grid(showList(scores,(x,i)=>breakdown(x,detail,i),"No recorded marks."),"lr-scores")+(low?note("Study focus · Review "+low.subject+" with your teacher and practise the topics you found difficult."):"");
      }
     }catch{if(valid()&&current===revision)box.innerHTML=note("This report is unavailable. Refresh to check publication status.")}
    };
