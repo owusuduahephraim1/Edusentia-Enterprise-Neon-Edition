@@ -9,6 +9,8 @@ on:
       - scripts/verify-platform-recovery.mjs
       - tests/platform-recovery.test.mjs
       - .github/workflows/platform-recovery-check.yml
+  schedule:
+    - cron: '23 6 * * *'
   workflow_dispatch:
   workflow_call:
     outputs:
@@ -41,7 +43,7 @@ jobs:
           const x=JSON.parse(require("fs").readFileSync(0,"utf8"));
           if(x.registered!==201 || x.verifiedTargets!==0 || x.templateLocked!==false)process.exit(1)'
   inventory:
-    if: github.repository == 'owusuduahephraim1/Edusentia-Enterprise-Neon-Edition' && github.ref == 'refs/heads/main' && github.actor == 'owusuduahephraim1' && github.event_name == 'workflow_dispatch'
+    if: github.repository == 'owusuduahephraim1/Edusentia-Enterprise-Neon-Edition' && github.ref == 'refs/heads/main' && github.actor == 'owusuduahephraim1' && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule')
     needs: contracts
     outputs:
       checked: ${{ steps.verify.outputs.checked }}
@@ -60,5 +62,9 @@ jobs:
           RECOVERY_PROJECT_ID: ${{ vars.RECOVERY_PROJECT_ID }}
           RECOVERY_BRANCH_ID: ${{ vars.RECOVERY_BRANCH_ID }}
         run: |
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
+            node scripts/verify-platform-recovery.mjs --monitor
+            exit 0
+          fi
           node scripts/verify-platform-recovery.mjs
           echo "checked=true" >> "$GITHUB_OUTPUT"
