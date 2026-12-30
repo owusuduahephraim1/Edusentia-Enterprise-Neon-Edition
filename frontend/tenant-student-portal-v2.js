@@ -4,6 +4,7 @@
   window.EDS_STUDENT_PORTAL_V2 = true;
   window.EDS_STUDENT_PORTAL_V1 = true;
 
+  const isPublic=()=>window.EdusentiaShell?.state.boot?.tenant?.verified_ownership==="government";
   const MODULES = Object.freeze([
     ["overview", "Overview", "▦", "Academic and school account overview"],
     ["results", "Results", "✓", "Published grades and teacher comments"],
@@ -77,7 +78,7 @@
 
   async function openModule(module) {
     byId("sidebar")?.classList.remove("open");
-    if (!MODULES.some(([key]) => key === module)) module = "overview";
+    if ((module==="fees"&&isPublic())||!MODULES.some(([key]) => key === module)) module = "overview";
     state.module = module;
     setNavActive(); updateHeading();
     if (!state.data) {
@@ -98,6 +99,7 @@
     });
     nav.querySelectorAll(".student-portal-nav-item").forEach((item) => item.remove());
     for (const [key, label, icon] of MODULES) {
+      if(key==="fees"&&isPublic()){nav.querySelector('[data-student-module="fees"]')?.remove();continue}
       let button = nav.querySelector(`[data-student-module="${key}"]`);
       if (!button) {
         button = document.createElement("button"); button.type = "button"; button.className = "nav-item student-module-nav-item"; button.dataset.studentModule = key;
@@ -120,7 +122,7 @@
 
   function overviewHtml(data) {
     const s=data.student||{}, fees=data.fee_statement||{}, att=data.attendance?.current||{}, n=data.notifications||{}, finance=data.features?.finance===true, attendance=data.features?.attendance===true, latest=(data.reports||[])[0];
-    return `${holdBanner(data)}<div class="student-portal-metrics"><div class="student-portal-metric"><span>Attendance</span><strong>${attendance?`${num(att.percentage,1)}%`:"Not enabled"}</strong><small>${attendance?`${num(att.days_present)} of ${num(att.days_opened)} school days`:"Attendance module is not enabled."}</small></div><div class="student-portal-metric"><span>Current class</span><strong>${esc(s.class_name||"—")}</strong><small>Current active enrollment</small></div><div class="student-portal-metric"><span>Outstanding fees</span><strong>${finance?esc(money(fees.outstanding||0)):"Not enabled"}</strong><small>${finance?"Live Accounts Office balance":"Finance statements are not enabled."}</small></div><div class="student-portal-metric"><span>Unread notifications</span><strong>${num(n.unread||0)}</strong><small>${num(n.total||0)} total notifications</small></div></div><div class="student-portal-grid"><section class="student-portal-panel"><div class="student-portal-panel-head"><div><h4>Quick access</h4><p>Open the records you use most often.</p></div></div><div class="student-portal-panel-body"><div class="student-portal-actions">${MODULES.filter(([k])=>k!=="overview").map(([k,l,,copy])=>`<button type="button" class="student-portal-action" data-student-module-action="${k}"><strong>${esc(l)}</strong><span>${esc(copy)}</span></button>`).join("")}</div></div></section><section class="student-portal-panel"><div class="student-portal-panel-head"><div><h4>Latest published result</h4><p>Your most recent published academic record.</p></div>${latest?`<button class="button ghost small" data-student-result="${attr(latest.id)}">View result</button>`:""}</div><div class="student-portal-panel-body">${latest?`<div class="student-portal-result-card" style="grid-template-columns:minmax(0,1fr) auto"><div><h4>${esc(latest.academic_year_name)} • ${esc(latest.term_name)}</h4><p>${esc(latest.report_number||"Published report")}</p></div><div class="student-portal-result-score"><strong>${latest.locked?"—":`${num(latest.average,1)}%`}</strong><span>${latest.locked?"Restricted":"Average"}</span></div></div>`:`<div class="student-portal-empty"><strong>No published results yet</strong><span>Published term results will appear automatically.</span></div>`}</div></section></div>`;
+    return `${holdBanner(data)}<div class="student-portal-metrics"><div class="student-portal-metric"><span>Attendance</span><strong>${attendance?`${num(att.percentage,1)}%`:"Not enabled"}</strong><small>${attendance?`${num(att.days_present)} of ${num(att.days_opened)} school days`:"Attendance module is not enabled."}</small></div><div class="student-portal-metric"><span>Current class</span><strong>${esc(s.class_name||"—")}</strong><small>Current active enrollment</small></div>${isPublic()?"":`<div class="student-portal-metric"><span>Outstanding fees</span><strong>${finance?esc(money(fees.outstanding||0)):"Not enabled"}</strong><small>${finance?"Live Accounts Office balance":"Finance statements are not enabled."}</small></div>`}<div class="student-portal-metric"><span>Unread notifications</span><strong>${num(n.unread||0)}</strong><small>${num(n.total||0)} total notifications</small></div></div><div class="student-portal-grid"><section class="student-portal-panel"><div class="student-portal-panel-head"><div><h4>Quick access</h4><p>Open the records you use most often.</p></div></div><div class="student-portal-panel-body"><div class="student-portal-actions">${MODULES.filter(([k])=>k!=="overview").map(([k,l,,copy])=>`<button type="button" class="student-portal-action" data-student-module-action="${k}"><strong>${esc(l)}</strong><span>${esc(copy)}</span></button>`).join("")}</div></div></section><section class="student-portal-panel"><div class="student-portal-panel-head"><div><h4>Latest published result</h4><p>Your most recent published academic record.</p></div>${latest?`<button class="button ghost small" data-student-result="${attr(latest.id)}">View result</button>`:""}</div><div class="student-portal-panel-body">${latest?`<div class="student-portal-result-card" style="grid-template-columns:minmax(0,1fr) auto"><div><h4>${esc(latest.academic_year_name)} • ${esc(latest.term_name)}</h4><p>${esc(latest.report_number||"Published report")}</p></div><div class="student-portal-result-score"><strong>${latest.locked?"—":`${num(latest.average,1)}%`}</strong><span>${latest.locked?"Restricted":"Average"}</span></div></div>`:`<div class="student-portal-empty"><strong>No published results yet</strong><span>Published term results will appear automatically.</span></div>`}</div></section></div>`;
   }
 
   function resultsHtml(data) {

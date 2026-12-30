@@ -746,7 +746,10 @@ function periodLabelOptions(type,selected=""){
 function openApproval(reg){
   const start=dateValue(new Date()),end=dateValue(plusDays(new Date(),120));
   openModal("Approve school and set initial licence",`<div class="pa-modal-summary"><strong>${esc(reg.school_name)}</strong><span>Initial plan: Starter · ${esc(reg.contact_name)}</span></div>
-  <form id="paApprovalForm" class="pa-form"><label class="pa-field"><span>Licence period type</span><select name="periodType"><option value="academic_term">Academic Term</option><option value="academic_year">Academic Year</option></select></label>
+  <form id="paApprovalForm" class="pa-form">
+  <p>Declared ownership · ${esc(reg.requested_ownership||"Not provided")}. Check the school's official documentation before approval.</p>
+  <label class="pa-field"><span>Verified ownership</span><select name="ownership" required><option value="">Choose verified sector</option><option value="government">Government / public</option><option value="private">Private</option></select></label>
+  <label class="pa-field"><span>Verification document reference</span><input required minlength="6" maxlength="120" name="reference"></label><label class="pa-field"><span>Licence period type</span><select name="periodType"><option value="academic_term">Academic Term</option><option value="academic_year">Academic Year</option></select></label>
   <label class="pa-field"><span>Period name</span><select name="periodLabel">${periodLabelOptions("academic_term")}</select></label>
   <div class="pa-form-grid"><label class="pa-field"><span>Coverage starts</span><input name="startsAt" type="date" value="${start}" required></label><label class="pa-field"><span>Coverage ends</span><input name="expiresAt" type="date" value="${end}" required></label></div>
   <label class="pa-field"><span>Grace period</span><select name="graceDays"><option ${Number(reg.initial_license_grace_days??14)===0?"selected":""}>0</option><option ${Number(reg.initial_license_grace_days??14)===7?"selected":""}>7</option><option ${Number(reg.initial_license_grace_days??14)===14?"selected":""}>14</option><option>30</option><option>60</option></select></label>
@@ -756,8 +759,9 @@ function openApproval(reg){
   type.addEventListener("change",()=>label.innerHTML=periodLabelOptions(type.value));
   form.addEventListener("submit",async e=>{e.preventDefault();const b=form.querySelector('button[type="submit"]'),v=Object.fromEntries(new FormData(form));b.disabled=true;try{
     const startIso=new Date(String(v.startsAt)+"T00:00:00.000Z").toISOString(),endIso=new Date(String(v.expiresAt)+"T23:59:59.999Z").toISOString();
+    if(reg.requested_ownership&&v.ownership!==reg.requested_ownership)throw Error("Ownership differs from the application. Resolve the discrepancy before approval.");
     await api().configureInitialLicense(reg.id,{periodType:v.periodType,periodLabel:v.periodLabel,startsAt:startIso,expiresAt:endIso,graceDays:Number(v.graceDays)});
-    const approval=await api().approveRegistration(reg.id);closeModal();
+    const approval=await api().approveRegistration(reg.id,{ownership:v.ownership,reference:v.reference});closeModal();
     const publicCode=String(approval?.public_school_code||"").trim();
     status(publicCode
       ?"School "+publicCode+" registered automatically. Isolated provisioning queued."

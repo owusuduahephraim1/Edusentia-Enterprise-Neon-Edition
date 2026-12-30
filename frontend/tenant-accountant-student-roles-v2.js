@@ -81,7 +81,7 @@
   function ensureAccountantFinance() {
     if(window.EdusentiaAccountant)return;
     const runtime = F(), accounts = window.EdusentiaFinanceAccounts;
-    if (!runtime || !accounts || currentRole() !== "accountant") return;
+    if (window.EdusentiaShell?.state.boot?.tenant?.verified_ownership==="government" || !runtime || !accounts || currentRole() !== "accountant") return;
 
     if (!accounts.__accountantRoleInstalledV2) {
       accounts.__accountantRoleInstalledV2 = true;

@@ -70,6 +70,7 @@
   async function certified(operation,args={}){const response=await api().certifiedRpc(operation,args);return response?.result??null;}
   function permissionEnabled(code){return Boolean(state.boot?.permissions?.[code]);}
   function featureEnabled(code){
+    if(state.boot?.tenant?.verified_ownership==="government"&&["finance_fees","finance_statements","financial_holds"].includes(code))return false;
     if(!code)return true;
     const flags=state.boot?.license?.plan?.feature_flags||{};
     if(Object.prototype.hasOwnProperty.call(flags,code))return flags[code]===true;
@@ -122,6 +123,15 @@
     // School collections have their own role and feature checks, independent of payroll.
     if(role()==="system_admin"){
       order=order.flatMap(id=>id==="insights"?[id,"school_payments"]:[id]);
+    }
+    if(state.boot?.tenant?.verified_ownership==="government"){
+      order=order.filter(id=>!["finance","school_payments"].includes(id));
+      const accounts=["accountant","accounts_office"].includes(role());
+      if(accounts||["system_admin","principal"].includes(role())){
+        const funds=window.EdusentiaFunds?.menu(role())||[];
+        const other=order.map(id=>NAV.find(x=>x.id===id)).filter(item=>item&&item.nav!==false&&can(item));
+        return accounts?[...funds,...other.filter(x=>x.id!=="dashboard")]:[...other.slice(0,1),...funds,...other.slice(1)];
+      }
     }
     const byIdMap=new Map(NAV.map(item=>[item.id,item]));
     return order.map(id=>byIdMap.get(id)).filter(item=>item&&item.nav!==false&&can(item));
@@ -1485,7 +1495,7 @@
     try{
       const fd=new FormData(form),payload={
         schoolName:fd.get("schoolName"),
-        institutionType:fd.get("institutionType"),
+        institutionType:fd.get("institutionType"),ownership:fd.get("ownership"),
         contactName:fd.get("contactName"),
         contactEmail:fd.get("contactEmail"),
         contactPhone:fd.get("contactPhone"),

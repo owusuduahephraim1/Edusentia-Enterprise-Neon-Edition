@@ -40,7 +40,7 @@
   }
 
   function isAccountant() {
-    return ["accountant","accounts_office"].includes(F()?.S?.role);
+    return window.EdusentiaShell?.state.boot?.tenant?.verified_ownership!=="government" && ["accountant","accounts_office"].includes(F()?.S?.role);
   }
 
   function formatDateTime(value) {

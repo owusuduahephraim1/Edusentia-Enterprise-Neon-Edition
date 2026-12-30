@@ -30,7 +30,7 @@
     reissueBillingOrder:(orderId,payload)=>request("/api/platform/billing/orders/"+encodeURIComponent(orderId)+"/reissue",{method:"POST",body:payload}),
     reconcileBillingOrder:(orderId)=>request("/api/platform/billing/orders/"+encodeURIComponent(orderId)+"/reconcile",{method:"POST",body:{}}),
     configureInitialLicense:(id,payload)=>request("/api/platform/registrations/"+id+"/license",{method:"POST",body:payload}),
-    approveRegistration:id=>request("/api/platform/registrations/"+id+"/approve",{method:"POST",body:{}}),
+    approveRegistration:(id,review)=>request("/api/platform/registrations/"+id+"/approve",{method:"POST",body:review}),
     denyRegistration:(id,reason)=>request("/api/platform/registrations/"+id+"/deny",{method:"POST",body:{reason}}),
     provisionTenant:(id,action="complete")=>request("/api/platform/tenants/"+id+"/provision",{method:"POST",body:{action}}),
     setTenantStatus:(id,status)=>request("/api/platform/tenants/"+id+"/status",{method:"POST",body:{status}}),
