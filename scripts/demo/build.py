@@ -80,6 +80,10 @@ def build(frontend):
             raise
         scripts = ''.join('<script>' + f.read_text().removesuffix('\n') + '</script>\n' for f in files)
     require(not re.search(r'</script(?!>\n)',scripts,re.I), 'Unexpected script terminator')
+    if "window.EdusentiaLearner=" in scripts:
+        start = scripts.index("  const path=directory?")
+        end = scripts.index("  return res.json();", start) + len("  return res.json();")
+        scripts = scripts[:start] + "  throw Error('Demo offline');" + scripts[end:]
     added = operations(scripts) - set((HERE / 'services.txt').read_text().splitlines())
     require(not added, 'Review new demo service dependencies: ' + ', '.join(sorted(added)))
     for marker in ['window.previewEnter=enter','await window.previewCheckout(chosen)','Continue to Paystack (simulation)',

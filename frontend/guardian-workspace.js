@@ -1020,14 +1020,14 @@
    catch{status.textContent="Unable to publish. Check the class and required fields."}finally{button.disabled=false}
   };
   root.querySelectorAll("[data-remove]").forEach(b=>b.onclick=async()=>{
-   if(!confirm("Withdraw this item from student view?"))return;
+   if(!await H.confirmAction("Withdraw this item from student view?"))return;
    try{await portal("withdraw",{id:data.posts[b.dataset.remove].id});if(valid())await staffBoard()}catch{status.textContent="Unable to withdraw this item."}
   });
   if(admin)root.querySelector("#lr-create").onclick=async e=>{
    const button=e.currentTarget,boxes=[...root.querySelectorAll("#lr-accounts input:checked:not(:disabled)")],out=root.querySelector("#lr-created");
    if(window.demoSchool){out.textContent="Account creation is disabled in the demo.";return}
    if(!boxes.length){status.textContent="Select at least one learner.";return}
-   if(!confirm("Create "+boxes.length+" student accounts? Copy the temporary passwords before leaving this page."))return;
+   if(!await H.confirmAction("Create "+boxes.length+" student accounts? Copy the temporary passwords before leaving this page."))return;
    button.disabled=true;a.namedItem("class").disabled=true;form.querySelector("button").disabled=true;
    for(const b of boxes){
     if(!valid())break;

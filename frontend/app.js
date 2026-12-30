@@ -137,6 +137,7 @@
       }
     }
     const byIdMap=new Map(NAV.map(item=>[item.id,item]));
+    if(state.boot?.tenant?.institution_type!=="senior_high")return order.map(id=>byIdMap.get(id)).filter(item=>item&&item.nav!==false&&can(item));
     return staffItems(order.map(id=>byIdMap.get(id)).filter(item=>item&&item.nav!==false&&can(item)));
   }
   function navLabel(item){
