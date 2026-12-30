@@ -186,11 +186,7 @@ export async function route(request:Request,env:Env,requestId:string):Promise<Re
   }
   const billingResponse=await handleSchoolBilling(request,env,master,ctx,requestId);
   if(billingResponse)return billingResponse;
-  if(sector && method==="POST" && p.startsWith("/api/ghana/")){
-    const update=await readJson<any>(request.clone());
-    if(update?.profile&&update.profile.ownership!==sector)return error("ownership_locked","Use verified school ownership",422,requestId);
-  }
-  const ghanaResponse=await handleGhanaStandards(request,sql,ctx,requestId);
+  const ghanaResponse=await handleGhanaStandards(request,sql,ctx,requestId,sector);
   if(ghanaResponse)return ghanaResponse;
   const teachingLibraryResponse=await handleTeachingLibrary(request,env,sql,ctx,requestId);
   if(teachingLibraryResponse)return teachingLibraryResponse;

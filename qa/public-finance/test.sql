@@ -40,7 +40,9 @@ begin
   if k='excess' then begin perform app.public_finance(x);raise exception 'overspend';exception when sqlstate '55000' then null;end;
   elsif k='returned' then perform app.public_finance(x||'{"op":"return"}');
   else perform app.public_finance(x);end if;
-  if k='grant' then perform app.public_finance(x||'{"op":"reconcile"}');end if;
+  if k='grant' then
+   begin perform app.public_finance(x);raise exception 'Repeated approval';exception when sqlstate '55000' then null;end;
+   perform app.public_finance(x||'{"op":"reconcile"}');end if;
  end loop;
  x:=app.public_finance(v);
  assert x->>'pending'='1' and x->>'total'='8' and x->>'unmatched'='3' and x#>>'{approved,pta}'='100.50';

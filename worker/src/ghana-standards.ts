@@ -124,7 +124,7 @@ async function read(sql:Sql,ctx:SessionContext){
   return original(rows?.[0]?.profile);
 }
 export async function handleGhanaStandards(
-  request:Request,sql:Sql,ctx:SessionContext,requestId:string
+  request:Request,sql:Sql,ctx:SessionContext,requestId:string,verifiedOwnership?:string|null
 ):Promise<Response|null>{
   const path=new URL(request.url).pathname;
   if(!path.startsWith("/api/ghana/"))return null;
@@ -256,6 +256,7 @@ export async function handleGhanaStandards(
     if(!Number.isInteger(revision)||revision<0||revision>100000)
       return error("validation_error","A valid configuration revision is required",422,requestId);
     const profile=normalize(data?.profile,revision,ctx.userId);
+    if(verifiedOwnership&&profile.ownership!==verifiedOwnership)return error("ownership_locked","Use verified school ownership",422,requestId);
     const [updated]=await tenantTx<any[]>(sql,ctx,txn=>[
       (txn as any).query("update app.tenants set settings=jsonb_set(coalesce(settings,'{}'::jsonb),"+
         "'{ghana_standards}',$1::jsonb,true),updated_at=now() where id=$2::uuid "+
