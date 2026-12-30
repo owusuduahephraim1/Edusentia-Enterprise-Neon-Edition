@@ -146,6 +146,18 @@ async function profiles(browser,width){
     const actual=await page.evaluate(()=>[demoSchool.data.tenant.verified_ownership,EdusentiaSHS.eligible(),demoSchool.key,EdusentiaShell.featureEnabled('finance_fees')]);
     assert.deepEqual(actual,[gov?'government':'private',shs,'edusentia.school.sandbox.3.'+school,!gov]);
     if(role==='system_admin'){
+      if(learner){
+       assert.equal(await page.locator('[data-view="shs_board"]').count(),shs?1:0);
+       if(shs){
+        await page.evaluate(()=>EdusentiaShell.navigate('shs_board'));
+        await page.locator('#lr-create').waitFor();
+        await page.locator('.lr-form select[name=kind]').selectOption('resource');
+        await page.locator('.lr-form input[name=title]').fill('Study outline');
+        await page.locator('.lr-form textarea').fill('Revise the chapter on gravity.');
+        await page.locator('.lr-form button').click();
+        await page.locator('[data-remove]').first().waitFor();
+       }
+      }
       await page.evaluate(()=>EdusentiaShell.navigate('ghana_standards'));
       const field=page.locator('#ghForm select[name=ownership]');
       await field.waitFor();
@@ -192,6 +204,7 @@ async function profiles(browser,width){
       for(const section of ['profile','results','progress','assignment','resource','attendance','schedule','calendar','readiness']){
         await page.evaluate(s=>EdusentiaShell.navigate("learner_"+s),section);
         await page.locator('.lr .gw-card').first().waitFor();
+        if(section==='resource')assert.match(await page.locator('.lr').innerText(),/Study outline/);
         assert.doesNotMatch(await page.locator('.lr').innerText(),/Yaw Ofori|Unable to display/);
         assert.ok(await page.evaluate(()=>document.querySelector('.lr').scrollWidth<=document.querySelector('.lr').clientWidth+3),section);
       }
