@@ -72,7 +72,7 @@
      }finally{host.remove();}
    }
 -  function publicVerificationUrl(token,school){
-+  function publicVerificationUrl(token,school){return "DEMO ONLY - SUNRIDGE ACADEMY - NOT VALID";
++  function publicVerificationUrl(token,school){return "DEMO ONLY - "+window.demoProfile.schoolName+" - NOT VALID";
      if(!UUID.test(clean(token)))throw new Error("A published report must have a valid verification token.");
      const url=new URL("https://verify.edusentia.com/");
 --- a/canonical-report-card-v1.js
@@ -150,12 +150,12 @@
 +              box(0,0,1240,1754,'white');box(0,0,1240,250,navy);
 +              for(let i=0;i<5;i++){g.beginPath();g.arc(1200,-80,200+i*53,0,Math.PI*2);g.strokeStyle='#16396b';g.lineWidth=3;g.stroke()}
 +              g.drawImage(logo,68,42,98,98);
-+              label('SUNRIDGE ACADEMY',188,83,35,'white');label('ACCRA, GHANA    /    SCHOOL PROSPECTUS',189,121,19,gold);
++              label(window.demoProfile.schoolName.toUpperCase(),188,83,29,'white');label('ACCRA, GHANA    /    SCHOOL PROSPECTUS',189,121,19,gold);
 +              label(snap.academic_year.name,1168,89,34,'white',true,290,true);
 +              label(p.title,72,210,54,'white',true,700);
 +              label(rangeLabel(p.class_range),1168,205,26,'#d6ecff',true,380,true);
 +              box(0,250,1240,110,'white');box(0,250,1240,8,gold);box(72,1634,1096,2,'#ccd9e8');
-+              label('Sunridge Academy    /    office@sunridge.invalid',72,1685,21,navy);
++              label(window.demoProfile.schoolName+'    /    office@sunridge.invalid',72,1685,21,navy);
 +              label('DEMO ONLY    •    '+title(p.status).toUpperCase()+'    /    '+String(pages.length).padStart(2,'0'),1168,1685,20,teal,true,500,true);
 +              y=295;
 +            }
@@ -190,7 +190,7 @@
 +          };
 +          if(!preview)return await download();
 +          const editor=byId("prospectusEditForm");if(editor){const view=document.createElement("dialog");view.style.cssText="padding:12px;border:0;border-radius:14px;width:min(800px,94vw);max-height:90vh;overflow:auto";view.innerHTML='<div style="position:sticky;top:0;background:white;padding:8px"><button class="button ghost">Back to editor</button> <button class="button primary">Download PDF</button></div>'+pages.map(page=>'<img alt="Prospectus page" style="width:100%" src="'+page.toDataURL("image/jpeg",.95)+'">').join("");document.body.append(view);view.querySelector("button").onclick=()=>view.close();view.querySelector(".primary").onclick=download;view.onclose=()=>view.remove();view.showModal();return}
-+          openModal("School Prospectus",record(selected[0]).title+" • Sunridge Academy",pages.map(page=>'<img alt="Prospectus page" style="display:block;width:100%;height:auto" src="'+page.toDataURL('image/jpeg',.95)+'">').join(''),'<button class="button ghost" id="guideClose">Close</button><button class="button primary" id="guideSave">Download PDF</button>');
++          openModal("School Prospectus",record(selected[0]).title+" • "+window.demoProfile.schoolName,pages.map(page=>'<img alt="Prospectus page" style="display:block;width:100%;height:auto" src="'+page.toDataURL('image/jpeg',.95)+'">').join(''),'<button class="button ghost" id="guideClose">Close</button><button class="button primary" id="guideSave">Download PDF</button>');
 +          byId('guideClose').onclick=closeModal;byId('guideSave').onclick=download;
 +        }catch(e){notify('Prospectus unavailable',friendly(e),'error')}
 +      };

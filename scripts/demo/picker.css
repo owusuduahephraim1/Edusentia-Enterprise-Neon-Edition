@@ -1,0 +1,12 @@
+#lobby .demo-choices{background:white;border:1px solid #dbe6f5;box-shadow:0 6px 22px #12376009;margin:20px 0;padding:20px;border-radius:18px;display:grid;grid-template-columns:1fr 1fr 1.45fr;gap:22px;align-items:center;scroll-margin:12px}
+#lobby .demo-choices fieldset{margin:0;padding:0;border:0;min-width:0}
+#lobby .demo-choices legend{font-size:14px;color:#17375e;font-weight:700;margin-bottom:8px}
+#lobby .demo-choices fieldset div{display:flex;gap:4px;background:#eef4fc;border-radius:13px;padding:4px}
+#lobby .demo-choices button{flex:1;border:0;min-height:44px;color:#244d7c;font-weight:650;font-size:14px;padding:6px;background:transparent;border-radius:10px}
+#lobby .demo-choices button[aria-pressed=true]{background:#115ac4;color:white;box-shadow:0 3px 8px #163d782b}
+#lobby .demo-selected{display:grid;gap:3px;padding-left:20px;border-left:1px solid #dbe6f5;line-height:1.4}
+#lobby .demo-selected strong{font-size:18px}
+#lobby .demo-selected small{color:#087255;font-size:12px;font-weight:700}
+#lobby .demo-selected span{color:#465e79;font-size:13px}
+@media(max-width:940px){#lobby .demo-choices{grid-template-columns:1fr 1fr;gap:14px;padding:16px}#lobby .demo-selected{grid-column:1/-1;border:0;padding:0}}
+@media(max-width:600px){#lobby .demo-choices{grid-template-columns:1fr}#lobby .demo-selected{border-top:1px solid #dbe6f5;padding-top:12px}}
