@@ -208,6 +208,12 @@ async function profiles(browser,width){
         await page.locator('.lr .gw-card').first().waitFor();
         if(section==='results')await page.getByText('Examination',{exact:true}).first().waitFor();
         if(section==='readiness')await page.getByText('University admission guidance · Ghana',{exact:true}).waitFor();
+        if(html.includes('class="lr-banner"')){
+          await page.locator('.lr .lr-banner').waitFor();
+          if(section==='results')assert.ok(await page.locator('.lr-score progress').count()>1);
+          if(section==='schedule')assert.ok(await page.locator('.lr-week .lr-lesson').count()>1);
+          if(section==='profile'||section==='attendance')assert.equal(await page.locator('.lr-four .lr-item').count(),4);
+        }
         if(section==='resource')assert.match(await page.locator('.lr').innerText(),/Study outline/);
         assert.doesNotMatch(await page.locator('.lr').innerText(),/Yaw Ofori|Unable to display/);
         assert.ok(await page.evaluate(()=>document.querySelector('.lr').scrollWidth<=document.querySelector('.lr').clientWidth+3),section);
