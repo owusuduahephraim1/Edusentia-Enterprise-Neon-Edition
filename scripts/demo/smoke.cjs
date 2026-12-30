@@ -142,6 +142,11 @@ async function profiles(browser,width){
     const actual=await page.evaluate(()=>[demoSchool.data.tenant.verified_ownership,EdusentiaSHS.eligible(),demoSchool.key,EdusentiaShell.featureEnabled('finance_fees')]);
     assert.deepEqual(actual,[gov?'government':'private',shs,'edusentia.school.sandbox.3.'+school,!gov]);
     if(role==='system_admin'){
+      await page.evaluate(()=>EdusentiaShell.navigate('ghana_standards'));
+      const field=page.locator('#ghForm select[name=ownership]');
+      await field.waitFor();
+      assert.equal(await field.inputValue(),gov?'government':'private');
+      assert.ok(await field.isDisabled());
       await page.evaluate(()=>EdusentiaShell.navigate('academics'));
       await page.locator('#academicPanel').waitFor();
       const tab=page.locator('[data-institution-academic-tab="shs-programmes"]');
@@ -150,8 +155,15 @@ async function profiles(browser,width){
         for(const i of [1,2,3])await page.locator('.sp-tabs button').nth(i).click();
         await page.locator('[name="candidate"]').selectOption({index:1});
         await page.locator('.sp-evidence .sp-row').first().waitFor();
+        await page.evaluate(async()=>{
+          await EdusentiaApi.shsAction('place',{student_id:'test-2',academic_year_id:'year',programme_id:'p1',level_id:'p11',class_id:'class',choices:['s7','s8','s9']});
+          await EdusentiaApi.shsAction('schedule',{academic_year_id:'year',class_id:'class',programme_id:'p0',subject_id:'s4',teacher_id:'owner',day_of_week:'Monday',period_start:'13:00',period_end:'13:45'});
+        });
         assert.ok(await page.evaluate(async()=> (await sampleReport()).size>10000));
       }else assert.equal(await tab.count(),0);
+    }
+    if(role==='class_teacher'&&shs){
+      assert.deepEqual(await page.evaluate(()=>[demoSchool.rows[2].shs_plan.programme,demoSchool.db.paths.lessons.length]),['General Arts',1]);
     }
     if(role==='accountant'&&gov){
       await page.locator('.pf-stats').waitFor();
