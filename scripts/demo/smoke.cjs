@@ -143,6 +143,21 @@ async function profiles(browser,width){
     console.log('Profile',school,width,role);
     await page.goto(origin+'?school='+school+'#'+role);
     await page.waitForFunction(r=>window.EdusentiaShell?.role()===r&&document.querySelector('#syncLabel')?.textContent==='Demo',role);
+    const bell=page.locator('#notificationButton > svg.demo-bell');
+    await bell.waitFor({state:'visible'});
+    assert.ok(await bell.evaluate(svg=>{
+      const rect=svg.getBoundingClientRect(),path=svg.querySelector('path');
+      return rect.width>=18&&rect.height>=18&&rect.right<=innerWidth&&path.getTotalLength()>30&&
+        !['none','transparent','rgba(0, 0, 0, 0)'].includes(getComputedStyle(path).stroke);
+    }),school+' '+role+' bell');
+    if(role==='parent_guardian'||role==='student'){
+      await page.evaluate(()=>EdusentiaShell.setUnread(3));
+      assert.equal(await page.locator('#notificationBadge').innerText(),'3');
+      assert.ok(await bell.isVisible());
+      await page.evaluate(()=>EdusentiaShell.setUnread(0));
+      assert.ok(await page.locator('#notificationBadge').isHidden());
+      assert.ok(await bell.isVisible());
+    }
     const actual=await page.evaluate(()=>[demoSchool.data.tenant.verified_ownership,EdusentiaSHS.eligible(),demoSchool.key,EdusentiaShell.featureEnabled('finance_fees')]);
     assert.deepEqual(actual,[gov?'government':'private',shs,'edusentia.school.sandbox.3.'+school,!gov]);
     if(role==='system_admin'){
