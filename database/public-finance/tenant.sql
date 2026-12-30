@@ -64,6 +64,11 @@ begin
  or coalesce(current_setting('app.aal',true)::int,0)<2
  or not exists(select from app.verified_sector where tenant_id=school and ownership='government') then
  raise exception 'Verified public school staff and MFA required' using errcode='42501';end if;
+ -- Enforce the same directory, plan, finance permission and write checks as private accounting.
+ if public.finance_require_access('finance_fees',op is distinct from 'list',array['accountant','principal','system_admin'])
+    is distinct from (case when staff='accounts_office' then 'accountant' else staff end) then
+   raise exception 'Finance role mismatch' using errcode='42501';
+ end if;
  if y is null or y not between 2000 and 2100 or length(payload::text)>2500 then raise exception 'Invalid period or record' using errcode='22023';end if;
  if op='list' then
   select jsonb_build_object('total',count(*),'pending',count(*) filter(where state='pending'),

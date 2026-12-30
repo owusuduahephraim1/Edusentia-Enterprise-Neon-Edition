@@ -7,6 +7,8 @@ create table platform.school_registrations(id uuid primary key, status text);
 create table app.tenants(id uuid primary key,institution_type text);
 create table finance.invoices(id int);
 create table public.finance_hold_overrides(id int);
+-- Minimal function contract for the unit test. The authenticated suite runs the real finance access function.
+create function public.finance_require_access(text,boolean,text[]) returns text language sql as $$ select current_setting('app.role') $$;
 create table school_test(id uuid default gen_random_uuid());
 insert into school_test default values;
 insert into app.tenants select id,'basic_jhs' from school_test;

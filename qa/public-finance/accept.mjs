@@ -40,6 +40,7 @@ await owner(master,async m=>{
     const {rows:[u]}=await c.query("insert into authn.users(email,display_name) values($1,'Synthetic staff') returning id",[email]);
     await c.query("insert into app.tenant_memberships(tenant_id,user_id,role,status,mfa_required) values($1,$2,$3,'active',true)",[s.id,u.id,role]);
     await c.query("insert into public.profiles(id,full_name,role) values($1,'Synthetic staff',$2) on conflict(id) do update set role=excluded.role",[u.id,role]);
+    if(role==='accountant')await c.query("insert into public.accounts_office_staff(profile_id,staff_no,full_name,finance_role,job_title,active) values($1,'QA-AC-01','Synthetic Accountant','accountant','Accountant',true)",[u.id]);
     await c.query("insert into authn.password_credentials(user_id,password_hash,password_salt,algorithm,password_changed_at) values($1,$2,$3,'scrypt-n32768-r8-p1',now())",[u.id,hash,salt]);
    }
    await m.query('insert into platform.tenant_control(registration_id,tenant_id,tenant_code,school_name,database_name,email) values($1,$1,$2,$3,$4,$5)',[s.id,s.code,s.name,db,email]);
@@ -87,6 +88,9 @@ try{
    const initial=await ledger('list');assert.ok(initial.rows,initial.why);
    if(s.role==='accountant'){
     assert.equal(initial.total,0);
+    await owner(s.db,c=>c.query('update public.accounts_office_staff set active=false'));
+    assert.equal((await ledger('list')).denied,403);
+    await owner(s.db,c=>c.query('update public.accounts_office_staff set active=true'));
     pending=await ledger('record',{requestId:crypto.randomUUID(),kind:'grant',purpose:'Synthetic materials',fund:'General',amount:'125.25',reference:'QA-FUND-1'});
     assert(pending.id,pending.why);
     assert.equal((await ledger('approve',{id:pending.id,note:'Self approval'})).denied,403);
