@@ -7,7 +7,7 @@ on:
     paths: ["public-site/**","scripts/demo/**","scripts/validate-public-site.mjs","scripts/check-public-visual.mjs","scripts/build-public-slideshow.sh","scripts/stage-native-downloads.sh","tests/public-site-install-options.test.mjs","tests/android-update-delivery.test.mjs",".github/workflows/deploy-public-site.yml"]
   workflow_dispatch:
   workflow_run:
-    workflows: ["Deploy GitHub Pages", "Publish Android APK and Windows EXE Downloads", "Publish Native Windows EXE and MSI v7.6.0 (OWNER-PROTECTED)", "Publish Edusentia Android v7.6.2 after physical acceptance (OWNER-PROTECTED)"]
+    workflows: ["Deploy Cloudflare Application Pages", "Publish Android APK and Windows EXE Downloads", "Publish Native Windows EXE and MSI v7.6.0 (OWNER-PROTECTED)", "Publish Edusentia Android v7.6.2 after physical acceptance (OWNER-PROTECTED)"]
     types: [completed]
 permissions: {contents: read}
 concurrency:
@@ -39,6 +39,8 @@ jobs:
             echo 'ready=false' >> "$GITHUB_OUTPUT"
             echo '::notice::Native Windows MSI not published yet. Preserve current public downloads; skip Pages cutover.'
           fi
+      - name: Check release selection with synthetic workflow results
+        run: bash scripts/demo/test-release.sh
       - name: Find last verified school application deployment
         id: release
         env:
@@ -76,6 +78,7 @@ jobs:
           node scripts/check-public-visual.mjs
           node --test tests/public-site-install-options.test.mjs tests/android-update-delivery.test.mjs
   deploy:
+    permissions: {contents: read, actions: read}
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.check.outputs.native_release_ready == 'true'
     runs-on: ubuntu-latest
     needs: [check]
@@ -102,6 +105,10 @@ jobs:
           set -euo pipefail
           echo "$DEMO_HASH  public-site/demo/index.html" | sha256sum -c -
           test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          # Avoid publishing an older demo if a newer verified app finished during QA.
+          selected=$(mktemp)
+          GITHUB_OUTPUT="$selected" bash scripts/demo/release.sh
+          grep -Fxq 'sha=${{ needs.check.outputs.release }}' "$selected"
       - name: Stage deploy assets and verified native releases
         env:
           GH_TOKEN: ${{ github.token }}
