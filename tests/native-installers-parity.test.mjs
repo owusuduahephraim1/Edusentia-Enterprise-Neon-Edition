@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 
 const read=p=>fs.readFileSync(p,"utf8");
-const URL="https://owusuduahephraim1.github.io/Edusentia-Enterprise-Neon-Edition/";
+const URL="https://app.edusentia.com/";
 const WINDOWS_URL="https://app.edusentia.com/";
 
 test("Neon Windows package stays separate from the Supabase native identity",()=>{
@@ -28,8 +28,8 @@ test("Neon Android package is independently installable and targets only the Neo
   assert.match(gradle,/com\.google\.android\.play:app-update:2\.1\.0/);
   assert.match(main,/AppUpdateManagerFactory\.create\(this\)/);
   assert.match(main,/AppUpdateType\.IMMEDIATE/);
-  assert.match(manifest,/android:host="owusuduahephraim1\.github\.io"/);
-  assert.match(manifest,/android:pathPrefix="\/Edusentia-Enterprise-Neon-Edition"/);
+  assert.match(manifest,/android:host="app\.edusentia\.com"/);
+  assert.match(manifest,/android:pathPrefix="\/"/);
 });
 
 test("native installer workflow produces MSI EXE and an installable APK",()=>{

@@ -25,7 +25,8 @@ function environment(window, overrides={}) {
   return {api:window.EdusentiaNativeDownloads,context,Link};
 }
 
-test("Android streams the generated file, opens save, and waits for native completion",async()=>{
+for (const location of [origin, {origin:"https://app.edusentia.com",pathname:"/"}])
+test(`${location.origin} ` + "Android streams the generated file, opens save, and waits for native completion",async()=>{
   const messages=[];
   let listener=()=>{};
   const android={
@@ -38,7 +39,7 @@ test("Android streams the generated file, opens save, and waits for native compl
       })}));
     }
   };
-  const {api}=environment({EdusentiaAndroidDownloads:android});
+  const {api}=environment({EdusentiaAndroidDownloads:android},{location});
   assert.equal(api.supported,true);
   const result=await api.saveBlob("attendance.pdf",new Blob(["%PDF-1.4\nTest"],{type:"application/pdf"}));
   assert.equal(result.saved,true);
@@ -117,4 +118,15 @@ test("Native hosts use OS save dialogs with restricted permissions and avoid fal
   assert.match(parity,/EdusentiaNativeDownloads\.saveBlob/);
   assert.match(attendance,/const result=await P\.downloadBlob\(filename,pdf\)/);
   assert.match(attendance,/if\(!result\?\.saved\)throw new Error/);
+});
+
+test("Native saves reject unrelated hosts, ports and legacy sibling paths",()=>{
+  for (const location of [
+    {origin:origin.origin,pathname:"/"},
+    {origin:"https://app.edusentia.com:8443",pathname:"/"},
+    {origin:"https://app.edusentia.com.example.org",pathname:"/"}
+  ]) {
+    const {api}=environment({EdusentiaAndroidDownloads:{postMessage(){}}},{location});
+    assert.equal(api.supported,false);
+  }
 });
