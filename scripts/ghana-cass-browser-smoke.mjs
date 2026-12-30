@@ -253,8 +253,7 @@ try{
   await ghanaPilot.locator('input[name="cassPilotEnabled"]').waitFor();
   assert.equal(await ghanaPilot.locator('input[name="cassPilotEnabled"]').isChecked(),false,
     "SHS CASS must be off by default in the Ghana Standards configuration");
-  // Nursery is a separate level, not automatically conflated with KG.
-  await ghanaPilot.locator('input[name="levels"][value="NURSERY"]').check();
+  assert.equal(await ghanaPilot.locator('input[name="levels"][value="NURSERY"]').count(),0);
   await ghanaPilot.locator('input[name="cassPilotEnabled"]').check();
   await ghanaPilot.locator('input[name="cassPolicyReference"]').fill("QA-SCHOOL-PRIVACY-RETENTION-2027");
   await ghanaPilot.locator('input[name="cassApprovalReference"]').fill("QA-SCHOOL-APPROVAL-MINUTES-2027");
@@ -262,7 +261,7 @@ try{
   await ghanaPilot.waitForFunction(()=>window.PILOT_TEST.saves.length===1);
   const saved=await ghanaPilot.evaluate(()=>window.PILOT_TEST.saves[0]);
   assert.equal(saved.profile.cassPilot.enabled,true);
-  assert.ok(saved.profile.levels.includes("NURSERY"));
+  assert.deepEqual(saved.profile.levels,["SHS"]);
   assert.ok(saved.profile.levels.includes("SHS"));
   assert.equal(saved.profile.cassPilot.policyReference,"QA-SCHOOL-PRIVACY-RETENTION-2027");
   assert.equal(saved.profile.cassPilot.approvalReference,"QA-SCHOOL-APPROVAL-MINUTES-2027");
@@ -276,6 +275,22 @@ try{
     "The Principal may inspect but cannot change the pilot activation");
   assert.equal(await ghanaPilot.locator("#ghSave").count(),0,
     "Only the School System Administrator may save the school privacy decision");
+  // Use a separate Basic school fixture for the Nursery and KG boundary.
+  await ghanaPilot.evaluate(async()=>{
+    const t=window.PILOT_TEST;
+    t.role="system_admin";
+    t.profile={...t.profile,revision:0,levels:["PRIMARY"],cassPilot:{enabled:false}};
+    t.saves=[];
+    window.EdusentiaShell.state.boot.tenant={institution_type:"basic_jhs",academic_paths_enabled:true,settings:{ghana_standards:t.profile}};
+    await t.view.render();
+  });
+  assert.equal(await ghanaPilot.locator('[name="cassPilotEnabled"],[name="levels"][value="SHS"]').count(),0);
+  await ghanaPilot.locator('input[name="levels"][value="NURSERY"]').check();
+  await ghanaPilot.locator("#ghSave").click();
+  await ghanaPilot.waitForFunction(()=>window.PILOT_TEST.saves.length===1);
+  const basic=await ghanaPilot.evaluate(()=>window.PILOT_TEST.saves[0].profile);
+  assert.deepEqual(basic.levels,["NURSERY","PRIMARY"]);
+  assert.equal(basic.cassPilot.enabled,false);
   await ghanaPilot.close();
 
   console.log("Ghana CASS synthetic Chromium: protected UI, default-off activation, policy references, independent reviews, transfer corrections and XSS escape passed.");
