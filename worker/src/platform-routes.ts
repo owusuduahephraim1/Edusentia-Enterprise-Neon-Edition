@@ -79,9 +79,10 @@ export async function platformRoute(request:Request,env:Env,requestId:string):Pr
     const school=String(b.schoolName||"").trim().slice(0,200),name=String(b.contactName||"").trim().slice(0,160),email=String(b.contactEmail||"").trim().toLowerCase().slice(0,254);
     const phone=String(b.contactPhone||"").trim().slice(0,60),country=String(b.country||"").trim().slice(0,100),institutionType=String(b.institutionType||"basic_jhs").trim().toLowerCase();
     const allowed=new Set(["basic_jhs","senior_high"]);
+    if(!["government","private"].includes(b.ownership))return error("invalid_ownership","Select public or private ownership",422,requestId);
     if(school.length<2||name.length<2||!/^\S+@\S+\.\S+$/.test(email)||!allowed.has(institutionType))return error("invalid_registration","Enter valid school and contact details",422,requestId);
     try{
-      const rows=await sql`insert into platform.school_registrations(school_name,contact_name,contact_email,contact_phone,country,requested_plan_code,institution_type,status) values(${school},${name},${email},${phone},${country},'starter',${institutionType},'pending') returning id,status,created_at,requested_plan_code,institution_type`;
+      const rows=await sql`insert into platform.school_registrations(school_name,contact_name,contact_email,contact_phone,country,requested_plan_code,institution_type,requested_ownership,status) values(${school},${name},${email},${phone},${country},'starter',${institutionType},${b.ownership},'pending') returning id,status,created_at,requested_plan_code,institution_type`;
       return json({ok:true,registration:rows[0]},201);
     }catch(e:any){
       if(String(e?.code||"")==="23505")return error("registration_already_open","A registration is already open for this contact email",409,requestId);
@@ -337,7 +338,11 @@ export async function platformRoute(request:Request,env:Env,requestId:string):Pr
           and password_hash is not null and password_salt is not null limit 1`;
       if(!verified[0])return error("applicant_not_verified","School approval requires the applicant's verified email and password setup",409,requestId);
     }
-    const rows=await sql`select platform.approve_registration(${id}::uuid,${ctx.userId}::uuid) result`;
+    const review=await readJson<any>(request);
+    const [,rows]=await sql.transaction(tx=>[
+      tx`select platform.review_ownership(${id}::uuid,${ctx.userId}::uuid,${String(review?.ownership||"")},${String(review?.reference||"")})`,
+      tx`select platform.approve_registration(${id}::uuid,${ctx.userId}::uuid) result`
+    ]);
     const approved=(rows[0] as any)?.result||{ok:true};
     // The public alias is minted atomically by the database's protected
     // tenant-insert trigger; the existing canonical code remains authoritative
