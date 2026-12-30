@@ -36,11 +36,17 @@ try{
     const result=await page.evaluate(async params=>{
       const published=params.status==="published";
       const direct=published&&params.method!=="principal_approved";
-      const words=[],rules=[];
+      const words=[],rules=[],subjectText=[];
       const proto=CanvasRenderingContext2D.prototype,write=proto.fillText,edge=proto.lineTo,move=proto.moveTo;
       let startX;
       proto.moveTo=function(x,y){startX=x;return move.call(this,x,y)};
-      proto.fillText=function(v,...rest){words.push(String(v));return write.call(this,v,...rest)};
+      proto.fillText=function(v,...rest){
+        words.push(String(v));
+        if(/^(English Language|Religious|Education|Moral|\(RME\))/.test(v)){
+          subjectText.push({value:v,font:this.font,width:this.measureText(v).width,limit:rest[2]});
+        }
+        return write.call(this,v,...rest);
+      };
       proto.lineTo=function(x,y){if(startX===18.5&&x===576.75&&y>189&&y<=427)rules.push(y);return edge.call(this,x,y)};
       const student={id:"00000000-0000-4000-8000-000000000011",
         full_name:"Synthetic Learner",admission_no:"DEMO-STU-001",
@@ -48,7 +54,7 @@ try{
         next_term_begins:"2027-01-11",photo_url:params.studentPhoto?"tenants/synthetic/photo.png":""};
       const subjects=Array.from({length:params.count},(_,i)=>({
         subject_id:"subject-"+i,subject_name:["English Language","Mathematics","History",
-          "RME","Science","Computing (ICT)","Creative Arts","Ghanaian Language (TWI)",
+          "Religious & Moral Education (RME)","Science","Computing (ICT)","Creative Arts","Ghanaian Language (TWI)",
           "French","Music","Robotics","Agriculture"][i]||"Synthetic Subject "+(i+1),
         result_id:"result-"+i,grade:String(i%9+1),
         remark:["Excellent","Very Good","Good","High Average","Average",
@@ -91,6 +97,10 @@ try{
       if(params.method==="teacher_direct")window.classFixture={editor,deps};
       const pdf=await window.EdusentiaReportTemplate.generate(editor,deps);
       proto.fillText=write;proto.lineTo=edge;proto.moveTo=move;
+      const english=subjectText.find(t=>t.value==="English Language");
+      const rme=subjectText.filter(t=>t.value!=="English Language");
+      if(params.count>=4&&(!english||rme.length!==2||rme.map(t=>t.value).join(" ")!=="Religious & Moral Education (RME)"||
+        rme.some(t=>t.font!==english.font||t.width>t.limit)))throw Error("Subject label lost text, shrank or overflowed: "+JSON.stringify(subjectText));
       if(rules.length!==params.count)throw Error("Unexpected score grid boundaries: "+JSON.stringify(rules));
       if(!words.includes("Principal's Comment")||words.some(s=>/\(automatic\)/i.test(s)))throw Error("Wrong principal comment heading");
       if(published&&!words.includes("Synthetic Principal"))throw Error("School signatory missing");
