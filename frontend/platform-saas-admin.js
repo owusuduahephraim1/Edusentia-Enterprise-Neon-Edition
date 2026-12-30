@@ -33,6 +33,7 @@ const titles={
   provisioning:["Provisioning","New school setup and verification"],
   plans:["Plans","Subscription plans for schools"],
   packages:["Package Distribution","Signed Neon tenant packages and Cloudflare R2 lifecycle"],
+  security:["Security Centre","Administrator assurance, recovery requests and school access"],
   health:["Platform Health","Release gate, tenant health and operational audit"]
 };
 let paStatusFade=null,paStatusClear=null;

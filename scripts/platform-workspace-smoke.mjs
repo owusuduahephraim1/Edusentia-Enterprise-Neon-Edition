@@ -54,7 +54,7 @@ for(const width of [1440,390,1024,320]){
     if(info.width>width+1||info.overflow.length)errors.push([width,view,info]);
     assert.doesNotMatch(await text(),/32100000-1111|abcdef01abcdef01|"healthy":|undefined|\[object Object\]|NaN/);
   };
-  for(const [view,target] of Object.entries({overview:".four",tenants:'[data-list="tenants"]',registrations:".review",capacity:".pw-number",licensing:'[data-renewal-action="draft"]',notifications:'[data-list="email"]',provisioning:".pw-job",plans:".pw-price",packages:".pw-feature h2",health:".pw-ring"})){
+  for(const [view,target] of Object.entries({overview:".four",tenants:'[data-list="tenants"]',registrations:".review",capacity:".pw-number",licensing:'[data-renewal-action="draft"]',notifications:'[data-list="email"]',provisioning:".pw-job",plans:".pw-price",packages:".pw-feature h2",security:".pw-metrics",health:".pw-ring"})){
     if(width<=820)await click("#paMobileMenuButton");
     await click('#paPlatformNav [data-view="'+view+'"]');
     await $(target).first().waitFor();
@@ -120,11 +120,12 @@ for(const width of [1440,390,1024,320]){
       await click('[data-pw="copy"]');
       assert.equal(await page.evaluate(()=>window.copied),"abcdef01".repeat(8));
     }
+    if(view==="security"){assert.match(await text(),/Account recovery/);assert.match(await text(),/Current session/);assert.doesNotMatch(await text(),/MFA verified/);}
     if(view==="health")assert.match(await text(),/Storage ✓/);
   }
   await click("#paRefresh");await $(".pw-ring").waitFor();
   await page.close();
 }
 assert.deepEqual(errors,[]);
-console.log("PASS ten Super Admin pages, licensing tabs, actions and responsive navigation");
+console.log("PASS eleven Super Admin pages, licensing tabs, actions and responsive navigation");
 }finally{await browser.close();}
