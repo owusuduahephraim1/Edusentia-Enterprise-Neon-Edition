@@ -42,3 +42,25 @@ jobs:
           npm install --prefix qa/public-finance --no-save --ignore-scripts playwright@1.65.1
           CHROME_BIN="$(command -v google-chrome)" node qa/public-finance/browser.cjs
           npm run verify:pages
+  authenticated:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 9
+    strategy:
+      fail-fast: false
+      matrix:
+        basic: [private,government]
+    env:
+      BASIC_SECTOR: ${{ matrix.basic }}
+      SHS_SECTOR: ${{ matrix.basic == 'private' && 'government' || 'private' }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Install the scoped academic baseline on disposable schools only
+        run: |
+          git archive c4c1a2542ccac77c2484010795641079b17313ba database/reference-compat | tar -x
+          npm install --prefix qa/public-finance --no-save --ignore-scripts esbuild@0.25.12 pg@8.16.3 otpauth@9.4.1 playwright-core@1.56.1 jszip@3.10.1 @noble/hashes@2.0.1
+          bash qa/public-finance/lifecycle.sh
