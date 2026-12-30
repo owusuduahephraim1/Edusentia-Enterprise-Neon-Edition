@@ -1,0 +1,20 @@
+name: Isolated public finance acceptance
+on:
+  push:
+    branches: [qa/public-finance-20261230]
+  pull_request:
+    paths: ['database/public-finance/**','qa/public-finance/**','frontend/public-finance.*']
+permissions:
+  contents: read
+jobs:
+  ledger:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: |
+          sudo systemctl start postgresql
+          sudo -u postgres createdb finance_qa
+          sed -e "/master.sql/r database/public-finance/master.sql" -e "/tenant.sql/r database/public-finance/tenant.sql" -e "/^\\\\ir/d" qa/public-finance/test.sql | sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d finance_qa
