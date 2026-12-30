@@ -57,7 +57,7 @@
           <table><thead><tr><th>Description</th><th style="text-align:right">Amount</th></tr></thead><tbody><tr><td>${esc(inv.description||'Term fee')}</td><td style="text-align:right">${esc(money(inv.issued_amount))}</td></tr></tbody></table>
           <section class="invoice-summary"><div class="invoice-card"><span>Invoice amount</span><strong>${esc(money(inv.issued_amount))}</strong></div><div class="invoice-card"><span>Paid</span><strong>${esc(money(account.paid))}</strong></div><div class="invoice-card"><span>Outstanding</span><strong>${esc(money(account.balance))}</strong></div></section>
           <h3>Allocated payments and adjustments</h3><table><thead><tr><th>Date</th><th>Receipt / Entry</th><th>Method</th><th>Reference</th><th style="text-align:right">Amount</th></tr></thead><tbody>${allocations}</tbody></table>
-          <footer class="invoice-footer">${esc(school.report_footer||'Computer-generated finance record from Edusentia Enterprise.')} • ${esc(school.tenant_code||'')}</footer>
+          <footer class="invoice-footer">${esc(school.report_footer||'Computer-generated finance record from Edusentia Enterprise.')} • ${esc((window.EdusentiaShell?.displaySchoolCode?.(school.tenant_code)||school.tenant_code)||'')}</footer>
         </article>`;
       printHtml(`Invoice ${inv.invoice_no||''}`,body);
     }catch(e){notify('Invoice could not be opened',F.friendly(e),'error')}

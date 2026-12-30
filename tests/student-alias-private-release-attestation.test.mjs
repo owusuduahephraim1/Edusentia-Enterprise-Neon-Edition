@@ -27,7 +27,10 @@ test("release integrity reveals only Boolean, never student identity rows to run
 
 test("production release must attest every tenant against the master-approved school code",()=>{
   assert.match(gate,/select tenant_code\|\|'\|'\|\|database_name/);
-  assert.match(gate,/const approvedShortCode=publicCode/);
+  assert.ok(gate.includes('const approvedShortCode=canonical==="NIS-000001"||publicCode===""?"null":' ));
+  assert.match(gate,/and public_school_code='NIS26'/);
+  assert.match(gate,/settings->>'display_school_code'='NIS26'/);
+  assert.match(gate,/tenant_code='NIS-000001' and public_school_code is null/);
   assert.match(gate,/app\.verify_student_public_alias_release_integrity\('\$\{canonical\}',\$\{approvedShortCode\}\)/);
   assert.match(gate,/0104_student_public_alias_release_integrity/);
   assert.match(gate,/not has_function_privilege\('edusentia_worker_runtime'/);

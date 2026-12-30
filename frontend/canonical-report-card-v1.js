@@ -186,6 +186,9 @@
       ctx.drawImage(sourceArtwork,18.6*scale,13.6*scale,558.2*scale,95.7*scale,
         18.6,13.6,558.2,95.7);
     }
+    const publicCode=safe(school.settings?.display_school_code||school.public_school_code);
+    if(/^[A-Z]{3}[0-9]{2}(?:-[0-9]{2,6})?$/.test(publicCode))
+      put(ctx,"School code: "+publicCode,474,97,78,7.8,{align:"center",bold:true,color:"#fff"});
     passport(ctx,assets.photo); // Only when the authorized photo actually exists.
     const name=student.full_name||[student.first_name,student.middle_name,student.last_name].filter(Boolean).join(" ");
     put(ctx,"Name:",21.1,123,35,11.4,{bold:true});

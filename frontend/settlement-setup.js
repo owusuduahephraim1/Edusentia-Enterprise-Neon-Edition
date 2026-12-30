@@ -127,7 +127,7 @@ function form(s){
 function display(root,s){
  const r=s.request,phase=r?.phase,index=({review:1,platform:2,processing:2,verify:2,ready:3}[phase]||0);
  const history=(r?.history||[]).map(h=>'<div class="item">'+esc(names[h.phase])+'<b>'+esc(new Date(h.changed).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}))+'</b></div>').join('');
- root.innerHTML='<style>'+css+'</style>'+ `<section><header>${art}<div><div class="over">School finance · Ghana</div><h2>Payment onboarding</h2><p>${esc(s.name)} · ${esc(s.code)}</p></div></header>
+ root.innerHTML='<style>'+css+'</style>'+ `<section><header>${art}<div><div class="over">School finance · Ghana</div><h2>Payment onboarding</h2><p>${esc(s.name)} · ${esc((window.EdusentiaShell?.displaySchoolCode?.(s.code)||s.code))}</p></div></header>
  <nav aria-label="Setup progress">${['Wallet details','Accountant','Platform review','Activation'].map((x,i)=>'<div class="step '+(i===index?'now':i<index?'done':'')+'"><span class="num">'+(i<index?'✓':i+1)+'</span>'+x+'</div>').join('')}</nav>
  <main><div class="grid"><form autocomplete="off">${form(s)}<p role="alert" tabindex="-1"></p></form>
  <aside><div><span class="pill ${phase==='ready'?'ok':''}">${esc(names[phase]||'Setup required')}</span></div>
@@ -174,7 +174,7 @@ async function setup(host,tenant){
      if(file){
        const download=document.createElement('button');
        download.type='button';download.textContent='Download authorisation template (PDF)';
-       download.onclick=async()=>{try{await window.schoolWalletTemplate(s.name+' · '+s.code)}catch{report('Could not download the template. Refresh and try again.')}};
+       download.onclick=async()=>{try{await window.schoolWalletTemplate(s.name+' · '+(window.EdusentiaShell?.displaySchoolCode?.(s.code)||s.code))}catch{report('Could not download the template. Refresh and try again.')}};
        root.querySelector('aside').append(download);
        const help=document.createElement('small');help.setAttribute('role','status');
        file.parentElement.append(help);

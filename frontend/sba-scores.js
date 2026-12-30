@@ -276,7 +276,7 @@
       '<label class="field"><span>Term</span><select id="sbaPilotTerm">'+options(terms,"id","name",state.term)+'</select></label>'+
       '<label class="field"><span>Assigned class</span><select id="sbaPilotClass">'+options(classes,"id","name",state.classId)+'</select></label>'+
       '<label class="field"><span>Subject</span><select id="sbaPilotSubject">'+options(subjects,"id","name",state.subject)+'</select></label></div>';
-    const schoolCode=String(window.EdusentiaShell?.state?.session?.membership?.tenantCode||
+    const schoolCode=window.EdusentiaShell?.displaySchoolCode?.()||String(window.EdusentiaShell?.state?.session?.membership?.tenantCode||
       window.EdusentiaShell?.state?.boot?.tenant?.code||"").split("-")[0];
     const className=classes.find(c=>c.id===state.classId)?.name||"";
     const subjectName=subjects.find(sb=>sb.id===state.subject)?.name||"";
@@ -533,7 +533,7 @@
     const subjects=currentSubjects().map(a=>({id:a.subject_id,name:a.subject_name}));
     const components=arr(state.roster.components),rows=arr(state.roster.rows);
     const schemeName=state.roster.scheme?.name||"Assessment scheme";
-    const schoolCode=String(window.EdusentiaShell?.state?.session?.membership?.tenantCode||
+    const schoolCode=window.EdusentiaShell?.displaySchoolCode?.()||String(window.EdusentiaShell?.state?.session?.membership?.tenantCode||
       window.EdusentiaShell?.state?.boot?.tenant?.code||"").split("-")[0];
     const className=classes.find(c=>c.id===state.classId)?.name||"";
     const subjectName=subjects.find(s=>s.id===state.subject)?.name||"";

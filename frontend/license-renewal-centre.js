@@ -29,7 +29,7 @@ function render(){
   const schoolRows=schools.map(t=>{
     const days=daysLeft(t),notice=days===null?"Unknown expiry":days<0?"Expired":days<=14?"Expires in "+days+" day(s)":"Active";
     const open=state.proposals.find(p=>p.tenant_id===t.tenant_id&&["draft","approved"].includes(p.status));
-    return `<tr><td><strong>${esc(t.school_name)}</strong><br><code>${esc(t.tenant_code)}</code></td>
+    return `<tr><td><strong>${esc(t.school_name)}</strong><br><code>${esc(t.public_school_code||t.tenant_code)}</code></td>
       <td>${esc(t.plan_code)}</td><td>${fmt(t.license_expires_at)}<br><small>${esc(notice)}</small></td>
       <td>${open?statusTag(open.status):button("draft",t.tenant_id,"Prepare renewal")}</td></tr>`;
   });
@@ -39,7 +39,7 @@ function render(){
     if(p.status==="approved")controls=issuanceReady(p)?button("issue",p.id,"Issue one-time code")+button("cancel",p.id,"Cancel","ghost"):
       '<span class="muted">Issuance available from '+esc(fmt(new Date(new Date(p.starts_at).getTime()-48*3600000)))+'</span> '+button("cancel",p.id,"Cancel","ghost");
     if(p.status==="issued")controls='<span class="muted">Code '+esc(p.authorization_status||"issued")+', expires '+esc(fmt(p.code_valid_until))+'</span>';
-    return `<tr><td><strong>${esc(p.school_name)}</strong><br><code>${esc(p.tenant_code)}</code></td>
+    return `<tr><td><strong>${esc(p.school_name)}</strong><br><code>${esc(state.tenants.find(t=>t.tenant_id===p.tenant_id)?.public_school_code||p.tenant_code)}</code></td>
       <td>${esc(p.plan_code)} · ${esc(p.period_label)}</td>
       <td>${fmt(p.starts_at)}<br><small>to ${fmt(p.expires_at)}</small></td>
       <td>${Number(p.grace_days)} day(s)</td><td>${statusTag(p.status)}</td>
@@ -100,7 +100,7 @@ function prepare(t){
   const suggested=draft?.period_label||(numbered===3?"Term 1":"Term "+(numbered+1));
   const periodType=draft?.period_type||"academic_term",grace=Number(draft?.grace_days??t.license_grace_days??0);
   const graceChoices=[0,7,14,30,60].map(n=>`<option value="${n}" ${n===grace?"selected":""}>${n} day(s)</option>`).join("");
-  showModal("Save a licence renewal draft",`<div class="pa-modal-summary"><strong>${esc(t.school_name)}</strong><span>${esc(t.tenant_code)} · current plan: ${esc(t.plan_code)} · expires ${fmt(t.license_expires_at)}</span></div>
+  showModal("Save a licence renewal draft",`<div class="pa-modal-summary"><strong>${esc(t.school_name)}</strong><span>${esc(t.public_school_code||t.tenant_code)} · current plan: ${esc(t.plan_code)} · expires ${fmt(t.license_expires_at)}</span></div>
     <div class="pa-info warning"><strong>Draft only</strong><span>No code is created. Enter the school-approved coverage end, never assume a 120-day term or the 14-day grace default.</span></div>
     <form id="paRenewalForm" class="pa-form">
       <label class="pa-field"><span>Renewal plan</span><input name="planCode" value="${esc(t.plan_code)}" readonly></label>
