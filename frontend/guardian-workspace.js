@@ -848,5 +848,243 @@
   }
  }
  window.EdusentiaSchoolInbox=schoolInbox;
+// Student pages deliberately share the family components, never its child selector or payment actions.
+ const isSHS=()=>shell().state.boot?.tenant?.institution_type==="senior_high";
+ const sections=[
+  ["dashboard","Dashboard","▦"],["learner_profile","My Academic Profile","◎"],
+  ["learner_results","My Results","▥"],["learner_reports","Report Cards","▤"],
+  ["learner_progress","Academic Progress","↗"],["learner_attendance","My Attendance","✓"],
+  ["learner_schedule","My Timetable","◷"],["learner_calendar","School Calendar","▣"],
+  ["learner_resource","Learning Resources","▧"],["learner_assignment","Assignments","✎"],
+  ["learner_readiness","WASSCE Readiness","◇"],["learner_statement","Financial Statements","₵"],
+  ["notifications","Notifications",icon("bell")],["my_account","My Account","◎"]
+ ];
+ function learnerMenu(){
+  const H=shell(),school=H.state.boot?.tenant;
+  if(H.role()!=="student"||!isSHS())return [];
+  return sections.filter(([id])=>id!=="learner_statement"||school.verified_ownership==="private")
+   .map(([id,label,icon])=>({id,label,icon,subtitle:school.name,render:()=>learnerPage(id)}));
+ }
+ async function portal(op,args={},directory=false){
+  if(!isSHS())throw Error("Senior High access required.");
+  if(window.demoSchool&&window.demoProfile)return window.demoSchool.studentPortal(op,args);
+  const path=directory?"/api/compat/functions/directory-user-management":"/api/shs/student";
+  const res=await fetch(String(window.EDS_MASTER_CONFIG.apiBaseUrl).replace(/\/+$/,"")+path,{
+   method:"POST",credentials:"include",cache:"no-store",headers:{"Content-Type":"application/json"},
+   body:JSON.stringify(directory?{action:"create",payload:args}:{op,...args})});
+  if(!res.ok)throw Error("Unable to complete this request. Check your access and try again.");
+  return res.json();
+ }
+ const showList=(a,fn,msg)=>a?.length?a.map(fn).join(""):note(msg);
+ const go=(id,text)=>`<button type="button" class="gw-btn primary" data-learn="${id}">${esc(text)}</button>`;
+ const post=p=>`<article class="lr-post"><small>${esc([p.subject,p.kind,p.due?date(p.due):date(p.created)].filter(Boolean).join(" · "))}</small><h4>${esc(p.title)}</h4><p>${esc(p.body)}</p></article>`;
+ const bar=(name,n,grade="")=>`<div class="lr-mark">${line(name,[pct(n),grade].filter(Boolean).join(" · "))}<progress max="100" value="${Math.max(0,Math.min(100,Number(n)||0))}" aria-label="${esc(name)}"></progress></div>`;
+ function learnerScores(detail,student,row){
+  if(detail.locked||detail.report?.status!=="published"||detail.report.student_id!==student.id||detail.report.id!==row.id)throw Error();
+  return (detail.subjects||[]).filter(x=>x.total_score!=null&&x.has_score_entry!==false);
+ }
+ function breakdown(x,detail){
+  const parts=x.components||detail.print?.subjects?.find(y=>y.subject_id===x.subject_id)?.components||[];
+  return bar(x.subject,x.total_score,x.grade)+showList(parts.filter(p=>p.entered!==false&&p.weighted_score!=null),
+   p=>line(p.name||p.code,p.weight==null?String(p.weighted_score):p.weighted_score+" / "+p.weight),
+   "Component scores unavailable for this publication.");
+ }
+ function guidance(scores,subjects){
+  const credit=x=>/^(A1|B2|B3|C[456])$/.test(x.grade);
+  const credited=scores.filter(credit);
+  const eligible=pattern=>credited.some(x=>pattern.test(x.subject.trim()));
+  const core=eligible(/^English( Language)?$/i)&&eligible(/^(Core Mathematics|Mathematics( [(]?Core[)]?)?)$/i)&&eligible(/^(Integrated Science|Social Studies)$/i);
+  const electives=new Set(credited.filter(x=>String(x.subject_category||subjects.find(y=>y.name===x.subject)?.kind).toLowerCase()==="elective").map(x=>x.subject));
+  return line("Subjects at credit level",credited.length+" of "+scores.length)+
+   line("University admission guidance · Ghana",core&&electives.size>=3?"Common credit pattern met in this report":"Check core and elective credits")+
+   note("Look for A1–C6 in English, Core Mathematics, Integrated Science or Social Studies and three relevant electives. Check the university’s programme requirements and aggregate cutoffs. School grades are guidance only, not an admission decision or official WASSCE results.")+
+   scores.map(x=>line(x.subject,(x.grade||"—")+" · "+(credit(x)?"Credit level":"Review with your teacher"))).join("");
+ }
+ async function learnerPage(id){
+  const H=shell(),session=H.state.session,school=H.state.boot.tenant;
+  if(H.role()!=="student"||!isSHS())return;
+  if(id==="my_account")return myAccount();
+  const root=document.createElement("div");root.className="gw lr";root.dataset.page=id;
+  H.byId("content").replaceChildren(root);
+  const valid=()=>root.isConnected&&H.state.session===session&&H.state.view===id;
+  const fail=()=>{if(valid())root.innerHTML=card("Unable to display this page",note("Check your connection or ask your school to confirm your access.")+go(id,"Try again"))};
+  root.onclick=e=>{const b=e.target.closest("[data-learn]");if(b&&valid())void H.navigate(b.dataset.learn)};
+  root.innerHTML=note("Loading your school records…");
+  try{
+   const d=await portal("home");if(!valid())return;
+   const s=d.student,rows=d.reports||[],subjects=d.subjects||[],posts=d.posts||[],fees=d.fees;
+   const attendance=d.attendance||[],a=summary(attendance.filter(x=>x.term===s.term_name)),today=stamp(Date.now());
+   const days=["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+   const lessons=d.timetable||[],daily=day=>showList(lessons.filter(x=>x.day_of_week===day),x=>line(String(x.period_start).slice(0,5)+" – "+String(x.period_end).slice(0,5),[x.subject_name,x.teacher_name].filter(Boolean).join(" · ")),"No lessons scheduled.");
+   const assignments=posts.filter(x=>x.kind==="assignment"),upcoming=assignments.filter(x=>x.due>=today).sort((x,y)=>x.due.localeCompare(y.due));
+   const stat=(page,title,value,glyph,tone,caption)=>`<button class="gw-stat ${tone}" data-learn="learner_${page}">${tile(glyph,tone)}<span>${title}</span><b>${esc(value)}</b><small>${esc(caption)}</small></button>`;
+   const latest=rows[0],avg=x=>x?.average==null?"—":pct(x.average);
+   const messages=d.messages||[],alerts=messages.filter(x=>!x.read_at).length;
+   H.setUnread(alerts);
+   const title=sections.find(x=>x[0]===id)?.[1];
+   let body="";
+   if(id==="dashboard"){
+    const events=posts.filter(x=>x.kind==="event"&&x.due>=today).sort((a,b)=>a.due.localeCompare(b.due));
+    let recent=note("No published results available.");
+    if(latest)try{
+     const detail=await portal("report",{report:latest.id});
+     if(!valid())return;
+     const scores=learnerScores(detail,s,latest).sort((a,b)=>a.total_score-b.total_score);
+     recent=note(period(latest))+showList(scores.slice(0,4),x=>bar(x.subject,x.total_score,x.grade),"No recorded marks.")+
+      (scores.length?note("Study focus · Practise "+scores[0].subject+" and review your latest feedback."):"")+go("learner_results","All results");
+    }catch{if(!valid())return;recent=note("Refresh to check the latest results.")}
+    body=`<section class="gw-hero"><div>${schoolArt}<span>${date(today)} · Student Portal</span><h2>Welcome, ${esc(s.first_name||s.full_name)}</h2>
+      <p>${esc([s.class_name,d.programme].filter(Boolean).join(" · "))}</p><div class="gw-hero-tools"><button data-learn="learner_reports" class="gw-btn white">${icon("report")}Report cards</button><button data-learn="learner_schedule" class="gw-btn glass">My timetable</button></div></div>
+      <div class="gw-profile"><span class="gw-photo">${esc(s.full_name.slice(0,1))}</span><div><strong>${esc(s.full_name)}</strong><small>${esc(s.admission_no)}</small><small>${esc(period(s))}</small></div></div></section>
+     <div class="gw-stats">${stat("results","Latest average",avg(latest),"chart","blue",latest?period(latest):"No published results")}
+     ${stat("attendance","Attendance",a.rate,"check","green",s.term_name||"Current term")}
+     ${stat("profile","Subjects",subjects.length,"book","purple","My study plan")}
+     ${stat("assignment","Assignments",upcoming.length,"calendar","orange","Upcoming deadlines")}</div>
+     <div class="gw-home">${card("Today’s lessons",daily(days[new Date().getUTCDay()])+go("learner_schedule","Full timetable"))}
+     ${card("Due next",showList(upcoming.slice(0,2),post,"No upcoming assignment deadlines.")+go("learner_assignment","All assignments"))}</div>
+     <div class="gw-home">${card("Recent results",recent)}${card("Exams and events",showList(events.slice(0,3),post,"No upcoming events.")+go("learner_calendar","School calendar"))}</div>
+     ${card("School updates",showList([...posts.filter(p=>p.kind==="notice"),...messages].slice(0,3),post,"No updates yet.")+go("notifications","Open inbox"))}`;
+   }else if(id==="learner_profile"){
+    body=card(title,line("Name",s.full_name)+line("Admission number",s.admission_no)+line("Class",s.class_name)+line("Programme",d.programme||"Awaiting placement")+line("Academic period",period(s))+line("Class teacher",s.class_teacher||"—"))+
+     card("Subjects",showList(subjects,x=>line(x.name,x.kind||"Class subject"),"Your school has not published a study plan."));
+   }else if(id==="learner_progress"){
+    const comparisons=await Promise.all(rows.slice(0,2).map(async row=>learnerScores(await portal("report",{report:row.id}),s,row)));
+    if(!valid())return;
+    const [current=[],previous=[]]=comparisons;
+    body=card("Subject performance",showList(current,x=>{
+     const last=previous.find(y=>y.subject_id===x.subject_id);
+     const delta=last?Number(x.total_score)-Number(last.total_score):null;
+     return bar(x.subject,x.total_score,x.grade)+(last?line(period(rows[1]),pct(last.total_score)+" · "+(delta>0?"+":"")+delta.toFixed(1)+" points"):"");
+    },"No marks available."))+card("Published term averages",showList(rows.slice().reverse(),x=>bar(period(x),x.average),"Your first published report will appear here."));
+   }else if(id==="learner_attendance"){
+    body=card(s.term_name||"Attendance",line("Attendance rate",a.rate)+line("Present",a.present)+line("Late",a.late)+line("Absent",a.absent)+line("Excused",a.excused))+
+     card("Register",showList(attendance,x=>line(date(x.date),x.status),"No marked days available."));
+   }else if(id==="learner_schedule"){
+    body=lessons.length?days.slice(1).filter(day=>lessons.some(x=>x.day_of_week===day)).map(day=>card(day,daily(day))).join(""):card(title,note("Your timetable is not yet available."));
+   }else if(id==="learner_calendar"){
+    body=card("Academic year",showList(d.terms,x=>line(x.name,[date(x.start),date(x.end)].filter(Boolean).join(" – ")||"Dates pending"),"No term dates available."))+card("Examinations and events",showList(posts.filter(p=>p.kind==="event").sort((x,y)=>x.due.localeCompare(y.due)),post,"No events posted."));
+   }else if(id==="learner_resource"||id==="learner_assignment"){
+    body=card(title,showList(posts.filter(x=>x.kind===id.slice(8)),post,"No items have been shared with your class yet."));
+    if(id==="learner_assignment")body+=card("Private feedback",showList(posts.filter(x=>x.kind==="feedback"),post,"No feedback yet."));
+   }else if(id==="notifications"){
+    body=card("School notices",showList(posts.filter(x=>x.kind==="notice"),post,"No class notices."))+card("Recent notifications",showList(messages,(x,i)=>post({...x,created:x.created_at})+(x.read_at?"":`<button class="gw-btn soft" data-read="${i}">Mark as read</button>`),"No recent notifications."));
+   }else if(id==="learner_statement"&&school.verified_ownership==="private"){
+    body=card(title,fees?line("Outstanding balance",cash(fees.balance))+showList(fees.payments,x=>line([date(x.date),x.receipt].join(" · "),cash(x.amount)),"No payments recorded."):note("Your statement is unavailable."));
+   }else{
+    body=card(title,rows.length?choose(rows.map(period),"term")+'<div id="lr-detail" aria-live="polite"></div>':note("No published results are available. Ask your school about publication or access restrictions."));
+   }
+   root.innerHTML=body;
+   root.querySelectorAll("[data-read]").forEach(b=>b.onclick=async()=>{try{await portal("read",{id:messages[b.dataset.read].id});if(valid())await H.navigate(id)}catch{fail()}});
+   const select=root.querySelector("#gw-term");if(!select)return;
+   let revision=0;
+   const load=async()=>{
+    const current=++revision,r=rows[select.selectedIndex],box=root.querySelector("#lr-detail");
+    box.innerHTML=note("Checking publication…");
+    try{
+     const detail=await portal("report",{report:r.id});
+     if(!valid()||revision!==current)return;
+     const scores=learnerScores(detail,s,r);
+     if(id==="learner_reports"){
+      box.innerHTML=line("Report",r.report_number||period(r))+line("Published",date(r.published_at))+line("Average",avg(r))+
+       (r.printable&&detail.print?'<button class="gw-btn primary" id="lr-pdf">Download PDF</button> <button class="gw-btn" id="lr-print">Open PDF to print</button>':note("PDF unavailable. Contact your school."));
+      const btn=box.querySelector("#lr-pdf");
+      const print=box.querySelector("#lr-print");
+      if(btn)btn.onclick=print.onclick=async event=>{
+       const preview=event.currentTarget===print;
+       const tab=preview?window.open("about:blank","_blank"):null;
+       if(preview&&!tab){await H.notifyAction("Print report","Allow pop-ups or download the PDF and print it from your viewer.");return}
+       if(tab)tab.opener=null;
+       btn.disabled=print.disabled=true;
+       let opened=false;
+       try{
+        const fresh=await portal("report",{report:r.id}),x=fresh.report,f=fresh.print;
+        if(!valid()||current!==revision)return;
+        if(!f||fresh.locked||x?.status!=="published"||x.id!==r.id||x.student_id!==s.id||f.student.id!==s.id||!f.publication?.id||detail.print.publication?.id!==f.publication.id)throw Error();
+        const fields={get_report_grading_guide:f.guide,report_subject_positions:f.positions,report_position:x.position,report_promotion_canonical:f.promotion,get_report_headteacher_signature:f.principal};
+        const pdf=await window.EdusentiaCanonicalA4.generate({
+         student:{...f.student,full_name:x.student,admission_no:x.admission_no,class_name:x.class_name,term_name:x.term_name,academic_year_name:x.academic_year_name},
+         report:{...x,days_present:x.attendance_present,days_school_opened:x.attendance_total,approved_at:f.approved_at,promoted_to_class_id:f.promoted_to_class_id,attitude:f.attitude,interest:f.interest},
+         subjects:f.subjects,publications:[f.publication]
+        },{school:{...f.school,...school},api:H.api(),certified:async(name,args)=>{if(args.target_report_id!==r.id||!Object.hasOwn(fields,name))throw Error();return fields[name]}});
+        if(!valid()||revision!==current||!pdf.size)return;
+        const link=document.createElement("a");link.href=URL.createObjectURL(pdf);if(tab){tab.location.replace(link.href);opened=true;setTimeout(()=>URL.revokeObjectURL(link.href),120000);return}
+        link.download=String(r.report_number||"Student-report").replace(/[^a-z0-9_-]/gi,"-")+".pdf";link.click();setTimeout(()=>URL.revokeObjectURL(link.href),60000);
+       }catch{if(valid()&&current===revision)box.innerHTML=note("Unable to download this report. Refresh and check access.")}finally{if(tab&&!opened)tab.close();btn.disabled=print.disabled=false}
+      };
+     }else if(id==="learner_readiness"){
+      box.innerHTML=guidance(scores,subjects);
+     }else{
+      const low=scores.slice().sort((a,b)=>a.total_score-b.total_score)[0];
+      box.innerHTML=line("Average",avg(r))+showList(scores,x=>breakdown(x,detail),"No recorded marks.")+(low?note("Study focus · Review "+low.subject+" with your teacher and practise the topics you found difficult."):"");
+     }
+    }catch{if(valid()&&current===revision)box.innerHTML=note("This report is unavailable. Refresh to check publication status.")}
+   };
+   select.onchange=load;await load();
+  }catch{fail()}
+ }
+ async function staffBoard(){
+  const H=shell(),session=H.state.session,main=H.byId("content");
+  if(!isSHS()||!["system_admin","principal","class_teacher","subject_teacher"].includes(H.role()))return;
+  const root=document.createElement("div");root.className="gw lr";main.replaceChildren(root);
+  const valid=()=>root.isConnected&&H.state.session===session&&H.state.view==="shs_board";
+  const data=await portal("staff");if(!valid())return;
+  const classes=data.classes||[],admin=H.role()==="system_admin";
+  if(!classes.length){root.innerHTML=card("Student Portal",note("No assigned classes in the active school year."));return}
+  const opts=(rows,key="name")=>rows.map(x=>`<option value="${esc(x.id)}">${esc(x[key])}</option>`).join("");
+  root.innerHTML=card("Share with students",`<form class="lr-form">
+   <label>Class<select name="class">${opts(classes,"class")}</select></label>
+   <label>Subject<select name="subject" required></select></label>
+   <label>Content<select name="kind"><option value="assignment">Assignment</option><option value="resource">Learning resource</option><option value="event">Exam or event</option><option value="feedback">Private feedback</option><option value="notice">Notice</option></select></label>
+   <label>Due or event date<input name="due" type="date"></label>
+   <label hidden>Only visible to<select name="recipient"></select></label>
+   <label>Title<input required name="title" maxlength="120"></label>
+   <label>Instructions or learning material<textarea name="body" rows="4" required maxlength="2000"></textarea></label>
+   <button class="gw-btn primary">Publish to students</button></form><p role="status"></p>`)+
+   (admin?card("Student accounts",note("Select learners in the class above. Give each learner their own temporary password privately. Passwords disappear when you leave this page. Use Users and Access to reset, suspend or reactivate accounts.")+
+   '<div id="lr-accounts"></div><button class="gw-btn primary" id="lr-create">Create selected accounts</button><div id="lr-created" aria-live="polite"></div>'):"")+
+   card("My published items",showList(data.posts,(p,i)=>`<div class="gw-row"><span>${esc(p.title)}</span><button class="gw-btn soft" data-remove="${i}">Withdraw</button></div>`,"No published items."));
+  const form=root.querySelector("form"),a=form.elements,status=root.querySelector('[role="status"]'),group=()=>classes[a.namedItem("class").selectedIndex];
+  function refresh(){
+   const feedback=a.kind.value==="feedback";
+   a.due.required=["event","assignment"].includes(a.kind.value);
+   a.recipient.disabled=!feedback;a.recipient.required=feedback;a.recipient.parentElement.hidden=!feedback;
+  }
+  function chooseClass(){
+   const c=group(),kids=c.learners||[];
+   a.subject.innerHTML=(H.role()==="subject_teacher"?"":'<option value="">Whole class</option>')+opts(c.subjects||[]);
+   a.subject.required=H.role()==="subject_teacher";
+   a.recipient.innerHTML='<option value="">Choose a learner</option>'+opts(kids);
+   if(admin)root.querySelector("#lr-accounts").innerHTML=showList(kids.filter(x=>!x.linked),x=>`<label class="gw-row"><input type="checkbox" value="${esc(x.id)}"> ${esc(x.name)} · ${esc(x.admission)}</label>`,"No unlinked learners.");
+   refresh();
+  }
+  a.namedItem("class").onchange=chooseClass;a.kind.onchange=refresh;chooseClass();
+  form.onsubmit=async e=>{e.preventDefault();const button=form.querySelector("button");button.disabled=true;
+   try{await portal("publish",Object.fromEntries(new FormData(form)));if(valid())await staffBoard()}
+   catch{status.textContent="Unable to publish. Check the class and required fields."}finally{button.disabled=false}
+  };
+  root.querySelectorAll("[data-remove]").forEach(b=>b.onclick=async()=>{
+   if(!await H.confirmAction("Withdraw this item from student view?"))return;
+   try{await portal("withdraw",{id:data.posts[b.dataset.remove].id});if(valid())await staffBoard()}catch{status.textContent="Unable to withdraw this item."}
+  });
+  if(admin)root.querySelector("#lr-create").onclick=async e=>{
+   const button=e.currentTarget,boxes=[...root.querySelectorAll("#lr-accounts input:checked:not(:disabled)")],out=root.querySelector("#lr-created");
+   if(window.demoSchool){out.textContent="Account creation is disabled in the demo.";return}
+   if(!boxes.length){status.textContent="Select at least one learner.";return}
+   if(!await H.confirmAction("Create "+boxes.length+" student accounts? Copy the temporary passwords before leaving this page."))return;
+   button.disabled=true;a.namedItem("class").disabled=true;form.querySelector("button").disabled=true;
+   for(const b of boxes){
+    if(!valid())break;
+    const password="Sh!7"+Array.from(crypto.getRandomValues(new Uint8Array(10)),v=>v.toString(16).padStart(2,"0")).join("");
+    const record=document.createElement("p");record.textContent=b.parentElement.textContent+" · ";out.appendChild(record);
+    try{
+     const result=await portal("create",{role:"student",staff_record_id:b.value,password,must_change_password:true,active:true},true);
+     if(!result?.id&&!result?.ok)throw Error();
+     b.disabled=true;b.checked=false;record.textContent+=password;
+    }catch{record.textContent+="Creation unconfirmed. Check Users and Access before retrying."}
+   }
+   button.disabled=false;a.namedItem("class").disabled=false;form.querySelector("button").disabled=false;
+  };
+ }
+ window.EdusentiaLearner=Object.freeze({menu:learnerMenu,staffBoard});
  window.EdusentiaFamily=Object.freeze({menu});
 })();

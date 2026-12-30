@@ -80,12 +80,17 @@ def build(frontend):
             raise
         scripts = ''.join('<script>' + f.read_text().removesuffix('\n') + '</script>\n' for f in files)
     require(not re.search(r'</script(?!>\n)',scripts,re.I), 'Unexpected script terminator')
+    if "window.EdusentiaLearner=" in scripts:
+        start = scripts.index("  const path=directory?")
+        end = scripts.index("  return res.json();", start) + len("  return res.json();")
+        scripts = scripts[:start] + "  throw Error('Demo offline');" + scripts[end:]
     added = operations(scripts) - set((HERE / 'services.txt').read_text().splitlines())
     require(not added, 'Review new demo service dependencies: ' + ', '.join(sorted(added)))
     for marker in ['window.previewEnter=enter','await window.previewCheckout(chosen)','Continue to Paystack (simulation)',
                    'DEMO ONLY   •   NOT A VALID CREDENTIAL','DEMO - NOT VALID']:
         require(marker in scripts, 'Missing offline adapter: ' + marker)
     page = (HERE / 'shell.html').read_text().replace('@@MARK@@',mark).replace('@@CSS@@',css).replace('@@BODY@@',body).replace('@@SCRIPTS@@',scripts)
+    page = page.replace('@@STUDENT@@', 'true' if 'window.EdusentiaLearner=' in scripts else 'false')
     for name in ('profiles.js','paths.js','funds.js','picker.js','picker.css'):
         slot = '@@' + name + '@@'
         require(page.count(slot)==1, 'Missing demo module '+name)

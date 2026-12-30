@@ -98,6 +98,9 @@
     byId("openUpgradePlan")?.addEventListener("click",()=>navigate("plan_upgrade"));
   }
   function orderedNavItems(){
+    if(role()==="student")return window.EdusentiaLearner?.menu()||[];
+    const staffItems=items=>state.boot?.tenant?.institution_type==="senior_high"&&window.EdusentiaLearner&&["system_admin","principal","class_teacher","subject_teacher"].includes(role())?
+      [...items,{id:"shs_board",label:"Student Portal",subtitle:"Class resources and assignments",icon:"▤",render:window.EdusentiaLearner.staffBoard}]:items;
     if(role()==="parent_guardian"&&window.EdusentiaFamily)return window.EdusentiaFamily.menu();
     let order=ROLE_NAV_IDS[role()]||["dashboard"];
     if(["class_teacher","subject_teacher"].includes(role())){
@@ -130,11 +133,12 @@
       if(accounts||["system_admin","principal"].includes(role())){
         const funds=window.EdusentiaFunds?.menu(role())||[];
         const other=order.map(id=>NAV.find(x=>x.id===id)).filter(item=>item&&item.nav!==false&&can(item));
-        return accounts?[...funds,...other.filter(x=>x.id!=="dashboard")]:[...other.slice(0,1),...funds,...other.slice(1)];
+        return accounts?[...funds,...other.filter(x=>x.id!=="dashboard")]:staffItems([...other.slice(0,1),...funds,...other.slice(1)]);
       }
     }
     const byIdMap=new Map(NAV.map(item=>[item.id,item]));
-    return order.map(id=>byIdMap.get(id)).filter(item=>item&&item.nav!==false&&can(item));
+    if(state.boot?.tenant?.institution_type!=="senior_high")return order.map(id=>byIdMap.get(id)).filter(item=>item&&item.nav!==false&&can(item));
+    return staffItems(order.map(id=>byIdMap.get(id)).filter(item=>item&&item.nav!==false&&can(item)));
   }
   function navLabel(item){
     if(item.id!=="finance")return item.label;
@@ -168,6 +172,7 @@
     return EXTERNAL_NAV_VIEW_PREFIX+externalNavKey(identity);
   }
   function externalNavForCurrentSession(view){
+    if(state.session?.membership?.role==="student")return null;
     if(state.session?.membership?.role==="parent_guardian")return null;
     const item=externalNavRegistry.get(String(view||""));
     const userId=String(state.session?.user?.id||"");
@@ -687,6 +692,7 @@
     }
     if(typeof document!=="undefined")document.body.classList.remove("eds-school-access-restricted");
     state.boot=await api().bootstrap();
+    if(session.membership?.role==="student"&&(state.boot?.tenant?.institution_type!=="senior_high"||!globalThis.EdusentiaLearner))throw Error("Senior High student workspace unavailable.");
     // The initial bootstrap includes dashboard data. A user-initiated revisit
     // still fetches fresh statistics instead of treating these as cached.
     state.initialDashboardBootstrap=true;
@@ -817,7 +823,7 @@
     sync();
   }
   function renderNav(){
-    byId("mainNav")?.classList?.toggle("gw-nav",role()==="parent_guardian");
+    byId("mainNav")?.classList?.toggle("gw-nav",role()==="parent_guardian"||role()==="student");
     const nav=byId("mainNav");
     const items=orderedNavItems();
     if(state.access?.mode==="restricted"){
@@ -879,7 +885,15 @@
       await navigationPaint();
       if(revision!==navigationRevision)return;
       if(planUpgradeRequired(item))renderPlanUpgradeRequired(item);
-      else await item.render();
+      else {
+        await item.render();
+        if(revision===navigationRevision&&role()==="system_admin"&&["students","users"].includes(item.id)&&orderedNavItems().some(x=>x.id==="shs_board")){
+          const action=document.createElement("button");
+          action.className="btn secondary";action.textContent="Manage SHS student accounts";
+          action.onclick=()=>navigate("shs_board");
+          byId("content").prepend(action);
+        }
+      }
     }catch(error){
       if(revision!==navigationRevision)return;
       failed=true;byId("content").innerHTML=pageError(error);setSync("error","Service issue");
@@ -921,7 +935,7 @@
   const directoryBatchSize=Math.floor(100/recordPageSize)*recordPageSize;
 
   window.EdusentiaShell=Object.freeze({
-    displaySchoolCode,recordPageSize,directoryBatchSize,
+    setUnread,displaySchoolCode,recordPageSize,directoryBatchSize,
     registerView,navigate,api,certified,role,state,escapeHtml,status,formatDate,formatDateTime,formatAmount,
     loading,empty,pageError,fullName,friendly,byId,featureEnabled,permissionEnabled,orderedNavItems,
     confirmAction,promptAction,notifyAction,flashStatus,applyTenantBrandLogo,resolveTenantLogoSource,packageSchoolLogo
@@ -1300,6 +1314,7 @@
 
   let countRequest=0;
   async function loadNotificationCount(){
+    if(state.session?.membership?.role==="student")return;
     if(state.session?.membership?.role==="parent_guardian")return;
     if(!state.session)return;
     const current=state.session,request=++countRequest;
@@ -1384,6 +1399,10 @@
     const tenantCode=String(fd.get("tenantCode")||byId("tenantCodeFallback")?.value||"").trim().toUpperCase();
     button.disabled=true;
     try{
+      if(!String(fd.get("email")).includes("@")&&!tenantCode){
+        byId("tenantCodeField").classList.remove("hidden");byId("tenantCodeFallback").focus();
+        message("Enter your school code to sign in with an SHS admission number.","error");return;
+      }
       const result=await api().login(fd.get("email"),fd.get("password"),tenantCode,turnstileToken);
       const scope=result?.authScope==="platform"?"platform":"tenant";
       turnstileToken="";turnstileCallbackAt=0;hideWindowsTurnstileRecovery();state.authScope=scope;

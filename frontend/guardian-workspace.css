@@ -376,3 +376,23 @@
  #content .ma-account .ma-action{font-size:13px}
 }
 
+
+.gw.lr .lr-post{border-bottom:1px solid #dfe8f6;padding:14px 0;overflow-wrap:anywhere}
+.gw.lr .lr-post small{font-weight:700;color:#365a8c;text-transform:capitalize}
+.gw.lr .lr-post h4{color:#102d58;font-size:16px;margin:6px 0}
+.gw.lr .lr-post p{white-space:pre-wrap;color:#365276;line-height:1.6;margin:0}
+.gw.lr .lr-mark{padding:8px 0}
+.gw.lr .lr-mark .gw-row{border:0;padding-bottom:5px}
+.gw.lr progress{width:100%;height:11px;accent-color:#146ad6}
+.gw.lr .lr-mark:nth-child(3n) progress{accent-color:#008b76}
+.gw.lr .lr-mark:nth-child(3n+1) progress{accent-color:#7850bb}
+.gw.lr .lr-form{display:grid;gap:15px;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))}
+.gw.lr .lr-form label:not([hidden]){display:grid;gap:7px;color:#203b67;font-weight:700}
+.gw.lr .lr-form :is(select,textarea,input){min-width:0;width:100%;padding:11px;border-radius:10px;border:1px solid #c6d6ea;background:white;font:inherit;color:#162e50}
+.gw.lr .lr-form label:last-of-type{grid-column:1/-1}
+.gw.lr .gw-btn{align-self:end;margin-top:10px}
+.gw.lr .gw-row{flex-wrap:wrap;overflow-wrap:anywhere}
+.gw.lr #lr-accounts{max-height:310px;overflow:auto}
+.gw.lr #lr-accounts input{width:18px;height:18px}
+.gw.lr #lr-created{overflow-wrap:anywhere;user-select:text}
+.gw.lr .gw-profile small{display:block}

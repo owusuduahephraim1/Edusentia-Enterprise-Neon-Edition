@@ -9,7 +9,7 @@ picker.innerHTML=pair('1 · School ownership',[['private','Private'],['public','
  '<div class="demo-selected"><small>✓ Platform verified · Simulation</small><strong>'+schoolName+'</strong><span>'+(government?'Public funds & independent review':'School fees & family payments')+' · '+(senior?'Programmes & electives':'Basic / JHS classes')+'</span></div>';
 lobby.querySelector('article').after(picker);
 lobby.querySelector('article svg').nextSibling.textContent='DEMO PLAY  /  FICTIONAL SCHOOL';
-lobby.querySelector('h1').innerHTML='Four schools.<br>Six perspectives.';
+lobby.querySelector('h1').innerHTML=roles.length===7?'Senior High.<br>Seven perspectives.':'Four schools.<br>Six perspectives.';
 lobby.querySelector('article p').textContent='Choose a school and explore its workspaces with sample records. Changes stay in this browser. Payments and approvals are simulated.';
 picker.onclick=e=>{
  const b=e.target.closest('[data-school]');

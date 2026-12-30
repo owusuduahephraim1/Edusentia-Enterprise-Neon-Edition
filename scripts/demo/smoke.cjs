@@ -135,13 +135,29 @@ async function profiles(browser,width){
   assert.ok(await page.evaluate(()=>document.querySelector('#lobby').scrollWidth<=innerWidth+1));
   for(const school of ['public-shs','private-basic','public-basic','private-shs']){
    const shs=school.endsWith('shs'),gov=school.startsWith('public');
-   for(const role of ['accountant','principal','system_admin','class_teacher','subject_teacher','parent_guardian']){
+   const learner=html.includes('window.EdusentiaLearner=');
+   await page.goto(origin+'?school='+school);
+   await page.locator('#lobby section button').first().waitFor();
+   assert.equal(await page.locator('#lobby section button').count(),learner&&shs?7:6);
+   for(const role of ['accountant','principal','system_admin','class_teacher','subject_teacher','parent_guardian',...(learner&&shs?['student']:[])]){
     console.log('Profile',school,width,role);
     await page.goto(origin+'?school='+school+'#'+role);
     await page.waitForFunction(r=>window.EdusentiaShell?.role()===r&&document.querySelector('#syncLabel')?.textContent==='Demo',role);
     const actual=await page.evaluate(()=>[demoSchool.data.tenant.verified_ownership,EdusentiaSHS.eligible(),demoSchool.key,EdusentiaShell.featureEnabled('finance_fees')]);
     assert.deepEqual(actual,[gov?'government':'private',shs,'edusentia.school.sandbox.3.'+school,!gov]);
     if(role==='system_admin'){
+      if(learner){
+       assert.equal(await page.locator('[data-view="shs_board"]').count(),shs?1:0);
+       if(shs){
+        await page.evaluate(()=>EdusentiaShell.navigate('shs_board'));
+        await page.locator('#lr-create').waitFor();
+        await page.locator('.lr-form select[name=kind]').selectOption('resource');
+        await page.locator('.lr-form input[name=title]').fill('Study outline');
+        await page.locator('.lr-form textarea').fill('Revise the chapter on gravity.');
+        await page.locator('.lr-form button').click();
+        await page.locator('[data-remove]').first().waitFor();
+       }
+      }
       await page.evaluate(()=>EdusentiaShell.navigate('ghana_standards'));
       const field=page.locator('#ghForm select[name=ownership]');
       await field.waitFor();
@@ -181,7 +197,23 @@ async function profiles(browser,width){
       await page.locator('.pf-dialog .pf-primary').click();
       await page.waitForFunction(()=>demoSchool.db.funds.find(x=>x.id==='demo-test')?.state==='approved');
     }
-    if(role==='parent_guardian'){
+    if(role==='student'){
+      await page.locator('.lr .gw-hero').waitFor();
+      assert.equal(await page.locator('[data-view="learner_statement"]').count(),gov?0:1);
+      assert.equal(await page.locator('[data-view="family_fees"],[data-view="children"],[data-view="finance"]').count(),0);
+      assert.match(await page.locator('.lr').innerText(),/Recent results/);
+      assert.match(await page.locator('.lr').innerText(),/Exams and events/);
+      for(const section of ['profile','results','progress','assignment','resource','attendance','schedule','calendar','readiness']){
+        await page.evaluate(s=>EdusentiaShell.navigate("learner_"+s),section);
+        await page.locator('.lr .gw-card').first().waitFor();
+        if(section==='results')await page.getByText('Examination',{exact:true}).first().waitFor();
+        if(section==='readiness')await page.getByText('University admission guidance · Ghana',{exact:true}).waitFor();
+        if(section==='resource')assert.match(await page.locator('.lr').innerText(),/Study outline/);
+        assert.doesNotMatch(await page.locator('.lr').innerText(),/Yaw Ofori|Unable to display/);
+        assert.ok(await page.evaluate(()=>document.querySelector('.lr').scrollWidth<=document.querySelector('.lr').clientWidth+3),section);
+      }
+    }
+    if(role==='parent_guardian'||role==='student'){
       await page.evaluate(()=>{
         window.guardianReportText=[];
         const ctx=CanvasRenderingContext2D.prototype,write=ctx.fillText;
@@ -189,7 +221,7 @@ async function profiles(browser,width){
           window.guardianReportText.push(String(value));
           return write.call(this,value,...args);
         };
-        EdusentiaShell.navigate('family_reports');
+        EdusentiaShell.navigate(EdusentiaShell.role()==='student'?'learner_reports':'family_reports');
       });
       const button=page.getByRole('button',{name:'Download PDF',exact:true});
       await button.waitFor({state:'visible'});
@@ -209,7 +241,7 @@ async function profiles(browser,width){
         assert.equal(words.filter(s=>s==='50%').length,2);
         assert.ok(!words.includes('University Admission Status (Ghana)'));
       }
-      console.log('PASS guardian Download PDF',school,width,download.suggestedFilename());
+      console.log('PASS Download PDF',role,school,width,download.suggestedFilename());
     }
     if(role==='parent_guardian'&&gov)assert.doesNotMatch(await page.locator('#sidebar').textContent(),/Fees & Payments/);
    }

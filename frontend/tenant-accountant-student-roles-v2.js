@@ -338,6 +338,10 @@
   }
 
   function addOption(select, value, label) {
+    if(value==="student"&&window.EdusentiaShell?.state?.boot?.tenant?.institution_type!=="senior_high"){
+      select?.querySelector('option[value="student"]')?.remove();
+      return;
+    }
     if (!select || [...select.options].some((o) => o.value === value)) return;
     const option = document.createElement("option");
     option.value = value;

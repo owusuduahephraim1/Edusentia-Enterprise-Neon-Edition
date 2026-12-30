@@ -117,7 +117,7 @@ if(!Array.prototype.findLast)Array.prototype.findLast=function(f){return this.sl
 if(!Object.hasOwn)Object.hasOwn=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
 if(!crypto.randomUUID)crypto.randomUUID=()=> '00000000-0000-4000-8000-'+Math.floor(Math.random()*1e12).toString().padStart(12,'0');
 if(!structuredCloneSafe())window.structuredClone=x=>JSON.parse(JSON.stringify(x));function structuredCloneSafe(){return !!window.structuredClone}
-const roles=['system_admin','principal','class_teacher','subject_teacher','accountant','parent_guardian'],titles=['System Administrator','Principal','Class Teacher','Subject Teacher','Accountant','Parent Guardian'],people=['Adwoa Nyarko','Kwame Mensah','Ama Boateng','Daniel Asante','Esi Owusu','Abena Ofori'],idx=Math.max(0,roles.indexOf(location.hash.slice(1))),role=roles[idx];
+const roles=['system_admin','principal','class_teacher','subject_teacher','accountant','parent_guardian',...(senior&&@@STUDENT@@?['student']:[])],titles=['System Administrator','Principal','Class Teacher','Subject Teacher','Accountant','Parent Guardian',...(roles.length===7?['Student']:[])],people=['Adwoa Nyarko','Kwame Mensah','Ama Boateng','Daniel Asante','Esi Owusu','Abena Ofori',...(roles.length===7?['Akosua Ofori']:[])],idx=Math.max(0,roles.indexOf(location.hash.slice(1))),role=roles[idx];
 const key='edusentia.school.sandbox.3.'+profileId,now=Date.now();
 let db={};try{db=JSON.parse(localStorage.getItem(key))||{};if(now-db.time>86400000)db={}}catch{}
 function commit(){db.time=Date.now();try{localStorage.setItem(key,JSON.stringify(db))}catch{document.querySelector('#cacheNote').textContent='Session only'}}
@@ -289,7 +289,33 @@ EdusentiaApi.request=async(u,o={})=>{
 };
 EdusentiaApi.bootstrap=async()=>{data.metrics=await rpc('get_role_dashboard');return data};
 @@funds.js@@
-window.demoSchool={roles,titles,people,session,idx,editor,rows,data,client,key,commit,db,rpc};
+async function studentPortal(op,args){
+ if(!senior)throw Error('SHS only');
+ const kid=family()[0],r=kid.reports[0],p=kid.shs_plan||{},lessons=kid.timetable;
+ const samples=[
+  {kind:'assignment',title:'Graph a quadratic function',body:'Plot y = x² − 4 for x from −3 to 3. Label both intercepts and bring the graph to class.',due:new Date(Date.now()+3*86400000).toISOString().slice(0,10)},
+  {kind:'feedback',title:'English composition',body:'Your introduction sets the scene well. Support the final point with a specific example.'},
+  {kind:'resource',title:'Physics revision · Motion',body:'Average speed is distance divided by time. A cyclist travels 180 m in 30 s. Divide 180 by 30 to get 6 m/s.'},
+  {kind:'notice',title:'Science club',body:'Bring your laboratory notebook to the next meeting.'},
+  {kind:'event',title:'Science practical assessment',due:'2027-02-04',body:'Meet in the science laboratory at 9 am.'}
+ ];
+ const shared=db.studentPosts||(db.studentPosts=[]);
+ if(idx<4){
+   if(op==='publish'){shared.unshift({...args,id:crypto.randomUUID(),author:idx});commit()}
+   if(op==='withdraw'){const i=shared.findIndex(x=>x.id===args.id&&x.author===idx);if(i>=0)shared.splice(i,1);commit()}
+   return {classes:[{id:'class',class:classroom,learners:rows.map(x=>({id:x.id,name:x.full_name,linked:x.id===kid.id,admission:x.admission_no})),subjects:config.subjects}],posts:shared.filter(x=>x.author===idx)}
+ }
+ if(idx!==6)throw Error('Student only');
+ if(op==='report'&&args.report===kid.id&&r.status==='published')return rpc('finance_portal_report_detail',{target_report_id:kid.id});
+ if(op!=='home')throw Error('Unavailable');
+ return {student:{...kid,class_name:classroom,term_name:'Term 1',academic_year_name:'2026/2027',class_teacher:people[2]},programme:p.programme_name||'General Science',
+ subjects:links.filter(x=>enrolled(kid,x)).map(x=>({name:x.subject_name,kind:p.subjects?.[x.subject_id]})),
+ reports:r.status==='published'?[{...r,printable:true}]:[],attendance:kid.attendance.map(x=>({...x,term:'Term 1'})),
+ timetable:lessons.map(x=>({day_of_week:['','Monday','Tuesday','Wednesday','Thursday','Friday'][x.day],subject_name:x.subject,teacher_name:x.teacher,period_start:x.start,period_end:x.end})),
+ terms:config.terms.map(x=>({name:x.name,start:x.start_date,end:x.end_date})),fees:government?null:{balance:kid.statement?.outstanding,payments:[]},
+ posts:[...shared.filter(x=>(!x.recipient||x.recipient===kid.id)&&(!x.subject||p.subjects?.[x.subject])).map(x=>({...x,subject:config.subjects.find(y=>y.id===x.subject)?.name})),...samples],messages:[]};
+}
+window.demoSchool={studentPortal,roles,titles,people,session,idx,editor,rows,data,client,key,commit,db,rpc};
 
 const crestFile='tenants/sunridge/crest.png',signFile='tenants/sunridge/demo-signature.png',photoFile='tenants/sunridge/akosua.jpg';
 const principal={full_name:people[1],signature_path:signFile};
@@ -386,8 +412,8 @@ if(teacherEntry){
   const more=document.createElement('a');more.className='more-roles';more.href=home;more.textContent='View all six workspaces →';
   lobby.querySelector('section').after(more);
 }
-const colors=['#115ed7','#703ac5','#057952','#bc620c','#006f95','#b82865'];
-lobby.querySelector('section').innerHTML=titles.map((t,i)=>'<button><i style="color:'+colors[i]+';background:'+colors[i]+'15">'+people[i].split(' ').map(k=>k[0]).join('')+'</i><b>'+t+'</b><span>'+['Manage students, staff and school settings.','Review school performance and reports.','Take attendance and manage your class.','Enter assessment scores and plan lessons.',government?'Manage funds, budgets and expenditure.':'Review fees and record payments.',government?'View children, reports and attendance.':'View children, reports and balances.'][i]+'</span><strong>Open workspace →</strong></button>').join('');
+const colors=['#115ed7','#703ac5','#057952','#bc620c','#006f95','#b82865','#0a7464'];
+lobby.querySelector('section').innerHTML=titles.map((t,i)=>'<button><i style="color:'+colors[i]+';background:'+colors[i]+'15">'+people[i].split(' ').map(k=>k[0]).join('')+'</i><b>'+t+'</b><span>'+['Manage students, staff and school settings.','Review school performance and reports.','Take attendance and manage your class.','Enter assessment scores and plan lessons.',government?'Manage funds, budgets and expenditure.':'Review fees and record payments.',government?'View children, reports and attendance.':'View children, reports and balances.','Check your subjects, assignments and published reports.'][i]+'</span><strong>Open workspace →</strong></button>').join('');
 lobby.querySelectorAll('section button').forEach((b,i)=>{
   if(teacherEntry&&!teacherRoles.includes(roles[i])){b.remove();return}
   if(teacherEntry){

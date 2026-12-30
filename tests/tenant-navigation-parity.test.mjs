@@ -251,8 +251,9 @@ test("Pages deployment publishes frontend changes or verified Worker releases, n
   const workflow=read(".github/workflows/deploy-pages.yml");
   assert.match(workflow,/push: \{branches: \[main\], paths: \["frontend\/\*\*"\]\}/);
   assert.match(workflow,/workflow_run:/);
-  assert.match(workflow,/workflows: \["Deploy Cloudflare Worker", "Platform Email Production Release \(OWNER-PROTECTED\)"\]/);
+  assert.match(workflow,/workflows: \["SHS student protected release", "Deploy Cloudflare Worker", "Platform Email Production Release \(OWNER-PROTECTED\)"\]/);
   assert.match(workflow,/github\.event\.workflow_run\.conclusion == 'success'/);
+  assert.ok(workflow.includes("^(student-portal/|worker/|"));
   assert.match(workflow,/deployment-meta\.json/);
   assert.match(workflow,/GITHUB_SHA/);
   assert.match(workflow,/Verify live deployment consistency/);
