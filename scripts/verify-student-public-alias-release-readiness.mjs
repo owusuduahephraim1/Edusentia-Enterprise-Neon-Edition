@@ -14,7 +14,7 @@ export function verifyStudentAliasRelease({bootstrapUrl,run=query}){
   const identity=run(master,`select (current_database()='edusentia' and current_user='edusentia_runtime'
     and exists(select 1 from platform.tenant_control where tenant_code='NIS-000001'
       and database_name='edusentia_nis_000001' and status='active'
-      and database_state='isolated_ready' and public_school_code is null))::int`);
+      and database_state='isolated_ready' and public_school_code='NIS26'))::int`);
   if(identity!=="1")throw Error("Canonical production/Nipe master identity changed");
   if(run(master,`select count(*)::int from pg_database
     where datname='edusentia_tenant_template' and not datallowconn`)!=="1")
@@ -36,10 +36,11 @@ export function verifyStudentAliasRelease({bootstrapUrl,run=query}){
       throw Error("Unexpected isolated school database or public identity");
     databases.push(name);
     const t=new URL(master);t.pathname="/"+name;
-    const approvedShortCode=publicCode===""?"null":"'"+publicCode+"'";
+    const approvedShortCode=canonical==="NIS-000001"||publicCode===""?"null":"'"+publicCode+"'";
     const nipe=canonical==="NIS-000001"?
       `and (select count(*) from public.school_settings
-            where tenant_code='NIS-000001' and public_school_code is null)=1`:"";
+            where tenant_code='NIS-000001' and public_school_code is null)=1
+         and exists(select from app.tenants where code='NIS-000001' and settings->>'display_school_code'='NIS26')`:"";
     const result=run(t,`select (
       current_database()='${name}' and current_user='edusentia_runtime'
       and (select count(*) from app.schema_migrations where version='0102_permanent_student_public_aliases')=1

@@ -60,14 +60,13 @@ function fmt(v){if(!v)return "—";const d=new Date(v);return Number.isNaN(d.get
 function dateValue(v){const d=v?new Date(v):new Date();if(Number.isNaN(d.getTime()))return"";return d.toISOString().slice(0,10);}
 function plusDays(v,n){const d=v instanceof Date?new Date(v):new Date(v||Date.now());d.setUTCDate(d.getUTCDate()+n);return d;}
 function badge(v){const x=String(v||"unknown");return `<span class="pa-badge ${esc(x)}">${esc(x.replaceAll("_"," "))}</span>`;}
+function schoolLabel(t){
+  const code=t?.tenant_code;
+  return t?.public_school_code||(code&&state.model?.tenants?.find(x=>x.tenant_code===code)?.public_school_code)||code||"";
+}
 function publicSchoolIdentity(tenant){
-  const canonical=String(tenant?.tenant_code||"");
-  const publicCode=String(tenant?.public_school_code||"").trim().toUpperCase();
-  // Retain canonical identifier alongside the shorter display alias.
-  // Canonical routing, deletion confirmations and finance remain untouched.
-  return publicCode
-    ?`<strong class="pa-public-school-code">${esc(publicCode)}</strong><br><small>System: <code>${esc(canonical)}</code></small>`
-    :`<code>${esc(canonical)}</code>`;
+  const publicCode=String(tenant?.public_school_code||"");
+  return '<strong class="pa-public-school-code">'+esc(publicCode||schoolLabel(tenant))+'</strong>';
 }
 function money(v,c="USD"){if(v==null||v==="")return"Custom";try{return new Intl.NumberFormat("en",{style:"currency",currency:c,maximumFractionDigits:0}).format(Number(v));}catch{return String(v);}}
 function showAuth(mode="login"){
@@ -268,8 +267,8 @@ function packageMetric(label,value,icon,kind=""){return `<article class="pa-stat
 function renderPackages(m){
   if(workspace)return workspace.render(m);
   const p=state.packageModel||{},active=(p.templates||[]).find(x=>x.active),open=(p.reconciliation||[]).filter(x=>x.status!=="resolved");
-  const tenants=(m.tenants||[]).map(t=>`<tr><td><code>${esc(t.tenant_code)}</code></td><td>${esc(t.school_name)}</td><td>${esc(t.plan_code||"—")}</td><td>${badge(t.status)}</td><td>${packageActionButton("Generate package","package-generate",t.tenant_id)}</td></tr>`);
-  const artifacts=(p.artifacts||[]).map(a=>{const actions=[];if(a.status==="ready"){actions.push(packageActionButton("Download","package-download",a.id));actions.push(packageActionButton("Revoke","package-revoke",a.id,"warning"));}if(a.status==="revoked"){actions.push(packageActionButton("Restore","package-restore",a.id));actions.push(packageActionButton("Delete","package-delete",a.id,"danger"));}return `<tr><td><code>${esc(a.tenant_code)}</code><br><small>${esc(a.school_name)}</small></td><td>${esc(a.filename)}</td><td>${badge(a.status)}</td><td><code>${esc(String(a.sha256||"").slice(0,16))}…</code></td><td>${esc(a.signing_key_id||"—")}</td><td>${fmt(a.generated_at)}</td><td>${Number(a.download_count||0)}</td><td><div class="pa-actions">${actions.join("")||"—"}</div></td></tr>`;});
+  const tenants=(m.tenants||[]).map(t=>`<tr><td><code>${esc(schoolLabel(t))}</code></td><td>${esc(t.school_name)}</td><td>${esc(t.plan_code||"—")}</td><td>${badge(t.status)}</td><td>${packageActionButton("Generate package","package-generate",t.tenant_id)}</td></tr>`);
+  const artifacts=(p.artifacts||[]).map(a=>{const actions=[];if(a.status==="ready"){actions.push(packageActionButton("Download","package-download",a.id));actions.push(packageActionButton("Revoke","package-revoke",a.id,"warning"));}if(a.status==="revoked"){actions.push(packageActionButton("Restore","package-restore",a.id));actions.push(packageActionButton("Delete","package-delete",a.id,"danger"));}return `<tr><td><code>${esc(schoolLabel(a))}</code><br><small>${esc(a.school_name)}</small></td><td>${esc(a.filename)}</td><td>${badge(a.status)}</td><td><code>${esc(String(a.sha256||"").slice(0,16))}…</code></td><td>${esc(a.signing_key_id||"—")}</td><td>${fmt(a.generated_at)}</td><td>${Number(a.download_count||0)}</td><td><div class="pa-actions">${actions.join("")||"—"}</div></td></tr>`;});
   $("#paContent").innerHTML=`${pageHead("Package Distribution","Protected repository templates, signed tenant releases and Cloudflare R2 lifecycle")}
   <section class="pa-stat-grid">
     ${packageMetric("Active template",active?active.package_version:"Not installed","⬢",active?"green":"gold")}
@@ -340,14 +339,14 @@ function renderTenants(m){
 function renderCapacity(m){
   const rows=(m.tenants||[]).map(t=>{
     const active=Number(t.student_active_count||0),limit=t.student_capacity_limit==null?"∞":Number(t.student_capacity_limit),total=Number(t.student_total_count||0);
-    return `<tr><td><strong>${esc(t.school_name)}</strong><br><code>${esc(t.tenant_code)}</code></td><td>${esc(t.plan_code)}</td><td><strong>${active} / ${limit}</strong><br><small>${total} total student record${total===1?"":"s"}</small></td><td>${t.student_capacity_base??"Unlimited"}</td><td>${t.student_capacity_limit??"Unlimited"}</td><td>${badge(t.student_capacity_status)}<br><small>${t.student_capacity_checked_at?fmt(t.student_capacity_checked_at):"Not checked yet"}</small></td><td><div class="pa-actions"><button class="pa-btn secondary small" data-action="capacity" data-id="${t.tenant_id}">Set allowance</button><button class="pa-btn ghost small" data-action="refresh-capacity" data-id="${t.tenant_id}">Refresh usage</button></div></td></tr>`;
+    return `<tr><td><strong>${esc(t.school_name)}</strong><br><code>${esc(schoolLabel(t))}</code></td><td>${esc(t.plan_code)}</td><td><strong>${active} / ${limit}</strong><br><small>${total} total student record${total===1?"":"s"}</small></td><td>${t.student_capacity_base??"Unlimited"}</td><td>${t.student_capacity_limit??"Unlimited"}</td><td>${badge(t.student_capacity_status)}<br><small>${t.student_capacity_checked_at?fmt(t.student_capacity_checked_at):"Not checked yet"}</small></td><td><div class="pa-actions"><button class="pa-btn secondary small" data-action="capacity" data-id="${t.tenant_id}">Set allowance</button><button class="pa-btn ghost small" data-action="refresh-capacity" data-id="${t.tenant_id}">Refresh usage</button></div></td></tr>`;
   });
   $("#paContent").innerHTML=`${pageHead("Student Capacity","Live licensed usage is synchronized after student changes. Example: 2 / 300 means 2 active students out of 300 licensed places.")}<section class="pa-panel"><div class="pa-panel-body">${rows.length?table(["School","Plan","Usage","Plan base","Licensed","State / checked","Actions"],rows):empty("No tenant capacity records are available.")}</div></section>`;
 }
 function renderLicensing(m){
   const auths=(m.planAuthorizations||[]),tenants=new Map((m.tenants||[]).map(t=>[String(t.tenant_id),t]));
-  const tenantRows=(m.tenants||[]).filter(t=>t.database_state==="isolated_ready").map(t=>{const current=planByCode(t.plan_code),canUpgrade=(m.plans||[]).some(p=>p.active!==false&&Number(p.sort_order)>Number(current?.sort_order||0));return `<tr><td><strong>${esc(t.school_name)}</strong><br><code>${esc(t.tenant_code)}</code></td><td>${esc(t.plan_code)}</td><td>${badge(t.license_status)}</td><td>${esc(t.license_period_label||"—")}</td><td>${fmt(t.license_expires_at)}</td><td><div class="pa-actions">${canUpgrade?`<button class="pa-btn secondary small" data-action="license" data-id="${esc(t.tenant_id)}">Plan upgrade</button>`:""}<span class="muted">Renewal Centre below</span></div></td></tr>`;});
-  const authRows=auths.map(a=>{const t=tenants.get(String(a.tenant_id));return `<tr><td><strong>${esc(t?.school_name||"Tenant")}</strong><br><code>${esc(t?.tenant_code||"")}</code></td><td>${esc(a.authorization_type)}</td><td>${esc(a.from_plan_code)} → ${esc(a.to_plan_code)}</td><td>••••-${esc(a.code_hint||"")}</td><td>${badge(a.status)}</td><td>${fmt(a.expires_at)}</td><td><div class="pa-actions">${a.status==="issued"?`<button class="pa-btn warning small" data-action="revoke-license" data-id="${a.tenant_id}" data-authorization="${a.id}">Revoke</button>`:""}${a.status==="revoked"?`<button class="pa-btn danger small" data-action="delete-license" data-id="${a.tenant_id}" data-authorization="${a.id}">Delete permanently</button>`:""}</div></td></tr>`});
+  const tenantRows=(m.tenants||[]).filter(t=>t.database_state==="isolated_ready").map(t=>{const current=planByCode(t.plan_code),canUpgrade=(m.plans||[]).some(p=>p.active!==false&&Number(p.sort_order)>Number(current?.sort_order||0));return `<tr><td><strong>${esc(t.school_name)}</strong><br><code>${esc(schoolLabel(t))}</code></td><td>${esc(t.plan_code)}</td><td>${badge(t.license_status)}</td><td>${esc(t.license_period_label||"—")}</td><td>${fmt(t.license_expires_at)}</td><td><div class="pa-actions">${canUpgrade?`<button class="pa-btn secondary small" data-action="license" data-id="${esc(t.tenant_id)}">Plan upgrade</button>`:""}<span class="muted">Renewal Centre below</span></div></td></tr>`;});
+  const authRows=auths.map(a=>{const t=tenants.get(String(a.tenant_id));return `<tr><td><strong>${esc(t?.school_name||"Tenant")}</strong><br><code>${esc(schoolLabel(t))}</code></td><td>${esc(a.authorization_type)}</td><td>${esc(a.from_plan_code)} → ${esc(a.to_plan_code)}</td><td>••••-${esc(a.code_hint||"")}</td><td>${badge(a.status)}</td><td>${fmt(a.expires_at)}</td><td><div class="pa-actions">${a.status==="issued"?`<button class="pa-btn warning small" data-action="revoke-license" data-id="${a.tenant_id}" data-authorization="${a.id}">Revoke</button>`:""}${a.status==="revoked"?`<button class="pa-btn danger small" data-action="delete-license" data-id="${a.tenant_id}" data-authorization="${a.id}">Delete permanently</button>`:""}</div></td></tr>`});
   $("#paContent").innerHTML=`${pageHead("Licensing","Academic-term and academic-year licence authorization codes","","licensing")}
   <section class="pa-panel"><header class="pa-panel-head"><h4>School licence register</h4></header><div class="pa-panel-body">${tenantRows.length?table(["School","Plan","Status","Period","Expires","Actions"],tenantRows):empty("No isolated tenant licences are ready.")}</div></section>
   <div id="paRenewalPanel" style="margin-top:16px"><section class="pa-panel"><div class="pa-panel-body">Loading renewal proposals…</div></section></div>
@@ -409,7 +408,7 @@ async function renderBillingConsole(){
       const canApprove=o.status==="paid_awaiting_approval";
       const canReissue=o.status==="activation_issued"&&["issued","expired"].includes(String(o.activation_status||""));
       const canReconcile=["initiating","pending_payment","failed"].includes(String(o.status||""));
-      return `<tr><td><strong>${esc(o.school_name||"School")}</strong><br><code>${esc(o.tenant_code||"")}</code></td>
+      return `<tr><td><strong>${esc(o.school_name||"School")}</strong><br><code>${esc(schoolLabel(o))}</code></td>
         <td>${esc(o.reference)}</td><td>${esc(o.plan_code)}<br><small>${o.period_type==="academic_term"?"Academic Term":"Academic Year"}</small></td>
         <td>${esc(billingGhs(o.amount_minor))}</td><td>${badge(o.status)}${activationHistory(o)}</td><td>${fmt(o.verified_at||o.created_at)}</td>
         <td>${canApprove?`<button class="pa-btn secondary small" type="button" data-action="billing-authorize" data-order="${esc(o.id)}">Approve &amp; issue code</button>`:canReissue?`<button class="pa-btn secondary small" type="button" data-action="billing-reissue" data-order="${esc(o.id)}">Replace unused code</button>`:canReconcile?`<button class="pa-btn secondary small" type="button" data-action="billing-reconcile" data-order="${esc(o.id)}">Recheck provider</button>`:esc(o.activation_status||"—")}</td></tr>`;
@@ -675,7 +674,7 @@ function openBillingReissue(orderId){
 
 function renderProvisioning(m){
   const tenantMap=new Map((m.tenants||[]).map(t=>[String(t.tenant_id),t]));
-  const rows=(m.jobs||[]).map(j=>{const t=tenantMap.get(String(j.tenant_id));return `<tr><td><strong>${esc(t?.school_name||"Tenant")}</strong><br><code>${esc(t?.tenant_code||"")}</code></td><td>${badge(j.status)}</td><td>${esc(j.stage)}</td><td>${Number(j.attempts||0)}</td><td>${esc(j.last_error||"")}</td><td>${fmt(j.updated_at)}</td><td>${j.status==="failed"?`<button class="pa-btn secondary small" data-action="provision-resume" data-id="${j.tenant_id}">Resume</button>`:""}</td></tr>`});
+  const rows=(m.jobs||[]).map(j=>{const t=tenantMap.get(String(j.tenant_id));return `<tr><td><strong>${esc(t?.school_name||"Tenant")}</strong><br><code>${esc(schoolLabel(t))}</code></td><td>${badge(j.status)}</td><td>${esc(j.stage)}</td><td>${Number(j.attempts||0)}</td><td>${esc(j.last_error||"")}</td><td>${fmt(j.updated_at)}</td><td>${j.status==="failed"?`<button class="pa-btn secondary small" data-action="provision-resume" data-id="${j.tenant_id}">Resume</button>`:""}</td></tr>`});
   $("#paContent").innerHTML=`${pageHead("Provisioning","Dedicated Neon database creation and release verification")}<section class="pa-panel"><div class="pa-panel-body">${rows.length?table(["School","Status","Stage","Attempts","Last error","Updated","Actions"],rows):empty("No provisioning jobs exist.")}</div></section>`;
 }
 function renderPlans(m){
@@ -770,7 +769,7 @@ function openApproval(reg){
   }catch(err){status(err.message||String(err),"error");}finally{b.disabled=false;}});
 }
 function openCapacity(t){
-  openModal("Student capacity control",`<div class="pa-modal-summary"><strong>${esc(t.school_name)}</strong><span>${esc(t.tenant_code)} · ${esc(t.plan_code)} plan</span></div>
+  openModal("Student capacity control",`<div class="pa-modal-summary"><strong>${esc(t.school_name)}</strong><span>${esc(schoolLabel(t))} · ${esc(t.plan_code)} plan</span></div>
   <div class="pa-capacity-summary"><div><span>Verified active students</span><strong>${Number(t.student_active_count||0)}</strong></div><div><span>Plan base</span><strong>${t.student_capacity_base??"Unlimited"}</strong></div><div><span>Licensed allowance</span><strong>${t.student_capacity_limit??"Unlimited"}</strong></div><div><span>Last verified</span><strong>${fmt(t.student_capacity_checked_at)}</strong></div></div>
   <form id="paCapacityForm" class="pa-form"><label class="pa-field"><span>Licensed active-student capacity</span><input name="limit" type="number" min="1" max="1000000" value="${esc(t.student_capacity_limit??"")}"><small>Leave blank to restore the plan default.</small></label>
   <label class="pa-field"><span>Commercial authorization reason</span><textarea name="reason" required minlength="5" maxlength="500"></textarea></label>
@@ -782,7 +781,7 @@ function openLicense(t){
   const current=planByCode(t.plan_code),targets=(state.model.plans||[]).filter(p=>p.active!==false&&Number(p.sort_order)>Number(current?.sort_order||0));
   if(!targets.length){status("No higher plan is available. Use the Renewal Centre to extend the current plan.","error");return;}
   const start=dateValue(t.license_expires_at&&new Date(t.license_expires_at)>new Date()?plusDays(t.license_expires_at,1):new Date()),end=dateValue(plusDays(start,120));
-  openModal("Issue licence authorization",`<div class="pa-modal-summary"><strong>${esc(t.school_name)}</strong><span>${esc(t.tenant_code)} · Current plan: ${esc(current?.name||t.plan_code)}</span></div>
+  openModal("Issue licence authorization",`<div class="pa-modal-summary"><strong>${esc(t.school_name)}</strong><span>${esc(schoolLabel(t))} · Current plan: ${esc(current?.name||t.plan_code)}</span></div>
   <form id="paLicenseForm" class="pa-form"><label class="pa-field"><span>Authorized plan</span><select name="planCode">${targets.map(p=>`<option value="${esc(p.code)}">${esc(p.name)}${p.code===t.plan_code?" · renewal":""}</option>`).join("")}</select></label>
   <label class="pa-field"><span>Licence period type</span><select name="periodType"><option value="academic_term">Academic Term</option><option value="academic_year">Academic Year</option></select></label>
   <label class="pa-field"><span>Period name</span><select name="periodLabel">${periodLabelOptions("academic_term")}</select></label>
@@ -799,14 +798,14 @@ function openLicense(t){
   }catch(err){status(err.message||String(err),"error");b.disabled=false;}});
 }
 function openSetup(t){
-  openModal("Create administrator setup link",`<div class="pa-modal-summary"><strong>${esc(t.school_name)}</strong><span>${esc(t.tenant_code)} · ${esc(t.admin_email)}</span></div><div class="pa-info warning"><strong>One-time link</strong><span>The link expires after 30 minutes and invalidates any previous unused setup link.</span></div><div class="pa-modal-actions"><button class="pa-btn ghost" data-modal-close type="button">Cancel</button><button id="paCreateSetup" class="pa-primary" type="button">Generate link</button></div>`);
+  openModal("Create administrator setup link",`<div class="pa-modal-summary"><strong>${esc(t.school_name)}</strong><span>${esc(schoolLabel(t))} · ${esc(t.admin_email)}</span></div><div class="pa-info warning"><strong>One-time link</strong><span>The link expires after 30 minutes and invalidates any previous unused setup link.</span></div><div class="pa-modal-actions"><button class="pa-btn ghost" data-modal-close type="button">Cancel</button><button id="paCreateSetup" class="pa-primary" type="button">Generate link</button></div>`);
   $("#paCreateSetup").onclick=async e=>{e.currentTarget.disabled=true;try{const r=await api().tenantAdminSetupLink(t.tenant_id);openModal("Administrator setup link",`<div class="pa-info success"><strong>Link generated</strong><span>Deliver this link only to the registered school administrator.</span></div><label class="pa-field"><span>One-time link</span><div class="pa-copy-field"><input id="paSetupLink" value="${esc(r.setupLink||"")}" readonly><button id="paCopySetup" class="pa-btn secondary" type="button">Copy</button></div></label><div class="pa-modal-actions"><button class="pa-btn ghost" data-modal-close type="button">Done</button></div>`);$("#paCopySetup").onclick=()=>copy(r.setupLink||"");}catch(err){status(err.message||String(err),"error");e.currentTarget.disabled=false;}};
 }
 function openRecovery(t,requestId){
   const req=(state.model.recoveryRequests||[]).find(r=>String(r.id)===String(requestId));
   if(!req){status("No public recovery request is pending for this tenant. Use the administrator setup link for a password reset, or submit a protected recovery request from the sign-in page.","error");return;}
   const requested=String(req.recovery_type||"mfa");
-  openModal("Reset tenant System Administrator access",`<div class="pa-modal-summary"><strong>${esc(t.school_name)}</strong><span>${esc(t.tenant_code)} · ${esc(t.admin_email)}</span></div><div class="pa-info warning"><strong>Pending protected request</strong><span>${esc(requested.replaceAll("_"," "))} · ${esc(req.requester_contact_email)} · ${fmt(req.requested_at)}</span></div>
+  openModal("Reset tenant System Administrator access",`<div class="pa-modal-summary"><strong>${esc(t.school_name)}</strong><span>${esc(schoolLabel(t))} · ${esc(t.admin_email)}</span></div><div class="pa-info warning"><strong>Pending protected request</strong><span>${esc(requested.replaceAll("_"," "))} · ${esc(req.requester_contact_email)} · ${fmt(req.requested_at)}</span></div>
   <form id="paRecoveryForm" class="pa-form"><label class="pa-field"><span>Recovery action</span><select name="mode"><option value="password" ${requested==="password"?"selected":""}>Reset password</option><option value="mfa" ${requested==="mfa"?"selected":""}>Reset authenticator</option><option value="both" ${requested==="both"?"selected":""}>Reset password and authenticator</option></select></label>
   <label class="pa-field"><span>Denial reason</span><textarea name="denyReason" placeholder="Used only if you deny this request"></textarea></label>
   <div class="pa-modal-actions"><button class="pa-btn danger" type="button" id="paDenyRecovery">Deny request</button><button class="pa-primary" type="submit">Apply protected recovery</button></div></form>`);
@@ -841,7 +840,7 @@ function openDeleteRegistration(r){
 function openDelete(t){
   const expected=`DELETE ${t.tenant_code}`;
   openModal("Permanently delete school",`<div class="pa-info warning"><strong>Irreversible tenant destruction</strong><span>This removes the dedicated Neon database, every object under the tenant R2 prefix, and the master tenant/registration records. The deletion audit job remains.</span></div>
-  <div class="pa-modal-summary"><strong>${esc(t.school_name)}</strong><span>${esc(t.tenant_code)} · ${esc(t.database_name)}</span></div>
+  <div class="pa-modal-summary"><strong>${esc(t.school_name)}</strong><span>School code ${esc(schoolLabel(t))} · System: <code>${esc(t.tenant_code)}</code> · ${esc(t.database_name)}</span></div>
   <form id="paDeleteTenantForm" class="pa-form"><label class="pa-field"><span>Reason for permanent deletion</span><textarea name="reason" minlength="8" maxlength="1000" required></textarea></label><label class="pa-field"><span>Type exactly: ${esc(expected)}</span><input name="confirmation" autocomplete="off" required></label><div class="pa-modal-actions"><button class="pa-btn ghost" data-modal-close type="button">Cancel</button><button class="pa-btn danger" type="submit">Delete school permanently</button></div></form>`);
   $("#paDeleteTenantForm").addEventListener("submit",async e=>{e.preventDefault();const form=e.currentTarget,b=form.querySelector('button[type="submit"]'),v=Object.fromEntries(new FormData(form));if(String(v.confirmation)!==expected){status("Deletion confirmation does not match the required text.","error");return;}b.disabled=true;b.textContent="Deleting database and R2 objects…";try{await api().deleteTenant(t.tenant_id,String(v.confirmation),String(v.reason));closeModal();status("School, isolated database and tenant R2 objects were permanently deleted.","success");await load(true);}catch(err){status(err.message||String(err),"error");b.disabled=false;b.textContent="Delete school permanently";await load(true);}});
 }

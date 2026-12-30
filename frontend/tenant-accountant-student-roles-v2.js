@@ -442,7 +442,7 @@
       const url = new URL(window.location.href);
       url.hash = "";
       url.searchParams.delete("platform");
-      const tenantCode = String(F()?.cfg?.()?.tenantCode || window.RCE_CONFIG?.tenantCode || window.NIS_CONFIG?.tenantCode || "").trim();
+      const tenantCode = String(window.EdusentiaShell?.displaySchoolCode?.() || F()?.cfg?.()?.tenantCode || window.RCE_CONFIG?.tenantCode || window.NIS_CONFIG?.tenantCode || "").trim();
       if (tenantCode) url.searchParams.set("tenant", tenantCode);
       return url.toString();
     } catch {

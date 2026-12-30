@@ -71,7 +71,7 @@
           <tr><th>Reference</th><td colspan="3">${esc(reference)}</td></tr>
           <tr><th>Received by</th><td colspan="3">${esc(row.received_by||"Accounts Office")}</td></tr>
         </tbody></table>
-        <div class="a6-receiver"><div><strong>${esc(row.received_by||"Accounts Office")}</strong>${esc(receiverRoleLabel(row.received_by_role))} / Authorized Receiver</div><div style="text-align:right"><strong>${esc(school.tenant_code||"")}</strong>School tenant code</div></div>
+        <div class="a6-receiver"><div><strong>${esc(row.received_by||"Accounts Office")}</strong>${esc(receiverRoleLabel(row.received_by_role))} / Authorized Receiver</div><div style="text-align:right"><strong>${esc((window.EdusentiaShell?.displaySchoolCode?.(school.tenant_code)||school.tenant_code)||"")}</strong>School code</div></div>
       </main>
       <footer class="a6-footer"><strong>Thank you. This is an official school fee receipt.</strong><p>Computer-generated from the Edusentia Finance Ledger. Corrections must use the authorized reversal process.</p><div class="a6-token">Transaction ID: ${esc(row.transaction_id||"")}</div></footer>
     </article>`;

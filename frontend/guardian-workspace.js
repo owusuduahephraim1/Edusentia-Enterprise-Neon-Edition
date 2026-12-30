@@ -202,7 +202,7 @@
     if(H.state.session!==session)return;
     root.querySelectorAll("form").forEach(el=>el.reset());
     H.notifyAction(pass?"Password changed":enabled?"Two-step sign-in disabled":"Two-step sign-in enabled","Signing out…","success");
-    const target=new URL(location.pathname,location.origin),code=session.membership?.tenantCode||boot.tenant?.code;
+    const target=new URL(location.pathname,location.origin),code=H.displaySchoolCode?.(session.membership?.tenantCode)||session.membership?.tenantCode||boot.tenant?.code;
     if(code)target.searchParams.set("school",code);
     setTimeout(()=>{if(H.state.session===session)location.replace(target.toString());},1400);
    }catch{
@@ -414,6 +414,7 @@
      subjects:f.subjects,publications:[f.publication]
     },{school:{
       institution_type:school.institution_type||f.school?.institution_type,
+      public_school_code:school.settings?.display_school_code||school.public_school_code,
       name:schoolName||f.school?.name,code:school.code||f.school?.code,
       ...Object.fromEntries(["motto","address","phone","website","logo_url","logo_path"].map(key=>[
        key,[school[key],school.settings?.[key],f.school?.[key]].find(value=>String(value??"").trim())||""

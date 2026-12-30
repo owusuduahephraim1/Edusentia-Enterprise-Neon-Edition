@@ -537,13 +537,21 @@
   }
   window.onTurnstileLoad=()=>{renderTurnstile();if(byId("registrationDialog")?.open)renderRegistrationTurnstile();if(byId("accessRecoveryDialog")?.open)renderRecoveryTurnstile();};
 
+  // Display only. Never substitute this value into IDs, session keys or payment references.
+  function displaySchoolCode(value){
+    const tenant=state.boot?.tenant;
+    const code=String(value??tenant?.code??"").trim().toUpperCase();
+    const alias=String(tenant?.settings?.display_school_code||tenant?.public_school_code||"").trim().toUpperCase();
+    if(code!==tenant?.code||!alias.startsWith(code.slice(0,3))||!/^[A-Z]{3}[0-9]{2}(?:-[0-9]{2,6})?$/.test(alias))return code;
+    return alias;
+  }
   function applyLoginBrand(school){
     const tenant=school||null;state.loginSchool=tenant;const tenantMode=Boolean(tenant?.tenant_code);
     byId("authBrandName").textContent=tenantMode?(tenant.school_name||tenant.short_name||tenant.tenant_code):"Edusentia";
-    byId("authBrandTagline").textContent=tenantMode?"Student Academic Service":"The Academic Operations Platform";
+    byId("authBrandTagline").textContent=tenantMode?["Student Academic Service",tenant.public_school_code].filter(Boolean).join(" · "):"The Academic Operations Platform";
     byId("authBrandLogo").alt=tenantMode?(tenant.school_name||"School"):"Edusentia";
-    byId("tenantCode").value=tenantMode?String(tenant.tenant_code):"";
-    byId("tenantCodeFallback").value=tenantMode?String(tenant.tenant_code):"";
+    byId("tenantCode").value=tenantMode?String(tenant.public_school_code||tenant.tenant_code):"";
+    byId("tenantCodeFallback").value=tenantMode?String(tenant.public_school_code||tenant.tenant_code):"";
     byId("registerSchoolButton")?.classList.toggle("hidden",tenantMode);
     document.body.classList.toggle("tenant-login",tenantMode);
     document.title=tenantMode?String(tenant.school_name||tenant.short_name||tenant.tenant_code)+" · Edusentia":"Edusentia Enterprise";
@@ -551,7 +559,8 @@
 
   function tenantLoginUrl(session=state.session){
     const code=String(
-      session?.membership?.tenantCode||
+      displaySchoolCode(session?.membership?.tenantCode||state.boot?.tenant?.code)||
+      state.loginSchool?.public_school_code||
       state.boot?.tenant?.code||
       state.loginSchool?.tenant_code||
       byId("tenantCode")?.value||
@@ -702,6 +711,8 @@
     byId("userRole").textContent=roleLabel;
     byId("userAvatar").textContent=String(userName).trim().charAt(0).toUpperCase()||"E";
     byId("brandName").textContent=tenantName;
+    const subtitle=byId("brandSubtitle");
+    if(subtitle)subtitle.textContent=["Academic Service",displaySchoolCode()].filter(Boolean).join(" · ");
     byId("brandLogo").alt=tenantName;
     show("appShell");
     setSync(navigator.onLine?"online":"offline",navigator.onLine?"Connected":"Offline");
@@ -910,7 +921,7 @@
   const directoryBatchSize=Math.floor(100/recordPageSize)*recordPageSize;
 
   window.EdusentiaShell=Object.freeze({
-    recordPageSize,directoryBatchSize,
+    displaySchoolCode,recordPageSize,directoryBatchSize,
     registerView,navigate,api,certified,role,state,escapeHtml,status,formatDate,formatDateTime,formatAmount,
     loading,empty,pageError,fullName,friendly,byId,featureEnabled,permissionEnabled,orderedNavItems,
     confirmAction,promptAction,notifyAction,flashStatus,applyTenantBrandLogo,resolveTenantLogoSource,packageSchoolLogo
@@ -1036,9 +1047,9 @@
         ["Subjects",metrics.subjects??0,"◇","purple"],["Attendance today",metrics.attendanceToday??0,"✓","green"],["Pending reports",metrics.pendingReports??0,"▤","gold"]
       ];
       byId("content").innerHTML=`
-        <div class="page-head"><div><h3>Operational overview</h3><p>${escapeHtml(tenant.name||"School workspace")} • ${escapeHtml(String(tenant.code||"").toUpperCase())}</p></div></div>
+        <div class="page-head"><div><h3>Operational overview</h3><p>${escapeHtml(tenant.name||"School workspace")} • ${escapeHtml(displaySchoolCode(tenant.code))}</p></div></div>
         <section class="stat-grid">${stats.map(([label,value,icon,tone])=>`<article class="stat-card"><span class="stat-icon ${dashboardMetricTone(label,tone)}" aria-hidden="true">${icon}</span><div><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></div></article>`).join("")}</section>
-        <section class="grid two"><article class="panel pad"><div class="panel-header"><div><h3>School workspace</h3><p>Current institution context</p></div></div><div class="panel-body"><div class="detail-grid"><div><span>Institution model</span><strong>${escapeHtml(String(tenant.institution_type||"Not set").replaceAll("_"," "))}</strong></div><div><span>Tenant code</span><strong>${escapeHtml(tenant.code||"—")}</strong></div></div></div></article><article class="panel pad"><div class="panel-header"><div><h3>Secure session</h3><p>Worker-resolved identity and authorization</p></div></div><div class="panel-body"><div class="detail-grid"><div><span>Role</span><strong>${escapeHtml(state.session?.membership?.roleLabel||state.session?.membership?.role||"Member")}</strong></div><div><span>Assurance level</span><strong>${escapeHtml(data.capabilities?.assuranceLevel||"AAL1")}</strong></div></div></div></article></section>`;
+        <section class="grid two"><article class="panel pad"><div class="panel-header"><div><h3>School workspace</h3><p>Current institution context</p></div></div><div class="panel-body"><div class="detail-grid"><div><span>Institution model</span><strong>${escapeHtml(String(tenant.institution_type||"Not set").replaceAll("_"," "))}</strong></div><div><span>School code</span><strong>${escapeHtml(displaySchoolCode(tenant.code)||"—")}</strong></div></div></div></article><article class="panel pad"><div class="panel-header"><div><h3>Secure session</h3><p>Worker-resolved identity and authorization</p></div></div><div class="panel-body"><div class="detail-grid"><div><span>Role</span><strong>${escapeHtml(state.session?.membership?.roleLabel||state.session?.membership?.role||"Member")}</strong></div><div><span>Assurance level</span><strong>${escapeHtml(data.capabilities?.assuranceLevel||"AAL1")}</strong></div></div></div></article></section>`;
       return;
     }
     const academic=await certified("get_academic_configuration").catch(()=>({})),terms=Array.isArray(academic?.terms)?academic.terms:[],term=terms.find(item=>item.is_active)||terms[0]||null;
