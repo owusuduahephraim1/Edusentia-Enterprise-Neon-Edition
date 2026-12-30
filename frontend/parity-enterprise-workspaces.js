@@ -527,9 +527,9 @@
       const recordHtml=records.length?records.map(record=>'<article class="panel pad" style="margin-top:12px"><div class="section-title"><div><h4>'+esc((record.academic_year_name||"Academic year")+" • "+(record.term_name||"Term"))+'</h4><p>'+esc(record.class_name||"Class")+' • '+esc(record.report_number||"")+'</p></div><strong>'+(record.average==null?"—":Number(record.average).toFixed(1)+"%")+'</strong></div>'+(arr(record.subjects).length?'<div class="table-wrap"><table><thead><tr><th>Subject</th><th>Score</th><th>Grade</th><th>Remark</th></tr></thead><tbody>'+arr(record.subjects).map(subject=>'<tr><td>'+esc(subject.subject_name||"Subject")+'</td><td>'+Number(subject.total_score||0).toFixed(1)+'</td><td>'+esc(subject.grade||"—")+'</td><td>'+esc(subject.remark||"")+'</td></tr>').join("")+'</tbody></table></div>':empty("No subject results recorded."))+'</article>').join(""):empty("No cumulative academic record");
       const canReviewGhanaHistory=Boolean(selected)&&["system_admin","principal"].includes(role());
       const ghanaSchool=window.EdusentiaShell?.state?.boot?.tenant||{};
-      const ghanaLevels=ghanaSchool.settings?.ghana_standards?.levels||[];
+      const ghanaLevels=ghanaSchool.settings?.ghana_standards?.levels;
       const ghanaShsSchool=ghanaSchool.institution_type==="senior_high"||
-        (Array.isArray(ghanaLevels)&&ghanaLevels.includes("SHS"));
+        (ghanaSchool.academic_paths_enabled===false&&Array.isArray(ghanaLevels)&&ghanaLevels.includes("SHS"));
       const cassPilot=ghanaSchool.settings?.ghana_standards?.cassPilot||{};
       const canReviewGhanaCass=canReviewGhanaHistory&&ghanaShsSchool&&
         cassPilot.enabled===true&&

@@ -296,7 +296,7 @@
    for(const group of years.values()){
      start(group);
      const cols=[L,L+270,L+331,L+393,R];
-     const cells=s=>[s.subject_name||"—",fmt(s.total_score),clean(s.grade)||"—",clean(s.remark)||"—"];
+     const cells=s=>[[s.subject_name||"—",s.subject_category].filter(Boolean).join(" · "),fmt(s.total_score),clean(s.grade)||"—",clean(s.remark)||"—"];
      const rows=group.reduce((sum,r)=>sum+Math.max(1,r.subjects.length),0);
      let step=group.length===1?25:group.length===2?20:14.5;
      let size=step>=17?10:8.6;
@@ -327,7 +327,7 @@
      for(const r of group){
        function table(continued){
          y+=12;
-         fit([r.academic_year_name,clean(r.term_name).toUpperCase(),r.class_name,continued?"Continued":""].filter(Boolean).join("  |  "),L,y,A,10,"B",navy);
+         fit([r.academic_year_name,clean(r.term_name).toUpperCase(),r.class_name,r.shs_plan?.programme,r.shs_plan?.level,continued?"Continued":""].filter(Boolean).join("  |  "),L,y,A,10,"B",navy);
          y+=12;
          fit("Report: "+(r.report_number||"—")+"   |   Average: "+percent(r.average),L,y,A,8.4,"B",navy);
          y+=5;

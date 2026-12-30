@@ -1,0 +1,138 @@
+<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline'; connect-src 'none'; img-src data:; font-src 'none'">
+<!-- styles -->
+<link rel="stylesheet" href="frontend/school-admin.css">
+<div id="appShell" class="app-shell sa-admin"><aside id="sidebar" class="sidebar"></aside><section class="workspace"><main id="content" class="content" data-sa-view="academics"></main></section></div><div id="toastStack"></div>
+<script>
+const log=(...args)=>console.log('RESULT',innerWidth,...args);
+function expect(condition,reason){if(!condition)throw new Error(reason)}
+onerror=(m,u,l)=>log('ERROR',m,u,l);onunhandledrejection=e=>parent.document.body.dataset.failure=String(e.reason);
+const wait=t=>new Promise(r=>setTimeout(r,t)),byId=id=>document.getElementById(id),q=s=>document.querySelector(s);
+let role='system_admin',records=[],denied=false,view,db,lag=0,boot={tenant:{}};
+window.EDS_MASTER_CONFIG={apiBaseUrl:'https://synthetic.invalid'};
+window.EdusentiaShell={state:{boot},byId,role:()=>role,registerView:x=>view=x,certified:async()=>({}),escapeHtml:String,status:String,formatDate:String,loading:()=>'',pageError:e=>String(e)};
+window.EdusentiaConfirm=async()=>true;
+window.fetch=async (url,o)=>{
+ const body=JSON.parse(o.body||'{}'),path=url.split('invalid')[1],k=({programme:'programmes',level:'levels',mapping:'mappings',enrollment:'enrollments'})[body.entity];let result;
+ if(path==='/api/academics/shs/paths'&&body.action){
+   result={status:"active",id:'enrollment',...body.payload};
+   if(body.action==='place'){
+    db.enrollments.push(result);
+    db.plans.push({programme_enrollment_id:result.id,class_id:'c',year_id:'y1',subjects:{math:'elective'},programme_name:'General Science'});
+   }else db.lesson=body.payload;
+ }else if(path.startsWith('/api/ghana/cass-evidence')){
+   if(denied)return new Response(JSON.stringify({error:{message:'MFA required'}}),{status:403,headers:{'Content-Type':'application/json'}});
+   if(!body.action){
+    expect(path.endsWith('?student_id=s1&exam_year=2027'),'wrong candidate');
+    result={records};
+   }else{
+    const {action,payload}=body;
+    expect(role===(['review','return'].includes(action)?'principal':'system_admin'),'role');
+    if(action==='create'){
+     expect(payload.student_id==='s1'&&payload.exam_year===2027&&payload.data.subject_code==='MATH','draft fields');
+     records=[{...payload.data,id:'r',form_level:1,revision:1,review_state:'draft'}];
+    }else{
+     expect(payload.id==='r'&&payload.expected_revision===records[0].revision,'revision');
+     if(['return','revise'].includes(action))expect(payload.reason.length>=10,'reason');
+     Object.assign(records[0],payload.data,{revision:records[0].revision+1,review_state:({review:'school_reviewed',return:'returned',revise:'draft',submit:'submitted'})[action]});
+    }
+    result=records[0];
+   }
+ }
+ else if(path==='/api/academics/shs/paths'){result=structuredCopy(db);await wait(lag)}
+ else if(path==='/api/academics/shs/insert'){result={id:body.entity,...body.payload};db[k].push(result)}
+ else if(path==='/api/academics/shs/remove'){db[k]=db[k].filter(x=>x.id!==body.id);result=true}
+ else throw Error('Unexpected path');
+ return new Response(JSON.stringify({result}),{headers:{'Content-Type':'application/json'}});
+};
+function structuredCopy(o){return JSON.parse(JSON.stringify(o))}
+</script>
+<script src="frontend/api-client.js"></script><script src="frontend/parity-common.js"></script><script src="frontend/parity-academics.js"></script><script src="frontend/tenant-institution-academics-loader-v1.js"></script><script src="frontend/shs-paths.js"></script><script src="frontend/tenant-institution-academics-v1.js"></script>
+<script>
+const sh=()=>q('[data-institution-academic-tab]'),forms=()=>document.querySelectorAll('.institution-inline-form');
+async function test(model){
+ boot.tenant={academic_paths_enabled:true,institution_type:model==='senior_high'?model:'basic_jhs',settings:model==='legacy_basic'?{ghana_standards:{schemaVersion:1,ownership:'private',levels:['JHS','SHS']}}:{}};
+ db={plans:[],placements:[],links:[],classes:[{id:'c',name:'Science 1'}],teachers:[{id:'t',name:'Tutor',profile_id:'pr'}],programmes:[],levels:[],mappings:[],enrollments:[],subjects:[{id:'math',name:'Mathematics'}],years:[{id:'y1',name:'2026/27'}],students:[{id:'s1',admission_no:'QA-01',first_name:'Test',last_name:'Learner'}]};
+ records=[];role='system_admin';
+ await view.render();q('#content .page-head h3')?.remove();log(model,'initial',!!sh(),byId('content').innerText.slice(0,80).replace(/\n/g,' '));await wait(300);
+ log(model,'settled',!!sh(),'tabs',document.querySelectorAll('[data-academic-tab]').length,sh()?.getBoundingClientRect().width,sh()?.getBoundingClientRect().x,document.documentElement.scrollWidth);
+ expect(document.querySelectorAll('[data-academic-tab]').length===5,'missing standard tabs');
+ expect(!!sh()===(model==='senior_high'),'school eligibility');
+ if(!sh()){
+  await EdusentiaSHS.examPanel(byId('content'));expect(!q('.sp-screen'),'unexpected Basic exam UI');return;
+ }
+ expect(sh().getBoundingClientRect().right<=innerWidth&&sh().getBoundingClientRect().width>0,'tab off screen');
+ const tabs=sh().parentElement;
+ log('tab strip',tabs.clientWidth,tabs.scrollWidth,getComputedStyle(tabs).overflowX,'right',sh().getBoundingClientRect().right);
+ sh().scrollIntoView({block:'nearest',inline:'nearest'});await wait(180);
+ log('after scroll',sh().getBoundingClientRect().right);
+ 
+ sh().click();await wait(100);for(let t=0;t<40&&!forms().length;t++)await wait(25);
+ q('[data-step="0"]').click();log('forms',forms().length,'width',document.documentElement.scrollWidth);
+ for(let [i,input] of [{name:'General Science',code:'SCI',duration_years:'3'},{programme_id:'programme',name:'Form One',code:'F1',level_order:1},{programme_id:'programme',level_id:'level',subject_id:'math',subject_category:'elective'}].entries()){
+  const f=forms()[i];for(const [key,value] of Object.entries(input)){f.elements[key].value=value;f.elements[key].dispatchEvent(new Event('change'))}
+  expect(f.checkValidity(),'form '+i);
+  f.querySelector('button').click();await wait(55);for(let t=0;t<40&&!forms().length;t++)await wait(25);log('saved',i,forms().length);
+ }
+
+ function fill(form,data){
+   for(const [k,x] of Object.entries(data)){form.elements[k].value=x;form.elements[k].dispatchEvent(new Event('change'))}
+   expect(form.checkValidity(),'invalid '+form.querySelector(":invalid")?.name);
+ }
+ const change=i=>{q('[data-step="'+i+'"]').click();expect(document.documentElement.scrollWidth<=innerWidth+1,'overflow '+i)};
+ change(1);
+ expect(getComputedStyle(q('.sp-heading h3')).color==='rgb(255, 255, 255)','programme banner contrast');
+ const place=q('[data-screen="place"] form');
+ fill(place,{student_id:'s1',academic_year_id:'y1',programme_id:'programme',level_id:'level',class_id:'c'});
+ place.querySelector('[name=choices]').click();place.requestSubmit();await wait(180);
+ expect(db.enrollments[0]?.choices[0]==='math','choice');
+ change(2);
+ const lesson=q('[data-screen="schedule"] form');
+ fill(lesson,{academic_year_id:'y1',programme_id:'programme',class_id:'c',subject_id:'math',teacher_id:'t',day_of_week:'Monday',period_start:'08:00',period_end:'09:00'});
+ lesson.requestSubmit();await wait(180);expect(db.lesson?.subject_id==='math','timetable');
+ db.students.push({id:'jhs',first_name:'Unassigned'});
+ change(3);
+ const candidate=q('[name=candidate]');candidate.value='s1';candidate.dispatchEvent(new Event('change'));await wait(180);
+ expect(q('.sp-evidence').innerText.includes('Reviewed records'),'CASS evidence');
+ const exercise=async (op,values={})=>{
+  q(op==='create'?'.sp-actions button':'[data-op="'+op+'"]').click();
+  const form=q('.sp-actions form');
+  if(op==='create'){
+   form.elements.evidence_kind.value='previous_school_cass';form.elements.evidence_kind.onchange();
+   expect(form.elements.source_school_code.required,'source not required');
+   form.elements.evidence_kind.value='transfer_authorisation';form.elements.evidence_kind.onchange();
+   expect(form.elements.subject_code.value==='ALL','transfer');
+  }
+  fill(form,values);form.requestSubmit();await wait(80);
+  expect(!q('.sp-actions form')&&document.documentElement.scrollWidth<=innerWidth+1,'save '+op);
+ };
+ await exercise('create',{form_level:'1',period_code:'T1',evidence_kind:'local_assessment',subject_code:'MATH',evidence_status:'present',reference_label:'Synthetic markbook'});
+ await exercise('submit');
+ expect(!q('[data-op=review]')&&!q('[data-op=revise]'),'admin approver');
+ const root=document.createElement('section');byId('content').append(root);
+ async function openExam(next){
+  role=next;root.replaceChildren();await EdusentiaSHS.examPanel(root);
+  if(next==='class_teacher'){expect(!root.children.length,'teacher access');return}
+  root.querySelector('button').click();await wait(80);
+  const picker=root.querySelector('select');
+  expect(!picker.querySelector('[value=jhs]'),'non-programme student');
+  picker.value='s1';picker.dispatchEvent(new Event('change'));await wait(80);
+ }
+ // Detach the academic register to test the separate leadership entry point.
+ q('.sp-evidence').parentElement.replaceChildren();
+ await openExam('class_teacher');
+ denied=true;await openExam('principal');expect(q('.sp-evidence').textContent.includes('MFA')&&!q('[data-op]'),'MFA denial');
+ denied=false;await openExam('principal');
+ expect(!q('.sp-actions button'),'principal cannot create');
+ await exercise('review');expect(records[0].review_state==='school_reviewed','principal review');
+ await exercise('return',{reason:'Verify the reference'});
+ await openExam('system_admin');
+ await exercise('revise',{reference_label:'Corrected markbook',reason:'Corrected reference'});
+ expect(records[0].revision===5&&records[0].reference_label==='Corrected markbook','revision');
+ await exercise('submit');records[0].evidence_status='missing';await openExam('principal');
+ expect(!q('[data-op=review]')&&q('[data-op=return]'),'missing evidence must not be approved');
+ root.remove();role='system_admin';
+ change(0);
+ lag=180;sh().click();await wait(20);q('[data-academic-tab="periods"]').click();await wait(250);log('after late response',!!q('#addYear'),forms().length);lag=0;expect(!!q('#addYear')&&forms().length===0,'stale response');
+}
+window.onload=async()=>{for(let t of ['basic_jhs','senior_high','legacy_basic'])await test(t);document.body.dataset.result='passed'}
+</script>
