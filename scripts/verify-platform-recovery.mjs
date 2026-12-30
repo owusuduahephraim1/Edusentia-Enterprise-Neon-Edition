@@ -27,6 +27,24 @@ export function verify(inventory,snapshots,expected,now=Date.now()){
     expiry:point.expires_at ? new Date(date(point.expires_at)).toISOString() : 'No expiry reported'};
 }
 
+// Scheduled monitoring never grants release clearance or creates paid snapshots.
+export function monitor(inventory,snapshots,expected,now=Date.now()){
+  const checkedAt=date(inventory.checkedAt);
+  requireCheck(Number.isFinite(checkedAt)&&Math.abs(checkedAt-now)<300000,'STALE_INVENTORY');
+  requireCheck(inventory.master==='edusentia'&&expected.project&&expected.branch&&
+    inventory.project===expected.project&&inventory.branch===expected.branch,'SOURCE_MISMATCH');
+  requireCheck(inventory.templateLocked===true,'TEMPLATE_NOT_LOCKED');
+  requireCheck(Number.isSafeInteger(inventory.registered)&&inventory.registered>0&&
+    inventory.registered===inventory.distinctDatabases&&inventory.registered===inventory.verifiedTargets,'INCOMPLETE_INVENTORY');
+  requireCheck(Array.isArray(snapshots),'INVALID_PROVIDER_RESPONSE');
+  const recent=snapshots.some(s=>s?.id&&s.source_branch_id===expected.branch&&
+    date(s.timestamp)>=Math.max(date(inventory.latestRegistration),now-24*hour)&&
+    date(s.timestamp)<=Math.min(checkedAt,now)&&date(s.created_at)<=now&&
+    (s.expires_at==null||date(s.expires_at)>now));
+  requireCheck(recent,'NO_BRANCH_SNAPSHOT_IN_LAST_DAY');
+  return inventory.registered;
+}
+
 async function main(){
   const {EDUSENTIA_RECOVERY_PLATFORM_URL:url,EDUSENTIA_RECOVERY_NEON_API_KEY:key,
          RECOVERY_PROJECT_ID:project,RECOVERY_BRANCH_ID:branch}=process.env;
@@ -43,7 +61,13 @@ async function main(){
   const res=await fetch('https://console.neon.tech/api/v2/projects/'+project+'/snapshots',{
     headers:{Authorization:'Bearer '+key},redirect:'error',signal:AbortSignal.timeout(15000)});
   requireCheck(res.ok,'SNAPSHOT_LOOKUP_FAILED');
-  const result=verify(inventory,(await res.json()).snapshots,{project,branch});
+  const {snapshots}=await res.json();
+  if(process.argv[2]==='--monitor'){
+    const n=monitor(inventory,snapshots,{project,branch});
+    console.log('Daily recovery inventory passed for '+n+' registered schools. A separate release check and restore test are required.');
+    return;
+  }
+  const result=verify(inventory,snapshots,{project,branch});
   const summary=['## Platform database recovery inventory',
     'Registered school databases present: '+result.registered,
     'Production branch snapshot time: '+result.point,'Expires: '+result.expiry,

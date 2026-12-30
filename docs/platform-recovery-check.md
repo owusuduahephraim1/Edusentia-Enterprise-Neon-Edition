@@ -15,3 +15,7 @@ The check validates the master identity, registered school count, unique databas
 A provider inventory is evidence of an available recovery point, not proof of successful restore. Independently verify that all affected databases and schemas exist in the recovery copy when the migration requires it. Rehearse data recovery on a restricted isolated target and reconcile writes since the snapshot before switching. Preserve separate encrypted object-storage backups for files and signatures. Never overwrite an entire production branch to recover one school.
 
 Keep the approved tenant allowlist, deployment review and Worker rollback checks. This workflow cannot authorise a migration, enable CASS or change payment settings. Do not run the global installer for a scoped academic change. Maintain the prior portal and Worker versions for code rollback. The existing export freshness report remains advisory and now has no 150-school cap.
+
+## Daily monitoring
+
+The owner-scheduled job at 06:23 UTC checks registered databases, the template lock and an unexpired main branch snapshot from the previous 24 hours. Review failed or waiting runs in GitHub Actions. Environment approval rules still apply. Monitoring never creates a snapshot or grants deployment clearance. The owner-dispatched release check still requires a snapshot no more than one hour old with 24 hours of remaining retention. A restore drill and object storage checks remain separate.

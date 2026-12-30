@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {verify} from '../scripts/verify-platform-recovery.mjs';
+import {verify,monitor} from '../scripts/verify-platform-recovery.mjs';
 const now=Date.parse('2026-12-30T03:10:00Z');
 const date=m=>new Date(now+m*60000).toISOString();
 const expected={project:'qa-project',branch:'br-main'};
@@ -34,4 +34,14 @@ test('protected check does not require tenant connections, account impersonation
  assert.match(wf,/environment: edusentia-platform-recovery/);
  assert.match(wf,/github.ref == 'refs\/heads\/main'/);
  assert.ok(!wf.split('  inventory:')[0].includes('secrets.'));
+});
+
+test('daily monitoring never satisfies the stricter production release gate',()=>{
+ const older={...snap,timestamp:date(-90),created_at:date(-89)};
+ assert.equal(monitor(inv,[older],expected,now),201);
+ assert.throws(()=>verify(inv,[older],expected,now),/NO_RECENT/);
+ for(const change of [{source_branch_id:'br-other'},{expires_at:date(-1)},{timestamp:date(-1441)},{timestamp:date(1)}])
+   assert.throws(()=>monitor(inv,[{...snap,...change}],expected,now));
+ assert.throws(()=>monitor({...inv,verifiedTargets:200},[snap],expected,now));
+ assert.throws(()=>monitor({...inv,templateLocked:false},[snap],expected,now));
 });

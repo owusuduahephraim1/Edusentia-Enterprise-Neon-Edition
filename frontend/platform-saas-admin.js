@@ -33,6 +33,7 @@ const titles={
   provisioning:["Provisioning","New school setup and verification"],
   plans:["Plans","Subscription plans for schools"],
   packages:["Package Distribution","Signed Neon tenant packages and Cloudflare R2 lifecycle"],
+  security:["Security Centre","Administrator assurance, recovery requests and school access"],
   health:["Platform Health","Release gate, tenant health and operational audit"]
 };
 let paStatusFade=null,paStatusClear=null;
@@ -964,7 +965,34 @@ function wire(){
     if(state.session&&!$("#paModal")?.open&&!document.hidden&&["capacity","tenants"].includes(state.view)&&
        !document.activeElement?.matches?.("input[data-pa-table-query],input[data-pw-search]"))load();
   },30000);
-  document.addEventListener("visibilitychange",()=>{if(!state.session||document.hidden)return;if(state.view==="capacity")reconcileCapacitySnapshots().catch(()=>{});else if(state.view==="tenants")load(true);});
+  // A background tab may outlive a session or another tab may switch accounts.
+  let checkRevision=0;
+  async function confirmPlatformSession(){
+    const before=state.session;
+    if(!before||document.hidden)return;
+    const revision=++checkRevision;
+    const panel=$("#paConsole");
+    panel.inert=true;
+    const timeout=setTimeout(()=>{if(revision===checkRevision&&state.session===before)location.reload()},15000);
+    try{
+      const current=await api().platformSession();
+      if(revision!==checkRevision||state.session!==before)return;
+      if(!current?.authenticated||!current.session?.id||!current.user?.id||current.session.id!==before.session?.id||
+         current.user?.id!==before.user?.id||Number(current.session?.assuranceLevel)!==2||
+         current.platform?.role!=="platform_super_admin"){
+        panel.classList.add("hidden");
+        location.reload();
+        return;
+      }
+      panel.inert=false;
+      if(state.view==="capacity")reconcileCapacitySnapshots().catch(()=>{});
+      else if(["tenants","security"].includes(state.view))void load(true);
+    }catch{
+      if(revision===checkRevision&&state.session===before)location.reload();
+    }finally{clearTimeout(timeout)}
+  }
+  document.addEventListener("visibilitychange",confirmPlatformSession);
+  window.addEventListener("pageshow",event=>{if(event.persisted)void confirmPlatformSession()});
 }
 const workspace=window.EdusentiaPlatformWorkspace?.({
   state,api,packageApi,esc,setView,openModal,closeModal,copy,tenantById,planByCode,registrationById,

@@ -424,6 +424,34 @@ window.EdusentiaPlatformWorkspace = function({
       return tag(label(k)+(ok===true?" ✓":ok===false?" failed":" unchecked"),ok===true?"green":ok===false?"red":"neutral");
     }));
   }
+  function security(m){
+    const schools=Array.isArray(m.tenants)?m.tenants:null;
+    const active=schools?.filter(t=>t.status==="active");
+    const isolated=active?.filter(ready);
+    const requests=Array.isArray(m.recoveryRequests)?m.recoveryRequests:null;
+    const verified=Number(state.session?.session?.assuranceLevel)>=2;
+    const g=m.releaseGate;
+    const check=g?.checks||{};
+    const metric=n=>n==null?"—":num(n);
+    const queue=(requests||[]).map(r=>{
+      const t=schools?.find(x=>x.tenant_id===r.tenant_id);
+      return [e(t?.school_name||"School unavailable"),e(label(r.recovery_type||"Account access")),date(r.created_at,true),jump("Review school","tenants")];
+    });
+    return metrics(
+      ["Current session",verified?"MFA verified":"Unknown","users",verified?"green":"amber","Platform administrator"],
+      ["Isolated schools",active?num(isolated.length)+" / "+num(active.length):"—","school","blue","Active schools","tenants"],
+      ["Access requests",metric(requests?.length),"file","violet","Account recovery","tenants"],
+      ["Release checks",g?.ready===true?"Ready":g?.ready===false?"Review":"Unknown","sync",g?.ready===true?"green":"amber","Operational readiness","health"]
+    )+card(title("Account recovery",jump("Manage schools","tenants"))+
+      muted("Verify the requester independently before resetting administrator access. Never share a password or recovery code.")+
+      (queue.length?table(["School","Request","Received","Review"],queue,{key:"security",search:"Find school"}):
+       row(tag(requests?"No requests returned":"Data unavailable"))))+
+      card(title("Operational checks",jump("Platform health","health"))+
+       row(muted("Unhealthy schools"),tag(metric(check.unhealthy_tenants)))+
+       row(muted("Stale health checks"),tag(metric(check.stale_tenant_health)))+
+       row(muted("Failed provisioning jobs"),tag(metric(check.failed_provisioning_jobs)))+
+       muted("These checks use the latest platform overview. Database snapshots, firewall events and other administrator sessions are monitored separately."));
+  }
   function health(m){
     const g=m.releaseGate,c=g?.checks||{};
     const release=card(`<div class="pw-highlight">${tile(g?.ready?"check":"alert",g?.ready?"green":"amber")}<div class="pw-grow">
@@ -463,7 +491,7 @@ window.EdusentiaPlatformWorkspace = function({
     if(mailModel!==m)mailbox(m);
     if(state.view==="licensing")return licensing(m);
     if(state.view==="plans")return plans(m);
-    const view={overview,tenants,registrations,capacity,provisioning,packages,health}[state.view];
+    const view={overview,tenants,registrations,capacity,provisioning,packages,health,security}[state.view];
     paint((view||overview)(m));
   }
   root.addEventListener("input",ev=>{
