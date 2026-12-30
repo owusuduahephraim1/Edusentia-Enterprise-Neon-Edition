@@ -35,7 +35,7 @@
        !uuid.test(member.tenantId) || !uuid.test(session.user?.id))return "";
     const assurance=session.session?.assuranceLevel;
     return '<details><summary>Verify my signed-in account</summary><div class="profile-detail-grid">'+
-      field("School code",(window.EdusentiaShell?.displaySchoolCode?.(member.tenantCode)||member.tenantCode))+field("School ID",member.tenantId)+
+      field("School code",(globalThis.EdusentiaShell?.displaySchoolCode?.(member.tenantCode)||member.tenantCode))+field("School ID",member.tenantId)+
       field("Teacher account ID",session.user.id)+field("Current role",member.roleLabel||member.role)+
       field("Session assurance",Number(assurance)>=2?"MFA verified":"MFA not confirmed")+
       '</div></details>';

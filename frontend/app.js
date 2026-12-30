@@ -712,7 +712,7 @@
     byId("userAvatar").textContent=String(userName).trim().charAt(0).toUpperCase()||"E";
     byId("brandName").textContent=tenantName;
     const subtitle=byId("brandSubtitle");
-    if(subtitle)subtitle.textContent=["Academic Service",displaySchoolCode()].filter(Boolean).join(" · ");
+    if(subtitle)subtitle.textContent=["Academic Service",globalThis.EdusentiaShell?.displaySchoolCode?.()].filter(Boolean).join(" · ");
     byId("brandLogo").alt=tenantName;
     show("appShell");
     setSync(navigator.onLine?"online":"offline",navigator.onLine?"Connected":"Offline");

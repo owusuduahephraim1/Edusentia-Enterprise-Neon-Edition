@@ -53,7 +53,7 @@
    }
    const checkout=host.closest('.gw-checkout');
    const panel=make('section','');panel.className='school-momo';
-   panel.append(make('strong',(checkout?'':'Pay school fees · ')+data.school+' · '+data.code),make('p','Mobile Money only · GHS · Confirm the school before paying.'));
+   panel.append(make('strong',(checkout?'':'Pay school fees · ')+data.school+' · '+(window.EdusentiaShell?.displaySchoolCode?.(data.code)||data.code)),make('p','Mobile Money only · GHS · Confirm the school before paying.'));
    // The family workspace routes unknown bubbling forms to account security.
    panel.addEventListener('submit',event=>event.stopPropagation());
    host.append(panel);
@@ -156,7 +156,7 @@
       review();if(pay.disabled)return;
       const chosen=lines();
       const confirm=make('section','');confirm.className='review';
-      confirm.append(make('strong','Review MoMo payment to '+data.school+' · '+data.code));
+      confirm.append(make('strong','Review MoMo payment to '+data.school+' · '+(window.EdusentiaShell?.displaySchoolCode?.(data.code)||data.code)));
       if(beneficiary)confirm.append(make('p',beneficiary));
       for(const item of inputs.filter(i=>Number(i.input.value)>0)){
        confirm.append(make('p',item.title),make('b','Pay '+money(Math.round(Number(item.input.value)*100))+' · '+item.remaining.textContent));
@@ -574,7 +574,7 @@
    workspace.append(tabs,...views);host.replaceChildren(workspace);
    open(0);
    const hero=block('sp-hero'),school=block('sp-name'),state=block('sp-state');
-   school.append(make('small','SCHOOL COLLECTIONS   /   '+identity.code),make('h2',identity.school||identity.name),make('p','MTN Mobile Money  ·  Ghana cedi (GHS)'));
+   school.append(make('small','SCHOOL COLLECTIONS   /   '+(window.EdusentiaShell?.displaySchoolCode?.(identity.code)||identity.code)),make('h2',identity.school||identity.name),make('p','MTN Mobile Money  ·  Ghana cedi (GHS)'));
    hero.append(school,state);overview.append(hero);
    const cards=block('ledger-summary'),scope=block('sp-scope','p'),split=block('sp-split'),recent=block('sp-card'),wallet=block('sp-card');
    split.append(recent,wallet);overview.append(cards,scope,split);
@@ -607,7 +607,7 @@
      activation.onclick=async()=>{
        if(!current()||activation.disabled)return;
        const ask=window.EdusentiaConfirm||window.confirm.bind(window);
-       if(await ask(activation.textContent+' for '+data.school+' ('+data.code+')?',{title:'Confirm collection change',confirmLabel:activation.textContent})&&current())await original();
+       if(await ask(activation.textContent+' for '+data.school+' ('+(window.EdusentiaShell?.displaySchoolCode?.(data.code)||data.code)+')?',{title:'Confirm collection change',confirmLabel:activation.textContent})&&current())await original();
      };
      const badge=heading.querySelector('span');
      const show=()=>{
@@ -745,8 +745,8 @@
      if(!current()||busy||!filtered.length)return;
      const report=filtered.map(o=>[day(o),o.ref,o.receipts.map(r=>r.receipt).join(', '),o.state,Number(o.amount)/100,Number(o.refunded||0)/100,settled(o)?'Settled':pending(o)?'Pending review':waiting(o)?'Awaiting settlement':'Not posted']);
      try{
-       const blob=await paymentFile(kind,data.school+' · '+data.code,report,more);
-       if(current())saveFile(blob,data.code+'-payments.'+kind);
+       const blob=await paymentFile(kind,data.school+' · '+(window.EdusentiaShell?.displaySchoolCode?.(data.code)||data.code),report,more);
+       if(current())saveFile(blob,(window.EdusentiaShell?.displaySchoolCode?.(data.code)||data.code)+'-payments.'+kind);
      }catch{status.textContent='Could not prepare the export. Refresh and try again.'}
    }
    tools.onsubmit=e=>{e.preventDefault();e.stopPropagation();apply()};
@@ -802,7 +802,7 @@
        if(target&&target*6>=data.total)return load(Math.max(0,Math.ceil(data.total/6)-1),message);
        page=target;selected=filter.value=data.selected;
        if(button){button.countRequest=null;paint(button,data.pending)}
-       context.textContent=data.school+' · '+school+' · All school payments';
+       context.textContent=data.school+' · '+(window.EdusentiaShell?.displaySchoolCode?.(school)||school)+' · All school payments';
        summary.replaceChildren();
        const gross='GHS '+(Number(data.gross)/100).toLocaleString('en-GB',{minimumFractionDigits:2,maximumFractionDigits:2});
        for(const [key,label,value] of [['gross','Gross posted',gross],['reviews','Pending reviews',data.pending],
