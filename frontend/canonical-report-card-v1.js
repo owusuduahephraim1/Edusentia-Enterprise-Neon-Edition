@@ -229,10 +229,18 @@
       // Rank is an official, verified outcome only after approval/publication.
       cells[5][2]=finalized?ordinal(pos?.position):"";
       if(!sub.result_id){cells[1][2]="";cells[2][2]="";cells[3][2]="";cells[4][2]="";cells[5][2]="";cells[6][2]="";}
-      cells.forEach((cell,j)=>put(ctx,cell[2],cell[0],mid,cell[1],j===0?11.6:j===6?10.2:11.1,{
-        align:j===0?"left":"center",min:j===0?6.7:6.5,bold:j>0,
-        color:j===1||j===2||j===4?BLUE:j===3||j===5?RED:j===6?palette(sub.grade,sub.remark,legend):DARK
-      }));
+      const [x,width,label]=cells[0];
+      if(reportTools?.drawSubjectLabel){
+        reportTools.drawSubjectLabel(ctx,label,x,mid,width,edges[i+1]-edges[i]-2,
+          '11.6px "Times New Roman", "Liberation Serif", Times, serif',DARK,"left");
+      }else put(ctx,label,x,mid,width,11.6,{min:11.6});
+      cells.forEach((cell,j)=>{
+        if(j===0)return;
+        put(ctx,cell[2],cell[0],mid,cell[1],j===6?10.2:11.1,{
+          align:"center",min:6.5,bold:true,
+          color:j===1||j===2||j===4?BLUE:j===3||j===5?RED:j===6?palette(sub.grade,sub.remark,legend):DARK
+        });
+      });
     }
   }
   function summary(ctx,editor,extra,show){

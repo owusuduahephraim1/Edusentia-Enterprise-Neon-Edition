@@ -69,6 +69,43 @@
   }
   // Draw into empty score cells without repainting the school's watermark,
   // column boundaries or horizontal table rules on the uploaded PDF.
+  // Keep the subject column at its normal type size. Balance long names over
+  // two lines inside the existing row without moving the scores or the grid.
+  function drawSubjectLabel(ctx,value,x,mid,width,height,font,color,align){
+    const label=clean(value);if(!label)return;
+    ctx.save();
+    ctx.font=font;ctx.fillStyle=color;ctx.textAlign=align;ctx.textBaseline="middle";
+    const left=align==="center"?x-width/2:x;
+    ctx.beginPath();ctx.rect(left,mid-height/2,width,height);ctx.clip();
+    const measure=t=>ctx.measureText(t).width;
+    let lines=[label];
+    if(measure(label)>width){
+      const words=label.split(" ");
+      let best=Infinity;
+      for(let i=1;i<words.length;i++){
+        const a=words.slice(0,i).join(" "),b=words.slice(i).join(" ");
+        const longest=Math.max(measure(a),measure(b));
+        const cost=longest+(/^(?:&|·|and) /i.test(b)||/ (?:&|·)$/.test(a)?width*.2:0);
+        if(cost<best){lines=[a,b];best=cost;}
+      }
+    }
+    if(lines.length===1)ctx.fillText(label,x,mid,width);
+    else{
+      // Use actual ink bounds so descenders and parentheses clear the rules
+      // even on the shortest rows of a ten-subject report.
+      const ink=lines.map(t=>ctx.measureText(t));
+      const size=parseFloat(font);
+      const ascent=ink.map(m=>m.actualBoundingBoxAscent??size*.45);
+      const heights=ink.map((m,i)=>ascent[i]+(m.actualBoundingBoxDescent??size*.45));
+      const gap=Math.max(1,Math.min(2,height-heights[0]-heights[1]));
+      const total=heights[0]+heights[1]+gap;
+      ctx.translate(x,mid);
+      ctx.scale(1,Math.min(1,height/total));
+      ctx.fillText(lines[0],0,ascent[0]-total/2,width);
+      ctx.fillText(lines[1],0,heights[0]+gap+ascent[1]-total/2,width);
+    }
+    ctx.restore();
+  }
   function drawCellText(ctx,x,y,w,h,value,opts={}){
     const words=clean(value);if(!words)return;
     ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();
@@ -126,7 +163,8 @@
       const lines=[190.70,209.78,228.02,245.90,263.69,281.93,299.69,318.05,335.81,354.05,373.25];
       const current=items[i]||{},s=current.record,top=lines[i]+1.8,height=lines[i+1]-lines[i]-3.6;
       for(let k=0;k<7;k++)cover(ctx,[20,154.8,240.4,327.5,375.8,420.5,483.5][k],top,[129,82.7,84.4,45.5,42.2,60.5,92.3][k],height);
-      if(current.name)drawCellText(ctx,20,top,129,height,current.name,{size:9.2,min:6.7});
+      if(current.name)drawSubjectLabel(ctx,current.name,84.5,top+height/2,125,height+2,
+        "9.2px Georgia, 'Times New Roman', serif","#17233b","center");
       if(!s?.result_id)continue; // No fabricated zero or failing grade for unrecorded work.
       const parts=classExam(s),rank=positions.get(String(s.subject_id));
       const cells=[
@@ -449,6 +487,6 @@
     }
   }
   window.EdusentiaReportTemplate=Object.freeze({
-    generate,rangeForClass,subjectKey,classExam,canonicalSubjectRows,publicVerificationUrl
+    generate,rangeForClass,subjectKey,drawSubjectLabel,classExam,canonicalSubjectRows,publicVerificationUrl
   });
 })();
