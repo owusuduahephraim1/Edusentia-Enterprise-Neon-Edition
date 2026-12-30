@@ -118,6 +118,76 @@ async function smoke(browser,role,width) {
   await page.close();
 }
 
+async function profiles(browser,width){
+ const page=await browser.newPage({viewport:{width,height:900},serviceWorkers:'block'});
+ const errors=[];
+ page.setDefaultTimeout(8000);
+ page.on('pageerror',e=>errors.push(e.message));
+ await page.route('**/*',r=>{
+   if(r.request().resourceType()==='document'&&r.request().url().split('?')[0].split('#')[0]===origin)return r.fulfill({contentType:'text/html; charset=utf-8',body:html});
+   errors.push('unexpected network request');return r.abort();
+ });
+ try{
+  await page.goto(origin);
+  await page.locator('[data-school="public"]').click();
+  await page.locator('[data-school="shs"]').click();
+  await page.locator('.demo-selected strong').filter({hasText:'Sunridge Senior High School'}).waitFor();
+  assert.ok(await page.evaluate(()=>document.querySelector('#lobby').scrollWidth<=innerWidth+1));
+  for(const school of ['public-shs','private-basic','public-basic','private-shs']){
+   const shs=school.endsWith('shs'),gov=school.startsWith('public');
+   for(const role of ['accountant','principal','system_admin','class_teacher','subject_teacher','parent_guardian']){
+    console.log('Profile',school,width,role);
+    await page.goto(origin+'?school='+school+'#'+role);
+    await page.waitForFunction(r=>window.EdusentiaShell?.role()===r&&document.querySelector('#syncLabel')?.textContent==='Demo',role);
+    const actual=await page.evaluate(()=>[demoSchool.data.tenant.verified_ownership,EdusentiaSHS.eligible(),demoSchool.key,EdusentiaShell.featureEnabled('finance_fees')]);
+    assert.deepEqual(actual,[gov?'government':'private',shs,'edusentia.school.sandbox.3.'+school,!gov]);
+    if(role==='system_admin'){
+      await page.evaluate(()=>EdusentiaShell.navigate('ghana_standards'));
+      const field=page.locator('#ghForm select[name=ownership]');
+      await field.waitFor();
+      assert.equal(await field.inputValue(),gov?'government':'private');
+      assert.ok(await field.isDisabled());
+      assert.equal(await page.locator(".gh-stat strong").first().textContent(),"24");
+      await page.evaluate(()=>EdusentiaShell.navigate('academics'));
+      await page.locator('#academicPanel').waitFor();
+      const tab=page.locator('[data-institution-academic-tab="shs-programmes"]');
+      if(shs){
+        await tab.click();await page.locator('.sp-tabs').waitFor();
+        for(const i of [1,2,3])await page.locator('.sp-tabs button').nth(i).click();
+        await page.locator('[name="candidate"]').selectOption({index:1});
+        await page.locator('.sp-evidence .sp-row').first().waitFor();
+        await page.evaluate(async()=>{
+          await EdusentiaApi.shsAction('place',{student_id:'test-2',academic_year_id:'year',programme_id:'p1',level_id:'p11',class_id:'class',choices:['s7','s8','s9']});
+          await EdusentiaApi.shsAction('schedule',{academic_year_id:'year',class_id:'class',programme_id:'p0',subject_id:'s4',teacher_id:'owner',day_of_week:'Monday',period_start:'13:00',period_end:'13:45'});
+        });
+        assert.ok(await page.evaluate(async()=> (await sampleReport()).size>10000));
+      }else assert.equal(await tab.count(),0);
+    }
+    if(role==='class_teacher'&&shs){
+      assert.deepEqual(await page.evaluate(()=>[demoSchool.rows[2].shs_plan.programme,demoSchool.db.paths.lessons.length]),['General Arts',1]);
+    }
+    if(role==='accountant'&&gov){
+      await page.locator('.pf-stats').waitFor();
+      assert.doesNotMatch(await page.locator('.pf-stats').innerText(),/undefined|NaN/);
+      await page.evaluate(()=>EdusentiaShell.navigate('funds_grant'));
+      await page.locator('details.pf-entry form').waitFor({state:'attached'});
+      assert.equal(await page.locator('select[name=fund] option').filter({hasText:'Free SHS'}).count(),shs?1:0);
+      await page.evaluate(()=>EdusentiaApi.publicFunds({op:'record',kind:'grant',amount:100,purpose:'Demo reading fund',fund:'General',reference:'DEMO-NEW',year:new Date().getUTCFullYear(),requestId:'demo-test'}));
+    }
+    if(role==='principal'&&gov){
+      await page.evaluate(()=>EdusentiaShell.navigate('funds_review'));
+      await page.locator('[data-record="demo-test"] [data-act="approve"]').click();
+      await page.locator('.pf-dialog input').fill('Records verified');
+      await page.locator('.pf-dialog .pf-primary').click();
+      await page.waitForFunction(()=>demoSchool.db.funds.find(x=>x.id==='demo-test')?.state==='approved');
+    }
+    if(role==='parent_guardian'&&gov)assert.doesNotMatch(await page.locator('#sidebar').textContent(),/Fees & Payments/);
+   }
+  }
+  assert.deepEqual(errors,[]);
+ }finally{await page.close()}
+}
+
 (async()=>{
   const browser=await chromium.launch({channel:'chrome',headless:true});
   try{
@@ -127,5 +197,6 @@ async function smoke(browser,role,width) {
       try{await smoke(browser,role,width)}catch(error){console.error(role,width,error);failures.push(role+' '+width)}
     }
     assert.deepEqual(failures,[]);
+    for(const width of [390,1440])await profiles(browser,width);
   }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

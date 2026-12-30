@@ -79,6 +79,10 @@ def build(frontend):
                    'DEMO ONLY   •   NOT A VALID CREDENTIAL','DEMO - NOT VALID']:
         require(marker in scripts, 'Missing offline adapter: ' + marker)
     page = (HERE / 'shell.html').read_text().replace('@@MARK@@',mark).replace('@@CSS@@',css).replace('@@BODY@@',body).replace('@@SCRIPTS@@',scripts)
+    for name in ('profiles.js','paths.js','funds.js','picker.js','picker.css'):
+        slot = '@@' + name + '@@'
+        require(page.count(slot)==1, 'Missing demo module '+name)
+        page = page.replace(slot,(HERE/name).read_text())
     inline = re.findall('<script>(.*?)</script>',page,re.S)
     require(len(inline)==len(files)+4,'Unexpected script count')
     hashes = ' '.join(dict.fromkeys(map(digest,inline)))+" 'unsafe-hashes' "+digest('window.print()')

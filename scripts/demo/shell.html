@@ -16,30 +16,31 @@ if(!CSS.supports("selector(:is(a,b))"))for(let p of [Document.prototype,Element.
 if(!Array.prototype.findLast)Array.prototype.findLast=function(f){return this.slice().reverse().find(f)};
 </script>
 <script>window.allFeatures=['academic_history', 'analytics', 'attendance', 'certificates', 'finance_fees', 'governance', 'id_cards', 'notifications', 'payroll', 'report_cards', 'school_prospectus', 'timetable'];</script>
-<script>(()=>{  window.EDS_MASTER_CONFIG={apiBaseUrl:"https://school.invalid"};
-  const rows=Array.from({length:24},(_,i)=>({id:"test-"+i,first_name:"Example",last_name:"Student "+(i+1),full_name:"Example Student "+(i+1),student_name:"Example Student "+(i+1),admission_no:"SRA-STU-000"+i,status:i%3?"published":"draft",average:78.2,class_name:"Basic 4",academic_year_name:"2026/2027",term_name:"Term 1",updated_at:"2026-11-01T12:00:00Z",roll_number:i+1}));
-  const metrics={active_students:24,active_teachers:4,active_users:12,reports:24,published:16,by_status:{draft:8},recent:rows.slice(0,6),class_performance:[{class_name:"Basic 4",average:78.2},{class_name:"Basic 5",average:70.5},{class_name:"Basic 6",average:80}]};
+<script>(()=>{  @@profiles.js@@
+  window.EDS_MASTER_CONFIG={apiBaseUrl:"https://school.invalid"};
+  const rows=Array.from({length:24},(_,i)=>({id:"test-"+i,first_name:"Example",last_name:"Student "+(i+1),full_name:"Example Student "+(i+1),student_name:"Example Student "+(i+1),admission_no:schoolCode.slice(0,3)+"-STU-000"+i,status:i%3?"published":"draft",average:78.2,class_name:classroom,academic_year_name:"2026/2027",term_name:"Term 1",updated_at:"2026-11-01T12:00:00Z",roll_number:i+1}));
+  const metrics={active_students:24,active_teachers:4,active_users:12,reports:24,published:16,by_status:{draft:8},recent:rows.slice(0,6),class_performance:[{class_name:classroom,average:78.2},{class_name:(senior?'SHS 2':(senior?'SHS 2':'Basic 5')),average:70.5},{class_name:(senior?'SHS 3':(senior?'SHS 3':'Basic 6')),average:80}]};
   const terms=[{id:"term",academic_year_id:"year",is_active:true,name:"Term 1",start_date:"2026-09-01",end_date:"2027-01-22"}];
-  const config={terms,academic_years:[{id:"year",is_active:true,name:"2026/2027"}],classes:[{id:"class",name:"Basic 4"}],subjects:[],schemes:[],grading_scales:[]};
-  const data={...config,capabilities:{role:"system_admin",assuranceLevel:2},tenant:{name:"Sunridge Academy",code:"SRA-000001"},license:{plan:{name:"Professional",feature_flags:{}}},metrics};
+  const config={terms,academic_years:[{id:"year",is_active:true,name:"2026/2027"}],classes:[{id:"class",name:classroom}],subjects:[],schemes:[],grading_scales:[]};
+  const data={...config,capabilities:{role:"system_admin",assuranceLevel:2},tenant:{name:schoolName,code:schoolCode,id:profileId,institution_type:institution,verified_ownership:ownership,academic_paths_enabled:true},license:{plan:{name:"Professional",feature_flags:{}}},metrics};
   const directory=Array.from({length:105},(_,i)=>({...rows[i%24],status:"active",id:"pupil-"+i,last_name:"Student "+(i+1)}));
   // One fixed issued snapshot per demo template. No live credential or verification route.
   function demoCertificates(key,args){
-    const school={school_name:'Sunridge Academy',motto:'Knowledge, Character and Service',logo_url:crestFile};
+    const school={school_name:schoolName,motto:'Knowledge, Character and Service',logo_url:crestFile};
     const issued_at='2026-12-10T10:00:00Z',academic_year_name='2026/2027';
     const details=[
-      ['jhs_completion','JHS Completion','Certificate of Completion','Junior High School','Nana Yeboah','Basic 9',
-       'For successfully completing the Junior High School programme at Sunridge Academy and demonstrating perseverance, integrity and a commitment to learning.','#0a2f67','#c89b36'],
-      ['student_promotion','Student Promotion','Certificate of Promotion','Primary School','Akosua Ofori','Basic 4',
-       'For completing Basic 4 and earning promotion to Basic 5 through consistent effort, sound academic progress and active participation in class.','#102c51','#dbac4c'],
+      ['jhs_completion',(senior?'SHS Completion':'JHS Completion'),'Certificate of Completion',(senior?'Senior High School':'Junior High School'),'Nana Yeboah',(senior?'SHS 3':'Basic 9'),
+       'For successfully completing the '+(senior?'Senior':'Junior')+' High School programme at '+schoolName+' and demonstrating perseverance, integrity and a commitment to learning.','#0a2f67','#c89b36'],
+      ['student_promotion','Student Promotion','Certificate of Promotion',(senior?'Senior High School':'Primary School'),'Akosua Ofori',classroom,
+       'For completing '+classroom+' and earning promotion to '+(senior?'SHS 2':'Basic 5')+' through consistent effort, sound academic progress and active participation in class.','#102c51','#dbac4c'],
       ['teacher_recognition','Teacher Recognition','Certificate of Recognition','Excellence in Teaching',people[2],'Class Teacher',
-       'In recognition of outstanding mentorship and the reading programme that helped learners in Basic 4 build confidence, fluency and a lasting love of books.','#00686b','#d2a044']
+       'In recognition of outstanding mentorship and the reading programme that helped learners in '+classroom+' build confidence, fluency and a lasting love of books.','#00686b','#d2a044']
     ].map(([certificate_type,type_label,title,subtitle,recipient_name,class_name,statement_text,primary_colour,accent_colour],i)=>{
       const id='b'+i,serial=String(i+1).padStart(3,'0');
       const template={certificate_type,title,subtitle:subtitle+'   •   '+academic_year_name,primary_colour,accent_colour,active:true};
       const batch={id,title,certificate_type,type_label,academic_year_name,class_name,status:'issued',recipient_count:1,issued_count:1,created_at:issued_at,issued_at,prepared_by_name:people[0],approved_by_name:principal.full_name};
       const certificate={id:'demo-cert-'+serial,recipient_name,certificate_title:title,certificate_type,statement_text,status:'issued',revision_no:1,issued_at,issue_date:issued_at.slice(0,10),
-        certificate_number:'SRA-DEMO-2026-'+serial,verification_token:'00000000-0000-4000-8000-000000000'+serial,snapshot:{school,template,principal}};
+        certificate_number:schoolCode.slice(0,3)+'-DEMO-2026-'+serial,verification_token:'00000000-0000-4000-8000-000000000'+serial,snapshot:{school,template,principal}};
       return {batch,school,principal,template,certificates:[certificate],events:[{created_at:issued_at,event_type:'Issued',actor_name:people[0],reason:'Demo only'}]};
     });
     if(key==='get_certificate_batch')return details.find(d=>d.batch.id===args.target_batch_id);
@@ -53,8 +54,8 @@ if(!Array.prototype.findLast)Array.prototype.findLast=function(f){return this.sl
       return {rows:filtered.slice(offset,offset+args.page_size),total:filtered.length};
     }
     if(data.capabilities.role.endsWith("_teacher")){
-      const group={class_id:"class",class_name:"Basic 4",student_count:24,subject_count:7};
-      if(key==="academic_analytics")return {summary:{students:args.target_class_id==="class"?24:58,reports:24,attendance_rate:78},classes:[{class_name:"Basic 4",attendance_rate:467.1}],subjects:[{subject_id:"s0",subject_name:"Subject 0",average:71,scored:6}]};
+      const group={class_id:"class",class_name:classroom,student_count:24,subject_count:config.subjects.length};
+      if(key==="academic_analytics")return {summary:{students:args.target_class_id==="class"?24:58,reports:24,attendance_rate:78},classes:[{class_name:classroom,attendance_rate:467.1}],subjects:[{subject_id:"s0",subject_name:"Subject 0",average:71,scored:6}]};
       if(key==="list_notifications")return {rows:[
         {id:"notice",title:"Reports ready",body:"Check your assigned class.",created_at:"2026-12-01T08:15:00Z",read_at:window.readNotice},
         {id:"register",title:"Attendance update",body:"Class register submitted.",created_at:"2026-11-28T12:10:00Z",read_at:"2026-11-28T13:00:00Z"}
@@ -77,11 +78,11 @@ if(!Array.prototype.findLast)Array.prototype.findLast=function(f){return this.sl
     get_my_headteacher_signature:{full_name:"Kwame Mensah",signature_path:window.qaSignature},
     get_student_record_v5:{student:rows[10]},get_role_dashboard:metrics,get_academic_configuration:config,search_students_v5:{rows:directory.slice(((args.page_number||1)-1)*100,(args.page_number||1)*100),total:directory.length},
     backup_dashboard:{backups:[{id:"latest",created_at:"2026-12-20T00:00:00Z",status:"completed",verification_status:"verified"}]},
-    academic_analytics:{summary:{students:24,average:78.2,reports:24,attendance_rate:92},subjects:[{subject_name:"Creative Arts",average:70}],classes:[{class_name:"Basic 4",students:24,average:78.2}]},
-    get_id_card_console:{stats:{issued:2,active:2},cards:rows.slice(0,2).map((r,i)=>({...r,card_number:"SRA-SCH-482"+i,verification_token:"11111111-1111-4111-8111-111111111111",status:"active",issue_date:"2026-01-13",expires_on:"2027-01-12"}))},
-    get_staff_id_card_console:{stats:{issued:1,active:1},cards:[{id:"st1",staff_name:"Daniel Asante",staff_no:"SRA-T003",role_label:"Subject Teacher",status:"active",card_number:"SRA-EMP-123",issue_date:"2026-01-13",expires_on:"2027-01-12"}]},
+    academic_analytics:{summary:{students:24,average:78.2,reports:24,attendance_rate:92},subjects:[{subject_name:subjectNames[0],average:70}],classes:[{class_name:classroom,students:24,average:78.2}]},
+    get_id_card_console:{stats:{issued:2,active:2},cards:rows.slice(0,2).map((r,i)=>({...r,card_number:schoolCode.slice(0,3)+"-SCH-482"+i,verification_token:"11111111-1111-4111-8111-111111111111",status:"active",issue_date:"2026-01-13",expires_on:"2027-01-12"}))},
+    get_staff_id_card_console:{stats:{issued:1,active:1},cards:[{id:"st1",staff_name:"Daniel Asante",staff_no:schoolCode.slice(0,3)+"-T003",role_label:"Subject Teacher",status:"active",card_number:schoolCode.slice(0,3)+"-EMP-123",issue_date:"2026-01-13",expires_on:"2027-01-12"}]},
     get_class_timetable_console:{class:config.classes[0],academic_year:config.academic_years[0],can_manage:true,entries:[{id:"period2",day_of_week:"Wednesday",period_start:"09:00",period_end:"09:45",teacher_name:"Other Teacher",subject_name:"Science",notes:"Room: Lab"}, {notes:"Room: Room 1",id:"period",day_of_week:"Monday",period_start:"08:00",period_end:"08:45",teacher_name:"Daniel Asante",subject_name:"Mathematics"}]},
-    list_headteachers:{rows:[{...rows[0],full_name:"Kwame Mensah",staff_no:"SRA-STF-00001",active:true,profile_role:"principal",profile_id:"example",profile_active:true,phone:"000 000 0000",email:"principal@qa.invalid",signature_path:window.qaSignature}]},list_teachers:{rows:rows.slice(0,3)},
+    list_headteachers:{rows:[{...rows[0],full_name:"Kwame Mensah",staff_no:schoolCode.slice(0,3)+"-STF-00001",active:true,profile_role:"principal",profile_id:"example",profile_active:true,phone:"000 000 0000",email:"principal@qa.invalid",signature_path:window.qaSignature}]},list_teachers:{rows:rows.slice(0,3)},
     list_school_closures:[{id:"school-break",closure_type:"public_holiday",reason:"School holiday",start_date:"2026-09-15",end_date:"2026-09-15"}],
     get_school_license_capacity_console:{capacity:[{used:24,limit:500}],snapshot:{computed_status:"active",expires_at:new Date(Date.now()+1.9*86400000).toISOString(),starts_at:new Date(Date.now()-98*86400000).toISOString()},plan:{name:"Professional",code:"professional"}},
     list_audit_events_v2:{rows:[{action:"SELECT",created_at:"2027-01-22T08:00Z",record_id:"00000000-0000-4444-bbbb-555555555555",table_name:"school_records"}]},
@@ -94,10 +95,21 @@ if(!Array.prototype.findLast)Array.prototype.findLast=function(f){return this.sl
       checkoutReady:true,currentPlanCode:"professional",prices:["starter","professional","enterprise"].flatMap((plan_code,i)=>["academic_term","academic_year"].map((period_type,j)=>({plan_code,period_type,amount_minor:(i+1)*(j?175:100),enabled:true,currency:"GHS"}))),
       orders:[{plan_code:"professional",period_type:"academic_term",amount_minor:200,reference:"DEMO",status:"pending_payment"}]}),
     createBillingCheckout:async payload=>{window.qaCheckout=payload;throw Error("Checkout is offline in this demo.");},
-    verifyBillingPayment:async ref=>{window.qaVerify=ref;},activateLicense:async code=>{window.qaActivation=code;throw Error("Activation is offline in this demo.");},guardianAccountRecords:empty,ghanaProfile:async()=>({profile:{levels:[],evidence:{}}}),ghanaReadiness:empty,ghanaExamReadiness:empty,ghanaAcademicAlignment:empty,ghanaCurriculum:empty,
-    request:async(url,options)=>url.endsWith("/personal-mfa")?{enabled:false}:({result:url.includes("school-readiness")?{issues:[{class_name:"Basic 4",subject_name:"Science",teacher:"Daniel Asante",issue:"Missing scores",affected:8}],learners:24,published:16,blocked:8,writable:true,ready:false,classes:1}:
-      url.includes("teaching-library/context")&&data.capabilities.role.endsWith("_teacher")?{...config,settings:{enabled:true},assignments:[{class_id:"class",class_name:"Basic 4",subject_id:"arts",subject_name:"Creative Arts"},{class_id:"class",class_name:"Basic 4",subject_id:"s1",subject_name:"Subject 1"}]}:
-      url.includes("sba/context")?{...config,enabled:true,assignments:[{class_id:"class",subject_id:"arts",class_name:"Basic 4",subject_name:"Creative Arts"}],scopes:[{class_id:"class",subject_id:"arts",term_id:"term"}]}:
+    verifyBillingPayment:async ref=>{window.qaVerify=ref;},activateLicense:async code=>{window.qaActivation=code;throw Error("Activation is offline in this demo.");},guardianAccountRecords:empty,ghanaProfile:async()=>({profile:structuredClone(db.standards||standards)}),
+    saveGhanaProfile:async(revision,p)=>{
+      if(idx!==0||p.ownership!==ownership||p.levels.some(l=>(l==='SHS')!==senior))throw Error('Use the verified demo school profile.');
+      db.standards=structuredClone({...p,ownership,revision:revision+1});commit();
+      return {profile:structuredClone(db.standards)};
+    },ghanaReadiness:async()=>({
+      metrics:{students:rows.length,teachers:2,classes:config.classes.length,assessment_schemes:1,grading_scales:1},
+      configured:{evidenceDocumented:(db.standards?.evidence||[]).filter(item=>item.status==='documented').length,evidenceTotal:11}
+    }),
+    ghanaExamReadiness:async()=>({rows:[]}),
+    ghanaAcademicAlignment:async()=>({notice:'Demo comparison using sample certified academic records',subjects:config.subjects,schemes:[{name:'School assessment',components,weight_total:100}]}),
+    ghanaCurriculum:empty,
+    request:async(url,options)=>url.endsWith("/personal-mfa")?{enabled:false}:({result:url.includes("school-readiness")?{issues:[{class_name:classroom,subject_name:"Science",teacher:"Daniel Asante",issue:"Missing scores",affected:8}],learners:24,published:16,blocked:8,writable:true,ready:false,classes:1}:
+      url.includes("teaching-library/context")&&data.capabilities.role.endsWith("_teacher")?{...config,settings:{enabled:true},assignments:[{class_id:"class",class_name:classroom,subject_id:"arts",subject_name:subjectNames[0]},{class_id:"class",class_name:classroom,subject_id:"s1",subject_name:subjectNames[1]}]}:
+      url.includes("sba/context")?{...config,enabled:true,assignments:[{class_id:"class",subject_id:"arts",class_name:classroom,subject_name:subjectNames[0]}],scopes:[{class_id:"class",subject_id:"arts",term_id:"term"}]}:
       url.includes("sba/roster")?{rows:rows.map(x=>({...x,enrollment_id:x.id,raw_scores:{}})),components:["TEST1","TEST2","GROUP","PROJECT","EXAM"].map((code,i)=>({code,name:code,id:code,required:true,maximum_score:[20,20,40,20,100][i],weight:[10,10,20,10,50][i]}))}:
       url.includes("archive-records")?(options.body.op==="terms"?[{year:"2026/2027",term:"Term 1",active:true,id:"term"}]:{rows:[],documents:[]}):config})});
   const client=window.EdusentiaCompatClient={auth:{onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}}),getSession:async()=>({data:{session:{user:{id:"synthetic"}}}})},
@@ -106,20 +118,20 @@ if(!Object.hasOwn)Object.hasOwn=(o,k)=>Object.prototype.hasOwnProperty.call(o,k)
 if(!crypto.randomUUID)crypto.randomUUID=()=> '00000000-0000-4000-8000-'+Math.floor(Math.random()*1e12).toString().padStart(12,'0');
 if(!structuredCloneSafe())window.structuredClone=x=>JSON.parse(JSON.stringify(x));function structuredCloneSafe(){return !!window.structuredClone}
 const roles=['system_admin','principal','class_teacher','subject_teacher','accountant','parent_guardian'],titles=['System Administrator','Principal','Class Teacher','Subject Teacher','Accountant','Parent Guardian'],people=['Adwoa Nyarko','Kwame Mensah','Ama Boateng','Daniel Asante','Esi Owusu','Abena Ofori'],idx=Math.max(0,roles.indexOf(location.hash.slice(1))),role=roles[idx];
-const key='edusentia.school.sandbox.2',now=Date.now();
+const key='edusentia.school.sandbox.3.'+profileId,now=Date.now();
 let db={};try{db=JSON.parse(localStorage.getItem(key))||{};if(now-db.time>86400000)db={}}catch{}
 function commit(){db.time=Date.now();try{localStorage.setItem(key,JSON.stringify(db))}catch{document.querySelector('#cacheNote').textContent='Session only'}}
 for(const k of ['roll','scores','comments','status','submitted'])db[k]=db[k]||{};
 db.transactions=db.transactions||[];db.workflow=db.workflow||{};
-const subjectNames=['Creative Arts','Mathematics','English Language','Science','Computing','History','Religious and Moral Education'];
+const subjectNames=senior?['English Language','Core Mathematics','Integrated Science','Social Studies','Physics','Chemistry','Elective Mathematics','Economics','Geography','Government']:['Creative Arts','Mathematics','English Language','Science','Computing','History','Religious and Moral Education'];
 config.subjects=subjectNames.map((name,i)=>({id:i?'s'+i:'arts',name,code:i?'S'+i:'ART'}));
-const links=config.subjects.map(s=>({class_id:'class',class_name:'Basic 4',subject_id:s.id,subject_name:s.name,term_id:'term',teacher_id:'owner',teacher_name:people[3]}));
+const links=config.subjects.map(s=>({class_id:'class',class_name:classroom,subject_id:s.id,subject_name:s.name,term_id:'term',teacher_id:'owner',teacher_name:people[3]}));
 const names='Akosua Yaw Kofi Adjoa Sena Nana Abigail Selorm Michael Ama Kwesi Efua Kojo Naa Esi Daniel Kweku Afia Mavis Janet Gabriel Abena Theo Linda'.split(' '),last='Ofori Ofori Agyeman Asare Adjei Owusu Kusi Tetteh Amoah Boateng Mensah Aidoo Badu Lartey Antwi Yeboah Danso Oppong Baah Osei Asante Arthur Ofori Adu'.split(' ');
-rows.forEach((s,i)=>Object.assign(s,{student_id:s.id,enrollment_id:s.id,class_id:'class',next_term_begins:"2027-01-25",term_id:'term',academic_year_id:'year',first_name:names[i],last_name:last[i],full_name:names[i]+' '+last[i],student_name:names[i]+' '+last[i],admission_no:'SRA-STU-'+(1001+i),gender:i%2?'male':'female',school_year:'2026/2027',term:'Term 1',teacher:people[2],report_number:'DEMO-'+(101+i),status:db.status[s.id]||(i%3===2?'draft':'published')}));
+rows.forEach((s,i)=>Object.assign(s,{student_id:s.id,enrollment_id:s.id,class_id:'class',next_term_begins:"2027-01-25",term_id:'term',academic_year_id:'year',first_name:names[i],last_name:last[i],full_name:names[i]+' '+last[i],student_name:names[i]+' '+last[i],admission_no:schoolCode.slice(0,3)+'-STU-'+(1001+i),gender:i%2?'male':'female',school_year:'2026/2027',term:'Term 1',teacher:people[2],report_number:'DEMO-'+(101+i),status:db.status[s.id]||(i%3===2?'draft':'published')}));
 db.learners=db.learners||{};
 function enroll(x){
  let a=rows.find(r=>r.id===x.id);
- if(!a){const id=x.id;a={id,enrollment_id:id,student_id:id,class_id:'class',class_name:'Basic 4',academic_year_id:'year',academic_year_name:'2026/2027',term_id:'term',term_name:'Term 1',term:'Term 1',school_year:'2026/2027',status:'draft',admission_no:'SRA-STU-'+(rows.length+1001),roll_number:rows.length+1,report_number:'DEMO-'+(101+rows.length)};rows.unshift(a)}
+ if(!a){const id=x.id;a={id,enrollment_id:id,student_id:id,class_id:'class',class_name:classroom,academic_year_id:'year',academic_year_name:'2026/2027',term_id:'term',term_name:'Term 1',term:'Term 1',school_year:'2026/2027',status:'draft',admission_no:schoolCode.slice(0,3)+'-STU-'+(rows.length+1001),roll_number:rows.length+1,report_number:'DEMO-'+(101+rows.length)};rows.unshift(a)}
  Object.assign(a,x,{student_name:x.first_name+' '+x.last_name,full_name:x.first_name+' '+x.last_name});
  metrics.active_students=rows.length;return a
 }
@@ -127,21 +139,23 @@ for(const x of Object.values(db.learners))enroll(x);
 if(!Object.keys(db.roll).length)for(let d=7;d<12;d++)db.roll['2026-12-'+String(d).padStart(2,'0')]=rows.map((s,i)=>({enrollment_id:s.id,attendance_status:i===d?'absent':'present'}));
 directory.splice(0,directory.length,...rows.map(x=>({...x,status:'active'})));
 const components=['TEST1','TEST2','GROUP','PROJECT','EXAM'].map((code,i)=>({code,id:code,name:['Class test 1','Class test 2','Group work','Project','Examination'][i],required:true,maximum_score:[20,20,40,20,100][i],weight:[10,10,20,10,50][i]}));
-const grades=[80,70,65,60,55,50,46,40,0].map((min_mark,i,arr)=>({grade:String(i+1),min_mark,max_mark:i?arr[i-1]-.01:100,interpretation:['Outstanding mastery of the subject.','Strong understanding across most topics.','Good grasp of the main concepts.','Sound understanding with some gaps.','Developing skills need more practice.','Review the key concepts with a teacher.','Basic skills meet the pass standard.','Minimum pass. Practise the basics daily.','Needs guided support with core skills.'][i],remark:['Excellent','Very Good','Good','Credit','Credit','Credit','Pass','Pass','Fail'][i]}));
+const grades=[80,70,65,60,55,50,46,40,0].map((min_mark,i,arr)=>({grade:senior?['A1','B2','B3','C4','C5','C6','D7','E8','F9'][i]:String(i+1),min_mark,max_mark:i?arr[i-1]-.01:100,interpretation:['Outstanding mastery of the subject.','Strong understanding across most topics.','Good grasp of the main concepts.','Sound understanding with some gaps.','Developing skills need more practice.','Review the key concepts with a teacher.','Basic skills meet the pass standard.','Minimum pass. Practise the basics daily.','Needs guided support with core skills.'][i],remark:['Excellent','Very Good','Good','Credit','Credit','Credit','Pass','Pass','Fail'][i]}));
 function result(s,l){const key=s.id+l.subject_id,raw_scores=db.scores[key]||Object.fromEntries(components.map((c,j)=>[c.id,Math.round(c.maximum_score*(.58+((s.roll_number*7+subjectNames.indexOf(l.subject_name)*5+j)%37)/100))]));
  const marks=components.map(c=>({...c,component_code:c.code,component_name:c.name,entered:true,raw_score:raw_scores[c.id],weighted_score:raw_scores[c.id]/2})),total_score=marks.reduce((n,c)=>n+c.weighted_score,0);
- return {...l,raw_scores,total_score,...grades.find(x=>total_score>=x.min_mark),components:marks,result_id:key,has_score_entry:true}}
-function positions(s){return links.map(l=>{const n=result(s,l).total_score;return {subject_id:l.subject_id,position:1+rows.filter(x=>result(x,l).total_score>n).length}})}
-function editor(s){const subjects=links.map(l=>result(s,l)),a=Object.values(db.roll).flat().filter(x=>x.enrollment_id===s.id);
- s.average=+(subjects.reduce((n,x)=>n+x.total_score,0)/7).toFixed(2);
+ return {...l,subject_category:s.shs_plan?.subjects[l.subject_id],raw_scores,total_score,...grades.find(x=>total_score>=x.min_mark),components:marks,result_id:key,has_score_entry:true}}
+function enrolled(s,l){return !senior||!!s.shs_plan?.subjects[l.subject_id]}
+function positions(s){return links.filter(l=>enrolled(s,l)).map(l=>{const n=result(s,l).total_score;return {subject_id:l.subject_id,position:1+rows.filter(x=>enrolled(x,l)&&result(x,l).total_score>n).length}})}
+function editor(s){const subjects=links.filter(l=>enrolled(s,l)).map(l=>result(s,l)),a=Object.values(db.roll).flat().filter(x=>x.enrollment_id===s.id);
+ s.average=+(subjects.reduce((n,x)=>n+x.total_score,0)/Math.max(subjects.length,1)).toFixed(2);
  const open=['draft','returned'].includes(s.status),teacher=idx===2&&open,principal=idx===1&&s.status==='submitted';
  return {can_edit:teacher,can_edit_fields:teacher,can_edit_teacher_comment:teacher,can_edit_principal_comment:principal,allowed_transitions:teacher?['submitted']:principal?['approved','returned']:idx===1&&s.status==='approved'?['published']:[],workflow:db.workflow[s.id]||[],student:s,school:data.tenant,report:{...s,student:s.full_name,attitude:"Diligent",conduct:"Very good",interest:"Science",approved_at:"2026-12-17",published_at:"2026-12-18",attendance_present:a.filter(x=>x.attendance_status!=="absent").length,attendance_total:a.length,publication:{id:s.id,verification_token:"DEMO-"+s.id},days_present:a.filter(x=>['late','present'].includes(x.attendance_status)).length,days_school_opened:a.length,teacher_comment:'Works well in class and participates actively.',head_comment:'Keep up the good work.',...db.comments[s.id]},subjects,publications:[{verification_token:'DEMO-'+s.id}],report_grading_scales:grades}}
+@@paths.js@@
 rows.forEach(editor);
-const flags=new Proxy({finance_fees:true,payroll:true,notifications:true,timetable:true},{get:(t,k)=>k in t?t[k]:true});
-data.license.plan.feature_flags=flags;data.capabilities.role=role;data.profile={role,full_name:people[idx],first_name:people[idx].split(' ')[0],active:true,email:'demo'+idx+'@sunridge.invalid'};data.school={school_name:data.tenant.name};Object.assign(data.tenant,{address:'Accra, Ghana · Demonstration school',motto:'Wisdom, service and excellence',settings:{}});data.subjects=config.subjects;
+const flags=new Proxy({finance_fees:!government,payroll:true,notifications:true,timetable:true},{get:(t,k)=>k in t?t[k]:true});
+data.license.plan.feature_flags=flags;data.capabilities.role=role;data.profile={role,full_name:people[idx],first_name:people[idx].split(' ')[0],active:true,email:'demo'+idx+'@sunridge.invalid'};data.school={school_name:data.tenant.name};Object.assign(data.tenant,{address:'Accra, Ghana · Demonstration school',motto:'Wisdom, service and excellence',settings:{ghana_standards:standards}});data.subjects=config.subjects;
 const session={membership:{role,roleLabel:titles[idx],tenantName:data.tenant.name,tenantCode:data.tenant.code},user:{id:'synthetic',displayName:people[idx],email:data.profile.email}};
 window.RCE_CONFIG={masterEdition:false,tenantCode:data.tenant.code,schoolName:data.tenant.name};
-const caps={finance_read:true,fee_collect:true,fee_config:true,manage_finance_staff:true,financial_hold:true,payroll:true,fee_void:true,role};
+const caps={finance_read:!government,fee_collect:!government,fee_config:!government,manage_finance_staff:!government,financial_hold:!government,payroll:true,fee_void:!government,role};
 function finance(){
  const payments=[...db.transactions,...rows.filter(s=>s.id.startsWith('test-')).slice(0,19).map((s,i)=>({...s,amount:i%3===2?1200:600,receipt_no:'DEMO-'+(i+1),payment_method:'Cash',payment_date:'2026-12-08',paid_at:'2026-12-08',status:'posted'}))];
  const statements=rows.map(s=>{let paid=payments.filter(x=>x.student_id===s.id).reduce((n,x)=>n+x.amount,0);return {...s,student:s.full_name,account_id:s.id,due:1200,paid,balance:1200-paid,status:paid===1200?'paid':paid?'partial':'unpaid'}});
@@ -153,18 +167,18 @@ function register(){
  let start=Date.parse(term.start_date),end=Date.parse(term.end_date),day=86400000;
  for(let n=start-(new Date(start).getUTCDay()+6)%7*day;n<=end;n+=day*7)weeks.push({week_number:weeks.length+1,week_start:iso(n),start_date:iso(Math.max(n,start)),end_date:iso(Math.min(n+day*6,end))});
  for(let n=start;n<=end;n+=day){const date=iso(n),entries=db.roll[date];calendar.push({date,day_status:entries?'recorded':[0,6].includes(new Date(n).getUTCDay())?'closed':'unrecorded'});for(const x of entries||[])marks.push({date,status:x.attendance_status,enrollment_id:x.enrollment_id})}
- return {school:data.tenant,academic_year:'2026/2027',term:'Term 1',class_name:'Basic 4',main_teacher:people[2],term_start:term.start_date,term_end:term.end_date,today,weeks,calendar,students:rows.map(x=>({...x,name:x.full_name})),marks}
+ return {school:data.tenant,academic_year:'2026/2027',term:'Term 1',class_name:classroom,main_teacher:people[2],term_start:term.start_date,term_end:term.end_date,today,weeks,calendar,students:rows.map(x=>({...x,name:x.full_name})),marks}
 }
-const family=()=>rows.filter(s=>['test-0','test-1'].includes(s.id)||s.linked).map(x=>({...x,reports_allowed:true,calendar:register().calendar,start_date:config.terms[0].start_date,end_date:config.terms[0].end_date,today:register().today,attendance:Object.entries(db.roll).map(([date,a])=>({date,status:a.find(r=>r.enrollment_id===x.id)?.attendance_status||'present'})),reports:[editor(x).report],statement:statement(x),timetable:Array.from({length:15},(_,i)=>({day:1+Math.floor(i/3),subject:subjectNames[i%7],teacher:people[3],start:['08:00','09:00','10:30'][i%3],end:['09:00','10:00','11:30'][i%3]}))}));
-window.fetch=async(u,o={})=>{let b=JSON.parse(o.body||'{}'),value=String(u).includes('smart-push/family')?{children:family(),mfa:false,unread:0,notifications:[],items:[],settings:{}}:String(u).includes('school-fees')?{school:data.tenant.name,code:data.tenant.code,enabled:idx===5,staff:idx!==5,orders:[],approval:{eligible:false,switchedOn:false}}:null;
+const family=()=>rows.filter(s=>['test-0','test-1'].includes(s.id)||s.linked).map(x=>({...x,reports_allowed:true,calendar:register().calendar,start_date:config.terms[0].start_date,end_date:config.terms[0].end_date,today:register().today,attendance:Object.entries(db.roll).map(([date,a])=>({date,status:a.find(r=>r.enrollment_id===x.id)?.attendance_status||'present'})),reports:[editor(x).report],statement:government?null:statement(x),timetable:Array.from({length:15},(_,i)=>({day:1+Math.floor(i/3),subject:(senior?links.filter(l=>enrolled(x,l)).map(l=>l.subject_name):subjectNames)[i%7]||subjectNames[0],teacher:people[3],start:['08:00','09:00','10:30'][i%3],end:['09:00','10:00','11:30'][i%3]})).concat(db.paths?.lessons||[])}));
+window.fetch=async(u,o={})=>{let b=JSON.parse(o.body||'{}'),value=String(u).includes('smart-push/family')?{children:family(),mfa:false,unread:0,notifications:[],items:[],settings:{}}:String(u).includes('school-fees')?{school:data.tenant.name,code:data.tenant.code,enabled:!government&&idx===5,staff:!government&&idx!==5,orders:[],approval:{eligible:false,switchedOn:false}}:null;
 return new Response(JSON.stringify(value||{error:'Demo only'}),{status:value?200:403})};
 function prospectusService(k,a){
  const year=config.academic_years[0];
- const records=db.guides||(db.guides=[
+ const records=db.guides||(db.guides=(senior?[1,2,3].map(n=>['shs_'+n,'SHS '+n,860,100,['','Choose your programme with the academic office.','Confirm your electives and practical timetable.','Check your examination records with your class teacher.'][n],'Exercise books','A4, one per subject','Calculator','Approved scientific calculator','Check the timetable before leaving campus.']):[
  ['early_years','Early Years',420,60,'Children learn through stories, music and guided play. Meet the class teacher at the nursery gate on the first morning.','Spare clothes','A labelled set in a waterproof bag','Nap mat','Include a washable cover.','Collect your child at 1.30 pm. Tell the office in advance if another adult will collect them.'],
  ['basic_1_6','Primary School',480,60,'Our primary programme combines daily reading, mathematics and practical science. Bring the reading log every Friday.','Exercise books','A4, ruled with margins','Reading folder','Keep the reading log and library book together.','Lessons finish at 2.30 pm. Meet your child at the primary gate or confirm the bus route with the office.'],
  ['basic_7_9','Junior High School',620,80,'Subject teachers guide learners through projects, practical work and BECE preparation. Review the weekly planner together.','Exercise books','A4, 80 pages, one per subject','Mathematics set','Include a ruler, compass and protractor.','Lessons finish at 3.00 pm. After-school study requires written consent and a confirmed journey home.']
- ].map(([code,title,fee,materials,general_notes,kit,detail,extra,note,departure],i)=>{
+ ]).map(([code,title,fee,materials,general_notes,kit,detail,extra,note,departure],i)=>{
  const id='guide-'+i;
  return {academic_year:year,prospectus:{id,academic_year_id:year.id,class_range:code,title,currency_code:'GHS',status:'draft',revision_no:0,effective_date:'2026-09-01',general_notes},
  sections:[
@@ -176,8 +190,8 @@ function prospectusService(k,a){
  ['policies','Joining Sunridge',[
  ['Registration','Bring a birth certificate, two passport photos and emergency contacts. Share any health or allergy information with the class teacher.','informational'],
  ['Arrival and dismissal','Arrive by 7.45 am. '+departure,'informational'],
- ['Fees and receipts','Confirm the invoice with the accounts office before the start of term. Keep a receipt for each payment.','informational']]]
- ].map(([section_type,title,list],j)=>({id:id+'-'+j,prospectus_id:id,section_type,title,display_order:j+1,items:list.map(([item_name,description,charge_basis,amount,quantity,unit],m)=>({id:id+'-'+j+'-'+m,section_id:id+'-'+j,item_name,description,charge_basis,amount,quantity,unit,display_order:m+1,include_in_total:j===0,required:j!==2}))}))};
+ government?['Public funding','School grants and voluntary PTA summaries are recorded separately.','informational']:['Fees and receipts','Confirm the invoice with the accounts office before the start of term. Keep a receipt for each payment.','informational']]]
+ ].filter(([kind])=>!government||['policies','parent_provided'].includes(kind)).map(([section_type,title,list],j)=>({id:id+'-'+j,prospectus_id:id,section_type,title,display_order:j+1,items:list.map(([item_name,description,charge_basis,amount,quantity,unit],m)=>({id:id+'-'+j+'-'+m,section_id:id+'-'+j,item_name,description,charge_basis,amount,quantity,unit,display_order:m+1,include_in_total:j===0,required:j!==2}))}))};
  }));
  if(k==='get_school_prospectus_console')return {prospectuses:records.filter(s=>s.prospectus.academic_year_id===a.target_academic_year_id)};
  const v=a.payload||{},sections=records.flatMap(s=>s.sections);
@@ -203,17 +217,18 @@ function prospectusService(k,a){
 }
 
 async function rpc(k,a={}){
+ if(government&&/^finance_(record_payment|my_children_fees|accounts_console|student_statement|payment_)/.test(k))throw Error('Private fees are unavailable in public schools.');
  if(k.includes('school_prospectus'))return prospectusService(k,a);
  const s=rows.find(x=>[a.target_report_id,a.target_enrollment_id,a.target_student_id].includes(x.id))||rows[0];
  switch(k){
  case 'get_bootstrap_data':data.metrics=await rpc('get_role_dashboard');return data;
- case 'get_my_teacher_profile':return {linked:true,teacher:{id:'owner',full_name:people[idx],staff_no:'SRA-T00'+idx},classes:config.classes,subjects:links.map(l=>({...l,student_count:rows.length,subject_count:7}))};
+ case 'get_my_teacher_profile':return {linked:true,teacher:{id:'owner',full_name:people[idx],staff_no:schoolCode.slice(0,3)+'-T00'+idx},classes:config.classes,subjects:links.map(l=>({...l,student_count:rows.length,subject_count:7}))};
  case 'get_class_timetable_console':return {class:config.classes[0],academic_year:config.academic_years[0],can_manage:idx===0,entries:family()[0].timetable.map((p,i)=>({id:'event'+i,day_of_week:['Monday','Tuesday','Wednesday','Thursday','Friday'][p.day-1],subject_name:p.subject,teacher_name:p.teacher,teacher_id:'owner',period_start:p.start,period_end:p.end}))};
- case 'get_role_dashboard':{const published=rows.filter(x=>x.status==='published'),pending_review=rows.filter(x=>x.status==='submitted').length,draft=rows.length-published.length-pending_review;return {...metrics,assigned_classes:1,assigned_subjects:7,draft_returned:draft,pending_review,average:published.reduce((n,x)=>n+x.average,0)/(published.length||1),published:published.length,by_status:{draft,submitted:pending_review,published:published.length},reports:rows.length,recent:rows.slice(0,6),class_performance:[{class_name:'Basic 4',average:published.reduce((n,x)=>n+x.average,0)/(published.length||1)}]}}
+ case 'get_role_dashboard':{const published=rows.filter(x=>x.status==='published'),pending_review=rows.filter(x=>x.status==='submitted').length,draft=rows.length-published.length-pending_review;return {...metrics,assigned_classes:1,assigned_subjects:7,draft_returned:draft,pending_review,average:published.reduce((n,x)=>n+x.average,0)/(published.length||1),published:published.length,by_status:{draft,submitted:pending_review,published:published.length},reports:rows.length,recent:rows.slice(0,6),class_performance:[{class_name:classroom,average:published.reduce((n,x)=>n+x.average,0)/(published.length||1)}]}}
  case 'academic_analytics':{const m=await rpc('get_role_dashboard'),marks=register().marks,attendance_rate=100*marks.filter(x=>x.status==='present'||x.status==='late').length/(marks.length||1);
- return {summary:{students:rows.length,average:m.average,reports:rows.length,attendance_rate},classes:[{class_id:'class',class_name:'Basic 4',attendance_rate,students:rows.length,average:m.average}],subjects:links.map(l=>({...l,average:rows.reduce((n,s)=>n+result(s,l).total_score,0)/rows.length}))}}
+ return {summary:{students:rows.length,average:m.average,reports:rows.length,attendance_rate},classes:[{class_id:'class',class_name:classroom,attendance_rate,students:rows.length,average:m.average}],subjects:links.map(l=>({...l,average:rows.reduce((n,s)=>n+result(s,l).total_score,0)/rows.length}))}}
  case 'finance_guardian_follow_up':{let f=finance(),kids=family().map(x=>f.statements.find(y=>y.id===x.id)),total_outstanding=kids.reduce((n,x)=>n+x.balance,0);return {metrics:{children:kids.length,guardians:1,missing_phone:1,outstanding:total_outstanding},rows:[{guardian_name:people[5],guardian_key:'parent',guardian_email:'parent@sunridge.invalid',reminders_allowed:false,children:kids,child_count:kids.length,total_outstanding,total_due:kids.length*1200,total_paid:kids.length*1200-total_outstanding}]}}
- case 'get_role_workspace':return {classes:[{class_id:'class',class_name:'Basic 4',student_count:24,subject_count:7}],subjects:links};
+ case 'get_role_workspace':return {classes:[{class_id:'class',class_name:classroom,student_count:24,subject_count:config.subjects.length}],subjects:links};
  case 'finance_portal_report_detail':{let e=editor(s);return {report:{...e.report,position:await rpc('report_position',a)},subjects:e.subjects.map(x=>({...x,subject:x.subject_name})),print:{student:s,publication:e.report.publication,subjects:e.subjects,attitude:e.report.attitude,interest:e.report.interest,approved_at:e.report.approved_at,guide:{rows:grades},positions:positions(s),promotion:{},principal}}}
  case 'get_report_editor':return editor(s);
  case 'list_guardian_portal_accounts':return [{id:'parent',auth_user_id:'parent',full_name:people[5],email:'parent@sunridge.invalid',active:true}];
@@ -253,7 +268,7 @@ async function rpc(k,a={}){
 }
 const original=client.rpc;client.rpc=async(k,a)=>{
  if(k.startsWith('finance_')||k==='get_bootstrap_data')return {data:await rpc(k,a)};
- if(k==='hr_staff_directory')return {data:{rows:people.slice(0,5).map((full_name,i)=>({id:'demo-'+i,full_name,staff_no:i===3?'SRA-T003':'SRA-00'+i,role:roles[i],active:true,status:'active'})),metrics:{active:5}}};
+ if(k==='hr_staff_directory')return {data:{rows:people.slice(0,5).map((full_name,i)=>({id:'demo-'+i,full_name,staff_no:i===3?schoolCode.slice(0,3)+'-T003':schoolCode.slice(0,3)+'-00'+i,role:roles[i],active:true,status:'active'})),metrics:{active:5}}};
  if(/(save|delete|create|insert|submit|send|approve|update|issue|grant|reverse|reset|remove|deactivate)/.test(k))throw Error('Not saved. This operation needs a live school service.');
  return original(k,a)};
 const req=EdusentiaApi.request;
@@ -262,12 +277,13 @@ EdusentiaApi.request=async(u,o={})=>{
  if(u.includes('archive-records')||!u.includes('/sba/'))return req(u,o);
  let a=o.body||Object.fromEntries(new URL(u,'https://school.invalid').searchParams),l=links.find(x=>x.subject_id===a.subject_id)||links[0],k=l.subject_id;
  if(u.endsWith('/context'))return {result:{...config,enabled:true,assignments:links,scopes:links}};
- if(u.includes('/roster'))return {result:{writable:idx===2||idx===3,components,submission:db.submitted[k],rows:rows.map(s=>({...s,report_status:s.status,raw_scores:result(s,l).raw_scores,report_id:s.id,report_version:1,total_score:result(s,l).total_score}))}};
- if(u.endsWith('/save')){let s=rows.find(x=>x.id===a.enrollment_id),raw=result(s,l).raw_scores;for(const c of a.components)raw[c.component_id]=c.raw_score;db.scores[s.id+k]=raw;commit();editor(s);return {result:{saved:true,report_id:s.id,report_version:2,...result(s,l)}}}
+ if(u.includes('/roster'))return {result:{writable:idx===2||idx===3,components,submission:db.submitted[k],rows:rows.filter(s=>enrolled(s,l)).map(s=>({...s,report_status:s.status,raw_scores:result(s,l).raw_scores,report_id:s.id,report_version:1,total_score:result(s,l).total_score}))}};
+ if(u.endsWith('/save')){let s=rows.find(x=>x.id===a.enrollment_id);if(!s||!enrolled(s,l)||![2,3].includes(idx))throw Error('Unavailable for this roster.');let raw=result(s,l).raw_scores;for(const c of a.components)raw[c.component_id]=c.raw_score;db.scores[s.id+k]=raw;commit();editor(s);return {result:{saved:true,report_id:s.id,report_version:2,...result(s,l)}}}
  if(/\/(submit|review)$/.test(u)){db.submitted[k]={status:a.decision||'submitted',version:1};commit();return {result:db.submitted[k]}}
  throw Error('Unavailable in this demo.')
 };
 EdusentiaApi.bootstrap=async()=>{data.metrics=await rpc('get_role_dashboard');return data};
+@@funds.js@@
 window.demoSchool={roles,titles,people,session,idx,editor,rows,data,client,key,commit,db,rpc};
 
 const crestFile='tenants/sunridge/crest.png',signFile='tenants/sunridge/demo-signature.png',photoFile='tenants/sunridge/akosua.jpg';
@@ -291,7 +307,7 @@ window.EDS_MASTER_CONFIG.logoPath=crestURI;data.tenant.logo_url=crestFile;
 data.sba_entry_enabled=true;data.sba_entry_scopes=links;data.permissions={view_reports:true,view_students:true,manage_reports:idx<4,manage_students:idx===0,manage_academics:idx===0,view_analytics:idx<4};
 allFeatures.forEach(x=>flags[x]=true);
 
-window.previewCheckout=async lines=>{
+window.previewCheckout=async lines=>{if(government)throw Error('Public school profile');
  if(!window.confirm('Simulate this payment? No money will be transferred.'))return false;
  for(const line of lines){let s=family().find(x=>x.id===line.student);if(!s||line.account!==s.id||line.pesewas<=0||line.pesewas>Math.round(statement(s).outstanding*100))throw Error()}
  for(const line of lines)await rpc('finance_record_payment',{target_student_id:line.student,amount_value:line.pesewas/100,payment_method_text:'Mobile Money'});
@@ -326,6 +342,7 @@ window.previewCheckout=async lines=>{
 @media(max-width:800px){#lobby section{grid-template-columns:1fr 1fr}#lobby article{padding-bottom:126px}#lobby article svg{width:310px}#lobby article p{max-width:none}}
 @media(max-width:520px){#lobby section{grid-template-columns:1fr}#lobby header small{display:block}}
 @media print{body:after{position:fixed;top:45%;left:15%;transform:rotate(-30deg);font-size:44px;color:#af23434a;content:'DEMONSTRATION ONLY'}#sandbox{display:none}}
+@@picker.css@@
 </style>
 <div id="lobby"><div><header><b>Edusentia <small>Enterprise</small></b><a href="https://app.edusentia.com/?register=school" target="_blank" rel="noopener noreferrer">Go onboard live</a></header><article><svg viewBox="0 0 520 228" preserveAspectRatio="xMaxYMax meet" aria-hidden="true"><defs>
 <linearGradient id="wall" x2="0" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#97d0fc"/></linearGradient><linearGradient id="roof" x2="0" y2="1"><stop stop-color="#75ddff"/><stop offset="1" stop-color="#2e7bf1"/></linearGradient>
@@ -347,23 +364,25 @@ window.previewCheckout=async lines=>{
 <path d="M100 201H515V228H95Z" fill="#164898"/><path d="M0 228Q102 181 254 211L386 208Q472 183 520 198V228" fill="#063779"/>
 <use href="#tree" transform="translate(91 211) scale(1.23)"/><use href="#tree" transform="translate(127 211) scale(0.8)"/><use href="#tree" transform="translate(188 211) scale(0.57)"/><use href="#tree" transform="translate(441 211) scale(0.72)"/><use href="#tree" transform="translate(488 211) scale(1.34)"/><use href="#tree" transform="translate(517 211) scale(0.9)"/>
 <path d="M211 228L238 201H378L405 228" fill="#94cafa"/><path d="M233 206H383M225 214H391M216 223H400" stroke="#4984ce" stroke-width="4"/><path d="M0 228Q124 183 182 213Q207 205 225 228M390 228Q411 193 455 210Q487 189 520 217V228" fill="#10a693"/></svg>
-SUNRIDGE ACADEMY · DEMO SCHOOL<h1>One school.<br>Six perspectives.</h1><p>Explore the school using fictional records. Use the sidebar to switch roles. Some actions require live services and are unavailable here. Payments are simulated.</p></article><h2 style="margin:24px 0 14px">Choose a workspace</h2><section></section><footer><span id="cacheNote">Use sample data only. Selected changes stay in this browser for 24 hours after the last save.</span><button id="wipe">Reset demo</button></footer></div></div>
+DEMO PLAY  /  FICTIONAL SCHOOL<h1>Four schools.<br>Six perspectives.</h1><p>Explore the school using fictional records. Use the sidebar to switch roles. Some actions require live services and are unavailable here. Payments are simulated.</p></article><h2 style="margin:24px 0 14px">Choose a workspace</h2><section></section><footer><span id="cacheNote">Use sample data only. Selected changes stay in this browser for 24 hours after the last save.</span><button id="wipe">Reset demo</button></footer></div></div>
 <script>
 (()=>{const {$unused,roles,titles,people,session,idx,commit,key}=demoSchool;
 const lobby=document.querySelector('#lobby'),choose=r=>{if(location.hash.slice(1)===r)location.reload();else location.hash=r};
 const teacherEntry=new URLSearchParams(location.search).get('view')==='teacher-library';
 const teacherRoles=['class_teacher','subject_teacher'];
-const allRoles=()=>location.assign(location.pathname);
+@@picker.js@@
+const home=location.pathname+(profileId==='private-basic'?'':'?school='+profileId);
+const allRoles=()=>location.assign(home);
 if(teacherEntry){
   lobby.classList.add('teacher-entry');
   lobby.querySelector('h1').textContent='Teacher Library';
   lobby.querySelector('article p').textContent='Explore schemes of learning, lesson plans and teaching resources with a sample class. Choose a teaching role to open the library.';
   lobby.querySelector('h2').textContent='Choose your teaching role';
-  const more=document.createElement('a');more.className='more-roles';more.href=location.pathname;more.textContent='View all six workspaces →';
+  const more=document.createElement('a');more.className='more-roles';more.href=home;more.textContent='View all six workspaces →';
   lobby.querySelector('section').after(more);
 }
 const colors=['#115ed7','#703ac5','#057952','#bc620c','#006f95','#b82865'];
-lobby.querySelector('section').innerHTML=titles.map((t,i)=>'<button><i style="color:'+colors[i]+';background:'+colors[i]+'15">'+people[i].split(' ').map(k=>k[0]).join('')+'</i><b>'+t+'</b><span>'+['Manage students, staff and school settings.','Review school performance and reports.','Take attendance and manage your class.','Enter assessment scores and plan lessons.','Review fees and record payments.','View children, reports and balances.'][i]+'</span><strong>Open workspace →</strong></button>').join('');
+lobby.querySelector('section').innerHTML=titles.map((t,i)=>'<button><i style="color:'+colors[i]+';background:'+colors[i]+'15">'+people[i].split(' ').map(k=>k[0]).join('')+'</i><b>'+t+'</b><span>'+['Manage students, staff and school settings.','Review school performance and reports.','Take attendance and manage your class.','Enter assessment scores and plan lessons.',government?'Manage funds, budgets and expenditure.':'Review fees and record payments.',government?'View children, reports and attendance.':'View children, reports and balances.'][i]+'</span><strong>Open workspace →</strong></button>').join('');
 lobby.querySelectorAll('section button').forEach((b,i)=>{
   if(teacherEntry&&!teacherRoles.includes(roles[i])){b.remove();return}
   if(teacherEntry){
@@ -373,7 +392,7 @@ lobby.querySelectorAll('section button').forEach((b,i)=>{
   b.onclick=()=>choose(roles[i]);
 });
 document.getElementById('wipe').onclick=()=>{if(confirm('Clear this demo school’s local changes?')){try{localStorage.removeItem(key)}catch{}choose('')}};
-const sidebar=document.querySelector('#sidebar'),tools=document.createElement('div');tools.id='sandbox';tools.innerHTML='<span>DEMO</span><button>Switch role</button><button>Sample report</button>';sidebar.insertBefore(tools,sidebar.children[1]);
+const sidebar=document.querySelector('#sidebar'),tools=document.createElement('div');tools.id='sandbox';tools.innerHTML='<span>DEMO · '+(government?'Public':'Private')+' · '+(senior?'SHS':'Basic/JHS')+'</span><button>Switch role</button><button>Sample report</button>';sidebar.insertBefore(tools,sidebar.children[1]);
 for(const [i,path] of ['M3 7h17l-4-4M21 17H4l4 4','M5 3h10l4 4v14H5z M14 3v6h5 M9 13h6 M9 17h4'].entries()){
  tools.children[i+1].insertAdjacentHTML('afterbegin','<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="'+path+'"/></svg>');
 }
