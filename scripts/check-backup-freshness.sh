@@ -14,7 +14,7 @@ if ! command -v psql >/dev/null; then
 fi
 MASTER_URL="$(node --input-type=module -e 'const u=new URL(process.env.SOURCE_DATABASE_URL);u.pathname="/edusentia";process.stdout.write(u.toString())')"
 echo "::add-mask::$MASTER_URL"
-if ! TENANTS="$(psql "$MASTER_URL" -X -qAt -v ON_ERROR_STOP=1 -c "select database_name from platform.tenant_control where database_state='isolated_ready' and database_name ~ '^[a-zA-Z0-9_-]+$' order by created_at limit 150" 2>/dev/null)"; then
+if ! TENANTS="$(psql "$MASTER_URL" -X -qAt -v ON_ERROR_STOP=1 -c "select database_name from platform.tenant_control where database_state='isolated_ready' and database_name ~ '^[a-zA-Z0-9_-]+$' order by created_at, database_name" 2>/dev/null)"; then
   echo "::warning::Cannot read platform tenant control; backup freshness remains inconclusive."
   printf '%s\n' '- Result: INCONCLUSIVE (database authentication or permissions)' >> "${GITHUB_STEP_SUMMARY:-/dev/stdout}"
   exit 0
