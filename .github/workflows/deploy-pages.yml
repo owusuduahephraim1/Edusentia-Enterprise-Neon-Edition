@@ -8,7 +8,7 @@ on:
   # This avoids exposing the new frontend while tenant schema or Worker routes
   # are still being upgraded.
   workflow_run:
-    workflows: ["Deploy Cloudflare Worker", "Platform Email Production Release (OWNER-PROTECTED)"]
+    workflows: ["SHS student protected release", "Deploy Cloudflare Worker", "Platform Email Production Release (OWNER-PROTECTED)"]
     types: [completed]
     branches: [main]
   workflow_dispatch:
@@ -57,7 +57,7 @@ jobs:
             # Capture the complete diff first: grep -q in a pipefail pipeline
             # can close git diff's stdout early and miss backend changes.
             changed_files="$(git diff --name-only "$base" "$GITHUB_SHA")"
-            if grep -Eq '^(worker/|database/migrations/|database/reference-compat/|database/tenant-template/|database/install-master\.sh$|database/runtime-role\.sql$|database/provisioner-role\.sql$|database/service-login-roles\.sql$|scripts/update-isolated-operational-tenants\.sh$|scripts/verify-teacher-production-readiness\.mjs$|\.github/workflows/deploy-worker\.yml$)' <<< "$changed_files"; then
+            if grep -Eq '^(student-portal/|worker/|database/migrations/|database/reference-compat/|database/tenant-template/|database/install-master\.sh$|database/runtime-role\.sql$|database/provisioner-role\.sql$|database/service-login-roles\.sql$|scripts/update-isolated-operational-tenants\.sh$|scripts/verify-teacher-production-readiness\.mjs$|\.github/workflows/deploy-worker\.yml$)' <<< "$changed_files"; then
               echo "configured=false" >> "$GITHUB_OUTPUT"
               echo "Backend-changing push: Pages will deploy after the Worker workflow succeeds."
               exit 0
