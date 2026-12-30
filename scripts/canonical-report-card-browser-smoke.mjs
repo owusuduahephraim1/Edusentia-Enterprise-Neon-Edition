@@ -94,7 +94,8 @@ try{
       if(rules.length!==params.count)throw Error("Unexpected score grid boundaries: "+JSON.stringify(rules));
       if(!words.includes("Principal's Comment")||words.some(s=>/\(automatic\)/i.test(s)))throw Error("Wrong principal comment heading");
       if(published&&!words.includes("Synthetic Principal"))throw Error("School signatory missing");
-      if(direct&&!words.some(v=>v.includes("Issued by "+(params.method==="admin_direct"?"School Administrator":"Class Teacher"))))throw Error("Direct publisher missing");
+      if(published&&params.method==="admin_direct"&&!words.includes("Principal · Issued by School Administrator"))throw Error("Administrator publisher missing");
+      if(published&&params.method==="teacher_direct"&&(!words.includes("Principal")||words.some(v=>v.includes("Issued by"))))throw Error("Teacher publication must retain the school signatory alone");
       if(direct&&!words.includes("Excellent results. Maintain this high standard."))throw Error("Computed comment missing");
       if(words.includes("Basic 4")!==(published&&params.term===3&&params.applied))throw Error("Incorrect promotion");
       if(!pdf||pdf.type!=="application/pdf"||pdf.size<2000)throw Error("No valid report PDF was created");

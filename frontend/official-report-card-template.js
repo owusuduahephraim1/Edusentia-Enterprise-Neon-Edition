@@ -211,7 +211,7 @@
     const principalName=finalized?clean(extra.principal?.full_name||"Principal"):"Principal approval pending";
     text(ctx,241,541.2,132,13,principalName,{size:9.4,min:7.5,align:"center",bold:finalized});
     if(finalized){
-      const issuer=publication?.approval_method==="admin_direct"?"School Administrator":directPublication?"Class Teacher":"";
+      const issuer=publication?.approval_method==="admin_direct"?"School Administrator":"";
       const label=extra.signature?"Principal":"Principal · Signature not configured";
       text(ctx,218,554,183,12,label+(issuer?" · Issued by "+issuer:""),{size:8,align:"center",color:"#53627e"});
     }
