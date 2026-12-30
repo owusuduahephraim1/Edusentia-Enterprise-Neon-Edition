@@ -206,7 +206,19 @@ async function profiles(browser,width){
       for(const section of ['profile','results','progress','assignment','resource','attendance','schedule','calendar','readiness']){
         await page.evaluate(s=>EdusentiaShell.navigate("learner_"+s),section);
         await page.locator('.lr .gw-card').first().waitFor();
-        if(section==='results')await page.getByText('Examination',{exact:true}).first().waitFor();
+        if(section==='results'){
+          const results=page.locator('.lr #lr-detail');
+          await results.locator('progress').first().waitFor();
+          // Website builds may still be testing the previous verified Pages release.
+          if(html.includes('lr-score lr-summary')||process.env.REQUIRE_SUMMARY_RESULTS==='1'){
+            const summaries=results.locator('.lr-summary');
+            assert.equal(await summaries.count(),7);
+            assert.equal(await summaries.locator('em').count(),7);
+            assert.match(await summaries.first().innerText(),/68\.5%/);
+            assert.doesNotMatch(await results.innerText(),/class test|group work|project|examination|component scores/i);
+            assert.equal(await results.locator('.gw-row').count(),0);
+          }
+        }
         if(section==='readiness')await page.getByText('University admission guidance · Ghana',{exact:true}).waitFor();
         if(html.includes('class="lr-banner"')){
           await page.locator('.lr .lr-banner').waitFor();

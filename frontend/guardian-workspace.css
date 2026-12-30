@@ -470,3 +470,6 @@
  .lr .lr-mark em{display:block;text-align:center;margin:3px 0 0}
  .lr .lr-term #gw-term{width:100%}
 }
+
+.lr .lr-scores .lr-summary{padding:0}
+.lr .lr-summary .lr-mark{margin:0;height:100%;box-sizing:border-box;border:0}
