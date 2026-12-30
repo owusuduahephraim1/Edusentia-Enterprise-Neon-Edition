@@ -128,6 +128,8 @@
     ghanaAcademicAlignment:()=>request("/api/ghana/academic-alignment"),
     saveGhanaProfile:(revision,profile)=>post("/api/ghana/profile",{revision,profile}),
     guardianAccountRecords:()=>request("/api/admin/guardian-account-records"),
+    shsPaths:async()=> (await request("/api/academics/shs/paths")).result,
+    shsAction:async(action,payload)=> (await post("/api/academics/shs/paths",{action,payload})).result,
     shsAcademicConsole:async()=>((await request("/api/academics/shs"))?.result||{}),
     shsAcademicInsert:async(entity,payload={})=>((await post("/api/academics/shs/insert",{entity,payload}))?.result||null),
     shsAcademicRemove:async(entity,id)=>((await post("/api/academics/shs/remove",{entity,id}))?.result===true),

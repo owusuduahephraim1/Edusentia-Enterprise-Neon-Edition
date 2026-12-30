@@ -119,7 +119,7 @@
   }
   function drawScores(ctx,editor,subjectPositions){
     const positions=new Map((Array.isArray(subjectPositions)?subjectPositions:[]).map(row=>[String(row.subject_id),row]));
-    const items=(editor.subjects||[]).map(record=>({record,name:record.subject_name||record.name}));
+    const items=(editor.subjects||[]).map(record=>({record,name:[record.subject_name||record.name,record.subject_category].filter(Boolean).join(' · ')}));
     if(items.length>10)throw Error("This design cannot fit more than ten recorded subjects.");
     for(let i=0;i<10;i++){
       // Real horizontal boundaries measured from the approved A4 PDF, in PDF points.
@@ -162,7 +162,7 @@
     const studentName=student.full_name||[student.first_name,student.middle_name,student.last_name].filter(Boolean).join(" ");
     text(ctx,57,116.5,339,17,studentName,{size:11.5,bold:true,min:8.4});
     text(ctx,509.3,116.5,80.3,17,student.admission_no,{size:8.5,min:5.5});
-    text(ctx,54.5,141.3,158,18,student.class_name,{size:10.4});
+    text(ctx,54.5,141.3,158,18,[student.class_name,student.shs_plan?.programme,student.shs_plan?.level].filter(Boolean).join(" · "),{size:10.4});
     text(ctx,349,140.3,85,18,student.academic_year_name,{size:10});
     text(ctx,502,141,77,18,student.term_name,{size:10.1});
     const rows=drawScores(ctx,editor,extra.subjectPositions);

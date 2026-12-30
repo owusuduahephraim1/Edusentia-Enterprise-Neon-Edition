@@ -1,0 +1,47 @@
+#content .sp [hidden]{display:none!important}
+.sp{--ink:#0c2857;--line:#dfe8f4;color:var(--ink);min-width:0;overflow-wrap:anywhere}
+.sp .sp-heading{border-radius:18px;background:radial-gradient(circle at 93% 18%,#ffffff14 0 17%,transparent 17% 23%,#ffffff0d 23% 32%,transparent 32%),linear-gradient(110deg,#071e51,#0b50ab 68%,#037d99);display:flex;align-items:center;justify-content:space-between;padding:24px;color:white;gap:12px}
+#content .sp-heading h3{font-size:clamp(21px,2vw,28px);margin:7px 0;color:white}
+#content .sp-heading p{color:#d9ecff;margin:0}
+.sp-heading small{font-weight:800;letter-spacing:.12em;color:#97f5e3}
+.sp-heading>span{padding:12px;border:1px solid #ffffff60;border-radius:15px;font-weight:900;background:#ffffff15}
+.sp-stats,.sp-checks,.sp-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:16px 0}
+.sp-stats>div{border:1px solid var(--line);border-radius:14px;background:white;padding:16px;display:grid;align-content:start;gap:4px;font-size:13px;font-weight:650;box-shadow:0 4px 15px #12245606}
+.sp-stats b{font-size:24px;color:#105dc4}
+.sp-stats>div:nth-child(2) b{color:#007c6a}
+.sp-stats>div:nth-child(3) b{color:#a34f0a}
+.sp-tabs{grid-template-columns:repeat(4,minmax(0,1fr));background:#e5edf9;padding:5px;border-radius:14px;gap:5px;margin-bottom:0}
+.sp-tabs button{background:transparent;border:0;border-radius:10px;cursor:pointer;color:#29486e;font:inherit;font-weight:700;min-height:44px}
+.sp-tabs [aria-pressed=true]{background:white;color:#0957b6;box-shadow:0 2px 7px #08275d1a}
+.sp-screen,.sp .institution-academic-panel{border-radius:16px;background:white;min-width:0;padding:22px}
+.sp-screen h4{font-size:19px;margin:0 0 10px}
+.sp-screen p{color:#506584;line-height:1.55;margin:6px 0 16px}
+.sp-screen .form-grid,.sp-checks{grid-template-columns:repeat(2,minmax(0,1fr))}
+.sp-screen :is(input:not([type=checkbox]),select){height:46px;width:100%;min-width:0;border:1px solid #cbd9eb;border-radius:10px;padding:0 12px;background:white;color:var(--ink)}
+.sp-screen .field{display:grid;gap:6px;min-width:0;font-size:13px;font-weight:650}
+.sp-checks label,.sp-note{padding:12px;display:flex;align-items:center;gap:10px;background:#eff6ff;border-radius:12px}
+.sp-checks label:has(:checked){background:#e6f8f3;color:#006450}
+.sp-checks small{display:block;text-transform:capitalize;margin-top:4px}
+.sp-checks input{width:18px;height:18px;accent-color:#007d71}
+.sp-screen hr{border:0;border-top:1px solid var(--line);margin:24px 0}
+.sp-row,.sp-pages{display:flex;align-items:center;flex-wrap:wrap;gap:12px;padding:16px 0;border-bottom:1px solid var(--line);justify-content:space-between}
+.sp-row>div{flex:1 1 220px}
+.sp-row p{margin:4px 0}
+.sp-tag{padding:5px 10px;border-radius:20px;background:#e0f7ef;color:#07654d;text-transform:capitalize}
+.sp-actions,.sp.sp-screen{margin-top:16px}
+@media(max-width:720px){
+.sp-tabs{grid-template-columns:1fr 1fr}
+.sp-stats{gap:6px}
+.sp-stats>div{font-size:11px;padding:10px}
+.sp-screen .form-grid,.sp-checks{grid-template-columns:minmax(0,1fr)}
+.sp .sp-heading,.sp-screen,.sp .institution-academic-panel{padding:16px}
+.sp-heading>span{display:none}
+.sp .institution-academic-panel :is(table,tbody,tr,td){display:block;min-width:0!important;width:100%!important;white-space:normal;overflow-wrap:anywhere}
+.sp .institution-academic-panel thead,.sp .institution-table-scroll-hint{display:none}
+.sp .institution-academic-panel td{padding:6px;border:none}
+.sp .institution-academic-panel tr{border-bottom:1px solid var(--line);padding:10px 0}
+}
+/* The school shell colours ordinary headings navy. Keep the programme banner legible. */
+#appShell #content #academicPanel .sp .sp-heading h3{color:#fff!important}
+/* The executive period links point to detached cards while Programmes is open. */
+#appShell #content:has(.tabs [data-institution-academic-tab].active)>[data-executive="academics"]{display:none!important}

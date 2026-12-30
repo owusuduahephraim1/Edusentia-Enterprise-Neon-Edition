@@ -1,0 +1,53 @@
+name: School type portal acceptance
+on:
+  pull_request:
+    paths: ['frontend/shs-paths.*','frontend/ghana-standards.js','frontend/tenant-institution-academics-v1.js','.github/workflows/scoped-academic-ui.yml']
+  push:
+    branches: [main]
+    paths: ['frontend/shs-paths.*','.github/workflows/scoped-academic-ui.yml']
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: |
+          npm install --prefix qa/shs --no-save --ignore-scripts playwright-core@1.56.1
+          CHROME_BIN="$(command -v google-chrome)" node qa/shs/levels.cjs
+          python3 qa/shs/browser.py
+          node --test tests/{ghana-cass-readiness,ghana-cass-evidence-register,ghana-exam-readiness,sba-scores-entry,sba-existing-report-guard,official-report-card-template,official-transcript-pdf,optional-principal-report-approval}.test.mjs
+  deployed:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify the live school portal and unauthenticated boundary
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          import {setTimeout as wait} from 'node:timers/promises';
+          const files=["api-client.js","canonical-report-card-v1.js","ghana-standards.js","index.html","official-report-card-template.js","official-transcript-pdf.js","parity-enterprise-workspaces.js","shs-paths.css","shs-paths.js","tenant-institution-academics-v1.js"];
+          for(let attempt=0;attempt<40;attempt++){
+            try {
+              const failed=[];
+              for(const file of files){
+                const url='https://app.edusentia.com/'+(file==='index.html'?'':file)+'?audit='+process.env.GITHUB_SHA+'-'+attempt;
+                const res=await fetch(url,{signal:AbortSignal.timeout(12000)});
+                if(!res.ok||!Buffer.from(await res.arrayBuffer()).equals(fs.readFileSync('frontend/'+file))) failed.push(file);
+              }
+              if(!failed.length)break;
+              throw Error('Awaiting production parity for '+failed.join(', '));
+            }catch(e){if(attempt===39)throw e;console.log(e.message);await wait(12000)}
+          }
+          const r=await fetch('https://api.edusentia.com/api/academics/shs/paths',{redirect:'error'});
+          if(![401,403].includes(r.status))throw Error('Anonymous access check failed');
+          console.log('All ten assets match the live portal. Anonymous access denied.');
+          JS
