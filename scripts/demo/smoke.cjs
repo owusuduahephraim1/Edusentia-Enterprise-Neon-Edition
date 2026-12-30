@@ -253,9 +253,14 @@ async function profiles(browser,width){
         'Minimum Credit Pass (Eligible)','Below Credit (Not eligible)','Fail']:['50%','INTERPRETATION'];
       for(const label of expected)assert.ok(words.includes(label),school+' missing '+label);
       if(shs){
+        if(html.includes('put(ctx,"Programme:",')){
+          const start=words.indexOf('Class:');
+          assert.deepEqual(words.slice(start,start+5),['Class:','SHS 1','Programme:','General Science','Academic Year:']);
+        }
         assert.ok(!words.includes('INTERPRETATION'));
         assert.ok(!words.includes('50%'));
       }else{
+        assert.ok(!words.includes('Programme:'));
         assert.equal(words.filter(s=>s==='50%').length,2);
         assert.ok(!words.includes('University Admission Status (Ghana)'));
       }
