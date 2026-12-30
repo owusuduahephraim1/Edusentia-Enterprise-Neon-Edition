@@ -10,7 +10,7 @@ on:
       - 'tests/enterprise-ui-release-assets.test.mjs'
       - '.github/workflows/deploy-cloudflare-app.yml'
   workflow_run:
-    workflows: ["Deploy Cloudflare Worker", "Platform Email Production Release (OWNER-PROTECTED)", "Workflow-Free GHS Pricing Initial Production Release (OWNER-PROTECTED)", "SBA School-wide Route Repair (OWNER-PROTECTED)"]
+    workflows: ["SHS student protected release", "Deploy Cloudflare Worker", "Platform Email Production Release (OWNER-PROTECTED)", "Workflow-Free GHS Pricing Initial Production Release (OWNER-PROTECTED)", "SBA School-wide Route Repair (OWNER-PROTECTED)"]
     types: [completed]
     branches: [main]
   workflow_dispatch:
@@ -59,7 +59,7 @@ jobs:
               base="$(git rev-parse HEAD^)"
             fi
             changed_files="$(git diff --name-only "$base" HEAD)"
-            if grep -Eq '^(worker/|database/migrations/|database/reference-compat/|database/tenant-template/|database/install-master\.sh$|database/runtime-role\.sql$|database/provisioner-role\.sql$|database/service-login-roles\.sql$|scripts/update-isolated-operational-tenants\.sh$|scripts/verify-teacher-production-readiness\.mjs$|\.github/workflows/deploy-worker\.yml$)' <<< "$changed_files"; then
+            if grep -Eq '^(student-portal/|worker/|database/migrations/|database/reference-compat/|database/tenant-template/|database/install-master\.sh$|database/runtime-role\.sql$|database/provisioner-role\.sql$|database/service-login-roles\.sql$|scripts/update-isolated-operational-tenants\.sh$|scripts/verify-teacher-production-readiness\.mjs$|\.github/workflows/deploy-worker\.yml$)' <<< "$changed_files"; then
               echo "ready=false" >> "$GITHUB_OUTPUT"
               echo "Backend-changing commit: defer Cloudflare app Pages until successful production Worker workflow_run."
               exit 0

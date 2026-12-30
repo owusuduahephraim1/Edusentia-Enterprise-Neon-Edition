@@ -209,6 +209,7 @@
 
   installParentDashboardRefinements();
   installParentNotificationRouting();
+  if(window.EdusentiaLearner)return;
 
   function loadRefinements() {
     if (window.EDS_STUDENT_PORTAL_V2_REFINEMENTS || document.querySelector('script[data-edusentia-student-portal-v2-refinements]')) return;

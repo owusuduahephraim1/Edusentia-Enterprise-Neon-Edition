@@ -86,6 +86,7 @@ def build(frontend):
                    'DEMO ONLY   •   NOT A VALID CREDENTIAL','DEMO - NOT VALID']:
         require(marker in scripts, 'Missing offline adapter: ' + marker)
     page = (HERE / 'shell.html').read_text().replace('@@MARK@@',mark).replace('@@CSS@@',css).replace('@@BODY@@',body).replace('@@SCRIPTS@@',scripts)
+    page = page.replace('@@STUDENT@@', 'true' if 'window.EdusentiaLearner=' in scripts else 'false')
     for name in ('profiles.js','paths.js','funds.js','picker.js','picker.css'):
         slot = '@@' + name + '@@'
         require(page.count(slot)==1, 'Missing demo module '+name)
