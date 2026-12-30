@@ -23,4 +23,15 @@ set -E
     psql "$url" -X -v ON_ERROR_STOP=1 -f database/public-finance/tenant.sql >/dev/null
   done
   node qa/public-finance/accept.mjs "$BASIC_DB" "$SHS_DB"
+  if [[ "$BASIC_SECTOR" == government ]]; then source_db="$BASIC_DB"; else source_db="$SHS_DB"; fi
+  [[ "$source_db" =~ ^edusentia_lifecycle_(basic|shs)_[0-9_]+$ ]]
+  pg_dump --format=custom --file="$scratch/school.dump" "$source_db"
+  createdb restored_finance_qa
+  pg_restore --exit-on-error --dbname=restored_finance_qa "$scratch/school.dump"
+  signature(){
+    psql -XAt -v ON_ERROR_STOP=1 "$1" -c "select md5(string_agg(to_jsonb(f)::text,',' order by id)) from app.public_funds f;select md5(to_jsonb(s)::text) from app.verified_sector s;"
+  }
+  test "$(signature "$source_db")" = "$(signature restored_finance_qa)"
+  test "$(psql -XAt restored_finance_qa -c "select count(*) from app.public_funds where state='approved' and reconciled_at is not null")" = 1
+  echo 'PASS synthetic full database restore and ownership, ledger and reconciliation verification'
 )

@@ -114,3 +114,35 @@ try{
   console.log('PASS MFA, school boundary and finance',s.role,s.ownership,boot.tenant.institution_type);
  }
 }finally{await browser.close()}
+
+// Execute the real public registration handler with synthetic registration tables
+// and an in-process email sink. No production tenant or outgoing request.
+await owner(master,async c=>{
+ await c.query(`alter table platform.school_registrations
+ add column school_name text,add column contact_name text,add column contact_email text,add column contact_phone text,
+ add column country text,add column requested_plan_code text,add column institution_type text,add column status text;
+ create table platform.registration_applicant_accounts(registration_id uuid,email_normalized text,verification_token_hash text,verification_expires_at timestamptz,verification_sent_at timestamptz,verification_send_count int);
+ grant insert on platform.registration_applicant_accounts,platform.school_registrations to edusentia_worker_runtime;`);
+ const {readFileSync}=await import('node:fs');
+ await c.query(readFileSync('database/public-finance/master.sql','utf8'));
+ let emails=0;
+ globalThis.fetch=async url=>{
+  if(String(url)==='https://api.resend.com/emails'){emails++;return Response.json({id:'synthetic'})}
+  assert.equal(String(url),'https://challenges.cloudflare.com/turnstile/v0/siteverify');
+  return Response.json({success:true,hostname:new URL(origin).hostname,action:'school_registration'});
+ };
+ const registrationEnv={...env,TURNSTILE_TEST_MODE:'false',TURNSTILE_SECRET:'local-fixture',SCHOOL_APPLICANT_LOGIN_ENABLED:'true',SCHOOL_ACCESS_GATE_ENABLED:'true',RESEND_API_KEY:'local-fixture',EMAIL_FROM:'qa@synthetic.invalid',APPLICANT_SETUP_URL:origin+'/applicant-setup.html'};
+ for(const ownership of ['government','private','unverified']){
+  const body={ownership,schoolName:'Synthetic Institution',contactName:'QA Owner',contactEmail:ownership+'@synthetic.invalid',country:'Ghana',institutionType:'senior_high',turnstileToken:'fixture'};
+  const r=await worker.fetch(new Request(origin+'/api/public/school-registration',{method:'POST',headers:{Origin:origin,'content-type':'application/json'},body:JSON.stringify(body)}),registrationEnv);
+  if(ownership==='unverified'){assert.equal(r.status,422);continue}
+  const x=await r.json();assert.equal(r.status,201,x.error?.message);
+  const id=x.registration.id;
+  const row=(await c.query('select requested_ownership,verified_ownership from platform.school_registrations where id=$1',[id])).rows[0];
+  assert.equal(row.requested_ownership,ownership);assert.equal(row.verified_ownership,null);
+  await c.query("select platform.review_ownership($1,gen_random_uuid(),$2,'SYNTHETIC-REG')",[id,ownership]);
+  assert.equal((await c.query('select verified_ownership from platform.school_registrations where id=$1',[id])).rows[0].verified_ownership,ownership);
+ }
+ assert.equal(emails,2);
+ console.log('PASS public and private registration, verification separation and invalid ownership rejection');
+});

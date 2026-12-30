@@ -82,6 +82,9 @@ begin
  perform pg_advisory_xact_lock(hashtextextended(school::text||':'||y,0));
  if op='record' then
   if staff not in ('accountant','accounts_office') then raise exception 'Accounts staff only' using errcode='42501';end if;
+  if not coalesce(public.finance_staff_capability(case when payload->>'kind' in ('budget','expense') then 'fee_config' else 'fee_collect' end),false) then
+    raise exception 'Your finance assignment does not permit this record' using errcode='42501';
+  end if;
   if coalesce(payload->>'amount','') !~ '^[0-9]{1,12}([.][0-9]{1,2})?$' or length(coalesce(payload->>'authority',''))>120 or
    not (payload ?& array['requestId','kind','fund','reference','purpose']) then raise exception 'Invalid record details' using errcode='22023';end if;
   if payload->>'fund'='Free SHS' and not exists(select from app.tenants where id=school and institution_type='senior_high') then raise exception 'SHS funding is unavailable for Basic schools' using errcode='22023';end if;
