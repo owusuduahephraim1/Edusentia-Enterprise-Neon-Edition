@@ -67,6 +67,10 @@ def build(frontend):
             dest.write_text(read(name).replace('</script', r'<\/script') + '\n')
             files.append(dest)
         try:
+            # During rollout the public workflow also tests the last verified app.
+            # Only that pre-fix build needs the old family adapter.
+            if hashlib.sha256(read('guardian-workspace.js').encode()).hexdigest() == '0ca29392187fe44cf3670bbb53a09ec73833efe83d33403de6c1b080c3fb5503':
+                subprocess.run(['git', 'apply', str(HERE / 'legacy-family.patch')], cwd=temp, check=True, stderr=subprocess.PIPE, text=True)
             subprocess.run(['git', 'apply', '--whitespace=nowarn', str(HERE / 'offline.patch')], cwd=temp, check=True, stderr=subprocess.PIPE, text=True)
         except subprocess.CalledProcessError as error:
             error.add_note(error.stderr)

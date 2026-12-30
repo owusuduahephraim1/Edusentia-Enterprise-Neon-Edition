@@ -23,7 +23,7 @@ const {chromium}=require("playwright");
    return {words,blocked,size:blob.size,type:blob.type};
  },exam);
  assert.equal(result.blocked,2);assert.ok(result.size>10000);assert.equal(result.type,"application/pdf");
- for(const value of [exam+"%",100-exam+"%",String(exam*.8),String((100-exam)*.8),"University Admission Status (Ghana)","Minimum credit pass","Below credit requirement","ADMISSION GUIDANCE"])assert.ok(result.words.includes(value),value);
+ for(const value of [exam+"%",100-exam+"%",String(exam*.8),String((100-exam)*.8),"University Admission Status (Ghana)","Credit Pass (Eligible)","Minimum Credit Pass (Eligible)","Below Credit (Not eligible)","ADMISSION GUIDANCE"])assert.ok(result.words.includes(value),value);
  console.log("PASS SHS PDF",100-exam,exam);
  }
  }finally{await browser.close()}

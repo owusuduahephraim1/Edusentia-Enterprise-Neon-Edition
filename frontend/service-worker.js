@@ -1,3 +1,4 @@
+// Refresh family report weights and SHS credit guidance.
 // Refresh SHS assessment schemes and term-specific A4 report rendering.
 // Refresh school wallet status guidance and approval steps.
 // Refresh school administrator payment workspace and wallet setup.
