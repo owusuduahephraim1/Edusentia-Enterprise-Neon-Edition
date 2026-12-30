@@ -305,7 +305,7 @@
   function loadAccountantStudentSubmitV3(){
     if(window.EDS_ACCOUNTANT_STUDENT_SUBMIT_V3||document.querySelector('script[data-edusentia-accountant-student-submit-v3]'))return;
     const script=document.createElement("script");
-    script.src="tenant-accountant-student-submit-v3.js?edusentia=r40-accountant-student-submit-v3";
+    script.src="tenant-accountant-student-submit-v3.js?v=20261230-directory-v3";
     script.defer=true;
     script.dataset.edusentiaAccountantStudentSubmitV3="1";
     script.addEventListener("error",()=>console.error("accountant_student_submit_v3_load_failed"),{once:true});
