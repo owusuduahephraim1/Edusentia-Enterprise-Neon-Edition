@@ -181,6 +181,36 @@ async function profiles(browser,width){
       await page.locator('.pf-dialog .pf-primary').click();
       await page.waitForFunction(()=>demoSchool.db.funds.find(x=>x.id==='demo-test')?.state==='approved');
     }
+    if(role==='parent_guardian'){
+      await page.evaluate(()=>{
+        window.guardianReportText=[];
+        const ctx=CanvasRenderingContext2D.prototype,write=ctx.fillText;
+        ctx.fillText=function(value,...args){
+          window.guardianReportText.push(String(value));
+          return write.call(this,value,...args);
+        };
+        EdusentiaShell.navigate('family_reports');
+      });
+      const button=page.getByRole('button',{name:'Download PDF',exact:true});
+      await button.waitFor({state:'visible'});
+      const [download]=await Promise.all([page.waitForEvent('download'),button.click()]);
+      assert.match(download.suggestedFilename(),/\.pdf$/i);
+      const pdf=fs.readFileSync(await download.path());
+      assert.equal(pdf.subarray(0,5).toString(),'%PDF-');
+      assert.ok(pdf.length>10000);
+      const words=await page.evaluate(()=>window.guardianReportText);
+      const expected=shs?['30%','70%','University Admission Status (Ghana)','Credit Pass (Eligible)',
+        'Minimum Credit Pass (Eligible)','Below Credit (Not eligible)','Fail']:['50%','INTERPRETATION'];
+      for(const label of expected)assert.ok(words.includes(label),school+' missing '+label);
+      if(shs){
+        assert.ok(!words.includes('INTERPRETATION'));
+        assert.ok(!words.includes('50%'));
+      }else{
+        assert.equal(words.filter(s=>s==='50%').length,2);
+        assert.ok(!words.includes('University Admission Status (Ghana)'));
+      }
+      console.log('PASS guardian Download PDF',school,width,download.suggestedFilename());
+    }
     if(role==='parent_guardian'&&gov)assert.doesNotMatch(await page.locator('#sidebar').textContent(),/Fees & Payments/);
    }
   }

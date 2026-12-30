@@ -77,6 +77,24 @@
      const url=new URL("https://verify.edusentia.com/");
 --- a/canonical-report-card-v1.js
 +++ b/canonical-report-card-v1.js
+@@ -367,7 +367,7 @@
+   }
+   function admission(code){
+-    if(["A1","B2","B3","C4","C5"].includes(code))return "Credit pass";
+-    if(code==="C6")return "Minimum credit pass";
+-    if(["D7","E8"].includes(code))return "Below credit requirement";
++    if(["A1","B2","B3","C4","C5"].includes(code))return "Credit Pass (Eligible)";
++    if(code==="C6")return "Minimum Credit Pass (Eligible)";
++    if(["D7","E8"].includes(code))return "Below Credit (Not eligible)";
+     return code==="F9"?"Fail":"Check programme requirements";
+   }
+@@ -376,5 +376,5 @@
+     put(ctx,senior?"ADMISSION GUIDANCE":"HOW TO READ YOUR REPORT",497,637,143,9.5,{bold:true,align:"center"});
+     const notices=senior?[
+-      ["✓","#157646","A1 to C6 meet the usual credit threshold."],
++      ["✓","#157646","Eligibility refers to subject credit only."],
+       ["◎","#1754a4","Check the required core subjects."],
+       ["●","#7652a8","Check the required electives."],
 @@ -416,5 +416,5 @@
        footer(ctx);
      }
@@ -542,3 +560,11 @@
 -
 -  window.EDS_TENANT_LIST_RESILIENCE = Object.freeze({ refresh: schedule });
  })();
+--- a/guardian-workspace.js
++++ b/guardian-workspace.js
+@@ -414,4 +414,5 @@
+      subjects:f.subjects,publications:[f.publication]
+     },{school:{
++      institution_type:school.institution_type,
+       name:schoolName||f.school?.name,code:school.code||f.school?.code,
+       ...Object.fromEntries(["motto","address","phone","website","logo_url","logo_path"].map(key=>[
