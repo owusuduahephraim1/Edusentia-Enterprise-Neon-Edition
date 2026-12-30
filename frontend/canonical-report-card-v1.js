@@ -199,7 +199,22 @@
     put(ctx,"Term:",466.5,150,35,10.8,{bold:true});
     put(ctx,student.term_name,501,150,75,10.2);
   }
-  function grid(ctx,records,positions,logo,finalized,legend){
+  function reportWeights(subjects,senior){
+    if(!senior)return [50,50];
+    const splits=subjects.map(subject=>{
+      const items=subject.components||[];
+      const exams=items.filter(window.EdusentiaReportTemplate.examComponent);
+      const sum=list=>Math.round(list.reduce((n,c)=>n+Number(c.weight),0)*1000)/1000;
+      if(!exams.length||exams.length===items.length||items.some(c=>!(Number(c.weight)>0))||sum(items)!==100)
+        throw Error("Check the saved class and examination weights for this report.");
+      const exam=sum(exams);
+      return [Math.round((100-exam)*1000)/1000,exam];
+    });
+    if(!splits.length||splits.some(pair=>pair[1]!==splits[0][1]))
+      throw Error("A common assessment split is required for the SHS report. Review the subject schemes.");
+    return splits[0];
+  }
+  function grid(ctx,records,positions,logo,finalized,legend,weights,senior){
     rect(ctx,18.5,161.1,558.5,27.6,HEADCELL);
     // Keep the A4 header and summary anchors. Spend available space on real rows only.
     const count=records.length;
@@ -209,8 +224,8 @@
     if(logo&&count){ctx.save();ctx.globalAlpha=.065;imageContain(ctx,logo,212,189,170,bottom-189);ctx.restore();}
     const headers=[["SUBJECT",86],["CLASS SCORE",196.5],["EXAMS SCORE",283],["TOTAL",350.3],["GRADE",396.8],["POSITION",450.8],["REMARKS",529.5]];
     headers.forEach(([h,x])=>put(ctx,h,x,173,130,9.7,{align:"center",bold:true}));
-    put(ctx,"50%",196.5,182,70,9.5,{align:"center",bold:true,color:BLUE});
-    put(ctx,"50%",283,182,70,9.5,{align:"center",bold:true,color:BLUE});
+    put(ctx,weights[0]+"%",196.5,182,70,9.5,{align:"center",bold:true,color:BLUE});
+    put(ctx,weights[1]+"%",283,182,70,9.5,{align:"center",bold:true,color:BLUE});
     put(ctx,"100%",350.3,182,46,9.5,{align:"center",bold:true,color:RED});
     for(const x of COLS)rule(ctx,x,161.1,x,bottom,"#121826",.78);
     rule(ctx,COLS[0],161.1,COLS[COLS.length-1],161.1,"#121826",.78);
@@ -221,9 +236,9 @@
       const sub=records[i];if(!sub)continue;
       const mid=(edges[i]+edges[i+1])/2;
       const cells=[[COLS[0]+2,COLS[1]-COLS[0]-5,[sub.subject_name||sub.name||"Subject",sub.subject_category].filter(Boolean).join(" · ")],
-        [196.5,77,""],[283,77,""],[350.3,43,score(sub.total_score)],
+        [196.5,77,""],[283,77,""],[350.3,43,senior&&num(sub.total_score)?String(+Number(sub.total_score).toFixed(2)):score(sub.total_score)],
         [396.6,42,safe(sub.grade)],[450.7,57,""],[529.4,90,safe(sub.remark)]];
-      const parts=reportTools?.classExam?.(sub)||{classScore:"",examScore:""};
+      const parts=reportTools?.classExam?.(sub,senior)||{classScore:"",examScore:""};
       cells[1][2]=parts.classScore;cells[2][2]=parts.examScore;
       const pos=positions.get(String(sub.subject_id));
       // Rank is an official, verified outcome only after approval/publication.
@@ -325,12 +340,12 @@
     const text=safe(value).slice(0,10),m=text.match(/^(\d{4})-(\d{2})-(\d{2})$/);
     return m?m[3]+"/"+m[2]+"/"+m[1]:"";
   }
-  function gradeGuide(ctx,legend=FIXED_GRADES){
+  function gradeGuide(ctx,legend=FIXED_GRADES,senior=false){
     rect(ctx,18.7,625.2,399.1,20.7,"#123d79");
-    put(ctx,"GRADING SCALE [Interpretation Guide]",218,636,370,10.6,{align:"center",bold:true,color:"#fff"});
+    put(ctx,senior?"SHS GRADING SCALE  •  UNIVERSITY ADMISSION GUIDE":"GRADING SCALE [Interpretation Guide]",218,636,370,10.6,{align:"center",bold:true,color:"#fff"});
     rect(ctx,18.7,645.9,399.1,17.5,HEADCELL);
     const xs=[18.7,67,154,251,417.8],ys=[645.9,663.4,680.1,696.9,713.5,730.2,746.9,763.7,780.4,797.1,813.8];
-    [["GRADE",42.8],["RANGE (%)",110.5],["REMARK",202.5],["INTERPRETATION",334]].forEach(([h,x])=>
+    [["GRADE",42.8],["RANGE (%)",110.5],["REMARK",202.5],[senior?"University Admission Status (Ghana)":"INTERPRETATION",334]].forEach(([h,x])=>
       put(ctx,h,x,655,162,7.0,{bold:true,align:"center"}));
     for(let i=0;i<legend.length;i++){
       const g=legend[i],y=ys[i+1],mid=(ys[i+1]+ys[i+2])/2;
@@ -338,7 +353,7 @@
       put(ctx,g.grade,42.8,mid,43,7.7,{color:"#fff",bold:true,align:"center"});
       put(ctx,g.from,110.5,mid,84,7.0,{align:"center"});
       put(ctx,g.remark,202.5,mid,94,7.0,{align:"center",color:g.color,bold:true,min:6.7});
-      put(ctx,g.info,256.1,mid,161,7.0,{min:5.6});
+      put(ctx,senior?admission(g.grade):g.info,256.1,mid,161,7.0,{min:5.6});
     }
     for(const x of xs)rule(ctx,x,645.9,x,813.8,"#9399a1",.5);
     for(const y of ys)rule(ctx,18.7,y,417.8,y,"#9399a1",.5);
@@ -350,10 +365,22 @@
     ctx.lineTo(x,y+r);ctx.quadraticCurveTo(x,y,x+r,y);ctx.closePath();
     ctx.strokeStyle=stroke;ctx.lineWidth=1.2;ctx.stroke();
   }
-  function readingGuide(ctx){
+  function admission(code){
+    if(["A1","B2","B3","C4","C5"].includes(code))return "Credit pass";
+    if(code==="C6")return "Minimum credit pass";
+    if(["D7","E8"].includes(code))return "Below credit requirement";
+    return code==="F9"?"Fail":"Check programme requirements";
+  }
+  function readingGuide(ctx,senior){
     roundRect(ctx,425.2,631.1,148.3,174,4,"#123d79");
-    put(ctx,"HOW TO READ YOUR REPORT",497,637,143,9.5,{bold:true,align:"center"});
-    const notices=[
+    put(ctx,senior?"ADMISSION GUIDANCE":"HOW TO READ YOUR REPORT",497,637,143,9.5,{bold:true,align:"center"});
+    const notices=senior?[
+      ["✓","#157646","A1 to C6 meet the usual credit threshold."],
+      ["◎","#1754a4","Check the required core subjects."],
+      ["●","#7652a8","Check the required electives."],
+      ["★","#995300","Aggregate cutoffs vary by programme."],
+      ["▥","#ad1527","School marks alone do not guarantee admission."]
+    ]:[
       ["✓","#2caf4a","Focus on your strengths and keep improving."],
       ["◎","#217ac4","Work harder in areas with lower scores."],
       ["●","#7652a8","Regular study and practice lead to success."],
@@ -409,18 +436,18 @@
   }
   function sheet(ctx,editor,school,extra,group,index,last){
     drawHeader(ctx,school,editor.student||{},extra.assets,extra.referenceFooter);
-    grid(ctx,group,extra.positions,extra.assets.logo,["approved","published"].includes(safe(editor.report?.status).toLowerCase()),extra.gradeLegend);
+    grid(ctx,group,extra.positions,extra.assets.logo,["approved","published"].includes(safe(editor.report?.status).toLowerCase()),extra.gradeLegend,extra.weights,extra.senior);
     summary(ctx,editor,extra,last);
     drawComments(ctx,editor,extra,last);
-    if(extra.referenceFooter&&extra.gradeLegend===FIXED_GRADES){
+    if(!extra.senior&&extra.referenceFooter&&extra.gradeLegend===FIXED_GRADES){
       // Keep the source's exact generic legend, vector/icon appearance
       // and legal footer. Source content above y=625pt is never copied.
       const source=extra.referenceFooter,scale=source.height/H;
       ctx.drawImage(source,0,625*scale,source.width,(H-625)*scale,
         0,625,W,H-625);
     }else{
-      gradeGuide(ctx,extra.gradeLegend);
-      readingGuide(ctx);
+      gradeGuide(ctx,extra.gradeLegend,extra.senior);
+      readingGuide(ctx,extra.senior);
       footer(ctx);
     }
     if(index>0)put(ctx,"Page "+(index+1)+" of "+extra.pageCount,556,155,80,7.8,{align:"right",color:"#536884"});
@@ -491,6 +518,8 @@
     if(Array.isArray(graded.subject_exceptions)&&graded.subject_exceptions.length)
       throw new Error("This report has subject-specific grading policies; one common legend would be inaccurate. Configure a subject-aware report legend before printing.");
     const gradeLegend=gradeLegendFor(graded.rows);
+    const senior=school.institution_type==="senior_high";
+    const weights=reportWeights(subjects,senior);
     for(const sub of subjects){
       if(sub.result_id&&safe(sub.grade)&&!gradeLegend.some(g=>g.grade===safe(sub.grade)))
         throw new Error("This school report uses a grading scheme that is not represented by its approved grading guide. Obtain a report-scoped grading configuration before printing.");
@@ -506,7 +535,7 @@
     const qr=status==="published"?await verifiedQr(publication.verification_token,school):null;
     const pageCount=Math.max(1,Math.ceil(subjects.length/PER_PAGE));
     const extra={assets:loaded,positions:new Map((Array.isArray(subjectPositions)?subjectPositions:[]).map(x=>[String(x.subject_id),x])),
-      overall,promotion,principal,qr,pageCount,gradeLegend,
+      overall,promotion,principal,qr,pageCount,gradeLegend,senior,weights,
       referenceFooter:deps.verifiedReferenceFooter||null};
     const pages=[];
     for(let i=0;i<pageCount;i++){
@@ -518,6 +547,6 @@
     }
     return await pdfFromCanvases(pages);
   }
-  window.EdusentiaCanonicalA4=Object.freeze({generate,pdfFromCanvases,recorded,palette,gradeLegendFor,ordinal,sortSubjects,
+  window.EdusentiaCanonicalA4=Object.freeze({reportWeights,admission,generate,pdfFromCanvases,recorded,palette,gradeLegendFor,ordinal,sortSubjects,
     grades:FIXED_GRADES.map(x=>({...x})),page:{width:W,height:H,columns:COLS.slice(),rows:ROWS.slice()}});
 })();

@@ -43,10 +43,11 @@
   const required=()=>arr(state.roster?.components).filter(c=>c.required);
   const isFiveColumnScheme=components=>{
     const expected=[["TEST1",20,10],["TEST2",20,10],["GROUP",40,20],["PROJECT",20,10],["EXAM",100,50]];
-    return arr(components).length===5&&expected.every(([code,max,weight],i)=>{
+    const senior=window.EdusentiaShell?.state?.boot?.tenant?.institution_type==="senior_high";
+    return arr(components).length===5&&Math.round(components.reduce((n,c)=>n+Number(c?.weight),0)*1000)===100000&&expected.every(([code,max,weight],i)=>{
       const c=components[i];
       return c?.code===code&&Number(c.maximum_score)===max&&
-        Number(c.weight)===weight&&c.required===true;
+        (senior?Number(c.weight)>0:Number(c.weight)===weight)&&c.required===true;
     });
   };
   // Only the currently mounted register may hold the server-issued key.
@@ -403,7 +404,7 @@
         '<div class="sba-standardize-review">'+
           '<p><strong>'+eligible.length+' eligible</strong>, '+current.length+' already standard, '+
           blocked.length+' protected by existing results or policy.</p>'+
-          '<p class="muted"><strong>Five-column 50:50 standard (Computing blueprint):</strong> '+components+'</p>'+
+          '<p class="muted"><strong>'+(window.EdusentiaShell?.state?.boot?.tenant?.institution_type==="senior_high"?"Approved term weights:":"Five-column 50:50 standard (Computing blueprint):")+'</strong> '+components+'</p>'+
           (eligible.length?'<div class="button-row"><button type="button" class="button secondary" id="sbaSelectEligible">Select eligible subjects (up to 50)</button>'+
           '<button type="button" class="button ghost" id="sbaClearEligible">Clear selection</button></div>':'')+
           '<div class="sba-standardize-list" role="group" aria-label="Review each school SBA scope">'+list+'</div>'+

@@ -1,0 +1,20 @@
+name: SHS assessment and report checks
+on:
+  pull_request:
+    paths: ['frontend/canonical-report-card-v1.js','frontend/official-report-card-template.js','scripts/demo/shell.html','tests/shs-assessment.cjs','.github/workflows/shs-assessment.yml']
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save --ignore-scripts playwright@1.65.1
+      - run: npx playwright install chromium
+      - run: node tests/shs-assessment.cjs
+      - run: python3 scripts/demo/build.py frontend /tmp/shs-demo.html

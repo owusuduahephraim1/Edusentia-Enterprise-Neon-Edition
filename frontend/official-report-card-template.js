@@ -31,18 +31,22 @@
     return name;
   }
   function examComponent(item){
+    const code=clean(item?.code||item?.component_code).toUpperCase();
+    if(["TEST1","TEST2","PROJECT","GROUP","CA"].includes(code))return false;
+    if(code==="EXAM")return true;
     return /exam|examination|end.?term|end.?of.?term|final.?assessment|final.?test/i
       .test(clean(item?.name)+" "+clean(item?.code));
   }
-  function classExam(subject){
+  function classExam(subject,senior=false){
     // These are the canonical stored weighted scores, already computed by the
     // assessment scheme (including the SBA 40+40+20 -> 50% conversion).
     const components=Array.isArray(subject?.components)?subject.components:[];
     const marked=components.filter(item=>item.entered!==false&&validNumber(item.weighted_score));
     const exam=marked.filter(examComponent),continuous=marked.filter(item=>!examComponent(item));
     const sum=items=>items.reduce((value,item)=>value+Number(item.weighted_score||0),0);
-    return {classScore:continuous.length?score(sum(continuous)):"",
-      examScore:exam.length?score(sum(exam)):""};
+    const format=senior?x=>String(+x.toFixed(2)):score;
+    return {classScore:continuous.length?format(sum(continuous)):"",
+      examScore:exam.length?format(sum(exam)):""};
   }
   function dateText(value){
     const iso=clean(value).slice(0,10),m=iso.match(/^(\d{4})-(\d{2})-(\d{2})$/);
@@ -406,6 +410,9 @@
     const report=editor?.report||{},student=editor?.student||{},school=deps?.school||{};
     const recorded=window.EdusentiaCanonicalA4?.recorded;
     if(recorded)editor={...editor,subjects:(editor.subjects||[]).filter(recorded)};
+    if(school.institution_type==="senior_high"){
+      return window.EdusentiaCanonicalA4.generate(editor,deps);
+    }
     const range=rangeForClass(student.class_name);
     if(!range)return null; // Unrecognized class: existing built-in layout remains available.
     // System-wide canonical A4 visual standard for Basic 1-9, across all
@@ -487,6 +494,6 @@
     }
   }
   window.EdusentiaReportTemplate=Object.freeze({
-    generate,rangeForClass,subjectKey,drawSubjectLabel,classExam,canonicalSubjectRows,publicVerificationUrl
+    generate,rangeForClass,subjectKey,drawSubjectLabel,examComponent,classExam,canonicalSubjectRows,publicVerificationUrl
   });
 })();

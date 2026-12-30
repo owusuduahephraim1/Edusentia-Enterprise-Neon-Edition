@@ -222,9 +222,10 @@
     ["GROUP","Group Work",40,20],["PROJECT","Project Work",20,10],
     ["EXAM","End-of-Term Examination",100,50]
   ].map(([code,name,maximum_score,weight],i)=>({code,name,maximum_score,weight,display_order:i+1,required:true}));
-  const matchesStandard=row=>arr(row.components).length===5&&standard.every((s,i)=>{
+  const senior=()=>window.EdusentiaShell?.state?.boot?.tenant?.institution_type==="senior_high";
+  const matchesStandard=row=>arr(row.components).length===5&&Math.round(row.components.reduce((sum,c)=>sum+Number(c.weight),0)*1000)===100000&&standard.every((s,i)=>{
     const c=row.components[i];
-    return c.code===s.code&&+c.weight===s.weight&&+c.maximum_score===s.maximum_score&&+c.display_order===i+1&&c.required===true;
+    return c.code===s.code&&(senior()?+c.weight>0:+c.weight===s.weight)&&+c.maximum_score===s.maximum_score&&+c.display_order===i+1&&c.required===true;
   });
   const termOrder=()=>[...arr(S.data.terms)].sort((a,b)=>String(a.start_date||"").localeCompare(String(b.start_date||""))||a.sequence-b.sequence);
   const universal=r=>!r.class_id&&!r.subject_id;
@@ -258,11 +259,11 @@
       if(review||(!row&&legacy.length)){
         host.innerHTML='<p class="empty" role="alert">Review required. Existing assessment settings differ or have protected records. No scores have been changed.</p>';return;
       }
-      if(!shown){host.innerHTML='<p class="empty">No term scheme yet. Add the standard 50/50 scheme.</p>';return;}
+      if(!shown){host.innerHTML='<p class="empty">No term scheme yet. Add the standard '+(senior()?'30/70':'50/50')+' scheme.</p>';return;}
       const scope=scopeName({academic_year_id:term.academic_year_id,term_id:term.id});
       const chips=shown.components.map(c=>'<span class="chip weight-'+esc(c.code)+'">'+esc(c.code)+' '+num(c.weight).toFixed(1)+'%</span>').join(" ");
       host.innerHTML='<div class="table-wrap"><table><thead><tr><th>Scheme</th><th>Scope</th><th>Components</th><th>Weight</th><th>Status</th><th>Actions</th></tr></thead><tbody><tr>'+
-        '<td><strong>'+esc(row?.name||"SBA 50/50")+'</strong>'+(!row?'<small>School default</small>':'')+'</td><td>'+esc(scope)+'</td><td>'+chips+'</td><td><strong>100%</strong></td><td>'+status(shown.active?"active":"inactive")+'</td><td><button class="button ghost small" data-scheme-edit>Edit</button></td></tr></tbody></table></div>'+
+        '<td><strong>'+esc(row?.name||(senior()?shown.name:"SBA 50/50"))+'</strong>'+(!row?'<small>School default</small>':'')+'</td><td>'+esc(scope)+'</td><td>'+chips+'</td><td><strong>100%</strong></td><td>'+status(shown.active?"active":"inactive")+'</td><td><button class="button ghost small" data-scheme-edit>Edit</button></td></tr></tbody></table></div>'+
         (row&&!row.active?'<p class="muted">The school default applies while this term configuration is inactive.</p>':'');
       host.querySelector("[data-scheme-edit]").onclick=()=>schemeEditor(term,row);
       if(next&&shown.active){
@@ -283,21 +284,37 @@
   }
   function schemeEditor(term,row,source){
     const year=arr(S.data.academic_years).find(y=>y.id===term.academic_year_id);
-    const components=standard.map((c,i)=>({...c,name:(row||source)?.components[i]?.name||c.name}));
-    const name=row?.name||source?.name||"SBA 50/50";
+    const components=standard.map((c,i)=>({...c,weight:(row||source)?.components[i]?.weight??(senior()?[5,5,10,10,70][i]:c.weight),name:(row||source)?.components[i]?.name||c.name}));
+    const name=row?.name||source?.name||(senior()?"SHS SBA 30/70":"SBA 50/50");
     const protectedTerm=!!row&&termPolicy(term).legacy.length>0;
-    openModal(source?"Copy to next term":row?"Edit Assessment Scheme":"Add Assessment Scheme","All classes and subjects • 50% coursework and 50% examination",
+    openModal(source?"Copy to next term":row?"Edit Assessment Scheme":"Add Assessment Scheme",senior()?"All classes and subjects • Weights must total 100%":"All classes and subjects • 50% coursework and 50% examination",
       '<form id="schemeForm" class="form-stack"><label class="field">Scheme name<input name="name" value="'+esc(name)+'" required></label>'+
       '<div class="form-grid"><label class="field">Academic year<input readonly value="'+esc(year?.name||"")+'"></label><label class="field">Term<input readonly value="'+esc(term.name)+'"></label></div>'+
-      '<div class="section-title"><h4>Components</h4><strong>100%</strong></div><p class="muted">The five SBA codes, maximum scores and weights follow the standard register.</p>'+
+      '<div class="section-title"><h4>Components</h4><strong>100%</strong></div><p class="muted">'+(senior()?'Choose a split or edit the weights below. Use a new term for changes after entry begins.</p><label class="field">Class / examination<select id="shsSplit"><option value="">Current or custom weights</option><option>30/70</option><option>40/60</option><option>50/50</option></select></label><p aria-live="polite" id="shsTotal">':'The five SBA codes, maximum scores and weights follow the standard register.')+'</p>'+
       components.map(c=>'<div class="form-grid three component-row"><label class="field">'+c.code+'<input data-key="name" value="'+esc(c.name)+'" required></label>'+
         '<label class="field">Maximum score<input data-key="maximum_score" type="number" min=".01" step=".01" value="'+c.maximum_score+'" readonly></label>'+
-        '<label class="field">Weight (%)<input data-key="weight" type="number" min=".001" max="100" step=".001" value="'+c.weight+'" readonly></label>'+
+        '<label class="field">Weight (%)<input data-key="weight" type="number" min=".001" max="100" step=".001" value="'+c.weight+'" '+(senior()&&!protectedTerm?'':'readonly')+'></label>'+
         '<label class="check-field"><input data-key="required" type="checkbox" checked disabled>Required</label></div>').join("")+
       '<label class="check-field"><input type="checkbox" name="active" '+(row?.active===false?"":"checked")+'>Active scheme</label>'+(protectedTerm?'<small>Existing SBA approvals and results keep this term active.</small>':"")+'<p id="schemeMessage" class="form-message hidden"></p></form>',
       '<button class="button ghost" id="schemeCancel">Cancel</button><button class="button primary" id="schemeSave" type="submit" form="schemeForm">Save scheme</button>');
     const form=byId("schemeForm");
     form.elements.active.disabled=protectedTerm;
+    if(senior()){
+      const split=byId("shsSplit"),inputs=[...form.querySelectorAll('[data-key="weight"]')];
+      split.disabled=protectedTerm;
+      const update=()=>{
+        const exam=+inputs[4].value,course=+inputs.slice(0,4).reduce((n,i)=>n+Number(i.value),0).toFixed(3);
+        byId("shsTotal").textContent="Class "+course+"% · Examination "+exam+"% · Total "+ +(course+exam).toFixed(3)+"%";
+        const field=form.elements.namedItem("name");
+        if(/^(SHS )?SBA [0-9.]+\/[0-9.]+$/.test(field.value))field.value="SHS SBA "+course+"/"+exam;
+      };
+      split.onchange=()=>{
+        if(!split.value)return;
+        const preset={"30/70":[5,5,10,10,70],"40/60":[8,8,16,8,60],"50/50":[10,10,20,10,50]}[split.value];
+        inputs.forEach((input,i)=>input.value=preset[i]);update();
+      };
+      inputs.forEach(input=>input.oninput=()=>{split.value="";update();});update();
+    }
     byId("schemeCancel").onclick=closeModal;
     form.onsubmit=async e=>{
       e.preventDefault();
