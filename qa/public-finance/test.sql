@@ -3,7 +3,7 @@ create role edusentia_runtime;
 create schema platform;
 create schema app;
 create schema finance;
-create table platform.school_registrations(id uuid primary key, status text);
+create table platform.school_registrations(id uuid primary key, status text, tenant_id uuid, requested_ownership text);
 create table app.tenants(id uuid primary key,institution_type text);
 create table finance.invoices(id int);
 create table public.finance_hold_overrides(id int);
@@ -13,14 +13,14 @@ create function public.finance_staff_capability(text) returns boolean language s
 create table school_test(id uuid default gen_random_uuid());
 insert into school_test default values;
 insert into app.tenants select id,'basic_jhs' from school_test;
-insert into platform.school_registrations select id,'pending' from school_test;
+insert into platform.school_registrations select id,'pending',null,'government' from school_test;
 \ir ../../database/public-finance/master.sql
 \ir ../../database/public-finance/tenant.sql
 create function pg_temp.check_case() returns void language plpgsql as $$
 declare s uuid:=(select id from school_test); a uuid:=gen_random_uuid(); b uuid:=gen_random_uuid(); x jsonb; f jsonb; k text; eid uuid;
  v jsonb:='{"op":"list","year":2027}';
 begin
- update platform.school_registrations set requested_ownership='government';
+ begin update platform.school_registrations set tenant_id=s;raise exception 'premature approval';exception when sqlstate '55000' then null;end;
  begin perform platform.review_ownership(s,b,'private','QA-00001');raise exception 'mismatch';exception when sqlstate '55000' then null;end;
  perform platform.review_ownership(s,b,'government','QA-00001');
  perform app.assign_verified_sector(s,'government',b,now());

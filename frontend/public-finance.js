@@ -26,6 +26,18 @@ function summary(data){
  const metrics=cards.map(([t,v,h])=>'<section><span>'+t+'</span><strong>'+v+'</strong><small>'+h+'</small></section>').join("");
  return '<div class="pf-stats">'+metrics+'</div><div class="pf-progress"><div><b>Budget used</b> '+(budget?Math.round(expense/budget*100)+"%":"No budget approved")+'</div><progress aria-label="Budget used" max="'+(budget||1)+'" value="'+expense+'"></progress><span>GH₵ '+money(expense/100)+' of '+money(budget/100)+'</span></div>';
 }
+function spending(rows){
+ const funds=new Map();
+ for(const x of rows){
+  if(x.state!=="approved"||x.kind==="pta")continue;
+  const f=funds.get(x.fund)||{income:0,expense:0,budget:0};
+  f[["expense","budget"].includes(x.kind)?x.kind:"income"]+=Math.round(Number(x.amount)*100);
+  funds.set(x.fund,f);
+ }
+ if(!funds.size)return "";
+ return '<details class="pf-entry"><summary>Balances by fund · '+funds.size+'</summary>'+Array.from(funds,([name,f])=>
+  '<div class="pf-fund"><b>'+esc(name)+'</b><span>Cash GH₵ '+money((f.income-f.expense)/100)+'</span><span>Budget left GH₵ '+money((f.budget-f.expense)/100)+'</span><span>Spendable GH₵ '+money(Math.min(f.income-f.expense,f.budget-f.expense)/100)+'</span><progress aria-label="'+esc(name)+' budget used" max="'+(f.budget||1)+'" value="'+f.expense+'"></progress></div>').join("")+'</details>';
+}
 function form(key,tenant){
  const funds=["General","Capitation","Infrastructure","Feeding","Sponsorship"];
  if(tenant.institution_type==="senior_high")funds.push("Free SHS");
@@ -49,11 +61,37 @@ function row(x,review){
  (x.reconciled_at?'<p>Matched · '+esc(x.bank_reference)+' · '+esc(date(x.reconciled_at))+' · '+esc(x.reconciled_by)+'</p>':'')+
  '</details><div class="pf-value">GH₵ '+money(x.amount)+'</div><span class="pf-state '+esc(x.state)+'">'+(x.reconciled_at?"Reconciled":esc(x.state))+'</span><div>'+controls+'</div></article>';
 }
-function exportRows(rows,year){
+async function workbook(school,scope,headings,records){
+     const zip=new window.JSZip();
+     const ns='http://schemas.openxmlformats.org/',sheet=ns+'spreadsheetml/2006/main',rel=ns+'officeDocument/2006/relationships';
+     const types='application/vnd.openxmlformats-officedocument.spreadsheetml.';
+     zip.file('[Content_Types].xml','<Types xmlns="'+ns+'package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="'+types+'sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="'+types+'worksheet+xml"/></Types>');
+     function link(path,type,target){
+       zip.file(path,'<Relationships xmlns="'+ns+'package/2006/relationships"><Relationship Id="rId1" Type="'+rel+'/'+type+'" Target="'+target+'"/></Relationships>');
+     }
+     link('_rels/.rels','officeDocument','xl/workbook.xml');link('xl/_rels/workbook.xml.rels','worksheet','worksheets/sheet1.xml');
+     zip.file('xl/workbook.xml','<workbook xmlns="'+sheet+'" xmlns:r="'+rel+'"><sheets><sheet name="Fund register" sheetId="1" r:id="rId1"/></sheets></workbook>');
+     const xml=v=>String(v).replace(/[\x00-\x1f]/g,' ').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+     const rows=[[school],[scope],headings,...records].map((row,i)=>'<row r="'+(i+1)+'">'+row.map(v=>typeof v==='number'?'<c><v>'+v+'</v></c>':'<c t="inlineStr"><is><t>'+xml(v)+'</t></is></c>').join('')+'</row>').join('');
+     const cols=[25,44,20,20,19,18,32,40,28,40,28,42,34,40,28].map((w,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+w+'" customWidth="1"/>').join('');
+     zip.file('xl/worksheets/sheet1.xml','<worksheet xmlns="'+sheet+'"><sheetViews><sheetView workbookViewId="0"><pane ySplit="3" topLeftCell="A4" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>'+cols+'</cols><sheetData>'+rows+'</sheetData><autoFilter ref="A3:O'+(records.length+3)+'"/></worksheet>');
+     return zip.generateAsync({type:'blob',compression:'DEFLATE',mimeType:types+'sheet'});
+   }
+
+function download(blob,name){
+ const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;a.click();
+ setTimeout(()=>URL.revokeObjectURL(a.href),15000);
+}
+async function exportRows(rows,year,excel,school){
+
  const fields=["reference","purpose","fund","kind","amount","state","authority","recorded_by","recorded_at","reviewed_by","reviewed_at","decision_note","bank_reference","reconciled_by","reconciled_at"];
+ if(excel){
+  const book=await workbook(school,"Financial year "+year+" · GHS · Review state applies · PTA separately reported",fields,rows.map(row=>fields.map(k=>k==="amount"?Number(row[k]):row[k]??"")));
+  return download(book,"funds-"+year+".xlsx");
+ }
  const cell=x=>'"'+String(x??"").replace(/^[\s]*[=+@-]/,"'$&").replaceAll('"','""')+'"';
  const csv=[fields.join(","),...rows.map(x=>fields.map(k=>cell(x[k])).join(","))].join("\r\n");
- const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff",csv],{type:"text/csv;charset=utf-8"}));a.download="funds-"+year+".csv";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),15000);
+ download(new Blob(["\ufeff",csv],{type:"text/csv;charset=utf-8"}),"funds-"+year+".csv");
 }
 async function render(key){
  const h=shell(),session=h.state.session,tenant=h.state.boot.tenant,role=h.role(),current=++version;
@@ -68,6 +106,7 @@ async function render(key){
  function draw(){
   const q=root.querySelector('[type="search"]').value.trim().toLowerCase(),status=root.querySelector('[name="status"]').value;
   filtered=rows.filter(x=>(!kinds[key]||x.kind===key)&&(key!=="review"||x.state==="pending")&&(status==="All"||x.state===status)&&[x.fund,x.purpose,x.reference].join(" ").toLowerCase().includes(q));
+  root.querySelector(".pf-filtered").textContent="Showing "+(key==="overview"?"all funds":views[key].toLowerCase())+(status==="All"?"":" · "+status)+(q?" · "+q:"")+". Totals cover the full financial year.";
   const n=filtered.length;page=Math.min(page,Math.max(0,Math.ceil(n/8)-1));
   root.querySelector(".pf-rows").innerHTML=filtered.slice(page*8,page*8+8).map(x=>row(x,review)).join("")||'<p>No matching records for this period.</p>';
   root.querySelector(".pf-pages").innerHTML=button("prev","Previous",page?"":"disabled")+'<span>'+ (n?page*8+1:0)+'–'+Math.min(n,page*8+8)+' of '+n+'</span>'+button("next","Next",(page+1)*8>=n?"disabled":"");
@@ -86,12 +125,16 @@ async function render(key){
    const breakdown=["grant","donation","collection","pta"].map(k=>'<div><small>'+kinds[k]+'</small><b>GH₵ '+money(data.approved[k]||0)+'</b></div>').join("");
    root.innerHTML='<header><div><small>PUBLIC SCHOOL FINANCE</small><h2>'+esc(views[key])+'</h2><span>'+esc(tenant.name)+'</span></div>'+
      label("Financial year",'<input type="number" min="2000" max="2100" required value="'+year+'" name="year">')+button("load","Refresh")+'</header>'+
-     summary(data)+'<div class="pf-breakdown">'+breakdown+'</div><p class="pf-note">PTA summaries are separate from school receipts. Contributions are voluntary and never create student debt.</p>'+
+     summary(data)+spending(rows)+'<div class="pf-breakdown">'+breakdown+'</div><p class="pf-note">PTA summaries are separate from school receipts. Contributions are voluntary and never create student debt.</p>'+
      (kinds[key]&&!review?form(key,tenant):"")+
-     '<section class="pf-register"><div class="pf-tools"><input type="search" aria-label="Search records" placeholder="Find a purpose, fund or reference">'+(key==="review"?'<input name="status" type="hidden" value="pending">':'<select name="status" aria-label="Review status">'+options(["All","pending","approved","returned"])+'</select>')+button("export","CSV")+button("print","Print / PDF")+'</div>'+
-     '<p role="status"></p><div class="pf-rows"></div><div class="pf-pages"></div></section>';
+     '<section class="pf-register"><div class="pf-tools"><input type="search" aria-label="Search records" placeholder="Find a purpose, fund or reference">'+(key==="review"?'<input name="status" type="hidden" value="pending">':'<select name="status" aria-label="Review status">'+options(["All","pending","approved","returned"])+'</select>')+button("excel","Excel")+button("export","CSV")+button("print","Print / PDF")+'</div>'+
+     '<p role="status"></p><small class="pf-filtered"></small><div class="pf-rows"></div><div class="pf-pages"></div></section>';
    root.querySelector('[type="search"]').oninput=root.querySelector('[name="status"]').onchange=()=>{page=0;draw()};
-   root.querySelector('[name="year"]').onchange=e=>{if(e.target.checkValidity()){year=Number(e.target.value);void load()}else e.target.reportValidity()};
+   root.querySelector('[name="year"]').onchange=e=>{
+    if(!e.target.checkValidity()){e.target.reportValidity();e.target.value=year;return}
+    if(f?.matches(":has(input:valid)")&&!confirm("Discard this unsaved record and change year?")){e.target.value=year;return}
+    year=Number(e.target.value);void load()
+   };
    const f=root.querySelector('form');
    if(f){requestId=crypto.randomUUID();f.oninput=()=>{requestId=crypto.randomUUID()};f.onsubmit=e=>{e.preventDefault();void save({...Object.fromEntries(new FormData(f)),op:"record",kind:key,requestId})}}
    draw();notify(message);
@@ -109,7 +152,7 @@ async function render(key){
   const op=b.dataset.act;
   if(op==="load")return void load();
   if(op==="prev"||op==="next"){page+=op==="prev"?-1:1;return draw()}
-  if(op==="export")return exportRows(filtered,year);
+  if(op==="export"||op==="excel")return exportRows(filtered,year,op==="excel",tenant.name).catch(()=>notify("Export failed. Refresh the page and try again."));
   if(op==="print"){
    const list=root.querySelector(".pf-rows");list.innerHTML=filtered.map(x=>row(x,false)).join("");
    root.querySelectorAll("article details").forEach(d=>d.open=true);

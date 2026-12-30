@@ -12,6 +12,7 @@ const fixture=fs.readFileSync("scripts/school-workspace-smoke.mjs","utf8").split
  await page.addInitScript({content:"(()=>{"+fixture.trim()+")()"});
  await page.route('**/*',async r=>{
    const url=new URL(r.request().url()),f=url.pathname.slice(1);
+   if(url.hostname==="school.invalid"&&f==="assets/vendor/jszip-3.10.1.min.js")return r.fulfill({body:fs.readFileSync('frontend/'+f),contentType:"text/javascript"});
    if(url.hostname!=="school.invalid"||!/^[a-z0-9-]+\.(css|html|js)$/i.test(f))return r.abort();
    let body="";
    if(!f.endsWith('.js')||['app.js','guardian-workspace.js','public-finance.js','tenant-accountant-dashboard-v1.js','tenant-accountant-parent-follow-up-v1.js','ghana-standards.js'].includes(f)){
@@ -40,7 +41,7 @@ const fixture=fs.readFileSync("scripts/school-workspace-smoke.mjs","utf8").split
  assert.doesNotMatch(await page.locator("#mainNav").innerText(),/Fee Payments|Financial Holds|Online Payments|Fee Statements/);
  await page.locator('[data-view="funds_collection"]').evaluate(b=>b.click());
  await page.locator(".pf-entry summary").click();
- assert.equal(await page.locator(".pf option[value='Free SHS']").count(),0);
+ assert.equal(await page.locator(".pf option").filter({hasText:"Free SHS"}).count(),0);
  assert.equal(await page.locator(".pf-entry [name=authority]").isVisible(),true);
  for(const [k,v] of Object.entries({purpose:"Library materials",reference:"QA001",authority:"QA-AUTH-123",amount:"35.25"}))await page.fill('.pf-entry [name='+k+']',v);
  await page.click('.pf-entry button');
@@ -53,6 +54,11 @@ const fixture=fs.readFileSync("scripts/school-workspace-smoke.mjs","utf8").split
  await page.click(".pf-dialog .pf-primary");
  assert.equal(await page.evaluate(()=>calls.filter(x=>x.op==="approve").length),1);
  const download=page.waitForEvent("download");await page.click('[data-act=export]');assert.match((await download).suggestedFilename(),/\.csv$/);
+ const excel=page.waitForEvent("download");await page.click('[data-act=excel]');
+ const file=await excel;assert.match(file.suggestedFilename(),/\.xlsx$/);
+ const bytes=fs.readFileSync(await file.path());
+ assert.equal(bytes.subarray(0,2).toString(),"PK");
+ assert.ok(bytes.includes(Buffer.from("xl/worksheets/sheet1.xml")));
  const flags=await page.evaluate(()=>{
   const h=EdusentiaShell;
   function has(role,sector,id){h.state.session.membership.role=role;h.state.boot.tenant.verified_ownership=sector;return h.orderedNavItems().some(x=>x.id===id)}

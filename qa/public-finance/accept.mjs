@@ -119,7 +119,7 @@ try{
 // and an in-process email sink. No production tenant or outgoing request.
 await owner(master,async c=>{
  await c.query(`alter table platform.school_registrations
- add column school_name text,add column contact_name text,add column contact_email text,add column contact_phone text,
+ add column tenant_id uuid,add column school_name text,add column contact_name text,add column contact_email text,add column contact_phone text,
  add column country text,add column requested_plan_code text,add column institution_type text,add column status text;
  create table platform.registration_applicant_accounts(registration_id uuid,email_normalized text,verification_token_hash text,verification_expires_at timestamptz,verification_sent_at timestamptz,verification_send_count int);
  grant insert on platform.registration_applicant_accounts,platform.school_registrations to edusentia_worker_runtime;`);

@@ -41,3 +41,6 @@
 @media(max-width:1000px){.pf-stats,.pf-breakdown{grid-template-columns:repeat(2,minmax(0,1fr))}.pf article{grid-template-columns:1fr 1fr}.pf article details{grid-column:1/-1}.pf article div:last-child{grid-column:1/-1}}
 @media(max-width:540px){.pf{gap:10px}.pf header,.pf-stats section,.pf-entry,.pf-register,.pf-breakdown{padding:13px}.pf-stats{gap:8px}.pf button,.pf input,.pf select{min-height:44px}.pf-tools input{flex-basis:100%}.pf-pages{gap:5px}.pf-pages button{padding:7px}.pf label input{font-size:16px}}
 @media print{body.pf-print :is(#sidebar,.topbar,.pf-tools,.pf-pages,.pf-entry,.pf button,.pf [role=status]){display:none!important}body.pf-print :is(#appShell,#content,.pf,.pf-register,main){display:block!important;overflow:visible!important;max-height:none!important;height:auto!important;margin:0!important;width:100%!important}body.pf-print .pf header,body.pf-print .pf header *{background:white;color:black}body.pf-print .pf article{break-inside:avoid}}
+.pf-fund{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(175px,100%),1fr));gap:8px;border-top:1px solid var(--line);margin-top:14px;padding-top:12px}
+.pf-fund progress{grid-column:1/-1;accent-color:#0d7f8b;width:100%}
+.pf-filtered{display:block;color:#526881;margin:10px 0}

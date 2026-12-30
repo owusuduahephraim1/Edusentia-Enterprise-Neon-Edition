@@ -31,7 +31,7 @@ begin
  if not exists(select from app.verified_sector where tenant_id=school and ownership=sector and verified_at=verified and verified_sector.reviewer=$3) then raise exception 'Ownership already verified' using errcode='55000';end if;
 end $$;
 revoke all on function app.assign_verified_sector(uuid,text,uuid,timestamptz) from public;
-grant execute on function app.assign_verified_sector(uuid,text,uuid,timestamptz) to edusentia_runtime;
+grant execute on function app.assign_verified_sector(uuid,text,uuid,timestamptz) to edusentia_runtime,edusentia_worker_runtime;
 
 create or replace function app.block_public_fees() returns trigger language plpgsql security definer set search_path=pg_catalog,app as $$
 begin
