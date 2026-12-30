@@ -893,12 +893,6 @@
   if(detail.locked||detail.report?.status!=="published"||detail.report.student_id!==student.id||detail.report.id!==row.id)throw Error();
   return (detail.subjects||[]).filter(x=>x.total_score!=null&&x.has_score_entry!==false);
  }
- function breakdown(x,detail,i){
-  const parts=x.components||detail.print?.subjects?.find(y=>y.subject_id===x.subject_id)?.components||[];
-  return `<article class="lr-score">${bar(x.subject,x.total_score,x.grade,i)}${showList(parts.filter(p=>p.entered!==false&&p.weighted_score!=null),
-   p=>line(p.name||p.code,p.weight==null?String(p.weighted_score):p.weighted_score+" / "+p.weight),
-   "Component scores unavailable for this publication.")}</article>`;
- }
  function guidance(scores,subjects){
   const credit=x=>/^(A1|B2|B3|C[456])$/.test(x.grade);
   const credited=scores.filter(credit);
@@ -1046,7 +1040,7 @@
       box.innerHTML=guidance(scores,subjects);
      }else{
       const low=scores.slice().sort((a,b)=>a.total_score-b.total_score)[0];
-      box.innerHTML=grid(item("Term average",avg(r),"chart","blue")+item("Subjects assessed",scores.length,"book","purple"))+grid(showList(scores,(x,i)=>breakdown(x,detail,i),"No recorded marks."),"lr-scores")+(low?note("Study focus · Review "+low.subject+" with your teacher and practise the topics you found difficult."):"");
+      box.innerHTML=grid(item("Term average",avg(r),"chart","blue")+item("Subjects assessed",scores.length,"book","purple"))+grid(showList(scores,(x,i)=>`<article class="lr-score lr-summary">${bar(x.subject,x.total_score,x.grade,i)}</article>`,"No recorded marks."),"lr-scores")+(low?note("Study focus · Review "+low.subject+" with your teacher and practise the topics you found difficult."):"");
      }
     }catch{if(valid()&&current===revision)box.innerHTML=note("This report is unavailable. Refresh to check publication status.")}
    };
