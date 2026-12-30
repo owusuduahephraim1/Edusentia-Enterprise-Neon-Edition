@@ -100,7 +100,13 @@ if(!Array.prototype.findLast)Array.prototype.findLast=function(f){return this.sl
       if(idx!==0||p.ownership!==ownership||p.levels.some(l=>(l==='SHS')!==senior))throw Error('Use the verified demo school profile.');
       db.standards=structuredClone({...p,ownership,revision:revision+1});commit();
       return {profile:structuredClone(db.standards)};
-    },ghanaReadiness:empty,ghanaExamReadiness:empty,ghanaAcademicAlignment:empty,ghanaCurriculum:empty,
+    },ghanaReadiness:async()=>({
+      metrics:{students:rows.length,teachers:2,classes:config.classes.length,assessment_schemes:1,grading_scales:1},
+      configured:{evidenceDocumented:(db.standards?.evidence||[]).filter(item=>item.status==='documented').length,evidenceTotal:11}
+    }),
+    ghanaExamReadiness:async()=>({rows:[]}),
+    ghanaAcademicAlignment:async()=>({notice:'Demo comparison using sample certified academic records',subjects:config.subjects,schemes:[{name:'School assessment',components,weight_total:100}]}),
+    ghanaCurriculum:empty,
     request:async(url,options)=>url.endsWith("/personal-mfa")?{enabled:false}:({result:url.includes("school-readiness")?{issues:[{class_name:classroom,subject_name:"Science",teacher:"Daniel Asante",issue:"Missing scores",affected:8}],learners:24,published:16,blocked:8,writable:true,ready:false,classes:1}:
       url.includes("teaching-library/context")&&data.capabilities.role.endsWith("_teacher")?{...config,settings:{enabled:true},assignments:[{class_id:"class",class_name:classroom,subject_id:"arts",subject_name:subjectNames[0]},{class_id:"class",class_name:classroom,subject_id:"s1",subject_name:subjectNames[1]}]}:
       url.includes("sba/context")?{...config,enabled:true,assignments:[{class_id:"class",subject_id:"arts",class_name:classroom,subject_name:subjectNames[0]}],scopes:[{class_id:"class",subject_id:"arts",term_id:"term"}]}:

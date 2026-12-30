@@ -147,6 +147,7 @@ async function profiles(browser,width){
       await field.waitFor();
       assert.equal(await field.inputValue(),gov?'government':'private');
       assert.ok(await field.isDisabled());
+      assert.equal(await page.locator(".gh-stat strong").first().textContent(),"24");
       await page.evaluate(()=>EdusentiaShell.navigate('academics'));
       await page.locator('#academicPanel').waitFor();
       const tab=page.locator('[data-institution-academic-tab="shs-programmes"]');
