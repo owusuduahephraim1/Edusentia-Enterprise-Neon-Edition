@@ -130,9 +130,9 @@ async function render(key){
      '<section class="pf-register"><div class="pf-tools"><input type="search" aria-label="Search records" placeholder="Find a purpose, fund or reference">'+(key==="review"?'<input name="status" type="hidden" value="pending">':'<select name="status" aria-label="Review status">'+options(["All","pending","approved","returned"])+'</select>')+button("excel","Excel")+button("export","CSV")+button("print","Print / PDF")+'</div>'+
      '<p role="status"></p><small class="pf-filtered"></small><div class="pf-rows"></div><div class="pf-pages"></div></section>';
    root.querySelector('[type="search"]').oninput=root.querySelector('[name="status"]').onchange=()=>{page=0;draw()};
-   root.querySelector('[name="year"]').onchange=e=>{
+   root.querySelector('[name="year"]').onchange=async e=>{
     if(!e.target.checkValidity()){e.target.reportValidity();e.target.value=year;return}
-    if(f?.matches(":has(input:valid)")&&!confirm("Discard this unsaved record and change year?")){e.target.value=year;return}
+    if(f?.matches(":has(input:valid)")&&!await h.confirmAction("Discard this unsaved record and change year?",{title:"Change financial year",confirmLabel:"Discard and change"})){e.target.value=year;return}
     year=Number(e.target.value);void load()
    };
    const f=root.querySelector('form');

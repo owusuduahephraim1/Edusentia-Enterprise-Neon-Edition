@@ -1,0 +1,37 @@
+name: Public finance portal live checks
+on:
+  push:
+    branches: [main]
+    paths: ['frontend/public-finance.js','frontend/public-finance.css','.github/workflows/verify-funds-live.yml']
+permissions:
+  contents: read
+jobs:
+  parity:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify live release assets and access controls
+        run: |
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          import {setTimeout as wait} from 'node:timers/promises';
+          const files=["app.js","api-client.js","platform-saas-admin.js","platform-api-client.js","tenant-accountant-dashboard-v1.js","tenant-accountant-parent-follow-up-v1.js","tenant-accountant-student-roles-v2.js","finance-core.js","tenant-student-portal-v2.js","ghana-standards.js","public-finance.js","index.html","service-worker.js","public-finance.css"];
+          for(let attempt=0;attempt<40;attempt++){
+            try{
+              const mismatch=[];
+              for(const file of files){
+                const url='https://app.edusentia.com/'+(file==='index.html'?'':file)+'?audit='+process.env.GITHUB_SHA+'-'+attempt;
+                const r=await fetch(url,{signal:AbortSignal.timeout(12000)});
+                if(!r.ok||!Buffer.from(await r.arrayBuffer()).equals(fs.readFileSync('frontend/'+file)))mismatch.push(file);
+              }
+              if(mismatch.length===0)break;
+              throw Error('Pending asset parity '+mismatch.join(', '));
+            }catch(e){if(attempt===39)throw e;console.log(e.message);await wait(12000)}
+          }
+          const res=await fetch('https://api.edusentia.com/api/public-funds',{method:'POST',redirect:'error',headers:{origin:'https://app.edusentia.com','content-type':'application/json'},body:'{"op":"list","year":2027}'});
+          if(res.status!==401)throw Error('Expected anonymous denial, got '+res.status);
+          console.log('PASS live school and platform assets, anonymous access denied',files.length);
+          JS
