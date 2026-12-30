@@ -196,7 +196,19 @@
     put(ctx,"Admission No.:",374,123,100,11.5,{bold:true});
     put(ctx,student.admission_no,474,123,103,9.0,{min:6.3});
     put(ctx,"Class:",21.1,150,35,11.4,{bold:true});
-    put(ctx,[student.class_name,student.shs_plan?.programme,student.shs_plan?.level].filter(Boolean).join(" · "),57,150,199,10.4,{min:6.5});
+    if(school.institution_type==="senior_high"){
+      const plan=student.shs_plan||{};
+      const level=safe(plan.level)||safe(student.class_name);
+      const year=level.match(/^(?:SHS|Form)\s*[- ]?([1-4])(?!\d)/i);
+      const programme=safe(plan.programme)||safe(student.programme_name);
+      put(ctx,year?"SHS "+year[1]:level,57,150,programme?41:199,10.4,{min:6.5});
+      if(programme){
+        put(ctx,"Programme:",104,150,63,10.8,{bold:true});
+        put(ctx,programme,170,150,88,10.4,{min:7});
+      }
+    }else{
+      put(ctx,student.class_name,57,150,199,10.4,{min:6.5});
+    }
     put(ctx,"Academic Year:",264.5,150,95,10.8,{bold:true});
     put(ctx,student.academic_year_name,360,150,85,10);
     put(ctx,"Term:",466.5,150,35,10.8,{bold:true});
