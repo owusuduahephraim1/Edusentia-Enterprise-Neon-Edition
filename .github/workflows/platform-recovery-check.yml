@@ -1,0 +1,64 @@
+name: Platform recovery inventory
+on:
+  push:
+    branches: [qa/platform-recovery-check-20261230]
+  pull_request:
+    paths:
+      - scripts/check-backup-freshness.sh
+      - scripts/platform-recovery.sql
+      - scripts/verify-platform-recovery.mjs
+      - tests/platform-recovery.test.mjs
+      - .github/workflows/platform-recovery-check.yml
+  workflow_dispatch:
+  workflow_call:
+    outputs:
+      checked:
+        description: Only the protected inventory job can set this to true
+        value: ${{ jobs.inventory.outputs.checked }}
+permissions:
+  contents: read
+jobs:
+  contracts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: |
+          bash -n scripts/check-backup-freshness.sh
+          node --test tests/platform-recovery.test.mjs tests/production-readiness-health.test.mjs
+      - name: Exercise the inventory query without school databases
+        run: |
+          set -euo pipefail
+          sudo systemctl start postgresql
+          sudo -u postgres psql -X -v ON_ERROR_STOP=1 <<'SQL'
+          create schema platform;
+          create table platform.tenant_control(database_name text,database_state text,created_at timestamptz,activated_at timestamptz);
+          insert into platform.tenant_control select 'missing_'||i,'isolated_ready',now(),now() from generate_series(1,201) i;
+          SQL
+          sudo -u postgres psql -XqAt -v ON_ERROR_STOP=1 < scripts/platform-recovery.sql | node -e '
+          const x=JSON.parse(require("fs").readFileSync(0,"utf8"));
+          if(x.registered!==201 || x.verifiedTargets!==0 || x.templateLocked!==false)process.exit(1)'
+  inventory:
+    if: github.repository == 'owusuduahephraim1/Edusentia-Enterprise-Neon-Edition' && github.ref == 'refs/heads/main' && github.actor == 'owusuduahephraim1' && github.event_name == 'workflow_dispatch'
+    needs: contracts
+    outputs:
+      checked: ${{ steps.verify.outputs.checked }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: edusentia-platform-recovery
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - id: verify
+        name: Check the registered database inventory and Neon recovery metadata
+        env:
+          EDUSENTIA_RECOVERY_PLATFORM_URL: ${{ secrets.EDUSENTIA_RECOVERY_PLATFORM_URL }}
+          EDUSENTIA_RECOVERY_NEON_API_KEY: ${{ secrets.EDUSENTIA_RECOVERY_NEON_API_KEY }}
+          RECOVERY_PROJECT_ID: ${{ vars.RECOVERY_PROJECT_ID }}
+          RECOVERY_BRANCH_ID: ${{ vars.RECOVERY_BRANCH_ID }}
+        run: |
+          node scripts/verify-platform-recovery.mjs
+          echo "checked=true" >> "$GITHUB_OUTPUT"
