@@ -413,6 +413,7 @@
       approved_at:f.approved_at,promoted_to_class_id:f.promoted_to_class_id,attitude:f.attitude,interest:f.interest},
      subjects:f.subjects,publications:[f.publication]
     },{school:{
+      institution_type:school.institution_type||f.school?.institution_type,
       name:schoolName||f.school?.name,code:school.code||f.school?.code,
       ...Object.fromEntries(["motto","address","phone","website","logo_url","logo_path"].map(key=>[
        key,[school[key],school.settings?.[key],f.school?.[key]].find(value=>String(value??"").trim())||""

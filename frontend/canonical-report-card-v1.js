@@ -366,16 +366,16 @@
     ctx.strokeStyle=stroke;ctx.lineWidth=1.2;ctx.stroke();
   }
   function admission(code){
-    if(["A1","B2","B3","C4","C5"].includes(code))return "Credit pass";
-    if(code==="C6")return "Minimum credit pass";
-    if(["D7","E8"].includes(code))return "Below credit requirement";
+    if(["A1","B2","B3","C4","C5"].includes(code))return "Credit Pass (Eligible)";
+    if(code==="C6")return "Minimum Credit Pass (Eligible)";
+    if(["D7","E8"].includes(code))return "Below Credit (Not eligible)";
     return code==="F9"?"Fail":"Check programme requirements";
   }
   function readingGuide(ctx,senior){
     roundRect(ctx,425.2,631.1,148.3,174,4,"#123d79");
     put(ctx,senior?"ADMISSION GUIDANCE":"HOW TO READ YOUR REPORT",497,637,143,9.5,{bold:true,align:"center"});
     const notices=senior?[
-      ["✓","#157646","A1 to C6 meet the usual credit threshold."],
+      ["✓","#157646","Eligibility refers to subject credit only."],
       ["◎","#1754a4","Check the required core subjects."],
       ["●","#7652a8","Check the required electives."],
       ["★","#995300","Aggregate cutoffs vary by programme."],
