@@ -9,7 +9,7 @@ import {createHash} from "node:crypto";
 const origin="https://app.edusentia.com/";
 const schoolPage="index.html",platformPage="platform-saas-admin.html",applicantPage="applicant-status.html",adminSetupPage="admin-setup.html",registrationPage="register.html",applicantSetupPage="applicant-setup.html";
 const schoolAssets=[
-  "checkout.js","checkout.css","settlement-setup.js",
+  "tenant-accountant-student-submit-v3.js","checkout.js","checkout.css","settlement-setup.js",
   "accountant-content.js","accountant-content.css","tenant-accountant-parent-follow-up-v1.js",
   "tenant-r40-product-fixes.js","finance-core.js","finance-accounts.js","tenant-accountant-student-roles-v2.js","tenant-accountant-dashboard-v1.js",
   "enterprise-workspace-sky-theme.css",
@@ -85,12 +85,21 @@ function manifest(){
       assert(bytes.length>100,"Unexpected empty or missing UI asset: "+name);
       if(name.endsWith(".js"))assert(!bytes.subarray(0,100).toString().toLowerCase().includes("<!doctype"),"JavaScript source must not be the HTML shell: "+name);
       if(name.endsWith(".css"))assert(!bytes.subarray(0,100).toString().toLowerCase().includes("<!doctype"),"Stylesheet must not be the HTML shell: "+name);
-      if(page===schoolPage&&["enterprise-sticky-headers-v7.js","enterprise-sticky-headers-v7.css","enterprise-sticky-headers-v8.js","enterprise-sticky-headers-v8.css","parity-enterprise-workspaces.js","users-access-responsive-v1.css"].includes(name)){
+      if(page===schoolPage&&["tenant-accountant-student-submit-v3.js","enterprise-sticky-headers-v7.js","enterprise-sticky-headers-v7.css","enterprise-sticky-headers-v8.js","enterprise-sticky-headers-v8.css","parity-enterprise-workspaces.js","users-access-responsive-v1.css"].includes(name)){
         assert(worker.includes('"./'+ref+'"'),"Offline shell does not precache "+ref);
       }
       if(selected.has(name))assert.equal(selected.get(name).ref,ref,"School and platform must share the same versioned URL for "+name);
       selected.set(name,{name,ref,sha256:hash(bytes),size:bytes.length});
     }
+  }
+  // Include the form's dynamically loaded directory dependency in live parity checks.
+  const formSource=file("tenant-accountant-student-submit-v3.js").toString("utf8");
+  for(const [,ref] of formSource.matchAll(/script\.src\s*=\s*["']([^"']+)["']/g)){
+    const name=ref.split("?")[0];
+    assert(/^tenant-[a-z0-9-]+\.js$/.test(name)&&worker.includes('"./'+ref+'"'),"Missing offline form dependency: "+ref);
+    const bytes=file(name);
+    assert(bytes.length>100,"Missing form dependency: "+ref);
+    selected.set(name,{name,ref,sha256:hash(bytes),size:bytes.length});
   }
   {
     const name="assets/transcript/fonts-v1.json",bytes=file(name);

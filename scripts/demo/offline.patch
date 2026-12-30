@@ -344,20 +344,6 @@
 +  function loadUserAccessLinkageV4() {return;
      if (window.EDS_USER_ACCESS_LINKAGE_V4 || document.querySelector('script[data-edusentia-user-access-linkage-v4]')) return;
      const script = document.createElement("script");
-@@ -78,5 +78,5 @@
-   }
- 
--  function loadConsolidatedFinancePaymentsV1() {
-+  function loadConsolidatedFinancePaymentsV1() {return;
-     if (window.EDS_FINANCE_CONSOLIDATED_PAYMENTS_V1 || document.querySelector('script[data-edusentia-consolidated-finance-payments-v1]')) return;
-     const script = document.createElement("script");
-@@ -88,5 +88,5 @@
-   }
- 
--  function loadSystemAdminFinanceTestCleanupV1() {
-+  function loadSystemAdminFinanceTestCleanupV1() {return;
-     if (window.EDS_SYSTEM_ADMIN_FINANCE_TEST_CLEANUP_V1 || document.querySelector('script[data-edusentia-system-admin-finance-test-cleanup-v1]')) return;
-     const script = document.createElement("script");
 --- a/tenant-accountant-dashboard-v1.js
 +++ b/tenant-accountant-dashboard-v1.js
 @@ -165,5 +165,5 @@
@@ -440,7 +426,7 @@
 -  function loadAccountantStudentSubmitV3(){
 -    if(window.EDS_ACCOUNTANT_STUDENT_SUBMIT_V3||document.querySelector('script[data-edusentia-accountant-student-submit-v3]'))return;
 -    const script=document.createElement("script");
--    script.src="tenant-accountant-student-submit-v3.js?edusentia=r40-accountant-student-submit-v3";
+-    script.src="tenant-accountant-student-submit-v3.js?v=20261230-directory-v3";
 -    script.defer=true;
 -    script.dataset.edusentiaAccountantStudentSubmitV3="1";
 -    script.addEventListener("error",()=>console.error("accountant_student_submit_v3_load_failed"),{once:true});

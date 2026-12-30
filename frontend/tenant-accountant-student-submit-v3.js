@@ -77,26 +77,6 @@
     document.body.appendChild(script);
   }
 
-  function loadConsolidatedFinancePaymentsV1() {
-    if (window.EDS_FINANCE_CONSOLIDATED_PAYMENTS_V1 || document.querySelector('script[data-edusentia-consolidated-finance-payments-v1]')) return;
-    const script = document.createElement("script");
-    script.src = "tenant-finance-consolidated-payments-v1.js?edusentia=r40-consolidated-finance-payments-v1";
-    script.defer = true;
-    script.dataset.edusentiaConsolidatedFinancePaymentsV1 = "1";
-    script.addEventListener("error", () => console.error("consolidated_finance_payments_v1_load_failed"), { once: true });
-    document.body.appendChild(script);
-  }
-
-  function loadSystemAdminFinanceTestCleanupV1() {
-    if (window.EDS_SYSTEM_ADMIN_FINANCE_TEST_CLEANUP_V1 || document.querySelector('script[data-edusentia-system-admin-finance-test-cleanup-v1]')) return;
-    const script = document.createElement("script");
-    script.src = "tenant-system-admin-finance-test-cleanup-v1.js?edusentia=r40-system-admin-finance-test-cleanup-v1";
-    script.defer = true;
-    script.dataset.edusentiaSystemAdminFinanceTestCleanupV1 = "1";
-    script.addEventListener("error", () => console.error("system_admin_finance_test_cleanup_v1_load_failed"), { once: true });
-    document.body.appendChild(script);
-  }
-
   const modal = byId("modal");
   if (modal) {
     new MutationObserver(schedulePatch).observe(modal, {
@@ -117,11 +97,7 @@
   window.addEventListener("pageshow", () => {
     schedulePatch();
     loadUserAccessLinkageV4();
-    loadConsolidatedFinancePaymentsV1();
-    loadSystemAdminFinanceTestCleanupV1();
   }, { passive: true });
   schedulePatch();
   loadUserAccessLinkageV4();
-  loadConsolidatedFinancePaymentsV1();
-  loadSystemAdminFinanceTestCleanupV1();
 })();
