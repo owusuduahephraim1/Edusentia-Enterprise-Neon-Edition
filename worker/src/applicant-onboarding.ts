@@ -135,7 +135,6 @@ export async function handleApplicantOnboarding(
       institutionType=String(b.institutionType||"basic_jhs").trim().toLowerCase();
     if(!qaRecipientAuthorized(env,email))
       return error("applicant_qa_recipient_restricted","Staging verification is limited to the authorized QA inbox",403,requestId);
-    if(!["government","private"].includes(b.ownership))return error("invalid_ownership","Select public or private ownership",422,requestId);
     if(school.length<2||contact.length<2||!validEmail(email)||
        !["basic_jhs","senior_high"].includes(institutionType))
       return error("invalid_registration","Enter valid school and contact details",422,requestId);
@@ -146,8 +145,8 @@ export async function handleApplicantOnboarding(
     try{
       await sql.transaction([
         sql`insert into platform.school_registrations
-          (id,school_name,contact_name,contact_email,contact_phone,country,requested_plan_code,institution_type,requested_ownership,status)
-          values(${id}::uuid,${school},${contact},${email},${phone},${country},'starter',${institutionType},${b.ownership},'pending')`,
+          (id,school_name,contact_name,contact_email,contact_phone,country,requested_plan_code,institution_type,status)
+          values(${id}::uuid,${school},${contact},${email},${phone},${country},'starter',${institutionType},'pending')`,
         sql`insert into platform.registration_applicant_accounts
           (registration_id,email_normalized,verification_token_hash,verification_expires_at,verification_sent_at,verification_send_count)
           values(${id}::uuid,${email},${hash},now()+interval '30 minutes',now(),1)`

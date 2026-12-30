@@ -63,7 +63,7 @@ export async function provisionIsolatedTenant(env:Env,tenantId:string,actorId:st
   const rows=await master`
     select tc.tenant_id,tc.registration_id,tc.tenant_code,tc.school_name,tc.institution_type,tc.admin_email,tc.status,
            tc.database_name,tc.database_state,tc.public_school_code,tc.plan_code,tc.license_started_at,tc.license_expires_at,
-           r.contact_name,r.requested_ownership,r.verified_ownership,r.ownership_verified_by,r.ownership_verified_at
+           r.contact_name
       from platform.tenant_control tc
       join platform.school_registrations r on r.id=tc.registration_id
      where tc.tenant_id=${tenantId}::uuid
@@ -77,10 +77,7 @@ export async function provisionIsolatedTenant(env:Env,tenantId:string,actorId:st
     ?await verifiedApplicantBeforeProvisioning(master,t):null;
   // The master-approved short school code is the only source of truth.
   // This is a no-op for legacy schools such as Nipe, which have no alias.
-  if(t.requested_ownership && t.requested_ownership!==t.verified_ownership)
-    throw Object.assign(Error("Ownership verification is incomplete"),{status:409});
   const configurePublicStudentCode=async(tenantSql:any)=>{
-    if(t.verified_ownership)await tenantSql`select app.assign_verified_sector(${tenantId}::uuid,${t.verified_ownership},${t.ownership_verified_by}::uuid,${t.ownership_verified_at}::timestamptz)`;
     if(!t.public_school_code)return;
     await tenantSql`select app.configure_student_public_school_code(
       ${String(t.tenant_code)},${String(t.public_school_code)}

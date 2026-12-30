@@ -1,5 +1,4 @@
 import type { Env, SessionContext } from "./types";
-import { financeSector, isStudentBilling } from "./public-finance";
 import { db, tenantTx } from "./db";
 import { readJson, json, error } from "./http";
 import { authenticate, login, completeMfa, logout, setCookie, clearCookie } from "./auth";
@@ -168,25 +167,12 @@ export async function route(request:Request,env:Env,requestId:string):Promise<Re
         403,requestId);
     }
   }
-  // Registration is verified outside school settings. Keep subscription billing separate.
-  const sector=await financeSector(master,ctx,p);
-  if(sector==="government" && isStudentBilling(p))
-    return error("public_school","Student fees and financial holds are unavailable at public schools",403,requestId);
-  if(p==="/api/public-funds"&&method==="POST"){
-    requireRole(ctx,["accountant","accounts_office","system_admin","principal"]);
-    if(sector!=="government"||ctx.assuranceLevel<2)return error("forbidden","Verified public school and MFA required",403,requestId);
-    const input=await readJson<any>(request);
-    if(!input||typeof input!=="object"||Array.isArray(input)||JSON.stringify(input).length>2500)
-      return error("validation_error","Check the fund record",422,requestId);
-    const [rows]=await tenantTx<any[]>(sql,ctx,txn=>[txn`select app.public_finance(${JSON.stringify(input)}::jsonb) result`]);
-    return json({ok:true,result:rows[0].result});
-  }
   if(method==="POST"&&legacyIdentity){
     return json(await handleLegacyIdentityFunction(legacyIdentity[1],env,sql,ctx,identityBody));
   }
   const billingResponse=await handleSchoolBilling(request,env,master,ctx,requestId);
   if(billingResponse)return billingResponse;
-  const ghanaResponse=await handleGhanaStandards(request,sql,ctx,requestId,sector);
+  const ghanaResponse=await handleGhanaStandards(request,sql,ctx,requestId);
   if(ghanaResponse)return ghanaResponse;
   const teachingLibraryResponse=await handleTeachingLibrary(request,env,sql,ctx,requestId);
   if(teachingLibraryResponse)return teachingLibraryResponse;
@@ -302,10 +288,7 @@ export async function route(request:Request,env:Env,requestId:string):Promise<Re
     const operation=certifiedRpcMatch[1],destructiveMutation=/^(archive_|delete_|remove_)/.test(operation);
     if(destructiveMutation&&["system_admin","admin"].includes(String(ctx.role))&&ctx.assuranceLevel<2)return error("mfa_required","A verified MFA session is required for remove and delete operations",403,requestId);
     const body=await readJson<any>(request);
-    const result:any=await invokeCertifiedRpc(sql,ctx,operation,body?.args??{});
-    if(sector==="government"&&/^get_my_student_portal(_v2)?$/.test(operation)&&result){
-      delete result.fee_statement;delete result.financial_hold;
-    }
+    const result=await invokeCertifiedRpc(sql,ctx,operation,body?.args??{});
     if(destructiveMutation&&result===false)return error("mutation_not_applied","The requested remove or delete operation did not complete",409,requestId);
     await syncMasterStudentCapacity(master,sql,ctx,operation);
     return json({ok:true,operation,result});
@@ -451,7 +434,7 @@ export async function route(request:Request,env:Env,requestId:string):Promise<Re
     };
     const tenantRow=(tenant[0]||null) as any;
     const canonicalLogo=String(certifiedBootstrap?.school?.logo_url||tenantRow?.settings?.logo_url||"assets/school-logo.png").trim()||"assets/school-logo.png";
-    const tenantPayload=tenantRow?{...tenantRow,verified_ownership:sector,settings:{...(tenantRow.settings||{}),logo_url:canonicalLogo}}:null;
+    const tenantPayload=tenantRow?{...tenantRow,settings:{...(tenantRow.settings||{}),logo_url:canonicalLogo}}:null;
     const licenseRow=(licenseRows[0]||{}) as any;
     const now=Date.now(),expires=licenseRow.expires_at?Date.parse(String(licenseRow.expires_at)):NaN;
     const license={
