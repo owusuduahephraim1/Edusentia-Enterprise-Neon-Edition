@@ -56,6 +56,20 @@ def build(frontend):
     require(any(f'src="{mark_url}"' in tag for tag in re.findall(r'<img\b[^>]*class="loader-mark"[^>]*>', body)),
             'Missing embedded demo loading logo')
     body = re.sub(' src="assets/[^"]+"', '', body)
+    # Offline CSS strips background and mask URLs. Draw the bell independently
+    # of those styles and preserve the original button, listener and badge.
+    bell = ('<svg class="demo-bell" aria-hidden="true" focusable="false" width="22" height="22" '
+            'viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" '
+            'stroke-linejoin="round" stroke-linecap="round">'
+            '<path d="M4 17h16l-2-3V9a6 6 0 0 0-12 0v5l-2 3Zm6 3q2 3 4 0M12 3V2"/></svg>')
+    placeholder = '<span aria-hidden="true">◆</span><b id="notificationBadge"'
+    require(body.count(placeholder) == 1, 'Review demo notification button markup')
+    body = body.replace(placeholder, bell + '<b id="notificationBadge"')
+    css += """
+    #appShell #notificationButton>.demo-bell{display:block;flex:none;width:22px;height:22px}
+    #appShell.accounts-portal [data-view="notifications"] .nav-icon::before{content:none}
+    #mainNav [data-view="notifications"] .demo-bell{display:block;width:18px;height:18px}
+    """
     require('<script' not in body.lower(), 'Unexpected body script')
     # Apply reviewed simulator substitutions with exact context, never fuzzy matches.
     with tempfile.TemporaryDirectory() as temp:
@@ -79,6 +93,9 @@ def build(frontend):
             error.add_note(error.stderr)
             raise
         scripts = ''.join('<script>' + f.read_text().removesuffix('\n') + '</script>\n' for f in files)
+    # The default navigation glyph also depended on the accountant CSS mask.
+    glyph = 'id:"notifications",label:"Notifications",icon:"◆"'
+    scripts = scripts.replace(glyph, 'id:"notifications",label:"Notifications",icon:' + json.dumps(bell))
     require(not re.search(r'</script(?!>\n)',scripts,re.I), 'Unexpected script terminator')
     if "window.EdusentiaLearner=" in scripts:
         start = scripts.index("  const path=directory?")
