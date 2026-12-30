@@ -104,6 +104,7 @@
   window.EdusentiaApi=Object.freeze({
     request,health:()=>request("/api/health"),
 
+    publicFunds:async payload=>(await post("/api/public-funds",payload)).result,
     registerSchool:(payload)=>post("/api/public/school-registration",payload),
     resolveSchool:(tenantCode)=>request(`/api/public/schools/${encodeURIComponent(String(tenantCode||"").trim().toUpperCase())}`),
     requestAccessRecovery:(payload)=>post("/api/public/access-recovery",payload),

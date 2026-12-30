@@ -7,6 +7,7 @@ const el=id=>document.getElementById(id);
 const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const choices=(items,value)=>items.map(([k,label])=>'<option value="'+esc(k)+'"'+(value===k?' selected':'')+'>'+esc(label)+'</option>').join("");
 const legacySchool=()=>P.state.boot?.tenant?.academic_paths_enabled===false;
+const verifiedSector=()=>P.state.boot?.tenant?.verified_ownership;
 const seniorSchool=()=>P.state.boot?.tenant?.institution_type==="senior_high";
 const levelsForSchool=()=>legacySchool()?LEVELS:LEVELS.filter(([value])=>(value==="SHS")===seniorSchool());
 const LEVELS=[["NURSERY","Nursery (1–2)"],["KG","Kindergarten (KG 1–2)"],["PRIMARY","Primary (Basic 1–6)"],["JHS","Junior High (Basic 7–9)"],["SHS","Senior High (SHS 1–3)"]];
@@ -37,8 +38,8 @@ function profileTab(){
   const s=profile.school||{};
   return '<section class="panel pad gh-panel"><h4>School identity and operating model</h4>'+
     detail("Select ownership and levels for your registered school type. No public-school status is assumed until the administrator confirms it.")+
-    '<div class="form-grid"><label class="field"><span>School ownership</span><select name="ownership">'+choices([
-      ["unconfigured","Select school type"],["government","Government / public school"],["private","Private school"]],profile.ownership)+'</select></label>'+
+    '<div class="form-grid"><label class="field"><span>School ownership</span><select name="ownership" '+(verifiedSector()?'disabled':'')+'>'+choices([
+      ["unconfigured","Select school type"],["government","Government / public school"],["private","Private school"]],verifiedSector()||profile.ownership)+'</select></label>'+
     formInput("region","GES region",s.region)+formInput("district","District / municipality",s.district)+
     formInput("circuit","Circuit (where applicable)",s.circuit)+
     formInput("gesCode","GES school code (if assigned)",s.gesCode)+
@@ -278,7 +279,7 @@ function addPolicy(e){
 function collect(){
   if(tab==="school"){
     const f=new FormData(el("ghForm"));
-    profile.ownership=String(f.get("ownership")||"unconfigured");
+    profile.ownership=String(verifiedSector()||f.get("ownership")||"unconfigured");
     profile.levels=f.getAll("levels").map(String);
     profile.school=Object.fromEntries(["region","district","circuit","gesCode","emisCode","nasiaReference","waecCentreCode"].map(k=>[k,String(f.get(k)||"").trim()]));
     profile.cassPilot={

@@ -14,7 +14,7 @@
 
   const shell = window.EdusentiaShell;
   if (!shell || !F()) return;
-  const owns = role => ["accountant","accounts_office"].includes(role);
+  const owns = role => shell.state.boot?.tenant?.verified_ownership!=="government" && ["accountant","accounts_office"].includes(role);
   const isAccountant = () => owns(shell.role()) && shell.state.session && shell.state.boot && shell.state.access?.mode !== "restricted";
   window.EdusentiaAccountant = {owns};
   const nav = byId("mainNav");
