@@ -303,7 +303,7 @@
     const name=finalized?safe(extra.principal?.full_name||"Principal"):"Principal approval pending";
     put(ctx,last?name:"Continuation page",298,589,185,9,{align:"center",bold:last&&finalized});
     if(last&&finalized){
-      const issuer=publication?.approval_method==="admin_direct"?"School Administrator":direct?"Class Teacher":"";
+      const issuer=publication?.approval_method==="admin_direct"?"School Administrator":"";
       const label=signature?"Principal":"Principal · Signature not configured";
       put(ctx,label+(issuer?" · Issued by "+issuer:""),298,601,230,7.6,{align:"center",color:"#526681"});
     }
