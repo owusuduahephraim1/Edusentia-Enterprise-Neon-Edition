@@ -75,7 +75,7 @@ try{
   assert(!session.denied,session.why);
   assert((await page.context().cookies()).some(x=>x.secure&&x.httpOnly));
   const info=await call('ghanaProfile');
-  assert(info.profile,info.why);
+  if(s.role==='accountant')assert.equal(info.denied,403);else assert(info.profile,info.why);
   const boot=await call('bootstrap');
   assert(boot.tenant,boot.why);
   assert.equal(boot.tenant.institution_type,s.db===basic?'basic_jhs':'senior_high');
