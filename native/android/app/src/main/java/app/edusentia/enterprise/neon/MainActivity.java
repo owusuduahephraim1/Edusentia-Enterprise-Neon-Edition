@@ -148,10 +148,11 @@ public class MainActivity extends Activity {
 
     private void configureWebView() {
         WebSettings settings = webView.getSettings();
+        // The hosted application requires JavaScript. Local file URLs must stay disabled.
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
         settings.setDatabaseEnabled(true);
-        settings.setAllowFileAccess(true);
+        settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(true);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         settings.setBuiltInZoomControls(false);
@@ -264,6 +265,7 @@ public class MainActivity extends Activity {
             payload.put("status", status);
             if (token != null && !token.isEmpty()) payload.put("token", token);
             if (deviceId != null && !deviceId.isEmpty()) payload.put("deviceId", deviceId);
+            if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return;
             reply.postMessage(payload.toString());
         } catch (Exception ignored) {}
     }
@@ -371,6 +373,7 @@ public class MainActivity extends Activity {
             response.put("status", status);
             response.put("filename", filename == null ? "" : filename);
             response.put("message", message == null ? "" : message);
+            if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return;
             reply.postMessage(response.toString());
         } catch (Exception ignored) {}
     }
