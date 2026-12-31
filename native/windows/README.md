@@ -28,7 +28,7 @@ Unsigned MSI/EXE packages are suitable for internal installation/testing but Win
 
 ## Automatic native-shell updates
 
-Production-signed Windows releases use the Tauri v2 updater. A release build checks the repository's latest `latest.json`, verifies the downloaded installer with the permanent Tauri updater public key, downloads the update, and installs it in passive mode. The private updater key never belongs in the repository.
+Only updater-enabled Windows releases use the Tauri v2 updater. A release build checks `https://edusentia.com/downloads/windows/latest.json`, verifies the downloaded installer with the permanent Tauri updater public key, downloads the update, and installs it in passive mode. The private updater key never belongs in the repository.
 
 The first updater-enabled build must be installed once. After that, later signed native Windows releases can update the installed application automatically.
 

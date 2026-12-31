@@ -19,15 +19,15 @@ Never commit the private updater key, Android keystore, or their passwords.
 
 ## Release behavior
 
-The normal native installer workflow continues to build test/install packages. The signed publication workflow only publishes when all permanent signing secrets exist.
+The legacy native publisher is diagnostic only. The Windows 7.6.0 workflow does not enable the Tauri updater. Existing users need a one-time installation of an accepted updater-enabled build.
 
-Once configured, a change under `native/**` triggers a new signed native release:
+### Windows update promotion
 
-1. Windows MSI/NSIS are generated with Tauri updater signatures.
-2. `latest.json` is published in the GitHub Release for automatic Windows updater discovery.
-3. Android APK and AAB are generated with the permanent Neon Android key.
-4. Play-installed Android builds use the Google Play immediate in-app update flow.
-5. All release files receive SHA-256 checksum manifests.
+1. Build with the existing Tauri public key and EDUSENTIA_NEON_ENABLE_NATIVE_UPDATER=1. Use a new version above 7.6.0. Check the actual installed version, certificate, application login, document saves and a signed upgrade on a Windows device. Keep the old downloads available.
+2. Stage the exact accepted NSIS installer and its matching .sig as GitHub release assets under native-vVERSION. Mark this release as non-latest so it cannot replace the public Android and Windows bundle.
+3. Set EDUSENTIA_NEON_TAURI_UPDATER_PUBLIC_KEY in the protected website environment to the same base64 public key embedded in the client. The private key is never needed by the website.
+4. Append an entry with version and sha256 (lowercase installer digest) to scripts/windows-releases.json in a reviewed change. Keep older entries for clients holding a previous manifest. An empty list leaves the feed unpublished. Each website build independently verifies each approved binary and its Tauri signature before staging it.
+5. Check the production manifest and installer verification job. For rollback restore the last known-good site deployment. Clients already upgraded need a higher signed corrective version. Never reuse a version or disable signature verification.
 
 Normal web application changes do not need a native release because the Windows and Android shells load the continuously synchronized hosted Neon application.
 

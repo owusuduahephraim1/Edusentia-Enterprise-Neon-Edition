@@ -1,10 +1,10 @@
 name: Edusentia Public Website
 on:
   pull_request:
-    paths: ["public-site/**","scripts/demo/**","scripts/validate-public-site.mjs","scripts/check-public-visual.mjs","scripts/build-public-slideshow.sh","scripts/stage-native-downloads.sh","tests/public-site-install-options.test.mjs","tests/android-update-delivery.test.mjs",".github/workflows/deploy-public-site.yml"]
+    paths: ["public-site/**","scripts/demo/**","scripts/validate-public-site.mjs","scripts/check-public-visual.mjs","scripts/build-public-slideshow.sh","scripts/stage-native-downloads.sh","scripts/windows-feed.py","scripts/test-windows-feed.py","scripts/windows-releases.json","tests/public-site-install-options.test.mjs","tests/android-update-delivery.test.mjs",".github/workflows/deploy-public-site.yml"]
   push:
     branches: [main]
-    paths: ["public-site/**","scripts/demo/**","scripts/validate-public-site.mjs","scripts/check-public-visual.mjs","scripts/build-public-slideshow.sh","scripts/stage-native-downloads.sh","tests/public-site-install-options.test.mjs","tests/android-update-delivery.test.mjs",".github/workflows/deploy-public-site.yml"]
+    paths: ["public-site/**","scripts/demo/**","scripts/validate-public-site.mjs","scripts/check-public-visual.mjs","scripts/build-public-slideshow.sh","scripts/stage-native-downloads.sh","scripts/windows-feed.py","scripts/test-windows-feed.py","scripts/windows-releases.json","tests/public-site-install-options.test.mjs","tests/android-update-delivery.test.mjs",".github/workflows/deploy-public-site.yml"]
   workflow_dispatch:
   workflow_run:
     workflows: ["Deploy Cloudflare Application Pages", "Publish Android APK and Windows EXE Downloads", "Publish Native Windows EXE and MSI v7.6.0 (OWNER-PROTECTED)", "Publish Edusentia Android v7.6.2 after physical acceptance (OWNER-PROTECTED)"]
@@ -26,6 +26,12 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: {node-version: "22"}
+      - name: Exercise Windows updates with temporary Tauri signing keys
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y minisign
+          npm install --prefix "$RUNNER_TEMP/feed" --ignore-scripts --no-audit --no-fund @tauri-apps/cli@2.8.4
+          PATH="$RUNNER_TEMP/feed/node_modules/.bin:$PATH" python3 scripts/test-windows-feed.py
       - name: Attest reviewed native MSI release exists before website cutover
         id: native_release_gate
         env:
@@ -109,6 +115,16 @@ jobs:
           selected=$(mktemp)
           GITHUB_OUTPUT="$selected" bash scripts/demo/release.sh
           grep -Fxq 'sha=${{ needs.check.outputs.release }}' "$selected"
+      - name: Verify and stage approved Windows update feed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UPDATER_PUBLIC_KEY: ${{ secrets.EDUSENTIA_NEON_TAURI_UPDATER_PUBLIC_KEY }}
+        run: |
+          if jq -e 'length > 0' scripts/windows-releases.json >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y minisign
+          fi
+          python3 scripts/windows-feed.py
       - name: Stage deploy assets and verified native releases
         env:
           GH_TOKEN: ${{ github.token }}
@@ -141,6 +157,13 @@ jobs:
         run: |
           set -euo pipefail
           npx --yes wrangler@4 pages deploy public-site --project-name="$PROJECT" --branch=main
+      - name: Verify published Windows update bytes
+        run: |
+          for attempt in {1..12}; do
+            python3 scripts/windows-feed.py --live && exit 0
+            sleep 10
+          done
+          exit 1
       - name: Attach apex and www domains
         run: |
           set -euo pipefail
