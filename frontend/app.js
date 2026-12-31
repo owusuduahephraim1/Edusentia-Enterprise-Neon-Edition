@@ -825,6 +825,10 @@
   }
   if(androidBack){
     state.rememberView=rememberView;
+    const sidebar=byId("sidebar");
+    if(sidebar)new MutationObserver(()=>{
+      if(sidebar.classList.contains("open"))armBack();
+    }).observe(sidebar,{attributes:true,attributeFilter:["class"]});
     const dialog=()=>document.activeElement?.closest("dialog[open]")||Array.from(document.querySelectorAll("dialog[open]")).pop();
     const menu=()=>document.querySelector("#appShell details[open] > summary[aria-haspopup],#appShell details.teacher-menu[open] > summary");
     new MutationObserver(()=>{if(dialog()||menu())armBack()}).observe(document.body,{subtree:true,attributes:true,attributeFilter:["open"]});
@@ -865,7 +869,6 @@
   function setSchoolMobileNav(open=false){
     const sidebar=byId("sidebar"),button=byId("menuButton");
     const active=Boolean(open)&&window.innerWidth<=820;
-    if(active)armBack();
     sidebar?.classList.toggle("open",active);
     button?.setAttribute("aria-expanded",active?"true":"false");
     button?.setAttribute("aria-label",active?"Close school navigation":"Open school navigation");
