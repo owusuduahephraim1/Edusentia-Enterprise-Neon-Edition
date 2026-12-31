@@ -2,12 +2,9 @@
 
 The Neon Edition intentionally has signing identities separate from the Supabase edition.
 
-## Required GitHub repository secrets
+## Signing identities
 
-Windows updater:
-- EDUSENTIA_NEON_TAURI_SIGNING_PRIVATE_KEY
-- EDUSENTIA_NEON_TAURI_SIGNING_PRIVATE_KEY_PASSWORD
-- EDUSENTIA_NEON_TAURI_UPDATER_PUBLIC_KEY
+The website only needs EDUSENTIA_NEON_TAURI_UPDATER_PUBLIC_KEY. Keep the password-protected Windows updater key and passphrase outside repository-wide secrets. Back up the encrypted key offline and store the password separately. Never replace an existing identity without an explicit client migration plan.
 
 Android production identity:
 - EDUSENTIA_NEON_ANDROID_KEYSTORE_BASE64
@@ -24,9 +21,9 @@ The legacy native publisher is diagnostic only. The Windows 7.6.0 workflow does 
 ### Windows update promotion
 
 1. Build with the existing Tauri public key and EDUSENTIA_NEON_ENABLE_NATIVE_UPDATER=1. Use a new version above 7.6.0. Check the actual installed version, certificate, application login, document saves and a signed upgrade on a Windows device. Keep the old downloads available.
-2. Stage both accepted installers (NSIS and MSI) and their matching .sig files as GitHub release assets under native-vVERSION. Mark this release as non-latest so it cannot replace the public Android and Windows bundle.
+2. Apply trusted, timestamped Authenticode signatures to both installers before generating their final Tauri signatures. Verify those exact signed bytes on a Windows test device. Stage both accepted installers (NSIS and MSI) and their matching .sig files as GitHub release assets under native-vVERSION. Mark this release as non-latest so it cannot replace the public Android and Windows bundle.
 3. Set EDUSENTIA_NEON_TAURI_UPDATER_PUBLIC_KEY in the protected website environment to the same base64 public key embedded in the client. The private key is never needed by the website.
-4. Append an entry with version, sha256 (NSIS) and msi_sha256 (MSI), using lowercase SHA-256 digests of the final signed files to scripts/windows-releases.json in a reviewed change. Keep older entries for clients holding a previous manifest. An empty list leaves the feed unpublished. Both formats must pass verification. A client without an installer type receives no generic fallback. Each website build independently verifies each approved binary and its Tauri signature before staging it.
+4. Append an entry with version, sha256 (NSIS) msi_sha256 (MSI) and publisher_sha256 (the SHA-256 fingerprint of the signing certificate), all in lowercase hex, to scripts/windows-releases.json in a reviewed change. Keep older entries for clients holding a previous manifest. An empty list leaves the feed unpublished. Both formats must pass verification. A client without an installer type receives no generic fallback. Each website build independently verifies each approved binary and its Tauri signature before staging it.
 5. Check the production manifest and installer verification job. For rollback restore the last known-good site deployment. Clients already upgraded need a higher signed corrective version. Never reuse a version or disable signature verification.
 
 Normal web application changes do not need a native release because the Windows and Android shells load the continuously synchronized hosted Neon application.

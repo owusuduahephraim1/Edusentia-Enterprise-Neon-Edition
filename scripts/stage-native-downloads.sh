@@ -65,6 +65,17 @@ test "$android_magic" = "504b" || { echo "::error::Android asset is not an APK/Z
 test "$windows_magic" = "4d5a" || { echo "::error::Windows asset is not a PE executable."; exit 1; }
 test "$msi_magic" = "d0cf11e0a1b11ae1" || { echo "::error::Windows MSI is not an OLE installer file."; exit 1; }
 test "$legacy_magic" = "4d5a" || { echo "::error::Legacy Windows EXE is not a PE executable."; exit 1; }
+# Grandfather only the exact published 7.6.0 pair. Any replacement must be
+# the same pair verified by the Authenticode and Tauri checks for this deployment.
+exe_sha=$(sha256sum "$DEST/$WINDOWS" | cut -d ' ' -f1)
+msi_sha=$(sha256sum "$DEST/$MSI" | cut -d ' ' -f1)
+if [[ "$exe_sha" != 9e06b93f91fef50f07a6639cb848d588478335bc7f8c2c90b9f01420fa1719ff ||
+      "$msi_sha" != 4924c23332189da704a99586b5439762ec9e5446c88399418ba5dfbb8e45b5fa ]]; then
+  jq -e --arg exe "$exe_sha" --arg msi "$msi_sha" \
+    'length > 0 and .[-1].sha256 == $exe and .[-1].msi_sha256 == $msi' scripts/windows-releases.json >/dev/null ||
+    { echo "::error::Installer pair lacks approved release pins."; exit 1; }
+fi
+
 # Preserve the prior user-accepted v7.5.14 browser-backed recovery build exactly.
 previous_sha=$(sha256sum "$DEST/$PREVIOUS" | cut -d ' ' -f1)
 test "$previous_sha" = "1e07ed4484846addc16a050cbc3d857a6520d7db69d780ee137801fc49fc1dcf" || {

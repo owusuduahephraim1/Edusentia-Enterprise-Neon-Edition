@@ -1,10 +1,10 @@
 name: Edusentia Public Website
 on:
   pull_request:
-    paths: ["public-site/**","scripts/demo/**","scripts/validate-public-site.mjs","scripts/check-public-visual.mjs","scripts/build-public-slideshow.sh","scripts/stage-native-downloads.sh","scripts/windows-feed.py","scripts/test-windows-feed.py","scripts/windows-releases.json","tests/public-site-install-options.test.mjs","tests/android-update-delivery.test.mjs",".github/workflows/deploy-public-site.yml"]
+    paths: ["public-site/**","scripts/demo/**","scripts/validate-public-site.mjs","scripts/check-public-visual.mjs","scripts/build-public-slideshow.sh","scripts/stage-native-downloads.sh","scripts/windows-feed.py","scripts/verify-windows-publisher.ps1","scripts/test-windows-feed.py","scripts/windows-releases.json","tests/public-site-install-options.test.mjs","tests/android-update-delivery.test.mjs",".github/workflows/deploy-public-site.yml"]
   push:
     branches: [main]
-    paths: ["public-site/**","scripts/demo/**","scripts/validate-public-site.mjs","scripts/check-public-visual.mjs","scripts/build-public-slideshow.sh","scripts/stage-native-downloads.sh","scripts/windows-feed.py","scripts/test-windows-feed.py","scripts/windows-releases.json","tests/public-site-install-options.test.mjs","tests/android-update-delivery.test.mjs",".github/workflows/deploy-public-site.yml"]
+    paths: ["public-site/**","scripts/demo/**","scripts/validate-public-site.mjs","scripts/check-public-visual.mjs","scripts/build-public-slideshow.sh","scripts/stage-native-downloads.sh","scripts/windows-feed.py","scripts/verify-windows-publisher.ps1","scripts/test-windows-feed.py","scripts/windows-releases.json","tests/public-site-install-options.test.mjs","tests/android-update-delivery.test.mjs",".github/workflows/deploy-public-site.yml"]
   workflow_dispatch:
   workflow_run:
     workflows: ["Deploy Cloudflare Application Pages", "Publish Android APK and Windows EXE Downloads", "Publish Native Windows EXE and MSI v7.6.0 (OWNER-PROTECTED)", "Publish Edusentia Android v7.6.2 after physical acceptance (OWNER-PROTECTED)"]
@@ -83,11 +83,27 @@ jobs:
           node scripts/validate-public-site.mjs
           node scripts/check-public-visual.mjs
           node --test tests/public-site-install-options.test.mjs tests/android-update-delivery.test.mjs
+  windows-publisher:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    permissions: {contents: read}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Reject missing and unexpected Windows publishers
+        shell: pwsh
+        run: ./scripts/verify-windows-publisher.ps1 -SelfTest
+      - name: Verify timestamped Authenticode signatures on approved installers
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./scripts/verify-windows-publisher.ps1
   deploy:
     permissions: {contents: read, actions: read}
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.check.outputs.native_release_ready == 'true'
     runs-on: ubuntu-latest
-    needs: [check]
+    needs: [check, windows-publisher]
     environment:
       name: edusentia-public-site
       url: https://edusentia.com/
