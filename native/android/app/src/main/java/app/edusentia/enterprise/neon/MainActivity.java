@@ -51,7 +51,7 @@ import java.util.Locale;
 
 public class MainActivity extends Activity {
     private static final String STAGING_HOST = "edusentia-library-staging.pages.dev";
-    private static final String HOME_URL = BuildConfig.DEBUG ? "https://" + STAGING_HOST + "/" : "https://owusuduahephraim1.github.io/Edusentia-Enterprise-Neon-Edition/";
+    private static final String HOME_URL = BuildConfig.DEBUG ? "https://" + STAGING_HOST + "/" : "https://app.edusentia.com/";
     private static final int FILE_CHOOSER_REQUEST = 6040;
     private static final int PLAY_UPDATE_REQUEST = 6050;
     private static final int DOCUMENT_SAVE_REQUEST = 6060;
@@ -230,11 +230,9 @@ public class MainActivity extends Activity {
             return;
         }
         WebViewCompat.addWebMessageListener(webView, "EdusentiaAndroidDownloads",
-                BuildConfig.DEBUG ? Collections.singleton("https://" + STAGING_HOST) : Collections.singleton("https://owusuduahephraim1.github.io"),
+                BuildConfig.DEBUG ? Collections.singleton("https://" + STAGING_HOST) : Collections.singleton("https://app.edusentia.com"),
                 (view, message, origin, isMainFrame, reply) -> {
-                    if (!isMainFrame || origin == null
-                            || !"https".equalsIgnoreCase(origin.getScheme())
-                            || !(BuildConfig.DEBUG ? STAGING_HOST : "owusuduahephraim1.github.io").equalsIgnoreCase(origin.getHost())
+                    if (!isMainFrame || !isEdusentiaUri(origin) || view.getUrl() == null
                             || !isEdusentiaUri(Uri.parse(view.getUrl()))) return;
                     handleDocumentMessage(message, reply);
                 });
@@ -246,11 +244,9 @@ public class MainActivity extends Activity {
     private void configureNativePushConsent() {
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return;
         WebViewCompat.addWebMessageListener(webView, "EdusentiaAndroidPush",
-                BuildConfig.DEBUG ? Collections.singleton("https://" + STAGING_HOST) : Collections.singleton("https://owusuduahephraim1.github.io"),
+                BuildConfig.DEBUG ? Collections.singleton("https://" + STAGING_HOST) : Collections.singleton("https://app.edusentia.com"),
                 (view, message, origin, isMainFrame, reply) -> {
-                    if (!isMainFrame || origin == null
-                            || !"https".equalsIgnoreCase(origin.getScheme())
-                            || !(BuildConfig.DEBUG ? STAGING_HOST : "owusuduahephraim1.github.io").equalsIgnoreCase(origin.getHost())
+                    if (!isMainFrame || !isEdusentiaUri(origin) || view.getUrl() == null
                             || !isEdusentiaUri(Uri.parse(view.getUrl()))) return;
                     runOnUiThread(() -> handleNativePushRequest(message, reply));
                 });
@@ -540,10 +536,7 @@ public class MainActivity extends Activity {
             }
 
             if (BuildConfig.DEBUG) return !isEdusentiaUri(uri);
-            if ("owusuduahephraim1.github.io".equals(host) && uri.getPath() != null
-                    && uri.getPath().startsWith("/Edusentia-Enterprise-Neon-Edition")) {
-                return false;
-            }
+            if (isEdusentiaUri(uri)) return false;
 
             return openExternal(uri);
         }
@@ -583,20 +576,10 @@ public class MainActivity extends Activity {
     }
 
     private boolean isEdusentiaUri(Uri uri) {
-        if (BuildConfig.DEBUG) {
-            return uri != null && "https".equalsIgnoreCase(uri.getScheme())
-                    && STAGING_HOST.equalsIgnoreCase(uri.getHost())
-                    && uri.getUserInfo() == null && (uri.getPort() == -1 || uri.getPort() == 443);
-        }
-        if (uri == null || uri.getHost() == null) {
-            return false;
-        }
-        String scheme = uri.getScheme();
-        String host = uri.getHost().toLowerCase(Locale.ROOT);
-        return "https".equalsIgnoreCase(scheme)
-                && "owusuduahephraim1.github.io".equals(host)
-                && uri.getPath() != null
-                && uri.getPath().startsWith("/Edusentia-Enterprise-Neon-Edition");
+        if (uri == null || !"https".equalsIgnoreCase(uri.getScheme())) return false;
+        String host = BuildConfig.DEBUG ? STAGING_HOST : "app.edusentia.com";
+        String authority = uri.getEncodedAuthority();
+        return host.equalsIgnoreCase(authority) || (host + ":443").equalsIgnoreCase(authority);
     }
 
     @Override

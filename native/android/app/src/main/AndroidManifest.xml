@@ -47,8 +47,8 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data
                     android:scheme="https"
-                    android:host="owusuduahephraim1.github.io"
-                    android:pathPrefix="/Edusentia-Enterprise-Neon-Edition" />
+                    android:host="app.edusentia.com"
+                    android:pathPrefix="/" />
             </intent-filter>
         </activity>
     </application>

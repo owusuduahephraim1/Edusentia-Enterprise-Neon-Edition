@@ -36,7 +36,9 @@ jobs:
           gradle-version: '8.14.3'
       - name: Compile Android native download bridge
         working-directory: native/android
-        run: gradle :app:assembleDebug --stacktrace
+        run: gradle :app:assembleDebug :app:assembleRelease --stacktrace
+      - name: Check Android origin, downloads and notification consent
+        run: node --test tests/native-installers-parity.test.mjs tests/native-document-downloads.test.mjs tests/android-smart-notification-consent.test.mjs
       - name: Verify signed APK updater source and publication contract
         run: node --test tests/android-apk-updates.test.mjs tests/native-public-downloads.test.mjs
 
