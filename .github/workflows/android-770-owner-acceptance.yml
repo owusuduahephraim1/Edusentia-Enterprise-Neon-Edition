@@ -1,0 +1,157 @@
+# Require main-only deployment and owner review in edusentia-android-acceptance.
+# Set ANDROID_ACCEPTANCE_SOURCE and ANDROID_ACCEPTANCE_RECIPIENT only in that
+# environment. The latter is the tester's age PUBLIC recipient, never an identity.
+# Verify both values out of band before approval. Only ciphertext may be uploaded.
+name: Android 7.7.0 owner acceptance
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths: ['.github/workflows/android-770-owner-acceptance.yml']
+permissions:
+  contents: read
+concurrency:
+  group: android-770-private-signing
+  cancel-in-progress: false
+jobs:
+  validate:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Check workflow syntax and delivery boundaries without credentials
+        run: |
+          set -euo pipefail
+          go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.7
+          "$(go env GOPATH)/bin/actionlint" -shellcheck="" .github/workflows/android-770-owner-acceptance.yml
+          python3 - <<'PY'
+          import subprocess, yaml
+          with open('.github/workflows/android-770-owner-acceptance.yml') as f:
+              cfg = yaml.safe_load(f)
+          assert cfg['permissions'] == {'contents': 'read'}
+          job = cfg['jobs']['candidate']
+          assert job['environment'] == 'edusentia-android-acceptance'
+          assert "github.event_name == 'workflow_dispatch'" in job['if']
+          assert "github.ref == 'refs/heads/main'" in job['if']
+          upload, = [s for s in job['steps'] if 'upload-artifact@' in s.get('uses','')]
+          assert upload['with']['path'].endswith('/candidate.apk.age')
+          assert upload['with']['retention-days'] == 1
+          for step in job['steps']:
+              if 'run' in step:
+                  subprocess.run(['bash','-n'],input=step['run'],text=True,check=True)
+          PY
+  candidate:
+    if: github.event_name == 'workflow_dispatch' && github.run_attempt == '1' && github.repository == 'owusuduahephraim1/Edusentia-Enterprise-Neon-Edition' && github.ref == 'refs/heads/main' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: edusentia-android-acceptance
+    env:
+      SOURCE: 804973836c653a0a18b5c2f1944cee173eaca7d3
+    steps:
+      - name: Require authorized source and recipient
+        env:
+          APPROVED: ${{ vars.ANDROID_ACCEPTANCE_SOURCE }}
+        run: |
+          set -euo pipefail
+          test "$SOURCE" = "$APPROVED"
+          export GOBIN="$RUNNER_TEMP/age-tools"
+          go install filippo.io/age/cmd/...@v1.4.0
+          echo "$GOBIN" >> "$GITHUB_PATH"
+      - name: Validate tester recipient
+        env:
+          RECIPIENT: ${{ secrets.ANDROID_ACCEPTANCE_RECIPIENT_MASKED }}
+          MATCHES: ${{ vars.ANDROID_ACCEPTANCE_RECIPIENT == secrets.ANDROID_ACCEPTANCE_RECIPIENT_MASKED }}
+        run: |
+          set -euo pipefail
+          test "$MATCHES" = true
+          [[ "$RECIPIENT" =~ ^age1pq1[a-z0-9]+$ ]]
+          test "$(printf '%s' "$RECIPIENT" | sha256sum | cut -d' ' -f1)" = bca1e63a779cdc2c7508e91f580d6022bbca17d94136b4e86e5dd067bc9c4374
+          age -r "$RECIPIENT" </dev/null >/dev/null
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ env.SOURCE }}
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+        with:
+          gradle-version: '8.14.3'
+          cache-disabled: true
+      - name: Validate client registration
+        env:
+          FIREBASE_PUBLIC_APP_JSON: ${{ secrets.EDUSENTIA_ANDROID_FIREBASE_CLIENT_JSON }}
+        run: |
+          set -euo pipefail
+          python3 -I - <<'PY'
+          import json,os,re,pathlib
+          payload=json.loads(os.environ['FIREBASE_PUBLIC_APP_JSON'])
+          assert set(payload)=={'appId','senderId','projectId','packageName','apiKey'}
+          assert payload['projectId']=='edusentia-enterprise-neon'
+          assert payload['packageName']=='app.edusentia.enterprise.neon'
+          assert re.fullmatch(r'[0-9]{5,20}',payload['senderId'])
+          assert re.fullmatch(r'1:'+payload['senderId']+r':android:[0-9a-f]+',payload['appId'])
+          assert re.fullmatch(r'AIza[\w-]{35}',payload['apiKey'])
+          # Public application identifiers, NEVER a private service account.
+          for key,env in [('appId','APP_ID'),('senderId','SENDER_ID'),
+                          ('projectId','PROJECT_ID'),('apiKey','API_KEY')]:
+            with open(os.environ['GITHUB_ENV'],'a') as f:
+              print('EDUSENTIA_ANDROID_FIREBASE_'+env+'='+payload[key],file=f)
+          PY
+      - name: Compile unsigned reviewed source without keystore
+        working-directory: native/android
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          grep -Fq 'edusentia_push_enabled">true' app/src/release/res/values/notification_features.xml
+          grep -Fq 'firebase_messaging_auto_init_enabled" android:value="false"' app/src/main/AndroidManifest.xml
+          sed -i -E 's/versionCode = [0-9]+/versionCode = 707000/;s/versionName = "[^"]+"/versionName = "7.7.0"/' app/build.gradle.kts
+          gradle :app:assembleRelease --no-daemon
+      - name: Sign and encrypt
+        shell: bash
+        env:
+          RECIPIENT: ${{ secrets.ANDROID_ACCEPTANCE_RECIPIENT_MASKED }}
+          KEYSTORE: ${{ secrets.EDUSENTIA_NEON_ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASS: ${{ secrets.EDUSENTIA_NEON_ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.EDUSENTIA_NEON_ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.EDUSENTIA_NEON_ANDROID_KEY_PASSWORD }}
+          EXPECTED: 7b85fc220acf4c96532b90de72b3b05d85266696edb0e9e3bbbf52ceaf334d8c
+        run: |
+          set -euo pipefail
+          umask 077
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          apk=native/android/app/build/outputs/apk/release/app-release-unsigned.apk
+          printf '%s' "$KEYSTORE" | base64 -d > "$tmp/store"
+          unset KEYSTORE
+          actual=$(keytool -exportcert -keystore "$tmp/store" -storepass:env STORE_PASS -alias "$KEY_ALIAS" | sha256sum | cut -d' ' -f1)
+          test "$actual" = "$EXPECTED"
+          export -n STORE_PASS KEY_PASS KEY_ALIAS
+          curl -fsS --max-time 30 https://edusentia.com/downloads/android-update.json | jq -e '.packageName=="app.edusentia.enterprise.neon" and (.versionCode|type)=="number" and .versionCode>0 and .versionCode<707000'
+          "$tools/aapt" dump badging "$apk" > "$tmp/info"
+          grep -Fq "package: name='app.edusentia.enterprise.neon' versionCode='707000' versionName='7.7.0'" "$tmp/info"
+          "$tools/aapt" dump xmltree "$apk" AndroidManifest.xml > "$tmp/tree"
+          grep -F 'android:host' "$tmp/tree" > "$tmp/hosts"
+          grep -Fq '="app.edusentia.com"' "$tmp/hosts"
+          if grep -Fv '="app.edusentia.com"' "$tmp/hosts" || grep -Fq github.io "$tmp/tree"; then exit 1; fi
+          export STORE_PASS KEY_PASS
+          "$tools/apksigner" sign --ks "$tmp/store" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASS --key-pass env:KEY_PASS --out "$tmp/candidate.apk" "$apk"
+          unset STORE_PASS KEY_PASS KEY_ALIAS
+          rm "$tmp/store"
+          "$tools/apksigner" verify --verbose --print-certs "$tmp/candidate.apk" > "$tmp/check"
+          test "$(grep -c 'certificate SHA-256 digest:' "$tmp/check")" = 1
+          grep -Fxq "Signer #1 certificate SHA-256 digest: $EXPECTED" "$tmp/check"
+          test "$(printf '%s' "$RECIPIENT" | sha256sum | cut -d' ' -f1)" = bca1e63a779cdc2c7508e91f580d6022bbca17d94136b4e86e5dd067bc9c4374
+          age -r "$RECIPIENT" -o "$RUNNER_TEMP/candidate.apk.age" "$tmp/candidate.apk"
+          (cd "$tmp" && sha256sum candidate.apk) >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: encrypted-android-770-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/candidate.apk.age
+          if-no-files-found: error
+          retention-days: 1

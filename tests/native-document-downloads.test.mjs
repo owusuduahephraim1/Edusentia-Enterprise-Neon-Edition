@@ -130,3 +130,29 @@ test("Native saves reject unrelated hosts, ports and legacy sibling paths",()=>{
     assert.equal(api.supported,false);
   }
 });
+
+test("Parent receipt PDF uses the Android picker on the official app host",async()=>{
+  const messages=[];
+  let respond;
+  const bridge={
+    addEventListener:(_,listener)=>{respond=listener;},
+    postMessage:json=>{
+      const item=JSON.parse(json);
+      messages.push(item);
+      if(item.type==="finish") queueMicrotask(()=>respond({data:JSON.stringify({
+        id:item.id,status:"saved",filename:"Receipt.pdf"
+      })}));
+    }
+  };
+  const {context}=environment({EdusentiaShell:{},EdusentiaAndroidDownloads:bridge},
+    {location:{origin:"https://app.edusentia.com",pathname:"/"}});
+  vm.runInContext(fs.readFileSync("frontend/parity-common.js","utf8"),context);
+  context.URL.createObjectURL=()=>assert.fail("Receipt fell back to browser download");
+  const pdf=new Blob(["%PDF-1.4\nSynthetic receipt"],{type:"application/pdf"});
+  const result=await context.window.EdusentiaParity.downloadBlob("Receipt.pdf",pdf,null);
+  assert.equal(result.saved,true);
+  assert.deepEqual(messages.map(m=>m.type),["begin","chunk","finish"]);
+  assert.equal(messages[0].filename,"Receipt.pdf");
+  assert.equal(messages[0].mimeType,"application/pdf");
+  assert.equal(Buffer.from(messages[1].data,"base64").toString(),await pdf.text());
+});
