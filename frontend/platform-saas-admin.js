@@ -265,30 +265,55 @@ function render(){
 async function digestFile(file){const d=new Uint8Array(await crypto.subtle.digest("SHA-256",await file.arrayBuffer()));return Array.from(d,b=>b.toString(16).padStart(2,"0")).join("");}
 async function downloadPlatformPackage(id){
   const session=state.session;
+  if(!session)return;
+  const native=window.EdusentiaNativeDownloads;
+  let destination;
+  if(native?.supported && native.windowsPickerAvailable && native.prepareSave){
+    // WebView2 requires user activation. Keep the single-use ticket out of the picker wait.
+    const artifact=state.packageModel?.artifacts?.find(a=>a.id===id && a.status==="ready");
+    const suggested=artifact?.filename||"Edusentia-Neon-Package.zip";
+    destination=native.prepareSave(suggested,"application/zip");
+    if(destination.waitForPicker && !await destination.waitForPicker()){
+      if(session===state.session)status("Package save cancelled.");
+      return;
+    }
+    if(session!==state.session)return;
+  }
   const result=await packageApi().packageAction("download",{artifact_id:id});
   if(!session||session!==state.session)return;
-  const url=new URL(result.url),base=new URL(cfg.apiBaseUrl||location.origin);
+  let url;
+  try{url=new URL(result.url);}
+  catch{throw new Error("Unexpected package download link.");}
+  const base=new URL(cfg.apiBaseUrl||location.origin);
   if(result.artifact_id!==id||url.protocol!=="https:"||url.origin!==base.origin||
      url.pathname!=="/api/platform/package-transfer"||url.username||url.password||url.hash||
      !url.searchParams.get("token")||[...url.searchParams].length!==1)
     throw new Error("Unexpected package download link.");
   const filename=result.filename||"Edusentia-Neon-Package.zip";
-  const native=window.EdusentiaNativeDownloads;
   if(!native?.supported){
     const a=document.createElement("a");
     a.href=url.href;a.download=filename;a.rel="noopener noreferrer";
     document.body.appendChild(a);a.click();a.remove();return;
   }
   if(!/^[a-f0-9]{64}$/i.test(result.sha256))throw new Error("Missing package checksum.");
-  const response=await fetch(url.href,{credentials:"omit",cache:"no-store",redirect:"error",referrerPolicy:"no-referrer"});
+  let response;
+  try{
+    response=await fetch(url.href,{credentials:"omit",cache:"no-store",redirect:"error",referrerPolicy:"no-referrer"});
+  }catch{
+    throw new Error("Package download failed. Request a new link.");
+  }
   const limit=48*1024*1024;
-  if(!response.ok||response.headers.get("content-type")?.split(";")[0]!=="application/zip"||
+  if(!response.ok||!response.body||response.headers.get("content-type")?.split(";")[0]!=="application/zip"||
      Number(response.headers.get("content-length"))>limit)throw new Error("Package download failed. Request a new link.");
   const reader=response.body.getReader(),chunks=[];
   let size=0;
   try{
     for(;;){
-      const {done,value}=await reader.read();
+      let chunk;
+      try{chunk=await reader.read();}
+      catch{throw new Error("Package transfer interrupted. Request a new link.");}
+      if(session!==state.session){await reader.cancel();return;}
+      const {done,value}=chunk;
       if(done)break;
       size+=value.byteLength;
       if(size>limit){await reader.cancel();throw new Error("Package exceeds 48 MiB.");}
@@ -299,7 +324,8 @@ async function downloadPlatformPackage(id){
   if(!blob.size||blob.size>limit||await digestFile(blob)!==result.sha256.toLowerCase())
     throw new Error("Package integrity check failed. No file was saved.");
   if(session!==state.session)return;
-  const saved=await native.saveBlob(filename,blob);
+  const saved=destination ? await destination.saveBlob(blob) : await native.saveBlob(filename,blob);
+  if(session!==state.session)return;
   if(saved?.cancelled){status("Package save cancelled.");return;}
   if(!saved?.saved)throw new Error("Could not save the package.");
   status("Verified package saved.","success");

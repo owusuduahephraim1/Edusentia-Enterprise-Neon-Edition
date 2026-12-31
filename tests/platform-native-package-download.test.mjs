@@ -40,7 +40,7 @@ function fixture({native=true,change={},result={saved:true},expire=false,mime="a
     }
   });
   vm.runInContext(helpers,ctx);
-  return {calls,run:()=>ctx.downloadPlatformPackage(ticket.artifact_id)};
+  return {calls,ctx,run:()=>ctx.downloadPlatformPackage(ticket.artifact_id)};
 }
 
 test("Native package save checks authorized bytes before announcing success",async()=>{
@@ -61,10 +61,59 @@ test("Missing or mismatched checksum, wrong type and excessive size cannot save"
     const f=fixture(args);await assert.rejects(f.run());assert.ok(!f.calls.includes("save"));
   }
 });
-test("Session change prevents opening the picker",async()=>{
+test("Session change prevents the native save",async()=>{
   const f=fixture({expire:true});await f.run();assert.deepEqual(f.calls,["fetch"]);
 });
 test("Cancellation and native failure cannot report success",async()=>{
   const f=fixture({result:{cancelled:true}});await f.run();assert.equal(f.calls.at(-1),"Package save cancelled.");
   const failed=fixture({result:{saved:false}});await assert.rejects(failed.run(),/Could not save/);
+});
+
+const adapter=readFileSync("frontend/native-document-downloads.js","utf8");
+function windowsFixture(options={},picker){
+  const f=fixture(options),{ctx,calls}=f;
+  ctx.state.packageModel={artifacts:[{id:ticket.artifact_id,filename:ticket.filename,status:"ready"}]};
+  const api=ctx.packageApi();
+  ctx.packageApi=()=>({packageAction(...args){calls.push("ticket");return api.packageAction(...args);}});
+  ctx.location={origin:"https://app.edusentia.com",pathname:"/platform-saas-admin.html"};
+  ctx.HTMLAnchorElement=class {click(){}};
+  ctx.window={__EDUSENTIA_WINDOWS_DESKTOP__:true,async showSaveFilePicker(opts){
+    calls.push("picker");
+    assert.equal(opts.suggestedName,ticket.filename);
+    if(picker)return picker(ctx);
+    return {async createWritable(){
+      calls.push("open");
+      return {async write(blob){
+        assert.deepEqual(Buffer.from(await blob.arrayBuffer()),bytes);
+        calls.push("write");
+      },async close(){calls.push("close");}};
+    }};
+  }};
+  vm.runInContext(adapter,ctx);
+  return f;
+}
+
+test("WebView2 opens Save As during the click and writes only after ZIP verification",async()=>{
+  const f=windowsFixture();
+  const pending=f.run();
+  assert.deepEqual(f.calls,["picker"]);
+  await pending;
+  assert.deepEqual(f.calls,["picker","ticket","fetch","open","write","close","Verified package saved."]);
+  const mismatch=windowsFixture({change:{sha256:"b".repeat(64)}});
+  await assert.rejects(mismatch.run(),/integrity/);
+  assert.deepEqual(mismatch.calls,["picker","ticket","fetch"]);
+});
+test("Windows cancellation and sign-out during selection do not issue tickets",async()=>{
+  const cancel=windowsFixture({},()=>{throw new DOMException("Cancelled","AbortError");});
+  await cancel.run();
+  assert.deepEqual(cancel.calls,["picker","Package save cancelled."]);
+  const expired=windowsFixture({},ctx=>{ctx.state.session=null;return {};});
+  await expired.run();
+  assert.deepEqual(expired.calls,["picker"]);
+});
+test("A failed transfer never displays the ticket URL or opens a writer",async()=>{
+  const f=windowsFixture();
+  f.ctx.fetch=async link=>{throw new Error(link);};
+  await assert.rejects(f.run(),{message:"Package download failed. Request a new link."});
+  assert.deepEqual(f.calls,["picker","ticket"]);
 });
