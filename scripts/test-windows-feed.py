@@ -11,7 +11,10 @@ exe, stage = feed["EXE"], feed["stage"]
 config = json.loads(Path("native/windows/src-tauri/tauri.release.template.json").read_text())
 assert config["plugins"]["updater"]["endpoints"] == [feed["BASE"] + "/latest.json"]
 data = b"MZ" + bytes(100000)
-pin = {"version": "7.7.0", "sha256": hashlib.sha256(data).hexdigest()}
+msi = feed["MSI"]
+msi_data = bytes.fromhex("d0cf11e0a1b11ae1") + bytes(100000)
+pin = {"version": "7.7.0", "sha256": hashlib.sha256(data).hexdigest(),
+       "msi_sha256": hashlib.sha256(msi_data).hexdigest()}
 
 with tempfile.TemporaryDirectory() as tmp:
     root = Path(tmp)
@@ -28,7 +31,14 @@ with tempfile.TemporaryDirectory() as tmp:
                    check=True, stdout=subprocess.DEVNULL)
     signature = (root / (exe + ".sig")).read_text()
 
+    (root / msi).write_bytes(msi_data)
+    subprocess.run(["tauri", "signer", "sign", "-f", root / "trusted", "-p", "fixture", root / msi],
+                   check=True, stdout=subprocess.DEVNULL)
+    msi_signature = (root / (msi + ".sig")).read_text()
+
     def fixture(version, directory):
+        (directory / msi).write_bytes(msi_data)
+        (directory / (msi + ".sig")).write_text(msi_signature)
         (directory / exe).write_bytes(data)
         (directory / (exe + ".sig")).write_text(signature)
 
@@ -45,6 +55,12 @@ with tempfile.TemporaryDirectory() as tmp:
     reject([dict(pin, version="../latest")])
     reject([dict(pin, version="7.6.0")])
     reject([dict(pin, sha256="0" * 64)])
+    reject([dict(pin, msi_sha256="0" * 64)])
+    reject([{k: v for k, v in pin.items() if k != "msi_sha256"}])
+    good_signature = msi_signature
+    msi_signature = signature
+    reject([pin])
+    msi_signature = good_signature
     data += b"changed"
     reject([dict(pin, sha256=hashlib.sha256(data).hexdigest())])
     data = data[:-7]
@@ -53,7 +69,11 @@ with tempfile.TemporaryDirectory() as tmp:
     assert manifest["version"] == "7.7.1"
     assert (out / "7.7.0" / exe).read_bytes() == data
     assert (out / "7.7.1" / exe).read_bytes() == data
-    for platform in ["windows-x86_64", "windows-x86_64-nsis"]:
+    assert set(manifest["platforms"]) == {"windows-x86_64-msi", "windows-x86_64-nsis"}
+    for version in ("7.7.0", "7.7.1"):
+        assert (out / version / msi).read_bytes() == msi_data
+    for platform, filename, sig in [("windows-x86_64-nsis", exe, signature),
+                                     ("windows-x86_64-msi", msi, msi_signature)]:
         assert manifest["platforms"][platform] == {
-            "signature": signature.strip(), "url": feed["BASE"] + "/7.7.1/" + exe}
-    print("Verified Tauri signatures, release pins and first-party manifest.")
+            "signature": sig.strip(), "url": feed["BASE"] + "/7.7.1/" + filename}
+    print("Verified format-specific Windows releases, pins and signatures.")
