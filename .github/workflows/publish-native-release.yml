@@ -86,7 +86,7 @@ jobs:
           Copy-Item $msiSig.FullName release-assets/windows/Edusentia-Enterprise-Neon-Windows-x64.msi.sig
           $sig = (Get-Content $exeSig.FullName -Raw).Trim()
           $tag = "native-v$env:NATIVE_VERSION"
-          $url = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$tag/Edusentia-Enterprise-Neon-Setup-x64.exe"
+          $url = "https://edusentia.com/downloads/windows/$env:NATIVE_VERSION/Edusentia-Enterprise-Neon-Setup-x64.exe"
           $manifest = @{
             version = $env:NATIVE_VERSION
             notes = "Automatic Edusentia Enterprise Neon Edition native-shell update."

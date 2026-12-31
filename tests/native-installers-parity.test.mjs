@@ -42,7 +42,7 @@ test("native installer workflow produces MSI EXE and an installable APK",()=>{
 });
 
 
-test("Windows signed release channel uses Tauri updater verification and a GitHub latest manifest",()=>{
+test("Windows signed release channel uses Tauri updater verification and the Edusentia update feed",()=>{
   const cargo=read("native/windows/src-tauri/Cargo.toml");
   const lib=read("native/windows/src-tauri/src/lib.rs");
   const template=read("native/windows/src-tauri/tauri.release.template.json");
@@ -50,7 +50,13 @@ test("Windows signed release channel uses Tauri updater verification and a GitHu
   assert.match(cargo,/tauri-plugin-updater = "2"/);
   assert.match(lib,/EDUSENTIA_NEON_ENABLE_NATIVE_UPDATER/);
   assert.match(lib,/download_and_install/);
-  assert.match(template,/releases\/latest\/download\/latest\.json/);
+  const config=JSON.parse(template);
+  assert.deepEqual(config.plugins.updater.endpoints,["https://edusentia.com/downloads/windows/latest.json"]);
+  assert.equal(config.plugins.updater.pubkey,"__TAURI_UPDATER_PUBLIC_KEY__");
+  const assignments=release.split(/\r?\n/).map(line=>line.trim()).filter(line=>/^\$url\s*=/i.test(line));
+  assert.deepEqual(assignments, [
+    '$url = "https://edusentia.com/downloads/windows/$env:NATIVE_VERSION/Edusentia-Enterprise-Neon-Setup-x64.exe"'
+  ]);
   assert.match(template,/createUpdaterArtifacts/);
   assert.match(release,/EDUSENTIA_NEON_TAURI_SIGNING_PRIVATE_KEY/);
   assert.match(release,/latest\.json/);
