@@ -202,6 +202,24 @@ async function profiles(browser,width){
         return getComputedStyle(el).display==='flex'&&art&&getComputedStyle(art).position==='absolute'&&
           art.getBoundingClientRect().width<=el.getBoundingClientRect().width*.5;
       }),school+' '+role+' dashboard presentation');
+      // Some demo classes have no published marks. Exercise all four chart colours anyway.
+      assert.ok(await page.evaluate(()=>{
+        const probe=document.createElement('div');
+        probe.style.cssText='position:absolute;left:-10000px;width:500px';
+        probe.innerHTML='<div class="td-bars">'+
+          '<div><i style="height:50px"></i></div>'.repeat(4)+
+          '</div><div class="td-task"><span>Class</span></div><span class="teacher-icon"></span>';
+        document.querySelector('#content').append(probe);
+        try{
+          const paints=[...probe.querySelectorAll('i,.td-task span,.teacher-icon')].map(node=>{
+            const css=getComputedStyle(node);
+            if(!node.offsetWidth||!node.offsetHeight||
+              (css.backgroundImage==='none'&&css.backgroundColor==='rgba(0, 0, 0, 0)'))return '';
+            return css.backgroundImage+css.backgroundColor;
+          });
+          return paints.length===6&&paints.every(Boolean)&&new Set(paints.slice(0,4)).size===4;
+        }finally{probe.remove()}
+      }),school+' '+role+' chart colours, task badges and header icons');
     }
     if(role==='class_teacher'&&shs){
       assert.deepEqual(await page.evaluate(()=>[demoSchool.rows[2].shs_plan.programme,demoSchool.db.paths.lessons.length]),['General Arts',1]);

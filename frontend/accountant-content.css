@@ -250,7 +250,7 @@
  & .ac-welcome .button-row{margin-top:17px;gap:9px}
  & .ac-welcome .button.secondary,& .ac-follow .button{background:white!important;border:1px solid #d5dfed!important;color:#11294c!important}
  & .ac-four.ac-metrics,& .guardian-followup-metrics.ac-metrics{grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:15px!important}
- & .ac-metrics .ac-kpi{display:flex!important;flex-direction:column;align-items:stretch;justify-content:start;gap:0;padding:17px!important;overflow:hidden;background:linear-gradient(140deg,white 55%,color-mix(in srgb,var(--tint) 58%,white))!important}
+ & .ac-metrics .ac-kpi{display:flex!important;flex-direction:column;align-items:stretch;justify-content:start;gap:0;padding:17px!important;overflow:hidden;background:linear-gradient(140deg,white 55%,rgba(255,255,255,.42)) var(--tint,#e2efff)!important}
  & .ac-kpi[role=button]{cursor:pointer}
  & .ac-kpi[role=button]:hover{border-color:var(--accent)!important}
  & .ac-metrics .ac-kpi::after{display:none}

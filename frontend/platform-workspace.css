@@ -59,7 +59,7 @@
 .pw-root .pw-split.health{grid-template-columns:minmax(0,1fr) minmax(204px,23%)}
 .pw-root .pw-stat{display:flex;align-items:flex-start;text-align:left;gap:14px;font:inherit;color:var(--ink)}
 .pw-root button.pw-stat{cursor:pointer}
-.pw-stat .pw-icon,.pw-feature .pw-icon,.pw-three .pw-school .pw-icon{color:#fff;background:linear-gradient(140deg,color-mix(in srgb,var(--accent),white 22%),var(--accent));box-shadow:0 4px 10px var(--light);width:46px;height:46px}
+.pw-stat .pw-icon,.pw-feature .pw-icon,.pw-three .pw-school .pw-icon{color:#fff;background:linear-gradient(140deg,rgba(255,255,255,.22),rgba(255,255,255,0)) var(--accent,#135dc8);box-shadow:0 4px 10px var(--light);width:46px;height:46px}
 .pw-root .pw-stat b,.pw-root .pw-number{display:block;font-size:clamp(26px,2.5vw,35px);line-height:1.2;letter-spacing:-.04em;font-weight:750;margin:4px 0}
 .pw-root .pw-stat.red b,.pw-root .pw-yes{color:var(--accent,#078456)}
 .pw-root .pw-stat.red{background:linear-gradient(120deg,white 57%,#ffedf0)}

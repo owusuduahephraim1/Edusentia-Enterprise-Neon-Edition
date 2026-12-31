@@ -238,7 +238,7 @@
       .eds-cred-header-v3 p{margin:0;color:var(--muted,#64748b);font-size:13px;}
       .eds-cred-close-v3{border:1px solid var(--line,#d8e1ef);background:var(--surface,#fff);width:36px;height:36px;border-radius:10px;font-size:22px;line-height:1;cursor:pointer;}
       .eds-cred-body-v3{display:grid;grid-template-columns:minmax(280px,340px) minmax(0,1fr);min-height:0;flex:1;overflow:hidden;}
-      .eds-cred-directory-v3{display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--line,#d8e1ef);background:color-mix(in srgb,var(--surface,#fff) 96%,#eef5ff 4%);}
+      .eds-cred-directory-v3{display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--line,#d8e1ef);background:linear-gradient(rgba(238,245,255,.04),rgba(238,245,255,.04)) var(--surface,#fff);}
       .eds-cred-directory-tools-v3{padding:14px;border-bottom:1px solid var(--line,#d8e1ef);display:grid;gap:9px;}
       .eds-cred-directory-tools-v3 input,.eds-cred-directory-tools-v3 select{width:100%;min-height:40px;border:1px solid var(--line,#d8e1ef);border-radius:10px;padding:0 11px;background:var(--surface,#fff);color:inherit;}
       .eds-cred-user-list-v3{overflow:auto;overscroll-behavior:contain;min-height:220px;padding:8px;}
