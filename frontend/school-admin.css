@@ -105,7 +105,7 @@ body #appShell:is(.sa-admin,.sa-principal) .topbar{
 #appShell.sa-admin #content :is(.sa-kpi,.sa-link,.sa-table tbody tr,.bar-item,.gh-record):nth-child(6n+6){--accent:#00799d;--soft:#dff5ff}
 #appShell.sa-admin #content .sa-kpi{
   position:relative;display:grid;grid-template-columns:auto minmax(0,1fr);gap:3px 12px;
-  background:linear-gradient(110deg,#fff 72%,color-mix(in srgb,var(--soft),white 56%))!important;
+  background:linear-gradient(110deg,#fff 72%,rgba(255,255,255,.56)) var(--soft,#e6efff)!important;
   border:1px solid var(--edge);border-radius:12px;padding:17px;min-width:0;min-height:98px;
   align-content:center;align-items:center;box-shadow:var(--shadow);overflow:hidden
 }
@@ -126,7 +126,7 @@ body #appShell:is(.sa-admin,.sa-principal) .topbar{
 #appShell.sa-admin #content .sa-kpi:is(.metric,.gh-stat,.ssm,.hr-metric) strong{font-size:19px}
 #appShell.sa-admin #content .sa-kpi.metric:has(small) strong,#appShell.sa-admin #content[data-sa-view=plan_upgrade] .sa-kpi strong{font-size:16px}
 #appShell.sa-admin #content :is(.progress,.bar-track){border-radius:8px;overflow:hidden;background:#eaf0f8;height:10px}
-#appShell.sa-admin #content :is(.bar-track,.progress)>span{background:linear-gradient(90deg,var(--accent),color-mix(in srgb,var(--accent),white 22%));border-radius:8px;display:block;height:100%}
+#appShell.sa-admin #content :is(.bar-track,.progress)>span{background:linear-gradient(90deg,rgba(255,255,255,0),rgba(255,255,255,.22)) var(--accent,#2057d1);border-radius:8px;display:block;height:100%}
 #appShell.sa-admin #content .bar-item{display:grid;grid-template-columns:minmax(88px,1.3fr) minmax(55px,3fr) 58px;align-items:center;gap:12px;font-size:14px}
 #appShell.sa-admin #content .bar-item b{text-align:right;color:var(--accent)}
 
@@ -898,7 +898,7 @@ body #appShell:is(.sa-admin,.sa-principal) .topbar{
   #appShell.teacher-portal #content :is(.stat-card,.teacher-library-metric,.sba-metric,.ssm):before,#appShell.teacher-portal #content .stat-card:after{display:none!important}
   #appShell.teacher-portal #content :is(.stat-card,.teacher-library-metric,.sba-metric,.ssm) strong{color:#0a2351!important;font-size:28px;line-height:1.25;font-weight:800}
   #appShell.teacher-portal #content :is(.stat-card,.teacher-library-metric,.sba-metric,.ssm) small{grid-column:2;color:#546788}
-  #appShell.teacher-portal #content :is(.teacher-icon,.teacher-avatar){display:inline-grid;place-items:center;width:34px;height:34px;border-radius:10px;color:var(--hue,#0752c8);background:color-mix(in srgb,currentColor 10%,white);flex:none;grid-row:1/4}
+  #appShell.teacher-portal #content :is(.teacher-icon,.teacher-avatar){display:inline-grid;place-items:center;width:34px;height:34px;border-radius:10px;color:var(--hue,#0752c8);background:linear-gradient(rgba(255,255,255,.90),rgba(255,255,255,.90)) currentColor;flex:none;grid-row:1/4}
   #appShell.teacher-portal #content :is(.stat-card,.teacher-library-metric,.sba-metric,.ssm) .teacher-icon{width:42px;height:42px;border-radius:13px}
   #appShell.teacher-portal #content :is([data-teacher-icon],tr):nth-child(4n+2){--hue:#7431d4}
   #appShell.teacher-portal #content :is([data-teacher-icon],tr):nth-child(4n+3){--hue:#008753}
@@ -1491,7 +1491,7 @@ body #appShell:is(.sa-admin,.sa-principal) .topbar{
   #appShell.teacher-portal #content .td-lesson>span:first-child{width:58px;flex:none;font-size:12px;font-variant-numeric:tabular-nums}
   #appShell.teacher-portal #content .td-lesson>span:nth-child(2){flex:1;min-width:0;padding-left:12px;border-left:3px solid var(--hue)}
   #appShell.teacher-portal #content :is(.td-lesson,.td-task,.stat-card) small{display:block;color:#586d89;font-size:12px;font-weight:500;line-height:1.4;margin-top:3px}
-  #appShell.teacher-portal #content .td-total,#appShell.teacher-portal #content .td-task span,#appShell.teacher-portal #content .td-lesson b{font-size:11px;font-weight:750;background:color-mix(in srgb,var(--hue) 10%,white);color:var(--hue);padding:5px 9px;border-radius:24px}
+  #appShell.teacher-portal #content .td-total,#appShell.teacher-portal #content .td-task span,#appShell.teacher-portal #content .td-lesson b{font-size:11px;font-weight:750;background:linear-gradient(rgba(255,255,255,.90),rgba(255,255,255,.90)) var(--hue,#135dc8);color:var(--hue);padding:5px 9px;border-radius:24px}
   #appShell.teacher-portal #content .td-lesson:not(.past,.now) b{color:#526987;background:#eef2f7}
   #appShell.teacher-portal #content .td-list progress{width:100%;display:block;accent-color:#078564;height:10px}
   #appShell.teacher-portal #content .td-task{padding:13px 0;color:var(--ink);border-bottom:1px solid var(--line)}
@@ -1503,7 +1503,7 @@ body #appShell:is(.sa-admin,.sa-principal) .topbar{
   #appShell.teacher-portal #content .td-list>small{display:block;margin-top:10px}
   #appShell.teacher-portal #content .td-bars{display:flex;align-items:end;gap:10px;margin:16px 0 8px;flex-wrap:wrap}
   #appShell.teacher-portal #content .td-bars>div{display:grid;justify-items:center;flex:1 1 54px;min-width:0;gap:5px;color:var(--ink);font-size:12px}
-  #appShell.teacher-portal #content .td-bars i{width:min(42px,90%);background:linear-gradient(var(--hue),color-mix(in srgb,var(--hue) 65%,white));border-radius:7px 7px 0 0}
+  #appShell.teacher-portal #content .td-bars i{width:min(42px,90%);background:linear-gradient(rgba(255,255,255,0),rgba(255,255,255,.35)) var(--hue,#135dc8);border-radius:7px 7px 0 0}
   #appShell.teacher-portal #content .td-bars small{font-size:11px;line-height:1.2;height:30px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;text-align:center;max-width:100%}
   #appShell.teacher-portal #content .td-extra{margin-bottom:16px}
   #appShell.teacher-portal #content .td-extra summary{cursor:pointer;font-size:13px;font-weight:700;color:#105bcc;padding:8px}
@@ -1519,7 +1519,7 @@ body #appShell:is(.sa-admin,.sa-principal) .topbar{
   #appShell.teacher-portal #content [data-attendance-state=absent]{background:#ffe8ee;color:#b5284c}
   #appShell.teacher-portal #content .sba-components{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(148px,100%),1fr));gap:10px;padding:14px}
   #appShell.teacher-portal #content .sba-components:before{grid-column:1/-1;padding:4px}
-  #appShell.teacher-portal #content .sba-components .sba-component{display:flex!important;align-items:flex-start;flex-direction:column;gap:4px;padding:12px;border-radius:12px;border:0;background:color-mix(in srgb,var(--hue) 9%,white);font-size:12px}
+  #appShell.teacher-portal #content .sba-components .sba-component{display:flex!important;align-items:flex-start;flex-direction:column;gap:4px;padding:12px;border-radius:12px;border:0;background:linear-gradient(rgba(255,255,255,.91),rgba(255,255,255,.91)) var(--hue,#135dc8);font-size:12px}
   #appShell.teacher-portal #content .sba-component :is(strong,small){color:var(--hue);font-weight:700}
   #appShell.teacher-portal #content :is(.sba-component,.td-bars>div,.td-task,.td-lesson):nth-child(4n+1){--hue:#135dc8}
   #appShell.teacher-portal #content :is(.sba-component,.td-bars>div,.td-task,.td-lesson):nth-child(4n+2){--hue:#008265}
@@ -1566,7 +1566,7 @@ body #appShell:is(.sa-admin,.sa-principal) .topbar{
   #appShell.teacher-portal #content .ta-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(295px,100%),1fr));gap:15px}
   #appShell.teacher-portal #content .ta-tile{background:white;min-width:0;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:17px;box-shadow:0 3px 8px #1e498006,0 2px 1px #dae5f680}
   #appShell.teacher-portal #content .ta-tile header{display:flex;align-items:center;gap:10px;padding:18px 20px 14px}
-  #appShell.teacher-portal #content .ta-tile header>span{width:33px;height:33px;border-radius:10px;display:grid;place-items:center;flex:none;color:var(--tone);background:color-mix(in srgb,var(--tone) 11%,white)}
+  #appShell.teacher-portal #content .ta-tile header>span{width:33px;height:33px;border-radius:10px;display:grid;place-items:center;flex:none;color:var(--tone);background:linear-gradient(rgba(255,255,255,.89),rgba(255,255,255,.89)) var(--tone,#135dc8)}
   #appShell.teacher-portal #content .ta-tile svg{width:19px;height:19px}
   #appShell.teacher-portal #content .ta-tile h3{margin:0;flex:1;font-size:17px;color:var(--ink);font-weight:750;overflow-wrap:anywhere}
   #appShell.teacher-portal #content .ta-tile details{position:relative;flex:none}

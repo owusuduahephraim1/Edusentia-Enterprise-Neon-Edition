@@ -57,7 +57,7 @@
       .ss-action-danger{border-color:#b42318!important;color:#b42318!important}
       .ss-action-danger-strong{background:#b42318!important;border-color:#b42318!important;color:#fff!important}
       .ss-status-action{background:transparent;cursor:pointer;font:inherit;line-height:inherit}
-      .ss-status-action:hover,.ss-status-action:focus-visible{box-shadow:0 0 0 2px color-mix(in srgb,currentColor 20%,transparent)}
+      .ss-status-action:hover,.ss-status-action:focus-visible{box-shadow:0 0 0 2px rgba(18,87,181,.2)}
       .ss-applicant-edit{border:0;border-radius:14px;max-width:860px;width:min(94vw,860px);padding:0;box-shadow:0 24px 70px #0005}
       .ss-applicant-edit::backdrop{background:#0006}
       .ss-applicant-edit-frame{padding:18px;display:grid;gap:14px}
