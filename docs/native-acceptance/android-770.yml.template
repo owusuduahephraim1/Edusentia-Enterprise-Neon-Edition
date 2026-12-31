@@ -26,9 +26,14 @@ jobs:
         run: |
           set -euo pipefail
           test "$SOURCE" = "$APPROVED"
-          [[ "$RECIPIENT" =~ ^age1[a-z0-9]{58}$ ]]
-          sudo apt-get update -qq
-          sudo apt-get install -y age
+          export GOBIN="$RUNNER_TEMP/age-tools"
+          go install filippo.io/age/cmd/...@v1.4.0
+          echo "$GOBIN" >> "$GITHUB_PATH"
+          export PATH="$GOBIN:$PATH"
+      - name: Validate tester recipient
+        run: |
+          set -euo pipefail
+          [[ "$RECIPIENT" =~ ^age1pq1[a-z0-9]+$ ]]
           age -r "$RECIPIENT" </dev/null >/dev/null
       - uses: actions/checkout@v4
         with:
