@@ -49,7 +49,7 @@ jobs:
     timeout-minutes: 30
     environment: edusentia-android-acceptance
     env:
-      SOURCE: 804973836c653a0a18b5c2f1944cee173eaca7d3
+      SOURCE: 13b6eefb3ebc813e4527d1e42758325a61e624c7
     steps:
       - name: Require authorized source and recipient
         env:
@@ -109,7 +109,8 @@ jobs:
           test "$(git rev-parse HEAD)" = "$SOURCE"
           grep -Fq 'edusentia_push_enabled">true' app/src/release/res/values/notification_features.xml
           grep -Fq 'firebase_messaging_auto_init_enabled" android:value="false"' app/src/main/AndroidManifest.xml
-          sed -i -E 's/versionCode = [0-9]+/versionCode = 707000/;s/versionName = "[^"]+"/versionName = "7.7.0"/' app/build.gradle.kts
+          grep -Fxq '    versionCode = 707001' app/build.gradle.kts
+          grep -Fxq '    versionName = "7.7.0"' app/build.gradle.kts
           gradle :app:assembleRelease --no-daemon
       - name: Sign and encrypt
         shell: bash
@@ -132,9 +133,10 @@ jobs:
           actual=$(keytool -exportcert -keystore "$tmp/store" -storepass:env STORE_PASS -alias "$KEY_ALIAS" | sha256sum | cut -d' ' -f1)
           test "$actual" = "$EXPECTED"
           export -n STORE_PASS KEY_PASS KEY_ALIAS
-          curl -fsS --max-time 30 https://edusentia.com/downloads/android-update.json | jq -e '.packageName=="app.edusentia.enterprise.neon" and (.versionCode|type)=="number" and .versionCode>0 and .versionCode<707000'
+          curl -fsS --max-time 30 https://edusentia.com/downloads/android-update.json | jq -e '.packageName=="app.edusentia.enterprise.neon" and (.versionCode|type)=="number" and .versionCode>0 and .versionCode<707001'
           "$tools/aapt" dump badging "$apk" > "$tmp/info"
-          grep -Fq "package: name='app.edusentia.enterprise.neon' versionCode='707000' versionName='7.7.0'" "$tmp/info"
+          grep -Fxq "sdkVersion:'23'" "$tmp/info"
+          grep -Fq "package: name='app.edusentia.enterprise.neon' versionCode='707001' versionName='7.7.0'" "$tmp/info"
           "$tools/aapt" dump xmltree "$apk" AndroidManifest.xml > "$tmp/tree"
           grep -F 'android:host' "$tmp/tree" > "$tmp/hosts"
           grep -Fq '="app.edusentia.com"' "$tmp/hosts"
