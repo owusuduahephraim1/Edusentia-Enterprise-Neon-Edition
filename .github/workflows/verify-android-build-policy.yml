@@ -1,0 +1,43 @@
+name: Android build policy and lint
+on:
+  pull_request:
+    paths:
+      - 'native/android/**'
+      - '.github/workflows/native-installers.yml'
+      - '.github/workflows/publish-signed-android.yml'
+      - '.github/workflows/verify-android-build-policy.yml'
+      - 'tests/native-installers-parity.test.mjs'
+      - 'tests/android-build-policy.py'
+permissions:
+  contents: read
+jobs:
+  policy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: {persist-credentials: false}
+      - name: Verify workflow structure and native installer contract
+        run: |
+          python3 tests/android-build-policy.py
+          node --test tests/native-installers-parity.test.mjs
+      - name: Check workflow syntax and expressions
+        run: |
+          GOBIN="$RUNNER_TEMP" go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.7
+          "$RUNNER_TEMP/actionlint" .github/workflows/{native-installers,publish-signed-android,verify-android-build-policy}.yml
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with: {distribution: temurin, java-version: '17'}
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+        with: {gradle-version: '8.14.3', cache-disabled: true}
+      - name: Compile both variants and run Android Lint without signing credentials
+        working-directory: native/android
+        run: |
+          gradle --no-daemon :app:assembleDebug :app:assembleRelease :app:lintDebug :app:lintRelease --continue
+          test -s app/build/outputs/apk/release/app-release-unsigned.apk
+          test -s app/build/outputs/apk/debug/app-debug.apk
