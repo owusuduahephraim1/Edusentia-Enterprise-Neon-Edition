@@ -194,6 +194,15 @@ async function profiles(browser,width){
         assert.ok(await page.evaluate(async()=> (await sampleReport()).size>10000));
       }else assert.equal(await tab.count(),0);
     }
+    if(role==='class_teacher'||role==='subject_teacher'){
+      const hero=page.locator('.td-welcome');
+      await hero.waitFor({state:'visible'});
+      assert.ok(await hero.evaluate(el=>{
+        const art=el.querySelector('.td-art');
+        return getComputedStyle(el).display==='flex'&&art&&getComputedStyle(art).position==='absolute'&&
+          art.getBoundingClientRect().width<=el.getBoundingClientRect().width*.5;
+      }),school+' '+role+' dashboard presentation');
+    }
     if(role==='class_teacher'&&shs){
       assert.deepEqual(await page.evaluate(()=>[demoSchool.rows[2].shs_plan.programme,demoSchool.db.paths.lessons.length]),['General Arts',1]);
     }
