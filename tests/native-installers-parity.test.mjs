@@ -53,8 +53,10 @@ test("Windows signed release channel uses Tauri updater verification and the Edu
   const config=JSON.parse(template);
   assert.deepEqual(config.plugins.updater.endpoints,["https://edusentia.com/downloads/windows/latest.json"]);
   assert.equal(config.plugins.updater.pubkey,"__TAURI_UPDATER_PUBLIC_KEY__");
-  assert.ok(release.includes('https://edusentia.com/downloads/windows/$env:NATIVE_VERSION/Edusentia-Enterprise-Neon-Setup-x64.exe'));
-  assert.ok(!release.includes('https://github.com/'));
+  const assignments=release.split(/\r?\n/).map(line=>line.trim()).filter(line=>/^\$url\s*=/i.test(line));
+  assert.deepEqual(assignments, [
+    '$url = "https://edusentia.com/downloads/windows/$env:NATIVE_VERSION/Edusentia-Enterprise-Neon-Setup-x64.exe"'
+  ]);
   assert.match(template,/createUpdaterArtifacts/);
   assert.match(release,/EDUSENTIA_NEON_TAURI_SIGNING_PRIVATE_KEY/);
   assert.match(release,/latest\.json/);
