@@ -497,7 +497,20 @@
     const status=rowEl.querySelector("[data-sba-progress]");
     const button=rowEl.querySelector("[data-sba-save]");
     if(total)total.textContent=summary.complete?fmt(summary.total)+"%":"Incomplete";
-    if(status)status.textContent=summary.errors.length?"Check entries":summary.dirty?"Unsaved changes":summary.complete?"Complete":"Missing marks";
+    const valid=!summary.errors.length;
+    const saved=valid&&!summary.dirty&&Object.keys(summary.values).length>0;
+    if(status){
+      status.textContent=!valid?"Check entries":summary.complete?"Complete":"Incomplete";
+      status.dataset.complete=String(valid&&summary.complete);
+    }
+    if(button){
+      button.textContent=rowEl.dataset.saving?"Saving…":saved?"Saved":summary.dirty&&valid?"Save":"Not saved";
+      button.dataset.saved=String(saved);
+      const hint=rowEl.querySelector("[data-sba-unsaved]");
+      if(hint)hint.hidden=!summary.dirty||!valid||Boolean(rowEl.dataset.saving);
+    }
+    const grade=rowEl.querySelector("[data-sba-grade]");
+    if(grade)grade.textContent=summary.dirty||!summary.complete?"—":r.grade||"—";
     rowEl.classList.toggle("is-dirty",summary.dirty);
     rowEl.classList.toggle("is-invalid",summary.errors.length>0);
     if(button)button.disabled=!canScore(r)||!summary.dirty||Boolean(summary.errors.length)||state.busy;
@@ -573,8 +586,8 @@
       return '<tr data-enrollment="'+esc(r.enrollment_id)+'" data-index="'+i+'">'+
         '<th scope="row"><span class="sba-learner">'+esc(r.student_name)+'</span><small>'+esc(r.admission_no||"")+'</small></th>'+
         inputs+'<td class="sba-final" data-sba-total>'+(r.complete?esc(fmt(r.total_score||0))+"%":"Incomplete")+'</td>'+
-        '<td>'+esc(r.grade||"—")+'</td><td><span data-sba-progress>'+(r.complete?"Complete":"Missing marks")+'</span></td>'+
-        '<td><button class="button secondary small" data-sba-save="'+esc(r.enrollment_id)+'" type="button" disabled>Save</button></td></tr>';
+        '<td data-sba-grade>'+esc(r.grade||"—")+'</td><td><span data-sba-progress>'+(r.complete?"Complete":"Missing marks")+'</span></td>'+
+        '<td><button class="button secondary small" data-sba-save="'+esc(r.enrollment_id)+'" type="button" disabled>Save</button><small data-sba-unsaved hidden>Not saved</small></td></tr>';
     }).join("");
     headerContent+='<section class="panel sba-grid-panel">'+
       (role()==="system_admin"?'<div id="sbaGate">'+entryControls()+'</div>':'')+'<div class="sba-grid-toolbar"><div><h4>Score entry register</h4><p>'+esc(stateLabel)+'</p></div>'+
@@ -652,7 +665,7 @@
     const originals=new Map(formInputs(tr).map(input=>[input,input.value.trim()]));
     const grant=entry;
     if(grant)recordActivity();
-    state.busy=true;tr.querySelector("[data-sba-save]").disabled=true;
+    state.busy=true;tr.dataset.saving="true";refreshRow(tr);
     try{
       const result=await call("save",{...scope(),enrollment_id:row.enrollment_id,expected_version:Number(row.report_version||0),
         ...(grant?{entry_key:grant.key}:{}),request_id:crypto.randomUUID(),components:changes,reason:role()==="system_admin"?"School administrator SBA entry":"Teacher SBA Scores Entry"});
@@ -666,10 +679,9 @@
       row.raw_scores=row.raw_scores||{};
       for(const change of changes)row.raw_scores[change.component_id]=change.raw_score;
       for(const [input,value] of originals)input.dataset.rawOriginal=value;
-      const grade=tr.querySelector("td:nth-last-child(3)");if(grade)grade.textContent=result.grade||"—";
       notify("Saved "+row.student_name+" successfully. Report Cards use these same marks.","success");
     }catch(e){notify(P.friendly(e),"error");}
-    finally{state.busy=false;if(!grant||grant===entry){refreshRow(tr);filterTable();}}
+    finally{delete tr.dataset.saving;state.busy=false;if(!grant||grant===entry){refreshRow(tr);filterTable();}}
   }
   async function saveAll(){
     const rows=Array.from(byId("sbaGrid")?.querySelectorAll("tbody tr[data-enrollment]")||[]);

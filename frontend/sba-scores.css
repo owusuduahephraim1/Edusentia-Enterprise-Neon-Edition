@@ -177,3 +177,28 @@
   padding:0;
   cursor:pointer;
 }
+
+/* Manual SBA workbook ink, with separate completion and persistence cues. */
+#appShell #content #sbaGrid thead th:not(:first-child):nth-last-child(n+5),
+#appShell #content #sbaGrid thead th small,
+#appShell #content #sbaGrid .sba-cell-label .sr-only{color:#003c91!important}
+#appShell #content #sbaGrid input[data-sba-component]:not(:invalid){
+  color:#003c91!important;background:#edf5ff!important;border-color:#b3d1f8!important;
+  -webkit-text-fill-color:#003c91;font-weight:700;opacity:1
+}
+#appShell #content #sbaGrid input[data-sba-component]:disabled{border-style:dashed;cursor:not-allowed}
+#appShell #content #sbaGrid :is(thead th:nth-last-child(4),[data-sba-total]){color:#ad001b!important;background:#fff0f3!important;font-weight:800}
+#appShell #content #sbaGrid :is(thead th:nth-last-child(3),[data-sba-grade]){color:#59239e!important;background:#f3ecff!important;font-weight:800}
+#appShell #content #sbaGrid [data-sba-progress]{background:#ffe6ea;color:#a10d2b;font-weight:750}
+#appShell #content #sbaGrid [data-sba-progress][data-complete=true]{background:#d7f8eb;color:#006247}
+#appShell #content #sbaGrid button[data-sba-save]{
+  color:white!important;background:#007452!important;border:1px solid transparent!important;
+  opacity:1!important;font-weight:750;white-space:nowrap
+}
+#appShell #content #sbaGrid button[data-sba-save]:disabled{color:#9e1128!important;background:#ffe9ed!important;cursor:default}
+#appShell #content #sbaGrid button[data-sba-save][data-saved=true]{background:#def8ed!important;color:#006046!important}
+#appShell #content #sbaGrid tr[data-saving] button[data-sba-save]{background:#e5efff!important;color:#13478f!important}
+#appShell #content #sbaGrid [data-sba-unsaved]:not([hidden]){display:block;color:#a10d2b;font-weight:700;font-size:12px}
+#appShell #content #sbaGrid tbody td:nth-last-child(n+5)::before{color:#003c91!important}
+#appShell #content #sbaGrid [data-sba-total]::before{color:#ad001b!important}
+#appShell #content #sbaGrid [data-sba-grade]::before{color:#59239e!important}
