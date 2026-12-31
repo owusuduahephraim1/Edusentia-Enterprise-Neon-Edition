@@ -69,16 +69,15 @@ jobs:
           [[ "$expected" =~ ^[0-9a-f]{40}$ ]]
           test "$(source_tree "$GITHUB_SHA")" = "$expected"
           test "$(gh release view -R "$GITHUB_REPOSITORY" --json tagName --jq .tagName)" = "$PREVIOUS_TAG"
-      - name: Verify exact privately staged APK without rebuilding
+      - name: Verify exact owner-supplied APK without rebuilding
         run: |
           set -euo pipefail
-          repo="repos/$GITHUB_REPOSITORY"
-          asset=$(gh api "$repo/releases?per_page=100" | jq -er '
-            [.[] | select(.draft and .tag_name=="android-707001-intake" and .author.login=="owusuduahephraim1")
-            | .assets[] | select(.name=="Edusentia-7.7.0.apk" and .size>100000 and .size<=26214400)] |
-            if length==1 then .[0].id else error("Expected one staged APK") end')
           apk=candidate.apk
-          gh api -H "Accept: application/octet-stream" "$repo/releases/assets/$asset" > "$apk"
+          # The owner supplied the device-tested binary directly. This object
+          # is pinned independently of the dispatch SHA and signing certificate.
+          object=4feb75687e766ed93105a2ec936071309a1272d5
+          gh api "repos/$GITHUB_REPOSITORY/git/blobs/$object" --jq '.content' | base64 --decode > "$apk"
+          test "$(git hash-object "$apk")" = "$object"
           echo "$ACCEPTED_SHA  $apk" | sha256sum --check -
           tools="$ANDROID_HOME/build-tools/36.0.0"
           "$tools/apksigner" verify --print-certs "$apk" > signer.txt
