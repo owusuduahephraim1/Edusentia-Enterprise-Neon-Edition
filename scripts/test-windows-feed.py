@@ -25,6 +25,12 @@ with tempfile.TemporaryDirectory() as tmp:
         subprocess.run(["tauri", "signer", "generate", "-p", "fixture", "-w", root / name], check=True,
                        stdout=subprocess.DEVNULL)
     public = (root / "trusted.pub").read_text()
+    for invalid in ("", public):
+        try:
+            feed["require_updater_key"](invalid)
+        except ValueError:
+            continue
+        raise AssertionError("Missing or disposable production key accepted")
     installer = root / exe
     installer.write_bytes(data)
     subprocess.run(["tauri", "signer", "sign", "-f", root / "trusted", "-p", "fixture", installer],

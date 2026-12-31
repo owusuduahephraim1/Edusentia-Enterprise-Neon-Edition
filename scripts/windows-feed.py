@@ -20,6 +20,17 @@ FORMATS = {
 DEST = Path("public-site/downloads/windows")
 
 
+# SHA-256 of the trimmed Tauri public-key string for Neon, identity 4D825416C997E9BE.
+UPDATER_KEY_SHA256 = "5bc1fea0b46215501c1dfc918cdf7ad8b6880af1c33bd78d231be8bfdf9432df"
+
+
+def require_updater_key(value):
+    key = value.strip()
+    if hashlib.sha256(key.encode("ascii")).hexdigest() != UPDATER_KEY_SHA256:
+        raise ValueError("Missing or unexpected Neon updater public key")
+    return key
+
+
 def fetch(version, folder):
     subprocess.run(["gh", "release", "download", "native-v" + version, "--repo", REPO,
                     "--dir", folder, "--pattern", EXE, "--pattern", EXE + ".sig",
@@ -91,4 +102,7 @@ if __name__ == "__main__":
         if pins:
             verify_live()
     else:
-        stage(pins, os.environ.get("UPDATER_PUBLIC_KEY", ""))
+        key = os.environ.get("UPDATER_PUBLIC_KEY", "")
+        if pins or key:
+            key = require_updater_key(key)
+        stage(pins, key)

@@ -18,6 +18,10 @@ Never commit the private updater key, Android keystore, or their passwords.
 
 The legacy native publisher is diagnostic only. The Windows 7.6.0 workflow does not enable the Tauri updater. Existing users need a one-time installation of an accepted updater-enabled build.
 
+### Neon updater public identity
+
+Key ID `4D825416C997E9BE`. The SHA-256 digest of the trimmed ASCII public-key value is `5bc1fea0b46215501c1dfc918cdf7ad8b6880af1c33bd78d231be8bfdf9432df`. The protected website environment holds the public value. The release client must embed the same value. Authentication of the Windows publisher remains a separate requirement. Never use a disposable test key for a public release.
+
 ### Windows update promotion
 
 1. Build with the existing Tauri public key and EDUSENTIA_NEON_ENABLE_NATIVE_UPDATER=1. Use a new version above 7.6.0. Check the actual installed version, certificate, application login, document saves and a signed upgrade on a Windows device. Keep the old downloads available.
