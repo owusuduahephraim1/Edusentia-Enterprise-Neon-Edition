@@ -118,7 +118,19 @@
     // Prevent an unhandled rejection if PDF preparation later fails.
     picked.catch(()=>{});
     let used=false;
-    return {filename:safe,async saveBlob(blob){
+    function canUseNativeFallback(error,result) {
+      return !result.cancelled && tauriInvoke && /SecurityError|NotAllowedError|NotSupportedError|user gesture|permission|not supported/i.test(
+        error?.name+" "+result.message);
+    }
+    return {filename:safe,async waitForPicker(){
+      try { await picked; return true; }
+      catch(error) {
+        const result=saveError(error);
+        if(result.cancelled)return false;
+        if(canUseNativeFallback(error,result))return true;
+        throw new Error("Windows Save As is unavailable.");
+      }
+    },async saveBlob(blob){
       if(used)return {saved:false,message:"This Save As request has already been used."};
       used=true;
       if(!(blob instanceof Blob)||!blob.size)return {saved:false,message:"No document was generated."};
@@ -138,8 +150,7 @@
         const result=saveError(error);
         // A blocked/unsupported WebView2 picker may fall back to the
         // origin-scoped Tauri native command, which has no gesture requirement.
-        if(!result.cancelled && tauriInvoke && /SecurityError|NotAllowedError|NotSupportedError|user gesture|permission|not supported/i.test(
-          error?.name+" "+result.message)) return windowsSave(safe,blob);
+        if(canUseNativeFallback(error,result)) return windowsSave(safe,blob);
         return result;
       }
     }};

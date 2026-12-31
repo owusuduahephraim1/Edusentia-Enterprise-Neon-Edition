@@ -263,6 +263,78 @@ function render(){
   restorePlatformTableFilters();
 }
 async function digestFile(file){const d=new Uint8Array(await crypto.subtle.digest("SHA-256",await file.arrayBuffer()));return Array.from(d,b=>b.toString(16).padStart(2,"0")).join("");}
+async function downloadPlatformPackage(id){
+  const session=state.session;
+  if(!session)return;
+  const native=window.EdusentiaNativeDownloads;
+  let destination;
+  if(native?.supported && native.windowsPickerAvailable && native.prepareSave){
+    // WebView2 requires user activation. Request the short-lived link only after selection.
+    const artifact=state.packageModel?.artifacts?.find(a=>a.id===id && a.status==="ready");
+    const suggested=artifact?.filename||"Edusentia-Neon-Package.zip";
+    destination=native.prepareSave(suggested,"application/zip");
+    if(destination.waitForPicker && !await destination.waitForPicker()){
+      if(session===state.session)status("Package save cancelled.");
+      return;
+    }
+    if(session!==state.session)return;
+  }
+  const result=await packageApi().packageAction("download",{artifact_id:id});
+  if(session!==state.session)return;
+  let url;
+  try{url=new URL(result.url);}
+  catch{throw new Error("Unexpected package download link.");}
+  const base=new URL(cfg.apiBaseUrl||location.origin);
+  if(result.artifact_id!==id||url.protocol!=="https:"||url.origin!==base.origin||
+     url.pathname!=="/api/platform/package-transfer"||url.username||url.password||url.hash||
+     !url.searchParams.get("token")||[...url.searchParams].length!==1)
+    throw new Error("Unexpected package download link.");
+  const filename=result.filename||"Edusentia-Neon-Package.zip";
+  if(!native?.supported){
+    const a=document.createElement("a");
+    a.href=url.href;a.download=filename;a.rel="noopener noreferrer";
+    document.body.appendChild(a);a.click();a.remove();return;
+  }
+  if(!/^[a-f0-9]{64}$/i.test(result.sha256))throw new Error("Missing package checksum.");
+  let response;
+  try{
+    response=await fetch(url.href,{credentials:"omit",cache:"no-store",redirect:"error",referrerPolicy:"no-referrer"});
+  }catch{
+    throw new Error("Package download failed. Request a new link.");
+  }
+  const limit=48*1024*1024;
+  if(session!==state.session||!response.ok||!response.body||
+     response.headers.get("content-type")?.split(";")[0]!=="application/zip"||
+     Number(response.headers.get("content-length"))>limit){
+    try{await response.body?.cancel();}catch{}
+    if(session!==state.session)return;
+    throw new Error("Package download failed. Request a new link.");
+  }
+  const reader=response.body.getReader(),chunks=[];
+  let size=0;
+  try{
+    for(;;){
+      let chunk;
+      try{chunk=await reader.read();}
+      catch{throw new Error("Package transfer interrupted. Request a new link.");}
+      if(session!==state.session){await reader.cancel().catch(()=>{});return;}
+      const {done,value}=chunk;
+      if(done)break;
+      size+=value.byteLength;
+      if(size>limit){await reader.cancel().catch(()=>{});throw new Error("Package exceeds 48 MiB.");}
+      chunks.push(value);
+    }
+  }finally{reader.releaseLock();}
+  const blob=new Blob(chunks,{type:"application/zip"});
+  if(!blob.size||blob.size>limit||await digestFile(blob)!==result.sha256.toLowerCase())
+    throw new Error("Package integrity check failed. No file was saved.");
+  if(session!==state.session)return;
+  const saved=destination ? await destination.saveBlob(blob) : await native.saveBlob(filename,blob);
+  if(session!==state.session)return;
+  if(saved?.cancelled){status("Package save cancelled.");return;}
+  if(!saved?.saved)throw new Error("Could not save the package.");
+  status("Verified package saved.","success");
+}
 function packageActionButton(label,action,id="",kind="secondary"){return `<button class="pa-btn ${kind} small" type="button" data-action="${esc(action)}"${id?` data-id="${esc(id)}"`:""}>${esc(label)}</button>`;}
 function packageMetric(label,value,icon,kind=""){return `<article class="pa-stat ${kind}"><div class="pa-stat-icon">${icon}</div><div><span>${esc(label)}</span><strong>${esc(value)}</strong></div></article>`;}
 function renderPackages(m){
@@ -933,7 +1005,7 @@ async function action(event){
     if(action==="release-gate"){const g=await api().runReleaseGate();status(g.ready?"Release gate passed.":"Release gate found conditions requiring attention.",g.ready?"success":"error");}
     if(action==="package-template-upload"){const file=$("#paPackageTemplateFile")?.files?.[0];if(!file)throw new Error("Choose a Neon repository ZIP first.");if(file.size<1024||file.size>48*1024*1024)throw new Error("Template ZIP must be between 1 KB and 48 MB.");if(!confirm("Validate and activate this ZIP for future school packages?"))return;status("Hashing and validating package template…");const hash=await digestFile(file),ticket=await packageApi().packageAction("create_template_upload",{filename:file.name,file_size:file.size});const uploaded=await fetch(ticket.token,{method:"PUT",headers:{"content-type":"application/zip"},body:file});if(!uploaded.ok)throw new Error("R2 template upload failed ("+uploaded.status+")");await packageApi().packageAction("activate_template_upload",{storage_path:ticket.storage_path,filename:file.name,client_validation_receipt:{archive_sha256:hash}});await loadPackages();status("Protected Neon package template activated.","success");return;}
     if(action==="package-generate"){if(!confirm("Generate a new signed package for this tenant? Any previous ready package for the tenant will be revoked."))return;await packageApi().packageAction("generate",{tenant_id:id});await loadPackages();status("Signed tenant package generated in R2.","success");return;}
-    if(action==="package-download"){const result=await packageApi().packageAction("download",{artifact_id:id}),a=document.createElement("a");a.href=result.url;a.download=result.filename||"Edusentia-Neon-Package.zip";a.rel="noopener";document.body.appendChild(a);a.click();a.remove();return;}
+    if(action==="package-download"){await downloadPlatformPackage(id);return;}
     if(action==="package-revoke"){const reason=prompt("Reason for revocation:","Superseded package");if(reason===null)return;await packageApi().packageAction("revoke",{artifact_id:id,reason});await loadPackages();status("Package revoked.","success");return;}
     if(action==="package-restore"){if(!confirm("Restore this revoked package as the tenant's ready package?"))return;await packageApi().packageAction("restore",{artifact_id:id});await loadPackages();status("Package restored.","success");return;}
     if(action==="package-delete"){if(!confirm("Permanently delete this revoked package object from R2?"))return;await packageApi().packageAction("delete",{artifact_id:id});await loadPackages();status("Revoked package deleted.","success");return;}
