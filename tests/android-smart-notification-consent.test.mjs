@@ -8,7 +8,7 @@ const js=read('frontend/native-smart-push-optin.js');
 const html=read('frontend/index.html');
 test('Android requests notification permission only after trusted main-frame explicit request',()=>{
  assert.match(native,/addWebMessageListener\(webView, "EdusentiaAndroidPush"/);
- assert.match(native,/Collections.singleton\("https:\/\/owusuduahephraim1.github.io"\)/);
+ assert.match(native,/Collections.singleton\("https:\/\/app\.edusentia\.com"\)/);
  assert.match(native,/!isMainFrame/);
  assert.match(native,/isEdusentiaUri\(Uri.parse\(view.getUrl\(\)\)\)/);
  assert.match(native,/if \(!"enable".equals\(type\)\) return/);
@@ -84,5 +84,9 @@ test('debug APK uses only isolated staging for navigation and both message bridg
  assert.ok(native.includes('HOME_URL = BuildConfig.DEBUG ? "https://" + STAGING_HOST'));
  assert.equal(native.split('BuildConfig.DEBUG ? Collections.singleton("https://" + STAGING_HOST)').length-1,2);
  assert.ok(native.includes('if (BuildConfig.DEBUG) return !isEdusentiaUri(uri);'));
- assert.ok(native.includes('uri.getPort() == -1 || uri.getPort() == 443'));
+ assert.ok(native.includes('uri.getEncodedAuthority()'));
+ assert.ok(native.includes('(host + ":443").equalsIgnoreCase(authority)'));
+ assert.equal(native.split('!isMainFrame || !isEdusentiaUri(origin)').length-1,2);
+ assert.equal(native.split('Collections.singleton("https://app.edusentia.com")').length-1,2);
+ assert.doesNotMatch(native,/github\.io/);
 });

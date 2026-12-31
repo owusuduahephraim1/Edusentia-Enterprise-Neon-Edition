@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 
 const read=p=>fs.readFileSync(p,"utf8");
-const URL="https://owusuduahephraim1.github.io/Edusentia-Enterprise-Neon-Edition/";
+const URL="https://app.edusentia.com/";
 const WINDOWS_URL="https://app.edusentia.com/";
 
 test("Neon Windows package stays separate from the Supabase native identity",()=>{
@@ -28,15 +28,19 @@ test("Neon Android package is independently installable and targets only the Neo
   assert.match(gradle,/com\.google\.android\.play:app-update:2\.1\.0/);
   assert.match(main,/AppUpdateManagerFactory\.create\(this\)/);
   assert.match(main,/AppUpdateType\.IMMEDIATE/);
-  assert.match(manifest,/android:host="owusuduahephraim1\.github\.io"/);
-  assert.match(manifest,/android:pathPrefix="\/Edusentia-Enterprise-Neon-Edition"/);
+  assert.match(manifest,/android:host="app\.edusentia\.com"/);
+  assert.match(manifest,/android:pathPrefix="\/"/);
 });
 
-test("native installer workflow produces MSI EXE and an installable APK",()=>{
+test("native installer workflow builds Windows installers and checks Android without permanent signing",()=>{
   const workflow=read(".github/workflows/native-installers.yml");
   assert.match(workflow,/Edusentia-Enterprise-Neon-Windows-x64\.msi/);
   assert.match(workflow,/Edusentia-Enterprise-Neon-Setup-x64\.exe/);
-  assert.match(workflow,/Edusentia-Enterprise-Neon-Android\.apk/);
+  const android=workflow.split("\n  android:\n")[1];
+  assert.ok(android);
+  assert.doesNotMatch(workflow,/secrets\s*[.\[]|KEYSTORE|KEY_PASSWORD/i);
+  assert.doesNotMatch(android,/upload-artifact/);
+  assert.match(android,/app-release-unsigned\.apk/);
   assert.match(workflow,/assembleRelease/);
   assert.match(workflow,/assembleDebug/);
 });
