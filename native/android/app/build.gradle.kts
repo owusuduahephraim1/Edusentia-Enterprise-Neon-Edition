@@ -37,8 +37,8 @@ android {
     applicationId = "app.edusentia.enterprise.neon"
     minSdk = 23
     targetSdk = 36
-    versionCode = 704002
-    versionName = "7.4.1-neon-r42"
+    versionCode = 707001
+    versionName = "7.7.0"
     // Adding these public Android IDs does not enable FCM auto-registration.
     if (firebaseIds.all { it.isNotEmpty() }) {
       resValue("string","google_app_id",firebaseAppId)
@@ -68,6 +68,8 @@ android {
 
 dependencies {
   implementation("com.google.android.play:app-update:2.1.0")
+  // WebKit 1.18.0, Core 1.20.0 and Messaging 26.0.3 require API 24.
+  // Core 1.20.0 also requires compileSdk 37 and AGP 9.1. Recheck before upgrading.
   // Secure, origin-checked WebMessageListener for native Save As file handling.
   implementation("androidx.webkit:webkit:1.15.0")
   implementation("androidx.core:core:1.16.0")

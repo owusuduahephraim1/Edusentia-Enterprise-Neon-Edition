@@ -2,7 +2,7 @@
 
 This Android shell opens the live Neon Edition:
 
-https://owusuduahephraim1.github.io/Edusentia-Enterprise-Neon-Edition/
+https://app.edusentia.com/
 
 It uses a separate Android identity from the Supabase edition so both editions can be installed independently.
 
@@ -78,3 +78,20 @@ not need a visible update control. Users may continue using Edusentia when
 offline or when no update is available. This removal requires a newer signed
 APK installed over the existing one, since native Android controls cannot be
 removed from an already installed binary by updating the website alone.
+
+## Official domain rollout
+
+Keep GitHub Pages online for existing Android clients. The release WebView uses
+the official app host. Debug builds use staging. Users may need to sign in again
+because browser storage belongs to each origin. Never copy cookies or tokens.
+
+1. Verify the hosted save adapter on both origins before distributing the APK.
+2. Use the permanent signing certificate and a version code above the live update
+   manifest. Install over a previous production build on a physical Android device.
+3. Test launch, MFA, links, uploads, PDF saves, notification consent and logout
+   with synthetic records. Verify update delivery from the old app.
+4. Publish only the tested binary after physical acceptance. For rollback keep
+   both sites up and use a higher version code with the previous shell.
+5. Before changing repository visibility, confirm old clients have migrated,
+   Windows updates and public downloads work without public release access,
+   and branch protection, deployment approvals and scanning remain available.
