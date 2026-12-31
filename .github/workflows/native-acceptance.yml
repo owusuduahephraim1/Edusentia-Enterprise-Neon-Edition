@@ -99,6 +99,10 @@ jobs:
           grep -Fx "Signer #1 certificate SHA-256 digest: $expected" verified
           rm -f candidate.apk candidate.apk.age test-age-key
   windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        installer: [nsis, msi]
     runs-on: windows-latest
     timeout-minutes: 40
     steps:
@@ -178,3 +182,69 @@ jobs:
           } finally {
             Remove-Item $key -Force -ErrorAction SilentlyContinue
           }
+      - name: Test in-place 7.6.0 upgrade on a disposable Windows runner
+        working-directory: native/windows
+        shell: pwsh
+        timeout-minutes: 10
+        env:
+          KIND: ${{ matrix.installer }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Requires fresh hosted runner' }
+          $isMsi = $env:KIND -eq 'msi'
+          if ($isMsi) {
+            $name = 'Edusentia-Enterprise-Neon-Windows-x64.msi'
+            $expected = '4924c23332189da704a99586b5439762ec9e5446c88399418ba5dfbb8e45b5fa'
+            $pattern = 'msi/*.msi'
+          } else {
+            $name = 'Edusentia-Enterprise-Neon-Setup-x64.exe'
+            $expected = '9e06b93f91fef50f07a6639cb848d588478335bc7f8c2c90b9f01420fa1719ff'
+            $pattern = 'nsis/*.exe'
+          }
+          $base = Join-Path $env:RUNNER_TEMP $name
+          Invoke-WebRequest "https://edusentia.com/downloads/$name" -OutFile $base -TimeoutSec 90
+          if ((Get-FileHash $base -Algorithm SHA256).Hash -ne $expected) { throw 'Unexpected first-party 7.6.0 bytes' }
+          $candidate = (Get-ChildItem "src-tauri/target/release/bundle/$pattern" -File).FullName
+          $product = 'Edusentia Enterprise Neon Edition'
+          $roots = @('HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*',
+                     'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*',
+                     'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*')
+          function Get-EdusentiaEntries {
+            Get-ItemProperty -Path $roots -ErrorAction SilentlyContinue |
+              Where-Object { $_.DisplayName -eq $product }
+          }
+          function Install-EdusentiaFixture([string]$file, [string]$version) {
+            if ($isMsi) {
+              $proc = Start-Process msiexec.exe -ArgumentList "/i `"$file`" /qn /norestart" -Wait -PassThru
+            } else {
+              $proc = Start-Process -FilePath $file -ArgumentList '/S' -Wait -PassThru
+            }
+            if ($proc.ExitCode -ne 0) { throw "Installer $version failed with $($proc.ExitCode)" }
+            $entries = @(Get-EdusentiaEntries)
+            $entries | Format-Table DisplayName, DisplayVersion, InstallLocation | Out-Host
+            if ($entries.Count -ne 1 -or $entries[0].DisplayVersion -notin @($version,"$version.0")) {
+              throw "Expected one registered installation of $version"
+            }
+            $files = @(foreach ($root in @($env:LOCALAPPDATA, $env:ProgramFiles, ${env:ProgramFiles(x86)})) {
+              Get-ChildItem -LiteralPath (Join-Path $root $product) -Filter 'edusentia-enterprise-neon.exe' -File -ErrorAction SilentlyContinue
+            })
+            if ($files.Count -ne 1) { throw 'Missing or duplicate installed executable' }
+            $info = $files[0].VersionInfo
+            Write-Host "Installed $($files[0].FullName) version $($info.ProductVersion)"
+            if ($info.ProductVersion -notin @($version,"$version.0")) { throw 'Installed product version mismatch' }
+            $script:installedPath = $files[0].FullName
+          }
+          if (@(Get-EdusentiaEntries).Count) { throw 'Expected a clean runner' }
+          Install-EdusentiaFixture $base '7.6.0'
+          $previousPath = $installedPath
+          $profile = Join-Path $env:LOCALAPPDATA 'app.edusentia.enterprise.neon\NativeWebView2Session'
+          New-Item -Path $profile -ItemType Directory -Force | Out-Null
+          $marker = Join-Path $profile 'synthetic-upgrade-check.txt'
+          $nonce = [guid]::NewGuid().ToString()
+          Set-Content $marker $nonce
+          Install-EdusentiaFixture $candidate '7.7.0'
+          if ($installedPath -ne $previousPath -or (Get-Content $marker -Raw).Trim() -ne $nonce) { throw 'Upgrade changed installation path or removed test data' }
+          $built = 'src-tauri/target/release/edusentia-enterprise-neon.exe'
+          if ((Get-FileHash $installedPath).Hash -ne (Get-FileHash $built).Hash) { throw 'Unexpected installed executable' }
+          Write-Host "Verified $env:KIND upgrade, single registration, exact binary and retained synthetic marker."
+          Write-Host "Candidate publisher status $((Get-AuthenticodeSignature $candidate).Status). Disposable updater identity only."
