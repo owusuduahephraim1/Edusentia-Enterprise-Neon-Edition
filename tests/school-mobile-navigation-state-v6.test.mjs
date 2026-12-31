@@ -38,3 +38,26 @@ test("Phase 6 busts only the application shell JS while preserving finance and P
  assert.match(sw,/edusentia-neon-v58-short-student-aliases-v1/);
  assert.match(html,/verify-card\.html/);
 });
+
+test("Android Back dismisses the drawer first and preserves edited SBA marks on cancellation",async()=>{
+ const {runInNewContext}=await import("node:vm");
+ const app=read("frontend/app.js");
+ const source=app.slice(app.indexOf("  const androidBack="),app.indexOf("  // Keep the school mobile drawer"));
+ const state={view:"dashboard",session:{}};
+ let back,open=false,dirty=false,confirmations=0,armed=0;
+ const env={
+   state,platformMode:false,window:{navigator:{userAgent:"Android"},addEventListener:(name,fn)=>{if(name==="popstate")back=fn}},
+   history:{pushState(){armed++}},MutationObserver:class{observe(){}},
+   document:{body:{},querySelectorAll:()=>[],querySelector:selector=>selector.includes(".is-dirty")&&dirty},
+   byId:()=>({classList:{contains:()=>open}}),dismissSchoolDrawer(){open=false},
+   confirmAction:async()=>{confirmations++;return false},
+   navigate(view){state.rememberView(view);state.view=view}
+ };
+ runInNewContext(source,env);
+ env.navigate("reports");env.navigate("sba_scores");env.navigate("sba_scores");
+ assert.equal(armed,1);
+ open=true;await back();assert.equal(open,false);assert.equal(state.view,"sba_scores");
+ dirty=true;await back();assert.equal(confirmations,1);assert.equal(state.view,"sba_scores");
+ dirty=false;await back();assert.equal(state.view,"reports");
+ await back();assert.equal(state.view,"dashboard");assert.equal(state.priorViews.length,0);
+});

@@ -282,7 +282,7 @@ EdusentiaApi.request=async(u,o={})=>{
  if(u.includes('archive-records')||!u.includes('/sba/'))return req(u,o);
  let a=o.body||Object.fromEntries(new URL(u,'https://school.invalid').searchParams),l=links.find(x=>x.subject_id===a.subject_id)||links[0],k=l.subject_id;
  if(u.endsWith('/context'))return {result:{...config,enabled:true,assignments:links,scopes:links}};
- if(u.includes('/roster'))return {result:{writable:idx===2||idx===3,components,submission:db.submitted[k],rows:rows.filter(s=>enrolled(s,l)).map(s=>({...s,report_status:s.status,raw_scores:result(s,l).raw_scores,report_id:s.id,report_version:1,total_score:result(s,l).total_score}))}};
+ if(u.includes('/roster'))return {result:{writable:idx===2||idx===3,components,submission:db.submitted[k],rows:rows.filter(s=>enrolled(s,l)).map(s=>({...s,report_status:s.status,raw_scores:result(s,l).raw_scores,report_id:s.id,report_version:1,total_score:result(s,l).total_score,grade:result(s,l).grade}))}};
  if(u.endsWith('/save')){let s=rows.find(x=>x.id===a.enrollment_id);if(!s||!enrolled(s,l)||![2,3].includes(idx))throw Error('Unavailable for this roster.');let raw=result(s,l).raw_scores;for(const c of a.components)raw[c.component_id]=c.raw_score;db.scores[s.id+k]=raw;commit();editor(s);return {result:{saved:true,report_id:s.id,report_version:2,...result(s,l)}}}
  if(/\/(submit|review)$/.test(u)){db.submitted[k]={status:a.decision||'submitted',version:1};commit();return {result:db.submitted[k]}}
  throw Error('Unavailable in this demo.')

@@ -217,7 +217,7 @@
          button.getAttribute("aria-hidden")==="true"||button.style.display==="none"||
          event.defaultPrevented)return;
       const item=registerExternalNavButton(button);if(!item)return;
-      state.view=item.view;
+      state.rememberView?.(item.view);state.view=item.view;
       setSchoolMobileNav(false);
       nav.querySelectorAll(".nav-item").forEach(node=>{node.classList.remove("active");node.setAttribute("aria-current","false");});
       button.classList.add("active");button.setAttribute("aria-current","page");
@@ -552,6 +552,8 @@
   }
   function applyLoginBrand(school){
     const tenant=school||null;state.loginSchool=tenant;const tenantMode=Boolean(tenant?.tenant_code);
+    const label=byId("loginIdentifierLabel");
+    if(label)label.textContent=tenantMode&&tenant.institution_type==="senior_high"?"Email or SHS admission number":"Email";
     byId("authBrandName").textContent=tenantMode?(tenant.school_name||tenant.short_name||tenant.tenant_code):"Edusentia";
     byId("authBrandTagline").textContent=tenantMode?["Student Academic Service",tenant.public_school_code].filter(Boolean).join(" · "):"The Academic Operations Platform";
     byId("authBrandLogo").alt=tenantMode?(tenant.school_name||"School"):"Edusentia";
@@ -684,6 +686,7 @@
   }
 
   async function enter(session){
+    state.priorViews=[];
     state.session=session;
     state.access=session?.access||null;
     if(state.access?.mode==="restricted"){
@@ -800,8 +803,69 @@
     setTimeout(()=>byId("requiredPassword")?.focus(),0);
   }
 
+  // Android WebView delegates system Back to goBack(). Keep a single same-document
+  // entry while there is something to dismiss. Route names stay in this session.
+  const androidBack=/Android/i.test(window.navigator?.userAgent||"")&&!platformMode;
+  state.priorViews=[];
+  let returningTo=null,backArmed=false;
+  function armBack(){
+    if(!androidBack||!state.session||backArmed)return;
+    try{
+      history.pushState({...history.state,schoolBack:true},"");
+      backArmed=true;
+    }catch{/* Navigation still works if the host disables the history API. */}
+  }
+  function rememberView(next){
+    if(!androidBack||!state.session||next===state.view)return;
+    if(returningTo===next)return;
+    if(next==="dashboard"){state.priorViews.length=0;return;}
+    state.priorViews.push(state.view);
+    if(state.priorViews.length>60)state.priorViews.shift();
+    armBack();
+  }
+  if(androidBack){
+    state.rememberView=rememberView;
+    const sidebar=byId("sidebar");
+    if(sidebar)new MutationObserver(()=>{
+      if(sidebar.classList.contains("open"))armBack();
+    }).observe(sidebar,{attributes:true,attributeFilter:["class"]});
+    const dialog=()=>document.activeElement?.closest("dialog[open]")||Array.from(document.querySelectorAll("dialog[open]")).pop();
+    const menu=()=>document.querySelector("#appShell details[open] > summary[aria-haspopup],#appShell details.teacher-menu[open] > summary");
+    new MutationObserver(()=>{if(dialog()||menu())armBack()}).observe(document.body,{subtree:true,attributes:true,attributeFilter:["open"]});
+    window.addEventListener("popstate",async()=>{
+      if(!backArmed||!state.session)return;
+      backArmed=false;
+      const modal=dialog(),drawer=byId("sidebar")?.classList.contains("open");
+      if(modal?.querySelector("#requiredPasswordForm")){armBack();return;}
+      if(modal){
+        if(typeof modal.requestClose==="function")modal.requestClose();
+        else if(modal.dispatchEvent(new Event("cancel",{cancelable:true}))&&modal.open)modal.close();
+      }else if(drawer){
+        dismissSchoolDrawer();
+      }else if(menu()){
+        const summary=menu();
+        summary.parentElement.open=false;
+        summary.focus();
+      }else if(state.priorViews.length){
+        const session=state.session,view=state.view;
+        if(document.querySelector("#sbaGrid .is-dirty")){
+          const discard=await confirmAction("Discard unsaved marks and go back?",{confirmLabel:"Discard marks"});
+          if(session!==state.session||view!==state.view)return;
+          if(!discard){armBack();return;}
+        }
+        returningTo=state.priorViews.pop();
+        try{void navigate(returningTo)}finally{returningTo=null}
+      }
+      if(state.priorViews.length||dialog()||menu()||byId("sidebar")?.classList.contains("open"))armBack();
+    });
+  }
+
   // Keep the school mobile drawer and its accessible state synchronized for
   // every tenant role, including externally registered school workspaces.
+  function dismissSchoolDrawer(){
+    setSchoolMobileNav(false);
+    byId("menuButton")?.focus();
+  }
   function setSchoolMobileNav(open=false){
     const sidebar=byId("sidebar"),button=byId("menuButton");
     const active=Boolean(open)&&window.innerWidth<=820;
@@ -860,7 +924,7 @@
     const revision=++navigationRevision;
     const external=externalNavForCurrentSession(id);
     if(external){
-      state.view=external.view;
+      state.rememberView?.(external.view);state.view=external.view;
       beginExternalWorkspaceLoading(external.label);
       setSchoolMobileNav(false);
       const selector=`[data-edusentia-external-view="${CSS.escape(external.view)}"]`;
@@ -872,6 +936,7 @@
     }
     const ownAccount=id==="my_account"&&state.session&&state.boot&&!state.boot.profile?.must_change_password&&window.EdusentiaMyAccount;
     const item=ownAccount?{id,label:"My Account",subtitle:state.boot.tenant?.name||"",render:ownAccount}:orderedNavItems().find(entry=>entry.id===id)||orderedNavItems()[0]||NAV.find(entry=>entry.id==="dashboard");
+    state.rememberView?.(item.id);
     endExternalWorkspaceLoading();
     state.view=item.id;
     byId("pageTitle").textContent=item.label;
@@ -1399,6 +1464,9 @@
     const tenantCode=String(fd.get("tenantCode")||byId("tenantCodeFallback")?.value||"").trim().toUpperCase();
     button.disabled=true;
     try{
+      if(!String(fd.get("email")).includes("@")&&(platformMode||state.loginSchool?.institution_type==="basic_jhs")){
+        message("Enter your email address to sign in.","error");byId("email")?.focus();return;
+      }
       if(!String(fd.get("email")).includes("@")&&!tenantCode){
         byId("tenantCodeField").classList.remove("hidden");byId("tenantCodeFallback").focus();
         message("Enter your school code to sign in with an SHS admission number.","error");return;
@@ -1564,8 +1632,7 @@
   byId("menuButton")?.addEventListener("click",()=>setSchoolMobileNav(!byId("sidebar")?.classList.contains("open")));
   document.addEventListener("keydown",event=>{
     if(event.key!=="Escape"||!byId("sidebar")?.classList.contains("open"))return;
-    setSchoolMobileNav(false);
-    byId("menuButton")?.focus();
+    dismissSchoolDrawer();
   });
   window.addEventListener("resize",()=>{
     if(window.innerWidth>820)setSchoolMobileNav(false);
