@@ -117,3 +117,18 @@ test("A failed transfer never displays the ticket URL or opens a writer",async()
   await assert.rejects(f.run(),{message:"Package download failed. Request a new link."});
   assert.deepEqual(f.calls,["picker","ticket"]);
 });
+
+test("Oversized and expired transfers stop without reading or reporting the signed URL",async()=>{
+  for(const expire of [true,false]){
+    const f=fixture();
+    f.ctx.fetch=async link=>{
+      if(expire)f.ctx.state.session=null;
+      return new Response(new ReadableStream({
+        cancel(){f.calls.push("cancel");throw new Error(link);}
+      }),{headers:{"content-type":"application/zip","content-length":expire?"100":"50331649"}});
+    };
+    if(expire)await f.run();
+    else await assert.rejects(f.run(),{message:"Package download failed. Request a new link."});
+    assert.deepEqual(f.calls,["cancel"]);
+  }
+});

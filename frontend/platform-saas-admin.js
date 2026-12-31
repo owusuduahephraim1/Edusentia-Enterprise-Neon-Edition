@@ -269,7 +269,7 @@ async function downloadPlatformPackage(id){
   const native=window.EdusentiaNativeDownloads;
   let destination;
   if(native?.supported && native.windowsPickerAvailable && native.prepareSave){
-    // WebView2 requires user activation. Keep the single-use ticket out of the picker wait.
+    // WebView2 requires user activation. Request the short-lived link only after selection.
     const artifact=state.packageModel?.artifacts?.find(a=>a.id===id && a.status==="ready");
     const suggested=artifact?.filename||"Edusentia-Neon-Package.zip";
     destination=native.prepareSave(suggested,"application/zip");
@@ -280,7 +280,7 @@ async function downloadPlatformPackage(id){
     if(session!==state.session)return;
   }
   const result=await packageApi().packageAction("download",{artifact_id:id});
-  if(!session||session!==state.session)return;
+  if(session!==state.session)return;
   let url;
   try{url=new URL(result.url);}
   catch{throw new Error("Unexpected package download link.");}
@@ -303,8 +303,13 @@ async function downloadPlatformPackage(id){
     throw new Error("Package download failed. Request a new link.");
   }
   const limit=48*1024*1024;
-  if(!response.ok||!response.body||response.headers.get("content-type")?.split(";")[0]!=="application/zip"||
-     Number(response.headers.get("content-length"))>limit)throw new Error("Package download failed. Request a new link.");
+  if(session!==state.session||!response.ok||!response.body||
+     response.headers.get("content-type")?.split(";")[0]!=="application/zip"||
+     Number(response.headers.get("content-length"))>limit){
+    try{await response.body?.cancel();}catch{}
+    if(session!==state.session)return;
+    throw new Error("Package download failed. Request a new link.");
+  }
   const reader=response.body.getReader(),chunks=[];
   let size=0;
   try{
@@ -312,11 +317,11 @@ async function downloadPlatformPackage(id){
       let chunk;
       try{chunk=await reader.read();}
       catch{throw new Error("Package transfer interrupted. Request a new link.");}
-      if(session!==state.session){await reader.cancel();return;}
+      if(session!==state.session){await reader.cancel().catch(()=>{});return;}
       const {done,value}=chunk;
       if(done)break;
       size+=value.byteLength;
-      if(size>limit){await reader.cancel();throw new Error("Package exceeds 48 MiB.");}
+      if(size>limit){await reader.cancel().catch(()=>{});throw new Error("Package exceeds 48 MiB.");}
       chunks.push(value);
     }
   }finally{reader.releaseLock();}
