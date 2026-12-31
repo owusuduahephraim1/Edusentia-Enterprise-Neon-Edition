@@ -1,0 +1,265 @@
+name: Native 7.7.0 acceptance rehearsal
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/native-acceptance.yml'
+      - 'scripts/native-acceptance/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: native-rehearsal-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 804973836c653a0a18b5c2f1944cee173eaca7d3
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: acceptance
+          sparse-checkout: docs/native-acceptance
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+          cache-disabled: true
+      - name: Validate Android version and origin
+        run: |
+          set -euo pipefail
+          node --test tests/android-smart-notification-consent.test.mjs tests/android-smart-notification-receiver.test.mjs tests/android-apk-updates.test.mjs tests/native-installers-parity.test.mjs tests/native-document-downloads.test.mjs
+          curl -fsS --max-time 30 https://edusentia.com/downloads/android-update.json > "$RUNNER_TEMP/current.json"
+          jq -e '.packageName=="app.edusentia.enterprise.neon" and (.versionCode|type)=="number" and .versionCode>0 and .versionCode<707000' "$RUNNER_TEMP/current.json"
+          grep -Fq 'https://app.edusentia.com/' native/android/app/src/main/java/app/edusentia/enterprise/neon/MainActivity.java
+      - name: Build release variant without production credentials
+        working-directory: native/android
+        run: |
+          set -euo pipefail
+          sed -i -E 's/versionCode = [0-9]+/versionCode = 707000/;s/versionName = "[^"]+"/versionName = "7.7.0"/' app/build.gradle.kts
+          gradle :app:assembleRelease --no-daemon
+      - name: Rehearse detached signing and verify packaged origin
+        shell: bash
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          apk=native/android/app/build/outputs/apk/release/app-release-unsigned.apk
+          cd "$GITHUB_WORKSPACE"
+          key="$RUNNER_TEMP/fixture.jks"
+          trap 'rm -f "$key"' EXIT
+          keytool -genkeypair -keystore "$key" -alias fixture -storepass temporary -keyalg RSA -validity 1 -dname 'CN=CI Fixture Only'
+          expected=$(keytool -exportcert -keystore "$key" -storepass temporary -alias fixture | sha256sum | cut -d' ' -f1)
+          test "$expected" != 7b85fc220acf4c96532b90de72b3b05d85266696edb0e9e3bbbf52ceaf334d8c
+          "$tools/apksigner" sign --ks "$key" --ks-pass pass:temporary --out "$RUNNER_TEMP/test.apk" "$apk"
+          "$tools/apksigner" verify --verbose --print-certs "$RUNNER_TEMP/test.apk" > "$RUNNER_TEMP/cert"
+          grep -Fx "Signer #1 certificate SHA-256 digest: $expected" "$RUNNER_TEMP/cert"
+          "$tools/aapt" dump badging "$RUNNER_TEMP/test.apk" > "$RUNNER_TEMP/info"
+          grep -F "package: name='app.edusentia.enterprise.neon' versionCode='707000' versionName='7.7.0'" "$RUNNER_TEMP/info"
+          "$tools/aapt" dump xmltree "$RUNNER_TEMP/test.apk" AndroidManifest.xml > "$RUNNER_TEMP/tree"
+          grep -F 'android:host' "$RUNNER_TEMP/tree" | grep -F '"app.edusentia.com"'
+          ! grep -F 'github.io' "$RUNNER_TEMP/tree" || exit 1
+          sudo apt-get update -qq
+          sudo apt-get install -y python3-yaml
+          export GOBIN="$RUNNER_TEMP/age-tools"
+          go install filippo.io/age/cmd/...@v1.4.0
+          echo "$GOBIN" >> "$GITHUB_PATH"
+          export PATH="$GOBIN:$PATH"
+          python3 - <<'PY'
+          import yaml, pathlib, os
+          cfg = yaml.safe_load(pathlib.Path("acceptance/docs/native-acceptance/android-770.yml.template").read_text())
+          steps = cfg["jobs"]["candidate"]["steps"]
+          validate, = [s for s in steps if s.get("name") == "Validate tester recipient"]
+          pathlib.Path(os.environ["RUNNER_TEMP"], "validate.sh").write_text(validate["run"])
+          sign, = [s for s in steps if s.get("name") == "Sign and encrypt"]
+          assert sign["env"]["EXPECTED"] == "7b85fc220acf4c96532b90de72b3b05d85266696edb0e9e3bbbf52ceaf334d8c"
+          pathlib.Path(os.environ["RUNNER_TEMP"], "sign.sh").write_text(sign["run"])
+          PY
+          age-keygen -o "$RUNNER_TEMP/test-age-key"
+          export RECIPIENT KEYSTORE STORE_PASS=temporary KEY_PASS=temporary KEY_ALIAS=fixture
+          RECIPIENT=$(age-keygen -y "$RUNNER_TEMP/test-age-key")
+          bash "$RUNNER_TEMP/validate.sh"
+          if RECIPIENT="${RECIPIENT%?}" bash "$RUNNER_TEMP/validate.sh" 2>/dev/null; then exit 1; fi
+          echo "Verified hybrid recipient and rejected truncated input"
+          KEYSTORE=$(base64 -w0 "$key")
+          if EXPECTED=7b85fc220acf4c96532b90de72b3b05d85266696edb0e9e3bbbf52ceaf334d8c bash "$RUNNER_TEMP/sign.sh"; then exit 1; fi
+          test ! -e "$RUNNER_TEMP/candidate.apk.age"
+          export GITHUB_STEP_SUMMARY="$RUNNER_TEMP/summary"
+          EXPECTED="$expected" bash "$RUNNER_TEMP/sign.sh"
+          cd "$RUNNER_TEMP"
+          age -d -i test-age-key -o candidate.apk candidate.apk.age
+          sha256sum -c summary
+          "$tools/apksigner" verify --print-certs candidate.apk > verified
+          grep -Fx "Signer #1 certificate SHA-256 digest: $expected" verified
+          rm -f candidate.apk candidate.apk.age test-age-key
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        installer: [nsis, msi]
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: d391d7bfb06493a09762ea2a582595c99bc41e53
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Validate update feed and configure disposable identity
+        working-directory: native/windows
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          npm install --ignore-scripts --no-audit --no-fund
+          if ($LASTEXITCODE) { throw "Tauri installation failed" }
+          $key = Join-Path $env:RUNNER_TEMP fixture
+          npx --no-install tauri signer generate -p temporary -w $key | Out-Null
+          if ($LASTEXITCODE) { throw "Fixture generation failed" }
+          $config = Get-Content src-tauri/tauri.release.template.json -Raw | ConvertFrom-Json
+          if ($config.plugins.updater.endpoints.Count -ne 1 -or $config.plugins.updater.endpoints[0] -cne 'https://edusentia.com/downloads/windows/latest.json') { throw "Unexpected endpoint" }
+          if ($config.app.windows[0].dataDirectory -ne "NativeWebView2Session") { throw "Missing dedicated profile" }
+          $config.version = '7.7.0'
+          $config.plugins.updater.pubkey = (Get-Content "$key.pub" -Raw).Trim()
+          $config | ConvertTo-Json -Depth 40 | Set-Content src-tauri/tauri.conf.json -Encoding utf8
+          $cargo = Get-Content src-tauri/Cargo.toml -Raw
+          $cargo -replace '(?m)^version = "[^"]+"','version = "7.7.0"' | Set-Content src-tauri/Cargo.toml -Encoding utf8
+          npm pkg set version=7.7.0
+      - name: Compile updater-enabled installers and check signature outputs
+        working-directory: native/windows
+        shell: pwsh
+        env:
+          EDUSENTIA_NEON_ENABLE_NATIVE_UPDATER: '1'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $key = Join-Path $env:RUNNER_TEMP fixture
+          try {
+            $env:TAURI_SIGNING_PRIVATE_KEY = (Get-Content $key -Raw).Trim()
+            $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = 'temporary'
+            npm run build
+            if ($LASTEXITCODE) { throw "Installer build failed" }
+            foreach ($pattern in @('nsis/*.exe','msi/*.msi')) {
+              $files = @(Get-ChildItem "src-tauri/target/release/bundle/$pattern" -File)
+              if ($files.Count -ne 1) { throw "Missing or ambiguous installer" }
+              $file = $files[0]
+              if ($file.Length -lt 100000 -or $file.Length -gt 25MB) { throw "Outside Pages limits" }
+              $signature = Get-Content ($file.FullName + '.sig') -Raw
+              $decoded = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($signature))
+              if (!$decoded.StartsWith('untrusted comment:')) { throw "Expected Tauri signature" }
+              # Check both positive and negative cases against actual bundle bytes.
+              @'
+          const fs = require("node:fs")
+          const crypto = require("node:crypto")
+          const [pub, file] = process.argv.slice(2)
+          function record(path) {
+            const raw = Buffer.from(fs.readFileSync(path, "utf8").trim(), "base64")
+            return Buffer.from(raw.toString().split(/\r?\n/)[1], "base64")
+          }
+          const pk = record(pub), sig = record(file + ".sig")
+          if (pk.length !== 42 || sig.length !== 74 || !pk.subarray(2,10).equals(sig.subarray(2,10))) throw Error("Unexpected signing identity")
+          const publicKey = crypto.createPublicKey({format:"jwk",key:{kty:"OKP",crv:"Ed25519",x:pk.subarray(10).toString("base64url")}})
+          const bytes = fs.readFileSync(file)
+          function valid() {
+            const alg = sig.subarray(0,2).toString()
+            if (!["Ed","ED"].includes(alg)) throw Error("Unexpected signature type")
+            const message = alg === "ED" ? crypto.createHash("blake2b512").update(bytes).digest() : bytes
+            return crypto.verify(null, message, publicKey, sig.subarray(10))
+          }
+          if (!valid()) throw Error("Bad installer signature")
+          bytes[0] ^= 1
+          if (valid()) throw Error("Altered bytes accepted")
+          console.log("Verified updater signature and rejected modified bytes:", file)
+          '@ | node - "$key.pub" $file.FullName
+              if ($LASTEXITCODE) { throw "Updater verification failed" }
+              Get-FileHash -Algorithm SHA256 $file.FullName
+            }
+          } finally {
+            Remove-Item $key -Force -ErrorAction SilentlyContinue
+          }
+      - name: Test in-place 7.6.0 upgrade on a disposable Windows runner
+        working-directory: native/windows
+        shell: pwsh
+        timeout-minutes: 10
+        env:
+          KIND: ${{ matrix.installer }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Requires fresh hosted runner' }
+          $isMsi = $env:KIND -eq 'msi'
+          if ($isMsi) {
+            $name = 'Edusentia-Enterprise-Neon-Windows-x64.msi'
+            $expected = '4924c23332189da704a99586b5439762ec9e5446c88399418ba5dfbb8e45b5fa'
+            $pattern = 'msi/*.msi'
+          } else {
+            $name = 'Edusentia-Enterprise-Neon-Setup-x64.exe'
+            $expected = '9e06b93f91fef50f07a6639cb848d588478335bc7f8c2c90b9f01420fa1719ff'
+            $pattern = 'nsis/*.exe'
+          }
+          $base = Join-Path $env:RUNNER_TEMP $name
+          Invoke-WebRequest "https://edusentia.com/downloads/$name" -OutFile $base -TimeoutSec 90
+          if ((Get-FileHash $base -Algorithm SHA256).Hash -ne $expected) { throw 'Unexpected first-party 7.6.0 bytes' }
+          $candidate = (Get-ChildItem "src-tauri/target/release/bundle/$pattern" -File).FullName
+          $product = 'Edusentia Enterprise Neon Edition'
+          $roots = @('HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*',
+                     'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*',
+                     'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*')
+          function Get-EdusentiaEntries {
+            Get-ItemProperty -Path $roots -ErrorAction SilentlyContinue |
+              Where-Object { $_.DisplayName -eq $product }
+          }
+          function Install-EdusentiaFixture([string]$file, [string]$version) {
+            if ($isMsi) {
+              $proc = Start-Process msiexec.exe -ArgumentList "/i `"$file`" /qn /norestart" -Wait -PassThru
+            } else {
+              $proc = Start-Process -FilePath $file -ArgumentList '/S' -Wait -PassThru
+            }
+            if ($proc.ExitCode -ne 0) { throw "Installer $version failed with $($proc.ExitCode)" }
+            $entries = @(Get-EdusentiaEntries)
+            $entries | Format-Table DisplayName, DisplayVersion, InstallLocation | Out-Host
+            if ($entries.Count -ne 1 -or $entries[0].DisplayVersion -notin @($version,"$version.0")) {
+              throw "Expected one registered installation of $version"
+            }
+            $files = @(foreach ($root in @($env:LOCALAPPDATA, $env:ProgramFiles, ${env:ProgramFiles(x86)})) {
+              Get-ChildItem -LiteralPath (Join-Path $root $product) -Filter 'edusentia-enterprise-neon.exe' -File -ErrorAction SilentlyContinue
+            })
+            if ($files.Count -ne 1) { throw 'Missing or duplicate installed executable' }
+            $info = $files[0].VersionInfo
+            Write-Host "Installed $($files[0].FullName) version $($info.ProductVersion)"
+            if ($info.ProductVersion -notin @($version,"$version.0")) { throw 'Installed product version mismatch' }
+            $script:installedPath = $files[0].FullName
+          }
+          if (@(Get-EdusentiaEntries).Count) { throw 'Expected a clean runner' }
+          Install-EdusentiaFixture $base '7.6.0'
+          $previousPath = $installedPath
+          $profile = Join-Path $env:LOCALAPPDATA 'app.edusentia.enterprise.neon\NativeWebView2Session'
+          New-Item -Path $profile -ItemType Directory -Force | Out-Null
+          $marker = Join-Path $profile 'synthetic-upgrade-check.txt'
+          $nonce = [guid]::NewGuid().ToString()
+          Set-Content $marker $nonce
+          Install-EdusentiaFixture $candidate '7.7.0'
+          if ($installedPath -ne $previousPath -or (Get-Content $marker -Raw).Trim() -ne $nonce) { throw 'Upgrade changed installation path or removed test data' }
+          $built = 'src-tauri/target/release/edusentia-enterprise-neon.exe'
+          # Tauri patches the first bundle type marker, then restores the raw build.
+          # Compare the full installed image with that exact expected transformation.
+          @'
+          const fs = require('node:fs')
+          const [raw, installed, type] = process.argv.slice(2)
+          const expected = fs.readFileSync(raw)
+          const actual = fs.readFileSync(installed)
+          const offset = expected.indexOf('__TAURI_BUNDLE_TYPE_VAR_UNK')
+          if (offset < 0) throw Error('No Tauri bundle marker in raw build')
+          const tag = {msi:'MSI',nsis:'NSS'}[type]
+          if (!tag) throw Error('Unknown bundle')
+          expected.write('__TAURI_BUNDLE_TYPE_VAR_' + tag, offset, 'ascii')
+          if (!actual.equals(expected)) throw Error('Unexpected installed bytes outside expected bundle transformation')
+          console.log('Exact match with Tauri bundle marker',tag)
+          '@ | node - $built $installedPath $env:KIND
+          if ($LASTEXITCODE) { throw 'Unexpected installed executable' }
+          Write-Host "Verified $env:KIND upgrade, single registration, exact binary and retained synthetic marker."
+          Write-Host "Candidate publisher status $((Get-AuthenticodeSignature $candidate).Status). Disposable updater identity only."
