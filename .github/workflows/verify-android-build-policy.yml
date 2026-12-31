@@ -51,4 +51,7 @@ jobs:
           for variant in ("debug","release"):
               report=ET.parse(f"app/build/reports/lint-results-{variant}.xml")
               print(variant,dict(Counter(i.attrib["severity"] for i in report.findall("issue"))))
+              for issue in report.findall("issue"):
+                  loc=issue.find("location")
+                  print(variant,issue.get("id"),loc.get("file","").split("/")[-1] if loc is not None else "-",loc.get("line","-") if loc is not None else "-")
           PY
