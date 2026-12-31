@@ -7,7 +7,8 @@
     const css=document.createElement("link"),js=document.createElement("script");
     css.rel="stylesheet";css.href="school-admin.css?v=1";
     js.src="school-admin.js?v=1";
-    document.head.append(css,js);
+    if(!document.getElementById("schoolWorkspaceStyles"))document.head.append(css);
+    document.head.append(js);
   }
   function attach(content,bar){
     if(!content || !bar)return;

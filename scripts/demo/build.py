@@ -41,6 +41,9 @@ def build(frontend):
         refs = re.findall(fr'<{tag}\b[^>]*?\b{attr}=["\x27]([^"?\x27]+)', source, re.I)
         if key == 'styles':
             refs = [ref for ref in refs if ref.endswith('.css')]
+            # The school stylesheet is already embedded last, including for older releases.
+            if refs[-1:] == ['school-admin.css']:
+                refs.pop()
         require(refs == ASSETS[key], 'Review changed demo dependencies: ' + key + ' ' + str(set(refs)^set(ASSETS[key])))
     css = ''.join(read(n) for n in ASSETS['styles'] if n != 'native-smart-push-optin.css') + read('school-admin.css')
     css = re.sub(r'url\([^)]*\)', 'none', css)
@@ -80,6 +83,11 @@ def build(frontend):
             require(not dest.exists(), name)
             dest.write_text(read(name).replace('</script', r'<\/script') + '\n')
             files.append(dest)
+        # Normalize the old loader for the same offline patch during rollout.
+        loader = Path(temp) / 'enterprise-sticky-headers-v8.js'
+        loader.write_text(loader.read_text().replace(
+            '    if(!document.getElementById("schoolWorkspaceStyles"))document.head.append(css);\n    document.head.append(js);',
+            '    document.head.append(css,js);'))
         try:
             # During rollout the public workflow also tests the last verified app.
             # Only that pre-fix build needs the old family adapter.
