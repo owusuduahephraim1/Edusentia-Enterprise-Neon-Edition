@@ -217,7 +217,7 @@
          button.getAttribute("aria-hidden")==="true"||button.style.display==="none"||
          event.defaultPrevented)return;
       const item=registerExternalNavButton(button);if(!item)return;
-      rememberView(item.view);state.view=item.view;
+      state.rememberView?.(item.view);state.view=item.view;
       setSchoolMobileNav(false);
       nav.querySelectorAll(".nav-item").forEach(node=>{node.classList.remove("active");node.setAttribute("aria-current","false");});
       button.classList.add("active");button.setAttribute("aria-current","page");
@@ -824,6 +824,7 @@
     armBack();
   }
   if(androidBack){
+    state.rememberView=rememberView;
     const dialog=()=>document.activeElement?.closest("dialog[open]")||Array.from(document.querySelectorAll("dialog[open]")).pop();
     const menu=()=>document.querySelector("#appShell details[open] > summary[aria-haspopup],#appShell details.teacher-menu[open] > summary");
     new MutationObserver(()=>{if(dialog()||menu())armBack()}).observe(document.body,{subtree:true,attributes:true,attributeFilter:["open"]});
@@ -920,7 +921,7 @@
     const revision=++navigationRevision;
     const external=externalNavForCurrentSession(id);
     if(external){
-      rememberView(external.view);state.view=external.view;
+      state.rememberView?.(external.view);state.view=external.view;
       beginExternalWorkspaceLoading(external.label);
       setSchoolMobileNav(false);
       const selector=`[data-edusentia-external-view="${CSS.escape(external.view)}"]`;
@@ -932,7 +933,7 @@
     }
     const ownAccount=id==="my_account"&&state.session&&state.boot&&!state.boot.profile?.must_change_password&&window.EdusentiaMyAccount;
     const item=ownAccount?{id,label:"My Account",subtitle:state.boot.tenant?.name||"",render:ownAccount}:orderedNavItems().find(entry=>entry.id===id)||orderedNavItems()[0]||NAV.find(entry=>entry.id==="dashboard");
-    rememberView(item.id);
+    state.rememberView?.(item.id);
     endExternalWorkspaceLoading();
     state.view=item.id;
     byId("pageTitle").textContent=item.label;

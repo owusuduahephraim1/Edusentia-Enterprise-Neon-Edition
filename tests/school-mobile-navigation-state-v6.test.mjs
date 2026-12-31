@@ -51,7 +51,7 @@ test("Android Back dismisses the drawer first and preserves edited SBA marks on 
    document:{body:{},querySelectorAll:()=>[],querySelector:selector=>selector.includes(".is-dirty")&&dirty},
    byId:()=>({classList:{contains:()=>open}}),dismissSchoolDrawer(){open=false},
    confirmAction:async()=>{confirmations++;return false},
-   navigate(view){env.rememberView(view);state.view=view}
+   navigate(view){state.rememberView(view);state.view=view}
  };
  runInNewContext(source,env);
  env.navigate("reports");env.navigate("sba_scores");env.navigate("sba_scores");
