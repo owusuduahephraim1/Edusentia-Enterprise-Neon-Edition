@@ -48,10 +48,12 @@ test("Windows browser fallback uses an origin-scoped, argument-free native actio
   assert.doesNotMatch(login,/invoke\("open_secure_browser_workspace",\s*\{/);
 });
 
-test("Android legacy site remains isolated and Windows native adapter accepts only its official domain",()=>{
+test("Android supports its legacy project path and the shared official app origin",()=>{
   assert.match(nativeAdapter,/const LEGACY_ANDROID_ORIGIN = "https:\/\/owusuduahephraim1\.github\.io"/);
-  assert.match(nativeAdapter,/const OFFICIAL_WINDOWS_ORIGIN = "https:\/\/app\.edusentia\.com"/);
-  assert.match(nativeAdapter,/const android = legacy &&/);
+  assert.match(nativeAdapter,/const OFFICIAL_APP_ORIGIN = "https:\/\/app\.edusentia\.com"/);
+  assert.match(nativeAdapter,/const android = trusted &&/);
+  assert.ok(nativeAdapter.includes("location.origin === LEGACY_ANDROID_ORIGIN && location.pathname.startsWith(LEGACY_ANDROID_PATH)"));
+  assert.ok(nativeAdapter.includes("location.origin === OFFICIAL_APP_ORIGIN"));
   assert.match(nativeAdapter,/const windowsHost = trusted &&/);
   assert.match(nativeAdapter,/const trusted = legacy \|\| official/);
   assert.match(read("frontend/index.html"),/native-document-downloads\.js\?v=windows-messaging-v2-official-origin/);

@@ -25,7 +25,8 @@ function environment(window, overrides={}) {
   return {api:window.EdusentiaNativeDownloads,context,Link};
 }
 
-test("Android streams the generated file, opens save, and waits for native completion",async()=>{
+for (const location of [origin, {origin:"https://app.edusentia.com",pathname:"/"}])
+test(`${location.origin} ` + "Android streams the generated file, opens save, and waits for native completion",async()=>{
   const messages=[];
   let listener=()=>{};
   const android={
@@ -38,7 +39,7 @@ test("Android streams the generated file, opens save, and waits for native compl
       })}));
     }
   };
-  const {api}=environment({EdusentiaAndroidDownloads:android});
+  const {api}=environment({EdusentiaAndroidDownloads:android},{location});
   assert.equal(api.supported,true);
   const result=await api.saveBlob("attendance.pdf",new Blob(["%PDF-1.4\nTest"],{type:"application/pdf"}));
   assert.equal(result.saved,true);
@@ -117,4 +118,41 @@ test("Native hosts use OS save dialogs with restricted permissions and avoid fal
   assert.match(parity,/EdusentiaNativeDownloads\.saveBlob/);
   assert.match(attendance,/const result=await P\.downloadBlob\(filename,pdf\)/);
   assert.match(attendance,/if\(!result\?\.saved\)throw new Error/);
+});
+
+test("Native saves reject unrelated hosts, ports and legacy sibling paths",()=>{
+  for (const location of [
+    {origin:origin.origin,pathname:"/"},
+    {origin:"https://app.edusentia.com:8443",pathname:"/"},
+    {origin:"https://app.edusentia.com.example.org",pathname:"/"}
+  ]) {
+    const {api}=environment({EdusentiaAndroidDownloads:{postMessage(){}}},{location});
+    assert.equal(api.supported,false);
+  }
+});
+
+test("Parent receipt PDF uses the Android picker on the official app host",async()=>{
+  const messages=[];
+  let respond;
+  const bridge={
+    addEventListener:(_,listener)=>{respond=listener;},
+    postMessage:json=>{
+      const item=JSON.parse(json);
+      messages.push(item);
+      if(item.type==="finish") queueMicrotask(()=>respond({data:JSON.stringify({
+        id:item.id,status:"saved",filename:"Receipt.pdf"
+      })}));
+    }
+  };
+  const {context}=environment({EdusentiaShell:{},EdusentiaAndroidDownloads:bridge},
+    {location:{origin:"https://app.edusentia.com",pathname:"/"}});
+  vm.runInContext(fs.readFileSync("frontend/parity-common.js","utf8"),context);
+  context.URL.createObjectURL=()=>assert.fail("Receipt fell back to browser download");
+  const pdf=new Blob(["%PDF-1.4\nSynthetic receipt"],{type:"application/pdf"});
+  const result=await context.window.EdusentiaParity.downloadBlob("Receipt.pdf",pdf,null);
+  assert.equal(result.saved,true);
+  assert.deepEqual(messages.map(m=>m.type),["begin","chunk","finish"]);
+  assert.equal(messages[0].filename,"Receipt.pdf");
+  assert.equal(messages[0].mimeType,"application/pdf");
+  assert.equal(Buffer.from(messages[1].data,"base64").toString(),await pdf.text());
 });
