@@ -1584,10 +1584,42 @@ body #appShell:is(.sa-admin,.sa-principal) .topbar{
   #appShell.teacher-portal #content .ta-tile .td-actions svg{width:16px;height:16px}
   #appShell.teacher-portal #content .ta-assignments footer{margin-top:16px;background:white;border-radius:14px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:12px}
   #appShell.teacher-portal #content .ta-summary:not(:empty){margin-bottom:18px}
-  #appShell.teacher-portal #content .ta-publication{display:flex;align-items:center;gap:24px;padding:16px 20px}
-  #appShell.teacher-portal #content .ta-publication .teach-ring{flex:none;--accent:#008265;width:106px}
-  #appShell.teacher-portal #content .ta-publication>div+div{flex:1;font-size:13px;font-weight:600}
-  #appShell.teacher-portal #content .ta-publication>div+div>div{padding:7px 0;display:flex;justify-content:space-between;border-bottom:1px solid #edf2f8}
+  /* Teacher report register. The summary always covers all assigned classes. */
+  #appShell.teacher-portal #content .ta-publication{display:grid;grid-template-columns:minmax(240px,1fr) 2fr;align-items:center;gap:18px;padding:18px;background:linear-gradient(108deg,#e8f2ff,#fff 42%)}
+  #appShell.teacher-portal #content .ta-overview{display:flex;align-items:center;gap:16px}
+  #appShell.teacher-portal #content .ta-overview h3{font-size:18px;line-height:1.25;margin:0;color:#102e5b}
+  #appShell.teacher-portal #content .ta-overview p{margin:5px 0 0;font-size:13px;color:#425979;line-height:1.5}
+  #appShell.teacher-portal[data-teacher-view="reports"] #content .ta-publication .teach-ring{flex:none;width:84px;background:conic-gradient(#008365 var(--published),var(--rest) 0);box-shadow:0 0 0 4px white}
+  #appShell.teacher-portal[data-teacher-view="reports"] #content .ta-publication .teach-ring strong{font-size:20px}
+  #appShell.teacher-portal #content .ta-count dl{margin:0;min-width:0;display:grid;gap:3px}
+  #appShell.teacher-portal #content .ta-counts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:0}
+  #appShell.teacher-portal #content .ta-count{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:3px 12px;padding:16px 12px;border:1px solid var(--edge);border-radius:15px;background:linear-gradient(120deg,var(--wash),#fff);color:var(--ink-count)}
+  .ta-count-published{--wash:#dcfaef;--edge:#b9e9d7;--ink-count:#005e4b;--tile:#008365}
+  .ta-count-pending{--wash:#fff1cd;--edge:#f8dca2;--ink-count:#824100;--tile:#b85a00}
+  .ta-count-paper{--wash:#e3eeff;--edge:#c6dcff;--ink-count:#114593;--tile:#135fd4}
+  #appShell.teacher-portal #content .ta-count svg{background:var(--tile);color:white;border-radius:12px;padding:9px;box-sizing:border-box;width:42px;height:42px}
+  #appShell.teacher-portal #content .ta-count dt{font-size:13px;font-weight:700}
+  #appShell.teacher-portal #content .ta-count dd{margin:0;font-size:26px;line-height:1.15;font-weight:850;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+  #appShell.teacher-portal[data-teacher-view="reports"] #content .ta-title{background:linear-gradient(110deg,#eeeaff,#f5f9ff 60%);--hue:#6539bb}
+  #appShell.teacher-portal[data-teacher-view="reports"] #content .ta-title+.toolbar{background:#f6f9ff}
+  #appShell.teacher-portal #content #reportResults .status.draft{background:#fff0cb!important;color:#824100!important}
+  #appShell.teacher-portal #content #reportResults .status.submitted{background:#e5efff;color:#16489a}
+  #appShell.teacher-portal #content #reportResults .status.approved{background:#eee6ff;color:#572da6}
+  #appShell.teacher-portal #content #reportResults .status.returned{background:#ffe6ed;color:#9b2046}
+  #appShell.teacher-portal #content #reportResults [data-report-delete]{margin-inline-start:6px}
+  @media(max-width:1220px){
+    #appShell.teacher-portal #content .ta-publication{grid-template-columns:1fr;gap:14px}
+    #appShell.teacher-portal[data-teacher-view="reports"] #content .ta-publication .teach-ring{width:68px}
+    #appShell.teacher-portal[data-teacher-view="reports"] #content .ta-publication .teach-ring strong{font-size:16px}
+  }
+  @media(max-width:700px){
+    #appShell.teacher-portal #content .ta-publication{padding:12px}
+    #appShell.teacher-portal #content .ta-counts{gap:6px}
+    #appShell.teacher-portal #content .ta-count{grid-template-columns:1fr;text-align:center;justify-items:center;padding:10px 2px;gap:5px;border-radius:11px}
+    #appShell.teacher-portal #content .ta-count svg{width:30px;height:30px;padding:5px;border-radius:9px}
+    #appShell.teacher-portal #content .ta-count dt{font-size:clamp(11px,3vw,13px);overflow-wrap:anywhere}
+    #appShell.teacher-portal #content .ta-count dd{font-size:21px}
+  }
   #appShell.teacher-portal #content .sba-components .ta-title{grid-column:1/-1;flex-basis:100%;padding:0 0 8px;border:none}
   #appShell.teacher-portal #content .sba-components{flex-wrap:wrap}
   #appShell.teacher-portal #content .teacher-profile-layout .ta-title{padding:0 0 14px}
@@ -1597,8 +1629,6 @@ body #appShell:is(.sa-admin,.sa-principal) .topbar{
   @media(max-width:600px){
     #appShell.teacher-portal #content .ta-tile header{padding:15px}
     #appShell.teacher-portal #content .ta-pad{padding:6px 15px 15px}
-    #appShell.teacher-portal #content .ta-publication{gap:14px;padding:14px}
-    #appShell.teacher-portal #content .ta-publication .teach-ring{width:80px}
   }
 
 

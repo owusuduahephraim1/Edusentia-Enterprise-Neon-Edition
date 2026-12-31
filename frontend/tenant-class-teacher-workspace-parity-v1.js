@@ -806,6 +806,8 @@
     chart:"M3 3v18h18M8 16v-4m5 4V6m5 10V9",
     calendar:"M3 5h18v16H3zM7 3v4m10-4v4M3 10h18M8 15l3 3 5-5",
     bell:"M5 10a7 7 0 1 1 14 0q0 5 2 7H3q2-2 2-7M10 21q2 2 4 0",
+    published:"M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M7 12l3 3 7-7",
+    pending:"M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 6v6l4 2",
     copy:"M9 9h12v12H9zM15 6V3H3v12h3"
   };
   const vector=key=>'<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[key]+'"/></svg>';
@@ -1132,9 +1134,14 @@
       if(reports){
         if(!Number.isFinite(total)||!Number.isFinite(published)||published>total||published<0)return;
         const percent=progress(published,total);
-        slot.innerHTML='<section class="panel"><div class="panel-header"><div><h3>Report publication</h3><p>All assigned classes · '+esc(label)+'</p></div></div>'+
-          '<div class="ta-publication"><div class="teach-ring" style="--published:'+percent+'%"><strong>'+(total?percent+"%":"—")+'</strong></div>'+
-          '<div><div>Published <b>'+published+'</b></div><div>Unpublished <b>'+(total-published)+'</b></div><div>Total reports <b>'+total+'</b></div></div></div></section>';
+        const metric=(icon,title,value)=>'<div class="ta-count ta-count-'+icon+'">'+
+          vector(icon)+'<dl><dt>'+title+'</dt><dd>'+value+'</dd></dl></div>';
+        slot.innerHTML='<section class="panel ta-publication" aria-label="Report publication">'+
+          '<div class="ta-overview"><div class="teach-ring" style="--published:'+percent+'%;--rest:'+(total?'#ffb640':'#dce6f3')+'">'+
+          '<strong>'+(total?percent+"%":"—")+'</strong></div>'+
+          '<div><h3>Report publication</h3><p>All assigned classes<br>'+esc(label)+'</p></div></div>'+
+          '<div class="ta-counts">'+metric("published","Published",published)+metric("pending","Unpublished",total-published)+
+          metric("paper","Total reports",total)+'</div></section>';
       }else{
         slot.innerHTML='<div class="stat-grid">'+stat("blue","","Assigned classes",m.assigned_classes??"—")+stat("green","","Learners",m.active_students??"—")+stat("purple","","Assigned subjects",m.assigned_subjects??"—")+stat("gold","","Open reports",m.draft_returned??"—")+'</div>';
       }
