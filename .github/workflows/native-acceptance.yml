@@ -1,0 +1,117 @@
+name: Native 7.7.0 acceptance rehearsal
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/native-acceptance.yml'
+      - 'scripts/native-acceptance/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: native-rehearsal-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 7556e0854838ef447ee4810f3472aa7cca1ba133
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+          cache-disabled: true
+      - name: Validate Android version and origin
+        run: |
+          set -euo pipefail
+          node --test tests/android-smart-notification-consent.test.mjs tests/android-smart-notification-receiver.test.mjs tests/android-apk-updates.test.mjs tests/native-installers-parity.test.mjs tests/native-document-downloads.test.mjs
+          curl -fsS --max-time 30 https://edusentia.com/downloads/android-update.json > "$RUNNER_TEMP/current.json"
+          jq -e '.packageName=="app.edusentia.enterprise.neon" and (.versionCode|type)=="number" and .versionCode>0 and .versionCode<707000' "$RUNNER_TEMP/current.json"
+          grep -Fq 'https://app.edusentia.com/' native/android/app/src/main/java/app/edusentia/enterprise/neon/MainActivity.java
+      - name: Build release variant without production credentials
+        working-directory: native/android
+        run: |
+          set -euo pipefail
+          sed -i -E 's/versionCode = [0-9]+/versionCode = 707000/;s/versionName = "[^"]+"/versionName = "7.7.0"/' app/build.gradle.kts
+          gradle :app:assembleRelease --no-daemon
+      - name: Rehearse detached signing and verify packaged origin
+        shell: bash
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          apk=native/android/app/build/outputs/apk/release/app-release-unsigned.apk
+          cd "$GITHUB_WORKSPACE"
+          key="$RUNNER_TEMP/fixture.jks"
+          trap 'rm -f "$key"' EXIT
+          keytool -genkeypair -keystore "$key" -alias fixture -storepass temporary -keyalg RSA -validity 1 -dname 'CN=CI Fixture Only'
+          expected=$(keytool -exportcert -keystore "$key" -storepass temporary -alias fixture | sha256sum | cut -d' ' -f1)
+          test "$expected" != 7b85fc220acf4c96532b90de72b3b05d85266696edb0e9e3bbbf52ceaf334d8c
+          "$tools/apksigner" sign --ks "$key" --ks-pass pass:temporary --out "$RUNNER_TEMP/test.apk" "$apk"
+          "$tools/apksigner" verify --verbose --print-certs "$RUNNER_TEMP/test.apk" > "$RUNNER_TEMP/cert"
+          grep -Fx "Signer #1 certificate SHA-256 digest: $expected" "$RUNNER_TEMP/cert"
+          "$tools/aapt" dump badging "$RUNNER_TEMP/test.apk" > "$RUNNER_TEMP/info"
+          grep -F "package: name='app.edusentia.enterprise.neon' versionCode='707000' versionName='7.7.0'" "$RUNNER_TEMP/info"
+          "$tools/aapt" dump xmltree "$RUNNER_TEMP/test.apk" AndroidManifest.xml > "$RUNNER_TEMP/tree"
+          grep -F 'android:host' "$RUNNER_TEMP/tree" | grep -F '"app.edusentia.com"'
+          ! grep -F 'github.io' "$RUNNER_TEMP/tree" || exit 1
+          sha256sum "$RUNNER_TEMP/test.apk"
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: b8466368eb07044ab2a884ef336ec0d70811c4c0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Validate update feed and configure disposable identity
+        working-directory: native/windows
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          npm install --ignore-scripts --no-audit --no-fund --save-exact @tauri-apps/cli@2.8.4
+          if ($LASTEXITCODE) { throw "Tauri installation failed" }
+          $key = Join-Path $env:RUNNER_TEMP fixture
+          npx --no-install tauri signer generate -p temporary -w $key | Out-Null
+          if ($LASTEXITCODE) { throw "Fixture generation failed" }
+          $config = Get-Content src-tauri/tauri.release.template.json -Raw | ConvertFrom-Json
+          if ($config.plugins.updater.endpoints.Count -ne 1 -or $config.plugins.updater.endpoints[0] -cne 'https://edusentia.com/downloads/windows/latest.json') { throw "Unexpected endpoint" }
+          $config.version = '7.7.0'
+          $config.plugins.updater.pubkey = (Get-Content "$key.pub" -Raw).Trim()
+          $config | ConvertTo-Json -Depth 40 | Set-Content src-tauri/tauri.conf.json -Encoding utf8
+          $cargo = Get-Content src-tauri/Cargo.toml -Raw
+          $cargo -replace '(?m)^version = "[^"]+"','version = "7.7.0"' | Set-Content src-tauri/Cargo.toml -Encoding utf8
+          npm pkg set version=7.7.0
+      - name: Compile updater-enabled installers and check signature outputs
+        working-directory: native/windows
+        shell: pwsh
+        env:
+          EDUSENTIA_NEON_ENABLE_NATIVE_UPDATER: '1'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $key = Join-Path $env:RUNNER_TEMP fixture
+          try {
+            $env:TAURI_SIGNING_PRIVATE_KEY = (Get-Content $key -Raw).Trim()
+            $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = 'temporary'
+            npm run build
+            if ($LASTEXITCODE) { throw "Installer build failed" }
+            foreach ($pattern in @('nsis/*.exe','msi/*.msi')) {
+              $files = @(Get-ChildItem "src-tauri/target/release/bundle/$pattern" -File)
+              if ($files.Count -ne 1) { throw "Missing or ambiguous installer" }
+              $file = $files[0]
+              if ($file.Length -lt 100000 -or $file.Length -gt 25MB) { throw "Outside Pages limits" }
+              $signature = Get-Content ($file.FullName + '.sig') -Raw
+              $decoded = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($signature))
+              if (!$decoded.StartsWith('untrusted comment:')) { throw "Expected Tauri signature" }
+              Get-FileHash -Algorithm SHA256 $file.FullName
+            }
+          } finally {
+            Remove-Item $key -Force -ErrorAction SilentlyContinue
+          }
