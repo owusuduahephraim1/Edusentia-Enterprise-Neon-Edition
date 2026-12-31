@@ -9,7 +9,7 @@ permissions:
   contents: read
 concurrency:
   group: native-rehearsal-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   android:
     runs-on: ubuntu-24.04
@@ -76,13 +76,14 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          npm install --ignore-scripts --no-audit --no-fund --save-exact @tauri-apps/cli@2.8.4
+          npm install --ignore-scripts --no-audit --no-fund
           if ($LASTEXITCODE) { throw "Tauri installation failed" }
           $key = Join-Path $env:RUNNER_TEMP fixture
           npx --no-install tauri signer generate -p temporary -w $key | Out-Null
           if ($LASTEXITCODE) { throw "Fixture generation failed" }
           $config = Get-Content src-tauri/tauri.release.template.json -Raw | ConvertFrom-Json
           if ($config.plugins.updater.endpoints.Count -ne 1 -or $config.plugins.updater.endpoints[0] -cne 'https://edusentia.com/downloads/windows/latest.json') { throw "Unexpected endpoint" }
+          if ($config.app.windows[0].dataDirectory -ne "NativeWebView2Session") { throw "Missing dedicated profile" }
           $config.version = '7.7.0'
           $config.plugins.updater.pubkey = (Get-Content "$key.pub" -Raw).Trim()
           $config | ConvertTo-Json -Depth 40 | Set-Content src-tauri/tauri.conf.json -Encoding utf8
