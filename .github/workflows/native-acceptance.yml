@@ -17,7 +17,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 7556e0854838ef447ee4810f3472aa7cca1ba133
+          ref: 804973836c653a0a18b5c2f1944cee173eaca7d3
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: acceptance
+          sparse-checkout: docs/native-acceptance
           persist-credentials: false
       - uses: actions/setup-java@v4
         with:
@@ -60,7 +65,30 @@ jobs:
           "$tools/aapt" dump xmltree "$RUNNER_TEMP/test.apk" AndroidManifest.xml > "$RUNNER_TEMP/tree"
           grep -F 'android:host' "$RUNNER_TEMP/tree" | grep -F '"app.edusentia.com"'
           ! grep -F 'github.io' "$RUNNER_TEMP/tree" || exit 1
-          sha256sum "$RUNNER_TEMP/test.apk"
+          sudo apt-get update -qq
+          sudo apt-get install -y age python3-yaml
+          python3 - <<'PY'
+          import yaml, pathlib, os
+          cfg = yaml.safe_load(pathlib.Path("acceptance/docs/native-acceptance/android-770.yml.template").read_text())
+          steps = cfg["jobs"]["candidate"]["steps"]
+          sign, = [s for s in steps if s.get("name") == "Sign and encrypt"]
+          assert sign["env"]["EXPECTED"] == "7b85fc220acf4c96532b90de72b3b05d85266696edb0e9e3bbbf52ceaf334d8c"
+          pathlib.Path(os.environ["RUNNER_TEMP"], "sign.sh").write_text(sign["run"])
+          PY
+          age-keygen -o "$RUNNER_TEMP/test-age-key"
+          export RECIPIENT KEYSTORE STORE_PASS=temporary KEY_PASS=temporary KEY_ALIAS=fixture
+          RECIPIENT=$(age-keygen -y "$RUNNER_TEMP/test-age-key")
+          KEYSTORE=$(base64 -w0 "$key")
+          if EXPECTED=7b85fc220acf4c96532b90de72b3b05d85266696edb0e9e3bbbf52ceaf334d8c bash "$RUNNER_TEMP/sign.sh"; then exit 1; fi
+          test ! -e "$RUNNER_TEMP/candidate.apk.age"
+          export GITHUB_STEP_SUMMARY="$RUNNER_TEMP/summary"
+          EXPECTED="$expected" bash "$RUNNER_TEMP/sign.sh"
+          cd "$RUNNER_TEMP"
+          age -d -i test-age-key -o candidate.apk candidate.apk.age
+          sha256sum -c summary
+          "$tools/apksigner" verify --print-certs candidate.apk > verified
+          grep -Fx "Signer #1 certificate SHA-256 digest: $expected" verified
+          rm -f candidate.apk candidate.apk.age test-age-key
   windows:
     runs-on: windows-latest
     timeout-minutes: 40
@@ -111,6 +139,31 @@ jobs:
               $signature = Get-Content ($file.FullName + '.sig') -Raw
               $decoded = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($signature))
               if (!$decoded.StartsWith('untrusted comment:')) { throw "Expected Tauri signature" }
+              # Check both positive and negative cases against actual bundle bytes.
+              @'
+          const fs = require("node:fs")
+          const crypto = require("node:crypto")
+          const [pub, file] = process.argv.slice(2)
+          function record(path) {
+            const raw = Buffer.from(fs.readFileSync(path, "utf8").trim(), "base64")
+            return Buffer.from(raw.toString().split(/\r?\n/)[1], "base64")
+          }
+          const pk = record(pub), sig = record(file + ".sig")
+          if (pk.length !== 42 || sig.length !== 74 || !pk.subarray(2,10).equals(sig.subarray(2,10))) throw Error("Unexpected signing identity")
+          const publicKey = crypto.createPublicKey({format:"jwk",key:{kty:"OKP",crv:"Ed25519",x:pk.subarray(10).toString("base64url")}})
+          const bytes = fs.readFileSync(file)
+          function valid() {
+            const alg = sig.subarray(0,2).toString()
+            if (!["Ed","ED"].includes(alg)) throw Error("Unexpected signature type")
+            const message = alg === "ED" ? crypto.createHash("blake2b512").update(bytes).digest() : bytes
+            return crypto.verify(null, message, publicKey, sig.subarray(10))
+          }
+          if (!valid()) throw Error("Bad installer signature")
+          bytes[0] ^= 1
+          if (valid()) throw Error("Altered bytes accepted")
+          console.log("Verified updater signature and rejected modified bytes:", file)
+          '@ | node - "$key.pub" $file.FullName
+              if ($LASTEXITCODE) { throw "Updater verification failed" }
               Get-FileHash -Algorithm SHA256 $file.FullName
             }
           } finally {
