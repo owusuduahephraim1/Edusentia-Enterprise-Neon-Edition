@@ -686,7 +686,7 @@
   }
 
   async function enter(session){
-    priorViews.length=0;
+    state.priorViews=[];
     state.session=session;
     state.access=session?.access||null;
     if(state.access?.mode==="restricted"){
@@ -806,7 +806,7 @@
   // Android WebView delegates system Back to goBack(). Keep a single same-document
   // entry while there is something to dismiss. Route names stay in this session.
   const androidBack=/Android/i.test(window.navigator?.userAgent||"")&&!platformMode;
-  const priorViews=[];
+  state.priorViews=[];
   let returningTo=null,backArmed=false;
   function armBack(){
     if(!androidBack||!state.session||backArmed)return;
@@ -818,9 +818,9 @@
   function rememberView(next){
     if(!androidBack||!state.session||next===state.view)return;
     if(returningTo===next)return;
-    if(next==="dashboard"){priorViews.length=0;return;}
-    priorViews.push(state.view);
-    if(priorViews.length>60)priorViews.shift();
+    if(next==="dashboard"){state.priorViews.length=0;return;}
+    state.priorViews.push(state.view);
+    if(state.priorViews.length>60)state.priorViews.shift();
     armBack();
   }
   if(androidBack){
@@ -836,28 +836,31 @@
         if(typeof modal.requestClose==="function")modal.requestClose();
         else if(modal.dispatchEvent(new Event("cancel",{cancelable:true}))&&modal.open)modal.close();
       }else if(drawer){
-        setSchoolMobileNav(false);
-        byId("menuButton")?.focus();
+        dismissSchoolDrawer();
       }else if(menu()){
         const summary=menu();
         summary.parentElement.open=false;
         summary.focus();
-      }else if(priorViews.length){
+      }else if(state.priorViews.length){
         const session=state.session,view=state.view;
         if(document.querySelector("#sbaGrid .is-dirty")){
           const discard=await confirmAction("Discard unsaved marks and go back?",{confirmLabel:"Discard marks"});
           if(session!==state.session||view!==state.view)return;
           if(!discard){armBack();return;}
         }
-        returningTo=priorViews.pop();
+        returningTo=state.priorViews.pop();
         try{void navigate(returningTo)}finally{returningTo=null}
       }
-      if(priorViews.length||dialog()||menu()||byId("sidebar")?.classList.contains("open"))armBack();
+      if(state.priorViews.length||dialog()||menu()||byId("sidebar")?.classList.contains("open"))armBack();
     });
   }
 
   // Keep the school mobile drawer and its accessible state synchronized for
   // every tenant role, including externally registered school workspaces.
+  function dismissSchoolDrawer(){
+    setSchoolMobileNav(false);
+    byId("menuButton")?.focus();
+  }
   function setSchoolMobileNav(open=false){
     const sidebar=byId("sidebar"),button=byId("menuButton");
     const active=Boolean(open)&&window.innerWidth<=820;
@@ -929,8 +932,9 @@
     }
     const ownAccount=id==="my_account"&&state.session&&state.boot&&!state.boot.profile?.must_change_password&&window.EdusentiaMyAccount;
     const item=ownAccount?{id,label:"My Account",subtitle:state.boot.tenant?.name||"",render:ownAccount}:orderedNavItems().find(entry=>entry.id===id)||orderedNavItems()[0]||NAV.find(entry=>entry.id==="dashboard");
+    rememberView(item.id);
     endExternalWorkspaceLoading();
-    rememberView(item.id);state.view=item.id;
+    state.view=item.id;
     byId("pageTitle").textContent=item.label;
     byId("pageSubtitle").textContent=item.subtitle;
     byId("mainNav")?.querySelectorAll(".nav-item").forEach(button=>{const active=button.dataset.view===item.id;button.classList.toggle("active",active);button.setAttribute("aria-current",active?"page":"false");});
@@ -1624,8 +1628,7 @@
   byId("menuButton")?.addEventListener("click",()=>setSchoolMobileNav(!byId("sidebar")?.classList.contains("open")));
   document.addEventListener("keydown",event=>{
     if(event.key!=="Escape"||!byId("sidebar")?.classList.contains("open"))return;
-    setSchoolMobileNav(false);
-    byId("menuButton")?.focus();
+    dismissSchoolDrawer();
   });
   window.addEventListener("resize",()=>{
     if(window.innerWidth>820)setSchoolMobileNav(false);
