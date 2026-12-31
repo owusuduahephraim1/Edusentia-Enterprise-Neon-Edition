@@ -66,11 +66,17 @@ jobs:
           grep -F 'android:host' "$RUNNER_TEMP/tree" | grep -F '"app.edusentia.com"'
           ! grep -F 'github.io' "$RUNNER_TEMP/tree" || exit 1
           sudo apt-get update -qq
-          sudo apt-get install -y age python3-yaml
+          sudo apt-get install -y python3-yaml
+          export GOBIN="$RUNNER_TEMP/age-tools"
+          go install filippo.io/age/cmd/...@v1.4.0
+          echo "$GOBIN" >> "$GITHUB_PATH"
+          export PATH="$GOBIN:$PATH"
           python3 - <<'PY'
           import yaml, pathlib, os
           cfg = yaml.safe_load(pathlib.Path("acceptance/docs/native-acceptance/android-770.yml.template").read_text())
           steps = cfg["jobs"]["candidate"]["steps"]
+          validate, = [s for s in steps if s.get("name") == "Validate tester recipient"]
+          pathlib.Path(os.environ["RUNNER_TEMP"], "validate.sh").write_text(validate["run"])
           sign, = [s for s in steps if s.get("name") == "Sign and encrypt"]
           assert sign["env"]["EXPECTED"] == "7b85fc220acf4c96532b90de72b3b05d85266696edb0e9e3bbbf52ceaf334d8c"
           pathlib.Path(os.environ["RUNNER_TEMP"], "sign.sh").write_text(sign["run"])
@@ -78,6 +84,9 @@ jobs:
           age-keygen -o "$RUNNER_TEMP/test-age-key"
           export RECIPIENT KEYSTORE STORE_PASS=temporary KEY_PASS=temporary KEY_ALIAS=fixture
           RECIPIENT=$(age-keygen -y "$RUNNER_TEMP/test-age-key")
+          bash "$RUNNER_TEMP/validate.sh"
+          if RECIPIENT="${RECIPIENT%?}" bash "$RUNNER_TEMP/validate.sh" 2>/dev/null; then exit 1; fi
+          echo "Verified hybrid recipient and rejected truncated input"
           KEYSTORE=$(base64 -w0 "$key")
           if EXPECTED=7b85fc220acf4c96532b90de72b3b05d85266696edb0e9e3bbbf52ceaf334d8c bash "$RUNNER_TEMP/sign.sh"; then exit 1; fi
           test ! -e "$RUNNER_TEMP/candidate.apk.age"
