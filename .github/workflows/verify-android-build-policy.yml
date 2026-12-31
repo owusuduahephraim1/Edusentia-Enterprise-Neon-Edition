@@ -8,6 +8,7 @@ on:
       - '.github/workflows/verify-android-build-policy.yml'
       - 'tests/native-installers-parity.test.mjs'
       - 'tests/android-build-policy.py'
+      - 'tests/android-device-controls.py'
 permissions:
   contents: read
 jobs:
@@ -20,6 +21,7 @@ jobs:
       - name: Verify workflow structure and native installer contract
         run: |
           python3 tests/android-build-policy.py
+          python3 tests/android-device-controls.py
           node --test tests/native-installers-parity.test.mjs
       - name: Check workflow syntax and expressions
         run: |
