@@ -245,6 +245,21 @@ jobs:
           Install-EdusentiaFixture $candidate '7.7.0'
           if ($installedPath -ne $previousPath -or (Get-Content $marker -Raw).Trim() -ne $nonce) { throw 'Upgrade changed installation path or removed test data' }
           $built = 'src-tauri/target/release/edusentia-enterprise-neon.exe'
-          if ((Get-FileHash $installedPath).Hash -ne (Get-FileHash $built).Hash) { throw 'Unexpected installed executable' }
+          # Tauri patches the first bundle type marker, then restores the raw build.
+          # Compare the full installed image with that exact expected transformation.
+          @'
+          const fs = require('node:fs')
+          const [raw, installed, type] = process.argv.slice(2)
+          const expected = fs.readFileSync(raw)
+          const actual = fs.readFileSync(installed)
+          const offset = expected.indexOf('__TAURI_BUNDLE_TYPE_VAR_UNK')
+          if (offset < 0) throw Error('No Tauri bundle marker in raw build')
+          const tag = {msi:'MSI',nsis:'NSS'}[type]
+          if (!tag) throw Error('Unknown bundle')
+          expected.write('__TAURI_BUNDLE_TYPE_VAR_' + tag, offset, 'ascii')
+          if (!actual.equals(expected)) throw Error('Unexpected installed bytes outside expected bundle transformation')
+          console.log('Exact match with Tauri bundle marker',tag)
+          '@ | node - $built $installedPath $env:KIND
+          if ($LASTEXITCODE) { throw 'Unexpected installed executable' }
           Write-Host "Verified $env:KIND upgrade, single registration, exact binary and retained synthetic marker."
           Write-Host "Candidate publisher status $((Get-AuthenticodeSignature $candidate).Status). Disposable updater identity only."
