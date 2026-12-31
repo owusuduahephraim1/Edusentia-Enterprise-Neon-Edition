@@ -68,6 +68,8 @@ android {
 
 dependencies {
   implementation("com.google.android.play:app-update:2.1.0")
+  // WebKit 1.18.0, Core 1.20.0 and Messaging 26.0.3 require API 24.
+  // Core 1.20.0 also requires compileSdk 37 and AGP 9.1. Recheck before upgrading.
   // Secure, origin-checked WebMessageListener for native Save As file handling.
   implementation("androidx.webkit:webkit:1.15.0")
   implementation("androidx.core:core:1.16.0")
