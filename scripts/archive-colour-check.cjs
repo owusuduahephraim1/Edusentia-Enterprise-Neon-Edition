@@ -27,18 +27,22 @@ async function check(browser,[role,school,width]){
   await p.waitForFunction(r=>window.EdusentiaShell?.role()===r&&document.querySelector('#syncLabel')?.textContent==='Demo',role);
   await p.waitForTimeout(850);
   if(role==='principal'){
-   const bar=p.locator('.pr-mean progress').first();
+   const bar=p.locator('.pr-mean rect').first();
    await bar.waitFor();
    await bar.evaluate(x=>x.scrollIntoView({block:'center'}));
-   assert.equal(await bar.getAttribute('max'),'100');
-   assert.ok(await bar.evaluate(x=>x.clientWidth>80&&x.parentElement.querySelector('b').textContent===x.value.toFixed(1)+'%'));
+   assert.ok(await bar.evaluate(x=>x.getBoundingClientRect().width<90&&x.getBoundingClientRect().width>30));
+   assert.ok(await bar.evaluate(x=>Math.abs(x.getBoundingClientRect().height-parseFloat(x.parentElement.textContent)*1.8)<0.11));
    await shot('dashboard');
    const render=items=>p.evaluate(items=>window.qaChart(items),items);
-   const values=()=>p.locator('.pr-mean progress').evaluateAll(list=>list.map(x=>x.value));
+   const values=()=>p.locator('.pr-mean rect').evaluateAll(list=>list.map(x=>Number((x.height.baseVal.value/1.8).toFixed(1))));
    await render([{class_name:'Basic 3',average:69}]);
    assert.deepEqual(await values(),[69]);
-   assert.equal(await p.locator('.pr-mean b').textContent(),'69.0%');
-   if(width===1440)await shot('single');
+   assert.equal(await p.locator('.pr-mean text').textContent(),'69.0%');
+   assert.ok(await bar.evaluate(x=>{const r=x.getBoundingClientRect(),c=x.closest('.pr-score-bars').getBoundingClientRect();return Math.abs(r.x+r.width/2-c.x-c.width/2)<1}));
+   await shot('single');
+   await render([69,89.5,53,76,82].map((average,i)=>({class_name:'Basic '+(i+1),average})));
+   assert.deepEqual(await values(),[69,89.5,53,76,82]);
+   await shot('many');
    await render([0,null,'',100,101,-1].map((average,i)=>({average,class_name:'Long class name <test> '+i})));
    assert.deepEqual(await values(),[0,100]);
    assert.equal(await p.locator('.pr-unscored').count(),4);

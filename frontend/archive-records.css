@@ -76,10 +76,14 @@
 /* Mean length uses a common zero baseline. Colours distinguish series, not grade boundaries. */
 #appShell #content .pr-means{display:grid;gap:12px;padding-block:12px;min-width:0}
 #appShell #content .pr-means small{color:var(--edu-text-secondary,#425a78)}
-#appShell #content .pr-mean{display:grid;align-items:center;grid-template-columns:minmax(0,1fr) minmax(0,3fr) 5em;gap:14px;line-height:1.5;overflow-wrap:anywhere}
-#appShell #content .pr-mean strong{color:var(--edu-class,#04664c)}
-#appShell #content .pr-mean b{color:var(--edu-information,#1649bb);text-align:right;font-variant-numeric:tabular-nums}
-#appShell #content .pr-unscored{color:var(--edu-neutral,#475569)}
+#appShell #content .pr-chart{display:grid;grid-template-columns:48px minmax(0,1fr);font-variant-numeric:tabular-nums}
+#appShell #content .pr-axis{display:flex;flex-direction:column;justify-content:space-between;height:200px;margin-top:18px;text-align:right;padding-right:9px;font-size:12px;line-height:20px;color:#465b78}
+#appShell #content .pr-score-bars{display:flex;overflow-x:auto;background:repeating-linear-gradient(to bottom,#d9e4f2 0 1px,transparent 1px 45px) 0 28px/100% 181px no-repeat}
+#appShell #content .pr-mean{flex:1 0 104px;display:grid;grid-template-rows:208px auto;grid-template-columns:minmax(0,1fr);justify-items:center;text-align:center;overflow-wrap:anywhere}
+#appShell #content .pr-mean strong{grid-row:2;padding:9px 5px;color:var(--edu-class,#04664c);line-height:1.35}
+#appShell #content .pr-means .pr-chart .pr-score-bars .pr-mean svg[role=img]{grid-row:1;width:100%;max-width:146px;min-width:0;height:208px;color:var(--mean)}
+#appShell #content .pr-means .pr-mean text{fill:#123865;font-size:13px;font-weight:750}
+#appShell #content .pr-unscored{grid-row:1;align-self:center;padding:4px;color:#485975;background:white;font-size:13px}
 #appShell #content .edu-mean{display:block;width:100%;height:12px;border:none;border-radius:6px;overflow:hidden;appearance:none;accent-color:var(--mean);background:#e4ebf5}
 #appShell #content .edu-mean::-webkit-progress-bar{background:#e4ebf5}
 #appShell #content .edu-mean::-webkit-progress-value{background:var(--mean);border-radius:6px}
@@ -91,8 +95,6 @@
 #appShell #content :is(.ar-line,.pr-mean):nth-of-type(6n+5){--mean:var(--edu-chart-cyan,#08718c)}
 #appShell #content :is(.ar-line,.pr-mean):nth-of-type(6n){--mean:var(--edu-chart-indigo,#4f46e5)}
 @media(max-width:650px){
- #appShell #content .pr-mean{grid-template-columns:minmax(0,1fr) 5em;gap:6px}
- #appShell #content .pr-mean :is(progress,.pr-unscored){grid-row:2;grid-column:1/-1}
  #appShell #content .ar-root .ar-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
  #appShell #content .ar-root nav button{padding-inline:5px}
 }

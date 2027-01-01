@@ -433,15 +433,22 @@
         if(key==="average"){
           const classes=Array.isArray(items)?items:[];
           if(!classes.length){host.textContent="No recorded results for this term.";return;}
-          host.innerHTML=`<div class="pr-means"><small>Mean score by class · 0–100%</small>
-            ${classes.map(row=>{
-              const label=esc(row.class_name||"Class"),value=row.average;
-              const shown=value==null||String(value).trim()===""?"—":percent(value);
-              return `<div class="pr-mean"><strong>${label}</strong>
-                ${shown==="—"?'<span class="pr-unscored">No recorded score</span>':
-                  `<progress class="edu-mean" aria-label="${label} mean score" max="100" value="${Number(value)}"></progress>`}
-                <b>${shown}</b></div>`;
-            }).join("")}</div>`;
+          host.innerHTML=`<div class="pr-means"><small>Mean score by class</small>
+            <div class="pr-chart">
+              <div class="pr-axis" aria-hidden="true">${[100,75,50,25,0].map(n=>`<span>${n}%</span>`).join("")}</div>
+              <div class="pr-score-bars" role="region" tabindex="0" aria-label="Class averages from 0 to 100 percent">
+              ${classes.map(row=>{
+                const label=esc(row.class_name||"Class"),value=row.average;
+                const shown=value==null||String(value).trim()===""?"—":percent(value);
+                const h=shown==="—"?0:Number(value)*1.8;
+                return `<div class="pr-mean"><strong>${label}</strong>
+                  ${shown==="—"?'<span class="pr-unscored">No recorded score</span>':
+                    `<svg height="208" role="img" aria-label="${label} mean score ${shown}">
+                      <rect x="20%" y="${208-h}" width="60%" height="${h}" rx="5" fill="currentColor"/>
+                      <text x="50%" y="${200-h}" text-anchor="middle">${shown}</text>
+                    </svg>`}
+                </div>`;
+              }).join("")}</div></div></div>`;
           return;
         }
         const rows=(Array.isArray(items)?items:[]).filter(r=>percent(r[key])!=="—");
