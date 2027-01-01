@@ -568,6 +568,7 @@ body.eds-enterprise-ui {
   body.eds-enterprise-ui :is(#content,#paContent,#authView,#paAuthView,dialog) :is([data-edu-result="Pending" i],[data-edu-result="Pending assessment" i]) { --edu-performance:var(--edu-date); }
   body.eds-enterprise-ui :is(#content,#paContent,#authView,#paAuthView,dialog) :is([data-edu-result="Missing" i],[data-edu-result="Missing result" i]) { --edu-performance:var(--edu-neutral); }
   body.eds-enterprise-ui :is(#content,#paContent,#authView,#paAuthView,dialog) :is(.gw-subject,.lr-mark)[data-edu-result] :is(b,em) { color:var(--edu-performance,var(--edu-heading-primary)); }
+  body.eds-enterprise-ui #appShell #content .gw-subject[data-edu-result] small b { background-color:var(--edu-performance,var(--edu-neutral)); color:#fff; }
   body.eds-enterprise-ui :is(#content,#paContent,#authView,#paAuthView,dialog) .lr-mark[data-edu-result] em { background-color:var(--edu-bg-grey); }
   body.eds-enterprise-ui :is(#content,#paContent,#authView,#paAuthView,dialog) [data-edu-result] progress { accent-color:var(--edu-performance,var(--edu-chart-blue)); }
   body.eds-enterprise-ui :is(#content,#paContent,#authView,#paAuthView,dialog) [data-edu-result] progress::-webkit-progress-value { background:var(--edu-performance,var(--edu-chart-blue)); }
