@@ -11,14 +11,14 @@ function harness(response){
   const panel={hidden:true,innerHTML:""};
   const submitButton={disabled:false};
   const form={
-    handlers:{},resets:0,
+    handlers:{},resets:0,classList:{remove(){}},
     addEventListener(type,fn){this.handlers[type]=fn;},
     querySelector(sel){return sel==='button[type="submit"]'?submitButton:null;},
     reset(){this.resets++;}
   };
   const nodes={registrationForm:form,registrationMessage:message,
     registrationAlertActions:panel};
-  const fields={schoolName:"Synthetic Academy",institutionType:"basic_jhs",
+  const fields={schoolName:"Synthetic Academy",institutionType:"basic_jhs",ownership:"private",
     contactName:"Synthetic Applicant",contactEmail:"applicant@example.test",
     contactPhone:"",country:"Ghana"};
   let fetchCalls=0,turnstileResets=0,widget;
@@ -93,10 +93,12 @@ test("field validation errors do not falsely claim an application exists",async(
 });
 
 test("successful verified registration keeps its normal email setup notice",async()=>{
-  const h=harness({ok:true,body:{emailVerificationRequired:true,
+  const h=harness({ok:true,body:{ok:true,emailVerificationRequired:true,
     registration:{id:"11111111-1111-4111-8111-111111111111"}}});
   await h.submit();
-  assert.equal(h.panel.hidden,true);
+  assert.equal(h.panel.hidden,false);
+  assert.match(h.panel.innerHTML,/applicant-status\.html/);
+  assert.equal(h.form.hidden,true);
   assert.equal(h.form.resets,1);
   assert.equal(h.message.dataset.kind,"success");
   assert.match(h.message.textContent,/Check your email for a secure verification link/);

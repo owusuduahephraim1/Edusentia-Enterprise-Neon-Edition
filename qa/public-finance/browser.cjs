@@ -69,5 +69,6 @@ const fixture=fs.readFileSync("scripts/school-workspace-smoke.mjs","utf8").split
  console.log('PASS public/private school finance and navigation',width);
  await page.close();
  }
+ await require("./registration.cjs")(browser);
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

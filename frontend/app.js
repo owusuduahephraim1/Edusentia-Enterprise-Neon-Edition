@@ -480,7 +480,7 @@
   }
   function renderRegistrationTurnstile(){
     if(!turnstileSiteKey||!window.turnstile||registrationWidgetId!=null||!byId("registrationTurnstile"))return;
-    registrationWidgetId=window.turnstile.render("#registrationTurnstile",{sitekey:turnstileSiteKey,action:"school_registration",theme:"auto",size:"flexible",callback:token=>{registrationToken=String(token||"");const el=byId("registrationMessage");if(el){el.textContent="";el.dataset.kind="";}},"expired-callback":()=>{registrationToken="";const el=byId("registrationMessage");if(el){el.textContent="Verification expired. Please verify again.";el.dataset.kind="error";}}});
+    registrationWidgetId=window.turnstile.render("#registrationTurnstile",{sitekey:turnstileSiteKey,action:"school_registration",theme:"auto",size:"flexible",callback:token=>{registrationToken=String(token||"");},"expired-callback":()=>{registrationToken="";const el=byId("registrationMessage");if(el){el.textContent="Verification expired. Please verify again.";el.dataset.kind="error";}}});
   }
   function renderRecoveryTurnstile(){
     if(!turnstileSiteKey||!window.turnstile||recoveryWidgetId!=null||!byId("accessRecoveryTurnstile"))return;
@@ -1598,6 +1598,7 @@
   byId("registrationForm")?.addEventListener("submit",async event=>{
     event.preventDefault();
     const form=event.currentTarget,button=form.querySelector('button[type="submit"]'),msg=byId("registrationMessage");
+    if(button.disabled)return;
     msg.textContent="";msg.dataset.kind="";byId("registrationRecoveryLink")?.classList.add("hidden");
     if(turnstileSiteKey&&!registrationToken){msg.textContent="Complete the human verification before submitting your registration.";msg.dataset.kind="error";renderRegistrationTurnstile();return;}
     button.disabled=true;
@@ -1612,6 +1613,7 @@
         turnstileToken:registrationToken
       };
       const result=await api().registerSchool(payload);
+      if(result?.ok!==true||!result.registration?.id)throw new TypeError("Unconfirmed registration");
       form.reset();
       registrationToken="";
       if(window.turnstile&&registrationWidgetId!=null){try{window.turnstile.reset(registrationWidgetId);}catch{}}

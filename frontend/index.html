@@ -84,17 +84,17 @@
         <div class="registration-plan-row"><div><strong>Initial licence plan</strong><small>Every approved school begins on Starter and can upgrade securely later.</small></div><span class="registration-plan-chip">Starter</span></div>
         <fieldset class="registration-fieldset"><legend><span class="registration-step">01</span><span><strong>School details</strong><small>The official identity of the school being registered.</small></span></legend>
           <div class="registration-grid">
-            <label class="field registration-wide"><span>School name</span><input name="schoolName" required></label>
+            <label class="field registration-wide"><span>School name</span><input name="schoolName" maxlength="200" minlength="2" required></label>
             <label class="field registration-wide"><span>School ownership <small>Verified by the platform before approval.</small></span><select required name="ownership"><option value="">Choose ownership</option><option value="government">Government / public</option><option value="private">Private</option></select></label>
             <label class="field registration-wide"><span>Institution type <small>Choose Basic / Junior High School or Senior High School.</small></span><select name="institutionType" required><option value="basic_jhs">Basic / Junior High School</option><option value="senior_high">Senior High School</option></select></label>
           </div>
         </fieldset>
         <fieldset class="registration-fieldset"><legend><span class="registration-step">02</span><span><strong>Primary contact</strong></span></legend>
           <div class="registration-grid">
-            <label class="field"><span>Contact name</span><input name="contactName" required></label>
-            <label class="field"><span>Contact email</span><input name="contactEmail" type="email" required></label>
-            <label class="field"><span>Contact phone</span><input name="contactPhone"></label>
-            <label class="field"><span>Country (optional)</span><input name="country"></label>
+            <label class="field"><span>Contact name</span><input name="contactName" maxlength="160" minlength="2" required></label>
+            <label class="field"><span>Contact email</span><input name="contactEmail" maxlength="254" type="email" required></label>
+            <label class="field"><span>Contact phone</span><input name="contactPhone" maxlength="60"></label>
+            <label class="field"><span>Country (optional)</span><input name="country" maxlength="100"></label>
           </div>
         </fieldset>
         <div class="registration-verification"><div><strong>Security verification</strong><span>Complete the verification before submitting your registration.</span></div><div id="registrationTurnstile" aria-label="Registration human verification"></div></div>
