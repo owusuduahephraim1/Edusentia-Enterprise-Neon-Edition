@@ -26,26 +26,36 @@ function showVerificationRecovery(){
   box.hidden=false;
 }
 window.onRegistrationTurnstileLoad=()=>{
-  widget=window.turnstile.render("#registrationTurnstile",{sitekey:cfg.turnstileSiteKey,action:"school_registration",theme:"auto",size:"flexible",callback:t=>{token=String(t||"");msg("");},"expired-callback":()=>{token="";msg("Verification expired.","error");}});
+  widget=window.turnstile.render("#registrationTurnstile",{sitekey:cfg.turnstileSiteKey,action:"school_registration",theme:"auto",size:"flexible",callback:t=>{token=String(t||"");},"expired-callback":()=>{token="";if(!document.getElementById("registrationForm").hidden)msg("Verification expired.","error");}});
 };
 document.getElementById("registrationForm").addEventListener("submit",async e=>{
-  e.preventDefault();msg("");const box=alertBox();if(box){box.hidden=true;box.innerHTML="";}
+  e.preventDefault();
+  const form=e.currentTarget,b=form.querySelector('button[type="submit"]');
+  if(b.disabled)return;
+  msg("");const box=alertBox();if(box){box.hidden=true;box.innerHTML="";}
   if(!token){msg("Complete the human verification before submitting.","error");return;}
-  const b=e.currentTarget.querySelector('button[type="submit"]');b.disabled=true;
+  b.disabled=true;
   try{
-    const f=new FormData(e.currentTarget),body={schoolName:f.get("schoolName"),institutionType:f.get("institutionType"),contactName:f.get("contactName"),contactEmail:f.get("contactEmail"),contactPhone:f.get("contactPhone"),country:f.get("country"),turnstileToken:token};
+    const f=new FormData(form),body={ownership:f.get("ownership"),schoolName:f.get("schoolName"),institutionType:f.get("institutionType"),contactName:f.get("contactName"),contactEmail:f.get("contactEmail"),contactPhone:f.get("contactPhone"),country:f.get("country"),turnstileToken:token};
     const r=await fetch(base+"/api/public/school-registration",{method:"POST",credentials:"include",headers:{"content-type":"application/json"},body:JSON.stringify(body)}),p=await r.json().catch(()=>({}));
     if(!r.ok){
       const failure=new Error(p?.error?.message||"Registration could not be submitted");
       failure.code=String(p?.error?.code||"");
       throw failure;
     }
+    if(p?.ok!==true||!p.registration?.id)throw new TypeError("Unconfirmed registration");
     if(!p.emailVerificationRequired)showRegistrationAlerts(body,p?.registration||{});
-    e.currentTarget.reset();
+    form.reset();
+    form.hidden=true;
+    form.classList.remove("pa-form");
+    if(p.emailVerificationRequired&&box){
+      box.innerHTML='<a class="pa-btn secondary" href="./applicant-status.html">Application status and resend</a>';
+      box.hidden=false;
+    }
     msg(p.emailVerificationRequired
       ?"Registration received. Check your email for a secure verification link, then create your own password before the school is reviewed."
       :"Registration submitted successfully. The Platform Super Administrator will review it before onboarding.","success");
-    token="";if(window.turnstile&&widget!==null)window.turnstile.reset(widget);
+    token="";
   }catch(err){
     const recoverable=err?.code==="applicant_email_unavailable"||
       err?.code==="registration_already_open"||err?.name==="TypeError";
@@ -55,7 +65,7 @@ document.getElementById("registrationForm").addEventListener("submit",async e=>{
     }else{
       msg(err.message||"Registration failed","error");
     }
-    if(window.turnstile&&widget!==null)window.turnstile.reset(widget);token="";
+    token="";if(window.turnstile&&widget!==null)window.turnstile.reset(widget);
   }finally{b.disabled=false;}
 });
 })();
