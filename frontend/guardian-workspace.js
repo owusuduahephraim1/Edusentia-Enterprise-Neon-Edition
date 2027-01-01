@@ -65,7 +65,7 @@
  const period=r=>[r.academic_year_name,r.term_name].filter(Boolean).join(" · ");
  const note=msg=>`<p class="gw-note">${esc(msg)}</p>`;
  const card=(name,body,cls="")=>`<section class="gw-card ${cls}">${name?`<h3>${esc(name)}</h3>`:""}${body}</section>`;
- const line=(k,v)=>`<div class="gw-row"><span>${esc(k)}</span><b>${esc(v)}</b></div>`;
+ const line=(k,v,state="")=>`<div class="gw-row"><span>${esc(k)}</span><b data-edu-status="${esc(state)}">${esc(v)}</b></div>`;
  const action=(label,cmd,arg="",style="",glyph="")=>`<button type="button" data-gw="${cmd}" data-arg="${esc(arg)}" class="gw-btn ${style}" aria-label="${esc(label)}">${glyph?icon(glyph):""}${esc(label)}</button>`;
  const choose=(options,key,selected=0)=>`<select aria-label="${key}" id="gw-${key}">${options.map((s,i)=>`<option value="${i}" ${i===selected?"selected":""}>${esc(s)}</option>`).join("")}</select>`;
  function summary(rows){
@@ -361,7 +361,7 @@
     const subjects=d.subjects.filter(s=>s.total_score!=null&&s.total_score!==""&&s.has_score_entry!==false);
     const bars=subjects.map((s,i)=>{
      const [glyph,color]=subject(s.subject,i);
-     return `<div class="gw-subject ${color}">${tile(glyph,color)}<div><strong>${esc(s.subject)}</strong><small>Grade <b>${esc(s.grade??"—")}</b> ${esc(s.remark)}</small></div><div><b>${pct(s.total_score)}</b><progress max="100" value="${Number(s.total_score)}" aria-label="${esc(s.subject)}"></progress></div></div>`;
+     return `<div class="gw-subject ${color}" data-edu-result="${esc(s.remark||'')}">${tile(glyph,color)}<div><strong>${esc(s.subject)}</strong><small>Grade <b>${esc(s.grade??"—")}</b> ${esc(s.remark)}</small></div><div><b>${pct(s.total_score)}</b><progress max="100" value="${Number(s.total_score)}" aria-label="${esc(s.subject)}"></progress></div></div>`;
     }).join("");
     const remarks=[["Class Teacher’s Remark",d.report.teacher_comment],["Principal’s Comment",d.report.head_comment||d.report.direct_principal_comment]].filter(x=>x[1]);
     const canSave=reportPage&&r.publication?.id&&!record(k).financial_hold?.block_report_pdf&&!d.hold?.block_report_pdf;
@@ -464,7 +464,7 @@
   function exceptions(){
    const records=expanded?marks:marks.filter(m=>["absent","late","excused"].includes(m.status));
    return `<div class="gw-between"><h3>${expanded?"All days":"Exceptions"}</h3>${action(expanded?"Exceptions only":"View all days","days","","link")}</div>`+
-    (records.map(r=>line(date(r.date),markText(r.status))).join("")||note(marks.length?"No absences or late arrivals recorded.":"No attendance recorded this term."))+
+    (records.map(r=>line(date(r.date),markText(r.status),r.status)).join("")||note(marks.length?"No absences or late arrivals recorded.":"No attendance recorded this term."))+
     (a.unknown?note("Unmarked days are excluded from attendance."):"");
   }
   function attendance(){
@@ -878,16 +878,16 @@
  const showList=(a,fn,msg)=>a?.length?a.map(fn).join(""):note(msg);
  const go=(id,text)=>`<button type="button" class="gw-btn primary" data-learn="${id}">${esc(text)}</button>`;
  const grid=(content,cls="")=>`<div class="lr-grid ${cls}">${content}</div>`;
- const item=(label,value,glyph,tone)=>`<div class="lr-item ${tone}">${tile(glyph,tone)}<div><small>${esc(label)}</small><strong>${esc(value)}</strong></div></div>`;
+ const item=(label,value,glyph,tone,field="")=>`<div class="lr-item ${tone}" data-edu-field="${esc(field)}">${tile(glyph,tone)}<div><small>${esc(label)}</small><strong>${esc(value)}</strong></div></div>`;
  const palette={assignment:["report","orange"],resource:["book","purple"],event:["calendar","blue"],feedback:["mail","green"],notice:["bell","cyan"]};
  const post=p=>{
   const [glyph,tone]=Object.hasOwn(palette,p.kind)?palette[p.kind]:palette.notice;
   const when=p.due||p.created||p.created_at;
   return `<article class="lr-post ${tone}">${tile(glyph,tone)}<div><small>${esc([p.subject,p.kind||"Notice",when?(p.kind==="assignment"?"Due ":"")+date(when):""].filter(Boolean).join(" · "))}</small><h4>${esc(p.title)}</h4><p>${esc(p.body)}</p></div></article>`;
  };
- const bar=(name,n,grade="",i=0)=>{
+ const bar=(name,n,grade="",i=0,remark="")=>{
   const [glyph,tone]=subject(name,i);
-  return `<div class="lr-mark ${tone}">${tile(glyph,tone)}<div><strong>${esc(name)}</strong><progress max="100" value="${Math.max(0,Math.min(100,Number(n)||0))}" aria-label="${esc(name)}"></progress></div><b>${esc(pct(n))}${grade?`<em>${esc(grade)}</em>`:""}</b></div>`;
+  return `<div class="lr-mark ${tone}" data-edu-result="${esc(remark||'')}">${tile(glyph,tone)}<div><strong>${esc(name)}</strong><progress max="100" value="${Math.max(0,Math.min(100,Number(n)||0))}" aria-label="${esc(name)}"></progress></div><b>${esc(pct(n))}${grade?`<em>${esc(grade)}</em>`:""}</b></div>`;
  };
  function learnerScores(detail,student,row){
   if(detail.locked||detail.report?.status!=="published"||detail.report.student_id!==student.id||detail.report.id!==row.id)throw Error();
@@ -935,7 +935,7 @@
      const detail=await portal("report",{report:latest.id});
      if(!valid())return;
      const scores=learnerScores(detail,s,latest).sort((a,b)=>a.total_score-b.total_score);
-     recent=note(period(latest))+showList(scores.slice(0,4),x=>bar(x.subject,x.total_score,x.grade),"No recorded marks.")+
+     recent=note(period(latest))+showList(scores.slice(0,4),x=>bar(x.subject,x.total_score,x.grade,0,x.remark),"No recorded marks.")+
       (scores.length?note("Study focus · Practise "+scores[0].subject+" and review your latest feedback."):"")+go("learner_results","All results");
     }catch{if(!valid())return;recent=note("Refresh to check the latest results.")}
     body=`<section class="gw-hero"><div>${schoolArt}<span>${date(today)} · Student Portal</span><h2>Welcome, ${esc(s.first_name||s.full_name)}</h2>
@@ -950,8 +950,8 @@
      <div class="gw-home">${card("Recent results",recent)}${card("Exams and events",showList(events.slice(0,3),post,"No upcoming events.")+go("learner_calendar","School calendar"))}</div>
      ${card("School updates",showList([...posts.filter(p=>p.kind==="notice"),...messages].slice(0,3),post,"No updates yet.")+go("notifications","Open inbox"))}`;
    }else if(id==="learner_profile"){
-    body=grid(item("Admission number",s.admission_no,"report","blue")+item("Class",s.class_name,"book","purple")+item("Programme",d.programme||"Awaiting placement","cap","green")+item("Class teacher",s.class_teacher||"—","cap","orange"),"lr-four")+
-     card("Subjects",grid(showList(subjects,(x,i)=>item(x.kind||"Class subject",x.name,...subject(x.name,i)),"Your school has not published a study plan.")));
+    body=grid(item("Admission number",s.admission_no,"report","blue","admission-number")+item("Class",s.class_name,"book","purple","class")+item("Programme",d.programme||"Awaiting placement","cap","green","programme")+item("Class teacher",s.class_teacher||"—","cap","orange","teacher-name"),"lr-four")+
+     card("Subjects",grid(showList(subjects,(x,i)=>item(x.kind||"Class subject",x.name,...subject(x.name,i),"subject"),"Your school has not published a study plan.")));
    }else if(id==="learner_progress"){
     const comparisons=await Promise.all(rows.slice(0,2).map(async row=>learnerScores(await portal("report",{report:row.id}),s,row)));
     if(!valid())return;
@@ -959,12 +959,12 @@
     body=card("Subject performance",grid(showList(current,(x,i)=>{
      const last=previous.find(y=>y.subject_id===x.subject_id);
      const delta=last?Number(x.total_score)-Number(last.total_score):null;
-     return '<article class="lr-score">'+bar(x.subject,x.total_score,x.grade,i)+(last?line(period(rows[1]),pct(last.total_score)+" · "+(delta>0?"+":"")+delta.toFixed(1)+" points"):"")+'</article>';
+     return '<article class="lr-score">'+bar(x.subject,x.total_score,x.grade,i,x.remark)+(last?line(period(rows[1]),pct(last.total_score)+" · "+(delta>0?"+":"")+delta.toFixed(1)+" points"):"")+'</article>';
     },"No marks available.")))+card("Published term averages",showList(rows.slice().reverse(),(x,i)=>bar(period(x),x.average,"",i),"Your first published report will appear here."));
    }else if(id==="learner_attendance"){
     const tonesByStatus={present:"green",absent:"pink",late:"orange",excused:"purple"};
-    body=grid(item("Present",a.present,"check","green")+item("Late",a.late,"clock","orange")+item("Absent",a.absent,"cross","pink")+item("Excused",a.excused,"mail","purple"),"lr-four")+
-     card("Attendance register",grid(showList(attendance,x=>item(date(x.date),x.status,"calendar",Object.hasOwn(tonesByStatus,x.status)?tonesByStatus[x.status]:"blue"),"No marked days available."),"lr-register"));
+    body=grid(item("Present",a.present,"check","green","present")+item("Late",a.late,"clock","orange","late")+item("Absent",a.absent,"cross","pink","absent")+item("Excused",a.excused,"mail","purple","excused"),"lr-four")+
+     card("Attendance register",grid(showList(attendance,x=>item(date(x.date),x.status,"calendar",Object.hasOwn(tonesByStatus,x.status)?tonesByStatus[x.status]:"blue",x.status),"No marked days available."),"lr-register"));
    }else if(id==="learner_schedule"){
     body=lessons.length?grid([...days.slice(1),days[0]].filter(day=>lessons.some(x=>x.day_of_week===day)).map(day=>card(day,daily(day),day===days[new Date().getUTCDay()]?"lr-today":"")).join(""),"lr-week"):card(title,note("Your timetable is not yet available."));
    }else if(id==="learner_calendar"){
@@ -1040,7 +1040,7 @@
       box.innerHTML=guidance(scores,subjects);
      }else{
       const low=scores.slice().sort((a,b)=>a.total_score-b.total_score)[0];
-      box.innerHTML=grid(item("Term average",avg(r),"chart","blue")+item("Subjects assessed",scores.length,"book","purple"))+grid(showList(scores,(x,i)=>`<article class="lr-score lr-summary">${bar(x.subject,x.total_score,x.grade,i)}</article>`,"No recorded marks."),"lr-scores")+(low?note("Study focus · Review "+low.subject+" with your teacher and practise the topics you found difficult."):"");
+      box.innerHTML=grid(item("Term average",avg(r),"chart","blue","average")+item("Subjects assessed",scores.length,"book","purple","subject-count"))+grid(showList(scores,(x,i)=>`<article class="lr-score lr-summary">${bar(x.subject,x.total_score,x.grade,i,x.remark)}</article>`,"No recorded marks."),"lr-scores")+(low?note("Study focus · Review "+low.subject+" with your teacher and practise the topics you found difficult."):"");
      }
     }catch{if(valid()&&current===revision)box.innerHTML=note("This report is unavailable. Refresh to check publication status.")}
    };

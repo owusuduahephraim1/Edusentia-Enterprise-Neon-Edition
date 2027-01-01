@@ -456,3 +456,13 @@ body.eds-access-page {
     backdrop-filter:none;
   }
 }
+
+/* Executive palette on the standalone light content surface. */
+.eds-access-page .pa-auth-panel .pa-brand h1{color:#0b2a5b}
+.eds-access-page .pa-auth-panel :is(h2,h3),.eds-resend-dialog h3{color:#1746a2}
+.eds-access-page .pa-auth-panel :is(.pa-field,.pa-form label){color:#4338ca}
+.eds-access-page .pa-auth-panel :is(input,select,textarea):not([type=checkbox]){border-color:#607490;color:#0b2a5b}
+.eds-access-page .pa-public-links a{color:#1d4ed8}
+.eds-access-page .pa-auth-panel .pa-message.error{color:#a91919}
+.eds-access-page .pa-auth-panel .pa-message.success{color:#116434}
+.eds-access-page :is(input,select,button,a):focus-visible{outline:2px solid #1746a2;outline-offset:2px}

@@ -15,6 +15,14 @@ const art=`<svg class="art" viewBox="0 0 270 160" aria-hidden="true">
 <path d="M208 17l23 8v15q0 19-23 29-23-10-23-29V25Z" fill="#02ae92" stroke="#a1ffe3" stroke-width="3"/><path d="M197 42l8 7 14-16" fill="none" stroke="white" stroke-width="5" stroke-linecap="round"/>
 <path d="M46 27v18m-9-9h18m181 73v16m-8-8h16" stroke="#ffda79" stroke-width="3"/></svg>`;
 const css=`
+:host section .grid h3{color:var(--edu-heading-secondary,#1746a2)}
+:host section .grid label{color:var(--edu-heading-tertiary,#4338ca)}
+:host .step:not(.now,.done){color:var(--edu-neutral,#475569)}
+:host .step.done,:host .ok{color:var(--edu-payment-success,#046448)}
+:host .warn{color:var(--edu-danger,#a91919)}
+:host .pill:not(.ok){color:var(--edu-payment-pending,#884009)}
+:host section .grid :is(input,select,textarea){border-color:var(--edu-control,#607490)}
+
 :host{display:block;min-width:0;color:#142c50;font:14px/1.5 Inter,system-ui,sans-serif;container-type:inline-size}
 *{box-sizing:border-box}section{margin:0 0 19px;border:1px solid #dce6f2;background:white;border-radius:21px;overflow:hidden;box-shadow:0 5px 18px #17315709}
 input[type=file].drag{outline:3px solid #1565ce;background:#e3efff}

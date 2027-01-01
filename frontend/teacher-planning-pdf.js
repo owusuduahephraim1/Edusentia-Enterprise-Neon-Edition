@@ -657,7 +657,7 @@
       page=1;
     }
     const colors={
-      navy:"#123654",blue:"#245b86",ink:"#243648",muted:"#5b7082",
+      navy:"#0b2a5b",blue:"#1746a2",ink:"#334155",muted:"#425a78",
       rule:"#d4e1ed",pale:"#f2f7fb",slate:"#f7f9fc",white:"#ffffff"
     };
     // Canvas text remains within a fixed A4 content area regardless of the

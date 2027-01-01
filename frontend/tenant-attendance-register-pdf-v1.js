@@ -5,8 +5,8 @@
   if(window.EdusentiaAttendancePdf)return;
 
   const WIDTH=842,HEIGHT=595;
-  const COLORS={navy:"#123a79",ink:"#17233b",muted:"#53657c",line:"#d2ddec",
-    pale:"#edf4fb",blue:"#1d4ed8",green:"#15803d",red:"#b91c1c",amber:"#a16207",purple:"#7e22ce"};
+  const COLORS={navy:"#0b2a5b",ink:"#334155",muted:"#425a78",line:"#d2ddec",
+    pale:"#edf4fb",blue:"#1d4ed8",green:"#116434",red:"#a91919",amber:"#884009",purple:"#7e22ce"};
   const classes=["boys","girls","review"];
   const groupLabels={boys:"BOYS",girls:"GIRLS",review:"GENDER REVIEW REQUIRED"};
   const headers=["#","Student name","Admission No.","Mon","Tue","Wed","Thu","Fri",
@@ -33,7 +33,7 @@
     return "("+normalized(s).replace(/\\/g,"\\\\").replace(/\(/g,"\\(").replace(/\)/g,"\\)")+")";
   }
   function rgb(hex){
-    const h=(/^#[0-9a-f]{6}$/i.test(hex||"")?hex:"#17233b").slice(1);
+    const h=(/^#[0-9a-f]{6}$/i.test(hex||"")?hex:"#334155").slice(1);
     return [0,2,4].map(i=>(parseInt(h.slice(i,i+2),16)/255).toFixed(3)).join(" ");
   }
   function textWidth(v,size){return normalized(v).split("").reduce((n,c)=>n+("ilI1.,' :;!".includes(c)?.26:("MW@".includes(c)?.86:.54)),0)*size;}

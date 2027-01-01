@@ -168,7 +168,7 @@ function register(host,columns,rows,{noun='records',title='No records',descripti
  }
  lists.set(host,draw);draw();
 }
-const pill=(value)=>`<span class="ac-status ${({published:'green',approved:'amber',withdrawn:'red'})[F.statusClass(value)]||({Active:'green',Clear:'green','On hold':'red'})[value]||'grey'}">${esc(statusLabel(value))}</span>`;
+const pill=(value)=>`<span data-edu-status="${esc(value)}" class="ac-status ${({published:'green',approved:'amber',withdrawn:'red'})[F.statusClass(value)]||({Active:'green',Clear:'green','On hold':'red'})[value]||'grey'}">${esc(statusLabel(value))}</span>`;
 function metrics(host,items){
  host.classList.add('ac-metrics');
  host.innerHTML=items.map(([label,value,k,tone,desc,pct])=>`<div class="ac-kpi ${tone}">${badge(k,tone)}<span>${esc(label)}</span><strong>${esc(value)}</strong>${desc?'<small>'+esc(desc)+'</small>':''}${pct===undefined?'':'<div class="ac-meter"><i style="width:'+Math.min(100,Math.max(0,Number(pct)||0))+'%"></i></div>'}</div>`).join('');
@@ -277,7 +277,7 @@ function dashboard(root,payments,statements,m,{caps,year,term,accountName,planNa
  <section class="panel"><div class="panel-header"><h3>${badge('trend')}Fee collections</h3><select aria-label="Collection period"><option value="12">12 weeks</option><option value="6">6 weeks</option></select></div>
  <div class="ac-key"></div><div class="ac-plot"></div></section>
  <section class="panel"><div class="panel-header"><h3>${badge('pie','purple')}Payment status</h3></div>
- <div class="ac-distribution"><div class="ac-ring" style="background:${total?'conic-gradient(#009b79 '+a+'%,#ffb234 0 '+b+'%,#ec5470 0)':'#eaf0f8'}"><div><b>${total}</b>Accounts</div></div><div>
+ <div class="ac-distribution"><div class="ac-ring" style="background:${total?'conic-gradient(var(--edu-chart-green,#047857) '+a+'%,var(--edu-chart-amber,#b45b05) 0 '+b+'%,var(--edu-chart-rose,#c81e4c) 0)':'#eaf0f8'}"><div><b>${total}</b>Accounts</div></div><div>
  ${counts.map((v,i)=>`<div class="ac-count ${['green','amber','red'][i]}">${['Fully paid','Partially paid','Unpaid'][i]}<b>${v}</b></div>`).join('')}</div></div>
  <div class="ac-follow"><div><strong>${counts[2]} unpaid accounts</strong><small>Review guardian contacts</small></div>${button('Follow up','acFollow','secondary','arrow')}</div></section></div>`);
  collections(root.querySelector('.ac-charts'),entries,end);

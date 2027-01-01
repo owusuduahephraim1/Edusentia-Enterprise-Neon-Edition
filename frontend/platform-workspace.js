@@ -34,7 +34,7 @@ window.EdusentiaPlatformWorkspace = function({
   const date=(v,time=false)=>v&&Number.isFinite(Date.parse(v))?new Date(v).toLocaleString("en-GB",{timeZone:"Africa/Accra",day:"numeric",month:"short",year:"numeric",...(time?{hour:"numeric",minute:"2-digit",hour12:true}:{})}):"—";
   const label=v=>String(v||"Unknown").replace(/[._-]+/g," ").replace(/^./,c=>c.toUpperCase());
   const colors={active:"green",accepted:"green",healthy:"green",ready:"green",approved:"green",provisioned:"green",completed:"green",suspended:"violet",pending:"amber",sending:"amber",draft:"amber",failed:"red",dead:"red",unhealthy:"red",degraded:"red",expired:"red",denied:"red",revoked:"red"};
-  const tag=(v,t=colors[v]||"neutral")=>`<span class="pw-tag ${t}">${e(label(v))}</span>`;
+  const tag=(v,t=colors[v]||"neutral")=>`<span class="pw-tag ${t}" data-edu-status="${e(v)}">${e(label(v))}</span>`;
   const button=(txt,attrs,kind="")=>`<button type="button" class="pw-btn ${kind}" ${attrs}>${txt}</button>`;
   const cmd=(txt,key,val="",kind="")=>button(txt,`data-pw="${key}" data-value="${e(val)}"`,kind);
   const jump=(txt,view)=>button(txt,`data-view-jump="${view}"`);
