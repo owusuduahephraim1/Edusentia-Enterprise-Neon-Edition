@@ -424,3 +424,243 @@ body.eds-enterprise-ui {
     box-shadow:none;
   }
 }
+
+/* Executive V2. Shared visual tokens cascade into the school dashboard and
+   payment shadow roots. No dimensions, fonts, visibility or flow rules. */
+body.eds-enterprise-ui {
+  --edu-heading-primary:#0b2a5b;
+  --edu-heading-secondary:#1746a2;
+  --edu-heading-tertiary:#4338ca;
+  --edu-school-name:#0b4f9c;
+  --edu-student-name:#1d4ed8;
+  --edu-staff-name:#6b21a8;
+  --edu-teacher-name:#7e22ce;
+  --edu-guardian-name:#0f6965;
+  --edu-class:#04664c;
+  --edu-subject:#4338ca;
+  --edu-programme:#6d28d9;
+  --edu-academic-year:#0f6965;
+  --edu-term:#92400e;
+  --edu-admission-number:#1e40af;
+  --edu-staff-id:#334e8a;
+  --edu-date:#5b4b8a;
+  --edu-attendance:#0c6680;
+  --edu-finance:#1e40af;
+  --edu-payment-success:#046448;
+  --edu-outstanding:#ad1138;
+  --edu-payment-pending:#884009;
+  --edu-success:#116434;
+  --edu-warning:#9c370b;
+  --edu-danger:#a91919;
+  --edu-information:#1649bb;
+  --edu-neutral:#475569;
+  --edu-text-primary:#334155;
+  --edu-text-secondary:#425a78;
+  --edu-award:#854d0e;
+  --edu-bg-blue:#eff6ff;
+  --edu-bg-green:#ecfdf5;
+  --edu-bg-purple:#f5f3ff;
+  --edu-bg-amber:#fffbeb;
+  --edu-bg-red:#fff1f2;
+  --edu-bg-teal:#f0fdfa;
+  --edu-bg-grey:#f1f5f9;
+  --edu-control:#607490;
+  --edu-chart-blue:#2456ce;
+  --edu-chart-green:#047857;
+  --edu-chart-purple:#7533c4;
+  --edu-chart-teal:#08786e;
+  --edu-chart-amber:#b45b05;
+  --edu-chart-orange:#c3430b;
+  --edu-chart-cyan:#08718c;
+  --edu-chart-rose:#c81e4c;
+  --edu-chart-indigo:#4f46e5;
+  --edu-chart-gold:#956409;
+}
+
+@media screen, print {
+  /* Restrict foreground rules to light content surfaces. No shell, hero,
+     school branding, document preview, overlay or navigation overrides. */
+  body.eds-enterprise-ui :is(#content,#paContent,#authView,#paAuthView,dialog) :is(.page-head h3,.page-title,.pa-page-head h2,.modal-header h3,.pa-modal-title,.gw-card h2,.ta-overview h3) { color:var(--edu-heading-primary); }
+  body.eds-enterprise-ui :is(#content,#paContent,#authView,#paAuthView,dialog) :is(.panel-header h3,.section-title h4,.gw-card h3,.pw-heading h3,.pa-panel h3,.modal-body h4,.sba-grid-toolbar h4,.gh-card h3,.ac-card h3,.hr-panel h3,.ar-card h3,.ma-card h3,.op-card h3,.teacher-library-section h3,.card-title,.empty strong,.pa-empty strong) { color:var(--edu-heading-secondary); }
+  body.eds-enterprise-ui :is(#content,#paContent,#authView,#paAuthView,dialog) :is(.lr-post h4,.gw-remark strong,.panel-body h4,.field>span:first-child,.pa-form label,.form-grid legend,.modal-body legend,.pa-panel label,.eds-report-subject-summary-item>span,.sba-filter-row label,.gw-row>span:first-child,.table-wrap caption) { color:var(--edu-heading-tertiary); }
+  body.eds-enterprise-ui :is(#content,#paContent,#authView,#paAuthView,dialog) :is(.panel-header p,.field>small,.page-head p,.empty,.pw-empty,.pa-empty,.muted,.hr-muted,.help-text,.modal-body .help,.sba-grid-toolbar p,.lr-item small,.gw-card p,.panel-footer small,.gw-update small,.ta-overview p,.lr-post p,.loading-message,.pa-help) { color:var(--edu-text-secondary); }
+  body.eds-enterprise-ui :is(#content,#paContent,#authView,#paAuthView,dialog) :is(.panel-body p,.modal-body p,.form-stack p,.gw-notice p,.gw-remark p,.pa-panel-body,.detail-grid strong,.gw-row>b,.lr-post p) { color:var(--edu-text-primary); }
+  body.eds-enterprise-ui :is(#content,#paContent,#authView,#paAuthView,dialog) :is(time,.lr-post small,.timeline-item small,.notification-date,.gw-update time,.audit-time) { color:var(--edu-date); }
+  body.eds-enterprise-ui :is(#content,#paContent,#authView,#paAuthView,dialog) :is(.field input:not([type=checkbox],[type=radio],[type=submit],[type=button]),.field textarea,.field select,.toolbar select,.toolbar input,.pa-form input,.pa-form select,.pw-tools input,.finance-filterbar select,.sba-grid-actions select,.sba-grid-actions input) { color:var(--edu-heading-primary); }
+  body.eds-enterprise-ui :is(#content,#paContent,#authView,#paAuthView,dialog) :is(.field input:disabled,.field select:disabled,.field input:read-only,.field textarea:read-only,.toolbar input:disabled,.toolbar select:disabled) { color:var(--edu-neutral); }
+  body.eds-enterprise-ui :is(#content,#paContent,#authView,#paAuthView,dialog) :is(.form-message.error,.field-error,.pa-message.error,.alert.danger,.validation-error,.required-indicator,[aria-invalid=true]:not(input,select,textarea)) { color:var(--edu-danger); }
+  body.eds-enterprise-ui :is(#content,#paContent,#authView,#paAuthView,dialog) :is(.form-message.success,.pa-message.success,.alert.success) { color:var(--edu-success); }
+  body.eds-enterprise-ui :is(#content,#paContent,#authView,#paAuthView,dialog) :is(.field a:not(.button),.modal-body a:not(.button),.panel-body a:not(.button),.empty a,.panel-footer .link,.pw-pager button:not(:disabled),.sa-pages button:not(:disabled,[aria-current=page],.active,.primary)) { color:var(--edu-information); }
+  body.eds-enterprise-ui :is(#content,#paContent,#authView,#paAuthView,dialog) :is(.field input,.field select,.field textarea,.toolbar input,.toolbar select,.pw-tools input,.pa-form input):not(:disabled,[aria-invalid=true],:focus) { border-color:var(--edu-control); }
+  body.eds-enterprise-ui :is(#content,#paContent,#authView,#paAuthView,dialog) :is(input,textarea)[aria-invalid=true] { border-color:var(--edu-danger); }
+  body.eds-enterprise-ui :is(#content,#paContent,#authView,#paAuthView,dialog) :is(.field,.toolbar,.pa-form) input::placeholder { color:var(--edu-neutral); opacity:1; }
+  body.eds-enterprise-ui :is(#content,#paContent,#authView,#paAuthView,dialog) :is(a,button,summary,input,select,textarea,[tabindex]):focus-visible { outline:2px solid var(--edu-heading-secondary); outline-offset:2px; box-shadow:0 0 0 2px white; }
+  body.eds-enterprise-ui :is(#content,#paContent,#authView,#paAuthView,dialog) :is(.button,.pa-btn,.pw-btn):disabled:not([data-sba-save]) { color:var(--edu-neutral); background:var(--edu-bg-grey); opacity:1; }
+  body.eds-enterprise-ui :is(#content,#paContent,#authView,#paAuthView,dialog) :is(.button.primary,.pa-primary):not(:disabled):hover { background-color:var(--edu-heading-secondary); }
+  body.eds-enterprise-ui :is(#content,#paContent,#authView,#paAuthView,dialog) :is(.button.secondary,.pw-btn:not(.danger,.primary),.pa-btn.ghost):not(:disabled):hover { color:var(--edu-heading-secondary); background:var(--edu-bg-blue); }
+  body.eds-enterprise-ui :is(#content,#paContent,#authView,#paAuthView,dialog) :is(.pw-school strong,.pa-school-name,.school-name,.auth-brand h1,#authBrandName,.reg-school-name) { color:var(--edu-school-name); }
+  body.eds-enterprise-ui :is(#content,#paContent,#authView,#paAuthView,dialog) :is(.gw-card .gw-id>strong,.sba-learner,.student-name,.gw-card .gw-profile>div>strong,.student-profile-name,.sa-student-name) { color:var(--edu-student-name); }
+  body.eds-enterprise-ui :is(#content,#paContent,#authView,#paAuthView,dialog) :is(.gw-card .gw-class,.class-name) { color:var(--edu-class); }
+  body.eds-enterprise-ui :is(#content,#paContent,#authView,#paAuthView,dialog) :is(.gw-card .gw-id small:first-of-type,.teacher-name) { color:var(--edu-teacher-name); }
+  body.eds-enterprise-ui :is(#content,#paContent,#authView,#paAuthView,dialog) :is(.eds-student-public-admission,.gw-card .gw-id small:last-of-type:not(:first-of-type),.sba-learner+small) { color:var(--edu-admission-number); }
+  body.eds-enterprise-ui :is(#content,#paContent,#authView,#paAuthView,dialog) :is(.gw-subject>div>strong,.lr-mark>div>strong,.sba-component strong,.td-bars small,.gw-lesson strong,.lr-lesson strong,.eds-report-subject-title,.lesson-subject,.subject-name) { color:var(--edu-subject); }
+  body.eds-enterprise-ui :is(#content,#paContent,#authView,#paAuthView,dialog) :is(.teacher-library-metric strong,.gh-stat strong,.metric-row .metric strong,.ac-metrics strong,.finance-metric strong,.reg-stat strong,.hr-stat strong,.pw-usage strong,.gw-ring b,.sba-metric strong,.pw-stat strong,.stat-grid .stat-card strong,.ar-metrics strong,.op-amount,.gw-stat b,.pr-ring b) { color:var(--edu-heading-primary); }
+  body.eds-enterprise-ui :is(#content,#paContent,#authView,#paAuthView,dialog) :is(.gw-stat[data-gw][data-arg=family_attendance] b,.gw-stat[data-learn=learner_attendance] b,.attendance-rate) { color:var(--edu-attendance); }
+  body.eds-enterprise-ui :is(#content,#paContent,#authView,#paAuthView,dialog) :is(.gw-stat[data-arg=family_fees] b,.finance-amount,.ac-amount,.invoice-title strong,.op-amount,#paymentDue) { color:var(--edu-finance); }
+  body.eds-enterprise-ui :is(#content,#paContent,#authView,#paAuthView,dialog) :is(#paymentPrevious,.payment-success,.op-settled) { color:var(--edu-payment-success); }
+  body.eds-enterprise-ui :is(#content,#paContent,#authView,#paAuthView,dialog) :is(.balance-due,.amount-due,.finance-outstanding) { color:var(--edu-outstanding); }
+  body.eds-enterprise-ui :is(#content,#paContent,#authView,#paAuthView,dialog) :is(.gw-stat[data-arg=notifications] b,.gw-stat[data-learn=learner_results] b,.ma-name) { color:var(--edu-programme); }
+  body.eds-enterprise-ui :is(#content,#paContent,#authView,#paAuthView,dialog) :is(.certificate-title,.award-title,.recognition) { color:var(--edu-award); }
+  body.eds-enterprise-ui :is(#content,#paContent,#authView,#paAuthView,dialog) :is(.gw-card .gw-class+span,.academic-period,.gw-period strong,.lr-period) { color:var(--edu-academic-year); }
+  body.eds-enterprise-ui :is(#content,#paContent,#authView,#paAuthView,dialog) :is(.notification-item strong,[data-notification-id] h4,.gw-update strong,.gw-shortcuts strong,.teacher-library-title,.pw-job strong) { color:var(--edu-heading-secondary); }
+  body.eds-enterprise-ui :is(#content,#paContent,#authView,#paAuthView,dialog) :is(.notification-item.unread strong,.gw-update.unread strong) { color:var(--edu-information); }
+  body.eds-enterprise-ui :is(#content,#paContent,#authView,#paAuthView,dialog) :is(.notification-item,.gw-update).unread { background-color:var(--edu-bg-blue); }
+
+  /* Responsive table adapters already expose field metadata on cells. */
+  body.eds-enterprise-ui :is(#content,#paContent,dialog) :is(.table-wrap,.pa-table-wrap,.finance-table-scroll,.ac,.pw-list,.sa-table,.pr-table,.hr-table,.ar-table,.eds-student-directory-scroll,.table-scroll,.gh-table,.op-table,.teacher-table,.teacher-library-table) thead th { background-color:var(--edu-bg-blue); color:var(--edu-heading-secondary); }
+  body.eds-enterprise-ui :is(#content,#paContent,dialog) :is(.table-wrap,.pa-table-wrap,.finance-table-scroll,.ac,.pw-list,.sa-table,.pr-table,.hr-table,.ar-table,.eds-student-directory-scroll,.table-scroll,.gh-table,.op-table,.teacher-table,.teacher-library-table) tbody tr:nth-child(even):not(.selected,[aria-selected=true],.is-invalid,.is-dirty) { background-color:#f7faff; }
+  body.eds-enterprise-ui :is(#content,#paContent,dialog) :is(.table-wrap,.pa-table-wrap,.finance-table-scroll,.ac,.pw-list,.sa-table,.pr-table,.hr-table,.ar-table,.eds-student-directory-scroll,.table-scroll,.gh-table,.op-table,.teacher-table,.teacher-library-table) tbody tr:hover:not(.is-invalid,.is-dirty) { background-color:#eaf3ff; }
+  body.eds-enterprise-ui :is(#content,#paContent,dialog) :is(.table-wrap,.pa-table-wrap,.finance-table-scroll,.ac,.pw-list,.sa-table,.pr-table,.hr-table,.ar-table,.eds-student-directory-scroll,.table-scroll,.gh-table,.op-table,.teacher-table,.teacher-library-table) tbody tr:is(.selected,[aria-selected=true]) { background-color:#deebff; box-shadow:inset 3px 0 var(--edu-information); }
+  body.eds-enterprise-ui :is(#content,#paContent,dialog) :is(.table-wrap,.pa-table-wrap,.finance-table-scroll,.ac,.pw-list,.sa-table,.pr-table,.hr-table,.ar-table,.eds-student-directory-scroll,.table-scroll,.gh-table,.op-table,.teacher-table,.teacher-library-table) :is(tfoot,.subtotal,.total-row) :is(th,td) { background-color:var(--edu-bg-blue); color:var(--edu-heading-primary); }
+  body.eds-enterprise-ui :is(#content,#paContent,dialog) :is(td,.ac-card>div,th):is([data-teacher-label="Student" i],[data-sa-label="Student" i],[data-pr-label="Student" i],[data-field="Student" i],[data-label="Student" i],[data-account-label="Student" i],[data-teacher-label="Learner" i],[data-sa-label="Learner" i],[data-pr-label="Learner" i],[data-field="Learner" i],[data-label="Learner" i],[data-account-label="Learner" i],[data-teacher-label="Child" i],[data-sa-label="Child" i],[data-pr-label="Child" i],[data-field="Child" i],[data-label="Child" i],[data-account-label="Child" i],[data-teacher-label="Recipient" i],[data-sa-label="Recipient" i],[data-pr-label="Recipient" i],[data-field="Recipient" i],[data-label="Recipient" i],[data-account-label="Recipient" i]) { --edu-cell:var(--edu-student-name); color:var(--edu-cell); }
+  body.eds-enterprise-ui :is(#content,#paContent,dialog) :is(td,.ac-card>div,th):is([data-teacher-label="Staff" i],[data-sa-label="Staff" i],[data-pr-label="Staff" i],[data-field="Staff" i],[data-label="Staff" i],[data-account-label="Staff" i],[data-teacher-label="Employee" i],[data-sa-label="Employee" i],[data-pr-label="Employee" i],[data-field="Employee" i],[data-label="Employee" i],[data-account-label="Employee" i],[data-teacher-label="Department / Role" i],[data-sa-label="Department / Role" i],[data-pr-label="Department / Role" i],[data-field="Department / Role" i],[data-label="Department / Role" i],[data-account-label="Department / Role" i]) { --edu-cell:var(--edu-staff-name); color:var(--edu-cell); }
+  body.eds-enterprise-ui :is(#content,#paContent,dialog) :is(td,.ac-card>div,th):is([data-teacher-label="Teacher" i],[data-sa-label="Teacher" i],[data-pr-label="Teacher" i],[data-field="Teacher" i],[data-label="Teacher" i],[data-account-label="Teacher" i],[data-teacher-label="Principal ↑" i],[data-sa-label="Principal ↑" i],[data-pr-label="Principal ↑" i],[data-field="Principal ↑" i],[data-label="Principal ↑" i],[data-account-label="Principal ↑" i],[data-teacher-label="Principal" i],[data-sa-label="Principal" i],[data-pr-label="Principal" i],[data-field="Principal" i],[data-label="Principal" i],[data-account-label="Principal" i]) { --edu-cell:var(--edu-teacher-name); color:var(--edu-cell); }
+  body.eds-enterprise-ui :is(#content,#paContent,dialog) :is(td,.ac-card>div,th):is([data-teacher-label="Parent" i],[data-sa-label="Parent" i],[data-pr-label="Parent" i],[data-field="Parent" i],[data-label="Parent" i],[data-account-label="Parent" i],[data-teacher-label="Guardian" i],[data-sa-label="Guardian" i],[data-pr-label="Guardian" i],[data-field="Guardian" i],[data-label="Guardian" i],[data-account-label="Guardian" i]) { --edu-cell:var(--edu-guardian-name); color:var(--edu-cell); }
+  body.eds-enterprise-ui :is(#content,#paContent,dialog) :is(td,.ac-card>div,th):is([data-teacher-label="Class" i],[data-sa-label="Class" i],[data-pr-label="Class" i],[data-field="Class" i],[data-label="Class" i],[data-account-label="Class" i],[data-teacher-label="Year group" i],[data-sa-label="Year group" i],[data-pr-label="Year group" i],[data-field="Year group" i],[data-label="Year group" i],[data-account-label="Year group" i]) { --edu-cell:var(--edu-class); color:var(--edu-cell); }
+  body.eds-enterprise-ui :is(#content,#paContent,dialog) :is(td,.ac-card>div,th):is([data-teacher-label="Subject" i],[data-sa-label="Subject" i],[data-pr-label="Subject" i],[data-field="Subject" i],[data-label="Subject" i],[data-account-label="Subject" i],[data-teacher-label="Specialization" i],[data-sa-label="Specialization" i],[data-pr-label="Specialization" i],[data-field="Specialization" i],[data-label="Specialization" i],[data-account-label="Specialization" i]) { --edu-cell:var(--edu-subject); color:var(--edu-cell); }
+  body.eds-enterprise-ui :is(#content,#paContent,dialog) :is(td,.ac-card>div,th):is([data-teacher-label="Programme" i],[data-sa-label="Programme" i],[data-pr-label="Programme" i],[data-field="Programme" i],[data-label="Programme" i],[data-account-label="Programme" i],[data-teacher-label="Plan" i],[data-sa-label="Plan" i],[data-pr-label="Plan" i],[data-field="Plan" i],[data-label="Plan" i],[data-account-label="Plan" i]) { --edu-cell:var(--edu-programme); color:var(--edu-cell); }
+  body.eds-enterprise-ui :is(#content,#paContent,dialog) :is(td,.ac-card>div,th):is([data-teacher-label="Academic year" i],[data-sa-label="Academic year" i],[data-pr-label="Academic year" i],[data-field="Academic year" i],[data-label="Academic year" i],[data-account-label="Academic year" i],[data-teacher-label="Year" i],[data-sa-label="Year" i],[data-pr-label="Year" i],[data-field="Year" i],[data-label="Year" i],[data-account-label="Year" i]) { --edu-cell:var(--edu-academic-year); color:var(--edu-cell); }
+  body.eds-enterprise-ui :is(#content,#paContent,dialog) :is(td,.ac-card>div,th):is([data-teacher-label="Term" i],[data-sa-label="Term" i],[data-pr-label="Term" i],[data-field="Term" i],[data-label="Term" i],[data-account-label="Term" i]) { --edu-cell:var(--edu-term); color:var(--edu-cell); }
+  body.eds-enterprise-ui :is(#content,#paContent,dialog) :is(td,.ac-card>div,th):is([data-teacher-label="Student ID" i],[data-sa-label="Student ID" i],[data-pr-label="Student ID" i],[data-field="Student ID" i],[data-label="Student ID" i],[data-account-label="Student ID" i],[data-teacher-label="Admission no." i],[data-sa-label="Admission no." i],[data-pr-label="Admission no." i],[data-field="Admission no." i],[data-label="Admission no." i],[data-account-label="Admission no." i],[data-teacher-label="Roll no." i],[data-sa-label="Roll no." i],[data-pr-label="Roll no." i],[data-field="Roll no." i],[data-label="Roll no." i],[data-account-label="Roll no." i],[data-teacher-label="Admission number" i],[data-sa-label="Admission number" i],[data-pr-label="Admission number" i],[data-field="Admission number" i],[data-label="Admission number" i],[data-account-label="Admission number" i]) { --edu-cell:var(--edu-admission-number); color:var(--edu-cell); }
+  body.eds-enterprise-ui :is(#content,#paContent,dialog) :is(td,.ac-card>div,th):is([data-teacher-label="Staff no." i],[data-sa-label="Staff no." i],[data-pr-label="Staff no." i],[data-field="Staff no." i],[data-label="Staff no." i],[data-account-label="Staff no." i],[data-teacher-label="Staff ID" i],[data-sa-label="Staff ID" i],[data-pr-label="Staff ID" i],[data-field="Staff ID" i],[data-label="Staff ID" i],[data-account-label="Staff ID" i]) { --edu-cell:var(--edu-staff-id); color:var(--edu-cell); }
+  body.eds-enterprise-ui :is(#content,#paContent,dialog) :is(td,.ac-card>div,th):is([data-teacher-label="Date" i],[data-sa-label="Date" i],[data-pr-label="Date" i],[data-field="Date" i],[data-label="Date" i],[data-account-label="Date" i],[data-teacher-label="Dates" i],[data-sa-label="Dates" i],[data-pr-label="Dates" i],[data-field="Dates" i],[data-label="Dates" i],[data-account-label="Dates" i],[data-teacher-label="Expiry" i],[data-sa-label="Expiry" i],[data-pr-label="Expiry" i],[data-field="Expiry" i],[data-label="Expiry" i],[data-account-label="Expiry" i],[data-teacher-label="Joined" i],[data-sa-label="Joined" i],[data-pr-label="Joined" i],[data-field="Joined" i],[data-label="Joined" i],[data-account-label="Joined" i],[data-teacher-label="Updated" i],[data-sa-label="Updated" i],[data-pr-label="Updated" i],[data-field="Updated" i],[data-label="Updated" i],[data-account-label="Updated" i],[data-teacher-label="Issue" i],[data-sa-label="Issue" i],[data-pr-label="Issue" i],[data-field="Issue" i],[data-label="Issue" i],[data-account-label="Issue" i],[data-teacher-label="Until" i],[data-sa-label="Until" i],[data-pr-label="Until" i],[data-field="Until" i],[data-label="Until" i],[data-account-label="Until" i],[data-teacher-label="Time" i],[data-sa-label="Time" i],[data-pr-label="Time" i],[data-field="Time" i],[data-label="Time" i],[data-account-label="Time" i],[data-teacher-label="From" i],[data-sa-label="From" i],[data-pr-label="From" i],[data-field="From" i],[data-label="From" i],[data-account-label="From" i],[data-teacher-label="Due date" i],[data-sa-label="Due date" i],[data-pr-label="Due date" i],[data-field="Due date" i],[data-label="Due date" i],[data-account-label="Due date" i],[data-teacher-label="Created" i],[data-sa-label="Created" i],[data-pr-label="Created" i],[data-field="Created" i],[data-label="Created" i],[data-account-label="Created" i]) { --edu-cell:var(--edu-date); color:var(--edu-cell); }
+  body.eds-enterprise-ui :is(#content,#paContent,dialog) :is(td,.ac-card>div,th):is([data-teacher-label="Amount" i],[data-sa-label="Amount" i],[data-pr-label="Amount" i],[data-field="Amount" i],[data-label="Amount" i],[data-account-label="Amount" i],[data-teacher-label="Payroll" i],[data-sa-label="Payroll" i],[data-pr-label="Payroll" i],[data-field="Payroll" i],[data-label="Payroll" i],[data-account-label="Payroll" i],[data-teacher-label="Account" i],[data-sa-label="Account" i],[data-pr-label="Account" i],[data-field="Account" i],[data-label="Account" i],[data-account-label="Account" i],[data-teacher-label="Due" i],[data-sa-label="Due" i],[data-pr-label="Due" i],[data-field="Due" i],[data-label="Due" i],[data-account-label="Due" i],[data-teacher-label="Reference" i],[data-sa-label="Reference" i],[data-pr-label="Reference" i],[data-field="Reference" i],[data-label="Reference" i],[data-account-label="Reference" i],[data-teacher-label="Receipt" i],[data-sa-label="Receipt" i],[data-pr-label="Receipt" i],[data-field="Receipt" i],[data-label="Receipt" i],[data-account-label="Receipt" i],[data-teacher-label="Price" i],[data-sa-label="Price" i],[data-pr-label="Price" i],[data-field="Price" i],[data-label="Price" i],[data-account-label="Price" i],[data-teacher-label="Revenue" i],[data-sa-label="Revenue" i],[data-pr-label="Revenue" i],[data-field="Revenue" i],[data-label="Revenue" i],[data-account-label="Revenue" i],[data-teacher-label="Total paid" i],[data-sa-label="Total paid" i],[data-pr-label="Total paid" i],[data-field="Total paid" i],[data-label="Total paid" i],[data-account-label="Total paid" i]) { --edu-cell:var(--edu-finance); color:var(--edu-cell); }
+  body.eds-enterprise-ui :is(#content,#paContent,dialog) :is(td,.ac-card>div,th):is([data-teacher-label="Paid" i],[data-sa-label="Paid" i],[data-pr-label="Paid" i],[data-field="Paid" i],[data-label="Paid" i],[data-account-label="Paid" i],[data-teacher-label="Present" i],[data-sa-label="Present" i],[data-pr-label="Present" i],[data-field="Present" i],[data-label="Present" i],[data-account-label="Present" i],[data-teacher-label="Days present" i],[data-sa-label="Days present" i],[data-pr-label="Days present" i],[data-field="Days present" i],[data-label="Days present" i],[data-account-label="Days present" i],[data-teacher-label="Published" i],[data-sa-label="Published" i],[data-pr-label="Published" i],[data-field="Published" i],[data-label="Published" i],[data-account-label="Published" i]) { --edu-cell:var(--edu-payment-success); color:var(--edu-cell); }
+  body.eds-enterprise-ui :is(#content,#paContent,dialog) :is(td,.ac-card>div,th):is([data-teacher-label="Outstanding" i],[data-sa-label="Outstanding" i],[data-pr-label="Outstanding" i],[data-field="Outstanding" i],[data-label="Outstanding" i],[data-account-label="Outstanding" i],[data-teacher-label="Balance" i],[data-sa-label="Balance" i],[data-pr-label="Balance" i],[data-field="Balance" i],[data-label="Balance" i],[data-account-label="Balance" i]) { --edu-cell:var(--edu-outstanding); color:var(--edu-cell); }
+  body.eds-enterprise-ui :is(#content,#paContent,dialog) :is(td,.ac-card>div,th):is([data-teacher-label="Absent" i],[data-sa-label="Absent" i],[data-pr-label="Absent" i],[data-field="Absent" i],[data-label="Absent" i],[data-account-label="Absent" i]) { --edu-cell:var(--edu-danger); color:var(--edu-cell); }
+  body.eds-enterprise-ui :is(#content,#paContent,dialog) :is(td,.ac-card>div,th):is([data-teacher-label="Late" i],[data-sa-label="Late" i],[data-pr-label="Late" i],[data-field="Late" i],[data-label="Late" i],[data-account-label="Late" i]) { --edu-cell:var(--edu-payment-pending); color:var(--edu-cell); }
+  body.eds-enterprise-ui :is(#content,#paContent,dialog) :is(td,.ac-card>div,th):is([data-teacher-label="Excused" i],[data-sa-label="Excused" i],[data-pr-label="Excused" i],[data-field="Excused" i],[data-label="Excused" i],[data-account-label="Excused" i],[data-teacher-label="Average" i],[data-sa-label="Average" i],[data-pr-label="Average" i],[data-field="Average" i],[data-label="Average" i],[data-account-label="Average" i],[data-teacher-label="Mean score" i],[data-sa-label="Mean score" i],[data-pr-label="Mean score" i],[data-field="Mean score" i],[data-label="Mean score" i],[data-account-label="Mean score" i],[data-teacher-label="Score" i],[data-sa-label="Score" i],[data-pr-label="Score" i],[data-field="Score" i],[data-label="Score" i],[data-account-label="Score" i]) { --edu-cell:var(--edu-information); color:var(--edu-cell); }
+  body.eds-enterprise-ui :is(#content,#paContent,dialog) :is(td,.ac-card>div,th):is([data-teacher-label="Attendance" i],[data-sa-label="Attendance" i],[data-pr-label="Attendance" i],[data-field="Attendance" i],[data-label="Attendance" i],[data-account-label="Attendance" i],[data-teacher-label="Term attendance" i],[data-sa-label="Term attendance" i],[data-pr-label="Term attendance" i],[data-field="Term attendance" i],[data-label="Term attendance" i],[data-account-label="Term attendance" i]) { --edu-cell:var(--edu-attendance); color:var(--edu-cell); }
+  body.eds-enterprise-ui :is(#content,#paContent,dialog) :is(td,.ac-card>div,th):is([data-teacher-label="Award" i],[data-sa-label="Award" i],[data-pr-label="Award" i],[data-field="Award" i],[data-label="Award" i],[data-account-label="Award" i]) { --edu-cell:var(--edu-award); color:var(--edu-cell); }
+  body.eds-enterprise-ui :is(#content,#paContent,dialog) :is(td,.ac-card>div,th):is([data-teacher-label="School" i],[data-sa-label="School" i],[data-pr-label="School" i],[data-field="School" i],[data-label="School" i],[data-account-label="School" i],[data-teacher-label="Institution" i],[data-sa-label="Institution" i],[data-pr-label="Institution" i],[data-field="Institution" i],[data-label="Institution" i],[data-account-label="Institution" i]) { --edu-cell:var(--edu-school-name); color:var(--edu-cell); }
+  body.eds-enterprise-ui :is(#content,#paContent,dialog) :is(td,.ac-card>div,th):is([data-teacher-label="Grade" i],[data-sa-label="Grade" i],[data-pr-label="Grade" i],[data-field="Grade" i],[data-label="Grade" i],[data-account-label="Grade" i],[data-teacher-label="Qualification" i],[data-sa-label="Qualification" i],[data-pr-label="Qualification" i],[data-field="Qualification" i],[data-label="Qualification" i],[data-account-label="Qualification" i]) { --edu-cell:var(--edu-heading-tertiary); color:var(--edu-cell); }
+  body.eds-enterprise-ui :is(#content,#paContent,#authView,#paAuthView,dialog) :is(td[data-teacher-label],td[data-pr-label],td[data-sa-label],td[data-field],td[data-label],.ac-card>div) :is(.cell-copy>strong,.ac-person strong,.hr-person strong,.cell-main>strong, b:only-child, strong:only-child):not(.status *,button *,a *) { color:var(--edu-cell,inherit); }
+  body.eds-enterprise-ui :is(#content,#paContent,#authView,#paAuthView,dialog) :is(td .cell-copy small,td .ac-person small,.ac-card .ac-person small) { color:var(--edu-staff-id); }
+
+  /* Existing status text is retained. Use status keys, never rendered prose. */
+  body.eds-enterprise-ui :is(#appShell,#paConsole,dialog) :is(.status,.ac-status,.pw-tag,.hr-badge,.pa-badge,.badge,[data-edu-status]):is(.active,.verified,.approved,.published,.completed,.complete,.success,.successful,.paid,.posted,.settled,.present,.resolved,.confirmed,[data-edu-status="active" i],[data-edu-status="verified" i],[data-edu-status="approved" i],[data-edu-status="published" i],[data-edu-status="completed" i],[data-edu-status="complete" i],[data-edu-status="success" i],[data-edu-status="successful" i],[data-edu-status="paid" i],[data-edu-status="posted" i],[data-edu-status="settled" i],[data-edu-status="present" i],[data-edu-status="resolved" i],[data-edu-status="confirmed" i]) { color:var(--edu-success); background-color:var(--edu-bg-green); }
+  body.eds-enterprise-ui :is(#appShell,#paConsole,dialog) :is(.status,.ac-status,.pw-tag,.hr-badge,.pa-badge,.badge,[data-edu-status]):is(.inactive,.draft,.cancelled,.archived,.missing,[data-edu-status="inactive" i],[data-edu-status="draft" i],[data-edu-status="cancelled" i],[data-edu-status="archived" i],[data-edu-status="missing" i]) { color:var(--edu-neutral); background-color:var(--edu-bg-grey); }
+  body.eds-enterprise-ui :is(#appShell,#paConsole,dialog) :is(.status,.ac-status,.pw-tag,.hr-badge,.pa-badge,.badge,[data-edu-status]):is(.pending,.unverified,.pending_approval,.pending_review,.pending_settlement,.partial,.partially_paid,.late,.awaiting_settlement,[data-edu-status="pending" i],[data-edu-status="unverified" i],[data-edu-status="pending_approval" i],[data-edu-status="pending_review" i],[data-edu-status="pending_settlement" i],[data-edu-status="partial" i],[data-edu-status="partially_paid" i],[data-edu-status="late" i],[data-edu-status="awaiting_settlement" i]) { color:var(--edu-payment-pending); background-color:var(--edu-bg-amber); }
+  body.eds-enterprise-ui :is(#appShell,#paConsole,dialog) :is(.status,.ac-status,.pw-tag,.hr-badge,.pa-badge,.badge,[data-edu-status]):is(.rejected,.overdue,.failed,.absent,.returned,.critical,[data-edu-status="rejected" i],[data-edu-status="overdue" i],[data-edu-status="failed" i],[data-edu-status="absent" i],[data-edu-status="returned" i],[data-edu-status="critical" i]) { color:var(--edu-danger); background-color:var(--edu-bg-red); }
+  body.eds-enterprise-ui :is(#appShell,#paConsole,dialog) :is(.status,.ac-status,.pw-tag,.hr-badge,.pa-badge,.badge,[data-edu-status]):is(.outstanding,.unpaid,[data-edu-status="outstanding" i],[data-edu-status="unpaid" i]) { color:var(--edu-outstanding); background-color:var(--edu-bg-red); }
+  body.eds-enterprise-ui :is(#appShell,#paConsole,dialog) :is(.status,.ac-status,.pw-tag,.hr-badge,.pa-badge,.badge,[data-edu-status]):is(.submitted,.in_progress,.processing,.excused,[data-edu-status="submitted" i],[data-edu-status="in_progress" i],[data-edu-status="processing" i],[data-edu-status="excused" i]) { color:var(--edu-information); background-color:var(--edu-bg-blue); }
+  body.eds-enterprise-ui :is(#appShell,#paConsole,dialog) :is(.status,.ac-status,.pw-tag,.hr-badge,.pa-badge,.badge,[data-edu-status]):is(.refunded,[data-edu-status="refunded" i]) { color:var(--edu-programme); background-color:var(--edu-bg-purple); }
+  body.eds-enterprise-ui :is(#appShell,#paConsole,dialog) :is(.status,.ac-status,.pw-tag,.hr-badge,.pa-badge,.badge,[data-edu-status]):is(.suspended,.warning,[data-edu-status="suspended" i],[data-edu-status="warning" i]) { color:var(--edu-warning); background-color:var(--edu-bg-amber); }
+  body.eds-enterprise-ui #appShell.teacher-portal #content #reportResults .status.draft { color:var(--edu-neutral)!important; background:var(--edu-bg-grey)!important; }
+
+  /* Grade remarks come from the school record. There are no numeric bands here. */
+  body.eds-enterprise-ui :is(#content,#paContent,#authView,#paAuthView,dialog) :is([data-edu-result="Excellent" i]) { --edu-performance:var(--edu-payment-success); }
+  body.eds-enterprise-ui :is(#content,#paContent,#authView,#paAuthView,dialog) :is([data-edu-result="Very good" i]) { --edu-performance:var(--edu-student-name); }
+  body.eds-enterprise-ui :is(#content,#paContent,#authView,#paAuthView,dialog) :is([data-edu-result="Good" i],[data-edu-result="Credit" i]) { --edu-performance:var(--edu-guardian-name); }
+  body.eds-enterprise-ui :is(#content,#paContent,#authView,#paAuthView,dialog) :is([data-edu-result="Satisfactory" i],[data-edu-result="Average" i],[data-edu-result="High average" i],[data-edu-result="Pass" i]) { --edu-performance:var(--edu-term); }
+  body.eds-enterprise-ui :is(#content,#paContent,#authView,#paAuthView,dialog) :is([data-edu-result="Needs improvement" i],[data-edu-result="Low average" i],[data-edu-result="Weak" i]) { --edu-performance:var(--edu-warning); }
+  body.eds-enterprise-ui :is(#content,#paContent,#authView,#paAuthView,dialog) :is([data-edu-result="Below required standard" i],[data-edu-result="Fail" i],[data-edu-result="Failed" i]) { --edu-performance:var(--edu-outstanding); }
+  body.eds-enterprise-ui :is(#content,#paContent,#authView,#paAuthView,dialog) :is([data-edu-result="Pending" i],[data-edu-result="Pending assessment" i]) { --edu-performance:var(--edu-date); }
+  body.eds-enterprise-ui :is(#content,#paContent,#authView,#paAuthView,dialog) :is([data-edu-result="Missing" i],[data-edu-result="Missing result" i]) { --edu-performance:var(--edu-neutral); }
+  body.eds-enterprise-ui :is(#content,#paContent,#authView,#paAuthView,dialog) :is(.gw-subject,.lr-mark)[data-edu-result] :is(b,em) { color:var(--edu-performance,var(--edu-heading-primary)); }
+  body.eds-enterprise-ui :is(#content,#paContent,#authView,#paAuthView,dialog) .lr-mark[data-edu-result] em { background-color:var(--edu-bg-grey); }
+  body.eds-enterprise-ui :is(#content,#paContent,#authView,#paAuthView,dialog) [data-edu-result] progress { accent-color:var(--edu-performance,var(--edu-chart-blue)); }
+  body.eds-enterprise-ui :is(#content,#paContent,#authView,#paAuthView,dialog) [data-edu-result] progress::-webkit-progress-value { background:var(--edu-performance,var(--edu-chart-blue)); }
+  body.eds-enterprise-ui :is(#content,#paContent,#authView,#paAuthView,dialog) :is(td,strong)[data-edu-result] { color:var(--edu-performance,var(--edu-heading-primary)); }
+
+  /* Stable chart series retain the original numerical labels and dimensions. */
+  body.eds-enterprise-ui #appShell #content :is(.td-bars>div,.analytics-bars .bar-item):nth-child(10n+1) { --hue:var(--edu-chart-blue); --accent:var(--edu-chart-blue); }
+  body.eds-enterprise-ui #appShell #content :is(.td-bars>div,.analytics-bars .bar-item):nth-child(10n+2) { --hue:var(--edu-chart-green); --accent:var(--edu-chart-green); }
+  body.eds-enterprise-ui #appShell #content :is(.td-bars>div,.analytics-bars .bar-item):nth-child(10n+3) { --hue:var(--edu-chart-purple); --accent:var(--edu-chart-purple); }
+  body.eds-enterprise-ui #appShell #content :is(.td-bars>div,.analytics-bars .bar-item):nth-child(10n+4) { --hue:var(--edu-chart-amber); --accent:var(--edu-chart-amber); }
+  body.eds-enterprise-ui #appShell #content :is(.td-bars>div,.analytics-bars .bar-item):nth-child(10n+5) { --hue:var(--edu-chart-teal); --accent:var(--edu-chart-teal); }
+  body.eds-enterprise-ui #appShell #content :is(.td-bars>div,.analytics-bars .bar-item):nth-child(10n+6) { --hue:var(--edu-chart-rose); --accent:var(--edu-chart-rose); }
+  body.eds-enterprise-ui #appShell #content :is(.td-bars>div,.analytics-bars .bar-item):nth-child(10n+7) { --hue:var(--edu-chart-cyan); --accent:var(--edu-chart-cyan); }
+  body.eds-enterprise-ui #appShell #content :is(.td-bars>div,.analytics-bars .bar-item):nth-child(10n+8) { --hue:var(--edu-chart-indigo); --accent:var(--edu-chart-indigo); }
+  body.eds-enterprise-ui #appShell #content :is(.td-bars>div,.analytics-bars .bar-item):nth-child(10n+9) { --hue:var(--edu-chart-orange); --accent:var(--edu-chart-orange); }
+  body.eds-enterprise-ui #appShell #content :is(.td-bars>div,.analytics-bars .bar-item):nth-child(10n+10) { --hue:var(--edu-chart-gold); --accent:var(--edu-chart-gold); }
+  body.eds-enterprise-ui #appShell.teacher-portal #content .td-bars i { background:linear-gradient(rgba(255,255,255,0),rgba(255,255,255,.10)) var(--hue); }
+  body.eds-enterprise-ui :is(#content,#paContent,#authView,#paAuthView,dialog) :is(.td-bars b,.bar-item strong,.legend,.gw-ring b,.px-legend,.pr-legend) { color:var(--edu-heading-primary); }
+  body.eds-enterprise-ui :is(.edu-heading-primary,[data-edu="heading-primary"]) { color:var(--edu-heading-primary); }
+  body.eds-enterprise-ui :is(.edu-heading-secondary,[data-edu="heading-secondary"]) { color:var(--edu-heading-secondary); }
+  body.eds-enterprise-ui :is(.edu-heading-tertiary,[data-edu="heading-tertiary"]) { color:var(--edu-heading-tertiary); }
+  body.eds-enterprise-ui :is(.edu-school-name,[data-edu="school-name"]) { color:var(--edu-school-name); }
+  body.eds-enterprise-ui :is(.edu-student-name,[data-edu="student-name"]) { color:var(--edu-student-name); }
+  body.eds-enterprise-ui :is(.edu-staff-name,[data-edu="staff-name"]) { color:var(--edu-staff-name); }
+  body.eds-enterprise-ui :is(.edu-teacher-name,[data-edu="teacher-name"]) { color:var(--edu-teacher-name); }
+  body.eds-enterprise-ui :is(.edu-guardian-name,[data-edu="guardian-name"]) { color:var(--edu-guardian-name); }
+  body.eds-enterprise-ui :is(.edu-class,[data-edu="class"]) { color:var(--edu-class); }
+  body.eds-enterprise-ui :is(.edu-subject,[data-edu="subject"]) { color:var(--edu-subject); }
+  body.eds-enterprise-ui :is(.edu-programme,[data-edu="programme"]) { color:var(--edu-programme); }
+  body.eds-enterprise-ui :is(.edu-academic-year,[data-edu="academic-year"]) { color:var(--edu-academic-year); }
+  body.eds-enterprise-ui :is(.edu-term,[data-edu="term"]) { color:var(--edu-term); }
+  body.eds-enterprise-ui :is(.edu-admission-number,[data-edu="admission-number"]) { color:var(--edu-admission-number); }
+  body.eds-enterprise-ui :is(.edu-staff-id,[data-edu="staff-id"]) { color:var(--edu-staff-id); }
+  body.eds-enterprise-ui :is(.edu-date,[data-edu="date"]) { color:var(--edu-date); }
+  body.eds-enterprise-ui :is(.edu-attendance,[data-edu="attendance"]) { color:var(--edu-attendance); }
+  body.eds-enterprise-ui :is(.edu-finance,[data-edu="finance"]) { color:var(--edu-finance); }
+  body.eds-enterprise-ui :is(.edu-payment-success,[data-edu="payment-success"]) { color:var(--edu-payment-success); }
+  body.eds-enterprise-ui :is(.edu-outstanding,[data-edu="outstanding"]) { color:var(--edu-outstanding); }
+  body.eds-enterprise-ui :is(.edu-payment-pending,[data-edu="payment-pending"]) { color:var(--edu-payment-pending); }
+  body.eds-enterprise-ui :is(.edu-success,[data-edu="success"]) { color:var(--edu-success); }
+  body.eds-enterprise-ui :is(.edu-warning,[data-edu="warning"]) { color:var(--edu-warning); }
+  body.eds-enterprise-ui :is(.edu-danger,[data-edu="danger"]) { color:var(--edu-danger); }
+  body.eds-enterprise-ui :is(.edu-information,[data-edu="information"]) { color:var(--edu-information); }
+  body.eds-enterprise-ui :is(.edu-neutral,[data-edu="neutral"]) { color:var(--edu-neutral); }
+  body.eds-enterprise-ui :is(.edu-text-primary,[data-edu="text-primary"]) { color:var(--edu-text-primary); }
+  body.eds-enterprise-ui :is(.edu-text-secondary,[data-edu="text-secondary"]) { color:var(--edu-text-secondary); }
+  body.eds-enterprise-ui :is(.edu-award,[data-edu="award"]) { color:var(--edu-award); }
+  body.eds-enterprise-ui :is(.edu-control,[data-edu="control"]) { color:var(--edu-control); }
+}
+@media (forced-colors:active) {
+  body.eds-enterprise-ui :is(#content,#paContent) :is(.td-bars i,.bar-track>span) { background:CanvasText; }
+}
+  body.eds-enterprise-ui :is(#content,#paContent,#authView,#paAuthView,dialog) :is(.lr-item[data-edu-field="class"] strong) { color:var(--edu-class); }
+  body.eds-enterprise-ui :is(#content,#paContent,#authView,#paAuthView,dialog) :is(.lr-item[data-edu-field="admission-number"] strong) { color:var(--edu-admission-number); }
+  body.eds-enterprise-ui :is(#content,#paContent,#authView,#paAuthView,dialog) :is(.lr-item[data-edu-field="programme"] strong) { color:var(--edu-programme); }
+  body.eds-enterprise-ui :is(#content,#paContent,#authView,#paAuthView,dialog) :is(.lr-item[data-edu-field="teacher-name"] strong) { color:var(--edu-teacher-name); }
+  body.eds-enterprise-ui :is(#content,#paContent,#authView,#paAuthView,dialog) :is(.lr-item[data-edu-field="subject"] strong) { color:var(--edu-subject); }
+  body.eds-enterprise-ui :is(#content,#paContent,#authView,#paAuthView,dialog) :is(.op-pill.ok,.op-posted strong,.op-settled strong) { color:var(--edu-payment-success); }
+  body.eds-enterprise-ui :is(#content,#paContent,#authView,#paAuthView,dialog) :is(.op-pill.issue,.op-failed strong) { color:var(--edu-danger); }
+  body.eds-enterprise-ui :is(#content,#paContent,#authView,#paAuthView,dialog) :is(.op-pill.hold,.op-pill.wait,.op-reviews strong) { color:var(--edu-payment-pending); }
+  body.eds-enterprise-ui :is(#content,#paContent,#authView,#paAuthView,dialog) :is(.op-empty,.op-empty small,.op-grid small) { color:var(--edu-text-secondary); }
+  body.eds-enterprise-ui :is(#content,#paContent,#authView,#paAuthView,dialog) :is(.op-top h2,.op-top h3,.op-grid strong) { color:var(--edu-heading-secondary); }
+  body.eds-enterprise-ui :is(#content,#paContent,#authView,#paAuthView,dialog) :is(.gw-card .gw-period>small,.pw-table time) { color:var(--edu-date); }
+
+
+/* Light-surface corrections measured against the role fixtures. */
+body.eds-enterprise-ui #appShell #content .metric>span,
+body.eds-enterprise-ui #appShell #content table td small,
+body.eds-enterprise-ui #appShell #content .sba-component small,
+body.eds-enterprise-ui #appShell.sa-principal #content[data-pr-view] .pr-period span {color:var(--edu-text-secondary)}
+body.eds-enterprise-ui #appShell.teacher-portal #content tr:nth-child(4n) .teacher-avatar {--hue:var(--edu-chart-amber)}
+body.eds-enterprise-ui #appShell #content .ac-person .ac-icon.teal,
+body.eds-enterprise-ui #appShell #content .ac-status.green {color:var(--edu-payment-success)}
+body.eds-enterprise-ui #appShell #content .ac-person .ac-icon.amber {color:var(--edu-term)}
+body.eds-enterprise-ui #appShell #content .gw-period.pink>span {color:var(--edu-outstanding)}
+body.eds-enterprise-ui #appShell.sa-principal #content[data-pr-view] .pr-lesson:nth-child(4n+2) {--tone:var(--edu-payment-success)}
+body.eds-enterprise-ui #appShell.sa-principal #content[data-pr-view] .pr-lesson:nth-child(4n) {--tone:var(--edu-term)}
+body.eds-enterprise-ui #appShell #content .bar-item>b {color:var(--edu-heading-primary)}
+body.eds-enterprise-ui #appShell #content .registration-plan-row strong,
+body.eds-enterprise-ui #registrationDialog :is(h3,h4),
+body.eds-enterprise-ui #authView :is(.auth-card h2,.auth-card h3),
+body.eds-enterprise-ui #paAuthView .pa-auth-panel h2 {color:var(--edu-heading-secondary)}
+body.eds-enterprise-ui #registrationDialog .registration-grid label,
+body.eds-enterprise-ui #paAuthView .pa-field {color:var(--edu-heading-tertiary)}
+body.eds-enterprise-ui #content .transcript-profile .section-title h4 {color:var(--edu-student-name)}
+body.eds-enterprise-ui #content .finance-table-scroll :is(tfoot,.finance-total) {color:var(--edu-finance)}
+body.eds-enterprise-ui #content .pw-empty {color:var(--edu-text-secondary)}
+body.eds-enterprise-ui #content .sba-component strong {color:var(--edu-subject)}
+body.eds-enterprise-ui #appShell #content .lr-item[data-edu-field="present"] strong {color:var(--edu-success)}
+body.eds-enterprise-ui #appShell #content .attendance-status-button[data-status="present"][aria-pressed="true"] {background:var(--edu-bg-green); color:var(--edu-success); border-color:var(--edu-success)}
+body.eds-enterprise-ui #appShell #content .lr-item[data-edu-field="absent"] strong {color:var(--edu-danger)}
+body.eds-enterprise-ui #appShell #content .attendance-status-button[data-status="absent"][aria-pressed="true"] {background:var(--edu-bg-red); color:var(--edu-danger); border-color:var(--edu-danger)}
+body.eds-enterprise-ui #appShell #content .lr-item[data-edu-field="late"] strong {color:var(--edu-term)}
+body.eds-enterprise-ui #appShell #content .attendance-status-button[data-status="late"][aria-pressed="true"] {background:var(--edu-bg-amber); color:var(--edu-term); border-color:var(--edu-term)}
+body.eds-enterprise-ui #appShell #content .lr-item[data-edu-field="excused"] strong {color:var(--edu-information)}
+body.eds-enterprise-ui #appShell #content .attendance-status-button[data-status="excused"][aria-pressed="true"] {background:var(--edu-bg-blue); color:var(--edu-information); border-color:var(--edu-information)}

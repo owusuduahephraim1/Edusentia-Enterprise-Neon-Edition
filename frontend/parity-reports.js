@@ -1025,7 +1025,7 @@
             </div>
             <div class="eds-report-subject-summary" aria-label="Final subject results">
               <div class="eds-report-subject-summary-item"><span>Total</span><strong>${esc(hasSavedMark(s)?s.total_score??"—":"—")}</strong></div>
-              <div class="eds-report-subject-summary-item"><span>Grade</span><strong>${esc(hasSavedMark(s)?s.grade||"—":"—")}</strong></div>
+              <div class="eds-report-subject-summary-item"><span>Grade</span><strong data-edu-result="${esc(hasSavedMark(s)?s.remark||'':'Missing')}">${esc(hasSavedMark(s)?s.grade||"—":"—")}</strong></div>
               <label class="eds-report-subject-summary-item eds-report-subject-initials"><span>Teacher initials</span>
                 <input class="score-input" data-report-initials="${i}" aria-label="${esc(s.subject_name||"Subject")} teacher initials" value="${esc(s.teacher_initials||"")}" ${s.can_score&&!sbaSubjectMode(s)?"":"disabled"}>
               </label>

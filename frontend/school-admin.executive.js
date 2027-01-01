@@ -9,6 +9,13 @@ const allowed=id=>shell.role()==='system_admin'&&shell.orderedNavItems().some(it
 const list=x=>Array.isArray(x)?x:[];
 const fmt=n=>n==null?'—':Number(n).toLocaleString('en-GH');
 const styles=`
+:host .head h2{color:var(--edu-heading-secondary,#1746a2)}
+:host .hero h2{color:var(--edu-heading-primary,#0b2a5b)}
+:host .axis,:host .legend,:host .metric small,:host .rule small{color:var(--edu-text-secondary,#425a78)}
+:host .metric .row{color:var(--edu-heading-secondary,#1746a2)}
+:host .card .ring b{color:var(--edu-heading-primary,#0b2a5b)}
+:host .card :is(button,a,select):focus-visible{outline:2px solid var(--edu-heading-secondary,#1746a2);outline-offset:2px}
+
 *{box-sizing:border-box}
 :host{display:block;min-width:0;margin:0;background:#f2f6fc;color:#12294d;font:14px/1.45 Inter,Arial,sans-serif;--nav:244px;--blue:#125edb;--mut:#60748f;--rule:#e5ecf5}
 button,input,select{font:inherit;color:inherit}
@@ -65,8 +72,8 @@ select,input,.btn{border-radius:9px;padding:10px 13px;border:1px solid #d5e1ef;f
 .rule small{position:absolute;right:calc(100% + 9px);font-size:10px;top:-11px}
 .groups{display:flex;justify-content:space-around;position:absolute;top:0;left:0;right:0;bottom:0}
 .pair{display:flex;justify-content:center;align-items:flex-end;gap:5px;position:relative;width:15%}
-.bar{background:linear-gradient(#5296ff,#1764dd);width:26%;max-width:25px;border-radius:5px 5px 0 0}
-.pair .old{background:#bad5ff}
+.bar{background:linear-gradient(#3871da,var(--edu-chart-blue,#2456ce));width:26%;max-width:25px;border-radius:5px 5px 0 0}
+.pair .old{background:var(--edu-chart-teal,#08786e)}
 .pair:hover .bar:first-child{background:#0a3f9c}
 .axis{position:absolute;top:calc(100% + 8px);font-size:11px;color:#586d88;white-space:nowrap}
 .pair:hover:before,.pair:focus-visible:before{content:attr(aria-label);position:absolute;top:-20px;background:#112c53;color:#fff;padding:4px 7px;white-space:nowrap;border-radius:6px;font-size:11px;z-index:2}
@@ -243,7 +250,7 @@ const paths={bell:"M5 10a7 7 0 0 1 14 0c0 6 2 6 2 8H3c0-2 2-2 2-8M10 21q2 2 4 0M
     key:"M14 12a6 6 0 1 0-3-3l-9 9v4h5v-3h4v-4zM16 7h.1",
 arrow:'M4 12h16m-6-6 6 6-6 6',right:'M9 6l6 6-6 6',plus:'M12 4v16M4 12h16',menu:'M3 6h18M3 12h18M3 18h18',refresh:'M21 11a9 9 0 1 0-2 7M21 4v7h-7',close:'M5 5l14 14M19 5L5 19',exit:'M10 4H4v16h6m-1-8h12m-5-5 5 5-5 5',wallet:'M4 6l13-3v4M3 6h18v15H3zM21 12h-7v5h7M17 14.5h.2',sun:'M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1M7 12a5 5 0 1 0 10 0a5 5 0 1 0-10 0',grid:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',trend:'M3 17l7-7 4 4 7-8m-6 0h6v6',card:'M3 5h18v14H3zM3 10h18m-13 5h4',award:'M6 9a6 6 0 1 0 12 0 6 6 0 1 0-12 0M8 14 7 22l5-3 5 3-1-8'}
 function ic(k){return '<svg class="i" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+(paths[k]||paths.grid)+'"/></svg>'}
-const palette=[['#1466e4','#e1eeff','#edf6ff'],['#008c78','#d7f6ee','#effdf9'],['#7445da','#f0e9ff','#f7f3ff'],['#ce6906','#fff0d9','#fff8ea'],['#c63d64','#ffe5ec','#fff6fa']];
+const palette=[['#1649bb','#e1eeff','#edf6ff'],['#046448','#d7f6ee','#effdf9'],['#7445da','#f0e9ff','#f7f3ff'],['#884009','#fff0d9','#fff8ea'],['#ad1138','#ffe5ec','#fff6fa']];
 function tone(i){let a=palette[i%5];return '--ink:'+a[0]+';--tint:'+a[1]+';--light:'+a[2]}
 const badge=(k,i)=>'<span class="badge" style="'+tone(i)+'">'+ic(k)+'</span>';
 const btn=(name,a,k='',c='btn')=>'<button class="'+c+'" data-a="'+a+'">'+(k?ic(k):'')+name+'</button>';
@@ -280,7 +287,7 @@ function plot(rows,before,selected){
  });
  const best=scores.reduce((a,b)=>b.n>a.n?b:a);
  return '<section class="card pad">'+title+'<div class="row legend"><span><i class="dot" style="--ink:#226ee6"></i>Selected term</span>'+
- (scores.some(r=>r.b!=null)?'<span><i class="dot" style="--ink:#bad5ff"></i>Previous term</span>':'')+'</div><div class="plot">'+
+ (scores.some(r=>r.b!=null)?'<span><i class="dot" style="--ink:var(--edu-chart-teal,#08786e)"></i>Previous term</span>':'')+'</div><div class="plot">'+
  [0,25,50,75,100].map(n=>'<div class="rule" style="bottom:'+n+'%"><small>'+n+'%</small></div>').join('')+
  '<div class="groups">'+scores.map(({label,n,b,text})=>'<button class="pair" data-a="score" title="'+label+'" aria-label="'+text+'"><span class="bar" style="height:'+Math.min(100,n)+'%"></span>'+
  (b==null?'':'<span class="bar old" style="height:'+Math.min(100,b)+'%"></span>')+'<span class="axis">'+label+'</span></button>').join('')+

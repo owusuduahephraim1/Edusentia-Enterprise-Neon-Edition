@@ -168,7 +168,7 @@ function register(host,columns,rows,{noun='records',title='No records',descripti
  }
  lists.set(host,draw);draw();
 }
-const pill=(value)=>`<span class="ac-status ${({published:'green',approved:'amber',withdrawn:'red'})[F.statusClass(value)]||({Active:'green',Clear:'green','On hold':'red'})[value]||'grey'}">${esc(statusLabel(value))}</span>`;
+const pill=(value)=>`<span data-edu-status="${esc(value)}" class="ac-status ${({published:'green',approved:'amber',withdrawn:'red'})[F.statusClass(value)]||({Active:'green',Clear:'green','On hold':'red'})[value]||'grey'}">${esc(statusLabel(value))}</span>`;
 function metrics(host,items){
  host.classList.add('ac-metrics');
  host.innerHTML=items.map(([label,value,k,tone,desc,pct])=>`<div class="ac-kpi ${tone}">${badge(k,tone)}<span>${esc(label)}</span><strong>${esc(value)}</strong>${desc?'<small>'+esc(desc)+'</small>':''}${pct===undefined?'':'<div class="ac-meter"><i style="width:'+Math.min(100,Math.max(0,Number(pct)||0))+'%"></i></div>'}</div>`).join('');
