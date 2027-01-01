@@ -430,6 +430,20 @@
         ${attendance?'<section class="panel pad"><div class="section-title"><h4>Class performance</h4></div><div id="prScores" class="pr-scroll"></div></section>':""}
         <section class="panel" style="margin-top:18px"><div class="panel-header"><div><h3>Recent Report Cards</h3><p>Latest authorised activity</p></div><button class="button secondary small" data-dashboard-view="reports">View reports</button></div><div class="table-wrap"><table><thead><tr><th>Student</th><th>Class</th><th>Term</th><th>Status</th><th>Average</th><th>Updated</th></tr></thead><tbody>${Array.isArray(metrics?.recent)&&metrics.recent.length?metrics.recent.map(row=>`<tr><td>${esc(row.student_name||row.full_name||"—")}</td><td>${esc(row.class_name||"—")}</td><td>${esc(row.term_name||"—")}</td><td>${status(row.status||"draft")}</td><td>${row.average==null?"—":esc(Number(row.average||0).toFixed(1)+"%")}</td><td>${formatDateTime(row.updated_at||row.published_at)}</td></tr>`).join(""):'<tr><td colspan="6"><div class="empty"><strong>No report cards</strong><span>Records will appear here when available.</span></div></td></tr>'}</tbody></table></div></section>`;
       function chart(host,items,key){
+        if(key==="average"){
+          const classes=Array.isArray(items)?items:[];
+          if(!classes.length){host.textContent="No recorded results for this term.";return;}
+          host.innerHTML=`<div class="pr-means"><small>Mean score by class · 0–100%</small>
+            ${classes.map(row=>{
+              const label=esc(row.class_name||"Class"),value=row.average;
+              const shown=value==null||String(value).trim()===""?"—":percent(value);
+              return `<div class="pr-mean"><strong>${label}</strong>
+                ${shown==="—"?'<span class="pr-unscored">No recorded score</span>':
+                  `<progress class="edu-mean" aria-label="${label} mean score" max="100" value="${Number(value)}"></progress>`}
+                <b>${shown}</b></div>`;
+            }).join("")}</div>`;
+          return;
+        }
         const rows=(Array.isArray(items)?items:[]).filter(r=>percent(r[key])!=="—");
         if(!rows.length){host.textContent="No recorded results for this term.";return;}
         const width=Math.max(330,rows.length*87+54);

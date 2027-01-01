@@ -4,10 +4,32 @@ const H=window.EdusentiaShell,E=s=>H.escapeHtml(String(s??"")),date=s=>s?new Dat
 const api=async(op,term,extra={})=>(await H.api().request("/api/sba/archive-records",{method:"POST",body:{op,term,...extra}})).result;
 const distinct=a=>[...new Set(a.filter(v=>v!=null&&v!==""))];
 const fields=(a,f)=>distinct(a.map(f)).sort((a,b)=>String(a).localeCompare(String(b),undefined,{numeric:true}));
-const button=(key,label,extra="")=>`<button type="button" data-ar="${E(key)}" ${extra}>${E(label)}</button>`;
+// Icons are tied to actions and section identifiers, never to a tenant or tab position.
+const symbols={
+ Overview:"M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
+ "Report Cards":"M5 3h10l4 4v14H5zM9 11h6M9 15h6M14 3v5h5",
+ "SBA Scores":"M4 4h16v16H4zM4 10h16M10 10v10M14 15l1 1 3-3",
+ Attendance:"M3 5h18v16H3zM7 3v4M17 3v4M3 10h18M8 15l3 3 5-5",
+ "Class Performance":"M3 3v18h18M8 17v-5M13 17V5M18 17V9",
+ "Student History":"M3 10a9 9 0 1 1 2 8M3 4v6h6M12 7v6l4 2",
+ Documents:"M2 6h8l2 2h10v12H2z",
+ "Activity Log":"M2 12h5l3-8 4 16 3-8h5",
+ refresh:"M20 5v6h-6M20 11a8 8 0 1 0-1 6",
+ print:"M6 8V3h12v5M6 17H3V8h18v9h-3M6 14h12v7H6z",
+ csv:"M4 3h16v18H4zM4 9h16M4 15h16M10 3v18",
+ view:"M2 12Q12-3 22 12Q12 27 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
+ pdf:"M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5",
+ capture:"M3 4h18v4H3zM5 8v12h14V8M10 12h4",
+ next:"M3 5h18v16H3zM7 3v4M17 3v4M3 10h18M8 15h8m-3-3 3 3-3 3",
+ close:"M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3"
+};
+const icon=id=>`<svg class="ar-glyph" aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="${symbols[id]||symbols.pdf}"/></svg>`;
+const ink=(tone,v)=>`<span class="ar-${tone}">${E(v)}</span>`;
+const periodText=p=>ink("year",p.year)+" · "+ink("term",p.term);
+const button=(key,label,extra="",glyph=key.replace(/\d+$/,""))=>`<button type="button" data-ar="${E(key)}" data-ar-icon="${E(glyph)}" ${extra}>${icon(glyph)}${E(label)}</button>`;
 const metrics=pairs=>`<div class="ar-metrics">${pairs.map(([k,v])=>`<div><small>${E(k)}</small><b>${E(v)}</b></div>`).join("")}</div>`;
 const line=(...cells)=>`<div class="ar-line">${cells.map(c=>`<div>${c}</div>`).join("")}</div>`;
-const identity=r=>`<b>${E(r.details.name)}</b><small>${E(r.details.admission)} · ${E(r.details.class)}</small>`;
+const identity=r=>`<b class="ar-person">${E(r.details.name)}</b><small>${ink("id",r.details.admission)} · ${ink("class",r.details.class)}</small>`;
 const score=x=>x==null?"—":String(x);
 const avg=a=>{const numbers=a.filter(x=>x!=null&&Number.isFinite(+x));return numbers.length?(numbers.reduce((s,x)=>s+Number(x),0)/numbers.length).toFixed(1):"—"};
 function save(blob,name){
@@ -120,17 +142,17 @@ async function render(){
  }
  async function show(next){
   tab=next;const turn=++serial;
-  at("main").innerHTML=`<nav aria-label="Archive sections">${tabs.map((t,i)=>button("tab"+i,t,`aria-pressed="${tab===t}"`)).join("")}</nav><section id="ar-page" class="ar-card" style="margin-top:14px"></section>`;
+  at("main").innerHTML=`<nav aria-label="Archive sections">${tabs.map((t,i)=>button("tab"+i,t,`aria-pressed="${tab===t}"`,t)).join("")}</nav><section id="ar-page" class="ar-card" style="margin-top:14px"></section>`;
   const page=at("page");
   if(tab==="Overview"){
    const q=data.check,pubs=data.rows.filter(x=>x.kind==="Published"),current=pubs.filter(x=>!x.superseded);
    const closed=q?.closed&&q.locked;
-   page.innerHTML=`<header><div><h3>${E(term.year)} · ${E(term.term)}</h3><small>${date(term.start)} to ${date(term.end)}</small></div>${q?`<span class="${closed||q.ready?"ar-ok":"ar-warn"}">${closed?"Closed and archived":q.ready?"Records complete":"Awaiting completion"}</span>`:""}</header>
+   page.innerHTML=`<header><div><h3>${icon("Overview")}${periodText(term)}</h3><small>${date(term.start)} to ${date(term.end)}</small></div>${q?`<span class="${closed||q.ready?"ar-ok":"ar-warn"}">${closed?"Closed and archived":q.ready?"Records complete":"Awaiting completion"}</span>`:""}</header>
    ${metrics([["Published reports",current.length],["Earlier revisions",pubs.length-current.length],["Learners in archive",distinct(data.rows.map(r=>r.sid)).length],["Saved records",data.rows.length]])}
    ${q?`<h3>Term readiness</h3><small>Current enrolment · ${q.days} scheduled school days · ${q.gaps} missing attendance marks</small>
    ${metrics([["Reports",q.reports+"/"+q.learners],["SBA subjects",q.complete+"/"+q.expected],["Attendance",q.attendance+"/"+q.learners],["Teacher remarks",q.comments+"/"+q.learners],["Headteacher remarks",q.heads+"/"+q.learners]])}
    ${!q.learners?"<p>No active learners for this period.</p>":""}
-   ${q.issues.length?`<details open><summary>Outstanding work · ${q.issues.length} groups</summary><div class="ar-list">${q.issues.map(x=>line(`<b>${E(x.cls)}</b><small>${E(x.teacher)}</small>`,`${E(x.issue)} · ${x.n}`,`<small>${E(x.learners)}</small>`)).join("")}</div></details>`:""}
+   ${q.issues.length?`<details open><summary>Outstanding work · ${q.issues.length} groups</summary><div class="ar-list">${q.issues.map(x=>line(`<b class="ar-class">${E(x.cls)}</b><small>${ink("staff",x.teacher)}</small>`,`${E(x.issue)} · ${x.n}`,`<small>${E(x.learners)}</small>`)).join("")}</div></details>`:""}
    ${admin&&!term.removed?`<div class="ar-tools">${button("capture","Archive Term Records",q.learners&&term.start<=new Date().toISOString().slice(0,10)?"":"disabled")}${button("close","Close Academic Term & Archive",'class="ar-primary" '+(q.ready&&q.ended&&!closed?"":"disabled"))}${closed?button("next","Open school calendar"):""}</div>
    <small>Save a checkpoint without closing the term. Closure is available after the term ends and all checks pass. It locks scores, attendance and reports. Select the next term in the school calendar.</small>`:""}`:""}
    ${pubs.length?"":"<p>No published reports for this term. Drafts are excluded from Report Cards.</p>"}`;
@@ -138,7 +160,7 @@ async function render(){
   }
   if(tab==="Activity Log"){
    log=await api("activity",term.id);if(turn!==serial)return;
-   page.innerHTML='<h3>Recent archive activity</h3><div class="ar-list">'+(log.map(a=>line(E(a.kind),E(a.full_name||"System"),E(new Date(a.recorded_at).toLocaleString()),a.learners!=null?E(a.learners)+" learners":"")).join("")||"No activity recorded.")+"</div>";return;
+   page.innerHTML='<h3>Recent archive activity</h3><div class="ar-list">'+(log.map(a=>line(ink("subject",a.kind),ink("staff",a.full_name||"System"),ink("date",new Date(a.recorded_at).toLocaleString()),a.learners!=null?E(a.learners)+" learners":"")).join("")||"No activity recorded.")+"</div>";return;
   }
   if(tab==="Student History"&&!history.length){
    page.innerHTML="<p>Collecting published records across academic years…</p>";
@@ -148,7 +170,7 @@ async function render(){
   }
   const source=tab==="Student History"?history:data.rows,academic=!["Attendance","Documents"].includes(tab);
   filter={};
-  page.innerHTML=`<header><h3>${E(tab)} · ${tab==="Student History"?"All academic years":E(term.year+" · "+term.term)}</h3></header>
+  page.innerHTML=`<header><h3>${icon(tab)}${E(tab)} · ${tab==="Student History"?"All academic years":periodText(term)}</h3></header>
   <div class="ar-tools ar-filter"><label>Search<input type="search" data-field="query" placeholder="Name or admission no."></label>
   ${tab==="Documents"?"":select("level","Level",fields(source,r=>r.details.level))}
   ${select("class","Class",distinct([...fields(source,r=>r.details.class),...(tab==="Documents"?fields(data.documents,d=>d.current_class_name):[])]))}
@@ -173,11 +195,11 @@ function draw(){
  for(const [i,r] of rows.entries()){
   const results=(r.results||[]).filter(x=>!filter.subject||filter.subject===x.subject_name);
   const period=r.period||term,prefix=[r.details.name,r.details.admission,r.details.class,period.year,period.term,r.kind,r.stamp,r.version];
-  const label=`${E(period.year+" · "+period.term)}<small>${E(r.kind)} ${r.version?"· v"+E(r.version):""} · ${date(r.stamp)} ${r.superseded?"· Superseded":""}</small>`;
+  const label=`${periodText(period)}<small>${ink(r.kind==="Published"&&!r.superseded?"published":"snapshot",r.kind)} ${r.version?"· v"+E(r.version):""} · ${ink("date",date(r.stamp))} ${r.superseded?"· "+ink("term","Superseded"):""}</small>`;
   if(tab==="Attendance"){
    const marks=r.details.attendance;
    for(const m of marks)table.push([...prefix,...m]);
-   body+=line(identity(r),label,`<details><summary>${marks.length} marks · ${marks.filter(m=>m[1]==="present").length} present</summary>${marks.map(m=>`<p>${date(m[0])} · ${E(m[1])}</p>`).join("")}</details>`);continue;
+   body+=line(identity(r),label,`<details><summary>${marks.length} marks · ${marks.filter(m=>m[1]==="present").length} present</summary>${marks.map(m=>`<p>${ink("date",date(m[0]))} · <span data-edu-status="${E(m[1])}">${E(m[1])}</span></p>`).join("")}</details>`);continue;
   }
   for(const x of results){
    const k=JSON.stringify([r.details.class,x.subject_name]);
@@ -187,24 +209,31 @@ function draw(){
    else table.push(base);
   }
   const canPdf=r.kind==="Published"&&r.report;
-  body+=line(identity(r),label,`<b>${E(avg(results.map(x=>x.total_score)))}</b><small>${results.length} subjects</small>`,`<div class="ar-tools">${button("view"+i,"Preview")}${canPdf?button("pdf"+i,r.file?"Original PDF":"PDF copy"):""}</div>`)+`<div id="ar-row${i}" hidden></div>`;
+  body+=line(identity(r),label,`<b class="ar-score">${E(avg(results.map(x=>x.total_score)))}</b><small class="ar-subject">${results.length} subjects</small>`,`<div class="ar-tools">${button("view"+i,"Preview")}${canPdf?button("pdf"+i,r.file?"Original PDF":"PDF copy"):""}</div>`)+`<div id="ar-row${i}" hidden></div>`;
  }
  if(tab==="Class Performance"){
   table=[["Class","Subject","Scored","Mean","Highest","Lowest"]];body="";count=groups.size;
   for(const [k,vals] of groups){
-   const [cl,subject]=JSON.parse(k),nums=vals.filter(x=>x!=null).map(Number),stats=[cl,subject,nums.length,avg(nums),nums.length?Math.max(...nums):"—",nums.length?Math.min(...nums):"—"];
-   table.push(stats);body+=line(E(cl),E(subject),`${nums.length} scored · Mean ${stats[3]}`,`Highest ${stats[4]} · Lowest ${stats[5]}`);
+   const [cl,subject]=JSON.parse(k),nums=vals.filter(x=>x!=null&&String(x).trim()!==""&&Number.isFinite(Number(x))).map(Number),stats=[cl,subject,nums.length,avg(nums),nums.length?Math.max(...nums):"—",nums.length?Math.min(...nums):"—"];
+   table.push(stats);
+   const mean=Number(stats[3]);
+   const bar=Number.isFinite(mean)&&mean>=0&&mean<=100
+     ?`<progress class="edu-mean" aria-label="${E(cl)} · ${E(subject)} mean" max="100" value="${mean}"></progress>`:"";
+   body+=line(ink("class",cl),ink("subject",subject),
+    `<div class="ar-mean">${nums.length} scored · <b class="ar-score">Mean ${stats[3]}</b>${bar}</div>`,
+    `Highest ${ink("high",stats[4])} · Lowest ${ink("low",stats[5])}`);
   }
  }
  docs=[];
  if(tab==="Documents"){
   docs=[...rows.filter(r=>r.file).map(r=>[r.details.name,r.details.class,"Report · "+r.report?.report_number,r.stamp,r.file,r.checksum]),...data.documents.filter(d=>match(d.recipient_name,d.current_class_name,d.issue_date)).map(d=>[d.recipient_name,d.current_class_name,d.certificate_title+" · "+d.certificate_number+" · "+d.status,d.issue_date,d.pdf_storage_path,d.pdf_sha256])];
   count=docs.length;table=[["Student","Class","Document","Date"],...docs.map(d=>d.slice(0,4))];
-  body=docs.map((d,i)=>line(E(d[0]),E(d[1]),E(d[2]),date(d[3]),d[4]?button("doc"+i,"PDF"):"No stored PDF")).join("");
+  body=docs.map((d,i)=>line(ink("person",d[0]),ink("class",d[1]),ink("subject",d[2]),ink("date",date(d[3])),d[4]?button("doc"+i,"PDF"):"No stored PDF")).join("");
  }
  const bulk=tab==="Report Cards"&&rows.length&&rows.every(r=>r.report);
  at("output").innerHTML=`<header><b>${count} ${count===1?"record":"records"}</b><div class="ar-tools">${count?button("csv","Export CSV")+button("print","Print"):""}${bulk?button("bulk",filter.class?"Download class PDFs":"Download filtered PDFs",'class="ar-primary"'):""}</div></header>
  ${["SBA Scores","Attendance"].includes(tab)?"<small>Showing saved snapshots. Select a record type to see earlier saves.</small>":""}
+ ${tab==="Class Performance"&&count?'<small class="ar-scale">Subject means · 0–100 scale · Only recorded scores count. A dash means no score.</small>':""}
  <div class="ar-list">${body||"<p>No matching archived records. Try another term or adjust the filters.</p>"}</div>`;
 }
  const dispatch=async e=>{
@@ -232,9 +261,9 @@ function draw(){
    if(key==="csv"){await audit("export");return csv(table,tab+" "+term.year+" "+term.term)}
    if(key==="print"){await audit("print");window.print();return}
    if(key.startsWith("view")){
-    const box=at("row"+i);if(!box.hidden){box.hidden=true;b.textContent="Preview";return}
-    await audit("preview");box.hidden=false;b.textContent="Hide";
-    box.innerHTML=(r.results||[]).map(x=>line(`<b>${E(x.subject_name)}</b>`,E(score(x.total_score))+" · "+E(score(x.grade)),(x.components||[]).map(c=>`${E(c.name)} ${E(score(c.raw_score))}/${E(c.maximum_score)}`).join(" · "))).join("")+`<p>${E(r.report?.teacher_comment)} ${E(r.report?.head_comment||r.report?.direct_principal_comment)}</p>`;
+    const box=at("row"+i);if(!box.hidden){box.hidden=true;b.innerHTML=icon("view")+"Preview";return}
+    await audit("preview");box.hidden=false;b.innerHTML=icon("view")+"Hide";
+    box.innerHTML=(r.results||[]).map(x=>line(`<b class="ar-subject">${E(x.subject_name)}</b>`,ink("score",score(x.total_score))+" · "+ink("grade",score(x.grade)),(x.components||[]).map(c=>`${E(c.name)} ${E(score(c.raw_score))}/${E(c.maximum_score)}`).join(" · "))).join("")+`<p>${E(r.report?.teacher_comment)} ${E(r.report?.head_comment||r.report?.direct_principal_comment)}</p>`;
     if(!box.textContent.trim())box.textContent="No saved marks in this checkpoint.";return;
    }
    await audit("download");

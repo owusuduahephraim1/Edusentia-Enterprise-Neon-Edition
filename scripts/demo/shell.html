@@ -229,6 +229,7 @@ async function rpc(k,a={}){
  case 'get_bootstrap_data':data.metrics=await rpc('get_role_dashboard');return data;
  case 'get_my_teacher_profile':return {linked:true,teacher:{id:'owner',full_name:people[idx],staff_no:schoolCode.slice(0,3)+'-T00'+idx},classes:config.classes,subjects:links.map(l=>({...l,student_count:rows.length,subject_count:7}))};
  case 'get_class_timetable_console':return {class:config.classes[0],academic_year:config.academic_years[0],can_manage:idx===0,entries:family()[0].timetable.map((p,i)=>({id:'event'+i,day_of_week:['Monday','Tuesday','Wednesday','Thursday','Friday'][p.day-1],subject_name:p.subject,teacher_name:p.teacher,teacher_id:'owner',period_start:p.start,period_end:p.end}))};
+ case 'get_report_correction_console':return {requests:[]};
  case 'get_role_dashboard':{const published=rows.filter(x=>x.status==='published'),pending_review=rows.filter(x=>x.status==='submitted').length,draft=rows.length-published.length-pending_review;return {...metrics,assigned_classes:1,assigned_subjects:7,draft_returned:draft,pending_review,average:published.reduce((n,x)=>n+x.average,0)/(published.length||1),published:published.length,by_status:{draft,submitted:pending_review,published:published.length},reports:rows.length,recent:rows.slice(0,6),class_performance:[{class_name:classroom,average:published.reduce((n,x)=>n+x.average,0)/(published.length||1)}]}}
  case 'academic_analytics':{const m=await rpc('get_role_dashboard'),marks=register().marks,attendance_rate=100*marks.filter(x=>x.status==='present'||x.status==='late').length/(marks.length||1);
  return {summary:{students:rows.length,average:m.average,reports:rows.length,attendance_rate},classes:[{class_id:'class',class_name:classroom,attendance_rate,students:rows.length,average:m.average}],subjects:links.map(l=>({...l,average:rows.reduce((n,s)=>n+result(s,l).total_score,0)/rows.length}))}}
@@ -279,6 +280,16 @@ const original=client.rpc;client.rpc=async(k,a)=>{
 const req=EdusentiaApi.request;
 EdusentiaApi.request=async(u,o={})=>{
  if(u.startsWith('/api/teaching-library/action/')){const op=u.split('/').pop();if(!/^(list|read|get|search)/.test(op))throw Error('This operation needs a live teaching service. Nothing was saved.');return {result:{rows:[]}}}
+ // The offline archive uses the demo's published learners and their own subject selections.
+ if(u.includes('archive-records') && [0,1,2,3].includes(idx)){
+  if(o.body?.op==='activity')return {result:[]};
+  if(o.body?.op==='read')return {result:{documents:[],rows:rows.filter(s=>s.status==='published').map(s=>({
+   id:s.id,sid:s.id,kind:'Published',version:1,stamp:'2026-12-18T12:00:00Z',
+   details:{name:s.full_name,admission:s.admission_no,class:s.class_name||classroom,level:senior?'SHS':'Basic/JHS'},
+   results:links.filter(l=>enrolled(s,l)).map(l=>result(s,l)),
+   report:{report_number:s.report_number},school:data.tenant
+  }))}};
+ }
  if(u.includes('archive-records')||!u.includes('/sba/'))return req(u,o);
  let a=o.body||Object.fromEntries(new URL(u,'https://school.invalid').searchParams),l=links.find(x=>x.subject_id===a.subject_id)||links[0],k=l.subject_id;
  if(u.endsWith('/context'))return {result:{...config,enabled:true,assignments:links,scopes:links}};
