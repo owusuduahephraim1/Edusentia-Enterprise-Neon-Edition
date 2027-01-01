@@ -1398,3 +1398,6 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .auth-native-verification-recovery label{font-size:12px;font-weight:700}
 .auth-native-verification-recovery input{width:100%;min-width:0;box-sizing:border-box;padding:9px;border:1px solid #ccd8e9;border-radius:8px}
 .auth-native-verification-recovery small{line-height:1.4}
+
+#mainNav a.learning-link{display:flex;align-items:center;gap:12px;margin:6px 2px;padding:11px 12px;border:1px solid #86e3d777;border-radius:12px;background:#007b775c;color:white;text-decoration:none;font-weight:700;font-size:14px}
+#mainNav a.learning-link:hover,#mainNav a.learning-link:focus-visible{background:#126c84;outline:2px solid #87efde}

@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Learning Centre | Edusentia Enterprise Neon Edition</title>
+<meta name="description" content="Watch short Edusentia tutorials for teachers, school leaders, accountants, parents and students. Practise with the demo school.">
+<link rel="icon" href="/assets/edusentia-mark.svg">
+<link rel="stylesheet" href="centre.css">
+<script src="catalogue.js" defer></script>
+<script src="centre.js" defer></script>
+</head>
+<body>
+<header><div class="wrap"><a class="logo" href="/"><img width="46" height="46" alt="" src="/assets/edusentia-mark.svg"><span>Edusentia<small>Enterprise Neon Edition</small></span></a><a class="demo" href="/demo/">Demo Play ↗</a></div></header>
+<main class="wrap">
+<section class="hero">
+<div class="eyebrow">EDUSENTIA &nbsp; / &nbsp; VIDEO TUTORIALS</div>
+<h1>Learning Centre</h1>
+<p>Choose your portal, watch a short guide and practise with sample records.</p>
+<label class="search"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><input type="search" id="query" placeholder="Search by task, subject or portal" aria-label="Search tutorials"></label>
+</section>
+<nav aria-label="Filter by portal" id="roles"></nav>
+<div class="bar"><h2 id="heading">All tutorials</h2><span id="count" role="status"></span></div>
+<div id="grid"></div>
+<noscript>Enable JavaScript to browse the video tutorials.</noscript>
+</main>
+<dialog aria-labelledby="title" id="player">
+<div class="top"><div><small id="role"></small><h2 id="title"></h2></div><button id="close" aria-label="Close player">×</button></div>
+<div class="stage"><video id="movie" controls playsinline preload="none" aria-label="Narrated demonstration"></video></div>
+<div class="tools"><label>Video layout <select id="layout"><option value="auto">Automatic</option><option value="m">Phone</option><option value="d">Desktop</option></select></label><a id="download" download>Download MP4</a></div>
+<p id="notice" role="status"></p>
+<details><summary>Read the steps</summary><ol id="steps"></ol></details>
+<div class="tools"><a id="try" href="/demo/" target="_blank" rel="noopener noreferrer">Practise in Demo Play ↗</a><button id="next">Next guide →</button></div>
+</dialog>
+<footer class="wrap">Developed by Nana K IT Solutions Consult</footer>
+</body></html>
