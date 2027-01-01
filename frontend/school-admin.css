@@ -1602,7 +1602,7 @@ body #appShell:is(.sa-admin,.sa-principal) .topbar{
   #appShell.teacher-portal #content .ta-count dd{margin:0;font-size:26px;line-height:1.15;font-weight:850;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
   #appShell.teacher-portal[data-teacher-view="reports"] #content .ta-title{background:linear-gradient(110deg,#eeeaff,#f5f9ff 60%);--hue:#6539bb}
   #appShell.teacher-portal[data-teacher-view="reports"] #content .ta-title+.toolbar{background:#f6f9ff}
-  #appShell.teacher-portal #content #reportResults .status.draft{background:#fff0cb!important;color:#824100!important}
+  #appShell.teacher-portal #content #reportResults .status.draft{background:var(--edu-bg-grey,#f1f5f9)!important;color:var(--edu-neutral,#475569)!important}
   #appShell.teacher-portal #content #reportResults .status.submitted{background:#e5efff;color:#16489a}
   #appShell.teacher-portal #content #reportResults .status.approved{background:#eee6ff;color:#572da6}
   #appShell.teacher-portal #content #reportResults .status.returned{background:#ffe6ed;color:#9b2046}
