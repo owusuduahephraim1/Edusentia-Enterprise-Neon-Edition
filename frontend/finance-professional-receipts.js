@@ -66,12 +66,14 @@
       put(value,x,y,8,220,right?"right":"left",true,"#435a71",.82);
     }
     if(logo){
+      ctx.save();
       if(Math.abs(logo.naturalWidth/logo.naturalHeight-1)<.05){
-        ctx.beginPath();ctx.arc(210,58,32.6,0,2*Math.PI);ctx.fillStyle=navy;ctx.fill();
+        ctx.beginPath();ctx.arc(210,58,32.6,0,2*Math.PI);ctx.fillStyle=navy;ctx.fill();ctx.clip();
       }
       const factor=Math.min(60/logo.naturalWidth,60/logo.naturalHeight);
       const w=logo.naturalWidth*factor,h=logo.naturalHeight*factor;
       ctx.drawImage(logo,210-w/2,58-h/2,w,h);
+      ctx.restore();
     }else{
       ctx.beginPath();ctx.arc(210,58,29,0,2*Math.PI);ctx.fillStyle=navy;ctx.fill();
       put(name.split(" ").slice(0,3).map(v=>v[0]).join("").toUpperCase(),210,64,16,43,"center",true,"white");
