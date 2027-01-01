@@ -28,3 +28,79 @@
 .ar-root .ar-error{color:#982537}
 @media(max-width:630px){.ar-root nav button{flex:1 1 130px}.ar-root .ar-line{grid-template-columns:1fr;gap:6px}.ar-root .ar-metrics{grid-template-columns:1fr 1fr}.ar-root button{min-height:42px}}
 @media print{body:has(.ar-root) :is(.sidebar,.topbar,.ar-root nav,.ar-tools,.ar-root button,.ar-root [role=status],.ar-filter){display:none!important}.ar-root .ar-list{overflow:visible;max-height:none}.ar-root .ar-card{box-shadow:none;border:0}.ar-root{display:block}}
+
+/* Archive cards are rendered independently of the responsive school tables. */
+#appShell #content .ar-root {
+ --ar-blue:var(--edu-student-name,#1d4ed8);
+ --ar-teal:var(--edu-academic-year,#0f6965);
+ --ar-green:var(--edu-class,#04664c);
+ --ar-indigo:var(--edu-subject,#4338ca);
+ --ar-amber:var(--edu-term,#92400e);
+ --ar-purple:var(--edu-teacher-name,#7e22ce);
+ --ar-date:var(--edu-date,#5b4b8a);
+}
+#appShell #content .ar-root .ar-glyph{width:17px;height:17px;vertical-align:-3px;margin-right:6px;flex:none;pointer-events:none}
+#appShell #content .ar-root :is(.ar-card,#ar-main,#ar-output,.ar-line>div){min-width:0;overflow-wrap:anywhere}
+#appShell #content .ar-root :is(.ar-person,.ar-score,.ar-tools [data-field=query],#ar-output>header>b){color:var(--ar-blue)}
+#appShell #content .ar-root :is(.ar-class,.ar-published,.ar-high,[data-field=class]){color:var(--ar-green)}
+#appShell #content .ar-root :is(.ar-subject,[data-field=subject]){color:var(--ar-indigo)}
+#appShell #content .ar-root :is(.ar-year,[data-field=year],.ar-scale){color:var(--ar-teal)}
+#appShell #content .ar-root :is(.ar-term,.ar-low,[data-field=term]){color:var(--ar-amber)}
+#appShell #content .ar-root :is(.ar-date,.ar-snapshot,[data-field=day]){color:var(--ar-date)}
+#appShell #content .ar-root :is(.ar-staff,.ar-grade,[data-field=level],summary){color:var(--ar-purple)}
+#appShell #content .ar-root .ar-id{color:var(--edu-admission-number,#1e40af)}
+#appShell #content .ar-root :is(.ar-published,.ar-snapshot,.ar-class,.ar-score,.ar-high,.ar-low,.ar-subject,.ar-year,.ar-term){font-weight:650}
+#appShell #content .ar-root :is(.ar-published,.ar-snapshot,.ar-score){display:inline-block;padding:1px 7px;border-radius:7px;background:#eff6ff}
+#appShell #content .ar-root .ar-published{background:#e1f8ef}
+#appShell #content .ar-root .ar-snapshot{background:#f1f5f9}
+#appShell #content .ar-root .ar-line{padding-inline:10px}
+#appShell #content .ar-root .ar-line:nth-child(even of .ar-line){background:#f6f9ff}
+#appShell #content .ar-root .ar-line:hover{background:#edf5ff}
+#appShell #content .ar-root .ar-tools label{color:var(--edu-heading-secondary,#1746a2)}
+#appShell #content .ar-root :is(input,select){border-color:#64748b}
+#appShell #content .ar-root button[data-ar]{--ar-action:var(--ar-blue);--ar-wash:#eff6ff}
+#appShell #content .ar-root button:is([data-ar=csv],[data-ar=refresh],[data-ar-icon="Attendance"],[data-ar-icon="Documents"]){--ar-action:var(--ar-green);--ar-wash:#e1f8ef}
+#appShell #content .ar-root button:is([data-ar=print],[data-ar-icon="SBA Scores"],[data-ar-icon="Student History"]){--ar-action:var(--ar-purple);--ar-wash:#f5f3ff}
+#appShell #content .ar-root button:is([data-ar^=pdf],[data-ar^=doc],[data-ar-icon="Class Performance"]){--ar-action:var(--ar-amber);--ar-wash:#fff4df}
+#appShell #content .ar-root button[data-ar]:not(.ar-primary,[aria-pressed=true]){background:var(--ar-wash);color:var(--ar-action)}
+#appShell #content .ar-root button[data-ar]:is([aria-pressed=true],:hover:not(:disabled)){background:#1649bb;color:white}
+#appShell #content .ar-root :is(button,summary,select,input):focus-visible{outline:3px solid #1649bb;outline-offset:2px}
+#appShell #content .ar-root .ar-metrics>div:nth-child(3n+1){background:#eff6ff;--ar-value:var(--ar-blue)}
+#appShell #content .ar-root .ar-metrics>div:nth-child(3n+2){background:#f5f3ff;--ar-value:var(--ar-indigo)}
+#appShell #content .ar-root .ar-metrics>div:nth-child(3n){background:#ecfdf5;--ar-value:var(--ar-green)}
+#appShell #content .ar-root .ar-metrics>div b{color:var(--ar-value)}
+#appShell #content .ar-root [id^=ar-row]:not([hidden]){padding:12px;border-left:3px solid var(--ar-indigo);background:#f8faff}
+#appShell #content .ar-root .ar-mean{line-height:1.65}
+#appShell #content .ar-root .ar-mean progress{margin-top:5px}
+
+/* Mean length uses a common zero baseline. Colours distinguish series, not grade boundaries. */
+#appShell #content .pr-means{display:grid;gap:12px;padding-block:12px;min-width:0}
+#appShell #content .pr-means small{color:var(--edu-text-secondary,#425a78)}
+#appShell #content .pr-chart{display:grid;grid-template-columns:48px minmax(0,1fr);font-variant-numeric:tabular-nums}
+#appShell #content .pr-axis{display:flex;flex-direction:column;justify-content:space-between;height:200px;margin-top:18px;text-align:right;padding-right:9px;font-size:12px;line-height:20px;color:#465b78}
+#appShell #content .pr-score-bars{display:flex;overflow-x:auto;background:repeating-linear-gradient(to bottom,#d9e4f2 0 1px,transparent 1px 45px) 0 28px/100% 181px no-repeat}
+#appShell #content .pr-mean{flex:1 0 104px;display:grid;grid-template-rows:208px auto;grid-template-columns:minmax(0,1fr);justify-items:center;text-align:center;overflow-wrap:anywhere}
+#appShell #content .pr-mean strong{grid-row:2;padding:9px 5px;color:var(--edu-class,#04664c);line-height:1.35}
+#appShell #content .pr-means .pr-chart .pr-score-bars .pr-mean svg[role=img]{grid-row:1;width:100%;max-width:146px;min-width:0;height:208px;color:var(--mean)}
+#appShell #content .pr-means .pr-mean text{fill:#123865;font-size:13px;font-weight:750}
+#appShell #content .pr-unscored{grid-row:1;align-self:center;padding:4px;color:#485975;background:white;font-size:13px}
+#appShell #content .edu-mean{display:block;width:100%;height:12px;border:none;border-radius:6px;overflow:hidden;appearance:none;accent-color:var(--mean);background:#e4ebf5}
+#appShell #content .edu-mean::-webkit-progress-bar{background:#e4ebf5}
+#appShell #content .edu-mean::-webkit-progress-value{background:var(--mean);border-radius:6px}
+#appShell #content .edu-mean::-moz-progress-bar{background:var(--mean);border-radius:6px}
+#appShell #content :is(.ar-line,.pr-mean){--mean:var(--edu-chart-blue,#2456ce)}
+#appShell #content :is(.ar-line,.pr-mean):nth-of-type(6n+2){--mean:var(--edu-chart-green,#047857)}
+#appShell #content :is(.ar-line,.pr-mean):nth-of-type(6n+3){--mean:var(--edu-chart-purple,#7533c4)}
+#appShell #content :is(.ar-line,.pr-mean):nth-of-type(6n+4){--mean:var(--edu-chart-amber,#b45b05)}
+#appShell #content :is(.ar-line,.pr-mean):nth-of-type(6n+5){--mean:var(--edu-chart-cyan,#08718c)}
+#appShell #content :is(.ar-line,.pr-mean):nth-of-type(6n){--mean:var(--edu-chart-indigo,#4f46e5)}
+@media(max-width:650px){
+ #appShell #content .ar-root .ar-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #appShell #content .ar-root nav button{padding-inline:5px}
+}
+@media(forced-colors:active){#appShell #content .edu-mean{appearance:auto}}
+/* Shell tab strips otherwise scroll or truncate the last archive action. */
+#appShell #content .ar-root #ar-main nav[aria-label] {flex-wrap:wrap!important;max-width:100%;overflow:visible!important;height:auto!important}
+#appShell #content .ar-root #ar-main nav button[data-ar] {max-width:100%;white-space:normal!important;height:auto;overflow-wrap:anywhere}
+#appShell #content .ar-root #ar-main nav button[data-ar][aria-pressed=false]:not(:hover) {color:var(--ar-action)!important;background:var(--ar-wash)!important}
+#appShell #content .ar-root #ar-main nav button[data-ar]:is([aria-pressed=true],:hover) {color:white!important;background:#1649bb!important}
