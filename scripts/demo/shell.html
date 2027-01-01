@@ -162,7 +162,10 @@ const session={membership:{role,roleLabel:titles[idx],tenantName:data.tenant.nam
 window.RCE_CONFIG={masterEdition:false,tenantCode:data.tenant.code,schoolName:data.tenant.name};
 const caps={finance_read:!government,fee_collect:!government,fee_config:!government,manage_finance_staff:!government,financial_hold:!government,payroll:true,fee_void:!government,role};
 function finance(){
- const payments=[...db.transactions,...rows.filter(s=>s.id.startsWith('test-')).slice(0,19).map((s,i)=>({...s,amount:i%3===2?1200:600,receipt_no:'DEMO-'+(i+1),payment_method:'Cash',payment_date:'2026-12-08',paid_at:'2026-12-08',status:'posted'}))];
+ const payments=[...db.transactions,...rows.filter(s=>s.id.startsWith('test-')).slice(0,19).map((s,i)=>({...s,amount:i%3===2?1200:600,receipt_no:'DEMO-'+(i+1),payment_method:'Cash',payment_date:'2026-12-08',paid_at:'2026-12-08',status:'posted'}))].map(p=>({...p,
+   id:p.receipt_no,transaction_id:p.receipt_no,student:p.full_name,transaction_amount:p.amount,
+   transaction_date:p.payment_date||p.paid_at,method:p.payment_method,reversed:false
+ }));
  const statements=rows.map(s=>{let paid=payments.filter(x=>x.student_id===s.id).reduce((n,x)=>n+x.amount,0);return {...s,student:s.full_name,account_id:s.id,due:1200,paid,balance:1200-paid,status:paid===1200?'paid':paid?'partial':'unpaid'}});
  const collected=payments.reduce((n,x)=>n+x.amount,0),expected=rows.length*1200;
  return {statements,payments,metrics:{expected,collected,outstanding:expected-collected,fully_paid:statements.filter(x=>!x.balance).length,partial_paid:statements.filter(x=>x.balance&&x.paid).length,unpaid:statements.filter(x=>!x.paid).length}}}
