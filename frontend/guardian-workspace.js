@@ -79,40 +79,6 @@
   return /comput|ict/i.test(n)?["pc","cyan"]:/math/i.test(n)?["math","purple"]:/scien/i.test(n)?["science","green"]:/art/i.test(n)?["art","pink"]:/english/i.test(n)?["book","blue"]:["book",tones[i%tones.length]];
  }
  const schoolArt=`<svg class="gw-art" aria-hidden="true" viewBox="0 0 320 180" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round"><path d="M12 159h296M32 159V87h85v72m86 0V87h85v72M26 87l17-25h74m86 0h74l17 25M103 71l57-41 57 41M117 62v26h86V62M160 30V3l34 7-34 7M142 159v-41a18 18 0 0 1 36 0v41M160 118v41M50 102h18v17H50zm34 0h18v17H84zm134 0h18v17h-18zm35 0h18v17h-18zM50 132h18v14H50zm34 0h18v14H84zm134 0h18v14h-18zm35 0h18v14h-18z"/><circle cx="160" cy="65" r="12"/><path d="M160 58v7l6 3M95 170h130"/></svg>`;
- // Receipts only. Academic reports and attendance use their school renderers.
- async function familyCopy(heading,school,child,subtitle,lines){
-  const pages=[];let ctx,y;
-  function write(str,x,top,size=12,color="#19345c",bold=false,width=515){
-   ctx.fillStyle=color;ctx.font=(bold?"bold ":"")+size+"px sans-serif";
-   ctx.fillText(plain(str),x,top,width);
-  }
-  function page(){
-   const c=document.createElement("canvas");c.width=1876;c.height=2652;pages.push(c);
-   ctx=c.getContext("2d");ctx.scale(c.width/595.56,c.height/842.04);
-   ctx.fillStyle="white";ctx.fillRect(0,0,596,843);
-   ctx.fillStyle="#073481";ctx.fillRect(0,0,596,99);
-   write(school,36,39,18,"white",true);write(heading,36,74,23,"white",true);
-   write(child,36,140,17,"#082b63",true);write(subtitle,36,165);
-   write("Edusentia   •   Family copy",36,805,10);write(pages.length,537,805,10);
-   y=199;
-  }
-  page();
-  for(const [key,value] of lines){
-   const parts=[];let chunk="";
-   ctx.font="12px sans-serif";
-   for(const word of plain(value).split(/\s+/)){
-    if(chunk&&ctx.measureText(chunk+" "+word).width>315){parts.push(chunk);chunk="";}
-    chunk+=(chunk?" ":"")+word;
-   }
-   parts.push(chunk);
-   if(y+parts.length*17>770)page();
-   ctx.fillStyle="#f1f6ff";ctx.fillRect(30,y-17,535,parts.length*17+9);
-   write(key,38,y,12,"#113984",true,180);
-   for(const part of parts){if(y>770)page();write(part,230,y,12,"#192f50",false,322);y+=17;}
-   y+=15;
-  }
-  return window.EdusentiaCanonicalA4.pdfFromCanvases(pages);
- }
  // Shared school account view. Only the current session supplies identity and permissions.
  async function myAccount(){
   const H=shell(),{session,boot,view}=H.state,role=H.role(),main=document.getElementById("content");
@@ -612,24 +578,28 @@
    });
    await download(filename,pdf,save);
   }
-  async function saveCopy(filename,title,sub,lines,payment){
+  async function saveCopy(filename,payment){
    const save=window.EdusentiaNativeDownloads?.windowsPickerAvailable?window.EdusentiaNativeDownloads.prepareSave(filename,"application/pdf"):null;
 
    const latest=await H.certified("finance_my_children_fees",{});
    const child=latest?.children?.find(x=>x.id===k.id);
    const current=child?.statement?.payments?.find(x=>x.id===payment.id);
    if(!valid()||!payment.id||!current||current.reversed!==false||current.receipt_no!==payment.receipt_no||
-      current.amount!==payment.amount||current.method!==payment.method||current.transaction_date!==payment.transaction_date){
+      current.refunded!==payment.refunded||current.gross_amount!==payment.gross_amount||current.amount!==payment.amount||current.method!==payment.method||current.transaction_date!==payment.transaction_date){
      if(valid())feedback("Receipt unavailable. Refresh your fee statement.");
      return;
    }
-   await download(filename,await familyCopy(title,schoolName,child.full_name,child.class_name||sub,lines),save);
+   const pdf=await window.EdusentiaProfessionalFinanceReceipts.receiptPdf(child.statement.school,{
+     ...current,student:child.full_name,class_name:child.class_name||k.class_name,
+     transaction_amount:current.refunded?current.gross_amount:current.amount
+   });
+   if(valid())await download(filename,pdf,save);
   }
   function receipt(i){
    const p=st.payments[i];if(!p.receipt_no||p.reversed)return;
    const lines=[["Receipt number",p.receipt_no],...(p.refunded?[["Original payment",cash(p.gross_amount)],["Refunded",cash(p.refunded)],["Net paid",cash(p.amount)]]:[["Paid",cash(p.amount)]]),["Payment date",date(p.transaction_date)],["Method",p.method||"—"]];
    popup("Payment receipt",line("School",schoolName)+line("Student",k.full_name)+lines.map(x=>line(...x)).join("")+action("Download receipt","save","","primary","download"),
-    ()=>saveCopy("Receipt.pdf","Payment receipt",k.class_name,lines,p));
+    ()=>saveCopy("Receipt.pdf",p));
   }
   async function mark(u){
    const fresh=await call("read",{id:u?.id||"all"});

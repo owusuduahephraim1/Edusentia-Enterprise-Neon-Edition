@@ -2,86 +2,148 @@
   "use strict";
   const F=window.EdusentiaFinanceRuntime;
   if(!F||window.EdusentiaProfessionalFinanceReceipts?.version==="v2")return;
-  const esc=v=>F.esc?.(v)??String(v??"");
-  const money=v=>F.money?.(v)??`GHS ${Number(v||0).toFixed(2)}`;
-  const date=v=>F.date?.(v)??String(v||"");
-  const statusLabel=v=>F.statusLabel?.(v)??String(v||"").replaceAll("_"," ");
-  const receiverRoleLabel=v=>({system_admin:"System Administrator",accountant:"Accountant",principal:"Principal",class_teacher:"Class Teacher",subject_teacher:"Subject Teacher",parent_guardian:"Parent or Guardian",student:"Student"}[String(v||"")]||String(v||"Authorized Receiver").replaceAll("_"," ").replace(/\b\w/g,c=>c.toUpperCase()));
   let restoringFinance=false,restoreTimer=0;
-  function logoUrl(){
-    for(const image of [document.getElementById("brandLogo"),...document.querySelectorAll("[data-school-logo],.sidebar-brand img")]){
-      const src=String(image?.currentSrc||image?.src||"").trim();
-      if(src)return src;
+  const clean=value=>String(value??"").replace(/\s+/g," ").trim();
+  function words(n){
+    const small="zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(" ");
+    if(n<20)return small[n];
+    if(n<100)return "zero ten twenty thirty forty fifty sixty seventy eighty ninety".split(" ")[Math.floor(n/10)]+(n%10?"-"+small[n%10]:"");
+    for(const [size,unit] of [[1e12,"trillion"],[1e9,"billion"],[1e6,"million"],[1000,"thousand"],[100,"hundred"]]){
+      if(n>=size)return words(Math.floor(n/size))+" "+unit+(n%size?(n%size<100?" and ":" ")+words(n%size):"");
     }
-    return "";
   }
-  function wordsUnderThousand(n){
-    const ones=["","One","Two","Three","Four","Five","Six","Seven","Eight","Nine","Ten","Eleven","Twelve","Thirteen","Fourteen","Fifteen","Sixteen","Seventeen","Eighteen","Nineteen"],tens=["","","Twenty","Thirty","Forty","Fifty","Sixty","Seventy","Eighty","Ninety"];
-    n=Math.floor(n);let out=[];
-    if(n>=100){out.push(`${ones[Math.floor(n/100)]} Hundred`);n%=100}
-    if(n>=20){out.push(tens[Math.floor(n/10)]);if(n%10)out.push(ones[n%10])}else if(n>0)out.push(ones[n]);
-    return out.join(" ");
+  function pesewas(raw){
+    const amount=Number(raw),minor=Math.round(amount*100);
+    if(raw==null||!clean(raw)||!Number.isSafeInteger(minor)||minor<0||Math.abs(amount*100-minor)>.0001)throw Error("Invalid receipt amount");
+    return minor;
   }
-  function amountInWords(value){
-    let amount=Math.max(0,Number(value||0)),cedis=Math.floor(amount),pesewas=Math.round((amount-cedis)*100),parts=[];
-    const scales=[[1000000000,"Billion"],[1000000,"Million"],[1000,"Thousand"]];
-    for(const [size,label] of scales){if(cedis>=size){parts.push(`${wordsUnderThousand(Math.floor(cedis/size))} ${label}`);cedis%=size}}
-    if(cedis>0)parts.push(wordsUnderThousand(cedis));
-    if(!parts.length)parts.push("Zero");
-    let result=`${parts.join(" ")} Ghana Cedi${Number(value)==1?"":"s"}`;
-    if(pesewas)result+=` and ${wordsUnderThousand(pesewas)} Pesewa${pesewas===1?"":"s"}`;
-    return `${result} Only`;
+  const money=n=>"GH₵"+Math.floor(n/100).toLocaleString("en-US")+"."+String(n%100).padStart(2,"0");
+  function amountInWords(n){
+    const major=Math.floor(n/100),fraction=n%100;
+    const text=[major||!fraction?words(major)+" Ghana cedi"+(major===1?"":"s"):"",
+      fraction?words(fraction)+" pesewa"+(fraction===1?"":"s"):""].filter(Boolean).join(" and ");
+    return text[0].toUpperCase()+text.slice(1)+" only.";
   }
-  function receiptBody(register,row){
-    const school=register?.school||{},logo=logoUrl(),balance=Number(row.balance||0),reference=String(row.reference||"").trim()||"Not provided";
-    const contact=[school.address,school.phone,school.email,school.website].filter(Boolean);
-    return `<style>
-      @page{size:A6 portrait;margin:5mm}
-      html,body{margin:0!important;padding:0!important;background:#fff!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-      *{box-sizing:border-box}
-      .a6-receipt{position:relative;width:95mm;max-width:95mm;min-height:138mm;margin:0 auto;border:1px solid #cfd9e7;background:#fff;color:#12233c;font-family:Arial,Helvetica,sans-serif;overflow:hidden;break-inside:avoid;page-break-inside:avoid}
-      .a6-top{height:3mm;background:#1746a2}
-      .a6-head{display:grid;grid-template-columns:15mm 1fr;gap:3mm;padding:4mm 4mm 3mm;border-bottom:1px solid #d7e0ec}
-      .a6-logo{width:13mm;height:13mm;object-fit:contain}
-      .a6-school h1{margin:0;color:#0b4f9c;font-size:11pt;line-height:1.05}.a6-school .motto{margin:1mm 0 0;font-size:5.5pt;font-weight:700;color:#425a78}.a6-contact{margin-top:1.2mm;font-size:4.9pt;line-height:1.35;color:#425a78}.a6-contact span{display:block}
-      .a6-title{display:flex;align-items:flex-end;justify-content:space-between;gap:3mm;padding:2.5mm 4mm;background:#f5f8fc;border-bottom:1px solid #d7e0ec}.a6-title strong{font-size:8.5pt;color:#0b3b7c}.a6-title span{font-size:5.5pt;font-family:Consolas,monospace;color:#425a78;text-align:right}
-      .a6-body{padding:3mm 4mm}.a6-grid{display:grid;grid-template-columns:1fr 1fr;gap:1.8mm 3mm}.a6-field{border-bottom:1px dotted #c9d3df;padding:0 0 1.4mm}.a6-field span{display:block;font-size:4.8pt;text-transform:uppercase;letter-spacing:.25px;color:#425a78;font-weight:700}.a6-field strong{display:block;margin-top:.5mm;font-size:6.5pt;color:#12233c;overflow-wrap:anywhere}
-      .a6-payment{display:grid;grid-template-columns:1.15fr .85fr;gap:2mm;margin:3mm 0}.a6-amount,.a6-balance{border-radius:2mm;padding:2.7mm}.a6-amount{background:#1746a2;color:#fff}.a6-balance{background:#fff8e8;border:1px solid #ecd8a8}.a6-amount span,.a6-balance span{display:block;font-size:4.7pt;text-transform:uppercase;letter-spacing:.3px;font-weight:700}.a6-amount strong{display:block;font-size:12pt;margin:.5mm 0}.a6-amount small{display:block;font-size:4.5pt;line-height:1.25;opacity:.9}.a6-balance strong{display:block;font-size:10pt;color:#8a5a00;margin:.8mm 0}.a6-balance small{display:block;font-size:4.5pt;line-height:1.25;color:#6b5c3d}
-      .a6-ledger{width:100%;border-collapse:collapse;margin:0}.a6-ledger th,.a6-ledger td{border:1px solid #d7e0eb;padding:1.5mm;font-size:5.2pt}.a6-ledger th{width:24%;background:#f3f6fa;color:#425a78;text-transform:uppercase;font-size:4.5pt}.a6-ledger td{color:#14263e}.a6-status{font-weight:800;color:#046448}.a6-status.reversed{color:#a1353d}
-      .a6-receiver{display:flex;justify-content:space-between;gap:3mm;margin-top:2.5mm;padding-top:2mm;border-top:1px solid #d9e1eb;font-size:5pt;color:#425a78}.a6-receiver strong{display:block;color:#24364e;font-size:5.8pt;margin-bottom:.4mm}
-      .a6-footer{position:absolute;left:0;right:0;bottom:0;padding:2mm 4mm;background:#f5f8fc;border-top:1px solid #d7e0ec;text-align:center}.a6-footer strong{display:block;font-size:5.2pt;color:#1746a2}.a6-footer p{margin:.6mm 0 0;font-size:4.2pt;color:#425a78;line-height:1.3}.a6-token{font-size:3.8pt;margin-top:.6mm;color:#8a97a7;word-break:break-all}
-      @media print{html,body{width:105mm!important;height:148mm!important;overflow:hidden!important}.a6-receipt{margin:0 auto!important}.a6-head,.a6-title,.a6-body,.a6-payment,.a6-ledger,.a6-footer{break-inside:avoid!important;page-break-inside:avoid!important}}
-    </style>
-    <article class="a6-receipt">
-      <div class="a6-top"></div>
-      <header class="a6-head">
-        <div>${logo?`<img class="a6-logo" src="${esc(logo)}" alt="School logo">`:""}</div>
-        <div class="a6-school"><h1>${esc(school.school_name||F.schoolName?.()||"School")}</h1>${school.motto?`<div class="motto">${esc(school.motto)}</div>`:""}<div class="a6-contact">${contact.map(v=>`<span>${esc(v)}</span>`).join("")}</div></div>
-      </header>
-      <div class="a6-title"><strong>OFFICIAL FEE RECEIPT</strong><span>${esc(row.receipt_no||"")}</span></div>
-      <main class="a6-body">
-        <div class="a6-grid">
-          <div class="a6-field"><span>Student</span><strong>${esc(row.student||"")}</strong></div><div class="a6-field"><span>Admission No.</span><strong>${esc(row.admission_no||"")}</strong></div>
-          <div class="a6-field"><span>Class</span><strong>${esc(row.class_name||"")}</strong></div><div class="a6-field"><span>Academic period</span><strong>${esc([row.academic_year_name,row.term_name].filter(Boolean).join(" • "))}</strong></div>
-          <div class="a6-field"><span>Payment date</span><strong>${esc(date(row.transaction_date))}</strong></div><div class="a6-field"><span>Term fee</span><strong>${esc(money(row.due))}</strong></div>
-        </div>
-        <div class="a6-payment"><div class="a6-amount"><span>Amount received</span><strong>${esc(money(row.transaction_amount))}</strong><small>${esc(amountInWords(row.transaction_amount))}</small></div><div class="a6-balance"><span>Balance</span><strong>${esc(money(balance))}</strong><small>${balance<=0?"Fee obligation fully settled.":"Outstanding after this payment."}</small></div></div>
-        <table class="a6-ledger"><tbody>
-          <tr><th>Method</th><td>${esc(statusLabel(row.method))}</td><th>Status</th><td class="a6-status ${row.reversed?"reversed":""}">${row.reversed?"Reversed":"Posted"}</td></tr>
-          <tr><th>Reference</th><td colspan="3">${esc(reference)}</td></tr>
-          <tr><th>Received by</th><td colspan="3">${esc(row.received_by||"Accounts Office")}</td></tr>
-        </tbody></table>
-        <div class="a6-receiver"><div><strong>${esc(row.received_by||"Accounts Office")}</strong>${esc(receiverRoleLabel(row.received_by_role))} / Authorized Receiver</div><div style="text-align:right"><strong>${esc((window.EdusentiaShell?.displaySchoolCode?.(school.tenant_code)||school.tenant_code)||"")}</strong>School code</div></div>
-      </main>
-      <footer class="a6-footer"><strong>Thank you. This is an official school fee receipt.</strong><p>Computer-generated from the Edusentia Finance Ledger. Corrections must use the authorized reversal process.</p><div class="a6-token">Transaction ID: ${esc(row.transaction_id||"")}</div></footer>
-    </article>`;
+  async function crest(ref){
+    if(!ref)return null;
+    let objectURL;
+    try{
+      const image=new Image();
+      if(ref.startsWith("tenants/")){
+        objectURL=URL.createObjectURL(await window.EdusentiaShell.api().downloadFile(ref));
+        image.src=objectURL;
+      }else{
+        const url=new URL(ref,location.href);
+        if(!["https:","blob:","data:"].includes(url.protocol)&&url.origin!==location.origin)return null;
+        image.crossOrigin="anonymous";image.referrerPolicy="no-referrer";image.src=url.href;
+      }
+      await image.decode();
+      return image;
+    }catch{return null}finally{if(objectURL)URL.revokeObjectURL(objectURL)}
+  }
+  // One A5 design for family downloads and accounts office printing.
+  async function receiptPage(school,row){
+    const tenant=window.EdusentiaShell?.state?.boot?.tenant||{};
+    const field=key=>[school?.[key],tenant.settings?.[key],tenant[key]].map(clean).find(Boolean)||"";
+    const name=clean(school?.school_name)||clean(school?.name)||clean(tenant.name);
+    const number=clean(row.receipt_no),student=clean(row.student),amount=pesewas(row.transaction_amount);
+    const date=new Date(String(row.transaction_date).slice(0,10)+"T00:00:00Z");
+    if(!number||!student||!name||!Number.isFinite(date.getTime()))throw Error("Incomplete receipt");
+    const logo=await crest(field("logo_url")||field("logo_path"));
+    const page=document.createElement("canvas");
+    page.width=1680;page.height=2380;
+    const ctx=page.getContext("2d");
+    ctx.scale(4,4);ctx.fillStyle="white";ctx.fillRect(0,0,420,595);
+    const navy="#12397a",ink="#142d49",muted="#405468",gold="#ba882d";
+    function rect(x,y,w,h,color){ctx.fillStyle=color;ctx.fillRect(x,y,w,h)}
+    function put(value,x,y,size,width,align="left",bold=false,color=ink,tracking=0,serif=false){
+      ctx.font=(serif&&!bold?"italic ":"")+(bold?"700 ":"")+size+'px '+(serif?'"Liberation Serif","Times New Roman",serif':'Lato,Arial,sans-serif');
+      ctx.textAlign=align;ctx.fillStyle=color;
+      if("letterSpacing" in ctx)ctx.letterSpacing=tracking+"px";
+      ctx.fillText(clean(value),x,y,width);
+    }
+    function label(value,x,y,right=false){
+      put(value,x,y,8,220,right?"right":"left",true,"#435a71",.82);
+    }
+    if(logo){
+      ctx.save();
+      if(Math.abs(logo.naturalWidth/logo.naturalHeight-1)<.05){
+        ctx.beginPath();ctx.arc(210,58,32.6,0,2*Math.PI);ctx.fillStyle=navy;ctx.fill();ctx.clip();
+      }
+      const factor=Math.min(60/logo.naturalWidth,60/logo.naturalHeight);
+      const w=logo.naturalWidth*factor,h=logo.naturalHeight*factor;
+      ctx.drawImage(logo,210-w/2,58-h/2,w,h);
+      ctx.restore();
+    }else{
+      ctx.beginPath();ctx.arc(210,58,29,0,2*Math.PI);ctx.fillStyle=navy;ctx.fill();
+      put(name.split(" ").slice(0,3).map(v=>v[0]).join("").toUpperCase(),210,64,16,43,"center",true,"white");
+    }
+    put(name.toUpperCase(),210,113.2,16.6,357,"center",true,navy,0,true);
+    put(field("motto"),210,131.2,10.5,357,"center",false,"#725119",0,true);
+    [field("address"),field("phone"),field("website")||field("email")].filter(Boolean)
+      .forEach((v,i)=>put(v,210,[149.2,162,175.5][i],9,357,"center"));
+    rect(31.5,189.75,357,1.5,navy);
+    put("PAYMENT RECEIPT",210,210.8,12,357,"center",true,navy,1.25);
+    rect(31.5,220.5,357,.75,gold);
+    label("RECEIPT NUMBER",31.5,240.8);label("PAYMENT DATE",388.5,240.8,true);
+    put(number,31.5,256.5,10.5,220,"left",true);
+    put(date.toLocaleDateString("en-GB",{day:"numeric",month:"long",year:"numeric",timeZone:"UTC"}),388.5,256.5,10.5,130,"right",true);
+    const method=clean(row.method).replaceAll("_"," ").toLowerCase().replace(/\b\w/g,c=>c.toUpperCase());
+    [["Student name",student],["Class",row.class_name],["Payment method",method]].forEach(([title,value],i)=>{
+      const y=[293.2,324.8,355.5][i];
+      rect(31.5,[273,304.5,335.25][i],357,.75,"#cfd9e4");
+      put(title,31.5,y,10.5,97,"left",false,muted);
+      put(value||"—",388.5,y,10.5,251,"right",true);
+    });
+    rect(31.5,372,357,39.75,"#edf3fa");rect(31.5,372,2.25,39.75,"#c49740");
+    put("Amount received",44.8,396,11,112,"left",true,navy);
+    put(money(amount),377,398.2,17,213,"right",true,navy);
+    label("AMOUNT IN WORDS",31.5,432);
+    let line="",y=447.8;
+    ctx.font="10.5px Lato,Arial,sans-serif";ctx.letterSpacing="0px";
+    for(const word of amountInWords(amount).split(" ")){
+      if(ctx.measureText(line+" "+word).width>348){put(line,31.5,y,10.5,357);line="";y+=13}
+      line+=(line?" ":"")+word;
+    }
+    put(line,31.5,y,10.5,357);
+    if(row.reversed)put("REVERSED · Not valid as proof of payment",210,511,11,357,"center",true,"#a61426");
+    else if(Number(row.refunded)>0)put("Refunded "+money(pesewas(row.refunded))+" · Net paid "+money(pesewas(row.amount)),210,511,10,357,"center",true,"#982509");
+    rect(31.5,530.25,357,.75,"#bdcad8");
+    put("Family copy  ·  System-generated payment receipt",210,548.2,9,357,"center",true,navy);
+    put("Please keep this receipt for your records.",210,564,9,357,"center",false,muted);
+    return page;
+  }
+  async function receiptPdf(school,row){
+    const page=await receiptPage(school,row);
+    const jpeg=await new Promise((resolve,reject)=>page.toBlob(b=>b?resolve(b):reject(Error("Receipt encoding failed")),"image/jpeg",.98));
+    const chunks=[],offsets=[0];let size=0;
+    function add(v){chunks.push(v);size+=typeof v==="string"?v.length:v.size}
+    function start(n){offsets[n]=size;add(n+" 0 obj\n")}
+    add("%PDF-1.4\n");
+    start(1);add("<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
+    start(2);add("<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n");
+    start(3);add("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 420 594.96] /Resources << /XObject << /Image 4 0 R >> >> /Contents 5 0 R >>\nendobj\n");
+    start(4);add("<< /Type /XObject /Subtype /Image /Width "+page.width+" /Height "+page.height+" /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length "+jpeg.size+" >>\nstream\n");
+    add(jpeg);add("\nendstream\nendobj\n");
+    const stream="q\n420 0 0 594.96 0 0 cm\n/Image Do\nQ\n";
+    start(5);add("<< /Length "+stream.length+" >>\nstream\n"+stream+"endstream\nendobj\n");
+    const xref=size;
+    add("xref\n0 6\n0000000000 65535 f \n");
+    for(const pos of offsets.slice(1))add(String(pos).padStart(10,"0")+" 00000 n \n");
+    add("trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n"+xref+"\n%%EOF\n");
+    return new Blob(chunks,{type:"application/pdf"});
   }
   async function printReceipt(transactionId){
+    const session=window.EdusentiaShell?.state?.session;
     try{
+      if(!transactionId)throw Error("Missing transaction");
       const data=await F.rpc("finance_payment_register",{target_academic_year_id:F.S.yearId||null,target_term_id:F.S.termId||null,target_class_id:F.S.classId||null});
-      const row=(data?.rows||[]).find(x=>String(x.transaction_id)===String(transactionId));
-      if(!row)throw new Error("receipt_not_found");
-      F.printHtml(`Receipt ${row.receipt_no||""}`,receiptBody(data,row));
+      const row=data?.rows?.find(x=>String(x.transaction_id)===String(transactionId));
+      if(!row)throw Error("Receipt unavailable");
+      if(session!==window.EdusentiaShell?.state?.session)return;
+      const page=await receiptPage(data.school,row);
+      if(session!==window.EdusentiaShell?.state?.session)return;
+      F.printHtml("Receipt "+row.receipt_no,'<style>@page{size:A5 portrait;margin:0}html,body{margin:0!important;padding:0!important}img{display:block;width:148mm;height:209.8mm}</style><img alt="Payment receipt" src="'+page.toDataURL("image/jpeg",.98)+'">');
     }catch(error){F.notify?.("Receipt not printed",F.friendly?.(error)||String(error),"error")}
   }
   async function printStudentPortalDocument(kind){
@@ -139,5 +201,5 @@
   });
   observer.observe(document.documentElement,{childList:true,subtree:true});
   bind(document);restoreFinanceWorkspace();
-  window.EdusentiaProfessionalFinanceReceipts={version:"v2",printReceipt,bind,restoreFinanceWorkspace};
+  window.EdusentiaProfessionalFinanceReceipts={version:"v2",receiptPdf,printReceipt,bind,restoreFinanceWorkspace};
 })();
