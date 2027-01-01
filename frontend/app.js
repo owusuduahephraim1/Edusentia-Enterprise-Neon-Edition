@@ -904,6 +904,17 @@
     }
     nav.innerHTML=items.map(item=>`<button class="nav-item ${planUpgradeRequired(item)?"upgrade-required":""}" type="button" data-view="${item.id}" title="${escapeHtml(item.subtitle||item.label)}${planUpgradeRequired(item)?" • Plan upgrade required":""}"><span class="nav-icon" aria-hidden="true">${item.icon}</span><span class="nav-label">${escapeHtml(navLabel(item))}${planUpgradeRequired(item)?'<small class="nav-upgrade-badge">Plan upgrade required</small>':""}</span><span class="nav-active-dot" aria-hidden="true"></span></button>`).join("");
     nav.querySelectorAll("[data-view]").forEach(button=>button.addEventListener("click",()=>navigate(button.dataset.view)));
+    // Only a fixed role slug leaves the portal. Never pass school or session identifiers.
+    const guideRole=role();
+    if(["system_admin","principal","class_teacher","subject_teacher","accountant","parent_guardian","student"].includes(guideRole)){
+      const guide=document.createElement("a");
+      guide.className="learning-link";
+      guide.target="_blank";
+      guide.rel="noopener noreferrer";
+      guide.href="https://edusentia.com/learn/#"+guideRole;
+      guide.innerHTML='<span class="nav-icon" aria-hidden="true">▶</span><span class="nav-label">Learning Centre</span>';
+      nav.append(guide);
+    }
     installExternalNavigationController();
     scheduleExternalNavScan();
   }

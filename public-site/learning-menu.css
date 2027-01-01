@@ -1,0 +1,7 @@
+.demo-group{display:flex;align-items:center;position:relative;white-space:nowrap}
+#tutorial-toggle{background:transparent;border:0;color:#0755bc;font:bold 20px/1 sans-serif;cursor:pointer;padding:6px 4px 12px}
+#demo-options{z-index:15;position:absolute;top:100%;right:0;background:white;border:1px solid #dbe5f6;box-shadow:0 12px 30px #061d4826;border-radius:14px;padding:7px}
+#demo-options a{display:block;color:#073884;padding:12px;border-radius:9px;font-weight:750}
+#demo-options a:hover,#demo-options a:focus-visible{background:#eaf5ff}
+#demo-options small{color:#00665f;font-weight:600}
+@media(max-width:1100px){.demo-group{flex-wrap:wrap}#demo-options{left:0;right:auto}#tutorial-toggle{min-width:44px;min-height:44px}}

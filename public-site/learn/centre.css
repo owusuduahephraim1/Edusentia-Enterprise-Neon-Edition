@@ -1,0 +1,64 @@
+*{box-sizing:border-box}
+body{margin:0;background:#f4f7fd;color:#122649;font:16px/1.5 "Segoe UI",Arial,sans-serif}
+.wrap{width:min(1180px,93%);margin:auto}
+header{background:white;border-bottom:1px solid #dee6f4}
+header .wrap,.logo,.bar,.tools,.top,.search,.lesson div,nav,nav button{display:flex;align-items:center;gap:12px}
+header .wrap,.bar,.tools,.top{justify-content:space-between}
+header .wrap{padding:14px 0}
+a{color:#064fae;text-decoration:none;font-weight:700}
+a:hover{text-decoration:underline}
+.logo{line-height:1.05;font-size:22px;letter-spacing:-.6px;color:#07295c;gap:6px}
+.logo small{display:block;font-size:12px;color:#1064bd;margin-top:4px;letter-spacing:0}
+.demo,#next{border-radius:11px;padding:10px 15px;background:#104fbd;color:white}
+.hero{position:relative;isolation:isolate;margin:26px 0 20px;border-radius:24px;padding:clamp(22px,4vw,46px);background:radial-gradient(ellipse at 105% 120%,#00a68c,transparent 52%),linear-gradient(112deg,#071c52,#144abf 68%,#057bc3);color:#fff;overflow:hidden}
+.hero:after{content:"";position:absolute;z-index:-1;width:440px;height:440px;top:-210px;right:-50px;border-radius:50%;border:1px solid #ffffff55;box-shadow:0 0 0 42px #ffffff0d,0 0 0 84px #ffffff0a,0 0 0 126px #ffffff08}
+.eyebrow{letter-spacing:2px;font-weight:750;font-size:12px;color:#8ff4df}
+h1{font-size:clamp(32px,5vw,54px);letter-spacing:-1.6px;line-height:1.14;margin:11px 0}
+.hero p{margin:0 0 22px;color:#f1f8ff}
+.search{background:white;padding:0 16px;border-radius:13px;max-width:655px;color:#1e58bc}
+input,button,select{font:inherit;color:inherit}
+input{border:0;padding:16px 0;min-width:0;flex:1;background:transparent;color:#122649;outline:none}
+.search:focus-within,:focus-visible{outline:3px solid #eda51e;outline-offset:3px}
+button,summary,select{cursor:pointer}
+button{font-weight:700;border:none}
+nav{flex-wrap:wrap;gap:8px}
+nav button{background:white;border:1px solid #dce5f5;padding:11px 13px;color:var(--ink);font-size:14px;border-radius:22px;gap:7px}
+nav button:before{content:"";width:8px;height:8px;background:currentColor;border-radius:50%}
+nav button[aria-pressed=true]{background:var(--ink);color:white}
+.bar{margin:28px 0 14px}
+h2{margin:0;font-size:23px;line-height:1.25;letter-spacing:-.5px}
+#count{white-space:nowrap;color:#52647e;font-size:14px}
+#grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:16px}
+.lesson{display:flex;flex-direction:column;align-items:stretch;gap:12px;padding:21px;border:1px solid #dce6f2;box-shadow:0 5px 18px #0c368008;border-radius:18px;background:linear-gradient(150deg,var(--wash),white 72%);text-align:left}
+.lesson:hover,nav button:hover{border-color:var(--ink);box-shadow:0 4px 16px #2855a619}
+.lesson small,#role{color:var(--ink);font-size:13px;font-weight:750}
+.lesson strong{font-size:20px;line-height:1.24}
+.lesson p{font-weight:400;font-size:15px;color:#465a75;margin:0 0 5px}
+.lesson div:last-child{margin-top:auto;color:var(--ink);font-size:14px}
+.lesson div:last-child span{margin-left:auto;color:#445977;font-weight:500}
+.icon{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;background:var(--ink);color:white}
+footer{padding:34px 0;color:#586786;font-size:14px}
+dialog{padding:0;width:min(96%,1020px);background:white;border:0;border-radius:18px;color:inherit;max-height:96dvh}
+dialog::backdrop{background:#031638c9}
+body:has(dialog[open]){overflow:hidden}
+.top,.tools,details{padding:13px 20px}
+.top{position:sticky;top:0;background:white;z-index:1}
+#close{border-radius:50%;color:#163d75;min-width:42px;height:42px;background:#eef3fc;font-size:26px}
+.stage{background:#031330;display:grid;place-items:center}
+video{display:block;width:100%;max-height:62vh;aspect-ratio:16/9;object-fit:contain}
+video.portrait{width:min(100%,35vh);aspect-ratio:9/16}
+.tools{flex-wrap:wrap;font-size:14px}
+select{padding:9px;border-radius:8px;border:1px solid #a9bad2;background:white}
+details{border-block:1px solid #e3e9f1;color:#204a83}
+summary{font-weight:700}
+li{margin:8px 0}
+#notice{font-size:13px;color:#495c74;margin:0 20px 12px}
+@media(max-width:600px){.logo{font-size:18px}.logo small{font-size:10px}.demo{font-size:14px;padding:10px}.hero{margin-top:14px}.hero p{font-size:15px}.search{padding:0 9px;gap:6px}input{font-size:16px}nav button{font-size:13px;padding:10px}.tools,.top,details{padding:10px 12px}.top h2{font-size:18px}.tools{font-size:13px}#notice{margin-left:12px}video.portrait{width:100%;max-height:60dvh}.lesson{padding:16px}.bar h2{font-size:20px}}
+:root{--ink:#113571}
+[data-role="0"]{--ink:#114fb9;--wash:#e5efff}
+[data-role="1"]{--ink:#6834aa;--wash:#f3eaff}
+[data-role="2"]{--ink:#006b57;--wash:#dff9ef}
+[data-role="3"]{--ink:#9a4807;--wash:#fff2d7}
+[data-role="4"]{--ink:#036384;--wash:#dff7ff}
+[data-role="5"]{--ink:#a21c54;--wash:#ffeaf3}
+[data-role="6"]{--ink:#4736b2;--wash:#ebeaff}

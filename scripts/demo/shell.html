@@ -176,6 +176,14 @@ function register(){
 }
 const family=()=>rows.filter(s=>['test-0','test-1'].includes(s.id)||s.linked).map(x=>({...x,reports_allowed:true,calendar:register().calendar,start_date:config.terms[0].start_date,end_date:config.terms[0].end_date,today:register().today,attendance:Object.entries(db.roll).map(([date,a])=>({date,status:a.find(r=>r.enrollment_id===x.id)?.attendance_status||'present'})),reports:[editor(x).report],statement:government?null:statement(x),timetable:Array.from({length:15},(_,i)=>({day:1+Math.floor(i/3),subject:(senior?links.filter(l=>enrolled(x,l)).map(l=>l.subject_name):subjectNames)[i%7]||subjectNames[0],teacher:people[3],start:['08:00','09:00','10:30'][i%3],end:['09:00','10:00','11:30'][i%3]})).concat(db.paths?.lessons||[])}));
 window.fetch=async(u,o={})=>{let b=JSON.parse(o.body||'{}'),value=String(u).includes('smart-push/family')?{children:family(),mfa:false,unread:0,notifications:[],items:[],settings:{}}:String(u).includes('school-fees')?{school:data.tenant.name,code:data.tenant.code,enabled:!government&&idx===5,staff:!government&&idx!==5,orders:[],approval:{eligible:false,switchedOn:false}}:null;
+// Offline accountant example. Read-only, no checkout, refunds or provider requests.
+if(value && idx===4 && !government && String(u).includes('school-fees') && b.op==='onlinePage'){
+ const selected=['all','posted','settled','reviews','waiting','issues'].includes(b.filter)?b.filter:'all';
+ const query=String(b.query||'').trim().toLowerCase();
+ const sample={ref:'DEMO-ONLINE-1',created:'2026-12-18T12:00:00Z',state:'posted',amount:60000,receipts:[{receipt:'DEMO-1',pesewas:60000}],cases:[{kind:'settlement',status:'matched',outcome:'matched'}]};
+ const orders=['all','posted','settled'].includes(selected)&&[sample.ref,'DEMO-1'].some(r=>r.toLowerCase().includes(query))?[sample]:[];
+ Object.assign(value,{selected,page:0,total:orders.length,orders,gross:60000,pending:0,waiting:0,posted:1,settled:1});
+}
 return new Response(JSON.stringify(value||{error:'Demo only'}),{status:value?200:403})};
 function prospectusService(k,a){
  const year=config.academic_years[0];
@@ -386,7 +394,7 @@ window.previewCheckout=async lines=>{if(government)throw Error('Public school pr
 @media print{body:after{position:fixed;top:45%;left:15%;transform:rotate(-30deg);font-size:44px;color:#af23434a;content:'DEMONSTRATION ONLY'}#sandbox{display:none}}
 @@picker.css@@
 </style>
-<div id="lobby"><div><header><b>Edusentia <small>Enterprise</small></b><a href="https://app.edusentia.com/?register=school" target="_blank" rel="noopener noreferrer">Go onboard live</a></header><article><svg viewBox="0 0 520 228" preserveAspectRatio="xMaxYMax meet" aria-hidden="true"><defs>
+<div id="lobby"><div><header><b>Edusentia <small>Enterprise</small></b><a href="https://app.edusentia.com/?register=school" target="_blank" rel="noopener noreferrer">Go onboard live</a></header><a class="demo-learn" href="/learn/" target="_blank" rel="noopener noreferrer">▶ Learning Centre · Watch tutorials ↗</a><article><svg viewBox="0 0 520 228" preserveAspectRatio="xMaxYMax meet" aria-hidden="true"><defs>
 <linearGradient id="wall" x2="0" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#97d0fc"/></linearGradient><linearGradient id="roof" x2="0" y2="1"><stop stop-color="#75ddff"/><stop offset="1" stop-color="#2e7bf1"/></linearGradient>
 <g id="win"><rect width="16" height="28" rx="1" fill="#2061bd"/><path d="M2 24V2H14" fill="#123d94"/><path d="M8 0V28M0 9H16M-2 28H18" stroke="#a9dbff" stroke-width="2"/></g>
 <g id="wing"><rect width="132" height="84" fill="url(#wall)"/><path d="M-8 0L8 -27H126L141 0" fill="url(#roof)"/><path d="M0 0H132V6H0M0 42H132V46H0" fill="#5c9edb"/><path d="M-7 0H139M0 42H132" stroke="#e1ffff" stroke-width="3"/>
