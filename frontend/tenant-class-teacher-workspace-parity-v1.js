@@ -428,7 +428,7 @@
   function historyRecordHtml(record={}){
     const subjects=arr(record.subjects),opened=Number(record.days_school_opened||0),present=Number(record.days_present||0),attendance=opened?Math.round(present/opened*100):0;
     return '<article class="academic-period-card"><header><div><strong>'+esc((record.academic_year_name||"Academic year")+" • "+(record.term_name||"Term"))+'</strong><span>'+esc(record.class_name||"Class")+(record.report_number?" • "+esc(record.report_number):"")+'</span></div><div><b>'+(record.average==null?'—':n(record.average,1)+'%')+'</b><small>'+present+' / '+opened+' days ('+attendance+'%)</small></div></header>'+
-      (subjects.length?'<div class="table-wrap"><table><thead><tr><th>Subject</th><th>Score</th><th>Grade</th><th>Remark</th></tr></thead><tbody>'+subjects.map(subject=>'<tr><td>'+esc(subject.subject_name||"Subject")+'</td><td>'+n(subject.total_score,1)+'</td><td>'+esc(subject.grade||"—")+'</td><td>'+esc(subject.remark||"")+'</td></tr>').join("")+'</tbody></table></div>':'<div class="panel-body"><p class="muted">No subject results recorded.</p></div>')+
+      (subjects.length?'<div class="table-wrap"><table><thead><tr><th>Subject</th><th>Score</th><th>Grade</th><th>Remark</th></tr></thead><tbody>'+subjects.map(subject=>'<tr><td>'+esc(subject.subject_name||"Subject")+'</td><td>'+n(subject.total_score,1)+'</td><td data-edu-result="'+esc(subject.remark||"")+'">'+esc(subject.grade||"—")+'</td><td data-edu-result="'+esc(subject.remark||"")+'">'+esc(subject.remark||"")+'</td></tr>').join("")+'</tbody></table></div>':'<div class="panel-body"><p class="muted">No subject results recorded.</p></div>')+
     '</article>';
   }
   function safeTranscriptName(value){

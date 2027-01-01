@@ -1040,7 +1040,7 @@
       box.innerHTML=guidance(scores,subjects);
      }else{
       const low=scores.slice().sort((a,b)=>a.total_score-b.total_score)[0];
-      box.innerHTML=grid(item("Term average",avg(r),"chart","blue")+item("Subjects assessed",scores.length,"book","purple"))+grid(showList(scores,(x,i)=>`<article class="lr-score lr-summary">${bar(x.subject,x.total_score,x.grade,i,x.remark)}</article>`,"No recorded marks."),"lr-scores")+(low?note("Study focus · Review "+low.subject+" with your teacher and practise the topics you found difficult."):"");
+      box.innerHTML=grid(item("Term average",avg(r),"chart","blue","average")+item("Subjects assessed",scores.length,"book","purple","subject-count"))+grid(showList(scores,(x,i)=>`<article class="lr-score lr-summary">${bar(x.subject,x.total_score,x.grade,i,x.remark)}</article>`,"No recorded marks."),"lr-scores")+(low?note("Study focus · Review "+low.subject+" with your teacher and practise the topics you found difficult."):"");
      }
     }catch{if(valid()&&current===revision)box.innerHTML=note("This report is unavailable. Refresh to check publication status.")}
    };
