@@ -489,6 +489,8 @@ try{
 async function verifyReceipt(page,width,id,paid,reversed,netStatement,cumulative){
  await page.setContent('<main id="content"></main>');
  await page.addScriptTag({path:built+'canonical-report-card-v1.js'});
+ await page.evaluate(()=>{window.EdusentiaFinanceRuntime={}});
+ await page.addScriptTag({path:built+'finance-professional-receipts.js'});
  await page.addScriptTag({path:built+'guardian-workspace.js'});
  await page.evaluate(async({id,paid})=>{
   const child={id,full_name:'Fixture Learner',class_name:'Basic 3'};
@@ -523,7 +525,7 @@ async function verifyReceipt(page,width,id,paid,reversed,netStatement,cumulative
  const pdf=readFileSync(await file.path());
  assert(pdf.length>4096&&pdf.subarray(0,5).toString()==='%PDF-'&&pdf.subarray(-64).toString().includes('%%EOF'));
  const content=await page.evaluate(()=>window.drawn.join(' '));
- for(const value of ['Fixture School','Fixture Learner','Basic 3',paid.payments[0].receipt_no,'10.00','mobile_money'])assert(content.includes(value),value);
+ for(const value of ['FIXTURE SCHOOL','Fixture Learner','Basic 3',paid.payments[0].receipt_no,'10.00','Mobile Money'])assert(content.includes(value),value);
  await page.evaluate(async({id,reversed})=>{
   window.EdusentiaShell.certified=async()=>({children:[{id,statement:reversed}]});
  },{id,reversed});

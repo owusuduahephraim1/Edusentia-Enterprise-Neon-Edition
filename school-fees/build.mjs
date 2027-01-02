@@ -23,6 +23,11 @@ patch('frontend/index.html','<link rel="stylesheet" href="enterprise-workspace-s
 if(!readFileSync(join(out,'frontend/guardian-workspace.js'),'utf8').includes('window.mountSchoolFees?.(host,ordered)'))throw Error('Missing parent checkout dialog');
 patch('frontend/accountant-content.js',"function overview(root,data,caps){","function overview(root,data,caps){\n   const slot=document.createElement('div');queueMicrotask(()=>{if(root.isConnected){root.append(slot);void window.mountSchoolFees?.(slot)}});");
 patch('frontend/finance-accounts.js','    await renderTab()}','    await renderTab();if(S.role==="system_admin"){const body=byId("financeTabBody");if(body)void window.mountSchoolFees?.(body)}}');
+const guardian=readFileSync(join(out,'frontend/guardian-workspace.js'),'utf8');
+if(guardian.includes('async function saveCopy(filename,payment){')){
+ for(const guard of ['current.reversed!==false','current.refunded!==payment.refunded','current.gross_amount!==payment.gross_amount','EdusentiaProfessionalFinanceReceipts.receiptPdf','()=>saveCopy("Receipt.pdf",p)'])
+  if(!guardian.includes(guard))throw Error('Missing receipt check '+guard);
+}else{
 // Re-authorize the payment at download time in case the dialog has gone stale.
 patch('frontend/guardian-workspace.js','async function saveCopy(filename,title,sub,lines){','async function saveCopy(filename,title,sub,lines,payment){');
 patch('frontend/guardian-workspace.js','   await download(filename,await familyCopy(title,schoolName,k.full_name,sub,lines),save);',`
@@ -36,6 +41,7 @@ patch('frontend/guardian-workspace.js','   await download(filename,await familyC
    }
    await download(filename,await familyCopy(title,schoolName,child.full_name,child.class_name||sub,lines),save);`);
 patch('frontend/guardian-workspace.js','()=>saveCopy("Receipt.pdf","Payment receipt",k.class_name,lines)','()=>saveCopy("Receipt.pdf","Payment receipt",k.class_name,lines,p)');
+}
 // Wrap only installed schools’ existing access-controlled RPC results.
 // Add only a server-supplied tenant parameter. No additional browser RPC.
 patch('worker/src/certified-rpc-registry.ts','  const text=spec.setof',`

@@ -229,7 +229,7 @@ async function setup(host,tenant){
            preview.textContent=!phone?'':/^0[0-9]{9}$/.test(phone)?'Select the wallet network.':'Enter 10 digits beginning with 0.';
            return;
          }
-         preview.textContent='Checking registered wallet name…';
+         preview.textContent=labels[provider]+' •••• '+phone.slice(-4)+' · Checking registered wallet name…';
          debounce=setTimeout(async()=>{
            if(!current()||!f.isConnected||id!==revision)return;
            try{
@@ -237,7 +237,7 @@ async function setup(host,tenant){
              if(!current()||!f.isConnected||id!==revision)return;
              if(answer.provider!==provider||answer.account_number!==phone||!answer.account_name)throw Error();
              verified=answer;
-             preview.textContent='Registered holder · '+answer.account_name+' · Confirm this matches the school legal name.';
+             preview.textContent=labels[provider]+' •••• '+phone.slice(-4)+' · Registered holder · '+answer.account_name+' · Confirm this matches the school legal name.';
              number.setCustomValidity('');
            }catch(e){
              if(id!==revision)return;
