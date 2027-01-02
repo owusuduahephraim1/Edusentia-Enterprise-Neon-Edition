@@ -263,7 +263,7 @@
       }
       if(!(prefs.registeredDeviceCount>0))await bindPhone(valid);
       if(!valid())return;
-      const result=await request("PUT","/api/smart-push/preferences",{attendance:reminders.attendance===true,sba:reminders.sba===true,quietStart,quietEnd});
+      const result=await request("PUT","/api/smart-push/preferences",{attendance:reminders.attendance===true,sba:reminders.sba===true,quietStart,quietEnd,...(Array.isArray(reminders.categories)?{categories:reminders.categories}:{})});
       if(!(result.updated>0))throw Error("Preferences unavailable");
     }
   }):null;

@@ -1,0 +1,11 @@
+CREATE ROLE edusentia_worker_runtime;
+CREATE SCHEMA app; CREATE SCHEMA auth; CREATE SCHEMA authn;
+CREATE TABLE app.schema_migrations(version text primary key);
+CREATE TABLE app.tenants(id uuid,status text);
+CREATE TABLE app.tenant_memberships(tenant_id uuid,user_id uuid,role text,status text,mfa_required boolean default false);
+CREATE TABLE authn.users(id uuid,email text,disabled_at timestamptz);
+CREATE TABLE authn.sessions(id uuid,tenant_id uuid,user_id uuid,role text,assurance_level int,revoked_at timestamptz,expires_at timestamptz);
+CREATE FUNCTION app.current_tenant_id() RETURNS uuid LANGUAGE sql AS $$SELECT current_setting('test.tenant')::uuid$$;
+CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql AS $$SELECT current_setting('test.uid')::uuid$$;
+CREATE FUNCTION public.current_app_role() RETURNS text LANGUAGE sql AS $$SELECT current_setting('test.role')$$;
+CREATE TABLE notifications(id uuid primary key default gen_random_uuid(), recipient_id uuid,title text,created_at timestamptz default now(),read_at timestamptz);

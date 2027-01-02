@@ -685,7 +685,8 @@
   const teacher=["class_teacher","subject_teacher"].includes(role);
   const uid=H.state.session?.user?.id,tenant=school?.id||school?.code;
   const key=uid&&tenant?"eds:inbox:v1:"+JSON.stringify([tenant,uid,role]):null;
-  const phone=teacher?window.EdusentiaSmartPushUI?.familyPhone:null;
+  const staff=["system_admin","principal","accountant"].includes(role);
+  const phone=(teacher||staff)?window.EdusentiaSmartPushUI?.familyPhone:null;
   const kinds={
    report:["Report cards","report","blue"],attendance:["Attendance","check","green"],
    announcement:["School notices","notice","purple"],exam:["Exams and SBA","calendar","cyan"],
@@ -769,22 +770,22 @@
   async function preferences(){
    const options=by(".notice-options");
    options.innerHTML=note("Loading preferences…");
-   const device=await phone?.read(valid).catch(()=>null);
+   let device=await phone?.read(valid).catch(()=>null);
    if(!valid()||!root.isConnected)return;
    const active=device?.registeredDeviceCount>0;
    const toggle=(name,title,on,value="",disabled=false)=>`<label class="gw-toggle">${title}<input role="switch" type="checkbox" name="${name}" value="${value}" ${on?"checked":""} ${disabled?"disabled":""}><span></span></label>`;
    const categories=Object.entries(kinds).map(([k,[name]])=>toggle("category",name,choices.includes(k),k)).join("");
-   const info=!teacher?"Phone alerts are unavailable for this role.":!phone?"Manage phone alerts and quiet hours in the Edusentia Android app.":!device?.enabled?"Phone alerts are unavailable for this school or device.":active&&!device.deliveryEnabled?"Background delivery is paused for this school.":"Choose reminders for this device.";
-   const reminders=device?.enabled?
+   const info=!teacher&&!staff?"Phone alerts are unavailable for this role.":!phone?"Manage phone alerts and quiet hours in the Edusentia Android app.":!device?.enabled?"Phone alerts are unavailable for this school or device.":!device.deliveryEnabled?"Background delivery is paused for this school.":staff?"Verify MFA, allow Android notifications and save to receive your selected updates.":"Choose reminders for this device.";
+   const reminders=teacher&&device?.enabled?
     (role==="class_teacher"?toggle("attendance","Attendance reminders",device.attendanceEnabled!==false):"")+
      toggle("sba","SBA reminders",device.sbaEnabled!==false):"";
-   const settings=toggle("phone","Phone Alerts",active,"",!device?.enabled)+note(info)+reminders+
+   const settings=toggle("phone","Phone Alerts",active,"",!device?.enabled||(!active&&!device.deliveryEnabled))+note(info)+reminders+
     `<fieldset ${active&&device?.enabled?"":"disabled"}><legend>Quiet Hours · Ghana time</legend>
      <label>From<input type="time" required name="start" value="${esc(device?.quietStart||"20:00")}"></label>
      <label>Until<input type="time" required name="end" value="${esc(device?.quietEnd||"06:00")}"></label>
     </fieldset>`;
    options.innerHTML=`<form><div class="gw-grid">
-    ${card("Updates I want",note("Filters this account’s inbox on this browser. All messages are retained.")+categories)}
+    ${card("Updates I want",note(staff&&device?.enabled?"Applies to this inbox and Phone Alerts on this device. All messages are retained.":"Filters this account’s inbox on this browser. All messages are retained.")+categories)}
     ${card("Delivery",note("Email delivery cannot be configured for this role here.")+settings)}
     </div><button class="gw-btn primary" type="submit">Save preferences</button>
     <div class="gw-feedback" role="status"></div></form>`;
@@ -794,6 +795,7 @@
     event.preventDefault();
     if(!valid()||submit.disabled)return;
     const fd=new FormData(form),next=fd.getAll("category"),on=fd.has("phone");
+    if(on&&staff&&!next.length){status.textContent="Choose an update or turn off Phone Alerts.";return;}
     if(on&&fd.get("start")===fd.get("end")){status.textContent="Choose different start and end times.";return;}
     submit.disabled=true;
     try{
@@ -804,13 +806,24 @@
      if(device?.enabled){
       try{
        await phone.save(device,on,fd.get("start"),fd.get("end"),valid,{
-        attendance:role==="class_teacher"&&fd.has("attendance"),sba:fd.has("sba")
+        attendance:role==="class_teacher"&&fd.has("attendance"),sba:fd.has("sba"),...(staff?{categories:next}:{})
        });
        if(!valid())return;
-       device.registeredDeviceCount=on?1:0;
+       const confirmed=await phone.read(valid);
+       if(!valid())return;
+       if(!confirmed?.enabled||(confirmed.registeredDeviceCount>0)!==on||(on&&!confirmed.deliveryEnabled))throw Error("Unconfirmed");
+       device=confirmed;
        if(!on)form.querySelector("fieldset").disabled=true;
        status.textContent="Inbox and phone preferences saved.";
-      }catch{status.textContent="Inbox preferences saved. Phone settings could not be confirmed. Check permissions and retry.";}
+      }catch{
+       if(!valid())return;
+       const current=await phone.read(valid).catch(()=>null);
+       if(!valid())return;
+       if(current?.enabled)device=current;
+       form.elements.phone.checked=device.registeredDeviceCount>0;
+       form.elements.phone.onchange();
+       status.textContent="Inbox preferences saved. Phone settings could not be confirmed. Check MFA and Android permissions, then retry.";
+      }
      }
     }catch{status.textContent="Preferences were not saved. Check browser storage and sign-in.";}
     finally{submit.disabled=false;}

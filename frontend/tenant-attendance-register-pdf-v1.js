@@ -486,10 +486,30 @@
     rect(p,28,732,539,82,navy);
     rect(p,28,812,539,3,"#13b9ab");
     if(logo)p.cmd.push("q 55 0 0 55 42 745 cm /Logo Do Q");
-    const left=logo?112:44;
-    label(school.name||"School",left,788,16,white,true,"left",525-left);
-    label(school.motto||"",left,771,9,"#d9edff",false,"left",525-left);
-    label("Student Attendance Report",left,746,13,white,true);
+    // Centre on the page, reserving equal space on either side of the letterhead.
+    const tenant=window.EdusentiaShell?.state?.boot?.tenant||{};
+    const field=k=>[school[k],school.settings?.[k],tenant.settings?.[k],tenant[k]].map(v=>String(v??"").trim()).find(Boolean)||"";
+    // Standard PDF Helvetica glyph advances in thousandths of an em, ASCII 32–126.
+    const widths=[[278,278,355,556,556,889,667,191,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,278,278,584,584,584,556,1015,667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,333,556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500,334,260,334,584],[278,333,474,556,556,889,722,238,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,333,333,584,584,584,611,975,722,722,722,722,667,611,778,722,278,556,722,611,833,722,778,667,778,722,667,611,722,667,944,667,667,611,333,278,333,584,556,333,556,611,556,611,556,333,611,611,278,278,556,278,889,611,611,611,611,389,556,333,611,556,778,556,556,500,389,280,389,584]];
+    const available=logo?368:504;
+    function centered(value,y,points,color,bold=false){
+      const text=normalized(value).replace(/\s+/g," ").trim();
+      if(!text)return;
+      const advance=t=>[...t].reduce((n,c)=>n+(widths[+bold][c.charCodeAt(0)-32]??556),0)/1000;
+      const size=Math.max(7,Math.min(points,available/advance(text)));
+      let line=text;
+      if(advance(text)*size>available){
+        line=text.slice(0,Math.ceil(available/(size*.18)));
+        while(advance(line+"...")*size>available)line=line.slice(0,-1);
+        line+="...";
+      }
+      drawText(p,line,(595-advance(line)*size)/2,y,size,color,bold);
+    }
+    const contacts=[field("phone"),field("website")||field("email")].filter(Boolean).join("  |  ");
+    const details=[field("motto"),field("address"),contacts].filter(Boolean);
+    centered(school.name||school.school_name||tenant.name||"School",details.length?792:782,15,white,true);
+    details.forEach((v,i)=>centered(v,779-(3-details.length)*4-11*i,8.7,v===field("motto")?"#ffe1a0":"#d9edff"));
+    centered("Student Attendance Report",739,12,white,true);
 
     label(student.name,28,705,16,navy,true,"left",310);
     label("Admission No.  "+(student.admission_no||"-"),358,706,10,COLORS.muted,false,"left",190);
