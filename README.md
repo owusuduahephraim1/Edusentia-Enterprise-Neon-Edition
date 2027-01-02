@@ -39,3 +39,10 @@ Neon PostgreSQL        Cloudflare R2
 - CNAME: forbidden
 
 See `docs/ARCHITECTURE.md` and `docs/ARCHITECTURE_INVENTORY.md`.
+
+
+## Student directory exports
+
+In Students, system administrators can apply the existing search, class, status and archive filters, then use **Export Excel** for a branded, printable directory or **Export CSV** for data exchange. Both include all matching rows. Excel uses the signed-in school's identity, omits empty public admission and roll number columns, and prints on A4 landscape with repeated headings. Keep downloads private. The browser generates files locally and does not save a server copy.
+
+Release check: run `node --test tests/student-directory-workbook.test.mjs`, compare both downloads for the same filters in two test schools and inspect their logos and print previews. No database migration, new credentials or infrastructure are required. Revert the frontend change to roll back.
