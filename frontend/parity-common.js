@@ -93,7 +93,7 @@
     links("xl/_rels/workbook.xml.rels",[["worksheet","worksheets/sheet1.xml"],["styles","styles.xml"]]);
     zip.file("xl/styles.xml",workbookStyles);
     const students=title==="Student directory",tab=students?"Students":"Report";
-    zip.file("xl/workbook.xml",'<workbook xmlns="'+ss+'" xmlns:r="'+rel+'"><bookViews><workbookView/></bookViews><sheets><sheet name="'+tab+'" sheetId="1" r:id="rId1"/></sheets><definedNames><definedName name="_xlnm.Print_Titles" localSheetId="0">'+tab+'!$6:$6</definedName></definedNames></workbook>');
+    zip.file("xl/workbook.xml",'<workbook xmlns="'+ss+'" xmlns:r="'+rel+'"><bookViews><workbookView/></bookViews><sheets><sheet name="'+tab+'" sheetId="1" r:id="rId1"/></sheets></workbook>');
     const widths=headers.map((label,i)=>{
       if(!i)return 7;
       if(students&&i<8)return [7,33,25,21,12,17,18,14][i];
@@ -134,7 +134,7 @@
       });
       return row(index+7,Math.min(405,23+15*(lines-1)),cells.join(""));
     }).join("");
-    zip.file("xl/worksheets/sheet1.xml",'<worksheet xmlns="'+ss+'" xmlns:r="'+rel+'"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView showGridLines="0" workbookViewId="0"><pane ySplit="6" topLeftCell="A7" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>'+widths.map((w,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+w+'" customWidth="1"/>').join("")+'</cols><sheetData>'+row(1,logo?66:10,"")+top+row(6,32,headers.map((v,i)=>cell(v,i,6,5)).join(""))+body+'</sheetData><autoFilter ref="A6:'+last+(6+rows.length)+'"/><mergeCells count="4">'+[2,3,4,5].map(r=>'<mergeCell ref="A'+r+':'+last+r+'"/>').join("")+'</mergeCells><printOptions horizontalCentered="1"/><pageMargins left="0.25" right="0.25" top="0.35" bottom="0.5" header="0.15" footer="0.2"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/><headerFooter><oddFooter>&amp;LConfidential • '+xml(title.replaceAll("&","&&"))+'&amp;RPage &amp;P of &amp;N</oddFooter></headerFooter>'+(logo?'<drawing r:id="rId1"/>':'')+'</worksheet>');
+    zip.file("xl/worksheets/sheet1.xml",'<worksheet xmlns="'+ss+'" xmlns:r="'+rel+'"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView showGridLines="0" workbookViewId="0"><selection activeCell="A1" sqref="A1"/></sheetView></sheetViews><cols>'+widths.map((w,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+w+'" customWidth="1"/>').join("")+'</cols><sheetData>'+row(1,logo?66:10,"")+top+row(6,32,headers.map((v,i)=>cell(v,i,6,5)).join(""))+body+'</sheetData><autoFilter ref="A6:'+last+(6+rows.length)+'"/><mergeCells count="4">'+[2,3,4,5].map(r=>'<mergeCell ref="A'+r+':'+last+r+'"/>').join("")+'</mergeCells><printOptions horizontalCentered="1"/><pageMargins left="0.25" right="0.25" top="0.35" bottom="0.5" header="0.15" footer="0.2"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/><headerFooter><oddFooter>&amp;LConfidential • '+xml(title.replaceAll("&","&&"))+'&amp;RPage &amp;P of &amp;N</oddFooter></headerFooter>'+(logo?'<drawing r:id="rId1"/>':'')+'</worksheet>');
     return zip.generateAsync({type:"blob",compression:"DEFLATE",mimeType:mime});
   }
   async function exportWorkbook(name,title,rows){

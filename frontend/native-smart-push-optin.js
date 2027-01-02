@@ -261,10 +261,23 @@
         }
         return;
       }
-      if(!(prefs.registeredDeviceCount>0))await bindPhone(valid);
+      const fresh=!(prefs.registeredDeviceCount>0);
+      if(fresh)await bindPhone(valid);
       if(!valid())return;
-      const result=await request("PUT","/api/smart-push/preferences",{attendance:reminders.attendance===true,sba:reminders.sba===true,quietStart,quietEnd});
-      if(!(result.updated>0))throw Error("Preferences unavailable");
+      try{
+        const result=await request("PUT","/api/smart-push/preferences",{
+          attendance:reminders.attendance===true,sba:reminders.sba===true,quietStart,quietEnd,
+          ...(Array.isArray(reminders.categories)?{categories:reminders.categories}:{})
+        });
+        if(!(result.updated>0))throw Error("Preferences unavailable");
+      }catch(error){
+        // Avoid leaving an incomplete opt-in after the first category save fails.
+        if(fresh&&valid()&&Array.isArray(reminders.categories)){
+          await request("DELETE","/api/smart-push/device",{});
+          if(valid())await native("disable");
+        }
+        throw error;
+      }
     }
   }):null;
   window.EdusentiaSmartPushUI=Object.freeze({mount,familyPhone});

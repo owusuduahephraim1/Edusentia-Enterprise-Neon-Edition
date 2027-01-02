@@ -21,8 +21,11 @@ test('Directory uses reference order, literal text, tenant identity and filters'
  await exportWorkbook('students.csv','Student directory',[keys,['0012','','=1+1','F','','SHS 1','2026/27','','active']]);
  assert.equal(files[0].name,'students.xlsx');
  const sheet=await open(files[0]);
- for(const literal of ['EXAMPLE &amp; ACADEMY','Learn','00123','mergeCell ref="A2:H2"','STUDENT DIRECTORY     |     1 student','autoFilter ref="A6:H7"','topLeftCell="A7"','B7" s="8"','0012','=1+1','H7" s="10"'])assert.ok(sheet.includes(literal),literal);
- assert.doesNotMatch(sheet,/<f>|<drawing/);
+ for(const literal of ['EXAMPLE &amp; ACADEMY','Learn','00123','mergeCell ref="A2:H2"','STUDENT DIRECTORY     |     1 student','autoFilter ref="A6:H7"','activeCell="A1"','B7" s="8"','0012','=1+1','H7" s="10"'])assert.ok(sheet.includes(literal),literal);
+ assert.doesNotMatch(sheet,/<f>|<drawing|<pane|ySplit|xSplit/);
+ assert.equal((sheet.match(/<row r="6"/g)||[]).length,1);
+ const zip=await env.JSZip.loadAsync(await files[0].blob.arrayBuffer());
+ assert.doesNotMatch(await zip.file("xl/workbook.xml").async("string"),/Print_Titles/);
  state.boot.tenant={name:'Second School'};
  await exportWorkbook('next.csv','Student directory',[keys,['A','B','Student','','','','','003','inactive']]);
  const next=await open(files[1]);
