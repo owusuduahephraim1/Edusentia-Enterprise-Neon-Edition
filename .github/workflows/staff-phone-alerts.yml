@@ -33,6 +33,8 @@ jobs:
             sed "s/'class_teacher','subject_teacher'/'class_teacher','subject_teacher','parent_guardian'/g" frozen/database/reference-compat/0111_smart_push_optin_devices.sql
             cat staff-phone/{install,install,check}.sql
           } | sudo -u postgres psql -Xq -v ON_ERROR_STOP=1 -d phone_fixture
+          sudo -u postgres dropdb phone_fixture
+          sudo -u postgres dropuser edusentia_worker_runtime
           sudo -u postgres createdb edusentia_qa_000001
           qa_dir=$(mktemp -d)
           cp school-fees/settlements/review{,.test}.sql "$qa_dir/"
