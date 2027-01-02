@@ -367,6 +367,7 @@
   }
 
   function ensurePersistentCredentialLauncher() {
+    if (byId("userResults")?.closest(".eds-users-directory")) return;
     ensureStyles();
     if (runtimeRole() !== "system_admin") return;
     const createButton = byId("userCreateButton") || byId("createUserButton");

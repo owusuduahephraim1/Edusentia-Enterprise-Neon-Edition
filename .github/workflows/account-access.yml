@@ -1,0 +1,49 @@
+name: School account access and deletion
+on:
+  pull_request:
+    paths: ['account-access/**','.github/workflows/account-access.yml','frontend/tenant-user-credential-actions-v3.js','frontend/tenant-user-access-linkage-v4.js','frontend/parity-enterprise-workspaces.js']
+  push:
+    branches: [main]
+    paths: ['account-access/install.sql','account-access/schools.mjs','.github/workflows/account-access.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Reproduce the former error and test the correction in disposable PostgreSQL
+        run: |
+          set -euo pipefail
+          sudo systemctl start postgresql
+          sudo -u postgres createdb account_test
+          cat account-access/{fixture,reproduce,install,install,check}.sql | sudo -u postgres psql -Xq -v ON_ERROR_STOP=1 -d account_test
+          sudo -u postgres dropdb account_test
+      - name: Verify protected accounts and Credentials on mobile and desktop
+        run: |
+          set -euo pipefail
+          node --check account-access/schools.mjs
+          node --test tests/users-access-responsive-systemwide.test.mjs tests/academic-history-cache-refresh.test.mjs tests/official-transcript-pdf.test.mjs
+          npm install --prefix "$RUNNER_TEMP/ui" --ignore-scripts --no-audit --no-fund playwright@1.56.1
+          "$RUNNER_TEMP/ui/node_modules/.bin/playwright" install chromium
+          NODE_PATH="$RUNNER_TEMP/ui/node_modules" node account-access/browser.cjs
+  migrate:
+    needs: verify
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'owusuduahephraim1/Edusentia-Enterprise-Neon-Edition' && github.actor == 'owusuduahephraim1' && github.triggering_actor == github.actor
+    environment: paystack-live-verification
+    concurrency: edusentia-school-database-migration
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify isolated schools, apply the routine and verify template lock
+        env:
+          BOOTSTRAP_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL || secrets.DATABASE_URL }}
+        run: node account-access/schools.mjs

@@ -530,6 +530,7 @@
   }
 
   function ensureLauncher() {
+    if (byId("userResults")?.closest(".eds-users-directory")) return true;
     installStyles();
     const runtime = F();
     if (runtime && runtimeRole(runtime) && runtimeRole(runtime) !== "system_admin") return false;
@@ -577,7 +578,7 @@
 
   async function decorateUsers(force = false) {
     const root = byId("userResults");
-    if (!root) return false;
+    if (!root || root.closest(".eds-users-directory")) return false;
     const runtime = await waitForRuntime();
     if (!runtime || runtimeRole(runtime) !== "system_admin") return false;
     const profiles = await loadProfiles(force);
