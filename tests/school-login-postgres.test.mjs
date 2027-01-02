@@ -36,6 +36,10 @@ test("PostgreSQL enforces isolation, name reservations, domain challenges and le
   sql(migration);
   const master=async(strings,...values)=>{
     const query=strings.reduce((s,p,i)=>s+(i===0?"":values[i-1]==null?"NULL":"'"+String(values[i-1]).replaceAll("'","''")+"'")+p,"");
+    if(/^update /i.test(query)&&!/returning/i.test(query)){
+      sql("set role edusentia_worker_runtime; "+query+";");
+      return [];
+    }
     const result=sql("set role edusentia_worker_runtime; with results as ("+query+") select coalesce(json_agg(results),'[]') from results;");
     return JSON.parse(result);
   };
