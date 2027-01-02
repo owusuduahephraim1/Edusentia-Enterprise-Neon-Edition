@@ -25,6 +25,16 @@ async function routeForLogin(env:Env,email:string,tenantCode:string){
     canonicalCode=String((aliases[0] as any)?.tenant_code||tenantCode);
   }
   const rows=await master`select * from platform.resolve_login_route(${email},${canonicalCode||null})`;
+  if(!rows.length&&email.includes("@")){
+    const [alternate]=await master`select r.*,a.original as original_login,a.user_id as expected_user,
+        a.tenant_id as expected_tenant
+      from platform.school_logins a join platform.tenant_control t on t.tenant_id=a.tenant_id
+      cross join lateral platform.resolve_login_route(a.original,t.tenant_code) r
+      where a.login=${email} and a.original is not null and t.status='active'
+        and t.database_state='isolated_ready' and r.tenant_code=t.tenant_code
+        and (${canonicalCode}='' or upper(t.tenant_code)=${canonicalCode})`;
+    if(alternate)return alternate as any;
+  }
   if(!rows.length)throw Object.assign(new Error("The email or institution could not be found"),{code:"invalid_credentials",status:401});
   if(rows.length>1&&!tenantCode)throw Object.assign(new Error("This email belongs to more than one school. Enter the institution code."),{code:"tenant_selection_required",status:409});
   return rows[0] as any;
@@ -48,9 +58,9 @@ export async function login(env:Env,emailRaw:string,password:string,tenantCodeRa
   const email=String(emailRaw||"").trim().toLowerCase(),tenantCode=String(tenantCodeRaw||"").trim().toUpperCase();
   if(!email||!password)throw Object.assign(new Error("Email and password are required"),{code:"invalid_credentials",status:400});
   const route=await routeForLogin(env,email,tenantCode),sql=tenantDb(env,String(route.database_name));
-  const rows=await sql`select * from authn.lookup_login(${email},${String(route.tenant_code)})`;
+  const rows=await sql`select * from authn.lookup_login(${route.original_login||email},${String(route.tenant_code)})`;
   const row=rows[0] as any;
-  if(!row||row.disabled_at||row.status!=="active"||!(await verifyPassword(password,row.password_salt,row.password_hash))){
+  if(!row||(route.original_login&&(route.expected_user!==row.user_id||route.expected_tenant!==row.tenant_id))||row.disabled_at||row.status!=="active"||!(await verifyPassword(password,row.password_salt,row.password_hash))){
     await sql`select audit.record_auth_event(null,null,'auth.login.failed',${JSON.stringify({email,tenantCode:route.tenant_code})}::jsonb)`;
     throw Object.assign(new Error("The email or password is incorrect"),{code:"invalid_credentials",status:401});
   }

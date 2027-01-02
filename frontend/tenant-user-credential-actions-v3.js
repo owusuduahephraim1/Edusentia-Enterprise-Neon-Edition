@@ -72,14 +72,6 @@
       .map((part) => part.replace(/[^a-z0-9]/g, "")).filter(Boolean);
     return parts.find((part) => !ACCOUNT_EMAIL_TITLES.has(part)) || parts[0] || "";
   }
-  function generatedEmailNeedsRepair(profile) {
-    const base = accountEmailBase(profile?.full_name);
-    const local = String(profile?.email || "").split("@")[0].toLowerCase();
-    if (!base || !local || !local.startsWith(base)) return Boolean(base && local);
-    const suffix = local.slice(base.length);
-    return Boolean(suffix && !/^\d+$/.test(suffix));
-  }
-
   function normalizeProfiles(data) {
     if (Array.isArray(data)) return data;
     if (Array.isArray(data?.profiles)) return data.profiles;
@@ -92,7 +84,14 @@
     const runtime = await waitForRuntime();
     if (!runtime) throw new Error("Tenant runtime is unavailable");
     const response = await runtime.rpc("list_profiles_with_access");
-    profileCache = normalizeProfiles(response);
+    const info = await window.EdusentiaApi?.adminUserManagement?.("login_aliases", {}).catch(() => null);
+    const byUser = new Map((info?.aliases || []).map(row => [row.user_id, row]));
+    profileCache = normalizeProfiles(response).map(profile => {
+      const original = String(profile.email || "").toLowerCase();
+      const entry = byUser.get(profile.id);
+      if (entry && entry.original === original) return {...profile, email: entry.login, previousLogin: original};
+      return {...profile, legacyLogin: /^[a-z0-9]+@/.test(original) && original.split("@")[1] === info?.legacy};
+    });
     profileLoadedAt = Date.now();
     return profileCache;
   }
@@ -398,8 +397,6 @@
     const phone = String(profile.phone || "").trim();
     const whatsappPhone = normalizePhoneForWhatsApp(phone);
     const hasSecret = Boolean(secret?.password);
-    const emailNeedsRepair = generatedEmailNeedsRepair(profile);
-    const expectedBase = accountEmailBase(profile.full_name);
     const status = hasSecret
       ? "A temporary password is available in this browser session for up to 30 minutes."
       : "The current password cannot be retrieved. Issue a new temporary password before copying or sending complete credentials.";
@@ -408,7 +405,8 @@
       <div class="eds-cred-status-v3 ${hasSecret ? "success" : "warning"}">
         <div><strong>${hasSecret ? "Temporary password available" : "Password protected"}</strong><span>${esc(status)}</span></div>
       </div>
-      ${emailNeedsRepair ? `<div class="eds-cred-status-v3 warning"><div><strong>Generated email does not match the first usable name</strong><span>This account should use an address beginning with ${esc(expectedBase)}. The correction keeps the school domain and updates sign-in routing.</span></div><button class="button secondary small" id="edsCredentialsRepairEmailV3" type="button">Correct email</button></div>` : ""}
+      ${profile.previousLogin ? `<p>Previous login still accepted • ${esc(profile.previousLogin)}</p>` : ""}
+      ${profile.legacyLogin ? `<div class="eds-cred-status-v3 warning"><span>The original sign-in will keep working.</span><button class="button secondary small" id="edsCredentialsRepairEmailV3" type="button">Add school login</button></div>` : ""}
       <div class="eds-credential-grid-v3">
         <div class="eds-credential-card-v3"><small>User</small><strong>${esc(profile.full_name || "—")}</strong></div>
         <div class="eds-credential-card-v3"><small>Role</small><strong>${esc(roleLabel(profile.role))}</strong></div>
@@ -471,20 +469,21 @@
     };
     byId("edsCredentialsRepairEmailV3")?.addEventListener("click", async () => {
       const button = byId("edsCredentialsRepairEmailV3");
+      if (!window.confirm("Confirm this is a system-generated login. Add a school login for " + profile.email + "?")) return;
       if (!window.EdusentiaApi?.adminUserManagement) {
-        notify("Email not corrected", "The user-management service is unavailable.", "error");
+        notify("School login unavailable", "The user-management service is unavailable.", "error");
         return;
       }
       button.disabled = true;
       try {
-        const result = await window.EdusentiaApi.adminUserManagement("refresh_generated_email", { user_id: profile.id, email: profile.email || "", staff_record_id: profile.staff_record_id || "", role: profile.role || "" });
+        const result = await window.EdusentiaApi.adminUserManagement("refresh_generated_email", { confirm_legacy: true, user_id: profile.id, email: profile.email || "", staff_record_id: profile.staff_record_id || "", role: profile.role || "" });
         profileCache = null;
         profileLoadedAt = 0;
         await loadProfiles(true);
-        notify("Generated email corrected", result?.email ? `New sign-in email: ${result.email}` : "The account email now matches the user's first usable name.");
+        notify("School login added", result?.email ? `New sign-in email: ${result.email}` : "Previous login remains valid.");
         renderDirectory();
       } catch (error) {
-        notify("Email not corrected", F()?.friendly?.(error) || String(error), "error");
+        notify("School login unavailable", F()?.friendly?.(error) || String(error), "error");
       } finally {
         const current = byId("edsCredentialsRepairEmailV3");
         if (current) current.disabled = false;

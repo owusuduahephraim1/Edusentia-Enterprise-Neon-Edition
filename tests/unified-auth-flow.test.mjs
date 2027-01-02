@@ -125,24 +125,14 @@ test("Generated tenant user emails use the first usable name and can repair lega
   const credentials=read("frontend/tenant-user-credential-actions-v3.js");
   const migration=read("database/reference-compat/0066_generated_user_email_first_name_fix.sql");
 
-  assert.match(identity,/const ACCOUNT_EMAIL_TITLES=new Set\(/);
-  assert.match(identity,/function accountEmailBase\(fullName:unknown\)/);
-  assert.match(identity,/parts\.find\(part=>!ACCOUNT_EMAIL_TITLES\.has\(part\)\)\|\|parts\[0\]\|\|"user"/);
-  assert.match(identity,/const requestedBase=accountEmailBase\(fullName\);/);
-  assert.match(migration,/regexp_replace\(lower\(coalesce\(requested_base,''\)\),'\[\^a-z0-9\]','','g'\)/);
-  assert.match(migration,/0066_generated_user_email_first_name_fix/);
-  assert.match(identity,/generate_nip_user_email\(\$\{ctx\.userId\}::uuid,\$\{requestedBase\},\$\{targetUserId\}::uuid\)/);
-  assert.match(identity,/action==="refresh_generated_email"/);
-  assert.match(identity,/async function refreshGeneratedEmail\(/);
-  assert.match(identity,/public\.list_profiles_with_access\(\)->'profiles'/);
-  assert.match(identity,/profile->>'staff_record_id'/);
+  assert.match(identity,/allocate\(master,ctx,fullName,userId\)/);
+  assert.match(identity,/const email=oldEmail/);
+  assert.match(identity,/selector.confirm_legacy!==true/);
+  assert.match(identity,/public\.canonical_school_email_domain/);
   assert.match(identity,/return refreshGeneratedEmail\(env,sql,ctx,payload\)/);
-  assert.match(identity,/syncLoginRoute\(env,ctx,newEmail/);
-  assert.match(identity,/removeLoginRoute\(env,ctx,oldEmail\)/);
-
-  assert.match(credentials,/function accountEmailBase\(value\)/);
-  assert.match(credentials,/function generatedEmailNeedsRepair\(profile\)/);
-  assert.match(credentials,/Correct email/);
+  assert.match(credentials,/Add school login/);
+  assert.match(credentials,/confirm_legacy: true/);
+  assert.match(migration,/0066_generated_user_email_first_name_fix/);
   assert.match(credentials,/adminUserManagement\("refresh_generated_email"/);
   assert.match(credentials,/staff_record_id: profile\.staff_record_id/);
 });

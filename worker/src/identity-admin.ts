@@ -1,3 +1,4 @@
+import { allocate, schoolDomain } from "./school-login";
 import type { Env, SessionContext } from "./types";
 import type { TenantSql } from "./tenant-db";
 import { db, tenantTx } from "./db";
@@ -12,16 +13,6 @@ function fail(message:string,code="identity_operation_failed",status=400):never{
 function clean(value:unknown,max=500){return String(value??"").trim().slice(0,max);}
 function bool(value:unknown,fallback=false){return value===undefined?fallback:value===true;}
 function uuid(value:unknown){const v=clean(value,64);return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(v)?v:"";}
-const ACCOUNT_EMAIL_TITLES=new Set([
-  "mr","mrs","ms","miss","madam","master","dr","doctor","rev","reverend",
-  "prof","professor","principal","headmaster","headmistress"
-]);
-function accountEmailBase(fullName:unknown){
-  const parts=String(fullName??"").normalize("NFKD").replace(/[\u0300-\u036f]/g,"").toLowerCase().split(/\s+/)
-    .map(part=>part.replace(/[^a-z0-9]/g,"")).filter(Boolean);
-  return parts.find(part=>!ACCOUNT_EMAIL_TITLES.has(part))||parts[0]||"user";
-}
-
 async function ensureWritable(sql:TenantSql,ctx:SessionContext){
   const [rows]=await tenantTx<any[]>(sql,ctx,txn=>[txn`select public.license_snapshot_for_role('system_admin') result`]);
   const snapshot=(rows[0] as any)?.result||{};
@@ -38,15 +29,6 @@ function normalizeAccess(value:unknown){
     subject_id:uuid(row?.subject_id)||null,
     access_level:clean(row?.access_level||"view",32)
   }));
-}
-async function generateEmail(sql:TenantSql,ctx:SessionContext,fullName:string,targetUserId:string|null){
-  const requestedBase=accountEmailBase(fullName);
-  const [rows]=await tenantTx<any[]>(sql,ctx,txn=>[
-    txn`select public.generate_nip_user_email(${ctx.userId}::uuid,${requestedBase},${targetUserId}::uuid) email`
-  ]);
-  const email=String((rows[0] as any)?.email||"").trim().toLowerCase();
-  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))fail("Generated account email is invalid");
-  return email;
 }
 async function validateBundle(sql:TenantSql,ctx:SessionContext,bundle:any,existing:boolean){
   const [rows]=await tenantTx<any[]>(sql,ctx,txn=>[
@@ -112,13 +94,16 @@ async function createIdentity(env:Env,sql:TenantSql,ctx:SessionContext,payload:R
   if(!fullName)fail("Full name is required","validation_error",422);
   const credential=await passwordHash(password);
 
+  const master=db(env);
   for(let attempt=0;attempt<5;attempt++){
-    const email=await generateEmail(sql,ctx,fullName,null);
     const userId=crypto.randomUUID();
-    const bundle=bundleFrom(payload,email,userId,overrides);
-    await validateBundle(sql,ctx,{...bundle,user_id:null},false);
+    const email=await allocate(master,ctx,fullName,userId);
+    let routed=false;
     try{
+      const bundle=bundleFrom(payload,email,userId,overrides);
+      await validateBundle(sql,ctx,{...bundle,user_id:null},false);
       await syncLoginRoute(env,ctx,email,String(bundle.role),bundle.active!==false);
+      routed=true;
       const results=await tenantTx<any[]>(sql,ctx,txn=>[
         txn`select public.neon_identity_create_auth_user(
           ${ctx.userId}::uuid,${ctx.tenantId}::uuid,${userId}::uuid,${email},
@@ -131,7 +116,11 @@ async function createIdentity(env:Env,sql:TenantSql,ctx:SessionContext,payload:R
       ]);
       return {ok:true,id:userId,email,full_name:bundle.full_name,role:bundle.role,active:bundle.active,bundle:(results[1] as any)?.[0]?.result??(results[1] as any)?.result};
     }catch(e:any){
-      await removeLoginRoute(env,ctx,email).catch(()=>{});
+      // Never remove a route on an ambiguous network failure after dispatch.
+      if(!routed||/^[0-9A-Z]{5}$/.test(String(e?.code||""))){
+        if(routed)await removeLoginRoute(env,ctx,email);
+        await master`delete from platform.school_logins where tenant_id=${ctx.tenantId}::uuid and user_id=${userId}::uuid and login=${email}`;
+      }
       if(String(e?.code||"")==="23505"&&/email|users_email_lower_uidx|already exists/i.test(String(e?.message||"")))continue;
       throw e;
     }
@@ -144,7 +133,8 @@ async function updateIdentity(env:Env,sql:TenantSql,ctx:SessionContext,payload:R
   if(String(payload.password??""))fail("Use the protected Reset password action for password changes.","use_reset_password_action",400);
   const fullName=clean(overrides.full_name??payload.full_name,200);if(!fullName)fail("Full name is required","validation_error",422);
   const oldEmail=await identityEmail(sql,ctx,userId);
-  const email=await generateEmail(sql,ctx,fullName,userId);
+  const email=oldEmail;
+  if(!email)fail("User profile not found","not_found",404);
   const bundle=bundleFrom(payload,email,userId,overrides);
   await validateBundle(sql,ctx,bundle,true);
   const results=await tenantTx<any[]>(sql,ctx,txn=>[
@@ -157,55 +147,27 @@ async function updateIdentity(env:Env,sql:TenantSql,ctx:SessionContext,payload:R
     ...(guardianId?[txn`select public.neon_identity_link_guardian(${ctx.userId}::uuid,${guardianId}::uuid,${userId}::uuid) result`]:[])
   ]);
   await syncLoginRoute(env,ctx,email,String(bundle.role),bundle.active!==false);
-  if(oldEmail&&oldEmail!==email)await removeLoginRoute(env,ctx,oldEmail);
   return {ok:true,id:userId,email,full_name:bundle.full_name,role:bundle.role,active:bundle.active,bundle:(results[1] as any)?.[0]?.result??(results[1] as any)?.result};
 }
 
 async function refreshGeneratedEmail(env:Env,sql:TenantSql,ctx:SessionContext,selector:Record<string,unknown>){
   const requestedUserId=uuid(selector.user_id);
-  const requestedEmail=clean(selector.email,320).toLowerCase();
-  const requestedStaffId=uuid(selector.staff_record_id);
-  if(!requestedUserId&&!requestedEmail&&!requestedStaffId)fail("User account is required","validation_error",422);
-  const requestedUserIdParam=requestedUserId||null;
-  const requestedStaffIdParam=requestedStaffId||null;
-
+  if(!requestedUserId||selector.confirm_legacy!==true)fail("Confirm the legacy account first.");
   const [rows]=await tenantTx<any[]>(sql,ctx,txn=>[txn`
-    with directory as (
-      select jsonb_array_elements(coalesce(public.list_profiles_with_access()->'profiles','[]'::jsonb)) profile
-    )
-    select profile
-    from directory
-    where (${requestedUserIdParam}::uuid is not null and profile->>'id'=${requestedUserId})
-       or (${requestedEmail}<>'' and lower(coalesce(profile->>'email',''))=${requestedEmail})
-       or (${requestedStaffIdParam}::uuid is not null and profile->>'staff_record_id'=${requestedStaffId})
-    order by
-      case when ${requestedUserIdParam}::uuid is not null and profile->>'id'=${requestedUserId} then 0
-           when ${requestedEmail}<>'' and lower(coalesce(profile->>'email',''))=${requestedEmail} then 1
-           else 2 end
-    limit 1`
+    select profile,public.canonical_school_email_domain() legacy
+    from jsonb_array_elements(coalesce(public.list_profiles_with_access()->'profiles','[]'::jsonb)) profile
+    where profile->>'id'=${requestedUserId} limit 1`
   ]);
-  const directoryRow=(rows[0] as any)?.[0]??(rows[0] as any);
-  const profile=(directoryRow as any)?.profile;
-  const userId=uuid(profile?.id);
-  if(!profile||!userId)fail("User profile not found","not_found",404);
-
-  const oldEmail=await identityEmail(sql,ctx,userId);
-  const newEmail=await generateEmail(sql,ctx,clean(profile.full_name,200),userId);
-  if(oldEmail===newEmail)return {ok:true,id:userId,email:newEmail,changed:false};
-
-  await tenantTx<any[]>(sql,ctx,txn=>[
-    txn`select public.neon_identity_update_auth_user(
-      ${ctx.userId}::uuid,${ctx.tenantId}::uuid,${userId}::uuid,${newEmail},
-      ${clean(profile.full_name,200)},${clean(profile.phone,50)||null},${profile.active!==false}::boolean,${clean(profile.role,64)},
-      ${profile.mfa_required===true}::boolean,${profile.must_change_password===true}::boolean
-    ) result`
-  ]);
-  await syncLoginRoute(env,ctx,newEmail,clean(profile.role,64),profile.active!==false);
-  if(oldEmail&&oldEmail!==newEmail)await removeLoginRoute(env,ctx,oldEmail);
-  return {ok:true,id:userId,email:newEmail,changed:true,old_email:oldEmail};
+  const {profile,legacy}=rows[0]||{};
+  const original=await identityEmail(sql,ctx,requestedUserId);
+  if(!profile||!legacy||!original||original!==clean(selector.email,320).toLowerCase()
+      ||original.split("@")[1]!==legacy||!/^[a-z0-9]+@/.test(original)){
+    fail("This login is not eligible for a school alias.","invalid_legacy_login",409);
+  }
+  const email=await allocate(db(env),ctx,clean(profile.full_name,200),requestedUserId,original);
+  return {ok:true,id:requestedUserId,email,old_email:original};
 }
 
-// Deployment trigger: apply migration 0082 for orphaned Principal identity cleanup.
 async function ensureDeletable(sql:TenantSql,ctx:SessionContext,userId:string){
   if(userId===ctx.userId)fail("You cannot delete your current account","cannot_delete_current_account",400);
   const [rows]=await tenantTx<any[]>(sql,ctx,txn=>[txn`
@@ -261,6 +223,18 @@ async function genericAdmin(env:Env,sql:TenantSql,ctx:SessionContext,body:Body){
   // "User profile not found" even though the authenticated System
   // Administrator session and target account were valid.
   requireAdmin(ctx);await ensureWritable(sql,ctx);
+  if(["login_domain","request_domain","verify_domain"].includes(action))
+    return schoolDomain(db(env),ctx,action,payload.domain);
+  if(action==="preview_login"){
+    const name=clean(payload.full_name,200);
+    return {email:name?await allocate(db(env),ctx,name):""};
+  }
+  if(action==="login_aliases"){
+    const [rows]=await tenantTx<any[]>(sql,ctx,txn=>[txn`select public.canonical_school_email_domain() legacy`]);
+    const aliases=await db(env)`select login,user_id,original from platform.school_logins
+      where tenant_id=${ctx.tenantId}::uuid and original is not null`;
+    return {aliases,legacy:rows[0]?.legacy};
+  }
   if(action==="create")return createIdentity(env,sql,ctx,payload);
   if(action==="update")return updateIdentity(env,sql,ctx,payload);
   if(action==="reset_password"){
