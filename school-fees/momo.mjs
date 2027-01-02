@@ -1,3 +1,4 @@
+import {networkMatch,providerError,quote,verifyTotal} from './ghana.mjs';
 // Staged candidate. Outbound requests remain locked until a reviewed release.
 export function check(ok){if(!ok)throw Error('School payment validation failed')}
 const codePattern=/^[A-Z]{3}-[0-9]{6}$/;
@@ -36,7 +37,7 @@ export function selection(lines){
 export async function provider(key,path,body){
  // A deployment variable alone cannot enable network access in this build.
  const released=false;
- check(released&&typeof key==='string'&&/^rk_live_[A-Za-z0-9_-]{20,128}$/.test(key));
+ check(released&&typeof key==='string'&&/^(?:rk|sk)_live_[A-Za-z0-9_-]{20,128}$/.test(key));
  const controller=new AbortController();
  const timer=setTimeout(()=>controller.abort(),10000);
  try{
@@ -52,10 +53,11 @@ export async function provider(key,path,body){
    const detail=await r.json().catch(()=>null);
    const fields=['email','reference','currency','channel','amount','charge','bearer','split','subaccount','sub-account','verified','active','permission','domain','test','key','invalid','limit','merchant','country','settlement','minimum','maximum','enabled','restricted','business','bank','suspended','metadata','format','mobile money','card','account','balance','allowed','available','support','required'];
    const reason=[detail?.message,detail?.code,detail?.meta?.nextStep].join(' ').toLowerCase();
+   error.walletMessage=providerError(detail?.message);
    error.categories=fields.filter(field=>reason.includes(field));
    throw error;
  }
- const result=await r.json();check(result.status===true&&result.data);
+ const result=await r.json();if(result.status!==true||!result.data)throw Object.assign(Error('Provider rejected request'),{walletMessage:providerError(result.message)});
  return result.data;
  }finally{clearTimeout(timer)}
 }
@@ -65,7 +67,7 @@ function nameKey(value){
  return value.normalize('NFC').trim().toLowerCase()
    .replace(/(\p{L})\s*[-\u2010\u2011]\s*(?=\p{L})/gu,'$1 ').replace(/\s+/gu,' ');
 }
-const mtnNames=new Set(['MTN','MTN MOBILE MONEY','MTN MOMO']);
+
 const momoTypes=new Set(['mobile_money','mobile money','mobile-money','momo']);
 // Return only predefined diagnostic labels. No provider values reach logs.
 export function walletIssues(dest,s){
@@ -80,14 +82,14 @@ export function walletIssues(dest,s){
     dest.account_number.trim().replace(/^\+?233/,'0')!==s.wallet)failures.push('wallet');
  if(![0,'0','0.00'].includes(dest.percentage_charge))failures.push('split');
  const network=typeof dest.settlement_bank==='string'?dest.settlement_bank.trim().toUpperCase():'';
- if(!mtnNames.has(network))failures.push('network');
+ if(!networkMatch(s.provider??'mtn',network,s.bank))failures.push('network');
  if(dest.currency!=null&&dest.currency!=='GHS')failures.push('currency');
  if(dest.domain!=null&&dest.domain!=='live')failures.push('mode');
- // A missing type needs affirmative MTN evidence plus BOTH name checks.
+ // A missing type needs affirmative network evidence plus BOTH name checks.
  // An explicit bank or unknown type never falls back to the network.
  if(dest.account_type==null){
-   if(!mtnNames.has(network)||!expected||nameKey(dest.account_name)!==expected)
-     failures.push('missing account type and insufficient MTN holder evidence');
+   if(!networkMatch(s.provider??'mtn',network,s.bank)||!expected||nameKey(dest.account_name)!==expected)
+     failures.push('missing account type and insufficient network holder evidence');
  }else if(typeof dest.account_type!=='string'||!momoTypes.has(dest.account_type.trim().toLowerCase())){
    failures.push('unsupported account type');
  }
@@ -95,16 +97,17 @@ export function walletIssues(dest,s){
 }
 export function requireWallet(dest,s){
  check(walletIssues(dest,s).length===0);
- return {network:'MTN',masked:'•••• '+s.wallet.slice(-4),verified:true};
+ return {network:({mtn:'MTN',telecel:'Telecel Cash',at:'AT Money'})[s.provider??'mtn'],masked:'•••• '+s.wallet.slice(-4),verified:true};
 }
 export async function wallet(key,s,api=provider){
  return requireWallet(await api(key,'subaccount/'+s.subaccount),s);
 }
-export async function start(key,s,ref,amount,email,api=provider){
+export async function start(key,s,ref,amount,email,api=provider,settings={}){
+ const pricing=quote(amount,settings);
  check(s.current&&Number.isSafeInteger(amount)&&amount>0);
  await wallet(key,s,api);
- const data=await api(key,'transaction/initialize',{email,amount,currency:'GHS',reference:ref,
-   subaccount:s.subaccount,transaction_charge:0,bearer:'subaccount',channels:['mobile_money'],
+ const data=await api(key,'transaction/initialize',{email,amount:pricing.total,currency:'GHS',reference:ref,
+   subaccount:s.subaccount,transaction_charge:pricing.service,bearer:'account',channels:['mobile_money'],
    metadata:{purpose:'school-fee',school:s.id}});
  check(data.reference===ref&&/^https:\/\/checkout[.]paystack[.]com\/[a-zA-Z0-9_-]+$/.test(data.authorization_url));
  return data.authorization_url;
@@ -139,7 +142,7 @@ export function scopedBatch(batch,account,s){
  return batch?.currency==='GHS'&&batch.domain==='live'&&
   (batch.subaccount===account.id||(batch.subaccount?.subaccount_code===s.subaccount&&(batch.subaccount.id==null||batch.subaccount.id===account.id)));
 }
-export function validateAmount(entry,tx,batch){
+export function validateAmount(entry,tx,batch,order=null){
  check(entry.currency==='GHS'&&entry.status==='success'&&entry.amount===tx.amount);
  check(entry.domain==null||entry.domain==='live');
  if(entry.subaccount?.subaccount_code)check(entry.subaccount.subaccount_code===tx.subaccount.subaccount_code);
@@ -147,14 +150,16 @@ export function validateAmount(entry,tx,batch){
  if(tx.fees!=null){
   check(Number.isSafeInteger(tx.fees)&&tx.fees>=0&&tx.fees<=tx.amount);
   if(entry.fees!=null)check(entry.fees===tx.fees);
-  const net=tx.amount-tx.fees;
+  const net=order?.parent_total!=null?verifyTotal(order,tx):tx.amount-tx.fees;
+  if(order?.parent_total!=null&&tx.split?.shares?.subaccount==null)
+    check(Number(batch.transaction_count)===1&&batch.total_amount===net);
   if(tx.split?.shares?.subaccount!=null)check(tx.split.shares.subaccount===net);
   if(Number(batch.transaction_count)===1&&batch.total_amount!=null)check(batch.total_amount===net);
  }
 }
 // Paystack documents both views at /docs/payments/settlement-transactions.
 // Only use the alternative when the payout has no rows. Never override conflicting evidence.
-export async function membership(api,key,batch,tx,account){
+export async function membership(api,key,batch,tx,account,order=null){
  const id=batch.id;
  check(Number.isSafeInteger(id)&&id>0);
  const primary='settlement/'+id+'/transactions?perPage=100';
@@ -169,7 +174,7 @@ export async function membership(api,key,batch,tx,account){
    for(const row of rows){
     if(row.reference!==tx.reference&&String(row.id)!==String(tx.id))continue;
     check(row.reference===tx.reference&&String(row.id)===String(tx.id));
-    validateAmount(row,tx,batch);
+    validateAmount(row,tx,batch,order);
     if(alternate){
      check(row.domain==='live'&&row.subaccount?.id===account.id&&
       row.subaccount.subaccount_code===account.subaccount_code&&tx.subaccount.id===account.id);
@@ -196,14 +201,15 @@ export async function evidence(key,s,order,kind,id,api=provider){
  const tx=await api(key,'transaction/verify/'+encodeURIComponent(order.ref));
  check(tx.status==='success'||(kind!=='settlement'&&tx.status==='reversed'));
  const verified=identity(s,order.ref,tx);
- check(verified.id===order.provider_id&&verified.amount===Number(order.amount));
+ check(verified.id===order.provider_id);
+ const schoolAmount=verifyTotal(order,tx);
  if(kind==='settlement'){
    const account=await api(key,'subaccount/'+s.subaccount);
    requireWallet(account,s);
    const batch=await findRecord(api,key,settlementList(account),x=>String(x.id)===String(id));
    check(batch?.status==='success'&&scopedBatch(batch,account,s));
-   check(await membership(api,key,batch,tx,account)==='matched');
-   return {kind,id:String(id),status:'matched',amount:verified.amount};
+   check(await membership(api,key,batch,tx,account,order)==='matched');
+   return {kind,id:String(id),status:'matched',amount:schoolAmount};
  }
  const record=await api(key,kind+'/'+id);
  const original=record.transaction;
@@ -212,10 +218,12 @@ export async function evidence(key,s,order,kind,id,api=provider){
  if(kind==='refund'){
    check(Number.isSafeInteger(record.amount)&&record.amount>0&&record.amount<=verified.amount);
    check(['pending','processing','processed','failed','needs-attention'].includes(record.status));
-   return {kind,id:String(id),status:record.status,amount:record.amount};
+   // Partial gross refunds require explicit allocation before touching a school ledger.
+   check(order.parent_total==null||record.amount===verified.amount);
+   return {kind,id:String(id),status:record.status,amount:order.parent_total==null?record.amount:schoolAmount};
  }
  check(['pending','awaiting-merchant-feedback','awaiting-bank-feedback','resolved','open','archived'].includes(record.status));
- return {kind,id:String(id),status:record.status,amount:verified.amount};
+ return {kind,id:String(id),status:record.status,amount:schoolAmount};
 }
 
 // Paystack v2 signs the timestamp, a dot and the exact request bytes.
@@ -251,17 +259,18 @@ export async function reviewProof(env,s,o,input,api=provider){
  const key=env.SCHOOL_MOMO_SECRET;
  const tx=await api(key,'transaction/verify/'+encodeURIComponent(o.ref));
  const charge=verifyCharge(s,o.ref,tx);
- check(charge.id===o.provider_id&&charge.amount===Number(o.amount));
+ check(charge.id===o.provider_id);
+ const schoolAmount=verifyTotal(o,tx);
  const a=await api(key,'subaccount/'+s.subaccount);
  requireWallet(a,s);
  check(tx.subaccount.id===a.id);
  const b=await findRecord(api,key,settlementList(a),x=>String(x.id)===batch);
  check(scopedBatch(b,a,s)&&b.status==='success'&&Number.isSafeInteger(net)&&net>0);
- check(Number.isSafeInteger(tx.fees)&&tx.fees>=0&&net===tx.amount-tx.fees&&b.total_amount===net);
+ check(Number.isSafeInteger(tx.fees)&&tx.fees>=0&&net===(o.parent_total==null?tx.amount-tx.fees:schoolAmount)&&b.total_amount===net);
  check(b.transaction_count==null||Number(b.transaction_count)===1);
  // Subaccount payouts may omit the merchant fee or report zero. Always verify
  // the gross-to-net difference against the independently fetched charge fee.
- check(b.total_processed===tx.amount&&b.total_processed-b.total_amount===tx.fees);
+ check(b.total_processed===tx.amount&&b.total_processed-b.total_amount===(o.parent_total==null?tx.fees:tx.amount-schoolAmount));
  check(b.total_fees==null||b.total_fees===0||b.total_fees===tx.fees);
  const paid=Date.parse(tx.paid_at||tx.paidAt),settled=Date.parse(b.settlement_date);
  check(paid>=Date.parse(o.created)&&settled>=paid&&settled<=Date.now()+86400000);

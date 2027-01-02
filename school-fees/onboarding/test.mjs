@@ -1,3 +1,4 @@
+import * as ghana from '../ghana.mjs';
 import pg from 'pg';
 import {readFileSync} from 'node:fs';
 import {randomUUID as uuid,randomBytes,createHash} from 'node:crypto';
@@ -11,19 +12,20 @@ const q=s=>client.query(s),sql=async(parts,...v)=>(await client.query(parts.redu
 const code='FQA-000001',name='Example Academy',databaseName='edusentia_fqa_000001',tenant=uuid(),wallet='0241112233';
 const admin={role:'system_admin',tenantId:tenant,tenantCode:code,tenantName:name,databaseName,assuranceLevel:2,userId:uuid()};
 const accountant={...admin,role:'accountant',userId:uuid()},platform={role:'platform_super_admin',assuranceLevel:2,userId:uuid()};
-const env={FEE_ONBOARDING_SCHOOLS:code,FEE_MTN_CODE:'fixture',FEE_CREATE:'yes',FEE_PROVISION_KEY:'synthetic',FEE_MERCHANT_AUTHORIZATION:'fixture-only',
+const env={FEE_ONBOARDING_SCHOOLS:code,PAYSTACK_SECRET_KEY:'synthetic',FEE_CREATE:'yes',FEE_PROVISION_KEY:'synthetic',FEE_MERCHANT_AUTHORIZATION:'fixture-only',
  FEE_VAULT_KEY:randomBytes(32).toString('base64'),FEE_INDEX_KEY:randomBytes(32).toString('base64')};
 const dest={account_number:wallet,account_name:name,business_name:name,subaccount_code:'ACCT_fixture',active:true,is_verified:true,percentage_charge:0,account_type:'mobile_money',settlement_bank:'MTN'};
 let posts=0;
 async function provider(key,path,body){
+ if(path.startsWith('bank?'))return [{code:'MTN',name:'MTN'}];
  if(path.startsWith('bank/resolve?'))return dest;
  if(path==='subaccount'){posts++;assert.equal(body.percentage_charge,0);throw Error('ambiguous network result')}
  assert.equal(path,'subaccount/'+dest.subaccount_code);return dest;
 }
-globalThis.fixture={...gateway,provider,db:()=>sql,tenantDb:()=>sql,tenantDatabaseName:()=>databaseName,
+globalThis.fixture={...ghana,...gateway,provider,db:()=>sql,tenantDb:()=>sql,tenantDatabaseName:()=>databaseName,
  tenantTx:(_,ctx,fn)=>Promise.all(fn(sql)),json:(data,status=200)=>Response.json(data,{status}),readJson:r=>r.json(),
  sha256Hex:v=>createHash('sha256').update(v).digest('hex')};
-const source='const {check,school,provider,requireWallet,db,tenantDb,tenantTx,tenantDatabaseName,json,readJson,sha256Hex}=globalThis.fixture;\n'+file('beneficiary.mjs').replace(/^import .*$/gm,'');
+const source='const {resolveWallet,WalletError,check,school,provider,requireWallet,db,tenantDb,tenantTx,tenantDatabaseName,json,readJson,sha256Hex}=globalThis.fixture;\n'+file('beneficiary.mjs').replace(/^import .*$/gm,'');
 const {onboarding,routesFor,provision}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
 try{
  await q(file('../../qa/school-fees/test.sql').split('\\ir ledger.sql')[0]);
@@ -37,7 +39,7 @@ try{
   await sql`insert into app.tenant_memberships values(${tenant},${u.userId},${u.role},'active')`;
  }
  await sql`select set_config('fees.expected_tenant',${tenant},true)`;
- await q(file('../install.sql'));await q(file('master.sql'));await q(file('tenant.sql'));
+ await q(file('../install.sql'));await q(file('master.sql'));await q(file('ghana-control.sql').replace(/^begin;|^commit;/gm,''));await q(file('tenant.sql'));
  const call=async(ctx,b,expected=200)=>{
   const control=ctx.role==='platform_super_admin';
   const res=await onboarding(new Request('https://fixture.invalid',{method:'POST',body:JSON.stringify({...control?{tenant}:{},...b})}),env,ctx,control);
@@ -48,7 +50,7 @@ try{
  assert.deepEqual(clean.checks,{inactive:true,payments:true,settlements:true,exceptions:true});
  const status=async()=> (await call(admin,{op:'status'})).request;
  const document=Buffer.from('%PDF-1.4\n'+'x'.repeat(120)+'\n%%EOF').toString('base64');
- const body={op:'submit',mode:'create',wallet,document,confirm:true};
+ const body={op:'submit',mode:'create',provider:'mtn',account_name:name,wallet,document,confirm:true};
  await call({...admin,assuranceLevel:1},body,409);
  await call({...admin,role:'parent_guardian'},body,409);
  await call(admin,{...body,tenant:uuid()},409);
@@ -86,7 +88,7 @@ try{
  await q('savepoint blocked');await assert.rejects(sql`select school_momo.opt_in(${tenant},${dest.subaccount_code},true)`);await q('rollback to blocked');
  assert.equal((await sql`select count(*)::int n from platform.fee_destination_log`)[0].n,6);
  assert.equal(await provision({...env,FEE_PROVISION_KEY:undefined},{mode:'link',destination:dest.subaccount_code,approval_ref:'fixture-only'},wallet),dest.subaccount_code);
- assert.equal(await provision(env,{mode:'create',school:name,approval_ref:'fixture-only'},wallet,async()=>dest),dest.subaccount_code);
+ assert.equal(await provision(env,{mode:'create',phase:'processing',settlement_bank:'MTN',school:name,approval_ref:'fixture-only'},wallet,async()=>dest),dest.subaccount_code);
  console.log('PASS school identity, MFA, independent review, encrypted evidence, one create attempt, recovery, manual linking, suspension and audit');
 }finally{await q('rollback');await client.end()}
 const browser=await chromium.launch();
@@ -103,7 +105,21 @@ try{
    },{role,phase});
    assert(await page.getByText('Payment onboarding',{exact:true}).isVisible());
    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
-   if(!phase){await page.locator('select').selectOption('link');assert(await page.locator('[name=destination]').isVisible())}
+   if(!phase){
+    assert.equal(await page.locator('[name=mode]').inputValue(),'create');
+    assert(await page.locator('[name=destination]').isHidden());
+    await page.evaluate(()=>{window.fetch=async(url,init)=>{
+     const {phone_number,provider}=JSON.parse(init.body);
+     return Response.json({account_number:phone_number,provider,account_name:'Example Academy'});
+    }});
+    const number=page.locator('[name=wallet]'),network=page.locator('[name=provider]');
+    for(const [prefix,id] of [['024','mtn'],['050','telecel'],['057','at']]){
+     await number.fill(prefix+'1112233');assert.equal(await network.inputValue(),id);
+    }
+    await network.selectOption('telecel');await number.fill('0241112255');
+    assert.equal(await network.inputValue(),'telecel');
+    await page.getByText(/Registered holder · Example Academy/).waitFor({timeout:2500});
+    await page.locator('[name=mode]').selectOption('link');assert(await page.locator('[name=destination]').isVisible())}
   }
   await page.clock.install();
   await page.evaluate(async()=>{

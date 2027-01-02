@@ -1,10 +1,11 @@
+import {quote,verifyTotal} from './ghana.mjs';
 import type { Env, SessionContext } from './types';
 import { tenantTx } from './db';
 import { tenantDb } from './tenant-db';
 import { json, readJson } from './http';
 import { check, school, selection, provider, wallet, start, verifyCharge, signedV2, evidence, reviewProof } from './momo.mjs';
 
-type FeeEnv=Env&{SCHOOL_MOMO_ROUTES?:string;SCHOOL_MOMO_ENABLED?:string;SCHOOL_MOMO_SECRET?:string;SCHOOL_MOMO_WEBHOOK_SECRET?:string};
+type FeeEnv=Env&{PLATFORM_FLAT_FEE_GHS?:string;PAYSTACK_FEE_RATE?:string;SCHOOL_MOMO_ROUTES?:string;SCHOOL_MOMO_ENABLED?:string;SCHOOL_MOMO_SECRET?:string;SCHOOL_MOMO_WEBHOOK_SECRET?:string};
 const codeOf=(ref:string)=>{
  const code=/^SFEE-([A-Z]{3}-\d{6})-[0-9a-f]{32}$/.exec(ref)?.[1];
  if(!code)throw Error('Unknown reference');
@@ -23,7 +24,7 @@ async function matchesApproval(s:ReturnType<typeof school>,binding:any){
 async function reconcile(env:FeeEnv,ref:string){
  const current=school(env,codeOf(ref));
  const sql=tenantDb(env,current.db);
- const [order]=await sql`select state,destination,amount,wallet_digest,personal_pilot from school_momo.orders join school_momo.order_binding using(ref,tenant) where ref=${ref} and tenant=${current.id}`;
+ const [order]=await sql`select state,destination,amount,parent_total,wallet_digest,personal_pilot from school_momo.orders join school_momo.order_binding using(ref,tenant) where ref=${ref} and tenant=${current.id}`;
  check(order);
  const s=school(env,current.code,order.destination);
  check(await matchesApproval(s,order));
@@ -31,20 +32,21 @@ async function reconcile(env:FeeEnv,ref:string){
  const data=await provider(env.SCHOOL_MOMO_SECRET,'transaction/verify/'+ref);
  if(['failed','abandoned'].includes(data.status)){
    check(data.domain==='live'&&data.reference===ref&&data.metadata?.school===s.id&&data.metadata?.purpose==='school-fee'
-    &&data.subaccount?.subaccount_code===s.subaccount&&data.currency==='GHS'&&data.amount===Number(order.amount));
+    &&data.subaccount?.subaccount_code===s.subaccount&&data.currency==='GHS'&&data.amount===Number(order.parent_total??order.amount));
    const [failed]=await sql`select school_momo.fail(${ref},${s.id}::uuid,${s.subaccount}) state`;
    return failed.state;
  }
  if(data.status!=='success')return 'pending';
  const p=verifyCharge(s,ref,data);
+ const billed=verifyTotal(order,data);
  await wallet(env.SCHOOL_MOMO_SECRET,s);
- const [result]=await sql`select school_momo.finalize(${ref},${s.id}::uuid,${s.subaccount},${p.amount}::bigint,${p.id},${p.method}) state`;
+ const [result]=await sql`select school_momo.finalize(${ref},${s.id}::uuid,${s.subaccount},${billed}::bigint,${p.id},${p.method}) state`;
  return result.state;
 }
 async function inspectRecord(env:FeeEnv,ref:string,kind:string,id:string){
  const current=school(env,codeOf(ref));
  const sql=tenantDb(env,current.db);
- const [order]=await sql`select ref,state,amount,provider_id,destination,wallet_digest,personal_pilot from school_momo.orders join school_momo.order_binding using(ref,tenant)
+ const [order]=await sql`select ref,state,amount,parent_total,provider_id,destination,wallet_digest,personal_pilot from school_momo.orders join school_momo.order_binding using(ref,tenant)
    where ref=${ref} and tenant=${current.id}::uuid`;
  check(order);
  const s=school(env,current.code,order.destination);
@@ -167,7 +169,7 @@ export async function schoolFees(request:Request,env:FeeEnv,ctx:SessionContext){
    const action=body.action;
    check(admin?(canAdjust&&['submit','withdraw'].includes(action)):(ctx.role==='accountant'&&['approve','decline'].includes(action)));
    check(action==='submit'?body.ticket==null:/^[a-f0-9-]{36}$/.test(body.ticket));
-   const [o]=await sql`select o.ref,o.tenant,o.created,o.state,o.amount,o.provider_id,o.destination,b.wallet_digest,b.personal_pilot
+   const [o]=await sql`select o.ref,o.tenant,o.created,o.state,o.amount,o.parent_total,o.provider_id,o.destination,b.wallet_digest,b.personal_pilot
     from school_momo.orders o join school_momo.order_binding b using(ref,tenant)
     where o.tenant=${s.id}::uuid and o.ref=${body.ref}`;
    check(o);
@@ -202,7 +204,7 @@ export async function schoolFees(request:Request,env:FeeEnv,ctx:SessionContext){
    const [active]=await sql`select enabled from school_momo.activation where tenant=${s.id}::uuid and destination=${s.subaccount}`;
    const cursor=body.before??null;
    check(cursor===null||codeOf(cursor)===s.code);
-   const rows=await sql`select o.ref,o.state,o.amount,o.receipts,o.created,
+   const rows=await sql`select o.ref,o.state,o.amount,o.parent_total,o.service_charge,o.receipts,o.created,
     totals.refunded,case when o.state='posted' then o.amount-totals.refunded end as net_pesewas,
     (select max(n.at_time) from school_momo.notices n where n.ref=o.ref and n.audience=${staff?'finance':'payer'}) as updated,
 
@@ -245,17 +247,20 @@ export async function schoolFees(request:Request,env:FeeEnv,ctx:SessionContext){
    const [order]=await sql`select ref from school_momo.orders where ref=${body.ref} and tenant=${s.id}::uuid and (${staff}::boolean or payer=${ctx.userId}::uuid)`;
    check(order);return json({state:await reconcile(env,order.ref)});
   }
-  check(parent&&eligible&&body.op==='start');
+  check(parent&&eligible&&(body.op==='start'||body.op==='quote'));
   check(!('channel' in body || 'channels' in body || 'payment_method' in body));
-  check(Object.keys(body).every(k=>['op','lines'].includes(k)));
+  check(Object.keys(body).every(k=>['op','lines','expectedTotal'].includes(k)));
   const items=selection(body.lines);
+  const pricing=quote(items.reduce((n:number,l:{pesewas:number})=>n+l.pesewas,0),env);
+  if(body.op==='quote')return json(pricing);
+  check(body.expectedTotal===pricing.total);
   await wallet(env.SCHOOL_MOMO_SECRET,s);
   const ref='SFEE-'+s.code+'-'+crypto.randomUUID().replaceAll('-','');
-  const [rows]=await tenantTx<any[]>(sql,ctx,tx=>[tx`select school_momo.reserve(${s.id}::uuid,${s.subaccount},${ref},${JSON.stringify(items)}::jsonb) amount`]);
+  const [rows]=await tenantTx<any[]>(sql,ctx,tx=>[tx`select school_momo.reserve_quoted(${s.id}::uuid,${s.subaccount},${ref},${JSON.stringify(items)}::jsonb,${pricing.total}::bigint,${pricing.flat}::bigint,${pricing.rate}::integer) amount`]);
   const amount=Number(rows[0].amount);
-  check(Number.isSafeInteger(amount)&&amount>0);
+  check(amount===pricing.school);
   check(!route.expires_at||Date.parse(route.expires_at)>Date.now());
-  const url=await start(env.SCHOOL_MOMO_SECRET,s,ref,amount,ctx.email);
+  const url=await start(env.SCHOOL_MOMO_SECRET,s,ref,amount,ctx.email,provider,env);
   return json({ref,url});
  }catch{return json({error:'Checkout unavailable. Check payment history before retrying.'},409)}
 }

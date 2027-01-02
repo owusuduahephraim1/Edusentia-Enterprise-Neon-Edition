@@ -3,7 +3,7 @@ import {readFileSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 const out=execFileSync(process.execPath,['school-fees/onboarding/build.mjs'],{encoding:'utf8'}).trim();
 const file=n=>join(out,'worker/src',n);
-writeFileSync(file('automatic.mjs'),readFileSync('school-fees/settlements/automatic.mjs','utf8').replace("'../momo.mjs'","'./momo.mjs'"));
+writeFileSync(file('automatic.mjs'),readFileSync('school-fees/settlements/automatic.mjs','utf8').replaceAll("from '../","from './"));
 function insert(src,anchor,value){
  if(src.split(anchor).length!==2)throw Error('Check protected integration: '+anchor);
  return src.replace(anchor,()=>value+anchor);

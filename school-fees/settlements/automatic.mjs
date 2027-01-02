@@ -1,3 +1,4 @@
+import {verifyTotal} from '../ghana.mjs';
 // Read-only provider calls. The existing ledger procedure alone records a match.
 import {check,school,requireWallet,verifyCharge,evidence,scopedBatch,membership,settlementList} from '../momo.mjs';
 
@@ -5,7 +6,8 @@ export async function discover(api,s,o){
  check(o.state==='posted'&&o.destination===s.subaccount&&o.tenant===s.id);
  const tx=await api(null,'transaction/verify/'+encodeURIComponent(o.ref));
  const charge=verifyCharge(s,o.ref,tx);
- check(charge.id===o.provider_id&&charge.amount===Number(o.amount));
+ check(charge.id===o.provider_id);
+ verifyTotal(o,tx);
  const account=await api(null,'subaccount/'+s.subaccount);
  requireWallet(account,s);
  check(Number.isSafeInteger(account.id)&&account.id>0);
@@ -24,7 +26,7 @@ export async function discover(api,s,o){
   if(b.status==='pending'||b.status==='processing')continue;
   check(b.status==='success'||b.status==='failed');
   if(b.createdAt&&Date.parse(b.createdAt)<Date.parse(o.created))continue;
-  const result=await membership(api,null,b,tx,account);
+  const result=await membership(api,null,b,tx,account,o);
   if(result==='empty'&&b.status==='success')missingMembers=true;
   if(result!=='matched')continue;
   if(b.status==='failed'){failed=true;continue}
@@ -35,7 +37,7 @@ export async function discover(api,s,o){
 }
 
 export async function sweep(env,sql,current,approve,provider){
- const orders=await sql`select o.ref,o.tenant,o.destination,o.created,o.provider_id,o.amount,o.state,
+ const orders=await sql`select o.ref,o.tenant,o.destination,o.created,o.provider_id,o.amount,o.parent_total,o.state,
   b.wallet_digest,b.personal_pilot
   from school_momo.orders o join school_momo.order_binding b using(ref,tenant)
   left join school_momo.settlement_checks sc on sc.ref=o.ref

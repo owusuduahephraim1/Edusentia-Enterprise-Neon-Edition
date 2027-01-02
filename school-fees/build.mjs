@@ -6,7 +6,7 @@ const out=mkdtempSync(join(tmpdir(),'school-fees-'));
 for(const dir of ['frontend','worker/src'])cpSync(dir,join(out,dir),{recursive:true});
 const copy=(file,target)=>cpSync('school-fees/'+file,join(out,target,file));
 for(const file of ['checkout.js','checkout.css'])copy(file,'frontend');
-for(const file of ['momo.mjs','school-fees.ts'])copy(file,'worker/src');
+for(const file of ['ghana.mjs','momo.mjs','school-fees.ts'])copy(file,'worker/src');
 for(const file of ['tsconfig.json','package.json'])cpSync('worker/'+file,join(out,'worker',file));
 function patch(file,match,insert){
  const path=join(out,file),s=readFileSync(path,'utf8');

@@ -13,7 +13,12 @@ await p.evaluate(async()=>{
  window.EDS_MASTER_CONFIG={apiBaseUrl:'https://example.invalid'};
  const child={id:'a',class_name:'Basic 1',full_name:'Example Student',statement:{outstanding:100,accounts:[{id:'f1',term_name:'Term 1',academic_year_name:'2026/27',balance:100}]}};
  window.ops=[];
- window.fetch=async(u,o)=>{const {op,lines}=JSON.parse(o.body);ops.push({op,lines});return Response.json(op==='workspace'?{children:[child]}:op==='list'?{enabled:true,orders:[],school:'Example Academy',code:'ABC-000001'}:{url:'https://example.invalid'})};
+ window.fetch=async(u,o)=>{const {op,lines}=JSON.parse(o.body);ops.push({op,lines});
+ if(op==='quote'){
+  const school=lines.reduce((sum,l)=>sum+l.pesewas,0),total=Math.ceil((school+50)*10000/9805);
+  return Response.json({school,total,service:total-school});
+ }
+ return Response.json(op==='workspace'?{children:[child]}:op==='list'?{enabled:true,orders:[],school:'Example Academy',code:'ABC-000001'}:{url:'https://example.invalid'})};
  window.EdusentiaShell={state:{view:'family_fees',session:{user:{}},boot:{tenant:{name:'Example Academy'}}},role:()=>'parent_guardian',featureEnabled:()=>true,escapeHtml:String,certified:async()=>({children:[child]})};
  await EdusentiaFamily.menu().find(m=>m.id==='family_fees').render();
 });
@@ -24,11 +29,11 @@ await p.locator('.gw-checkout input').fill('15.25');await check();
 await p.locator('.gw-checkout button[type=submit]').click();
 await p.getByText('Continue to Paystack').waitFor();
 assert.equal(await p.getByText('Choose amounts by term').isVisible(),false);
-assert.equal(await p.getByText('Total GHS 15.25').isVisible(),true);await check();
+assert.equal(await p.getByText('Total to Pay · GHS 16.07').isVisible(),true);await check();
 await p.screenshot({path:'../qa/school-fees/checkout-dialog-'+width+'.png'});
 await p.getByText('Change amounts').click();
 await p.getByText('Pay full balances').click();
-await p.locator('.gw-checkout button[type=submit]').click();await p.getByText('Total GHS 100.00').waitFor();
+await p.locator('.gw-checkout button[type=submit]').click();await p.getByText('Total to Pay · GHS 102.50').waitFor();
 assert.equal(await p.evaluate(()=>ops.some(o=>o.op==='start')),false);
 await p.keyboard.press('Escape');await p.locator('.gw-checkout').waitFor({state:'detached'});
 await p.evaluate(()=>{document.querySelector('#appShell').className='accounts-portal';EdusentiaFinanceRuntime.rpc=async()=>({student:{full_name:'Student Example',admission_no:'ABC000000-STD'},outstanding:1085,accounts:[1,2].map(i=>({academic_year_name:'2026/2027',term_name:'Term '+i,class_name:'Basic 3',term_fee:550,paid:5,balance:545,status:'partial'})),payments:[{receipt_no:'PAY-00001447',amount:10,reference:'ABC'.repeat(18),transaction_date:'2026-12-10',method:'mobile_money'}]})});
