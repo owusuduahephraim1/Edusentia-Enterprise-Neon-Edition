@@ -1012,7 +1012,7 @@
         p.lesson_content?.topic||"",p.status,p.teacher_profile_id||"",p.updated_at||""].map(csvCell).join(",");
     });
     return downloadBlob("Teacher-Library-"+safeName(state.year)+"-"+safeName(state.term)+".csv",
-      new Blob(["\uFEFF",header,"\r\n",rows.join("\r\n")],{type:"text/csv;charset=utf-8"}),null,"Teacher Library");
+      new Blob(["\uFEFF",header,"\r\n",rows.join("\r\n")],{type:"text/csv;charset=utf-8"}),{reportTitle:"Teacher Library"});
   }
   function wireWorkspace(){
     showWorkspaceSection();

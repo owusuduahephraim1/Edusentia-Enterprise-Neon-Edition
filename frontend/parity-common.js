@@ -170,8 +170,8 @@
     }
   }
 
-  function downloadBlob(name,blob,preparedSave=null,reportTitle=null){
-    if(reportTitle)return offerReport(name,blob,reportTitle);
+  function downloadBlob(name,blob,preparedSave=null){
+    if(preparedSave?.reportTitle)return offerReport(name,blob,preparedSave.reportTitle);
     // A prepared Windows Save As dialog is opened during the user's click
     // while the expensive PDF generation can safely finish afterwards.
     if(preparedSave && typeof preparedSave.saveBlob==="function")

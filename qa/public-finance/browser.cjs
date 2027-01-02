@@ -15,7 +15,7 @@ const fixture=fs.readFileSync("scripts/school-workspace-smoke.mjs","utf8").split
    if(url.hostname==="school.invalid"&&f==="assets/vendor/jszip-3.10.1.min.js")return r.fulfill({body:fs.readFileSync('frontend/'+f),contentType:"text/javascript"});
    if(url.hostname!=="school.invalid"||!/^[a-z0-9-]+\.(css|html|js)$/i.test(f))return r.abort();
    let body="";
-   if(!f.endsWith('.js')||['app.js','guardian-workspace.js','public-finance.js','tenant-accountant-dashboard-v1.js','tenant-accountant-parent-follow-up-v1.js','ghana-standards.js'].includes(f)){
+   if(!f.endsWith('.js')||['app.js','parity-common.js','guardian-workspace.js','public-finance.js','tenant-accountant-dashboard-v1.js','tenant-accountant-parent-follow-up-v1.js','ghana-standards.js'].includes(f)){
     if(!fs.existsSync('frontend/'+f))return r.abort();
     body=fs.readFileSync('frontend/'+f,'utf8');
    }

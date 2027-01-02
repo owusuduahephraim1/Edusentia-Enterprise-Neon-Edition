@@ -197,7 +197,7 @@ function exportExams(){
     return '"'+safe.replace(/"/g,'""')+'"';
   }).join(",")).join("\r\n")+"\r\n";
   return window.EdusentiaParity.downloadBlob("edusentia-school-term-report-readiness.csv",
-    new Blob([csv],{type:"text/csv;charset=utf-8"}),null,"School term report readiness");
+    new Blob([csv],{type:"text/csv;charset=utf-8"}),{reportTitle:"School term report readiness"});
 }
 function officialTab(){
   return '<section class="panel pad gh-panel"><h4>Official source directory</h4>'+detail('Use these regulatory sources to verify the guidance applicable to your school and academic year.')+

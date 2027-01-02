@@ -801,7 +801,7 @@
       const c=components.find(x=>x.code===code);return r.raw_scores?.[c.id]??"";
     })]);
     const csv=[header,...rows].map(row=>row.map(escapeCsv).join(",")).join("\r\n");
-    const result=await downloadBlob("SBA-"+text(a.class_name).replace(/\W+/g,"-")+"-"+text(a.subject_name).replace(/\W+/g,"-")+".csv",new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8"}),null,"SBA scores");
+    const result=await downloadBlob("SBA-"+text(a.class_name).replace(/\W+/g,"-")+"-"+text(a.subject_name).replace(/\W+/g,"-")+".csv",new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8"}),{reportTitle:"SBA scores"});
     if(!result?.cancelled&&result?.saved!==false)notify("Authorized class score template downloaded. Keep student data private.","success");
   }
   window.EdusentiaSbaScores=Object.freeze({preview:(components,values)=>{
