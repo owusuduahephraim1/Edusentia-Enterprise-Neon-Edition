@@ -1,0 +1,85 @@
+name: Ghana settlement readiness (read only)
+on:
+  pull_request:
+    paths: ['.github/workflows/ghana-wallet-preflight.yml']
+  push:
+    branches: [main]
+    paths: ['.github/workflows/ghana-wallet-preflight.yml']
+permissions: {}
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Check Ghana directory and binding recognition with fixtures
+        shell: bash
+        run: &probe |
+          set -euo pipefail
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          const env=process.env;
+          const providers={mtn:['MTN','MTNMOMO','MTNMOBILEMONEY','MTNGHANA'],telecel:['VOD','TELECEL','TELECELCASH','VODAFONE','VODAFONECASH','TELECELGHANA'],at:['ATL','AT','ATMONEY','AIRTELTIGO','AIRTELTIGOMONEY']};
+          function accepted(rows,id){
+            if(!Array.isArray(rows)||rows.length>=100)return false;
+            const codes=rows.filter(r=>{
+              const keys=Object.keys(providers).filter(k=>[r.name,r.code].some(v=>providers[k].includes(String(v).toUpperCase().replace(/[^A-Z0-9]/g,''))));
+              return keys.length===1&&keys[0]===id&&r.active!==false&&!r.is_deleted&&(!r.type||r.type==='mobile_money')&&
+                (!r.currency||r.currency==='GHS')&&(!r.country||r.country.toLowerCase()==='ghana')&&/^[A-Za-z0-9_-]{2,20}$/.test(r.code||'');
+            }).map(r=>r.code);
+            return new Set(codes).size===1;
+          }
+          const fixture=[{code:'MTN'},{code:'VOD'},{code:'ATL'}];
+          for(const id of Object.keys(providers))assert(accepted(fixture,id));
+          assert(!accepted([...fixture,{name:'Telecel Cash',code:'new'}],'telecel'));
+          assert(!accepted([{code:'MTN',active:false}],'mtn'));
+          if(env.MODE!=='protected')process.exit(0);
+          async function get(url,key){
+            const res=await fetch(url,{method:'GET',redirect:'error',headers:{Authorization:'Bearer '+key,Accept:'application/json'},signal:AbortSignal.timeout(15000)});
+            if(!res.ok){console.log('GET returned HTTP '+res.status);throw Error()}
+            return res.json();
+          }
+          function report(label,ok){
+            console.log(label+' '+(ok?'confirmed':'unconfirmed'));
+            if(!ok)process.exitCode=1;
+          }
+          try{
+            if(!/^rk_live_[a-zA-Z0-9_-]{20,128}$/.test(env.SCHOOL_KEY))throw Error();
+            const j=await get('https://api.paystack.co/bank?country=ghana&currency=GHS&type=mobile_money&perPage=100',env.SCHOOL_KEY);
+            for(const id of Object.keys(providers))report(id+' directory',j.status===true&&accepted(j.data,id));
+          }catch{report('School credential directory access',false)}
+          try{
+            if(!/^[a-f0-9]{32}$/i.test(env.ACCOUNT||'')||!env.TOKEN)throw Error();
+            const cf=async path=>{
+              const j=await get('https://api.cloudflare.com/client/v4/accounts/'+env.ACCOUNT+'/workers/'+path,env.TOKEN);
+              if(!j.success)throw Error();
+              return j.result;
+            };
+            const d=await cf('scripts/edusentia-enterprise-neon-api/deployments');
+            const live=[...(d.deployments||d)].sort((a,b)=>Date.parse(b.created_on)-Date.parse(a.created_on))[0].versions;
+            if(live.length!==1||live[0].percentage!==100||!/^[-a-f0-9]{36}$/i.test(live[0].version_id))throw Error();
+            const desc=await cf('workers/edusentia-enterprise-neon-api/versions/'+live[0].version_id);
+            const fields=new Map(desc.bindings.map(x=>[x.name,x]));
+            for(const name of ['SCHOOL_MOMO_SECRET','SCHOOL_MOMO_WEBHOOK_SECRET','FEE_VAULT_KEY','FEE_INDEX_KEY','PAYSTACK_SECRET_KEY'])
+              report(name+' binding',fields.get(name)?.type==='secret_text');
+            report('Creation disabled',fields.get('FEE_CREATE')?.text==='no');
+            report('Existing school scope',fields.get('FEE_ONBOARDING_SCHOOLS')?.text==='NIS-000001');
+            report('Approval reference configured',!!fields.get('FEE_MERCHANT_AUTHORIZATION')?.text||fields.get('FEE_MERCHANT_AUTHORIZATION')?.type==='secret_text');
+            console.log('Dedicated provisioning key '+(fields.get('FEE_PROVISION_KEY')?.type==='secret_text'?'present':'absent'));
+          }catch{report('Worker configuration inspection',false)}
+          console.log('No wallet lookup, creation, payment or deployment. Merchant write permissions and payouts remain untested.');
+          JS
+  inspect:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'owusuduahephraim1/Edusentia-Enterprise-Neon-Edition' && github.actor == 'owusuduahephraim1' && github.triggering_actor == github.actor
+    needs: verify
+    environment: edusentia-worker-production
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Read directory and check serving Worker binding presence
+        env:
+          MODE: protected
+          SCHOOL_KEY: ${{ secrets.SCHOOL_MOMO_SECRET }}
+          TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        shell: bash
+        run: *probe
