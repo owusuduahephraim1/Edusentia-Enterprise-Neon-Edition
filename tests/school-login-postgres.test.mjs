@@ -4,7 +4,7 @@ import {mkdtempSync,readFileSync,rmSync,existsSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {execFileSync,spawnSync} from "node:child_process";
-import {allocate,schoolDomain} from "../worker/src/school-login.ts";
+import {allocate,schoolDomain,internalRecipients} from "../worker/src/school-login.ts";
 
 // Private disposable cluster only. Never use a runner's configured database.
 const bin=spawnSync("pg_config",["--bindir"],{encoding:"utf8"}).stdout?.trim();
@@ -22,7 +22,16 @@ test("PostgreSQL enforces isolation, name reservations, custom domain settings a
   run("initdb",["-D","data","-A","trust","-U","fixture","-E","UTF8"]);
   run("pg_ctl",["-D","data","-l","server.log","-o","-k "+dir+" -c listen_addresses=''","-w","start"]);
   started=true;
-  const sql=input=>run("psql",["-XqAt","-h",dir,"-U","fixture","-d","postgres","-v","ON_ERROR_STOP=1"],input);
+  const sql=input=>{
+    try{
+      return run("psql",["-XqAt","-h",dir,"-U","fixture","-d","postgres","-v","ON_ERROR_STOP=1","-v","VERBOSITY=verbose"],input);
+    }catch(error){
+      // Present SQLSTATE to the Worker as the Neon driver does.
+      const state=/ERROR:\s+([A-Z0-9]{5}):/.exec(String(error.stderr));
+      if(state)error.code=state[1];
+      throw error;
+    }
+  };
   sql(`create schema platform;
     create role edusentia_worker_runtime;
     grant usage on schema platform to edusentia_worker_runtime;
@@ -72,5 +81,9 @@ test("PostgreSQL enforces isolation, name reservations, custom domain settings a
   assert.equal((await schoolDomain(master,c)).domain,"goldacademy.edusentia.com");
   const d={...a,tenantId:crypto.randomUUID(),tenantName:"Hill",priorDomain:async()=>"abc000001.app"};
   assert.equal((await schoolDomain(master,d)).domain,"hill.edusentia.com");
+  const recipients=[" JO@BLUE.EDU.GH ",alias,"jo@aaa1.app","contact@blue.edu.gh"];
+  const blocked=await internalRecipients(master,a.tenantId,recipients);
+  assert.deepEqual(blocked,new Set(["jo@blue.edu.gh",alias,"jo@aaa1.app"]));
+  assert.equal((await internalRecipients(master,b.tenantId,recipients)).size,0);
   assert.equal(network.mock.callCount(),0);
 });

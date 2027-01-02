@@ -119,3 +119,15 @@ export async function allocate(master:Sql,ctx:SchoolContext,name:string,userId?:
   }
   problem("No login available for this name.");
 }
+
+// A generated login is not a contact address. Never infer delivery consent
+// from a sign-in domain, even when it resembles a real mailbox.
+export async function internalRecipients(master:Sql,tenantId:string,addresses:string[]){
+  const candidates=[...new Set(addresses.map(x=>x.trim().toLowerCase()).filter(Boolean))];
+  if(!candidates.length)return new Set<string>();
+  const rows=await master`select login,original from platform.school_logins
+    where tenant_id=${tenantId}::uuid and (
+      login in (select jsonb_array_elements_text(${JSON.stringify(candidates)}::jsonb))
+      or original in (select jsonb_array_elements_text(${JSON.stringify(candidates)}::jsonb)))`;
+  return new Set<string>(rows.flatMap(row=>[String(row.login),String(row.original||"")]).filter(Boolean));
+}
