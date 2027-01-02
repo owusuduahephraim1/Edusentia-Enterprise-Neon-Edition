@@ -37,7 +37,7 @@ function save(blob,name){
 }
 function csv(rows,name){
  const quote=v=>'"'+String(v??"").replace(/^[\s]*[=+@\-\t\r]/,"'$&").replaceAll('"','""')+'"';
- save(new Blob(["\uFEFF"+rows.map(r=>r.map(quote).join(",")).join("\r\n")],{type:"text/csv;charset=utf-8"}),name+".csv");
+ return window.EdusentiaParity.downloadBlob(name+".csv",new Blob(["\uFEFF"+rows.map(r=>r.map(quote).join(",")).join("\r\n")],{type:"text/csv;charset=utf-8"}),null,name);
 }
 async function original(path,checksum){
  const blob=await H.api().downloadFile(path);
@@ -231,7 +231,7 @@ function draw(){
   body=docs.map((d,i)=>line(ink("person",d[0]),ink("class",d[1]),ink("subject",d[2]),ink("date",date(d[3])),d[4]?button("doc"+i,"PDF"):"No stored PDF")).join("");
  }
  const bulk=tab==="Report Cards"&&rows.length&&rows.every(r=>r.report);
- at("output").innerHTML=`<header><b>${count} ${count===1?"record":"records"}</b><div class="ar-tools">${count?button("csv","Export CSV")+button("print","Print"):""}${bulk?button("bulk",filter.class?"Download class PDFs":"Download filtered PDFs",'class="ar-primary"'):""}</div></header>
+ at("output").innerHTML=`<header><b>${count} ${count===1?"record":"records"}</b><div class="ar-tools">${count?button("csv","Export…")+button("print","Print"):""}${bulk?button("bulk",filter.class?"Download class PDFs":"Download filtered PDFs",'class="ar-primary"'):""}</div></header>
  ${["SBA Scores","Attendance"].includes(tab)?"<small>Showing saved snapshots. Select a record type to see earlier saves.</small>":""}
  ${tab==="Class Performance"&&count?'<small class="ar-scale">Subject means · 0–100 scale · Only recorded scores count. A dash means no score.</small>':""}
  <div class="ar-list">${body||"<p>No matching archived records. Try another term or adjust the filters.</p>"}</div>`;

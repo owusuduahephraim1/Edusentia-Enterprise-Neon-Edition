@@ -89,7 +89,7 @@
     const canManage=isSystemAdmin()||["principal","academic_admin","records_officer"].includes(currentRole());
     byId("content").innerHTML=`
       <div class="page-head"><div><h3>Student Directory</h3><p>Secure student, guardian, and enrolment records</p></div>
-        <div class="page-actions">${isSystemAdmin()?'<button id="studentImportButton" class="button outline" type="button">Import CSV</button><button id="studentExportButton" class="button outline" type="button">Export CSV</button><button id="promotionCutoffButton" class="button ghost" type="button">Promotion cutoff</button>':""}${canManage?'<button id="studentAddButton" class="button primary" type="button">Add student</button>':""}</div></div>
+        <div class="page-actions">${isSystemAdmin()?'<button id="studentImportButton" class="button outline" type="button">Import CSV</button><button id="studentExportButton" class="button outline" type="button">Export…</button><button id="promotionCutoffButton" class="button ghost" type="button">Promotion cutoff</button>':""}${canManage?'<button id="studentAddButton" class="button primary" type="button">Add student</button>':""}</div></div>
       <section class="panel">
         <form id="studentFilters" class="toolbar">
           <label class="search"><span class="sr-only">Search students</span><input id="studentSearchCertified" type="search" placeholder="Name or admission number"></label>
@@ -184,11 +184,13 @@
     try{await certified("restore_student",{target_student_id:id,reason_text:"Student restored to active records"});await loadCertifiedStudents();}catch(error){alert(friendly(error));}
   }
   async function exportStudentsCsv(){
+    const state=window.EdusentiaShell?.state,session=state?.session,tenant=state?.boot?.tenant;
     try{
       const data=await certifiedAllRows("search_students_v5",{search_text:byId("studentSearchCertified")?.value?.trim()||"",target_class_id:byId("studentClassFilter")?.value||null,target_status:byId("studentStatusFilter")?.value||null,archive_filter:byId("studentArchiveFilter")?.value||"active"});
       const rows=Array.isArray(data?.rows)?data.rows:[],cell=v=>'"'+String(v??"").replaceAll('"','""')+'"',lines=[["admission_no","public_admission_no","full_name","gender","date_of_birth","class","academic_year","roll_number","status"].join(",")];
       rows.forEach(r=>lines.push([r.admission_no,r.public_admission_no||"",[r.first_name,r.middle_name,r.last_name].filter(Boolean).join(" "),r.gender,r.date_of_birth,r.class_name,r.academic_year_name,r.roll_number,r.archived?"archived":r.status].map(cell).join(",")));
-      downloadBlob("student-directory.csv",new Blob([lines.join("\n")],{type:"text/csv;charset=utf-8"}));
+      if(state?.session!==session||state?.boot?.tenant!==tenant)return;
+      downloadBlob("student-directory.csv",new Blob([lines.join("\n")],{type:"text/csv;charset=utf-8"}),null,"Student directory");
     }catch(error){alert(friendly(error));}
   }
   function admissionClassPrefix(name){

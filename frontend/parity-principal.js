@@ -303,7 +303,7 @@
         case "export":{
           const quote=v=>'"'+String(v||"").replace(/^\s*[=+\-@\t\r]/,"'$&").replaceAll('"','""')+'"';
           const csv=["Principal,Staff number,Phone,Email,Status,Signature",...matches.map(r=>[r.full_name,r.staff_no,r.phone,r.email||r.profile_email,state(r),r.signature_path?"Uploaded":"None"].map(quote).join(","))];
-          return downloadBlob("Principals.csv",new Blob([csv.join("\r\n")],{type:"text/csv;charset=utf-8"}));
+          return downloadBlob("Principals.csv",new Blob([csv.join("\r\n")],{type:"text/csv;charset=utf-8"}),null,"Principals");
         }
       }
       draw();
