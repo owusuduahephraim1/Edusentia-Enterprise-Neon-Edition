@@ -29,7 +29,11 @@ await p.locator('.gw-checkout input').fill('15.25');await check();
 await p.locator('.gw-checkout button[type=submit]').click();
 await p.getByText('Continue to Paystack').waitFor();
 assert.equal(await p.getByText('Choose amounts by term').isVisible(),false);
-assert.equal(await p.getByText('Total to Pay · GHS 16.07').isVisible(),true);await check();
+await p.getByText('Total to Pay · GHS 16.07').waitFor().catch(async error=>{
+ console.log('Synthetic review',await p.locator('.gw-checkout .review').innerText(),await p.evaluate(()=>window.ops));
+ throw error;
+});
+assert(await p.getByText('Platform & Processing Fee · GHS 0.82').isVisible());await check();
 await p.screenshot({path:'../qa/school-fees/checkout-dialog-'+width+'.png'});
 await p.getByText('Change amounts').click();
 await p.getByText('Pay full balances').click();

@@ -18,7 +18,7 @@ jobs:
       - name: Validate synthetic-only build
         run: |
           set -euo pipefail
-          node --test qa/school-fees/gateway.test.mjs
+          node --test qa/school-fees/gateway.test.mjs school-fees/ghana.test.mjs
           tmp=$(node qa/school-fees/build.mjs)
           node --check "$tmp/frontend/guardian-workspace.js"
           node --check "$tmp/frontend/accountant-content.js"
@@ -51,10 +51,12 @@ jobs:
           npm install --no-save --ignore-scripts pg@8.16.3 playwright@1.65.1
           npx playwright install chromium
           node integration.mjs
-          node dialogs.cjs
-          node candidate.mjs
           ln -s "$PWD/node_modules" ../../school-fees/onboarding/node_modules
-          node ../../school-fees/onboarding/test.mjs
+          failed=0
+          node dialogs.cjs || failed=1
+          node candidate.mjs || failed=1
+          node ../../school-fees/onboarding/test.mjs || failed=1
+          exit "$failed"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
