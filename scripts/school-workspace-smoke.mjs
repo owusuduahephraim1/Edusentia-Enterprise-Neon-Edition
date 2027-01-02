@@ -97,6 +97,10 @@ function fixtures(){
   }[key]||{});};
   window.EdusentiaApi={uploadFile:async(file,scope)=>{window.qaImage=file;return {objectKey:scope+"/"+file.name};},downloadFile:async()=>window.qaImage,bootstrap:async()=>data,certifiedRpc:async (key,args)=>({result:await rpc(key,args)}),licenseStatus:async()=>data};
   const empty=async()=>({});
+  EdusentiaApi.adminUserManagement=async action=>{
+    if(action!=="login_domain")throw Error("No account mutations in layout QA");
+    return {configured:"",fallback:"syntheticacademicschool.edusentia.com",domain:"syntheticacademicschool.edusentia.com"};
+  };
   Object.assign(EdusentiaApi,{scheduledBackup:async()=>({mode:"off"}),billingCatalog:async()=>({
       checkoutReady:true,currentPlanCode:"professional",prices:["starter","professional","enterprise"].flatMap((plan_code,i)=>["academic_term","academic_year"].map((period_type,j)=>({plan_code,period_type,amount_minor:(i+1)*(j?175:100),enabled:true,currency:"GHS"}))),
       orders:[{plan_code:"professional",period_type:"academic_term",amount_minor:200,reference:"test-only",status:"pending_payment"}]}),
@@ -388,6 +392,12 @@ for(const width of [1440,390,320,1024]){
     }
     if([1440,390].includes(width))await page.screenshot({style:screenshotStyle,path:"school-screens/"+width+"-"+view+".png"});
     if(/is not a function|Use Refresh to retry|Cannot read properties/.test(info.fragment)||info.bad.length||info.wide||info.duplicate||info.tables.some(t=>t!==(width<851?"block":"table")))errors.push(width+" "+view+" layout");
+    if(view==="settings"){
+      const domain=page.locator("#loginDomain");
+      assert.equal(await domain.isEnabled(),true);
+      assert.equal(await domain.inputValue(),"");
+      assert.equal(await domain.getAttribute("placeholder"),"syntheticacademicschool.edusentia.com");
+    }
     if(view==="history"){
       const actions=page.locator("[data-transcript-delete]");
       assert.equal(await actions.count(),3);

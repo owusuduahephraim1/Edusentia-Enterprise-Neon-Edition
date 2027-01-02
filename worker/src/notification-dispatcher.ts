@@ -1,3 +1,4 @@
+import { internalRecipients } from "./school-login";
 import type { Env } from "./types";
 import { db } from "./db";
 import { tenantDb } from "./tenant-db";
@@ -21,7 +22,7 @@ async function complete(sql:any,jobId:string,workerId:string,success:boolean,err
   return Boolean((rows[0] as any)?.completed);
 }
 
-async function dispatchTenant(env:Env,databaseName:string){
+async function dispatchTenant(env:Env,databaseName:string,tenantId:string){
   const sql=tenantDb(env,databaseName);
   const [snapshotRows,featureRows]=await Promise.all([
     sql`select public.license_snapshot_for_role('system_admin') result`,
@@ -33,11 +34,15 @@ async function dispatchTenant(env:Env,databaseName:string){
 
   const workerId=crypto.randomUUID();
   const claimed=await sql`select to_jsonb(q) job from public.claim_notification_jobs(50,${workerId}) q`;
+  const blocked=await internalRecipients(db(env),tenantId,claimed.map(row=>String((row.job as NotificationJob)?.recipient_email||"")));
   let processed=0,failed=0;
   for(const row of claimed as any[]){
     const job=(row?.job||{}) as NotificationJob;
     try{
       if(job.channel!=="email"||!job.recipient_email)throw new Error("Unsupported or incomplete notification channel");
+      const recipient=job.recipient_email.trim();
+      if(!/^[^\s<>@,;]+@[^\s<>@,;]+$/.test(recipient)||blocked.has(recipient.toLowerCase()))
+        throw new Error("A separate contact address is required");
       const response=await fetch("https://api.resend.com/emails",{
         method:"POST",
         headers:{
@@ -47,7 +52,7 @@ async function dispatchTenant(env:Env,databaseName:string){
         },
         body:JSON.stringify({
           from:env.EMAIL_FROM,
-          to:[job.recipient_email],
+          to:[recipient],
           subject:cleanSubject(job.payload?.title),
           text:cleanBody(job.payload?.body)
         })
@@ -71,7 +76,7 @@ export async function dispatchScheduledNotifications(env:Env){
 
   const master=db(env);
   const rows=await master`
-    select tenant_code,database_name
+    select tenant_id,tenant_code,database_name
       from platform.tenant_control
      where status='active'
        and database_state='isolated_ready'
@@ -85,7 +90,7 @@ export async function dispatchScheduledNotifications(env:Env){
   for(let offset=0;offset<tenants.length;offset+=10){
     const batch=tenants.slice(offset,offset+10);
     const results=await Promise.allSettled(batch.map(async t=>{
-      const result=await dispatchTenant(env,String(t.database_name));
+      const result=await dispatchTenant(env,String(t.database_name),String(t.tenant_id));
       return {tenantCode:String(t.tenant_code),...result};
     }));
     for(const result of results){

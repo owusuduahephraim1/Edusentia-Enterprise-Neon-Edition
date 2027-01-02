@@ -379,7 +379,7 @@ export async function route(request:Request,env:Env,requestId:string):Promise<Re
     const allowed={
       motto:clean(b.motto,240),address:clean(b.address,500),phone:clean(b.phone,80),email:clean(b.email,254),
       website:webAddress(b.website,500),head_name:clean(b.head_name,200),report_number_prefix:clean(b.report_number_prefix,30),
-      user_email_domain:clean(b.user_email_domain,180),timezone:clean(b.timezone,80)||"Africa/Accra",
+      timezone:clean(b.timezone,80)||"Africa/Accra",
       verification_base_url:webAddress(b.verification_base_url,500),primary_colour:clean(b.primary_colour,20),
       accent_colour:clean(b.accent_colour,20),report_body_font:clean(b.report_body_font,80),
       report_body_font_size:Math.min(24,Math.max(8,Number(b.report_body_font_size||11)))
