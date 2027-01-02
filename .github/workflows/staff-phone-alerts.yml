@@ -186,8 +186,10 @@ jobs:
           node ../release/scripts/school-types-overlay.mjs
           python3 ../release/public-finance/apply.py
           python3 ../release/student-portal/apply.py
-          (cd worker && npx --yes wrangler@4.151.3 deploy --dry-run --outdir "$RUNNER_TEMP/prior-fees")
           node ../release/staff-phone/overlay.mjs
+          (cd worker && npx --yes wrangler@4.151.3 deploy --dry-run --outdir "$RUNNER_TEMP/prior-fees")
+          node ../release/staff-phone/registration.mjs
+          node ../release/staff-phone/registration.test.mjs
           node ../release/scripts/school-account-test.mjs
           npm run check:worker
           (cd worker && npx --yes wrangler@4.151.3 deploy --dry-run --outdir "$RUNNER_TEMP/school-fees")
@@ -334,8 +336,10 @@ jobs:
           node ../release/scripts/school-types-overlay.mjs
           python3 ../release/public-finance/apply.py
           python3 ../release/student-portal/apply.py
-          (cd worker && npx --yes wrangler@4.151.3 deploy --dry-run --outdir "$RUNNER_TEMP/prior-fees")
           node ../release/staff-phone/overlay.mjs
+          (cd worker && npx --yes wrangler@4.151.3 deploy --dry-run --outdir "$RUNNER_TEMP/prior-fees")
+          node ../release/staff-phone/registration.mjs
+          node ../release/staff-phone/registration.test.mjs
           node ../release/scripts/school-account-test.mjs
           npm run check:worker
           (cd worker && npx --yes wrangler@4.151.3 deploy --dry-run --outdir "$RUNNER_TEMP/school-fees")

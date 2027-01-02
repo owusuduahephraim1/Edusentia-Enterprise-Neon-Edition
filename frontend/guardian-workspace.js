@@ -802,7 +802,7 @@
      if(!key)throw Error("Missing identity");
      localStorage.setItem(key,JSON.stringify(next));
      choices=next;showAll=false;filter();
-     status.textContent="Inbox preferences saved on this browser.";
+     status.textContent=device?.enabled?"Saving phone preferences…":"Inbox preferences saved on this browser.";
      if(device?.enabled){
       try{
        await phone.save(device,on,fd.get("start"),fd.get("end"),valid,{
@@ -815,14 +815,20 @@
        device=confirmed;
        if(!on)form.querySelector("fieldset").disabled=true;
        status.textContent="Inbox and phone preferences saved.";
-      }catch{
+      }catch(error){
        if(!valid())return;
        const current=await phone.read(valid).catch(()=>null);
        if(!valid())return;
        if(current?.enabled)device=current;
        form.elements.phone.checked=device.registeredDeviceCount>0;
        form.elements.phone.onchange();
-       status.textContent="Inbox preferences saved. Phone settings could not be confirmed. Check MFA and Android permissions, then retry.";
+       const reason=error?.code==="mfa_required"?"Verify MFA and save Phone Alerts again.":
+        error?.code==="android_denied"?"Allow notifications in Android settings and try again.":
+        error?.code==="android_unavailable"?"Android could not register this device. Check Google Play services and retry.":
+        error?.status===401?"Sign in again to save Phone Alerts.":
+        error?.status===403?"The school server denied this change. Contact your administrator.":
+        "Phone settings could not be confirmed. Reopen preferences and retry.";
+       status.textContent="Inbox preferences saved. "+reason;
       }
      }
     }catch{status.textContent="Preferences were not saved. Check browser storage and sign-in.";}

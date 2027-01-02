@@ -15,7 +15,7 @@
       ...(body==null?{}:{body:JSON.stringify(body)})
     });
     const payload=await reply.json().catch(()=>({}));
-    if(!reply.ok){const e=new Error(payload?.error?.message||"Push preference request was denied");e.status=reply.status;throw e;}
+    if(!reply.ok){const e=new Error(payload?.error?.message||"Push preference request was denied");e.status=reply.status;e.code=payload?.error?.code||payload?.code;throw e;}
     return payload;
   };
   const receive=event=>{
@@ -238,7 +238,8 @@
   },true);
   async function bindPhone(valid){
     const reply=await native("enable");
-    if(!valid()||reply.status!=="ok"||!reply.token||!reply.deviceId)throw Error("Permission needed");
+    if(!valid()||reply.status!=="ok"||!reply.token||!reply.deviceId)
+      throw Object.assign(Error("Device registration unavailable"),{code:reply.status==="denied"?"android_denied":"android_unavailable"});
     const outcome=await request("POST","/api/smart-push/device",{token:reply.token,deviceId:reply.deviceId,consent:true});
     if(!outcome.registered||!valid())throw Error("No registration");
     await native("confirm").catch(()=>{});
