@@ -58,7 +58,9 @@ export async function login(env:Env,emailRaw:string,password:string,tenantCodeRa
   const email=String(emailRaw||"").trim().toLowerCase(),tenantCode=String(tenantCodeRaw||"").trim().toUpperCase();
   if(!email||!password)throw Object.assign(new Error("Email and password are required"),{code:"invalid_credentials",status:400});
   const route=await routeForLogin(env,email,tenantCode),sql=tenantDb(env,String(route.database_name));
-  const rows=await sql`select * from authn.lookup_login(${route.original_login||email},${String(route.tenant_code)})`;
+  const rows=route.original_login
+    ?await sql`select * from authn.lookup_login(${route.original_login},${String(route.tenant_code)})`
+    :await sql`select * from authn.lookup_login(${email},${String(route.tenant_code)})`;
   const row=rows[0] as any;
   if(!row||(route.original_login&&(route.expected_user!==row.user_id||route.expected_tenant!==row.tenant_id))||row.disabled_at||row.status!=="active"||!(await verifyPassword(password,row.password_salt,row.password_hash))){
     await sql`select audit.record_auth_event(null,null,'auth.login.failed',${JSON.stringify({email,tenantCode:route.tenant_code})}::jsonb)`;

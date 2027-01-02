@@ -154,7 +154,7 @@ async function refreshGeneratedEmail(env:Env,sql:TenantSql,ctx:SessionContext,se
   const requestedUserId=uuid(selector.user_id);
   if(!requestedUserId||selector.confirm_legacy!==true)fail("Confirm the legacy account first.");
   const [rows]=await tenantTx<any[]>(sql,ctx,txn=>[txn`
-    select profile,public.canonical_school_email_domain() legacy
+    select profile,split_part(public.generate_nip_user_email(${ctx.userId}::uuid,'logincheck',null::uuid),'@',2) legacy
     from jsonb_array_elements(coalesce(public.list_profiles_with_access()->'profiles','[]'::jsonb)) profile
     where profile->>'id'=${requestedUserId} limit 1`
   ]);
@@ -230,7 +230,7 @@ async function genericAdmin(env:Env,sql:TenantSql,ctx:SessionContext,body:Body){
     return {email:name?await allocate(db(env),ctx,name):""};
   }
   if(action==="login_aliases"){
-    const [rows]=await tenantTx<any[]>(sql,ctx,txn=>[txn`select public.canonical_school_email_domain() legacy`]);
+    const [rows]=await tenantTx<any[]>(sql,ctx,txn=>[txn`select split_part(public.generate_nip_user_email(${ctx.userId}::uuid,'logincheck',null::uuid),'@',2) legacy`]);
     const aliases=await db(env)`select login,user_id,original from platform.school_logins
       where tenant_id=${ctx.tenantId}::uuid and original is not null`;
     return {aliases,legacy:rows[0]?.legacy};

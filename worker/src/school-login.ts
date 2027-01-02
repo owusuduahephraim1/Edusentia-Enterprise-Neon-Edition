@@ -86,7 +86,7 @@ export async function schoolDomain(master:Sql,ctx:SessionContext,action="login_d
 // A preview never reserves a name. Creation atomically claims it on the master.
 export async function allocate(master:Sql,ctx:SessionContext,name:string,userId?:string,original?:string){
   const {domain}=await schoolDomain(master,ctx);
-  for(let start=1;start<=10000;start+=100){
+  for(let start=1,conflicts=0;start<=10000&&conflicts<5;){
     const candidates=Array.from({length:100},(_,i)=>localName(name,start+i)+"@"+domain);
     const [free]=await master`select candidate from jsonb_array_elements_text(${JSON.stringify(candidates)}::jsonb)
       with ordinality as proposed(candidate,position_no)
@@ -94,7 +94,7 @@ export async function allocate(master:Sql,ctx:SessionContext,name:string,userId?
       and not exists(select 1 from platform.school_logins where login=candidate)
       and not exists(select 1 from platform.lookup_admin_login(candidate))
       order by position_no limit 1`;
-    if(!free)continue;
+    if(!free){start+=100;continue;}
     const email=String(free.candidate);
     if(!userId)return email;
     const rows=await master`insert into platform.school_logins(login,tenant_id,user_id,original,created_by)
@@ -106,7 +106,8 @@ export async function allocate(master:Sql,ctx:SessionContext,name:string,userId?
     const [existing]=await master`select login,original from platform.school_logins
       where tenant_id=${ctx.tenantId}::uuid and user_id=${userId}::uuid`;
     if(original&&existing?.original===original)return String(existing.login);
-    problem("Login availability changed. Please retry.");
+    if(existing)problem("Login already allocated.");
+    conflicts++;
   }
   problem("No login available for this name.");
 }

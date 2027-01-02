@@ -128,7 +128,7 @@ test("Generated tenant user emails use the first usable name and can repair lega
   assert.match(identity,/allocate\(master,ctx,fullName,userId\)/);
   assert.match(identity,/const email=oldEmail/);
   assert.match(identity,/selector.confirm_legacy!==true/);
-  assert.match(identity,/public\.canonical_school_email_domain/);
+  assert.match(identity,/public\.generate_nip_user_email/);
   assert.match(identity,/return refreshGeneratedEmail\(env,sql,ctx,payload\)/);
   assert.match(credentials,/Add school login/);
   assert.match(credentials,/confirm_legacy: true/);

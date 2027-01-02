@@ -63,15 +63,6 @@
       .replace(/\b\w/g, (c) => c.toUpperCase());
   }
 
-  const ACCOUNT_EMAIL_TITLES = new Set([
-    "mr","mrs","ms","miss","madam","master","dr","doctor","rev","reverend",
-    "prof","professor","principal","headmaster","headmistress",
-  ]);
-  function accountEmailBase(value) {
-    const parts = String(value || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().split(/\s+/)
-      .map((part) => part.replace(/[^a-z0-9]/g, "")).filter(Boolean);
-    return parts.find((part) => !ACCOUNT_EMAIL_TITLES.has(part)) || parts[0] || "";
-  }
   function normalizeProfiles(data) {
     if (Array.isArray(data)) return data;
     if (Array.isArray(data?.profiles)) return data.profiles;
@@ -469,7 +460,7 @@
     };
     byId("edsCredentialsRepairEmailV3")?.addEventListener("click", async () => {
       const button = byId("edsCredentialsRepairEmailV3");
-      if (!window.confirm("Confirm this is a system-generated login. Add a school login for " + profile.email + "?")) return;
+      if (!await window.EdusentiaConfirm("Confirm this is a system-generated login. Add a school login for " + profile.email + "?")) return;
       if (!window.EdusentiaApi?.adminUserManagement) {
         notify("School login unavailable", "The user-management service is unavailable.", "error");
         return;
