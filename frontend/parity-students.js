@@ -89,7 +89,7 @@
     const canManage=isSystemAdmin()||["principal","academic_admin","records_officer"].includes(currentRole());
     byId("content").innerHTML=`
       <div class="page-head"><div><h3>Student Directory</h3><p>Secure student, guardian, and enrolment records</p></div>
-        <div class="page-actions">${isSystemAdmin()?'<button id="studentImportButton" class="button outline" type="button">Import CSV</button><button id="studentExportButton" class="button outline" type="button">Export CSV</button><button id="promotionCutoffButton" class="button ghost" type="button">Promotion cutoff</button>':""}${canManage?'<button id="studentAddButton" class="button primary" type="button">Add student</button>':""}</div></div>
+        <div class="page-actions">${isSystemAdmin()?'<button id="studentImportButton" class="button outline" type="button">Import CSV</button><button id="studentExcelButton" class="button outline" type="button">Export Excel</button><button id="studentExportButton" class="button outline" type="button">Export CSV</button><button id="promotionCutoffButton" class="button ghost" type="button">Promotion cutoff</button>':""}${canManage?'<button id="studentAddButton" class="button primary" type="button">Add student</button>':""}</div></div>
       <section class="panel">
         <form id="studentFilters" class="toolbar">
           <label class="search"><span class="sr-only">Search students</span><input id="studentSearchCertified" type="search" placeholder="Name or admission number"></label>
@@ -106,6 +106,7 @@
     byId("studentArchiveFilter")?.addEventListener("change",()=>loadCertifiedStudents());
     byId("studentAddButton")?.addEventListener("click",()=>openStudentEditor({config,years,classes}));
     byId("studentImportButton")?.addEventListener("click",()=>openStudentImport({years,classes}));
+    byId("studentExcelButton")?.addEventListener("click",exportStudentsCsv);
     byId("studentExportButton")?.addEventListener("click",exportStudentsCsv);
     byId("promotionCutoffButton")?.addEventListener("click",openPromotionCutoff);
     await loadCertifiedStudents();
@@ -183,13 +184,33 @@
     if(!await window.EdusentiaConfirm("Restore this student to the current directory?"))return;
     try{await certified("restore_student",{target_student_id:id,reason_text:"Student restored to active records"});await loadCertifiedStudents();}catch(error){alert(friendly(error));}
   }
-  async function exportStudentsCsv(){
+  async function exportStudentsCsv(event){
+    if(!isSystemAdmin())return;
+    const button=event.currentTarget,excel=button.id==="studentExcelButton";
+    const {session,boot}=shellState(),tenant=boot?.tenant;
+    const current=()=>session===shellState().session&&tenant===shellState().boot?.tenant&&isSystemAdmin();
+    button.disabled=true;
     try{
       const data=await certifiedAllRows("search_students_v5",{search_text:byId("studentSearchCertified")?.value?.trim()||"",target_class_id:byId("studentClassFilter")?.value||null,target_status:byId("studentStatusFilter")?.value||null,archive_filter:byId("studentArchiveFilter")?.value||"active"});
+      if(!current())return;
       const rows=Array.isArray(data?.rows)?data.rows:[],cell=v=>'"'+String(v??"").replaceAll('"','""')+'"',lines=[["admission_no","public_admission_no","full_name","gender","date_of_birth","class","academic_year","roll_number","status"].join(",")];
-      rows.forEach(r=>lines.push([r.admission_no,r.public_admission_no||"",[r.first_name,r.middle_name,r.last_name].filter(Boolean).join(" "),r.gender,r.date_of_birth,r.class_name,r.academic_year_name,r.roll_number,r.archived?"archived":r.status].map(cell).join(",")));
+      const records=rows.map(r=>[r.admission_no,r.public_admission_no||"",[r.first_name,r.middle_name,r.last_name].filter(Boolean).join(" "),r.gender,r.date_of_birth,r.class_name,r.academic_year_name,r.roll_number,r.archived?"archived":r.status]);
+      if(excel){
+        const school={};
+        for(const key of ["name","motto","address","phone","website","email","logo_url","logo_path"]){
+          school[key]=[data?.school?.[key],tenant?.settings?.[key],tenant?.[key]].map(v=>String(v??"").trim()).find(Boolean)||"";
+        }
+        school.name=data?.school?.school_name||data?.school?.name||tenant?.name||school.name;
+        const ref=school.logo_url||school.logo_path;
+        const logo=await window.EdusentiaDirectory.crest(ref);
+        if(!current())return;
+        if(ref&&!logo&&!confirm("The school logo could not be loaded. Export with a text letterhead only?"))return;
+        downloadBlob("student-directory.xlsx",window.EdusentiaDirectory.build(records,school,logo));
+        return;
+      }
+      records.forEach(row=>lines.push(row.map(cell).join(",")));
       downloadBlob("student-directory.csv",new Blob([lines.join("\n")],{type:"text/csv;charset=utf-8"}));
-    }catch(error){alert(friendly(error));}
+    }catch(error){if(current())alert(friendly(error));}finally{button.disabled=false;}
   }
   function admissionClassPrefix(name){
     const value=String(name||"").trim().toUpperCase().replace(/\s+/g," ");
@@ -350,3 +371,4 @@
   window.EdusentiaTeacherRecord=id=>{if(["class_teacher","subject_teacher"].includes(currentRole()))return openStudentRecord(id);};
   registerView({id:"students",label:"Students",icon:"◉",subtitle:"Student records and enrolment",roles:["system_admin","class_teacher","subject_teacher"],render:renderStudents});
 })();
+
