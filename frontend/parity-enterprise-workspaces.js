@@ -1029,7 +1029,7 @@
       const renderRows=()=>{
         const q=(byId("userSearch")?.value||"").trim().toLowerCase(),rf=byId("userRoleFilter")?.value||"",sf=byId("userStatusFilter")?.value||"";
         const rows=profiles.filter(u=>(!q||((u.full_name||"")+" "+(u.email||"")+" "+(u.phone||"")).toLowerCase().includes(q))&&(!rf||u.role===rf)&&(!sf||(sf==="active"?u.active!==false:u.active===false)));
-        byId("userResults").innerHTML=rows.length?'<div class="table-wrap"><table class="eds-users-responsive-grid"><thead><tr><th>User</th><th>Role</th><th>Account</th><th>MFA</th><th>Password</th><th>Class Access</th><th>Last Seen</th><th></th></tr></thead><tbody>'+rows.map(u=>'<tr><td><div class="cell-copy"><strong>'+esc(u.full_name||"Unnamed user")+'</strong><small>'+esc(u.email||u.phone||"")+(u.staff_no?" • "+esc(u.staff_no):"")+'</small></div></td><td>'+esc(ROLE_LABELS[u.role]||title(u.role))+'</td><td>'+(u.active!==false?'<span class="status published">Active</span>':'<span class="status withdrawn">Inactive</span>')+'</td><td>'+(u.mfa_required?'<span class="status approved">'+(["parent_guardian","principal","class_teacher","subject_teacher","teacher"].includes(u.role)?"Enabled":"Required")+'</span>':'<span class="status draft">Optional</span>')+'</td><td>'+(u.must_change_password?'<span class="status withdrawn">Change required</span>':'<span class="status published">Current</span>')+'</td><td>'+renderClassAccess(u.access)+'</td><td>'+formatDateTime(u.last_seen_at||u.last_sign_in_at)+'</td><td><div class="table-actions"><button class="button ghost small" data-user-edit="'+esc(u.id)+'">Edit</button><button class="button secondary small" data-user-reset="'+esc(u.id)+'">Reset password</button><button class="button ghost small eds-user-details-toggle" type="button" aria-expanded="false" data-user-toggle="'+esc(u.id)+'">More details</button>'+(String(u.id)!==currentUserId()?'<button class="button danger small" data-user-delete="'+esc(u.id)+'">Delete</button>':"")+'</div></td></tr>').join("")+'</tbody></table></div>':empty("No users found");
+        byId("userResults").innerHTML=rows.length?'<div class="table-wrap"><table class="eds-users-responsive-grid"><thead><tr><th>User</th><th>Role</th><th>Account</th><th>MFA</th><th>Password</th><th>Class Access</th><th>Last Seen</th><th></th></tr></thead><tbody>'+rows.map(u=>'<tr><td><div class="cell-copy"><strong>'+esc(u.full_name||"Unnamed user")+'</strong><small>'+esc(u.email||u.phone||"")+(u.staff_no?" • "+esc(u.staff_no):"")+'</small></div></td><td>'+esc(ROLE_LABELS[u.role]||title(u.role))+'</td><td>'+(u.active!==false?'<span class="status published">Active</span>':'<span class="status withdrawn">Inactive</span>')+'</td><td>'+(u.mfa_required?'<span class="status approved">'+(["parent_guardian","principal","class_teacher","subject_teacher","teacher"].includes(u.role)?"Enabled":"Required")+'</span>':'<span class="status draft">Optional</span>')+'</td><td>'+(u.must_change_password?'<span class="status withdrawn">Change required</span>':'<span class="status published">Current</span>')+'</td><td>'+renderClassAccess(u.access)+'</td><td>'+formatDateTime(u.last_seen_at||u.last_sign_in_at)+'</td><td><div class="table-actions"><button class="button ghost small" data-user-edit="'+esc(u.id)+'">Edit</button><button class="button secondary small" data-user-reset="'+esc(u.id)+'">Reset password</button><button class="button ghost small eds-user-details-toggle" type="button" aria-expanded="false" data-user-toggle="'+esc(u.id)+'">More details</button>'+(String(u.id)!==currentUserId()&&u.role!=="accountant"?'<button class="button danger small" data-user-delete="'+esc(u.id)+'">Delete</button>':"")+'</div></td></tr>').join("")+'</tbody></table></div>':empty("No users found");
         byId("userDirectoryCount").textContent="Showing "+rows.length+" of "+profiles.length+" school users";
         byId("userResults").querySelectorAll("[data-user-edit]").forEach(b=>b.onclick=()=>openUserEditor(b.dataset.userEdit));
         byId("userResults").querySelectorAll("[data-user-reset]").forEach(b=>b.onclick=()=>openUserPasswordReset(b.dataset.userReset));
@@ -1056,7 +1056,10 @@
         openModal("Login credentials created","Copy or share the sign-in details securely.",'<div class="template-information warning"><strong>Temporary credential display</strong><span>The password is shown from this account-creation session only. It cannot be retrieved later.</span></div><div class="form-grid" style="margin-top:14px"><label class="field full"><span>Name</span><input value="'+esc(displayName||"User")+'" readonly></label><label class="field"><span>Role</span><input value="'+esc(ROLE_LABELS[roleName]||title(roleName))+'" readonly></label><label class="field"><span>Telephone</span><input value="'+esc(phone||"Not provided")+'" readonly></label><label class="field full"><span>Email address</span><input id="createdCredentialEmail" value="'+esc(result.email)+'" readonly></label><label class="field full"><span>Temporary password</span><input id="createdCredentialPassword" type="text" value="'+esc(password)+'" readonly></label></div>','<button class="button ghost" id="createdCredentialClose">Done</button><button class="button primary" id="createdCredentialCopy">Copy email & password</button>');
         byId("createdCredentialClose").onclick=closeModal;byId("createdCredentialCopy").onclick=async()=>{const value="Email: "+result.email+"\nPassword: "+password;try{await navigator.clipboard.writeText(value);notify("Credentials copied");}catch{notify("Copy unavailable","Select and copy the credentials manually.","warning");}};
       };
+      const directoryOwner=currentUserId();
+      const isDirectoryAdmin=()=>role()==="system_admin"&&directoryOwner&&currentUserId()===directoryOwner;
       const openCredentialsWorkspace=()=>{
+        if(!isDirectoryAdmin())return notify("Credentials unavailable","Reopen Users and Access with your school administrator session.","error");
         openModal("Credentials","Issue temporary passwords and review account security without exposing stored passwords.",'<div class="toolbar"><label class="search"><input id="credentialSearch" type="search" placeholder="Search user"></label><select id="credentialRole"><option value="">All roles</option>'+roleOptions.map(r=>'<option value="'+r+'">'+esc(ROLE_LABELS[r]||title(r))+'</option>').join("")+'</select></div><div id="credentialRows" style="margin-top:12px"></div>','<button class="button primary" id="credentialClose">Close</button>');
         const draw=()=>{const q=(byId("credentialSearch").value||"").trim().toLowerCase(),rf=byId("credentialRole").value||"",rows=profiles.filter(p=>(!q||((p.full_name||"")+" "+(p.email||"")).toLowerCase().includes(q))&&(!rf||p.role===rf));byId("credentialRows").innerHTML=rows.length?'<div class="table-wrap"><table><thead><tr><th>User</th><th>Role</th><th>MFA</th><th>Password state</th><th></th></tr></thead><tbody>'+rows.map(p=>'<tr><td><strong>'+esc(p.full_name||"User")+'</strong><small class="table-subtext">'+esc(p.email||"")+'</small></td><td>'+esc(ROLE_LABELS[p.role]||title(p.role))+'</td><td>'+(p.mfa_required?(["parent_guardian","principal","class_teacher","subject_teacher","teacher"].includes(p.role)?"Enabled":"Required"):"Optional")+'</td><td>'+(p.must_change_password?"Change required":"Current")+'</td><td><button class="button secondary small" data-credential-reset="'+esc(p.id)+'">Issue temporary password</button></td></tr>').join("")+'</tbody></table></div>':empty("No users found");byId("credentialRows").querySelectorAll("[data-credential-reset]").forEach(b=>b.onclick=()=>{closeModal();openUserPasswordReset(b.dataset.credentialReset);});};byId("credentialSearch").oninput=draw;byId("credentialRole").onchange=draw;byId("credentialClose").onclick=closeModal;draw();
       };
@@ -1150,7 +1153,33 @@
         };
       };
       const openUserPasswordReset=id=>{const user=profiles.find(x=>String(x.id)===String(id));if(!user)return;openModal("Reset User Password",user.email||user.full_name||"",'<form id="passwordResetForm" class="form-stack"><label class="field"><span>Temporary password</span><div class="password-wrap"><input name="password" type="text" value="'+esc(generatedPassword())+'" minlength="8" required><button class="button ghost small" id="regenerateResetPassword" type="button">Generate</button></div></label><label class="check-field"><input name="force_password_change" type="checkbox" checked><span>Force password change on next login</span></label><p id="passwordResetMessage" class="form-message hidden"></p></form>','<button class="button ghost" id="passwordResetCancel">Cancel</button><button class="button primary" id="passwordResetSave">Reset password</button>');byId("regenerateResetPassword").onclick=()=>{byId("passwordResetForm").elements.password.value=generatedPassword()};byId("passwordResetCancel").onclick=closeModal;byId("passwordResetSave").onclick=async()=>{const form=byId("passwordResetForm"),button=byId("passwordResetSave");if(!form.reportValidity())return;button.disabled=true;try{await api().adminUserManagement("reset_password",{user_id:id,password:form.elements.password.value,force_password_change:form.elements.force_password_change.checked,must_change_password:form.elements.force_password_change.checked,reason:"Password reset by the System Administrator"});closeModal();notify("Password reset",form.elements.force_password_change.checked?"The user must change it at the next login.":"The temporary password is active.");await renderUsers();}catch(e){showMessage("passwordResetMessage",friendly(e));}finally{button.disabled=false;}};};
-      const deleteUserAccount=async id=>{const user=profiles.find(x=>String(x.id)===String(id));if(!user||!await window.EdusentiaConfirm("Permanently delete "+(user.full_name||user.email||"this account")+"? The linked school record remains but will no longer have a login."))return;try{await api().adminUserManagement("delete",{user_id:id,reason:"User account permanently deleted by the System Administrator"});notify("User account deleted");await renderUsers();}catch(e){notify("User account not deleted",friendly(e),"error");}};
+      let deleting=false;
+      const deleteUserAccount=async id=>{
+        const user=profiles.find(x=>String(x.id)===String(id));
+        if(deleting||!isDirectoryAdmin()||!user||user.role==="accountant"||String(id)===currentUserId())return;
+        deleting=true;
+        try{
+          if(!await window.EdusentiaConfirm("Permanently delete the login for "+(user.full_name||user.email||"this account")+"? The linked school record will remain."))return;
+          if(!isDirectoryAdmin()||!credentialsAction.isConnected)return;
+          const result=await api().adminUserManagement("delete",{user_id:id,reason:"User account permanently deleted by the System Administrator"});
+          if(!isDirectoryAdmin())return;
+          if(result?.deleted!==true||String(result.id)!==String(id))throw Error("Deletion could not be confirmed. Refresh the list before retrying.");
+          notify("User account deleted");
+          if(credentialsAction.isConnected)await renderUsers();
+        }catch(e){
+          if(!isDirectoryAdmin()||!credentialsAction.isConnected)return;
+          if(e?.status===409&&/school history requires|historical audit activity/i.test(e.message)){
+            if(user.active===false)return notify("Account already inactive","School history requires this record. Sign-in is disabled.","info");
+            if(await window.EdusentiaConfirm("Attendance or audit history requires this account. Open Edit User Account to deactivate sign-in instead? Review the change and select Save to confirm.")&&isDirectoryAdmin()&&credentialsAction.isConnected){
+              openUserEditor(id);
+              const active=byId("userForm")?.elements.active;
+              if(active){active.checked=false;active.focus();}
+            }
+            return;
+          }
+          notify("User account not deleted",friendly(e),"error");
+        }finally{deleting=false;}
+      };
       // Bind only the freshly created banner, not an obsolete copy left in
       // the sticky dock during an in-flight directory render.
       const currentHeader=byId("content").querySelector(":scope > .page-head");
@@ -1159,6 +1188,11 @@
       if(!createAction||!credentialsAction)throw Error("User management actions were not rendered");
       createAction.addEventListener("click",()=>openUserEditor());
       credentialsAction.addEventListener("click",openCredentialsWorkspace);
+      // Older cached extensions may still inject a second button after a refresh.
+      byId("userResults").closest(".eds-users-directory").addEventListener("click",event=>{
+        if(!event.target.closest("#edsCredentialsWorkspaceLauncherV3,#edsCredentialsWorkspaceLauncherPersistentV4,.eds-user-credential-button-v3"))return;
+        event.preventDefault();event.stopImmediatePropagation();openCredentialsWorkspace();
+      },true);
       ["userSearch","userRoleFilter","userStatusFilter"].forEach(id=>byId(id).addEventListener(id==="userSearch"?"input":"change",renderRows));
       renderRows();
     }catch(e){byId("content").innerHTML=sectionHead("Users and Access","Accounts, credentials, roles, classes, and security")+pageError(e);}
