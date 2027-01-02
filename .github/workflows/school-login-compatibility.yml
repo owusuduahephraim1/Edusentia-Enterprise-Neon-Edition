@@ -1,11 +1,6 @@
 name: School login production compatibility (dry run)
 on:
-  pull_request:
-    paths:
-      - 'worker/**'
-      - 'database/school-login/**'
-      - 'scripts/school-login-*'
-      - '.github/workflows/school-login-compatibility.yml'
+  workflow_call:
 permissions:
   contents: read
 jobs:

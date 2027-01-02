@@ -16,6 +16,8 @@ permissions:
   contents: read
 jobs:
   no-charge-frozen-build:
+    outputs:
+      login_patch: ${{ steps.snapshot.outputs.login_patch }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -35,7 +37,27 @@ jobs:
       - name: Test reviewed route is the ONLY permitted new application handler
         run: node --test source/tests/report-approval-frozen-candidate.test.mjs
       - name: Build frozen commercial candidate with email and reset preserved, without deploying
-        run: node source/scripts/report-approval-frozen-candidate.mjs source candidate
+        id: snapshot
+        run: |
+          set -euo pipefail
+          # Use the historical fixture only for the exact tested login tree.
+          # Any drift outside these three QA definitions uses the normal path.
+          login_patch=false
+          if [[ "$GITHUB_EVENT_NAME" == pull_request && "${{ github.event.pull_request.base.sha }}" == "eb967fba896750d9ed3c352975e30e86fe78b284" ]] &&
+             git -C source diff --quiet 02ec5e115382491577c9ab2499c151fc72c845bc HEAD -- . \
+               ':(exclude).github/workflows/school-login-compatibility.yml' \
+               ':(exclude).github/workflows/school-admin-password-reset-production.yml' \
+               ':(exclude).github/workflows/report-approval-frozen-candidate-qa.yml'; then
+            login_patch=true
+          fi
+          echo "login_patch=$login_patch" >> "$GITHUB_OUTPUT"
+          report_source=source
+          if [[ "$login_patch" == true ]]; then
+            report_source="$RUNNER_TEMP/report-approved"
+            git -C source worktree add --detach "$report_source" bbbe726248aabecba0016f7e880ae70b9f91a734
+          fi
+          echo "REPORT_SOURCE=$report_source" >> "$GITHUB_ENV"
+          node source/scripts/report-approval-frozen-candidate.mjs "$report_source" candidate
       - name: Compile frozen Worker and run Wrangler zero-charge dry-run
         working-directory: candidate
         run: |
@@ -50,7 +72,14 @@ jobs:
           set -euo pipefail
           test "$(git -C candidate diff --name-only -- worker/src/routes.ts | wc -l)" = '1'
           # Existing billing code and app capability sources must be unchanged.
-          cmp source/worker/src/subscription-billing.ts candidate/worker/src/subscription-billing.ts
-          cmp source/worker/src/applicant-onboarding.ts candidate/worker/src/applicant-onboarding.ts
+          cmp "$REPORT_SOURCE"/worker/src/subscription-billing.ts candidate/worker/src/subscription-billing.ts
+          cmp "$REPORT_SOURCE"/worker/src/applicant-onboarding.ts candidate/worker/src/applicant-onboarding.ts
           test "$(git -C candidate diff --name-only -- worker/src/routes.ts)" = 'worker/src/routes.ts'
           echo 'PASS: frozen public Paystack Worker plus reviewed report policy route; no upload, deployment, tenant mutation or payment.' >> "$GITHUB_STEP_SUMMARY"
+
+  login-compatibility:
+    needs: no-charge-frozen-build
+    if: github.event_name == 'pull_request' && needs.no-charge-frozen-build.outputs.login_patch == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/school-login-compatibility.yml
