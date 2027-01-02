@@ -15,8 +15,9 @@ for(const [path,anchor,platform] of [
  ['worker/src/routes.ts','  if(method==="POST"&&p==="/api/school-fees")',false],
  ['worker/src/platform-routes.ts','  // AAL2 Platform Super Administrator only.',true]
 ]){
+ if(!platform)edit(path,anchor,'  if(method==="POST"&&p==="/api/payments/verify-momo")return verifyMomo(request,env,ctx);\n'+anchor);
  edit(path,anchor,'  if(method==="POST"&&p==="/api/'+(platform?'platform/':'')+'fee-destinations")return onboarding(request,env,ctx,'+platform+');\n'+anchor);
- edit(path,'import type {','import {onboarding} from "./beneficiary.mjs";\nimport type {');
+ edit(path,'import type {','import {onboarding,verifyMomo} from "./beneficiary.mjs";\nimport type {');
 }
 const worker=join(out,'worker/src/school-fees.ts');
 let src=readFileSync(worker,'utf8');

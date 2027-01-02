@@ -88,7 +88,7 @@
      ['Access',pilot?'One designated tester':'Eligible guardians'],
      [pilot?.personal?'Pilot wallet':'Merchant wallet',merchant?merchant.network+' · '+merchant.masked:'Unavailable'],
      ['Paystack verification',!merchant?'Check required':merchant.verified?'Verified':'Unverified'],
-     [pilot?.personal?'Pilot wallet share':'School share','100% before processing fees']
+     [pilot?.personal?'Pilot wallet share':'School share','100% of school fees']
     ]){const group=make('div','');group.append(make('dt',title),make('dd',value));facts.append(group)}
     const note=make('p','');
     note.setAttribute('role','status');
@@ -149,7 +149,7 @@
     const lines=()=>inputs.map(({account,student,input})=>({account,student,pesewas:Math.round(Number(input.value)*100)})).filter(l=>l.pesewas>0);
     const review=()=>{
      for(const item of inputs)item.remaining.textContent=item.input.validity.valid?'Remaining '+money(item.max-Math.round(Number(item.input.value)*100)):'Check amount';
-     const total=lines().reduce((a,l)=>a+l.pesewas,0);pay.disabled=!total||inputs.some(i=>!i.input.validity.valid)||!!pilot&&(expired()||total<100||total>500);pay.textContent=checkout?'Review payment · '+money(total):'Pay '+money(total)+' · MTN MoMo'};
+     const total=lines().reduce((a,l)=>a+l.pesewas,0);pay.disabled=!total||inputs.some(i=>!i.input.validity.valid)||!!pilot&&(expired()||total<100||total>500);pay.textContent=checkout?'Review payment · '+money(total):'Pay '+money(total)+' · Mobile Money'};
     form.oninput=review;full.onclick=()=>{inputs.forEach(i=>i.input.value=(i.max/100).toFixed(2));review()};
     form.onsubmit=async e=>{
       e.preventDefault();if(pay.disabled)return;
@@ -162,7 +162,19 @@
        confirm.append(make('p',item.title),make('b','Pay '+money(Math.round(Number(item.input.value)*100))+' · '+item.remaining.textContent));
       }
       const proceed=make('button','Continue to Paystack'),back=make('button','Change amounts');
-      confirm.append(make('h3','Total '+money(chosen.reduce((n,l)=>n+l.pesewas,0))),proceed,back);
+      const summary=make('div','Calculating total…');
+      summary.setAttribute('role','status');
+      proceed.disabled=true;
+      confirm.append(summary,proceed,back);
+      let expectedTotal;
+      api({op:'quote',lines:chosen}).then(q=>{
+       if(q.school!==chosen.reduce((n,l)=>n+l.pesewas,0)||!Number.isSafeInteger(q.total)||
+          q.total!==q.school+q.service||q.service<0)throw Error();
+       expectedTotal=q.total;
+       summary.replaceChildren(make('p','School Fee · '+money(q.school)),
+         make('p','Platform & Processing Fee · '+money(q.service)),make('h3','Total to Pay · '+money(q.total)));
+       proceed.disabled=false;
+      }).catch(()=>{summary.textContent='Could not calculate fees. Go back and review the payment again.'});
       form.hidden=true;form.after(confirm);
       if(checkout){
        confirm.tabIndex=-1;
@@ -175,7 +187,7 @@
       proceed.disabled=true;back.disabled=true;
       if(checkout)proceed.textContent='Opening Paystack…';
       try{
-       const {url}=await api({op:'start',lines:chosen});
+       const {url}=await api({op:'start',lines:chosen,expectedTotal});
        if(host.isConnected&&(!checkout||checkout.open)&&new URL(url).origin==='https://checkout.paystack.com')location.assign(url);
        else throw Error('Checkout unavailable.');
        }catch(err){
@@ -304,6 +316,7 @@
      const adjusted=order.state==='posted'&&order.refunded>0;
      const state=make('span',adjusted?(Number(order.net_pesewas)===0?'Fully refunded':'Partially refunded'):order.state);state.className='state '+order.state;
      row.append(make('strong',(adjusted?'Original payment · ':'')+money(order.amount)),state,make('small',new Date(order.created).toLocaleString('en-GB',{timeZone:'Africa/Accra'})+' · '+order.ref));
+     if(order.parent_total!=null)row.append(make('small','Platform & Processing Fee · '+money(order.service_charge)+' · Original checkout total · '+money(order.parent_total)));
      if(adjusted){
        row.append(make('p','Refunded · '+money(order.refunded)),make('strong','Net paid · '+money(order.net_pesewas)));
      }
@@ -498,12 +511,12 @@
      draw(school,60,138,26,false,'#d9eeff');
      if(template){
        ['Date  _______________________','To the Edusentia Platform Administrator,',
-        'We authorise the school-owned MTN Mobile Money wallet below to receive',
+        'We authorise the school-owned Mobile Money wallet below to receive',
         'school fee settlements through Edusentia. We confirm the account belongs',
         'to the school and authorise verification of the information supplied.',
         'Registered school name  __________________________________________',
         'Registered wallet holder  _________________________________________',
-        'MTN MoMo number  ______________________________________________',
+        'Network and mobile money number  ______________________________',
         'Paystack subaccount code (if linking)  _______________________________',
         'Authorised signatory  _____________________________________________',
         'Position  _______________________________________________________',
@@ -574,7 +587,7 @@
    workspace.append(tabs,...views);host.replaceChildren(workspace);
    open(0);
    const hero=block('sp-hero'),school=block('sp-name'),state=block('sp-state');
-   school.append(make('small','SCHOOL COLLECTIONS   /   '+(window.EdusentiaShell?.displaySchoolCode?.(identity.code)||identity.code)),make('h2',identity.school||identity.name),make('p','MTN Mobile Money  ·  Ghana cedi (GHS)'));
+   school.append(make('small','SCHOOL COLLECTIONS   /   '+(window.EdusentiaShell?.displaySchoolCode?.(identity.code)||identity.code)),make('h2',identity.school||identity.name),make('p','Mobile Money  ·  Ghana cedi (GHS)'));
    hero.append(school,state);overview.append(hero);
    const cards=block('ledger-summary'),scope=block('sp-scope','p'),split=block('sp-split'),recent=block('sp-card'),wallet=block('sp-card');
    split.append(recent,wallet);overview.append(cards,scope,split);
@@ -625,7 +638,7 @@
      wallet.replaceChildren(make('h3','Settlement wallet'));
      const pill=block('sp-status','strong',w?.label||'Status unavailable');
      if(w?.phase==='ready')pill.classList.add('sp-ready');
-     wallet.append(pill,make('p',w?.last4?'MTN · •••• '+w.last4:w?.ready?'The school can submit a wallet for review.':'Check the setup requirements before submitting a wallet.'),
+     wallet.append(pill,make('p',w?.last4?(w.network||'Mobile Money')+' · •••• '+w.last4:w?.ready?'The school can submit a wallet for review.':'Check the setup requirements before submitting a wallet.'),
        button(w?.phase?'View wallet setup':'Set up wallet',()=>jump(1),'gross'),button('Approval history',()=>jump(4),'waiting'));
      const phase=w?.phase;
      const nextStep=!w?'Refresh the page to check the wallet status.':
@@ -633,7 +646,7 @@
        phase==='review'?'An independent school accountant must check the wallet and signed letter.':
        ['platform','processing','verify'].includes(phase)?'The wallet is awaiting platform or payment provider checks.':
        phase==='declined'||phase==='suspended'?'Check the reason in Wallet Setup before submitting a replacement.':
-       w.ready?'Submit the school-owned MTN wallet and a signed authorisation letter for review.':'Complete the readiness checks in Wallet Setup.';
+       w.ready?'Submit the school-owned Mobile Money wallet and a signed authorisation letter for review.':'Complete the readiness checks in Wallet Setup.';
      const body=make('section','');
      body.append(make('small','SCHOOL SETTLEMENT WALLET'),make('h3',w?.label||'Wallet status unavailable'),make('p',nextStep));
      guide.replaceChildren(symbol('gross'),body,button('Wallet setup',()=>jump(1)));

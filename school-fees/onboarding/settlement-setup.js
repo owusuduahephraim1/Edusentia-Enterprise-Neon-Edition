@@ -68,11 +68,17 @@ section *{overflow-wrap:anywhere}[hidden]{display:none!important}
 @container(max-width:420px){header>div{max-width:100%}.art{display:none}.step{gap:5px}.num{width:22px;height:22px}nav{gap:10px 4px}.bottom button{width:100%}.item{align-items:flex-start;flex-wrap:wrap}}
 `;
 const button=(label,op,cls='')=>`<button type="button" class="${cls}" data-op="${op}">${label}</button>`;
-const call=async(tenant,body)=>{
+const labels={mtn:'MTN MoMo',telecel:'Telecel Cash',at:'AT Money'};
+const prefixes={'024':'mtn','025':'mtn','053':'mtn','054':'mtn','055':'mtn','059':'mtn',
+ '020':'telecel','050':'telecel','026':'at','027':'at','056':'at','057':'at'};
+const call=async(tenant,body,lookup=false)=>{
  const path=tenant?'platform/':'';
- const res=await fetch(window.EDS_MASTER_CONFIG.apiBaseUrl.replace(/\/+$/,'')+'/api/'+path+'fee-destinations',{
+ const res=await fetch(window.EDS_MASTER_CONFIG.apiBaseUrl.replace(/\/+$/,'')+'/api/'+(lookup?'payments/verify-momo':path+'fee-destinations'),{
  method:'POST',credentials:'include',cache:'no-store',redirect:'error',headers:{'Content-Type':'application/json'},body:JSON.stringify(tenant?{...body,tenant}:body)});
- if(!res.ok)throw Error('Refresh status before retrying. Check your MFA session and school approval.');
+ if(!res.ok){
+  const detail=await res.json().catch(()=>null);
+  throw Object.assign(Error('Wallet request failed'),{detail:detail?.error});
+ }
  return res.json();
 };
 const field=(label,attrs)=>`<label>${label}<input required autocomplete="off" ${attrs}></label>`;
@@ -99,17 +105,22 @@ function form(s){
  if(replacement(s)&&!s.ready)return checklist(s);
  if(admin&&replacement(s)&&s.ready===true)return `
  <div class="ready-note" role="status">✓ All 4 checks complete. You can submit a school wallet.</div>
- <h3>School settlement wallet</h3><p class="muted">Use the MTN wallet registered in the school’s legal name.</p>
+ <h3>School settlement wallet</h3><p class="muted">Use the Mobile Money wallet registered in the school’s legal name.</p>
  ${r?.reason?'<p class="pill">'+esc(r.reason)+'</p>':''}
- <label>Setup method<select name="mode">${s.automatic?'<option value="create">Create a Paystack subaccount</option>':''}<option value="link">Link a verified subaccount</option></select></label>
+ <label>Setup method<select name="mode">${s.automatic?'<option value="create">Auto-create settlement wallet</option>':''}<option value="link">Link a verified subaccount</option></select></label>
  <label id="linked">Paystack subaccount code<input autocomplete="off" name="destination" pattern="ACCT_[A-Za-z0-9]{4,64}" placeholder="ACCT_…"></label>
- ${field('MTN MoMo number','name="wallet" type="tel" inputmode="numeric" pattern="0[0-9]{9}" maxlength="10" placeholder="Enter all 10 digits"')}
+ <label>Mobile money network<select name="provider" required>
+ <option value="">Select a network</option><option value="mtn">MTN MoMo</option>
+ <option value="telecel">Telecel Cash</option><option value="at">AT Money</option></select></label>
+ <small>We suggest a network from the number. For a ported number, select its current network.</small>
+ ${field('Mobile money number','name="wallet" type="tel" inputmode="numeric" pattern="0[0-9]{9}" maxlength="10" placeholder="Enter all 10 digits"')}
  <small>Enter 10 digits without spaces. The number is masked after submission.</small>
  ${field('School authorisation letter','name="document" type="file" accept="application/pdf,.pdf"')}
  <small>Signed PDF up to 512 KB. Include the school name, authorised wallet and signatory.</small>
  ${agree('I confirm this wallet belongs to the school and I am authorised to submit it.')}
  <div class="bottom">${button('Refresh','status')}<button class="primary" value="submit">Send for review →</button></div>`;
- const summary=r?`<div class="item">Settlement wallet<b>MTN •••• ${esc(r.last4)}</b></div><div class="item">Setup method<b>${r.mode==='link'?'Link existing':'Automatic creation'}</b></div>
+ const summary=r?`<div class="item">Settlement wallet<b>${esc(labels[r.provider||'mtn'])} •••• ${esc(r.last4)}</b></div>
+ ${r.account_name?'<div class="item">Registered holder<b>'+esc(r.account_name)+'</b></div>':''}<div class="item">Setup method<b>${r.mode==='link'?'Link existing':'Automatic creation'}</b></div>
  ${admin&&!r.signer?'':'<div class="item">Review file'+button('Download PDF','proof')+'</div>'}
  ${platform?'<div class="item">Request ID<b>'+esc(r.id)+'</b></div>':''}`:'';
  let action='',copy='';
@@ -139,7 +150,7 @@ function display(root,s){
  <nav aria-label="Setup progress">${['Wallet details','Accountant','Platform review','Activation'].map((x,i)=>'<div class="step '+(i===index?'now':i<index?'done':'')+'"><span class="num">'+(i<index?'✓':i+1)+'</span>'+x+'</div>').join('')}</nav>
  <main><div class="grid"><form autocomplete="off">${form(s)}<p role="alert" tabindex="-1"></p></form>
  <aside><div><span class="pill ${phase==='ready'?'ok':''}">${esc(names[phase]||'Setup required')}</span></div>
- ${card('MTN Mobile Money','Parents pay in Ghana cedis for their linked children. Paystack processing fees may apply.')}
+ ${card('Mobile Money','Parents pay in Ghana cedis for their linked children. Paystack processing fees may apply.')}
  ${card('Protected approvals','Accountant and platform reviews are separate. No payments start until the school activates its approved wallet.')}
  ${history?'<div><h3>Activity</h3>'+history+'</div>':''}</aside></div></main></section>`;
  const f=root.querySelector('form'),mode=f.elements.mode;
@@ -174,9 +185,10 @@ async function setup(host,tenant){
    if(!s.request&&s.role==='accountant')return false;
    const wasRefresh=root.activeElement?.dataset?.op==='status';
    const r=s.request,f=display(root,s);
+   let verified=null;
    if(s.role==='system_admin'){
      host.walletInfo={name:s.name,code:s.code,ready:s.ready,phase:r?.phase,label:names[r?.phase]||'Setup required',
-       last4:r?.last4,history:(r?.history||[]).map(h=>({label:names[h.phase]||'Status updated',changed:h.changed}))};
+       network:labels[r?.provider||'mtn'],last4:r?.last4,history:(r?.history||[]).map(h=>({label:names[h.phase]||'Status updated',changed:h.changed}))};
      host.dispatchEvent(new Event('walletstatus'));
      const file=f.elements.namedItem('document');
      if(file){
@@ -201,10 +213,43 @@ async function setup(host,tenant){
        };
        const preview=document.createElement('small');preview.setAttribute('role','status');
        f.elements.wallet.parentElement.append(preview);
-       f.elements.wallet.oninput=e=>{
-         const v=e.target.value;
-         preview.textContent=!v?'':/^0[0-9]{9}$/.test(v)?'MTN •••• '+v.slice(-4):'Use 10 digits beginning with 0.';
-       };
+       const number=f.elements.wallet,network=f.elements.provider;
+       let manual=false,revision=0,debounce;
+       const retry=document.createElement('button');
+       retry.type='button';retry.hidden=true;retry.textContent='Retry verification';
+       number.parentElement.after(retry);
+       function refresh(){
+         const id=++revision,phone=number.value;
+         clearTimeout(debounce);verified=null;retry.hidden=true;
+         f.elements.confirm.checked=false;
+         if(!manual)network.value=prefixes[phone.slice(0,3)]||'';
+         const provider=network.value;
+         number.setCustomValidity('Verify the wallet name before submitting.');
+         if(!/^0[0-9]{9}$/.test(phone)||!provider){
+           preview.textContent=!phone?'':/^0[0-9]{9}$/.test(phone)?'Select the wallet network.':'Enter 10 digits beginning with 0.';
+           return;
+         }
+         preview.textContent=labels[provider]+' •••• '+phone.slice(-4)+' · Checking registered wallet name…';
+         debounce=setTimeout(async()=>{
+           if(!current()||!f.isConnected||id!==revision)return;
+           try{
+             const answer=await call(null,{phone_number:phone,provider},true);
+             if(!current()||!f.isConnected||id!==revision)return;
+             if(answer.provider!==provider||answer.account_number!==phone||!answer.account_name)throw Error();
+             verified=answer;
+             preview.textContent=labels[provider]+' •••• '+phone.slice(-4)+' · Registered holder · '+answer.account_name+' · Confirm this matches the school legal name.';
+             number.setCustomValidity('');
+           }catch(e){
+             if(id!==revision)return;
+             retry.hidden=false;
+             preview.textContent=e.detail||'Could not verify the wallet. Check the number and network.';
+           }
+         },400);
+       }
+       number.oninput=()=>{if(!number.value)manual=false;refresh()};
+       network.onchange=()=>{manual=!!network.value;refresh()};
+       retry.onclick=refresh;
+       refresh();
        const tip=document.createElement('small');root.querySelector('#linked').append(tip);
        f.elements.destination.oninput=e=>{tip.textContent=e.target.validity.patternMismatch?'Use the ACCT_ code issued by Paystack.':''};
      }
@@ -233,6 +278,8 @@ async function setup(host,tenant){
          const a=document.createElement('a');a.href=url;a.download='School-authorisation.pdf';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);return;
        }
        if(op==='submit'){
+         if(!verified||verified.account_number!==data.wallet||verified.provider!==data.provider)return report('Verify the wallet before submitting.');
+         data.account_name=verified.account_name;
          const file=data.document;
          if(file.size>524288||file.type!=='application/pdf')return report('Select a PDF no larger than 512 KB.');
          const buf=new Uint8Array(await file.arrayBuffer());
@@ -243,7 +290,7 @@ async function setup(host,tenant){
        await api({...data,...payload,confirm:data.confirm==='on'});
        f.reset();
        await load();
-     }catch{if(op==='status'&&current()&&f.isConnected&&f.querySelector('.checks')){schedule();return report('Unable to refresh readiness. Showing the last known checks. Retrying automatically.')}report(op==='review'?'Review not confirmed. Check the wallet number against the signed letter and refresh status.':'Could not confirm the change. Refresh status before retrying.');if(!f.querySelector('[data-op=status]'))error.after(Object.assign(document.createElement('button'),{type:'button',textContent:'Refresh status',onclick:()=>load().catch(()=>report('Status unavailable.'))}))}
+     }catch(e){if(e.detail&&op!=='status')return report(e.detail+' Refresh status before retrying.');if(op==='status'&&current()&&f.isConnected&&f.querySelector('.checks')){schedule();return report('Unable to refresh readiness. Showing the last known checks. Retrying automatically.')}report(op==='review'?'Review not confirmed. Check the wallet number against the signed letter and refresh status.':'Could not confirm the change. Refresh status before retrying.');if(!f.querySelector('[data-op=status]'))error.after(Object.assign(document.createElement('button'),{type:'button',textContent:'Refresh status',onclick:()=>load().catch(()=>report('Status unavailable.'))}))}
      finally{busy=false;f.querySelectorAll('button').forEach(b=>b.disabled=false)}
    }
    f.onsubmit=e=>{e.preventDefault();void send(e.submitter?.value||f.querySelector('button[value]').value)};

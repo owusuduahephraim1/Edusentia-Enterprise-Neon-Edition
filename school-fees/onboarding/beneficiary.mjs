@@ -1,3 +1,4 @@
+import {resolveWallet,WalletError} from './ghana.mjs';
 // Credential-free candidate by default. Uses the existing school-fee provider only.
 import {check,provider,school,requireWallet} from './momo.mjs';
 import {db,tenantTx} from './db';
@@ -55,18 +56,38 @@ async function authority(env,ctx,platform,body){
  }
  return {master,sql,tenant,code:control.tenant_code,name:control.school_name};
 }
-// A create POST is never repeated. A timeout moves the operator to manual lookup.
+const enabled=env=>env.FEE_CREATE==='yes'&&!!env.FEE_MERCHANT_AUTHORIZATION&&!!env.PAYSTACK_SECRET_KEY;
+const failure=e=>json({error:e instanceof WalletError?e.message:e?.walletMessage||'Request unavailable. Refresh status before retrying.'},409);
+const attempts=new Map();
+export async function verifyMomo(request,env,ctx){
+ try{
+  check(request.method==='POST'&&ctx.role==='system_admin'&&request.headers.get('content-type')?.split(';')[0]==='application/json'
+    &&Number(request.headers.get('content-length')||0)<1024);
+  const b=await readJson(request);
+  check(Object.keys(b).every(k=>['phone_number','provider'].includes(k)));
+  const {sql}=await authority(env,ctx,false,b);
+  check(await readyToReplace(sql));
+  const now=Date.now();
+  for(const [id,item] of attempts)if(item.until<=now)attempts.delete(id);
+  const key=ctx.tenantId+':'+ctx.userId;
+  const bucket=attempts.get(key)||{count:0,until:now+60000};
+  attempts.set(key,bucket);
+  if(++bucket.count>10)return json({error:'Too many wallet checks. Try again in one minute.'},429);
+  const {account_name,account_number,provider:network}=await resolveWallet(env.PAYSTACK_SECRET_KEY,b.phone_number,b.provider,provider);
+  return json({account_name,account_number,provider:network});
+ }catch(e){return failure(e)}
+}
+async function confirmHolder(env,wallet,network,name,api){
+ const resolved=await resolveWallet(env.PAYSTACK_SECRET_KEY,wallet,network,api);
+ if(!sameName(resolved.account_name,name))throw new WalletError('The registered wallet name must match the school legal name.');
+ return resolved;
+}
+// Called only after the atomic platform -> processing claim. Never replay a create.
 export async function provision(env,r,wallet,api=provider){
  check(env.FEE_MERCHANT_AUTHORIZATION&&env.FEE_MERCHANT_AUTHORIZATION===r.approval_ref);
  if(r.mode==='link'){check(acct.test(r.destination));return r.destination}
- const key=env.FEE_PROVISION_KEY;
- check(key&&key!==env.PAYSTACK_SECRET_KEY&&key!==env.SCHOOL_MOMO_SECRET);
-
- check(env.FEE_CREATE==='yes'&&/^[A-Za-z0-9_-]{2,20}$/.test(env.FEE_MTN_CODE||''));
- const bank=encodeURIComponent(env.FEE_MTN_CODE);
- const result=await api(key,'bank/resolve?account_number='+encodeURIComponent(wallet)+'&bank_code='+bank);
- check(result.account_number===wallet&&sameName(result.account_name,r.school));
- const created=await api(key,'subaccount',{business_name:r.school,settlement_bank:env.FEE_MTN_CODE,
+ check(enabled(env)&&r.mode==='create'&&!r.destination&&r.phase==='processing'&&r.settlement_bank);
+ const created=await api(env.PAYSTACK_SECRET_KEY,'subaccount',{business_name:r.school,settlement_bank:r.settlement_bank,
   account_number:wallet,percentage_charge:0,description:'School fees '+r.id});
  check(acct.test(created.subaccount_code));
  return created.subaccount_code;
@@ -94,14 +115,14 @@ export async function onboarding(request,env,ctx,platform=false){
   const {master,sql,tenant,name,code}=await authority(env,ctx,platform,b);
   const actor=ctx.userId,role=ctx.role;
   const [r]=await master`select id,tenant,code,school,version,signer,reviewer,approver,phase,mode,last4,reason,
-    encrypted_wallet,destination,approval_ref,document_hash from platform.fee_destinations
+    encrypted_wallet,momo_provider,settlement_bank,encrypted_holder,destination,approval_ref,document_hash from platform.fee_destinations
     where tenant=${tenant}::uuid order by created desc,id desc limit 1`;
   if(r)check(r.school===name&&r.code===code);
   if(b.op==='status'){
    const history=r?await master`select phase,changed from platform.fee_destination_log where tenant=${tenant}::uuid and request_id=${r.id} order by version desc limit 6`:[];
    const {ready,checks}=await readiness(sql);
-   return json({role,name,code,ready,checks,automatic:env.FEE_CREATE==='yes'&&!!env.FEE_MTN_CODE&&!!env.FEE_MERCHANT_AUTHORIZATION,
-    request:r?{id:r.id,version:r.version,phase:r.phase,mode:r.mode,last4:r.last4,reason:r.reason,
+   return json({role,name,code,ready,checks,automatic:enabled(env),
+    request:r?{id:r.id,version:r.version,phase:r.phase,provider:r.momo_provider,account_name:r.encrypted_holder?await open(env,r,'holder'):null,mode:r.mode,last4:r.last4,reason:r.reason,
      signer:r.signer===actor,owner:r.approver===actor,history}:null});
   }
   if(b.op==='submit'){
@@ -110,13 +131,16 @@ export async function onboarding(request,env,ctx,platform=false){
    check(typeof b.document==='string'&&b.document.length<=700000&&b.document.startsWith('JVBERi0'));
    const paper=bytes(b.document);
    check(paper.length>=100&&paper.length<=524288&&dec.decode(paper.slice(-1024)).includes('%%EOF'));
-   check(b.mode==='link'?typeof b.destination==='string'&&acct.test(b.destination):b.mode==='create'&&env.FEE_CREATE==='yes'&&!b.destination);
+   check(b.mode==='link'?typeof b.destination==='string'&&acct.test(b.destination):b.mode==='create'&&enabled(env)&&!b.destination);
    distinct(env,b.wallet,b.destination);
+   const resolved=await confirmHolder(env,b.wallet,b.provider,name,provider);
+   check(b.account_name===resolved.account_name);
    const id=crypto.randomUUID(),digest=await token(env,b.wallet);
    const wallet=await protect(env,id,tenant,'wallet',b.wallet),doc=await protect(env,id,tenant,'document',b.document);
    await master`insert into platform.fee_destinations(id,tenant,code,school,signer,actor,phase,last4,wallet_token,encrypted_wallet,
-     encrypted_document,document_hash,mode,destination) values(${id},${tenant},${code},${name},${actor},${actor},'review',
-     ${b.wallet.slice(-4)},${digest},${wallet},${doc},${await sha256Hex(b.document)},${b.mode},${b.destination||null})`;
+     encrypted_document,document_hash,mode,destination,momo_provider,settlement_bank,encrypted_holder) values(${id},${tenant},${code},${name},${actor},${actor},'review',
+     ${b.wallet.slice(-4)},${digest},${wallet},${doc},${await sha256Hex(b.document)},${b.mode},${b.destination||null},
+     ${b.provider},${resolved.bank},${await protect(env,id,tenant,'holder',resolved.account_name)})`;
    return json({ok:true});
   }
   check(r&&r.id===b.id&&r.version===b.version);
@@ -164,10 +188,14 @@ export async function onboarding(request,env,ctx,platform=false){
    const [team]=await sql`select school_momo.institution_team(${tenant}::uuid,${r.signer}::uuid,${r.reviewer}::uuid) valid`;
    check(team.valid===true);
    distinct(env,wallet,r.destination);
+   const resolved=await confirmHolder(env,wallet,r.momo_provider,name,provider);
+   if(r.encrypted_holder)check(resolved.bank===r.settlement_bank&&sameName(resolved.account_name,await open(env,r,'holder')));
+   else r.settlement_bank=resolved.bank;
+   if(r.mode==='create')check(enabled(env)&&!r.destination);
    if(r.mode==='link'){
      const existing=await provider(env.SCHOOL_MOMO_SECRET,'subaccount/'+r.destination);
      check(sameName(existing.account_name,name));
-     requireWallet(existing,{name,wallet,subaccount:r.destination});
+     requireWallet(existing,{name,wallet,provider:r.momo_provider,bank:r.settlement_bank,subaccount:r.destination});
    }
    await advance('processing',{approver:actor,approval:b.reference});
    const destination=await provision(env,r,wallet);
@@ -177,29 +205,29 @@ export async function onboarding(request,env,ctx,platform=false){
    check(!r.destination||r.destination===b.destination);
    const record=await provider(env.SCHOOL_MOMO_SECRET,'subaccount/'+b.destination);
    check(sameName(record.account_name,name));
-   requireWallet(record,{name,wallet,subaccount:b.destination});
+   requireWallet(record,{name,wallet,provider:r.momo_provider,bank:r.settlement_bank,subaccount:b.destination});
    await advance('verify',{destination:b.destination});
   }else check(b.op==='verify');
   check(r.phase==='verify'&&actor===r.approver&&r.approval_ref===env.FEE_MERCHANT_AUTHORIZATION);
   distinct(env,wallet,r.destination);
   const record=await provider(env.SCHOOL_MOMO_SECRET,'subaccount/'+r.destination);
   check(sameName(record.account_name,name));
-  requireWallet(record,{name,wallet,subaccount:r.destination});
+  requireWallet(record,{name,wallet,provider:r.momo_provider,bank:r.settlement_bank,subaccount:r.destination});
   await bind(false);
   await advance('ready');
   return json({ok:true});
- }catch{return json({error:'Request unavailable. Refresh status before retrying.'},409)}
+ }catch(e){return failure(e)}
 }
 // Resolve dynamic destinations for checkout AND callbacks. Preserve all original bindings.
 export async function routesFor(env,code){
  if(!scope(env,code))return env;
  const sql=db(env);
- const rows=await sql`select id,tenant,school,code,destination,encrypted_wallet,phase from platform.fee_destinations
+ const rows=await sql`select id,tenant,school,code,destination,encrypted_wallet,momo_provider,settlement_bank,phase from platform.fee_destinations
    where code=${code} and phase in ('ready','suspended') order by changed desc`;
  if(!rows.length)return env;
  const old=legacy(env).map(r=>r.code===code?{...r,current:false}:r);
  for(const [i,r] of rows.entries()){
-  old.push({id:r.tenant,name:r.school,code:r.code,subaccount:r.destination,wallet:await open(env,r,'wallet'),approved:true,current:i===0});
+  old.push({id:r.tenant,name:r.school,code:r.code,subaccount:r.destination,provider:r.momo_provider,bank:r.settlement_bank,wallet:await open(env,r,'wallet'),approved:true,current:i===0});
  }
  const scoped={...env,SCHOOL_MOMO_ROUTES:JSON.stringify(old)};
  school(scoped,code);

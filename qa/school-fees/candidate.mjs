@@ -1,3 +1,4 @@
+import * as ghana from '../../school-fees/ghana.mjs';
 // Run only after integration.mjs, with a fresh rollback-only synthetic schema.
 import {stripTypeScriptTypes} from 'node:module';
 import {execFileSync} from 'node:child_process';
@@ -88,6 +89,7 @@ try{
  assert.equal((await sql`select to_regnamespace('school_momo') is null as clean`)[0].clean,true);
  assert.equal((await dispatch()).outstanding,10);
  await db.query(install);
+ await db.query(file(path+'ghana-tenant.sql').replace(/^begin;|^commit;/gm,''));
  await db.query('savepoint duplicate_install');
  await assert.rejects(db.query(install),/Existing school payment schema/);
  await db.query('rollback to savepoint duplicate_install; release savepoint duplicate_install');
@@ -101,7 +103,8 @@ try{
   if(url.startsWith('subaccount/'))return dest;
   if(url==='transaction/initialize'){
    assert.deepEqual(body.channels,['mobile_money']);assert.equal(body.subaccount,route.subaccount);
-   tx={...body,domain:'live',id:501,status:'success',channel:'mobile_money',subaccount:{subaccount_code:body.subaccount}};
+   assert.equal(body.bearer,'account');
+   tx={...body,fees:Math.round(body.amount*0.0195),split:{shares:{subaccount:body.amount-body.transaction_charge}},domain:'live',id:501,status:'success',channel:'mobile_money',subaccount:{subaccount_code:body.subaccount}};
    return {reference:tx.reference,authorization_url:'https://checkout.paystack.com/fixture'};
   }
   if(url==='transaction/verify/'+tx.reference)return tx;
@@ -113,9 +116,9 @@ try{
   throw Error('Unexpected provider operation');
  };
  const adapt=s=>stripTypeScriptTypes(s).replace(/import .* from ['"]\.\/(db|tenant-db|http)['"];/g,'');
- globalThis.fixture={...gateway,provider:fake,wallet:(k,s)=>gateway.wallet(k,s,fake),start:(...args)=>gateway.start(...args,fake),evidence:(...args)=>gateway.evidence(...args,fake),
+ globalThis.fixture={...ghana,...gateway,provider:fake,wallet:(k,s)=>gateway.wallet(k,s,fake),evidence:(...args)=>gateway.evidence(...args,fake),
   tenantDb:(_,name)=>{assert.equal(name,'edusentia_fqa_000001');return sql},tenantTx:(_,ctx,f)=>Promise.all(f(sql))};
- const source=adapt(file('../../worker/src/http.ts'))+'\nconst {tenantDb,tenantTx}=globalThis.fixture;\n'+adapt(file(path+'school-fees.ts')).replace(/import (\{[^}]+\}) from '.\/momo.mjs';/,'const $1=globalThis.fixture;');
+ const source=adapt(file('../../worker/src/http.ts'))+'\nconst {tenantDb,tenantTx}=globalThis.fixture;\n'+adapt(file(path+'school-fees.ts')).replace("import {quote,verifyTotal} from './ghana.mjs';","const {quote,verifyTotal}=globalThis.fixture;").replace(/import (\{[^}]+\}) from '.\/momo.mjs';/,'const $1=globalThis.fixture;');
  const {schoolFees,feeHook}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
  const ctx={tenantCode:route.code,tenantId:tenant,tenantName:route.name,databaseName:'edusentia_fqa_000001',userId:parent,role:'parent_guardian',email:'qa@example.invalid'};
  const admin={...ctx,role:'system_admin',userId:signer,assuranceLevel:2};
@@ -138,7 +141,11 @@ try{
  const family=await list();
  assert(family.enabled&&!JSON.stringify(family).includes(route.wallet));
  const lines=[{student:a,account:c,pesewas:1000},{student:b,account:d,pesewas:500}];
- const pay={op:'start',lines};
+ const pricing=await (await call({op:'quote',lines})).json();
+ assert.deepEqual(pricing,{school:1500,total:1581,service:81,flat:50,rate:195});
+ const pay={op:'start',lines,expectedTotal:pricing.total};
+ assert.equal((await call({...pay,expectedTotal:1500})).status,409);
+ assert.equal((await call({op:'start',lines})).status,409);
  for(const body of [{...pay,subaccount:'ACCT_other'},{...pay,channel:'card'}])assert.equal((await call(body)).status,409);
  assert.equal((await call(pay,{...ctx,tenantId:uuid()})).status,409);
  // A cash posting can change the remaining balance while a MoMo prompt is open.
@@ -219,7 +226,11 @@ try{
  })}::jsonb) as result`)[0].result;
  assert.deepEqual(siblingReport.metrics,{expected:5,collected:0,partial_paid:0,unpaid:1});
  assert.equal(siblingReport.statements[0].paid,0);
- const single=await (await call({op:'start',lines:[lines[0]]})).json();
+ // Existing orders have no gross snapshot and must retain historical partial refunds.
+ const single={ref:'SFEE-'+route.code+'-'+uuid().replaceAll('-','')};
+ await list();
+ await sql`select school_momo.reserve(${tenant},${route.subaccount},${single.ref},${JSON.stringify([lines[0]])}::jsonb)`;
+ tx={...tx,reference:single.ref,amount:1000,split:undefined,fees:20};
  assert(single.ref);
  tx.id=503;
  assert.equal((await sql`select school_momo.finalize(${single.ref},${tenant},${route.subaccount},1000,'503','mobile_money') state`)[0].state,'posted');
@@ -274,13 +285,13 @@ try{
   await page.addStyleTag({path:path+'checkout.css'});await page.addScriptTag({path:path+'checkout.js'});
   for(const data of [partial,staff]){
    await page.evaluate(async({data,a,b,c,d})=>{
-    window.EDS_MASTER_CONFIG={apiBaseUrl:'https://example.invalid'};window.fetch=async()=>Response.json(data);
+    window.EDS_MASTER_CONFIG={apiBaseUrl:'https://example.invalid'};window.fetch=async(_,init)=>Response.json(JSON.parse(init.body).op==='quote'?{school:1500,service:81,total:1581}:data);
     const host=document.querySelector('main');host.replaceChildren();
     await mountSchoolFees(host,[[a,c,10],[b,d,5]].map(([id,account,balance],i)=>({id,full_name:'Learner '+(i+1),statement:{accounts:[{id:account,balance,academic_year_name:'2026/2027',term_name:'Term 1'}]}})));
    },{data,a,b,c,d});
    if(!data.staff){
     await page.getByText('Pay full balances').click();await page.locator('form button[type=submit]').click();
-    await page.getByText('Total GHS 15.00').waitFor();
+    await page.getByText('Total to Pay · GHS 15.81').waitFor();
    }else{
     await page.getByLabel('Payment status').selectOption('refund');
     assert.equal(await page.locator('.payment').count(),2);
@@ -369,7 +380,7 @@ try{
  await db.query('rollback to savepoint expired; release savepoint expired');
  assert.equal((await call(activatePilot,{...admin,assuranceLevel:1})).status,409);
  assert.equal((await call(activatePilot,admin)).status,200);
- const one=pesewas=>({op:'start',lines:[{student:a,account:c,pesewas}]});
+ const one=pesewas=>({op:'start',expectedTotal:ghana.quote(pesewas).total,lines:[{student:a,account:c,pesewas}]});
  const pilotData=await list();
  assert.equal(pilotData.pilot.available,true);
  assert.equal(pilotData.school,route.name);
@@ -424,7 +435,7 @@ try{
      await page.evaluate(()=>document.querySelector('main').replaceChildren());
      await page.evaluate(async({pilotData,a,c})=>{
        window.EDS_MASTER_CONFIG={apiBaseUrl:'https://example.invalid'};
-       window.fetch=async()=>Response.json(pilotData);
+       window.fetch=async(_,init)=>Response.json(JSON.parse(init.body).op==='quote'?{school:100,service:53,total:153}:pilotData);
        await mountSchoolFees(document.querySelector('main'),[{id:a,full_name:'Fixture Learner',statement:{accounts:[{id:c,balance:10,academic_year_name:'2026/2027',term_name:'Term 1'}]}}]);
      },{pilotData,a,c});
      await page.locator('form input[type=number]').fill('1');
@@ -444,7 +455,7 @@ try{
  }
  const trial=await (await call(one(100))).json();
  assert(trial.ref);
- assert.equal(tx.amount,100);
+ assert.equal(tx.amount,153);assert.equal(tx.transaction_charge,53);
  assert.equal(tx.currency,'GHS');
  assert.equal(tx.subaccount.subaccount_code,route.subaccount);
  assert.deepEqual(tx.channels,['mobile_money']);
@@ -478,6 +489,8 @@ try{
 async function verifyReceipt(page,width,id,paid,reversed,netStatement,cumulative){
  await page.setContent('<main id="content"></main>');
  await page.addScriptTag({path:built+'canonical-report-card-v1.js'});
+ await page.evaluate(()=>{window.EdusentiaFinanceRuntime={}});
+ await page.addScriptTag({path:built+'finance-professional-receipts.js'});
  await page.addScriptTag({path:built+'guardian-workspace.js'});
  await page.evaluate(async({id,paid})=>{
   const child={id,full_name:'Fixture Learner',class_name:'Basic 3'};
@@ -485,6 +498,7 @@ async function verifyReceipt(page,width,id,paid,reversed,netStatement,cumulative
   window.fetch=async(url,options)=>{
    const op=JSON.parse(options.body).op;
    if(op==='list')return Response.json({enabled:true,school:paid.school.school_name,code:'FQA-000001',orders:[]});
+   if(op==='quote')return Response.json({school:1000,service:71,total:1071});
    if(op!=='workspace')window.unexpected.push(op);
    return Response.json({children:[child]});
   };
@@ -511,7 +525,7 @@ async function verifyReceipt(page,width,id,paid,reversed,netStatement,cumulative
  const pdf=readFileSync(await file.path());
  assert(pdf.length>4096&&pdf.subarray(0,5).toString()==='%PDF-'&&pdf.subarray(-64).toString().includes('%%EOF'));
  const content=await page.evaluate(()=>window.drawn.join(' '));
- for(const value of ['Fixture School','Fixture Learner','Basic 3',paid.payments[0].receipt_no,'10.00','mobile_money'])assert(content.includes(value),value);
+ for(const value of ['FIXTURE SCHOOL','Fixture Learner','Basic 3',paid.payments[0].receipt_no,'10.00','Mobile Money'])assert(content.includes(value),value);
  await page.evaluate(async({id,reversed})=>{
   window.EdusentiaShell.certified=async()=>({children:[{id,statement:reversed}]});
  },{id,reversed});
@@ -525,7 +539,7 @@ async function verifyReceipt(page,width,id,paid,reversed,netStatement,cumulative
  const popup=page.getByRole('dialog',{name:'School fee payment'});
  await popup.getByText('Pay full balances').click({timeout:3000});
  await page.locator('.school-momo button[type=submit]').click();
- await page.getByText('Total GHS 10.00').waitFor({timeout:3000});
+ await page.getByText('Total to Pay · GHS 10.71').waitFor({timeout:3000});
  await popup.getByText('Continue to Paystack').waitFor({timeout:3000});
  await page.keyboard.press('Escape');
  await popup.waitFor({state:'detached'});
@@ -533,7 +547,7 @@ async function verifyReceipt(page,width,id,paid,reversed,netStatement,cumulative
  assert.equal(await page.locator('[data-gw="receipt"]').count(),0);
  assert(await page.getByText('Reversed',{exact:true}).isVisible());
  await page.evaluate(async({id,netStatement})=>{
-   window.EdusentiaShell.certified=async()=>({children:[{id,statement:netStatement}]});
+   window.EdusentiaShell.certified=async()=>({children:[{id,full_name:'Fixture Learner',class_name:'Basic 3',statement:netStatement}]});
    await window.renderFees();
  },{id,netStatement});
  await page.locator('[data-gw="receipt"]').click({timeout:4000});
