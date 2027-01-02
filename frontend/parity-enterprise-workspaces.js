@@ -1490,7 +1490,7 @@
         '<label class="field full"><span>School name</span><input name="name" value="'+esc(school.name||"")+'" required></label>'+
         field("motto","Motto",settings.motto)+field("address","Address",settings.address)+field("phone","Telephone",settings.phone,"tel")+
         field("email","Email",settings.email,"email")+field("website","Website",settings.website,"text",'inputmode="url" autocomplete="url" placeholder="school.example"')+field("head_name","Principal / Head name",settings.head_name)+
-        field("report_number_prefix","Report number prefix",settings.report_number_prefix||school.code)+'<div class="field"><span>School user email domain</span><input aria-label="Active school login domain" id="loginDomain" readonly placeholder="Loading…"><small>For new sign-ins only. No mailbox is created.</small><details><summary>Verify a school domain</summary><input id="schoolDomainRequest" aria-label="School domain" placeholder="school.edu.gh"><button type="button" class="button secondary small" id="domainRequest">Get DNS record</button><p id="domainProof" style="overflow-wrap:anywhere"></p><button type="button" class="button secondary small" hidden id="domainCheck">Verify TXT record</button></details><small role="status" id="domainStatus"></small></div>' +
+        field("report_number_prefix","Report number prefix",settings.report_number_prefix||school.code)+'<div class="field"><label for="loginDomain">School user email domain</label><input id="loginDomain" type="text" maxlength="180" disabled autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="domainHelp domainStatus" placeholder="Loading…"><small id="domainHelp">Leave blank to use the automatic school domain. This applies to new internal sign-ins only and creates no mailbox.</small><small role="status" id="domainStatus"></small></div>'+
         field("timezone","Time zone",settings.timezone||"Africa/Accra")+field("verification_base_url","Verification base URL",settings.verification_base_url||edusentiaVerificationBaseUrl(),"text",'inputmode="url" autocomplete="url" placeholder="https://your-verification-site.example"')+
         '<p class="help-text full">New ID-card QR codes and official document verification links use the secure public portal at https://verify.edusentia.com/. The original printed QR codes remain valid at their legacy destinations. A saved school-specific verification URL is retained for historical compatibility; do not change existing issued tokens.</p>'+
         '<div class="field full school-logo-settings"><span>Official school logo</span><div class="school-logo-settings-grid"><div class="school-logo-settings-preview"><img id="schoolLogoSettingsPreview" src="assets/school-logo.png" alt="'+esc(school.name||"School")+' official logo"></div><div class="school-logo-settings-actions"><strong>Used automatically on official school documents</strong><small>Report Cards, manual report-card templates, School Prospectuses, Certificates, Student ID Cards and Staff ID Cards use this logo. Report-card template artwork cannot override the canonical school header. Uploads are normalized to a print-clear 1024 × 1024 PNG.</small><input id="schoolLogoFile" type="file" accept="image/png,image/jpeg,image/webp" '+(logoManageDisabled?"disabled":"")+'><div class="button-row"><button class="button secondary small" id="schoolLogoSave" type="button" '+(logoManageDisabled?"disabled":"")+'>Upload / Change logo</button><button class="button ghost small" id="schoolLogoReset" type="button" '+(logoManageDisabled?"disabled":"")+'>Restore package logo</button><button class="button outline small" id="schoolLogoRefreshReports" type="button" '+(logoManageDisabled?"disabled":"")+'>Refresh published report PDFs</button></div><small>All licensed Starter, Professional and Enterprise school systems can manage the official logo. Recommended source: square image, at least 512 × 512 pixels, maximum 5 MB. Refreshing published PDFs replaces only the stored PDF file after successful regeneration; scores, comments, report numbers, publication status and verification tokens remain unchanged.</small><p id="schoolLogoMessage" class="form-message hidden"></p></div></div></div>'+
@@ -1508,26 +1508,27 @@
       await setSchoolLogoPreview(currentLogoReference);
       byId("schoolLogoFile")?.addEventListener("change",previewSchoolLogoSelection);
       const domainOutput=byId("loginDomain"),domainStatus=byId("domainStatus");
-      const requestButton=byId("domainRequest"),checkButton=byId("domainCheck");
-      const loadDomain=async action=>{
-        requestButton.disabled=checkButton.disabled=true;
-        domainStatus.textContent="Checking…";
-        try{
-          const result=await api().adminUserManagement(action,{domain:byId("schoolDomainRequest").value.trim()});
-          if(!domainOutput.isConnected)return;
-          domainOutput.value=result.domain;
-          checkButton.hidden=!result.txt;
-          byId("domainProof").textContent=result.txt?"Add TXT at "+result.host+" with value "+result.txt+" within 24 hours.":"";
-          domainStatus.textContent=result.verifiedUntil&&Date.parse(result.verifiedUntil)>Date.now()
-            ?"Verified until "+new Date(result.verifiedUntil).toLocaleDateString()+". Verify again before expiry to keep using this domain for new accounts."
-            :"Using the Edusentia school domain.";
-        }catch(e){domainStatus.textContent=friendly(e);}
-        finally{requestButton.disabled=checkButton.disabled=false;}
+      const displayDomain=result=>{
+        domainOutput.value=domainOutput.defaultValue=result.configured;
+        domainOutput.placeholder=result.fallback;
+        domainStatus.textContent="Current sign-in domain @"+result.domain;
+        domainOutput.disabled=false;
       };
-      requestButton.onclick=()=>loadDomain("request_domain");
-      checkButton.onclick=()=>loadDomain("verify_domain");
-      void loadDomain("login_domain");
-      byId("schoolIdentitySave").onclick=async()=>{const form=byId("schoolIdentityForm"),button=byId("schoolIdentitySave"),normalizeAddress=name=>{const input=form.elements.namedItem(name);if(!input)return;const raw=String(input.value||"").trim();input.value=raw&&!/^[a-z][a-z0-9+.-]*:\/\//i.test(raw)?"https://"+raw:raw;};normalizeAddress("website");normalizeAddress("verification_base_url");if(!form.reportValidity())return;button.disabled=true;try{const payload=formValues(form);if(!brandingEnabled){delete payload.primary_colour;delete payload.accent_colour;delete payload.report_body_font;delete payload.report_body_font_size;}await api().updateSchoolSettings(payload);showMessage("schoolIdentityMessage","School identity saved successfully.","success");notify("School identity saved");}catch(e){showMessage("schoolIdentityMessage",friendly(e));}finally{button.disabled=false;}};
+      api().adminUserManagement("login_domain",{}).then(displayDomain).catch(()=>{
+        domainOutput.placeholder="Unavailable";
+        domainStatus.textContent="Could not load the domain. Reopen Settings to retry.";
+      });
+      const saveDomain=async()=>{
+        if(domainOutput.disabled||domainOutput.value===domainOutput.defaultValue)return;
+        domainOutput.disabled=true;
+        try{
+          displayDomain(await api().adminUserManagement("save_login_domain",{domain:domainOutput.value.trim()}));
+        }catch(error){
+          domainStatus.textContent=friendly(error);
+          throw error;
+        }finally{domainOutput.disabled=false;}
+      };
+      byId("schoolIdentitySave").onclick=async()=>{const form=byId("schoolIdentityForm"),button=byId("schoolIdentitySave"),normalizeAddress=name=>{const input=form.elements.namedItem(name);if(!input)return;const raw=String(input.value||"").trim();input.value=raw&&!/^[a-z][a-z0-9+.-]*:\/\//i.test(raw)?"https://"+raw:raw;};normalizeAddress("website");normalizeAddress("verification_base_url");if(!form.reportValidity())return;button.disabled=true;try{const payload=formValues(form);if(!brandingEnabled){delete payload.primary_colour;delete payload.accent_colour;delete payload.report_body_font;delete payload.report_body_font_size;}await saveDomain();await api().updateSchoolSettings(payload);showMessage("schoolIdentityMessage","School identity saved successfully.","success");notify("School identity saved");}catch(e){showMessage("schoolIdentityMessage",friendly(e));}finally{button.disabled=false;}};
       byId("reportApprovalPolicySave")?.addEventListener("click",async()=>{
         const button=byId("reportApprovalPolicySave"),mode=byId("reportApprovalPolicyMode")?.value;
         if(!policyEditable||!["optional","mandatory"].includes(mode))return;

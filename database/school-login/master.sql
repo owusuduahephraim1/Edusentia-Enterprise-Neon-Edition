@@ -3,14 +3,12 @@ begin;
 create table if not exists platform.school_login_domains (
   tenant_id uuid primary key,
   fallback text not null unique check (fallback ~ '^[a-z0-9]{1,63}\.edusentia\.com$'),
-  verified text unique,
-  verified_until timestamptz,
-  pending text,
-  challenge uuid,
-  expires_at timestamptz,
+  configured text unique check (configured=lower(configured) and configured<>''),
   changed_by uuid not null,
   changed_at timestamptz not null default now()
 );
+-- Also support test installations of the earlier draft schema.
+alter table platform.school_login_domains add column if not exists configured text unique;
 -- Retain allocations after deletion to prevent reassignment of old login names.
 create table if not exists platform.school_logins (
   login text primary key check (login=lower(login)),

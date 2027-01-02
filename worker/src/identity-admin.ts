@@ -87,6 +87,15 @@ async function identityEmail(sql:TenantSql,ctx:SessionContext,userId:string){
   return clean(row?.email,320).toLowerCase();
 }
 
+function loginContext(sql:TenantSql,ctx:SessionContext){
+  return {...ctx,priorDomain:async()=>{
+    const [rows]=await tenantTx<any[]>(sql,ctx,txn=>[
+      txn`select settings->>'user_email_domain' as domain from app.tenants where id=${ctx.tenantId}::uuid`
+    ]);
+    return String(rows[0]?.domain||"");
+  }};
+}
+
 async function createIdentity(env:Env,sql:TenantSql,ctx:SessionContext,payload:Record<string,unknown>,overrides:Partial<Record<string,unknown>>={},guardianId:string|null=null){
   const password=String(payload.password??"");
   if(password.length<8||password.length>128)fail("Use a password between 8 and 128 characters.","invalid_password",422);
@@ -97,7 +106,7 @@ async function createIdentity(env:Env,sql:TenantSql,ctx:SessionContext,payload:R
   const master=db(env);
   for(let attempt=0;attempt<5;attempt++){
     const userId=crypto.randomUUID();
-    const email=await allocate(master,ctx,fullName,userId);
+    const email=await allocate(master,loginContext(sql,ctx),fullName,userId);
     let routed=false;
     try{
       const bundle=bundleFrom(payload,email,userId,overrides);
@@ -164,7 +173,7 @@ async function refreshGeneratedEmail(env:Env,sql:TenantSql,ctx:SessionContext,se
       ||original.split("@")[1]!==legacy||!/^[a-z0-9]+@/.test(original)){
     fail("This login is not eligible for a school alias.","invalid_legacy_login",409);
   }
-  const email=await allocate(db(env),ctx,clean(profile.full_name,200),requestedUserId,original);
+  const email=await allocate(db(env),loginContext(sql,ctx),clean(profile.full_name,200),requestedUserId,original);
   return {ok:true,id:requestedUserId,email,old_email:original};
 }
 
@@ -223,11 +232,11 @@ async function genericAdmin(env:Env,sql:TenantSql,ctx:SessionContext,body:Body){
   // "User profile not found" even though the authenticated System
   // Administrator session and target account were valid.
   requireAdmin(ctx);await ensureWritable(sql,ctx);
-  if(["login_domain","request_domain","verify_domain"].includes(action))
-    return schoolDomain(db(env),ctx,action,payload.domain);
+  if(["login_domain","save_login_domain"].includes(action))
+    return schoolDomain(db(env),loginContext(sql,ctx),action,payload.domain);
   if(action==="preview_login"){
     const name=clean(payload.full_name,200);
-    return {email:name?await allocate(db(env),ctx,name):""};
+    return {email:name?await allocate(db(env),loginContext(sql,ctx),name):""};
   }
   if(action==="login_aliases"){
     const [rows]=await tenantTx<any[]>(sql,ctx,txn=>[txn`select split_part(public.generate_nip_user_email(${ctx.userId}::uuid,'logincheck',null::uuid),'@',2) legacy`]);

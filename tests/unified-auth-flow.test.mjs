@@ -125,7 +125,7 @@ test("Generated tenant user emails use the first usable name and can repair lega
   const credentials=read("frontend/tenant-user-credential-actions-v3.js");
   const migration=read("database/reference-compat/0066_generated_user_email_first_name_fix.sql");
 
-  assert.match(identity,/allocate\(master,ctx,fullName,userId\)/);
+  assert.match(identity,/allocate\(master,loginContext\(sql,ctx\),fullName,userId\)/);
   assert.match(identity,/const email=oldEmail/);
   assert.match(identity,/selector.confirm_legacy!==true/);
   assert.match(identity,/public\.generate_nip_user_email/);

@@ -9,7 +9,7 @@ import {allocate,schoolDomain} from "../worker/src/school-login.ts";
 // Private disposable cluster only. Never use a runner's configured database.
 const bin=spawnSync("pg_config",["--bindir"],{encoding:"utf8"}).stdout?.trim();
 const available=bin&&existsSync(join(bin,"initdb"))&&process.getuid?.()!==0;
-test("PostgreSQL enforces isolation, name reservations, domain challenges and legacy aliases",
+test("PostgreSQL enforces isolation, name reservations, custom domain settings and legacy aliases",
   {skip:available?false:"Local PostgreSQL server binaries required"},async t=>{
   const dir=mkdtempSync(join(tmpdir(),"school-identity-"));
   const run=(cmd,args,input)=>execFileSync(join(bin,cmd),args,{cwd:dir,encoding:"utf8",input,
@@ -54,12 +54,23 @@ test("PostgreSQL enforces isolation, name reservations, domain challenges and le
   assert.equal(alias,"jo@blueschool.edusentia.com");
   assert.equal(await allocate(master,a,"Jo Wood",uid,"jo@aaa1.app"),alias);
   assert.equal(await allocate(master,a,"Jo Wood",crypto.randomUUID()),"jo.wood@blueschool.edusentia.com");
-  const challenge=await schoolDomain(master,a,"request_domain","blue.edu.gh");
-  const other=await schoolDomain(master,b,"request_domain","blue.edu.gh");
-  assert.notEqual(challenge.txt,other.txt);
-  t.mock.method(globalThis,"fetch",async()=>Response.json({Status:0,Answer:[{type:16,name:challenge.host,data:JSON.stringify(challenge.txt)}]}));
-  await assert.rejects(schoolDomain(master,b,"verify_domain"),/TXT record/);
-  assert.equal((await schoolDomain(master,a,"verify_domain")).domain,"blue.edu.gh");
-  await assert.rejects(schoolDomain(master,a,"verify_domain"),/fresh TXT/);
-  assert.equal(await allocate(master,a,"Jo Wood"),"jo@blue.edu.gh");
+  const network=t.mock.method(globalThis,"fetch",()=>{throw Error("Unexpected external request");});
+  const save=(ctx,value)=>schoolDomain(master,ctx,"save_login_domain",value);
+  assert.equal((await save(a," Blue.EDU.GH ")).configured,"blue.edu.gh");
+  await assert.rejects(save(b,"BLUE.edu.gh"),/unavailable/);
+  await assert.rejects(save(a,"https://bad.org"),/login domain/);
+  assert.equal(await allocate(master,a,"Jo Wood",crypto.randomUUID()),"jo@blue.edu.gh");
+  assert.equal((await save(a,"  ")).configured,"");
+  assert.equal(await allocate(master,a,"Jo Wood"),"jo.wood2@blueschool.edusentia.com");
+  await assert.rejects(save(b,"blue.edu.gh"),/unavailable/);
+  assert.equal((await save(a,"blue.edu.gh")).domain,"blue.edu.gh");
+  assert.equal(await allocate(master,a,"Jo Wood"),"jo.wood@blue.edu.gh");
+  assert.equal(await allocate(master,a,"Jo Wood",uid,"jo@aaa1.app"),alias);
+  const c={...a,tenantId:crypto.randomUUID(),tenantName:"Gold Academy",priorDomain:async()=>"gold.edu.gh"};
+  assert.equal((await schoolDomain(master,c)).domain,"gold.edu.gh");
+  await save(c,"");
+  assert.equal((await schoolDomain(master,c)).domain,"goldacademy.edusentia.com");
+  const d={...a,tenantId:crypto.randomUUID(),tenantName:"Hill",priorDomain:async()=>"abc000001.app"};
+  assert.equal((await schoolDomain(master,d)).domain,"hill.edusentia.com");
+  assert.equal(network.mock.callCount(),0);
 });
