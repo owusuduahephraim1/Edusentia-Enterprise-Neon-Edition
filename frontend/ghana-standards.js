@@ -167,7 +167,7 @@ function examsTab(){
         '<td>'+esc(Math.max(0,Number(x.enrolled||0)-Number(x.published||0)))+'</td></tr>').join('')+
       '</tbody></table></div>')+
     (examReadiness?.truncated?'<p class="help-text">Only the first 200 class-term rows are included. Request a scoped export for larger school populations.</p>':'')+
-    '<div class="button-row"><button type="button" id="ghExamExport" class="button secondary"'+(examReadiness?.unavailable?' disabled':'')+'>Export aggregate CSV</button></div>'+
+    '<div class="button-row"><button type="button" id="ghExamExport" class="button secondary"'+(examReadiness?.unavailable?' disabled':'')+'>Export aggregate report</button></div>'+
     ((legacySchool()||seniorSchool())&&profile.levels?.includes("SHS")?
       '<h5>WASSCE-SC 2027: three-year CASS evidence review</h5>'+
       detail('For the 2027 school-candidate cohort only. School staff must independently verify WAEC portal records; Edusentia does not determine exam eligibility.')+
@@ -196,9 +196,8 @@ function exportExams(){
     const safe=/^\s*[=+\-@]/.test(raw)?"'"+raw:raw;
     return '"'+safe.replace(/"/g,'""')+'"';
   }).join(",")).join("\r\n")+"\r\n";
-  const u=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
-  const a=document.createElement("a");a.href=u;a.download="edusentia-school-term-report-readiness.csv";a.click();
-  setTimeout(()=>URL.revokeObjectURL(u),500);
+  return window.EdusentiaParity.downloadBlob("edusentia-school-term-report-readiness.csv",
+    new Blob([csv],{type:"text/csv;charset=utf-8"}),{reportTitle:"School term report readiness"});
 }
 function officialTab(){
   return '<section class="panel pad gh-panel"><h4>Official source directory</h4>'+detail('Use these regulatory sources to verify the guidance applicable to your school and academic year.')+

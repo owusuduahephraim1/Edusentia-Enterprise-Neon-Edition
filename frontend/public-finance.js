@@ -61,23 +61,6 @@ function row(x,review){
  (x.reconciled_at?'<p>Matched · '+esc(x.bank_reference)+' · '+esc(date(x.reconciled_at))+' · '+esc(x.reconciled_by)+'</p>':'')+
  '</details><div class="pf-value">GH₵ '+money(x.amount)+'</div><span class="pf-state '+esc(x.state)+'">'+(x.reconciled_at?"Reconciled":esc(x.state))+'</span><div>'+controls+'</div></article>';
 }
-async function workbook(school,scope,headings,records){
-     const zip=new window.JSZip();
-     const ns='http://schemas.openxmlformats.org/',sheet=ns+'spreadsheetml/2006/main',rel=ns+'officeDocument/2006/relationships';
-     const types='application/vnd.openxmlformats-officedocument.spreadsheetml.';
-     zip.file('[Content_Types].xml','<Types xmlns="'+ns+'package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="'+types+'sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="'+types+'worksheet+xml"/></Types>');
-     function link(path,type,target){
-       zip.file(path,'<Relationships xmlns="'+ns+'package/2006/relationships"><Relationship Id="rId1" Type="'+rel+'/'+type+'" Target="'+target+'"/></Relationships>');
-     }
-     link('_rels/.rels','officeDocument','xl/workbook.xml');link('xl/_rels/workbook.xml.rels','worksheet','worksheets/sheet1.xml');
-     zip.file('xl/workbook.xml','<workbook xmlns="'+sheet+'" xmlns:r="'+rel+'"><sheets><sheet name="Fund register" sheetId="1" r:id="rId1"/></sheets></workbook>');
-     const xml=v=>String(v).replace(/[\x00-\x1f]/g,' ').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
-     const rows=[[school],[scope],headings,...records].map((row,i)=>'<row r="'+(i+1)+'">'+row.map(v=>typeof v==='number'?'<c><v>'+v+'</v></c>':'<c t="inlineStr"><is><t>'+xml(v)+'</t></is></c>').join('')+'</row>').join('');
-     const cols=[25,44,20,20,19,18,32,40,28,40,28,42,34,40,28].map((w,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+w+'" customWidth="1"/>').join('');
-     zip.file('xl/worksheets/sheet1.xml','<worksheet xmlns="'+sheet+'"><sheetViews><sheetView workbookViewId="0"><pane ySplit="3" topLeftCell="A4" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>'+cols+'</cols><sheetData>'+rows+'</sheetData><autoFilter ref="A3:O'+(records.length+3)+'"/></worksheet>');
-     return zip.generateAsync({type:'blob',compression:'DEFLATE',mimeType:types+'sheet'});
-   }
-
 function download(blob,name){
  const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;a.click();
  setTimeout(()=>URL.revokeObjectURL(a.href),15000);
@@ -86,8 +69,9 @@ async function exportRows(rows,year,excel,school){
 
  const fields=["reference","purpose","fund","kind","amount","state","authority","recorded_by","recorded_at","reviewed_by","reviewed_at","decision_note","bank_reference","reconciled_by","reconciled_at"];
  if(excel){
-  const book=await workbook(school,"Financial year "+year+" · GHS · Review state applies · PTA separately reported",fields,rows.map(row=>fields.map(k=>k==="amount"?Number(row[k]):row[k]??"")));
-  return download(book,"funds-"+year+".xlsx");
+  return window.EdusentiaParity.exportWorkbook("funds-"+year+".xlsx",
+    "Fund register · "+year+" · GHS · Review state applies · PTA separately reported",
+    [fields,...rows.map(row=>fields.map(k=>row[k]??""))]);
  }
  const cell=x=>'"'+String(x??"").replace(/^[\s]*[=+@-]/,"'$&").replaceAll('"','""')+'"';
  const csv=[fields.join(","),...rows.map(x=>fields.map(k=>cell(x[k])).join(","))].join("\r\n");

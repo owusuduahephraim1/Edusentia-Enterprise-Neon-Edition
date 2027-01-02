@@ -603,10 +603,12 @@
   }
 
   async function exportReportList(){
+    const state=window.EdusentiaShell?.state,session=state?.session,tenant=state?.boot?.tenant;
     try{
       const data=await certifiedAllRows("list_report_cards_v6",{target_term_id:byId("reportTerm")?.value||null,target_class_id:byId("reportClass")?.value||null,target_status:byId("reportStatus")?.value||null,search_text:byId("reportSearch")?.value?.trim()||"",archive_filter:"active"}),rows=Array.isArray(data?.rows)?data.rows:[],cell=v=>'"'+String(v??"").replaceAll('"','""')+'"',lines=["report_number,student,class,term,average,status,updated_at"];
       rows.forEach(r=>lines.push([r.report_number,r.student_name,r.class_name,r.term_name,r.average,r.status,r.updated_at].map(cell).join(",")));
-      downloadBlob("report-cards.csv",new Blob([lines.join("\n")],{type:"text/csv;charset=utf-8"}));
+      if(state?.session!==session||state?.boot?.tenant!==tenant)return;
+      downloadBlob("report-cards.csv",new Blob([lines.join("\n")],{type:"text/csv;charset=utf-8"}),{reportTitle:"Report cards"});
     }catch(error){alert(friendly(error));}
   }
   async function bulkTransitionReports(targetStatus){

@@ -593,7 +593,7 @@
       (role()==="system_admin"?'<div id="sbaGate">'+entryControls()+'</div>':'')+'<div class="sba-grid-toolbar"><div><h4>Score entry register</h4><p>'+esc(stateLabel)+'</p></div>'+
       '<div class="sba-grid-actions"><input id="sbaSearch" aria-label="Find learner" placeholder="Search learner" value="'+esc(state.search)+'">'+
       '<select id="sbaFilter" aria-label="Filter learners"><option value="all">All learners</option><option value="missing">Missing marks</option><option value="ready">Complete</option></select>'+
-      '<button class="button secondary" id="sbaExport" type="button">Export CSV template</button>'+
+      '<button class="button secondary" id="sbaExport" type="button">Export scores / CSV template</button>'+
       '<button class="button secondary" id="sbaImport" type="button"'+(editable()?'':' disabled')+'>Import CSV scores</button>'+
       '<input id="sbaImportFile" type="file" accept=".csv,text/csv" hidden aria-label="Choose SBA CSV file">'+
       '<button class="button secondary" id="sbaRefresh" type="button">Refresh</button></div></div>'+
@@ -801,8 +801,8 @@
       const c=components.find(x=>x.code===code);return r.raw_scores?.[c.id]??"";
     })]);
     const csv=[header,...rows].map(row=>row.map(escapeCsv).join(",")).join("\r\n");
-    await downloadBlob("SBA-"+text(a.class_name).replace(/\W+/g,"-")+"-"+text(a.subject_name).replace(/\W+/g,"-")+".csv",new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8"}));
-    notify("Authorized class score template downloaded. Keep student data private.","success");
+    const result=await downloadBlob("SBA-"+text(a.class_name).replace(/\W+/g,"-")+"-"+text(a.subject_name).replace(/\W+/g,"-")+".csv",new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8"}),{reportTitle:"SBA scores"});
+    if(!result?.cancelled&&result?.saved!==false)notify("Authorized class score template downloaded. Keep student data private.","success");
   }
   window.EdusentiaSbaScores=Object.freeze({preview:(components,values)=>{
     const required=arr(components).filter(c=>c.required);

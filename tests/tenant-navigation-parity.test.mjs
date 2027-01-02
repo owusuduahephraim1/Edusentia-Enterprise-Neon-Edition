@@ -173,7 +173,7 @@ test("System Administrator operational workspaces preserve blueprint UI actions"
   assert.match(shell,/System Administration Dashboard/);
   assert.match(operations,/Production Operations/);
   for(const label of ["Expected reports","Academic period control","System health","Class report progress"])assert.ok(operations.includes(label),label);
-  for(const label of ["Student Directory","Import CSV","Export CSV","Add student","data-student-view","data-student-edit","data-student-archive"])assert.ok(students.includes(label),label);
+  for(const label of ["Student Directory","Import CSV","Export Excel / CSV","Add student","data-student-view","data-student-edit","data-student-archive"])assert.ok(students.includes(label),label);
   for(const label of ["Academic Configuration","Academic Periods","Classes and Subjects","Assessment Schemes","Grading Scales","Class Promotion"])assert.ok(academics.includes(label),label);
   for(const label of ["Report Cards","Manage template","Export list","Bulk class PDFs","Publish class reports","New report"])assert.ok(reports.includes(label),label);
   for(const label of ["School Prospectus","Download complete prospectus","Copy year","Emergency Academic Delegation","Certificates and Awards","Templates and settings","ID Card Management","Download printable A4","Users and Access","Licence and Capacity","System Settings","Report Card Templates by Class Range"])assert.ok(enterprise.includes(label),label);
@@ -308,7 +308,7 @@ test("Class Teacher history and notifications retain Supabase operational behavi
   assert.match(common,/page_number:page,page_size:100/);
   assert.match(teacher,/certifiedAllRows\("search_students_v5"/);
   assert.doesNotMatch(teacher,/search_students_v5"[^\n]*page_size:200/);
-  for(const label of ["Admission number","Academic periods","Transcript issuances","Preview transcript","Download transcript preview","Export CSV","Transcript rule: latest currently valid published report per term only"]){
+  for(const label of ["Admission number","Academic periods","Transcript issuances","Preview transcript","Download transcript preview","Export Excel / CSV","Transcript rule: latest currently valid published report per term only"]){
     assert.ok(teacher.includes(label),label);
   }
   assert.match(students,/data-student-report=/);
@@ -364,7 +364,7 @@ test("Principal workspace preserves Supabase operational navigation and AAL2 sec
   assert.match(reports,/bulkTransitionReports\("approved"\)/);
   assert.match(reports,/openManualReportTemplate/);
 
-  for(const label of ["Student Academic History","Issue transcript","Admission number","Academic periods","Transcript issuances","Preview transcript","Download transcript preview","Export CSV","Published Academic Results"]){
+  for(const label of ["Student Academic History","Issue transcript","Admission number","Academic periods","Transcript issuances","Preview transcript","Download transcript preview","Export Excel / CSV","Published Academic Results"]){
     assert.ok(enterprise.includes(label),label);
   }
   assert.match(enterprise,/certifiedAllRows\("search_students_v5"/);

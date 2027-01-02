@@ -930,7 +930,7 @@
     const recent=arr(state.context.events).filter(e=>plans.some(p=>p.id===e.lesson_plan_id)).slice(0,25);
     return '<section class="panel pad"><div class="panel-header"><div><h4>Lesson-plan performance</h4>'+
       '<p>Summary of the selected academic year and term. Archived plans remain in historical reporting.</p>'+
-      '</div><button class="button secondary" id="teacherLibraryExportCSV">Export CSV report</button></div>'+
+      '</div><button class="button secondary" id="teacherLibraryExportCSV">Export report</button></div>'+
       metricsCards([[stats.total,"Total lesson plans","All recorded sessions"],
         [stats.counts.draft,"Drafts","Not submitted"],
         [stats.counts.submitted,"Awaiting review","Principal action required"],
@@ -1012,7 +1012,7 @@
         p.lesson_content?.topic||"",p.status,p.teacher_profile_id||"",p.updated_at||""].map(csvCell).join(",");
     });
     return downloadBlob("Teacher-Library-"+safeName(state.year)+"-"+safeName(state.term)+".csv",
-      new Blob(["\uFEFF",header,"\r\n",rows.join("\r\n")],{type:"text/csv;charset=utf-8"}));
+      new Blob(["\uFEFF",header,"\r\n",rows.join("\r\n")],{type:"text/csv;charset=utf-8"}),{reportTitle:"Teacher Library"});
   }
   function wireWorkspace(){
     showWorkspaceSection();
@@ -1068,7 +1068,7 @@
           await fetchAttachment("scheme",node.dataset.schemeDownload));
       }catch(e){fail(e);}});
     byId("teacherLibraryExportCSV")?.addEventListener("click",async()=>{
-      try{await exportReports();info("CSV report exported.","success");}catch(e){fail(e);}
+      try{const result=await exportReports();if(!result?.cancelled&&result?.saved!==false)info("Report exported.","success");}catch(e){fail(e);}
     });
     byId("teacherLibraryShowArchived")?.addEventListener("change",event=>{
       state.showArchivedResources=!!event.target.checked;render();
