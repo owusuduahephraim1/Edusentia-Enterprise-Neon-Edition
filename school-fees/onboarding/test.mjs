@@ -15,18 +15,24 @@ const accountant={...admin,role:'accountant',userId:uuid()},platform={role:'plat
 const env={FEE_ONBOARDING_SCHOOLS:code,PAYSTACK_SECRET_KEY:'synthetic',FEE_CREATE:'yes',FEE_PROVISION_KEY:'synthetic',FEE_MERCHANT_AUTHORIZATION:'fixture-only',
  FEE_VAULT_KEY:randomBytes(32).toString('base64'),FEE_INDEX_KEY:randomBytes(32).toString('base64')};
 const dest={account_number:wallet,account_name:name,business_name:name,subaccount_code:'ACCT_fixture',active:true,is_verified:true,percentage_charge:0,account_type:'mobile_money',settlement_bank:'MTN'};
-let posts=0;
+let posts=0,simulateTimeout=true;
 async function provider(key,path,body){
  if(path.startsWith('bank?'))return [{code:'MTN',name:'MTN'}];
  if(path.startsWith('bank/resolve?'))return dest;
- if(path==='subaccount'){posts++;assert.equal(body.percentage_charge,0);throw Error('ambiguous network result')}
+ if(path==='subaccount'){posts++;
+  assert.equal(body.percentage_charge,0);
+  assert.equal(body.business_name,name);
+  assert.equal(body.account_number,wallet);
+  assert.equal(body.settlement_bank,'MTN');
+  if(!simulateTimeout)return dest;
+  throw Error('ambiguous network result')}
  assert.equal(path,'subaccount/'+dest.subaccount_code);return dest;
 }
 globalThis.fixture={...ghana,...gateway,provider,db:()=>sql,tenantDb:()=>sql,tenantDatabaseName:()=>databaseName,
  tenantTx:(_,ctx,fn)=>Promise.all(fn(sql)),json:(data,status=200)=>Response.json(data,{status}),readJson:r=>r.json(),
  sha256Hex:v=>createHash('sha256').update(v).digest('hex')};
 const source='const {resolveWallet,WalletError,check,school,provider,requireWallet,db,tenantDb,tenantTx,tenantDatabaseName,json,readJson,sha256Hex}=globalThis.fixture;\n'+file('beneficiary.mjs').replace(/^import .*$/gm,'');
-const {onboarding,routesFor,provision}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
+const {onboarding,routesFor,provision,verifyMomo}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
 try{
  await q(file('../../qa/school-fees/test.sql').split('\\ir ledger.sql')[0]);
  await q(file('../../qa/school-fees/school-contract.sql'));
@@ -45,6 +51,14 @@ try{
   const res=await onboarding(new Request('https://fixture.invalid',{method:'POST',body:JSON.stringify({...control?{tenant}:{},...b})}),env,ctx,control);
   assert.equal(res.status,expected,b.op+' by '+ctx.role);return res.json();
  };
+ const lookup=(user,extra={})=>verifyMomo(new Request('https://fixture.invalid/api/payments/verify-momo',{
+  method:'POST',headers:{'content-type':'application/json'},
+  body:JSON.stringify({phone_number:wallet,provider:'mtn',...extra})
+ }),env,user);
+ assert.equal((await lookup(accountant)).status,409);
+ assert.equal((await lookup({...admin,assuranceLevel:1})).status,409);
+ assert.equal((await lookup(admin,{tenant:uuid()})).status,409);
+ assert.deepEqual(await (await lookup(admin)).json(),{account_name:name,account_number:wallet,provider:'mtn'});
  const clean=await call(admin,{op:'status'});
  assert.equal(clean.ready,true);
  assert.deepEqual(clean.checks,{inactive:true,payments:true,settlements:true,exceptions:true});
@@ -54,7 +68,16 @@ try{
  await call({...admin,assuranceLevel:1},body,409);
  await call({...admin,role:'parent_guardian'},body,409);
  await call(admin,{...body,tenant:uuid()},409);
- await call(accountant,body,409);await call(admin,body);
+ await call(accountant,body,409);
+ await call(admin,{...body,account_name:'Changed'},409);
+ await call(admin,{...body,confirm:false},409);
+ await call(admin,{...body,mode:'link'},409);
+ await call(admin,{...body,destination:dest.subaccount_code},409);
+ await call(admin,{...body,document:Buffer.alloc(524289).toString('base64')},409);
+ await call(admin,body);
+ const [stored]=await sql`select encrypted_holder,momo_provider,encrypted_wallet,settlement_bank from platform.fee_destinations`;
+ assert.equal(stored.momo_provider,'mtn');assert.equal(stored.settlement_bank,'MTN');
+ assert(!JSON.stringify(stored).includes(wallet)&&!JSON.stringify(stored).includes(name));
  const r=await status();
  assert(!JSON.stringify(r).includes(wallet));assert.equal(r.phase,'review');
  const detail={id:r.id,version:1,confirm:true};
@@ -69,6 +92,16 @@ try{
  await sql`update profiles set active=false where id=${accountant.userId}`;
  await call(platform,approval,409);assert.equal(posts,0);
  await sql`update profiles set active=true where id=${accountant.userId}`;
+ assert.equal(posts,0);
+ await q('savepoint success_path');
+ simulateTimeout=false;
+ await call(platform,approval);
+ assert.equal((await status()).phase,'ready');
+ await call(platform,approval,409);
+ assert.equal(posts,1);
+ assert.equal((await sql`select count(*)::int n from school_momo.activation`)[0].n,0);
+ await q('rollback to success_path');
+ simulateTimeout=true;posts=0;
  await call(platform,approval,409);
  await call(platform,approval,409);
  assert.equal(posts,1);assert.equal((await status()).phase,'processing');

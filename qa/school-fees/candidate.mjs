@@ -435,7 +435,7 @@ try{
      await page.evaluate(()=>document.querySelector('main').replaceChildren());
      await page.evaluate(async({pilotData,a,c})=>{
        window.EDS_MASTER_CONFIG={apiBaseUrl:'https://example.invalid'};
-       window.fetch=async()=>Response.json(pilotData);
+       window.fetch=async(_,init)=>Response.json(JSON.parse(init.body).op==='quote'?{school:100,service:53,total:153}:pilotData);
        await mountSchoolFees(document.querySelector('main'),[{id:a,full_name:'Fixture Learner',statement:{accounts:[{id:c,balance:10,academic_year_name:'2026/2027',term_name:'Term 1'}]}}]);
      },{pilotData,a,c});
      await page.locator('form input[type=number]').fill('1');
@@ -547,7 +547,7 @@ async function verifyReceipt(page,width,id,paid,reversed,netStatement,cumulative
  assert.equal(await page.locator('[data-gw="receipt"]').count(),0);
  assert(await page.getByText('Reversed',{exact:true}).isVisible());
  await page.evaluate(async({id,netStatement})=>{
-   window.EdusentiaShell.certified=async()=>({children:[{id,statement:netStatement}]});
+   window.EdusentiaShell.certified=async()=>({children:[{id,full_name:'Fixture Learner',class_name:'Basic 3',statement:netStatement}]});
    await window.renderFees();
  },{id,netStatement});
  await page.locator('[data-gw="receipt"]').click({timeout:4000});

@@ -37,7 +37,9 @@ export function selection(lines){
 export async function provider(key,path,body){
  // A deployment variable alone cannot enable network access in this build.
  const released=false;
- check(released&&typeof key==='string'&&/^(?:rk|sk)_live_[A-Za-z0-9_-]{20,128}$/.test(key));
+ const onboarding=path.startsWith('bank?')||path.startsWith('bank/resolve?')||path==='subaccount';
+ check(released&&typeof key==='string'&&(/^rk_live_[A-Za-z0-9_-]{20,128}$/.test(key)||
+   onboarding&&/^sk_live_[A-Za-z0-9_-]{20,128}$/.test(key)));
  const controller=new AbortController();
  const timer=setTimeout(()=>controller.abort(),10000);
  try{

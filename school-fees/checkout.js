@@ -316,6 +316,7 @@
      const adjusted=order.state==='posted'&&order.refunded>0;
      const state=make('span',adjusted?(Number(order.net_pesewas)===0?'Fully refunded':'Partially refunded'):order.state);state.className='state '+order.state;
      row.append(make('strong',(adjusted?'Original payment · ':'')+money(order.amount)),state,make('small',new Date(order.created).toLocaleString('en-GB',{timeZone:'Africa/Accra'})+' · '+order.ref));
+     if(order.parent_total!=null)row.append(make('small','Platform & Processing Fee · '+money(order.service_charge)+' · Original checkout total · '+money(order.parent_total)));
      if(adjusted){
        row.append(make('p','Refunded · '+money(order.refunded)),make('strong','Net paid · '+money(order.net_pesewas)));
      }

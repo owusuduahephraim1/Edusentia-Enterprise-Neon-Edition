@@ -44,7 +44,10 @@ async function bankCode(provider,api,key){
   const ids=Object.keys(networks).filter(id=>networkMatch(id,r.name)||networkMatch(id,r.code));
   return ids.length===1&&ids[0]===provider;
  }).map(r=>r.code));
- if(codes.size!==1)throw new WalletError('Paystack has no unique active settlement bank for this network.');
+ if(codes.size!==1){
+  cache.delete(api);
+  throw new WalletError('Paystack has no unique active settlement bank for this network.');
+ }
  return [...codes][0];
 }
 export async function resolveWallet(key,phone,provider,api){
